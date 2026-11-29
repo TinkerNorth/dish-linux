@@ -102,8 +102,10 @@ usbparse::HidParser SDLGamepadBridge::resolvedFamily(int vendorId, int productId
     return resolver_->resolve(vendorId, productId).parser;
 }
 
-SDLGamepadBridge::SDLGamepadBridge(GamepadInputProcessor* processor, QObject* parent)
-    : QObject(parent), processor_(processor) {}
+SDLGamepadBridge::SDLGamepadBridge(GamepadInputProcessor* processor,
+                                   const source::PriorityRequester* priority,
+                                   const controllerdb::PadModelResolver* models, QObject* parent)
+    : QObject(parent), processor_(processor), priority_(priority), resolver_(models) {}
 
 SDLGamepadBridge::~SDLGamepadBridge() { stop(); }
 

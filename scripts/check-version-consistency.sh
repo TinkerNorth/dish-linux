@@ -23,6 +23,8 @@
 #   the tools table   THIRD_PARTY.md section 11 -> scripts/tools.sh and the shared workflows
 #   SLSA generator    release.yml's pinned commit -> SECURITY.md's provenance recipe
 #   vendored code     every third_party/ directory -> THIRD_PARTY.md and codeql.yml's pre-trace build
+#   CodeQL's scope    the release preset's build directory -> .github/codeql/codeql-config.yml's
+#                     paths-ignore, its only entry; codeql.yml analyses, filters, then uploads
 #   containers        scripts/tools.sh images -> every workflow `container:` line
 #   clang-format      scripts/tools.sh -> .clang-format's header
 #   the protocol      kProtocolVersion -> docs/contract.md, CONTRIBUTING.md
@@ -217,6 +219,75 @@ for dir in third_party/*/; do
     has THIRD_PARTY.md "\`${dir}/\`" "does not describe the vendored ${dir}"
     has .github/workflows/codeql.yml "${dir}" "does not build the vendored ${dir} before CodeQL traces"
 done
+
+# --- CodeQL's upload: the build directory is filtered out, and nothing else ---
+# moc's output compiles into the first-party target, so the traced build hands it to CodeQL and
+# no pre-build can keep it out. scripts/filter-sarif.py drops the results located in the
+# config's paths-ignore before the upload; the list may name the release preset's binary
+# directory, which the tree tracks nothing in, and nothing else, so it cannot reach our code.
+codeql_out=$(python3 - <<'PY'
+import importlib.util, json, re, subprocess
+
+spec = importlib.util.spec_from_file_location("filter_sarif", "scripts/filter-sarif.py")
+filter_sarif = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(filter_sarif)
+config_file = ".github/codeql/codeql-config.yml"
+workflow = open(".github/workflows/codeql.yml", encoding="utf-8").read()
+problems = []
+
+presets = json.load(open("CMakePresets.json", encoding="utf-8"))
+release = next(p for p in presets["configurePresets"] if p["name"] == "release")
+build_dir = release["binaryDir"].removeprefix("${sourceDir}/")
+try:
+    entries = filter_sarif.ignored_paths(open(config_file, encoding="utf-8").read())
+except FileNotFoundError:
+    entries = None
+    problems.append(f"{config_file} does not exist")
+if entries is not None and entries != [f"{build_dir}/**"]:
+    problems.append(f"{config_file}: paths-ignore is {entries}; it may name {build_dir}/** only")
+tracked = subprocess.run(["git", "ls-files", "--", build_dir], capture_output=True, text=True,
+                         check=True).stdout.split()
+if tracked:
+    problems.append(f"{build_dir}/ holds tracked files ({', '.join(tracked[:3])}), so it is not all generated")
+
+
+def step(name):
+    found = re.search(rf"^      - name: {re.escape(name)}\n(.*?)(?=^      - name: |\Z)", workflow,
+                      re.MULTILINE | re.DOTALL)
+    return found.group(1) if found else None
+
+
+analyse = step("Perform CodeQL analysis")
+keep = step("Keep first-party results only")
+upload = step("Upload the first-party results")
+if f"config-file: ./{config_file}" not in (step("Initialize CodeQL") or ""):
+    problems.append(f".github/workflows/codeql.yml: the init step does not read {config_file}")
+if f"cmake --build {build_dir} " not in (step("Build") or ""):
+    problems.append(f".github/workflows/codeql.yml: the traced build does not build {build_dir}")
+if analyse is None or not re.search(r"(?m)^          upload: never$", analyse) \
+        or not re.search(r"(?m)^          output: sarif-results$", analyse):
+    problems.append(".github/workflows/codeql.yml: the analysis step must not upload, and must write sarif-results")
+if keep is None or f"python3 scripts/filter-sarif.py {config_file}" not in keep \
+        or "first-party.sarif" not in keep:
+    problems.append(".github/workflows/codeql.yml: no step filters the results through scripts/filter-sarif.py")
+if upload is None or not re.search(r"(?m)^          sarif_file: first-party\.sarif$", upload):
+    problems.append(".github/workflows/codeql.yml: the upload step does not send first-party.sarif")
+if workflow.count("github/codeql-action/analyze@") != 1 or workflow.count("github/codeql-action/upload-sarif@") != 1:
+    problems.append(".github/workflows/codeql.yml: one analysis and one upload, no other")
+positions = [workflow.find(f"- name: {name}\n") for name in
+             ("Perform CodeQL analysis", "Keep first-party results only", "Upload the first-party results")]
+if -1 not in positions and positions != sorted(positions):
+    problems.append(".github/workflows/codeql.yml: analyse, filter, upload must run in that order")
+pins = set(re.findall(r"uses: github/codeql-action/[a-z-]+@([0-9a-f]{40})", workflow))
+if len(pins) != 1:
+    problems.append(f".github/workflows/codeql.yml: init, analyze and upload-sarif pin {len(pins)} releases; one, please")
+print("\n".join(problems))
+PY
+)
+echo "CodeQL uploads first-party results"
+while IFS= read -r line; do
+    [ -n "${line}" ] && err "${line}"
+done <<<"${codeql_out}"
 
 # --- containers --------------------------------------------------------------
 echo "containers ${DISH_DEB_IMAGE} ${DISH_RPM_IMAGE} ${DISH_ARCH_IMAGE}"

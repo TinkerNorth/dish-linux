@@ -35,6 +35,16 @@ TEST_CASE("glyph: satellite Connecting/Found/Ready/Unstable use the base glyph",
             ConnectionGlyph::SatelliteBase);
 }
 
+TEST_CASE("glyph: a Moonlight row has no glyph of its own and takes the satellite's",
+          "[rows][glyph]") {
+    for (const auto state :
+         {UiLinkState::Found, UiLinkState::Saved, UiLinkState::Stale, UiLinkState::Ready,
+          UiLinkState::Connecting, UiLinkState::Connected, UiLinkState::Unstable}) {
+        CHECK(glyphForConnection(ConnectionKind::Moonlight, state) ==
+              glyphForConnection(ConnectionKind::Satellite, state));
+    }
+}
+
 TEST_CASE("dot: Connected is success green", "[rows][dot]") {
     REQUIRE(dotColorForState(UiLinkState::Connected) == DotColor::Success);
 }

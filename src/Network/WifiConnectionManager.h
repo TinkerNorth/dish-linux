@@ -61,7 +61,11 @@ enum class ConnectIntent : std::uint8_t { UserInitiated, AutoReconnect, RetryAft
 class WifiConnectionManager : public QObject {
     Q_OBJECT
   public:
-    explicit WifiConnectionManager(ConnectionStore* store, QObject* parent = nullptr);
+    // `priority` is what each session's receive thread asks for its priority through as it
+    // starts (none asks for nothing). Fixed for the manager's life; it outlives the sessions.
+    explicit WifiConnectionManager(ConnectionStore* store,
+                                   const source::PriorityRequester* priority = nullptr,
+                                   QObject* parent = nullptr);
     ~WifiConnectionManager() override;
 
     bool isScanning() const { return scanning_; }
@@ -103,8 +107,6 @@ class WifiConnectionManager : public QObject {
     // announced: for an owner whose parts the sessions' receive threads call into, and which goes
     // before this manager does.
     void closeSessions();
-    // What each session's receive thread asks for its priority through as it starts.
-    void setPriorityRequester(const source::PriorityRequester* requester) { priority_ = requester; }
 
     // Suspend/resume. Tearing down first matters: a session the machine slept
     // through comes back Faltering, which slips past both autoReconnectAll's
@@ -314,7 +316,7 @@ class WifiConnectionManager : public QObject {
     QHash<QString, WifiConnection*> connections_;
     // Closes the clients the sessions let go of, off the GUI thread; each session holds it too.
     std::shared_ptr<ClientReaper> reaper_ = std::make_shared<ClientReaper>();
-    const source::PriorityRequester* priority_ = nullptr;
+    const source::PriorityRequester* const priority_;
     QList<models::DiscoveredServer> discovered_;
     bool scanning_ = false;
     QSet<QString> pairingInFlight_;

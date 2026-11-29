@@ -340,7 +340,9 @@ UsbReport toUsbReport(const input::usbparse::ParsedReport& parsed, const bool mi
 
 HidrawGateway::Claimed::~Claimed() = default;
 
-HidrawGateway::HidrawGateway() = default;
+HidrawGateway::HidrawGateway(const PriorityRequester* priority,
+                             const dish::controllerdb::PadModelResolver* models)
+    : priority_(priority), resolver_(models) {}
 
 HidrawGateway::~HidrawGateway() {
     // Drained in place rather than snapshotting ids into a vector first: a

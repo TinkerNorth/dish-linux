@@ -8,6 +8,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <sodium.h>
+
 #include <array>
 #include <cstdint>
 #include <cstring>
@@ -34,6 +36,13 @@ std::string toHexLower(const std::uint8_t* p, std::size_t n) {
     return s;
 }
 } // namespace
+
+TEST_CASE("libsodium is initialised before any test runs, as the app's main does first",
+          "[wire][crypto][sodium]") {
+    // 1 is "already initialised": by the suite's main, so no test depends on which constructor
+    // happened to run first.
+    CHECK(sodium_init() == 1);
+}
 
 TEST_CASE("computeHmacProof matches the pinned interop vector", "[wire][crypto]") {
     const auto key = interopKey();

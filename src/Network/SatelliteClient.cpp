@@ -46,13 +46,9 @@ std::int64_t nowSteadyUs() {
 }
 } // namespace
 
-SatelliteClient::SatelliteClient() {
-    if (sodium_init() < 0) {
-        // Unrecoverable, but there is nothing to report to yet; encryptPacket
-        // then fails on every send, so the session stays silent rather than
-        // shipping plaintext.
-    }
-}
+// libsodium is initialised by the process's main before anything constructs this, and a failure
+// ends the process there.
+SatelliteClient::SatelliteClient() = default;
 
 SatelliteClient::~SatelliteClient() { closeSocket(); }
 

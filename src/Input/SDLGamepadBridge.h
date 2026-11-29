@@ -53,17 +53,18 @@ namespace dish::input {
 class SDLGamepadBridge : public QObject {
     Q_OBJECT
   public:
-    explicit SDLGamepadBridge(GamepadInputProcessor* processor, QObject* parent = nullptr);
+    // What the SDL thread asks for its priority through as it starts (none asks for nothing), and
+    // what each pad's family is resolved through when it attaches and pinned for as long as it
+    // stays (docs/controller-db.md section 6.5; none resolves with no database). Fixed for the
+    // bridge's life; both outlive its thread.
+    explicit SDLGamepadBridge(GamepadInputProcessor* processor,
+                              const source::PriorityRequester* priority = nullptr,
+                              const controllerdb::PadModelResolver* models = nullptr,
+                              QObject* parent = nullptr);
     ~SDLGamepadBridge() override;
 
     // The policy is read once here; the SDL thread is its only reader.
     void start(pump::PumpPolicy policy = {});
-    // Before start: what the SDL thread asks for its priority through as it starts. None asks
-    // for nothing.
-    void setPriorityRequester(const source::PriorityRequester* requester) { priority_ = requester; }
-    // Before start: what each pad's family is resolved through when it attaches, and pinned for
-    // as long as it stays (docs/controller-db.md section 6.5). None resolves with no database.
-    void setModelResolver(const controllerdb::PadModelResolver* resolver) { resolver_ = resolver; }
     void stop();
 
     // A snapshot of one attached device. Every field is classified once at
@@ -311,8 +312,8 @@ class SDLGamepadBridge : public QObject {
     std::thread thread_;
     std::atomic<bool> running_{false};
     pump::PumpPolicy policy_{};
-    const source::PriorityRequester* priority_ = nullptr;
-    const controllerdb::PadModelResolver* resolver_ = nullptr;
+    const source::PriorityRequester* const priority_;
+    const controllerdb::PadModelResolver* const resolver_;
 
     // SDL thread only.
     std::array<Pad, kMaxPads> pads_{};

@@ -34,8 +34,9 @@ inline constexpr std::uint8_t kBatteryStatusDischarging = 1;
 inline constexpr std::uint8_t kBatteryStatusCharging = 2;
 inline constexpr std::uint8_t kBatteryStatusFull = 3;
 inline constexpr std::uint8_t kBatteryStatusWired = 4;
-inline constexpr std::uint8_t kBatteryStatusMin = kBatteryStatusUnknown;
 inline constexpr std::uint8_t kBatteryStatusMax = kBatteryStatusWired;
+// The statuses start at 0, so an unsigned status has a ceiling to check and no floor.
+static_assert(kBatteryStatusUnknown == 0);
 // Samples are never coalesced: every one is forwarded, so a lost UDP packet
 // self-heals on the next tick. The SDL bridge owns the actual timer.
 inline constexpr int kBatteryReportIntervalSeconds = 30;
@@ -46,7 +47,7 @@ inline constexpr BatterySample kUnknownBatterySample{kBatteryLevelUnknown, kBatt
 // independent of the previous sample.
 inline bool batterySampleValid(const BatterySample& s) {
     const bool levelOk = (s.level <= 100) || (s.level == kBatteryLevelUnknown);
-    const bool statusOk = (s.status >= kBatteryStatusMin) && (s.status <= kBatteryStatusMax);
+    const bool statusOk = s.status <= kBatteryStatusMax;
     return levelOk && statusOk;
 }
 

@@ -345,7 +345,8 @@ between the two desktop clients keeps its shape.
 | `tests/test_lock_laws.cpp` (`DishLockLawTests`) | that no hot-path thread takes a tracked lock | the `DISH_LOCK_STATS` lanes, plain and under both sanitizers |
 | `tests/test_measurements_report.py` | the release measurements report | the gcc `ci` leg |
 | `tools/bench` | the input path's latency and its locks | `ctest`'s `--smoke` in the Release leg; the full run in `measurements.yml` |
-| `scripts/check-version-consistency.sh` | every fact the documents repeat from code: the version, the Qt and SDL2 floors, the pins, the KDE runtime branch, the containers, the protocol number, `README.md`'s links, versions and shared blocks | `version-consistency.yml`, first in `scripts/ci-local.sh` |
+| `scripts/check-version-consistency.sh` | every fact the documents repeat from code: the version, the Qt and SDL2 floors, the pins, the KDE runtime branch, the containers, the protocol number, `README.md`'s links, versions and shared blocks, and CodeQL's upload scope | `version-consistency.yml`, first in `scripts/ci-local.sh` |
+| `scripts/filter_sarif_test.py` | the SARIF filter `codeql.yml` uploads through | `version-consistency.yml`, second in `scripts/ci-local.sh` |
 | `scripts/launch-check.sh` | the shipped package or bundle starts, loads its QML, its SVGs and its controller database, and exits 0 on SIGTERM | the `.deb`, `.rpm` and AppImage lanes |
 
 [`tests/PARITY.md`](tests/PARITY.md) is the cross-client parity ledger: a
@@ -459,7 +460,8 @@ repository with a throwaway key and installed from it
 runtime `scripts/tools.sh` names, then the checks that the DSN, the SDK and
 the debug files the symbol upload reads are there.
 
-`version-consistency.yml`: `scripts/check-version-consistency.sh`.
+`version-consistency.yml`: `scripts/check-version-consistency.sh`, then the
+SARIF filter's tests.
 `CMakeLists.txt`'s `project(Dish VERSION ...)` is the version's source; the
 mirrors are `packaging/com.tinkernorth.Dish.metainfo.xml`'s `<release>` and
 the `CHANGELOG.md` heading. It also holds the Qt floor in `docs/PACKAGING.md`,
@@ -482,8 +484,17 @@ Security gates (also blocking):
   upstream commit, gitleaks over the full history, and GitHub's dependency
   review on pull requests.
 - `codeql.yml`: CodeQL `cpp` analysis (security-extended and
-  security-and-quality query packs), blocking, with the results uploaded to
-  code scanning.
+  security-and-quality query packs), blocking, with the first-party results
+  uploaded to code scanning. The vendored `third_party/enet` is built before
+  tracing starts, so it is never extracted. AUTOMOC's output cannot be kept
+  out that way: it compiles into the first-party target. So the analysis
+  uploads nothing itself, `scripts/filter-sarif.py` drops the results located
+  in `.github/codeql/codeql-config.yml`'s `paths-ignore`, and the rest is
+  uploaded. `scripts/check-version-consistency.sh` holds that list to the
+  release preset's build directory and nothing else, and
+  `version-consistency.yml` runs the filter's tests
+  (`scripts/filter_sarif_test.py`, the same file in every repository that
+  needs it; never edit a copy).
 
 ## Security
 

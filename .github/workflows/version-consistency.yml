@@ -9,7 +9,9 @@ name: Version consistency
 # the script fails the pull request that moves one copy without the others.
 # release.yml keeps its own tag check: only it can compare the git tag against
 # the tree. Not path-filtered: the copies live in a dozen files across the
-# tree, and the check takes seconds.
+# tree, and the check takes seconds. The same job runs the tests of
+# scripts/filter-sarif.py, the filter codeql.yml uploads its results through,
+# whose scope the script holds to the build directory.
 
 on:
   push:
@@ -37,3 +39,7 @@ jobs:
 
       - name: Compare every copy with its source
         run: ./scripts/check-version-consistency.sh
+
+      # The filter codeql.yml passes its results through, shared byte for byte across the fleet.
+      - name: Test the SARIF filter
+        run: python3 -m unittest discover -s scripts -p 'filter_sarif_test.py' -t scripts

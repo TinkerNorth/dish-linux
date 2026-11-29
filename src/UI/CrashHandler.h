@@ -9,11 +9,15 @@
 // async-signal-safe calls and re-raises on the default disposition afterwards
 // so the shell and any core-dump collector still see the real signal.
 //
-// The path ladder, the signal names and the fixed-buffer append are inline here
-// rather than in the .cpp: the .cpp is compiled into the exe, which the tests
-// cannot link, and all three are pure enough to check against explicit inputs.
+// The path ladder, the two opens, the signal names and the fixed-buffer append
+// are inline here rather than in the .cpp: the .cpp is compiled into the exe,
+// which the tests cannot link, and each can be checked against explicit inputs.
 
 #pragma once
+
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include <csignal>
 #include <cstddef>
@@ -65,6 +69,31 @@ inline void logPathFor(char* dst, std::size_t cap, const char* xdgStateHome, con
     logDirFor(dst, cap, xdgStateHome, home);
     if (cap == 0 || dst[0] == '\0') { return; }
     appendPath(dst, cap, "/crash.log");
+}
+
+// The log's directory, opened once at install() so the handler resolves no path of its own.
+// -1 unless `dir` is a directory rather than a link to one, this user's, and writable by this
+// user alone: anyone else who can write it could plant the log the handler opens.
+inline int openLogDirectory(const char* dir) {
+    const int fd = ::open(dir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) { return -1; }
+    constexpr mode_t kWritableByOthers = S_IWGRP | S_IWOTH;
+    struct stat described{};
+    const bool statted = ::fstat(fd, &described) == 0;
+    const bool ours = statted && described.st_uid == ::geteuid();
+    const bool othersCanWrite = (described.st_mode & kWritableByOthers) != 0U;
+    if (!ours || othersCanWrite) {
+        ::close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+// The log inside that directory, for appending. openat and its flags are async-signal-safe, so
+// the handler calls this, and a link in the log's place is refused rather than followed.
+inline int openLogFile(int dirFd) {
+    return ::openat(dirFd, "crash.log", O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC | O_NOFOLLOW,
+                    0600);
 }
 
 // Trailing newline included: the handler writes the result straight to an fd.

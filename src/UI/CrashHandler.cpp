@@ -25,19 +25,21 @@ constexpr std::size_t kAltStackSize = 64 * 1024;
 // Static so SA_ONSTACK has somewhere to run when the fault is a stack overflow.
 char g_altStack[kAltStackSize];
 
-// Resolved once at install() time: the handler must not call getenv or build a
-// path, neither of which is async-signal-safe.
-char g_logPath[kPathMax] = {};
+// Opened once at install() time: the handler must not call getenv or build or
+// resolve a path, and the directory it writes into is checked once, here. -1
+// leaves the handler writing to stderr only.
+int g_logDir = -1;
 std::atomic<bool> g_installed{false};
 std::atomic<bool> g_inHandler{false};
 
 // Split around the mkdir: the ladder itself is the inline logDirFor, and only
 // the directory it lands on gets created.
-void resolveLogPath() {
-    logDirFor(g_logPath, kPathMax, std::getenv("XDG_STATE_HOME"), std::getenv("HOME"));
-    if (g_logPath[0] == '\0') { return; }
-    ::mkdir(g_logPath, 0700);
-    appendPath(g_logPath, kPathMax, "/crash.log");
+void openLogDir() {
+    char dir[kPathMax] = {};
+    logDirFor(dir, kPathMax, std::getenv("XDG_STATE_HOME"), std::getenv("HOME"));
+    if (dir[0] == '\0') { return; }
+    ::mkdir(dir, 0700);
+    g_logDir = openLogDirectory(dir);
 }
 
 void writeAll(int fd, const char* text) {
@@ -61,8 +63,8 @@ extern "C" void handler(int sig) {
     writeAll(STDERR_FILENO, signalName(sig));
     ::backtrace_symbols_fd(frames, depth, STDERR_FILENO);
 
-    if (g_logPath[0] != '\0') {
-        const int fd = ::open(g_logPath, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+    if (g_logDir >= 0) {
+        const int fd = openLogFile(g_logDir);
         if (fd >= 0) {
             writeAll(fd, "--- dish crash: ");
             writeAll(fd, signalName(sig));
@@ -81,7 +83,7 @@ extern "C" void handler(int sig) {
 
 void install() {
     if (g_installed.exchange(true)) { return; }
-    resolveLogPath();
+    openLogDir();
 
     stack_t altStack{};
     altStack.ss_sp = g_altStack;
