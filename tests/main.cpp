@@ -18,7 +18,16 @@
 
 #include <QCoreApplication>
 
+#include <sodium.h>
+
+#include <iostream>
+
 int main(int argc, char** argv) {
+    // As the app's main does, before anything else: no libsodium function may run before it.
+    if (sodium_init() < 0) {
+        std::cerr << "DishTests: libsodium initialisation failed\n";
+        return 1;
+    }
     QCoreApplication app(argc, argv);
     QCoreApplication::setOrganizationName(QStringLiteral("TinkerNorth"));
     QCoreApplication::setApplicationName(QStringLiteral("DishTests"));
