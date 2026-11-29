@@ -124,6 +124,13 @@ installed and started on every pull request.
 - The Sentry symbol uploads and the Sentry release are strict: a failed
   upload or release association fails the release (without the Sentry secrets
   the steps skip, as in a fork).
+- The pull-request .deb, .rpm and AppImage lanes build with a DSN that
+  resolves nowhere, so they install, launch and describe the binary a release
+  ships, with the Sentry SDK (and, in the AppImage, libcurl) linked in;
+  `scripts/check-sentry-linked.sh` fails a lane whose binary lacks it.
+- `packaging/repo/sign-rpm.sh` runs the gpg that holds the key: Ubuntu's rpm
+  names `/usr/bin/gpg2`, which only the gnupg2 package installs, so signing
+  worked on the runner image and failed in a plain Ubuntu 24.04.
 - CodeQL analyses first-party code only: the vendored ENet is built before
   CodeQL starts tracing, and OSV-Scanner watches it. Dependency review runs on
   every pull request.

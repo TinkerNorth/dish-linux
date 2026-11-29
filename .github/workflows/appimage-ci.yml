@@ -35,10 +35,14 @@ jobs:
       - name: Set up the AppImage build host
         uses: ./.github/actions/setup-appimage-host
 
-      # No DSN, as a hand-run: the bundle cannot transmit and the SDK is not
-      # fetched. The script's own gates run either way: every platform plugin
-      # by name, then the offscreen smoke test of the unpacked artifact.
+      # With a DSN, as release.yml builds it, so the bundle this lane smoke
+      # tests and describes links the Sentry SDK and libcurl as a release's
+      # does. The DSN resolves nowhere: nothing this build sends arrives. The
+      # script's own gates run either way: every platform plugin by name, then
+      # the offscreen smoke test of the unpacked artifact.
       - name: Build AppImage
+        env:
+          DISH_SENTRY_DSN: https://public@o0.ingest.sentry.invalid/0
         run: scripts/build-appimage.sh
 
       # The bill of materials of what the packages carry, from this build and
