@@ -47,6 +47,7 @@ inline bool isLiveLink(UiLinkState state) {
 inline ConnectionGlyph glyphForConnection(ConnectionKind kind, UiLinkState state) {
     switch (kind) {
     case ConnectionKind::Satellite:
+    case ConnectionKind::Moonlight:
     default:
         switch (state) {
         case UiLinkState::Connected:
