@@ -36,12 +36,19 @@ signer_of() {
     rpm -qp --qf '%|RSAHEADER?{%{RSAHEADER:pgpsig}}:{%|DSAHEADER?{%{DSAHEADER:pgpsig}}:{(none)}|}|' "$1" 2>/dev/null
 }
 
+# rpmsign runs the gpg its macros name, and Ubuntu's rpm names /usr/bin/gpg2,
+# which only the gnupg2 package installs: the runner image happens to carry
+# it, a plain ubuntu:24.04 does not ("Could not exec gpg"). The gpg found above
+# is the one that holds the imported key, so rpmsign is pointed at it.
+gpg_bin="$(command -v gpg)"
+
 for pkg in "$@"; do
     if signer_of "$pkg" | grep -qi "key id ${key_id}"; then
         echo "= $(basename "$pkg") is already signed by ${key_id}"
         continue
     fi
     rpmsign --addsign \
+        --define "__gpg ${gpg_bin}" \
         --define "_gpg_name ${GPG_KEY_ID}" \
         --define "_gpg_sign_cmd_extra_args --batch --pinentry-mode loopback" \
         "$pkg"

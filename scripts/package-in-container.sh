@@ -34,19 +34,23 @@ lane="${1:-}"
 cpus="${DISH_DOCKER_CPUS:-4}"
 memory="${DISH_DOCKER_MEMORY:-4g}"
 out="$(pwd)/dist/container/${lane}"
+# The deb and rpm lanes build with a DSN, as linux-ci.yml's and release.yml's
+# do, so the package is the one a release ships (the SDK compiled in); this
+# one resolves nowhere.
+ci_dsn="https://public@o0.ingest.sentry.invalid/0"
 
 case "${lane}" in
 deb)
     image="${DISH_DEB_IMAGE}"
     platform=()
-    run='scripts/package-deps.sh deb && scripts/build-deb.sh && scripts/test-package.sh deb && cp dist/*.deb /out/'
-    extra=()
+    run='scripts/package-deps.sh deb && scripts/build-deb.sh && scripts/check-sentry-linked.sh build-package && scripts/test-package.sh deb && cp dist/*.deb /out/'
+    extra=(-e "DISH_SENTRY_DSN=${ci_dsn}")
     ;;
 rpm)
     image="${DISH_RPM_IMAGE}"
     platform=()
-    run='scripts/package-deps.sh rpm && scripts/build-rpm.sh && scripts/test-package.sh rpm && cp dist/*.rpm /out/'
-    extra=()
+    run='scripts/package-deps.sh rpm && scripts/build-rpm.sh && scripts/check-sentry-linked.sh build-package && scripts/test-package.sh rpm && cp dist/*.rpm /out/'
+    extra=(-e "DISH_SENTRY_DSN=${ci_dsn}")
     ;;
 arch)
     appimage="${2:?usage: $0 arch <AppImage>}"

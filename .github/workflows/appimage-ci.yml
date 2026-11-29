@@ -35,10 +35,14 @@ jobs:
       - name: Set up the AppImage build host
         uses: ./.github/actions/setup-appimage-host
 
-      # No DSN, as a hand-run: the bundle cannot transmit and the SDK is not
-      # fetched. The script's own gates run either way: every platform plugin
-      # by name, then the offscreen smoke test of the unpacked artifact.
+      # With a DSN, as release.yml builds it, so the bundle this lane smoke
+      # tests and describes links the Sentry SDK and libcurl as a release's
+      # does. The DSN resolves nowhere: nothing this build sends arrives. The
+      # script's own gates run either way: every platform plugin by name, then
+      # the offscreen smoke test of the unpacked artifact.
       - name: Build AppImage
+        env:
+          DISH_SENTRY_DSN: https://public@o0.ingest.sentry.invalid/0
         run: scripts/build-appimage.sh
 
       # The bill of materials of what the packages carry, from this build and
@@ -49,6 +53,12 @@ jobs:
           set -euo pipefail
           scripts/write-sbom.sh build-appimage/AppDir dist/dish-linux-components.spdx.json
           scripts/check-sbom.sh dist/dish-linux-components.spdx.json
+
+      # release.yml builds the AppImage with the SENTRY_DSN secret, which
+      # links the Sentry SDK and libcurl into the bundle and sends the SBOM
+      # down the branch that names them; the bundle tested here must be that one.
+      - name: The AppImage carries the Sentry SDK, as a release's does
+        run: ./scripts/check-sentry-linked.sh build-appimage/cmake dist/dish-linux-components.spdx.json
 
       # The platform plugins that went into the bundle, in the log, so a
       # failure of the script's name check comes with the whole list.

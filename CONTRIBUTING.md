@@ -422,7 +422,9 @@ is known to work at all.
   suite in it (`scripts/lock-stats.sh`).
 - `lock-laws-sanitize`: the lock laws under each sanitizer.
 - `package` ("Package (.deb) and launch it"): in a `debian:13.7` container,
-  `scripts/package-deps.sh deb`, `scripts/build-deb.sh`, then
+  `scripts/package-deps.sh deb`, `scripts/build-deb.sh` with a DSN that
+  resolves nowhere (a release builds with the `SENTRY_DSN` secret, and a DSN
+  is what compiles the Sentry SDK in), `scripts/check-sentry-linked.sh`, then
   `scripts/test-package.sh deb`: `desktop-file-validate`,
   `appstreamcli validate`, `lintian --fail-on error`, the payload, and the
   install and launch.
@@ -441,13 +443,14 @@ is known to work at all.
 - `coverage`: lcov over the Debug suite (`scripts/coverage.sh`), summarised
   into the job page.
 - `sentry-sdk`: the Release build with the Sentry SDK and a DSN that resolves
-  nowhere (`scripts/check-sentry-build.sh`), the one lane that compiles the
-  crash-reporting path before a tag does.
+  nowhere (`scripts/check-sentry-build.sh`), on the Qt the other lanes use.
 
 `appimage-ci.yml`, on every pull request: the AppImage on `ubuntu-22.04`
 (the glibc 2.35 floor) through `.github/actions/setup-appimage-host` and
-`scripts/build-appimage.sh`, whose smoke test runs `scripts/launch-check.sh`
-on the unpacked bundle; then `arch`, the `dish-bin` package built from that
+`scripts/build-appimage.sh` with a DSN that resolves nowhere, as the package
+lanes, whose smoke test runs `scripts/launch-check.sh` on the unpacked
+bundle, and `scripts/check-sentry-linked.sh`, which also wants the components
+SBOM to name sentry-native and libcurl in the AppImage; then `arch`, the `dish-bin` package built from that
 AppImage in an `archlinux:base-devel` container, signed into a pacman
 repository with a throwaway key and installed from it
 (`scripts/check-arch-package.sh`).

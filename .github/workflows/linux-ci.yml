@@ -262,8 +262,19 @@ jobs:
 
       # Configure + build + cpack live in scripts/build-deb.sh (the `package`
       # preset), the same path release.yml's deb job runs.
+      # With a DSN, as release.yml builds it (the SDK is compiled in only when
+      # one is set); this one resolves nowhere, so nothing the launch below
+      # sends arrives.
       - name: Build the .deb
+        env:
+          DISH_SENTRY_DSN: https://public@o0.ingest.sentry.invalid/0
         run: ./scripts/build-deb.sh
+
+      # release.yml builds this package with the SENTRY_DSN secret, which
+      # compiles the Sentry SDK in; the package installed and launched below
+      # must be that binary, not one without the SDK.
+      - name: The .deb carries the Sentry SDK, as a release's does
+        run: ./scripts/check-sentry-linked.sh build-package
 
       # Desktop entry and AppStream validation, lintian, the payload, then the
       # install and launch: scripts/test-package.sh, as release.yml runs it.
@@ -302,9 +313,15 @@ jobs:
       - name: Install build and packaging dependencies
         run: ./scripts/package-deps.sh rpm
 
-      # No DSN here, so the Sentry SDK is neither fetched nor built.
+      # With a DSN that resolves nowhere, as the .deb above.
       - name: Build the .rpm
+        env:
+          DISH_SENTRY_DSN: https://public@o0.ingest.sentry.invalid/0
         run: ./scripts/build-rpm.sh
+
+      # As for the .deb: the binary release.yml builds links the Sentry SDK.
+      - name: The .rpm carries the Sentry SDK, as a release's does
+        run: ./scripts/check-sentry-linked.sh build-package
 
       # The payload, the udev reload scriptlet, then the install and launch.
       - name: Check, install and launch the .rpm
@@ -419,9 +436,10 @@ jobs:
           path: cov.info
           retention-days: 14
 
-  # The SDK is only fetched and built when a DSN is present, which no PR
-  # build has, so this is the one lane that compiles and links the Sentry
-  # path before a release tag does. The DSN resolves nowhere; nothing runs it.
+  # The SDK is only fetched and built when a DSN is present. The package
+  # lanes above build their packages with one; this lane builds the Release
+  # preset with the Qt the other CI lanes use, which no package does. The
+  # DSN resolves nowhere; nothing runs it.
   sentry-sdk:
     name: Build with the Sentry SDK (dummy DSN)
     runs-on: ubuntu-24.04
