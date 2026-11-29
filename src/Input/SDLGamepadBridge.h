@@ -53,11 +53,14 @@ namespace dish::input {
 class SDLGamepadBridge : public QObject {
     Q_OBJECT
   public:
-    // What the SDL thread asks for its priority through as it starts, and what each pad's family
-    // is resolved through when it attaches and pinned for as long as it stays
-    // (docs/controller-db.md section 6.5). Both outlive the bridge's thread.
-    SDLGamepadBridge(GamepadInputProcessor* processor, const source::PriorityRequester& priority,
-                     const controllerdb::PadModelResolver& models, QObject* parent = nullptr);
+    // What the SDL thread asks for its priority through as it starts (none asks for nothing), and
+    // what each pad's family is resolved through when it attaches and pinned for as long as it
+    // stays (docs/controller-db.md section 6.5; none resolves with no database). Fixed for the
+    // bridge's life; both outlive its thread.
+    explicit SDLGamepadBridge(GamepadInputProcessor* processor,
+                              const source::PriorityRequester* priority = nullptr,
+                              const controllerdb::PadModelResolver* models = nullptr,
+                              QObject* parent = nullptr);
     ~SDLGamepadBridge() override;
 
     // The policy is read once here; the SDL thread is its only reader.
@@ -309,8 +312,8 @@ class SDLGamepadBridge : public QObject {
     std::thread thread_;
     std::atomic<bool> running_{false};
     pump::PumpPolicy policy_{};
-    const source::PriorityRequester& priority_;
-    const controllerdb::PadModelResolver& resolver_;
+    const source::PriorityRequester* const priority_;
+    const controllerdb::PadModelResolver* const resolver_;
 
     // SDL thread only.
     std::array<Pad, kMaxPads> pads_{};

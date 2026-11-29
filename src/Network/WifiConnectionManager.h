@@ -62,9 +62,10 @@ class WifiConnectionManager : public QObject {
     Q_OBJECT
   public:
     // `priority` is what each session's receive thread asks for its priority through as it
-    // starts; it outlives the manager's sessions.
-    WifiConnectionManager(ConnectionStore* store, const source::PriorityRequester& priority,
-                          QObject* parent = nullptr);
+    // starts (none asks for nothing). Fixed for the manager's life; it outlives the sessions.
+    explicit WifiConnectionManager(ConnectionStore* store,
+                                   const source::PriorityRequester* priority = nullptr,
+                                   QObject* parent = nullptr);
     ~WifiConnectionManager() override;
 
     bool isScanning() const { return scanning_; }
@@ -315,7 +316,7 @@ class WifiConnectionManager : public QObject {
     QHash<QString, WifiConnection*> connections_;
     // Closes the clients the sessions let go of, off the GUI thread; each session holds it too.
     std::shared_ptr<ClientReaper> reaper_ = std::make_shared<ClientReaper>();
-    const source::PriorityRequester& priority_;
+    const source::PriorityRequester* const priority_;
     QList<models::DiscoveredServer> discovered_;
     bool scanning_ = false;
     QSet<QString> pairingInFlight_;

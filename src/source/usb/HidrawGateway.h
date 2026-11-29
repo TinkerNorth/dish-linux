@@ -199,10 +199,11 @@ inline bool admitsParser(const std::uint8_t* desc, std::size_t len,
 
 class HidrawGateway : public UsbDeviceGateway {
   public:
-    // What each claim's read thread asks for its priority through as it starts, and what a pad's
-    // model is resolved through when it attaches. Both outlive the gateway.
-    HidrawGateway(const PriorityRequester& priority,
-                  const dish::controllerdb::PadModelResolver& models);
+    // What each claim's read thread asks for its priority through as it starts (none asks for
+    // nothing), and what a pad's model is resolved through when it attaches (none resolves with no
+    // database). Fixed for the gateway's life; both outlive it.
+    explicit HidrawGateway(const PriorityRequester* priority = nullptr,
+                           const dish::controllerdb::PadModelResolver* models = nullptr);
     ~HidrawGateway() override;
 
     std::vector<UsbDeviceInfo> enumerate() override;
@@ -284,8 +285,8 @@ class HidrawGateway : public UsbDeviceGateway {
     // Negative and decreasing, mirroring the android synthetic-id space so they
     // never collide with positive SDL ids.
     std::atomic<int> nextSyntheticId_{-1000};
-    const PriorityRequester& priority_;
-    const dish::controllerdb::PadModelResolver& resolver_;
+    const PriorityRequester* const priority_;
+    const dish::controllerdb::PadModelResolver* const resolver_;
     // enumerate()'s own, by the HID device's name: the model each attach pinned, and the hardware
     // read for it once it was admitted.
     dish::controllerdb::ModelPins pins_;

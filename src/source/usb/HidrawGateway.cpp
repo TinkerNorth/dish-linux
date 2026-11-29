@@ -340,8 +340,8 @@ UsbReport toUsbReport(const input::usbparse::ParsedReport& parsed, const bool mi
 
 HidrawGateway::Claimed::~Claimed() = default;
 
-HidrawGateway::HidrawGateway(const PriorityRequester& priority,
-                             const dish::controllerdb::PadModelResolver& models)
+HidrawGateway::HidrawGateway(const PriorityRequester* priority,
+                             const dish::controllerdb::PadModelResolver* models)
     : priority_(priority), resolver_(models) {}
 
 HidrawGateway::~HidrawGateway() {
@@ -414,7 +414,7 @@ std::vector<UsbDeviceInfo> HidrawGateway::enumerate() {
         const std::string attach = attachNameOf(hidrawName);
         seen.push_back(attach);
         const dish::controllerdb::PadModel& model =
-            pins_.pinFor(attach, probed->vendorId, probed->productId, &resolver_);
+            pins_.pinFor(attach, probed->vendorId, probed->productId, resolver_);
         if (!detail::admitsParser(probed->descriptor.data(), probed->descriptor.size(),
                                   model.parser)) {
             continue;
@@ -582,7 +582,7 @@ bool HidrawGateway::setTrackpadPick(int syntheticId, input::usbparse::TrackpadPi
 // word is loaded once per report; a capture armed while the read waited keeps the next one.
 void HidrawGateway::readLoop(Claimed* c) {
     const thread::ScopedThreadRole role(thread::ThreadRole::UsbReader);
-    priority_.request(thread::ThreadRole::UsbReader);
+    if (priority_ != nullptr) { priority_->request(thread::ThreadRole::UsbReader); }
     std::array<std::uint8_t, 128> buf{};
     pollfd pfd{};
     pfd.fd = c->fd;

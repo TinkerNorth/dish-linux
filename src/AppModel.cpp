@@ -156,11 +156,11 @@ AppModel::AppModel(QObject* parent)
 
 AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* parent)
     : QObject(parent), store_(std::make_unique<net::ConnectionStore>()),
-      wifi_(new net::WifiConnectionManager(store_.get(), priority_, this)),
+      wifi_(new net::WifiConnectionManager(store_.get(), &priority_, this)),
       hub_(new net::ConnectionHub(wifi_, store_.get(), this)),
       connections_(new composer::ConnectionCoordinator(wifi_, hub_, this)),
       diagnosticsRecorder_(connections_->connections(), &diagnosticsLog_, &wallClockMs),
-      bridge_(new input::SDLGamepadBridge(&processor_, priority_, padModels_, this)),
+      bridge_(new input::SDLGamepadBridge(&processor_, &priority_, &padModels_, this)),
       featureSettings_(new FeatureSettings(this)), autoReconnectTimer_(new QTimer(this)),
       inhibitor_(std::move(inhibitor)),
       controllerActivity_([this] { return processor_.actuationCount(); }),
@@ -343,7 +343,7 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
     // Dormant until start() arms the scan timer. reconcile() then auto-claims
     // the verified fast-lane models; every other or failed pad stays on SDL via
     // the FSM's Routed phase.
-    usbGateway_ = std::make_unique<source::usb::HidrawGateway>(priority_, padModels_);
+    usbGateway_ = std::make_unique<source::usb::HidrawGateway>(&priority_, &padModels_);
     usbManager_ = std::make_unique<source::usb::UsbGamepadManager>(usbGateway_.get(), &processor_,
                                                                    &usbPathStore_, &usbObserver_);
     router_ = std::make_unique<SlotRouter>(SlotRouter::Dependencies{

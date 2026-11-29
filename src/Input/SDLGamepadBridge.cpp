@@ -96,12 +96,15 @@ void noteBluetoothOrigin(SDLGamepadBridge::Device& d, const char* devPath) {
 
 // The family a pad's USB identity resolves to through the database in force when it attaches.
 usbparse::HidParser SDLGamepadBridge::resolvedFamily(int vendorId, int productId) const {
-    return resolver_.resolve(vendorId, productId).parser;
+    if (resolver_ == nullptr) {
+        return controllerdb::modelWithoutDatabase(vendorId, productId).parser;
+    }
+    return resolver_->resolve(vendorId, productId).parser;
 }
 
 SDLGamepadBridge::SDLGamepadBridge(GamepadInputProcessor* processor,
-                                   const source::PriorityRequester& priority,
-                                   const controllerdb::PadModelResolver& models, QObject* parent)
+                                   const source::PriorityRequester* priority,
+                                   const controllerdb::PadModelResolver* models, QObject* parent)
     : QObject(parent), processor_(processor), priority_(priority), resolver_(models) {}
 
 SDLGamepadBridge::~SDLGamepadBridge() { stop(); }
@@ -473,7 +476,7 @@ void SDLGamepadBridge::closeAllDevices() {
 
 void SDLGamepadBridge::runLoop() {
     const thread::ScopedThreadRole role(thread::ThreadRole::SdlInput);
-    priority_.request(thread::ThreadRole::SdlInput);
+    if (priority_ != nullptr) { priority_->request(thread::ThreadRole::SdlInput); }
     applySdlHints();
     if (!initSdl()) {
         running_.store(false);
