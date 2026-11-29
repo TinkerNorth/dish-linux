@@ -666,7 +666,7 @@ void SlotRouter::writeTriggerEffects(
         return;
     case reducer::FeedbackTarget::DirectUsb:
         if (route.direct.has_value() && deps_.usbManager != nullptr) {
-            deps_.usbManager->applyTriggerEffects(*route.direct, left.data(), right.data());
+            deps_.usbManager->applyTriggerEffects(*route.direct, left, right);
         }
         return;
     case reducer::FeedbackTarget::None:

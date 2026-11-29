@@ -19,6 +19,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <mutex>
@@ -203,7 +204,7 @@ TEST_CASE("a family without the actuator writes nothing", "[usb][manager][feedba
     // gateway an empty buffer.
     Harness h(kSonyVid, kDualShock4Pid);
     REQUIRE(h.manager->isDirectClaimed(kSonyVid, kDualShock4Pid));
-    const std::uint8_t block[kTriggerEffectBlockBytes] = {};
+    const std::array<std::uint8_t, kTriggerEffectBlockBytes> block{};
     CHECK_FALSE(h.manager->applyTriggerEffects(kSonyVid, kDualShock4Pid, block, block));
     CHECK_FALSE(h.manager->applyPlayerLeds(kSonyVid, kDualShock4Pid, 0x01));
     CHECK(h.gateway.writes().empty());
@@ -273,8 +274,8 @@ TEST_CASE("a released claim forgets the handoff so a replug re-sends it",
 
 TEST_CASE("trigger effect blocks reach the gateway in report order", "[usb][manager][feedback]") {
     Harness h(kSonyVid, kDualSensePid);
-    std::uint8_t left[kTriggerEffectBlockBytes];
-    std::uint8_t right[kTriggerEffectBlockBytes];
+    std::array<std::uint8_t, kTriggerEffectBlockBytes> left{};
+    std::array<std::uint8_t, kTriggerEffectBlockBytes> right{};
     for (std::size_t i = 0; i < kTriggerEffectBlockBytes; ++i) {
         left[i] = static_cast<std::uint8_t>(0x10 + i);
         right[i] = static_cast<std::uint8_t>(0x20 + i);
