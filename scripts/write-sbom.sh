@@ -61,8 +61,12 @@ while IFS= read -r -d '' lib; do
     printf '%s\t%s\t%s\n' "${name}" "${owner}" "${pkg_version}" >> "${bundled}"
 done < <(find "${appdir}/usr/lib" -maxdepth 1 -type f -name '*.so*' -print0 | sort -z)
 
+# The SDK's user agent, a string the linked SDK carries. Not a symbol: `nm`
+# found no sentry_init in the bundle's dish even when the SDK was built in
+# (appimage-ci.yml with a DSN), so a release's document left sentry-native out
+# of the AppImage.
 sentry_in_appimage=false
-if nm "${appdir}/usr/bin/dish" 2>/dev/null | grep -q ' sentry_init$'; then sentry_in_appimage=true; fi
+if grep -aqF "sentry.native/${DISH_SENTRY_NATIVE_VERSION}" "${appdir}/usr/bin/dish"; then sentry_in_appimage=true; fi
 
 # The build host's distribution, so a scanner matches its packages' advisories.
 os_id="$(sed -n 's/^ID=//p' /etc/os-release | tr -d '"')"

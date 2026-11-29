@@ -12,11 +12,15 @@
 # different binary, so its install, launch and SBOM checks say nothing about
 # the release. linux-ci.yml's package lanes and appimage-ci.yml build with a
 # DSN that resolves nowhere and run this after the build: the build tree's
-# dish (the unstripped binary scripts/sentry-cli.sh uploads symbols for) must
-# link sentry_init, and the AppImage's components SBOM, when given, must name
-# sentry-native and libcurl as carried by the AppImage.
+# dish (the binary scripts/sentry-cli.sh uploads symbols for) must carry the
+# pinned SDK's user agent, sentry.native/<version>, and the AppImage's
+# components SBOM, when given, must name sentry-native and libcurl as carried
+# by the AppImage. A string, not a symbol: on the x86_64 runner the build
+# tree's dish showed no sentry_init symbol even with the SDK built in.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# shellcheck source=scripts/tools.sh
+source scripts/tools.sh
 
 tree="${1:?usage: $0 <build tree> [<components.spdx.json>]}"
 sbom="${2:-}"
@@ -28,8 +32,8 @@ fail() {
 
 bin="$(find "${tree}" -maxdepth 2 -type f -name dish -perm -u+x -print -quit)"
 [ -n "${bin}" ] || fail "no dish binary under ${tree}"
-nm "${bin}" | grep -q ' sentry_init$' \
-    || fail "${bin} does not link the Sentry SDK; a release build does (set DISH_SENTRY_DSN for this lane)"
+grep -aqF "sentry.native/${DISH_SENTRY_NATIVE_VERSION}" "${bin}" \
+    || fail "${bin} does not link the Sentry SDK ${DISH_SENTRY_NATIVE_VERSION}; a release build does (set DISH_SENTRY_DSN for this lane)"
 echo "${bin} links the Sentry SDK"
 
 if [ -n "${sbom}" ]; then
