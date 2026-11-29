@@ -265,6 +265,12 @@ jobs:
       - name: Build the .deb
         run: ./scripts/build-deb.sh
 
+      # release.yml builds this package with the SENTRY_DSN secret, which
+      # compiles the Sentry SDK in; the package installed and launched below
+      # must be that binary, not one without the SDK.
+      - name: The .deb carries the Sentry SDK, as a release's does
+        run: ./scripts/check-sentry-linked.sh build-package
+
       # Desktop entry and AppStream validation, lintian, the payload, then the
       # install and launch: scripts/test-package.sh, as release.yml runs it.
       - name: Check, install and launch the .deb
@@ -302,9 +308,12 @@ jobs:
       - name: Install build and packaging dependencies
         run: ./scripts/package-deps.sh rpm
 
-      # No DSN here, so the Sentry SDK is neither fetched nor built.
       - name: Build the .rpm
         run: ./scripts/build-rpm.sh
+
+      # As for the .deb: the binary release.yml builds links the Sentry SDK.
+      - name: The .rpm carries the Sentry SDK, as a release's does
+        run: ./scripts/check-sentry-linked.sh build-package
 
       # The payload, the udev reload scriptlet, then the install and launch.
       - name: Check, install and launch the .rpm

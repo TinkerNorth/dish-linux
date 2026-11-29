@@ -50,6 +50,12 @@ jobs:
           scripts/write-sbom.sh build-appimage/AppDir dist/dish-linux-components.spdx.json
           scripts/check-sbom.sh dist/dish-linux-components.spdx.json
 
+      # release.yml builds the AppImage with the SENTRY_DSN secret, which
+      # links the Sentry SDK and libcurl into the bundle and sends the SBOM
+      # down the branch that names them; the bundle tested here must be that one.
+      - name: The AppImage carries the Sentry SDK, as a release's does
+        run: ./scripts/check-sentry-linked.sh build-appimage/cmake dist/dish-linux-components.spdx.json
+
       # The platform plugins that went into the bundle, in the log, so a
       # failure of the script's name check comes with the whole list.
       - name: List the bundled platform plugins
