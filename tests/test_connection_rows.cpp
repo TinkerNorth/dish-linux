@@ -37,9 +37,9 @@ TEST_CASE("glyph: satellite Connecting/Found/Ready/Unstable use the base glyph",
 
 TEST_CASE("glyph: a Moonlight row has no glyph of its own and takes the satellite's",
           "[rows][glyph]") {
-    for (const auto state : {UiLinkState::Found, UiLinkState::Saved, UiLinkState::Stale,
-                             UiLinkState::Ready, UiLinkState::Connecting, UiLinkState::Connected,
-                             UiLinkState::Unstable}) {
+    for (const auto state :
+         {UiLinkState::Found, UiLinkState::Saved, UiLinkState::Stale, UiLinkState::Ready,
+          UiLinkState::Connecting, UiLinkState::Connected, UiLinkState::Unstable}) {
         CHECK(glyphForConnection(ConnectionKind::Moonlight, state) ==
               glyphForConnection(ConnectionKind::Satellite, state));
     }

@@ -56,7 +56,8 @@ std::string appended(const char* start, std::size_t cap, const char* part) {
 class ScratchDir {
   public:
     ScratchDir() {
-        std::string pattern = (std::filesystem::temp_directory_path() / "dish-crash-XXXXXX").string();
+        std::string pattern =
+            (std::filesystem::temp_directory_path() / "dish-crash-XXXXXX").string();
         REQUIRE(::mkdtemp(pattern.data()) != nullptr);
         path_ = pattern;
     }
@@ -196,7 +197,7 @@ TEST_CASE("the crash log is created for this user alone and appended to", "[cras
     }
     const std::string file = scratch.child("crash.log");
     CHECK(contentsOf(file) == "one\ntwo\n");
-    struct stat written {};
+    struct stat written{};
     REQUIRE(::stat(file.c_str(), &written) == 0);
     CHECK((written.st_mode & 0777U) == 0600U);
 }

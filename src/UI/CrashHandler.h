@@ -78,7 +78,7 @@ inline int openLogDirectory(const char* dir) {
     const int fd = ::open(dir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     if (fd < 0) { return -1; }
     constexpr mode_t kWritableByOthers = S_IWGRP | S_IWOTH;
-    struct stat described {};
+    struct stat described{};
     const bool statted = ::fstat(fd, &described) == 0;
     const bool ours = statted && described.st_uid == ::geteuid();
     const bool othersCanWrite = (described.st_mode & kWritableByOthers) != 0U;
