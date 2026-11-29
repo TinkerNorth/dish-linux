@@ -134,9 +134,14 @@ installed and started on every pull request.
 - `packaging/repo/sign-rpm.sh` runs the gpg that holds the key: Ubuntu's rpm
   names `/usr/bin/gpg2`, which only the gnupg2 package installs, so signing
   worked on the runner image and failed in a plain Ubuntu 24.04.
-- CodeQL analyses first-party code only: the vendored ENet is built before
-  CodeQL starts tracing, and OSV-Scanner watches it. Dependency review runs on
-  every pull request.
+- Code scanning holds first-party code only. The vendored ENet is built
+  before CodeQL starts tracing, and OSV-Scanner watches it. The moc output
+  compiles into the client's own target, so it is analysed, and its results
+  (16 of the 40 alerts the first uploads raised) are dropped before the
+  upload by `scripts/filter-sarif.py`, the filter the fleet shares, which
+  reads `.github/codeql/codeql-config.yml`.
+  `scripts/check-version-consistency.sh` holds that list to the build
+  directory and nothing else. Dependency review runs on every pull request.
 - clang-tidy is pinned at 23.1.4, and no bitwise operator in the code takes a
   signed operand any more (its `bugprone-signed-bitwise` check found 481
   sites): bytes and half-words widen through `src/core/Bits.h`, the helpers

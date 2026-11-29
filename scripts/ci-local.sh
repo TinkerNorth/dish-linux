@@ -111,6 +111,9 @@ have() {
 step "Version mirrors and pins"
 scripts/check-version-consistency.sh
 
+step "SARIF filter tests (codeql.yml's upload)"
+python3 -m unittest discover -s scripts -p 'filter_sarif_test.py' -t scripts
+
 step "clang-format (check only)"
 if have clang-format; then
     # A formatter of another version disagrees on layout, and a green run with
