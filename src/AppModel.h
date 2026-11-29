@@ -626,6 +626,12 @@ class AppModel : public QObject {
     // the user's behalf, so it owes them the reason.
     void applyBindingPresence();
 
+    // The SDL thread, each claim's read thread and each session's receive thread ask for their
+    // priority through these as they start. Before every holder, which takes it at construction.
+    source::DbusPriorityBus priorityBus_;
+    source::PriorityRequester priority_{priorityBus_, util::runningInFlatpak()
+                                                          ? source::PriorityBroker::Portal
+                                                          : source::PriorityBroker::RealtimeKit};
     std::unique_ptr<net::ConnectionStore> store_;
     net::WifiConnectionManager* wifi_;
     net::ConnectionHub* hub_;
@@ -804,12 +810,6 @@ class AppModel : public QObject {
     source::UsbPathPreferenceRepository usbPathRepo_;
     source::UsbPathPreferenceStore usbPathStore_;
     std::unique_ptr<source::usb::HidrawGateway> usbGateway_;
-    // The SDL thread, each claim's read thread and each session's receive thread ask for their
-    // priority through these as they start.
-    source::DbusPriorityBus priorityBus_;
-    source::PriorityRequester priority_{priorityBus_, util::runningInFlatpak()
-                                                          ? source::PriorityBroker::Portal
-                                                          : source::PriorityBroker::RealtimeKit};
     UsbObserver usbObserver_;
     std::unique_ptr<source::usb::UsbGamepadManager> usbManager_;
     QTimer* usbScanTimer_;

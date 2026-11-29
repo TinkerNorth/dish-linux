@@ -204,8 +204,10 @@ constexpr std::int64_t kReverseDeadlineMs = 120'000;
 
 } // namespace
 
-WifiConnectionManager::WifiConnectionManager(ConnectionStore* store, QObject* parent)
-    : QObject(parent), store_(store), http_(new HTTPClient(this)) {
+WifiConnectionManager::WifiConnectionManager(ConnectionStore* store,
+                                             const source::PriorityRequester& priority,
+                                             QObject* parent)
+    : QObject(parent), store_(store), http_(new HTTPClient(this)), priority_(priority) {
     deviceId_ = store_->getOrCreateDeviceId();
     deviceName_ = QHostInfo::localHostName();
     if (deviceName_.isEmpty()) { deviceName_ = QStringLiteral("Linux"); }
@@ -832,7 +834,7 @@ void WifiConnectionManager::onSessionReply(const QString& id,
         return;
     }
     auto client = std::make_shared<SatelliteClient>();
-    client->setPriorityRequester(priority_);
+    client->setPriorityRequester(&priority_);
     const bool socketOpened = client->openSocket(server.ip.toStdString(), server.udpPort);
     if (!socketOpened) {
         onGrantUnusable(conn, server, intent, *resp.connectionId);
