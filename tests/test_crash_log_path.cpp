@@ -9,14 +9,26 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <csignal>
 #include <cstddef>
+#include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <initializer_list>
+#include <iterator>
 #include <string>
+#include <system_error>
 
 using dish::crash::appendPath;
 using dish::crash::kPathMax;
 using dish::crash::logPathFor;
+using dish::crash::openLogDirectory;
+using dish::crash::openLogFile;
 using dish::crash::signalName;
 
 namespace {
@@ -37,6 +49,42 @@ std::string appended(const char* start, std::size_t cap, const char* part) {
     appendPath(buf, cap, part);
     for (std::size_t i = cap; i < sizeof(buf); ++i) { REQUIRE(buf[i] == '#'); }
     return buf;
+}
+
+// A fresh directory under the system's temporary one (mkdtemp makes it 0700), removed with
+// everything in it.
+class ScratchDir {
+  public:
+    ScratchDir() {
+        std::string pattern = (std::filesystem::temp_directory_path() / "dish-crash-XXXXXX").string();
+        REQUIRE(::mkdtemp(pattern.data()) != nullptr);
+        path_ = pattern;
+    }
+    ~ScratchDir() {
+        std::error_code failed;
+        std::filesystem::remove_all(path_, failed);
+    }
+    ScratchDir(const ScratchDir&) = delete;
+    ScratchDir& operator=(const ScratchDir&) = delete;
+
+    const std::string& path() const { return path_; }
+    std::string child(const char* name) const { return path_ + "/" + name; }
+
+  private:
+    std::string path_;
+};
+
+// A descriptor the test closes however it ends.
+struct OpenFd {
+    int fd;
+    ~OpenFd() {
+        if (fd >= 0) { ::close(fd); }
+    }
+};
+
+std::string contentsOf(const std::string& file) {
+    std::ifstream in(file, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
 } // namespace
@@ -101,4 +149,66 @@ TEST_CASE("appendPath truncates against what the buffer already holds", "[crash]
 TEST_CASE("appendPath adds nothing once the buffer is full", "[crash][append]") {
     REQUIRE(appended("abcdefg", 8, "/dish") == "abcdefg");
     REQUIRE(appended("", 1, "/dish").empty());
+}
+
+TEST_CASE("the crash log's directory opens when it is this user's and only this user can write it",
+          "[crash][logdir]") {
+    const ScratchDir scratch;
+    const OpenFd dir{openLogDirectory(scratch.path().c_str())};
+    CHECK(dir.fd >= 0);
+}
+
+TEST_CASE("a log directory someone else can write is refused, since they could plant the log",
+          "[crash][logdir]") {
+    for (const mode_t mode : {0720U, 0702U, 0770U, 0777U, 01777U}) {
+        const ScratchDir scratch;
+        REQUIRE(::chmod(scratch.path().c_str(), mode) == 0);
+        const OpenFd dir{openLogDirectory(scratch.path().c_str())};
+        CHECK(dir.fd == -1);
+    }
+}
+
+TEST_CASE("a link in the log directory's place is refused", "[crash][logdir]") {
+    const ScratchDir scratch;
+    const std::string real = scratch.child("real");
+    const std::string link = scratch.child("link");
+    REQUIRE(::mkdir(real.c_str(), 0700) == 0);
+    REQUIRE(::symlink(real.c_str(), link.c_str()) == 0);
+    const OpenFd dir{openLogDirectory(link.c_str())};
+    CHECK(dir.fd == -1);
+}
+
+TEST_CASE("a log directory this user does not own is refused", "[crash][logdir]") {
+    // Root owns the root directory, and nobody else can write it.
+    if (::geteuid() == 0) { SKIP("running as root, which owns every directory to test against"); }
+    const OpenFd dir{openLogDirectory("/")};
+    CHECK(dir.fd == -1);
+}
+
+TEST_CASE("the crash log is created for this user alone and appended to", "[crash][logdir]") {
+    const ScratchDir scratch;
+    const OpenFd dir{openLogDirectory(scratch.path().c_str())};
+    REQUIRE(dir.fd >= 0);
+    for (const char* line : {"one\n", "two\n"}) {
+        const OpenFd log{openLogFile(dir.fd)};
+        REQUIRE(log.fd >= 0);
+        REQUIRE(::write(log.fd, line, std::strlen(line)) == 4);
+    }
+    const std::string file = scratch.child("crash.log");
+    CHECK(contentsOf(file) == "one\ntwo\n");
+    struct stat written {};
+    REQUIRE(::stat(file.c_str(), &written) == 0);
+    CHECK((written.st_mode & 0777U) == 0600U);
+}
+
+TEST_CASE("a crash.log that is a link is refused, never followed", "[crash][logdir]") {
+    const ScratchDir scratch;
+    const std::string victim = scratch.child("victim");
+    std::ofstream{victim}.put('v');
+    REQUIRE(::symlink(victim.c_str(), scratch.child("crash.log").c_str()) == 0);
+    const OpenFd dir{openLogDirectory(scratch.path().c_str())};
+    REQUIRE(dir.fd >= 0);
+    const OpenFd log{openLogFile(dir.fd)};
+    CHECK(log.fd == -1);
+    CHECK(contentsOf(victim) == "v");
 }

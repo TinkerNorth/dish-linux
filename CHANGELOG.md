@@ -57,6 +57,15 @@ installed and started on every pull request.
   commit, is verified with `cosign verify-blob-attestation` naming that
   commit.
 
+- **A crash cannot be made to write its backtrace into another file.** The
+  crash handler opened `$XDG_STATE_HOME/dish/crash.log` by path from inside
+  the signal handler and followed a link in its place, so anyone who could
+  write that directory (one under a shared location such as `/tmp`, when
+  `XDG_STATE_HOME` points there) could have a crash append to any file the
+  user can write. The directory is now opened once at start-up and kept only
+  if it is the user's own and nobody else can write it, and the handler opens
+  the log relative to it and never through a link.
+
 ### Changed
 
 - **Built with Qt 6.12.1, the current LTS.** CI and the AppImage move from
