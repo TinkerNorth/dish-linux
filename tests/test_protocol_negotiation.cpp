@@ -17,6 +17,7 @@ using dish::reducer::compatForOutcome;
 using dish::reducer::ProtocolCompat;
 using dish::reducer::protocolCompatBlocks;
 using dish::reducer::ProtocolOutcome;
+using dish::reducer::ProtocolRange;
 using dish::reducer::ProtocolVerdict;
 using dish::reducer::protocolVerdictTerminal;
 using dish::reducer::settleAccepted;
@@ -103,18 +104,29 @@ TEST_CASE("a 409 whose floor is above us means update the app", "[protocol][nego
 
 TEST_CASE("a 409 whose ceiling is below our floor means update the satellite",
           "[protocol][negotiation]") {
-    // Only reachable once this client's floor rises above 1; written now so the
-    // rule is pinned before the floor moves.
-    const auto out = settleRejected(/*supported=*/proto::kProtocolVersionMin - 1,
-                                    /*supportedMin=*/proto::kProtocolVersionMin - 1);
-    if constexpr (proto::kProtocolVersionMin > 1) {
-        CHECK(out.verdict == ProtocolVerdict::UpdateSatellite);
-        CHECK(protocolVerdictTerminal(out.verdict));
-    } else {
-        // With a floor of 1 the bounds are 0, which is the unusable case: a
-        // body that names no range cannot say which end is behind.
-        CHECK(out.verdict == ProtocolVerdict::Unusable);
-    }
+    // This client's floor is 1, below any ceiling a satellite can name, so the rule is pinned
+    // against a client that has dropped protocol 1.
+    const ProtocolRange withoutOne{/*min=*/2, /*max=*/proto::kProtocolVersion};
+    const auto out = settleRejected(/*supported=*/1, /*supportedMin=*/1, withoutOne);
+    CHECK(out.verdict == ProtocolVerdict::UpdateSatellite);
+    CHECK(protocolVerdictTerminal(out.verdict));
+}
+
+TEST_CASE("a 409 that reaches our floor still retries", "[protocol][negotiation]") {
+    const ProtocolRange withoutOne{/*min=*/2, /*max=*/proto::kProtocolVersion};
+    const auto out = settleRejected(/*supported=*/2, /*supportedMin=*/1, withoutOne);
+    CHECK(out.verdict == ProtocolVerdict::RetryLower);
+    CHECK(out.settledVersion == 2);
+}
+
+TEST_CASE("a 409 is judged against the range this client speaks", "[protocol][negotiation]") {
+    // The range a caller leaves out is the build's own.
+    const ProtocolRange ours;
+    CHECK(ours.min == proto::kProtocolVersionMin);
+    CHECK(ours.max == proto::kProtocolVersion);
+    // With a floor of 1, bounds of 0 are the unusable case: a body that names no range cannot
+    // say which end is behind.
+    CHECK(settleRejected(/*supported=*/0, /*supportedMin=*/0).verdict == ProtocolVerdict::Unusable);
 }
 
 TEST_CASE("a 409 with an overlapping range retries at the satellite's ceiling",

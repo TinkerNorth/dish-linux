@@ -78,28 +78,35 @@ inline ProtocolOutcome settleAccepted(int echoedVersion) {
     return out;
 }
 
+// The versions a client speaks end to end; by default this build's.
+struct ProtocolRange {
+    int min = proto::kProtocolVersionMin;
+    int max = proto::kProtocolVersion;
+};
+
 // The 409 path. `supported` / `supportedMin` come from the error body; pass 0
 // for a field the body did not carry.
-inline ProtocolOutcome settleRejected(int supported, int supportedMin) {
+inline ProtocolOutcome settleRejected(int supported, int supportedMin, ProtocolRange ours = {}) {
     ProtocolOutcome out;
+    out.settledVersion = ours.max;
     // A body that carries no usable range, or an inverted one, cannot say which
     // end is behind.
     if (supported <= 0 || supportedMin <= 0 || supportedMin > supported) {
         out.verdict = ProtocolVerdict::Unusable;
         return out;
     }
-    if (supportedMin > proto::kProtocolVersion) {
+    if (supportedMin > ours.max) {
         out.verdict = ProtocolVerdict::UpdateDish;
         return out;
     }
-    if (supported < proto::kProtocolVersionMin) {
+    if (supported < ours.min) {
         out.verdict = ProtocolVerdict::UpdateSatellite;
         return out;
     }
     // The ranges overlap. The highest common version is `supported`, since a
     // 409 for our offer means `supported` is below it.
     out.verdict = ProtocolVerdict::RetryLower;
-    out.settledVersion = supported < proto::kProtocolVersion ? supported : proto::kProtocolVersion;
+    out.settledVersion = supported < ours.max ? supported : ours.max;
     return out;
 }
 
