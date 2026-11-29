@@ -127,7 +127,10 @@ installed and started on every pull request.
 - The pull-request .deb, .rpm and AppImage lanes build with a DSN that
   resolves nowhere, so they install, launch and describe the binary a release
   ships, with the Sentry SDK (and, in the AppImage, libcurl) linked in;
-  `scripts/check-sentry-linked.sh` fails a lane whose binary lacks it.
+  `scripts/check-sentry-linked.sh` fails a lane whose binary lacks it. That
+  lane found the AppImage's components SBOM leaving sentry-native out of the
+  AppImage even when it was linked (`nm` saw no symbol); it now looks for the
+  SDK's user agent string.
 - `packaging/repo/sign-rpm.sh` runs the gpg that holds the key: Ubuntu's rpm
   names `/usr/bin/gpg2`, which only the gnupg2 package installs, so signing
   worked on the runner image and failed in a plain Ubuntu 24.04.
