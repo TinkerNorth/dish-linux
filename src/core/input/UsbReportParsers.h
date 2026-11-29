@@ -329,7 +329,7 @@ inline bool decodeDualShock4(const std::uint8_t* buf, std::size_t len, ParsedRep
     if (bits::anySet(buf[6], 0x40U)) { b |= layout::kXusbLeftThumb; }
     if (bits::anySet(buf[6], 0x80U)) { b |= layout::kXusbRightThumb; }
     // PS/Guide button.
-    if (len > 7 && bits::anySet(buf[7], 0x01U)) { b |= layout::kXusbGuide; }
+    if (bits::anySet(buf[7], 0x01U)) { b |= layout::kXusbGuide; }
     b = setDpadFromHat(b, bits::lowByte(bits::u32(buf[5]) & 0x0FU));
     s.wButtons = bits::low16(b);
 
@@ -365,7 +365,7 @@ inline bool decodeDualShock4(const std::uint8_t* buf, std::size_t len, ParsedRep
         s.finger1X = touchAbsToInt16(bits::loadPacked12Low(t1 + 1), 1919);
         s.finger1Y = touchAbsToInt16(bits::loadPacked12High(t1 + 2), 941);
         // The clickable pad is buf[7] bit 0x02.
-        s.touchpadButton = len > 7 && bits::anySet(buf[7], 0x02U);
+        s.touchpadButton = bits::anySet(buf[7], 0x02U);
         s.touchpadValid = true;
     }
 
@@ -443,7 +443,7 @@ inline bool decodeDualSense(const std::uint8_t* buf, std::size_t len, ParsedRepo
     if (bits::anySet(buf[9], 0x40U)) { b |= layout::kXusbLeftThumb; }
     if (bits::anySet(buf[9], 0x80U)) { b |= layout::kXusbRightThumb; }
     // PS button.
-    if (len > 10 && bits::anySet(buf[10], 0x01U)) { b |= layout::kXusbGuide; }
+    if (bits::anySet(buf[10], 0x01U)) { b |= layout::kXusbGuide; }
     // Mic-mute lives beside the PS button and the touchpad click in button
     // byte 10 (0x04 next to 0x01 and 0x02). The press is an edge, the wire bit
     // is a state: flip the latch on the way down only, so holding the button
@@ -488,7 +488,7 @@ inline bool decodeDualSense(const std::uint8_t* buf, std::size_t len, ParsedRepo
         s.finger1X = touchAbsToInt16(bits::loadPacked12Low(t1 + 1), 1919);
         s.finger1Y = touchAbsToInt16(bits::loadPacked12High(t1 + 2), 1079);
         // Pad-click.
-        s.touchpadButton = len > 10 && bits::anySet(buf[10], 0x02U);
+        s.touchpadButton = bits::anySet(buf[10], 0x02U);
         s.touchpadValid = true;
     }
 
@@ -618,7 +618,7 @@ inline bool decodeGenericHid(const std::uint8_t* buf, std::size_t len, ParsedRep
     std::uint32_t b = 0U;
     b = setDpadFromHat(b, bits::lowByte(bits::u32(buf[4]) & 0x0FU));
     const std::uint8_t btnLo = buf[4];
-    const std::uint8_t btnHi = len > 5 ? buf[5] : 0;
+    const std::uint8_t btnHi = buf[5];
     if (bits::anySet(btnLo, 0x10U)) { b |= layout::kXusbA; }
     if (bits::anySet(btnLo, 0x20U)) { b |= layout::kXusbB; }
     if (bits::anySet(btnLo, 0x40U)) { b |= layout::kXusbX; }

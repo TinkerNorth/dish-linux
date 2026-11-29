@@ -17,15 +17,15 @@ namespace dish::reducer {
 // A descriptor reporting a larger max packet size is high-speed.
 inline constexpr int kMaxFsInterruptPacket = 64;
 
-// The theoretical rate from bInterval. The exponent is clamped to [0,15] so an
-// absurd bInterval cannot overflow the shift.
+// The theoretical rate from bInterval. Past the guard bInterval is at least 1, so
+// the exponent starts at 0; it is capped at 15 so an absurd bInterval cannot
+// overflow the shift.
 inline int computeUsbPollRateHz(int epInterval, int epMaxPacketSize) {
     if (epInterval <= 0) { return 0; }
     const bool isHighSpeed = epMaxPacketSize > kMaxFsInterruptPacket;
     std::int64_t periodMicros = 0;
     if (isHighSpeed) {
         int exp = epInterval - 1;
-        if (exp < 0) { exp = 0; }
         if (exp > 15) { exp = 15; }
         periodMicros = bits::pow2(static_cast<unsigned>(exp)) * 125;
     } else {
