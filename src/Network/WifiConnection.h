@@ -87,7 +87,7 @@ class WifiConnection : public QObject {
 
     // Rounded to the 0.1 ms display precision. 0 / 0 with no live session or an
     // unseeded window, and zeroed on teardown so a dead row shows no figure.
-    double latencyOneWayMs() const { return latencyOneWayMs_; }
+    double latencyOneWayMs() const { return static_cast<double>(latencyTenthsMs_) / 10.0; }
     int latencySamples() const { return latencySamples_; }
 
     // What the heartbeat-ack epoch is compared against. -1 until the first PUT.
@@ -296,8 +296,9 @@ class WifiConnection : public QObject {
     std::optional<QString> boundSlotId_;
     int lastAppliedEpoch_ = -1;
     bool mouseControlGranted_ = false;
-    // Main-thread only.
-    double latencyOneWayMs_ = 0.0;
+    // Main-thread only. In tenths of a millisecond, the display precision, so a change is an
+    // integer comparison.
+    long latencyTenthsMs_ = 0;
     int latencySamples_ = 0;
 
     // std::map, not QHash, so descriptor iteration order stays deterministic and

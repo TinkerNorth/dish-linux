@@ -109,7 +109,7 @@ void WifiConnection::teardownClient() {
     mouseControlGranted_ = false;
     // Session-scoped, so a reconnect must not show the old figure. Every teardown
     // path emits changed() right after, so no telemetryChanged is needed.
-    latencyOneWayMs_ = 0.0;
+    latencyTenthsMs_ = 0;
     latencySamples_ = 0;
     rekeyRequested_ = false;
     resetHostControllerAudio();
@@ -164,11 +164,9 @@ void WifiConnection::markConnected(const std::shared_ptr<SatelliteClient>& clien
 // Rounded to the display precision so sub-jitter median moves do not re-emit.
 void WifiConnection::publishLatency(const SatelliteClient& c) {
     const auto latency = c.latencySnapshot();
-    const double rounded = latency.samples > 0
-                               ? static_cast<double>(std::lround(latency.oneWayMs * 10.0)) / 10.0
-                               : 0.0;
-    if (rounded == latencyOneWayMs_ && latency.samples == latencySamples_) { return; }
-    latencyOneWayMs_ = rounded;
+    const long tenths = latency.samples > 0 ? std::lround(latency.oneWayMs * 10.0) : 0;
+    if (tenths == latencyTenthsMs_ && latency.samples == latencySamples_) { return; }
+    latencyTenthsMs_ = tenths;
     latencySamples_ = latency.samples;
     emit telemetryChanged();
 }
