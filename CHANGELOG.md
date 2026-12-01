@@ -16,7 +16,7 @@ the repos share a version number.
 
 ---
 
-## [2.9.0] - 2026-11-30
+## [2.9.0] - 2026-12-01
 
 The Linux packages that 2.8.1 shipped broken work again: the Arch package
 starts, the DNF repository installs, and the .deb and the .rpm no longer
