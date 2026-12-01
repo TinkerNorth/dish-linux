@@ -418,3 +418,31 @@ Description: Wireless gamepad client for the Satellite server
  .
  Dish never installs its own updates - it checks, and links out to the release.
 
+Package: dish
+Architecture: amd64
+Version: 2.9.0
+Priority: optional
+Section: utils
+Maintainer: TinkerNorth <security@tinkernorth.com>
+Installed-Size: 7092
+Depends: qml6-module-qtqml, qml6-module-qtqml-workerscript, qml6-module-qtquick, qml6-module-qtquick-window, qml6-module-qtquick-controls, qml6-module-qtquick-templates, qml6-module-qtquick-layouts, qml6-module-qtquick-effects, libqt6svg6, qt6-svg-plugins, qt6-qpa-plugins, hicolor-icon-theme, libc6 (>= 2.38), libcurl4t64 (>= 7.16.2), libgcc-s1 (>= 3.3.1), libopus0 (>= 1.1), libqt6core6t64 (>= 6.8.2), libqt6dbus6 (>= 6.8.2), libqt6gui6 (>= 6.6.0), libqt6network6 (>= 6.7.2), libqt6qml6 (>= 6.6.0), libqt6quick6 (>= 6.6.0), libqt6quickcontrols2-6 (>= 6.6.0), libsdl2-2.0-0 (>= 2.24.0), libsodium23 (>= 1.0.8), libssl3t64 (>= 3.0.0), libstdc++6 (>= 14)
+Recommends: udev, qt6-wayland, xdg-utils
+Suggests: bluez, gnome-shell-extension-appindicator
+Filename: pool/main/d/dish/dish_2.9.0_amd64.deb
+Size: 3036614
+MD5sum: 39a0be8fbb5c837345fa35b94e20cbac
+SHA1: e0625afa198ed18999f44f3ce3c65a2cb81af9d3
+SHA256: c519707f208252f2d0adad83db1517acaa70b467997aab6c94ed9d3f18fb2e84
+SHA512: 30ca333cc4fac962b12bd79b6c4884360a6285f2b14cd841788ecc301735000f446b24574f90baa16feae67b97e1c4e527c076280e00a516f1cee176a9b278a2
+Homepage: https://github.com/TinkerNorth/dish-linux
+Description: Wireless gamepad client for the Satellite server
+ Dish streams a local gamepad to a Satellite server over the LAN on an
+ encrypted UDP channel: sticks, buttons, motion and touchpad out, rumble and
+ battery back. It discovers servers over broadcast and mDNS, pairs with
+ trust-on-first-use key pinning, and can drive up to four pads at once.
+ .
+ Supported pads may also be claimed directly over USB for a higher polling
+ rate; that path needs the hidraw udev rule this package installs.
+ .
+ Dish never installs its own updates - it checks, and links out to the release.
+

@@ -1,24 +1,24 @@
 Architectures: amd64
 Codename: stable
 Components: main
-Date: Mon, 23 Nov 2026 10:28:14 +0000
+Date: Tue, 01 Dec 2026 20:47:53 +0000
 Description: Dish Linux package repository
 Label: Dish
 Origin: TinkerNorth
 Suite: stable
 MD5Sum:
- 6288debc2a32fa99917fd41cf2fe24c8             1492 Release
- a93489ed6792d00b1d967a5ef80be700            28627 main/binary-amd64/Packages
- a273e8086392c6952fcdcb0e6100e8a9             3985 main/binary-amd64/Packages.gz
+ b1bb1da9e960c9320a0f0267b02460be             1492 Release
+ 9bd9a3125ab5458d9fcc97c5f677d1a7            30524 main/binary-amd64/Packages
+ 5c8837b571859080ccfb105b77c6ac7f             4186 main/binary-amd64/Packages.gz
 SHA1:
- 4d860b09861e5600c51eb3f7e7acb7d1609f0003             1492 Release
- 0877c9980c189aa7ee22ccc1f4830ed9f131ac76            28627 main/binary-amd64/Packages
- 044a762469354b518ed35fdd81f6816d565ff4ef             3985 main/binary-amd64/Packages.gz
+ d7995febcb5f1a9a0a21d7d582ff2a2925cbf29d             1492 Release
+ 3d633de22adc512e6defa069c5ff53e36840a29b            30524 main/binary-amd64/Packages
+ 582f110b58760d9e75aaa020f0c66749d78dc756             4186 main/binary-amd64/Packages.gz
 SHA256:
- ae7dbda4cbdd9eb89890d09eee7ba659a0b684d8ff2041dda610d990e792f2ad             1492 Release
- 3aec41695180efb13abcf055dfd5b9ceffa379dfdabfc06d71245a40c8540567            28627 main/binary-amd64/Packages
- e7e485a2deb718f2549be5e3ad250c21369385c41960af0697aa5b8f2a1bbd23             3985 main/binary-amd64/Packages.gz
+ d70f8acdb25df654ba296698e7b538eb292116d29b9323468780301f056f2ebb             1492 Release
+ e207145fd3773963d37b7e19c5f196187fb669bfb32d5b8e6d959429734eb94b            30524 main/binary-amd64/Packages
+ 5ddfa2338ad39c6a6af1b8d303b7dd17dcaa53ac4064c505ab2e14d1b8572cff             4186 main/binary-amd64/Packages.gz
 SHA512:
- c61a6f8bd16d963b6abc2e0888d80484c5c5e15aed52be48f56a1b07f6041fe613deddf9ecef778a6d6ab2b24045c9d2cbfe2ac2779d2a2963dd6e2daf9bd28a             1492 Release
- 02365ad53cec88a797d54a5e680d62bd48fee605da6e087cb21a558614d5e6f713a09b78658c777d024cf44aba40edfe9f5cf23bb90a701823111d6fbac0d08b            28627 main/binary-amd64/Packages
- 8f5a96f0c08180d731c3617cb1f02f339ff7718b2aa69f1802fd693e3850ee566062ae52b2e369b83d4ac71b64af0be43adf9dde78af4445d23c41278f19b486             3985 main/binary-amd64/Packages.gz
+ 8dd89238ab7c9fb49205613d70924ed0e1f3f91e6a8c140c933d7e37e58546fa784306f0a06b4491688677ae70ef76a756ad74481bbe8fbaf379a25d9901402c             1492 Release
+ 6a3a794633ed11c905f4c3f9993051c981805adf7f1059510fee30b9b52658f9910e2dce60960a1499512255e20e62a57f8873d8f9aa7ab090bedb83a42d40c2            30524 main/binary-amd64/Packages
+ 485463a2369c06be10fe2054b6754c3e0eecf66f45ad451ef40526b83f92ba86f98484ceb5ee1bff7c2d813eae7960acd9eca32084350604f5ff62b5c9e81d24             4186 main/binary-amd64/Packages.gz
