@@ -210,7 +210,7 @@ Item {
                     tone: banner.padTone
                     showSub: !banner.compact
                     Layout.preferredWidth: 232
-                    Layout.minimumWidth: 160
+                    Layout.minimumWidth: 110
                     Layout.alignment: Qt.AlignVCenter
                 }
 
@@ -219,7 +219,7 @@ Item {
                     transmitting: banner.transmitting
                     label: banner.foldLabel ? "" : banner.wireLabel
                     Layout.fillWidth: true
-                    Layout.minimumWidth: 60
+                    Layout.minimumWidth: 48
                     Layout.alignment: Qt.AlignVCenter
                 }
 
@@ -231,7 +231,7 @@ Item {
                     tone: banner.hostTone
                     showSub: !banner.compact
                     Layout.preferredWidth: 232
-                    Layout.minimumWidth: 160
+                    Layout.minimumWidth: 110
                     Layout.alignment: Qt.AlignVCenter
                 }
             }
@@ -303,8 +303,8 @@ Item {
 
                             Rectangle {
                                 id: circle
-                                Layout.preferredWidth: 16
-                                Layout.preferredHeight: 16
+                                Layout.preferredWidth: Math.max(16, Tokens.textCaption + Tokens.s2)
+                                Layout.preferredHeight: Math.max(16, Tokens.textCaption + Tokens.s2)
                                 Layout.alignment: Qt.AlignVCenter
                                 radius: width / 2
                                 color: marker.current ? Theme.primary

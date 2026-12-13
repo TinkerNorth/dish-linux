@@ -132,6 +132,19 @@ ApplicationWindow {
 
     // Skip is a completion too, or the welcome loops forever.
     Component.onCompleted: {
+        // Clamp default launch geometry to available screen minus 24 px, floored at D-80 minimums.
+        if (Screen.desktopAvailableHeight > 0) {
+            const maxH = Math.max(Tokens.minWindowHeight,
+                                  Screen.desktopAvailableHeight - Tokens.pagePadding);
+            if (root.height > maxH)
+                root.height = maxH;
+        }
+        if (Screen.desktopAvailableWidth > 0) {
+            const maxW = Math.max(Tokens.minWindowWidth,
+                                  Screen.desktopAvailableWidth - Tokens.pagePadding);
+            if (root.width > maxW)
+                root.width = maxW;
+        }
         if (App.onboardingNeeded) {
             const flow = appRoot.push(Qt.resolvedUrl("onboarding/OnboardingFlow.qml"));
             flow.completed.connect(function (runSetup) {

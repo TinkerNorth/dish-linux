@@ -65,40 +65,56 @@ Kit.Page {
 
     ColumnLayout {
         id: bodyColumn
-        width: parent.width
+        width: Math.min(parent ? parent.width : 0, Tokens.contentMaxGrid)
         spacing: Tokens.sectionGap
+        readonly property bool compactHeader: bodyColumn.width < Tokens.windowMedium
+                                              || Tokens.textScale >= 1.5
 
         // ── Controllers ──────────────────────────────────────────────────────
         ColumnLayout {
             Layout.fillWidth: true
             spacing: Tokens.s4
 
-            RowLayout {
+            GridLayout {
                 Layout.fillWidth: true
-                spacing: Tokens.s4
+                columns: bodyColumn.compactHeader ? 1 : 2
+                columnSpacing: Tokens.s4
+                rowSpacing: Tokens.s2
 
-                Kit.SectionHeader { glyph: "pad"; label: qsTr("Controllers") }
-                Item { Layout.fillWidth: true }
-                Kit.LiveStat {
-                    text: App.slotCount > 0
-                          ? qsTr("%n connected", "", App.slotCount)
-                          : qsTr("None connected")
+                Kit.SectionHeader {
+                    glyph: "pad"
+                    label: qsTr("Controllers")
+                    Layout.fillWidth: true
                 }
-                Kit.OutlineButton {
-                    visible: App.slotCount > 0
-                    size: Kit.DishButton.Small
-                    text: qsTr("Set up")
-                    onClicked: if (page.shellApi) page.shellApi.openSetupWizard("")
+                Flow {
+                    spacing: Tokens.s4
+                    Layout.fillWidth: bodyColumn.compactHeader
+                    Layout.alignment: bodyColumn.compactHeader ? Qt.AlignLeft : Qt.AlignRight
+
+                    Kit.LiveStat {
+                        text: App.slotCount > 0
+                              ? qsTr("%n connected", "", App.slotCount)
+                              : qsTr("None connected")
+                    }
+                    Kit.OutlineButton {
+                        visible: App.slotCount > 0
+                        size: Kit.DishButton.Small
+                        text: qsTr("Set up")
+                        onClicked: if (page.shellApi) page.shellApi.openSetupWizard("")
+                    }
                 }
             }
 
             Flow {
+                id: ctrlFlow
                 Layout.fillWidth: true
                 spacing: Tokens.cardGap
 
                 Kit.ControllerCard {
                     visible: App.slotCount === 0
                     empty: true
+                    width: ctrlFlow.width > 0
+                           ? Math.min(Tokens.cardWidth, ctrlFlow.width) : Tokens.cardWidth
                     onPrimaryActionClicked: if (page.shellApi) page.shellApi.openSetupWizard("")
                 }
 
@@ -138,11 +154,13 @@ Kit.Page {
 
                         readonly property var statusInfo: page.controllerStatus(ctrlCell)
 
-                        width: ctrlCard.width
+                        width: ctrlFlow.width > 0
+                               ? Math.min(Tokens.cardWidth, ctrlFlow.width) : Tokens.cardWidth
                         height: ctrlCard.height
 
                         Kit.ControllerCard {
                             id: ctrlCard
+                            width: parent.width
                             name: ctrlCell.name
                             connectionDetail: page.controllerConnectionDetail(ctrlCell)
                             batteryText: ctrlCell.batteryKnown
@@ -194,32 +212,46 @@ Kit.Page {
             Layout.fillWidth: true
             spacing: Tokens.s4
 
-            RowLayout {
+            GridLayout {
                 Layout.fillWidth: true
-                spacing: Tokens.s4
+                columns: bodyColumn.compactHeader ? 1 : 2
+                columnSpacing: Tokens.s4
+                rowSpacing: Tokens.s2
 
-                Kit.SectionHeader { glyph: "satellite"; label: qsTr("PCs") }
-                Item { Layout.fillWidth: true }
-                Kit.LiveStat {
-                    text: page.totalPcCount > 0
-                          ? qsTr("%n online", "", App.onlineCount) + " · "
-                            + qsTr("%n saved", "", page.totalPcCount)
-                          : qsTr("None saved")
+                Kit.SectionHeader {
+                    glyph: "satellite"
+                    label: qsTr("PCs")
+                    Layout.fillWidth: true
                 }
-                Kit.OutlineButton {
-                    size: Kit.DishButton.Small
-                    text: qsTr("Add a PC")
-                    onClicked: if (page.shellApi) page.shellApi.selectDestination(2)
+                Flow {
+                    spacing: Tokens.s4
+                    Layout.fillWidth: bodyColumn.compactHeader
+                    Layout.alignment: bodyColumn.compactHeader ? Qt.AlignLeft : Qt.AlignRight
+
+                    Kit.LiveStat {
+                        text: page.totalPcCount > 0
+                              ? qsTr("%n online", "", App.onlineCount) + " · "
+                                + qsTr("%n saved", "", page.totalPcCount)
+                              : qsTr("None saved")
+                    }
+                    Kit.OutlineButton {
+                        size: Kit.DishButton.Small
+                        text: qsTr("Add a PC")
+                        onClicked: if (page.shellApi) page.shellApi.selectDestination(2)
+                    }
                 }
             }
 
             Flow {
+                id: pcFlow
                 Layout.fillWidth: true
                 spacing: Tokens.cardGap
 
                 Kit.PcCard {
                     visible: page.totalPcCount === 0
                     empty: true
+                    width: pcFlow.width > 0
+                           ? Math.min(Tokens.cardWidth, pcFlow.width) : Tokens.cardWidth
                     onActionClicked: if (page.shellApi) page.shellApi.selectDestination(2)
                 }
 
@@ -248,11 +280,13 @@ Kit.Page {
                             Math.max(satCell.yourSlots,
                                      page.boundCountFor(satCell.connectionId, App.boundSlotCount))
 
-                        width: satCard.width
+                        width: pcFlow.width > 0
+                               ? Math.min(Tokens.cardWidth, pcFlow.width) : Tokens.cardWidth
                         height: satCard.height
 
                         Kit.PcCard {
                             id: satCard
+                            width: parent.width
                             name: satCell.label
                             kindLabel: qsTr("Satellite")
                             address: satCell.ip
@@ -288,6 +322,8 @@ Kit.Page {
                     delegate: Kit.PcCard {
                         id: moonCard
                         required property var modelData
+                        width: pcFlow.width > 0
+                               ? Math.min(Tokens.cardWidth, pcFlow.width) : Tokens.cardWidth
                         readonly property string hostLabel:
                             moonCard.modelData.name && moonCard.modelData.name.length > 0
                             ? moonCard.modelData.name : moonCard.modelData.address
@@ -433,20 +469,19 @@ Kit.Page {
     footer: Item {
         implicitHeight: telemetryRow.implicitHeight + Tokens.s8
 
-        RowLayout {
+        Flow {
             id: telemetryRow
             anchors.left: parent.left
-            anchors.right: parent.right
             anchors.top: parent.top
             anchors.leftMargin: Tokens.pagePadding
-            anchors.rightMargin: Tokens.pagePadding
-            spacing: Tokens.s4
+            width: Math.min(Math.max(0, parent.width - 2 * Tokens.pagePadding),
+                            Tokens.contentMaxGrid)
+            spacing: Tokens.s6
 
             Kit.LiveStat {
                 text: qsTr("events/s %1   sends/s %2")
                           .arg(App.eventsPerSec).arg(App.sendsPerSec)
             }
-            Item { Layout.fillWidth: true }
             Kit.LiveStat {
                 text: qsTr("total %1").arg(App.totalSent)
             }

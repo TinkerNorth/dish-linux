@@ -44,6 +44,8 @@ Kit.Page {
 
     readonly property var shellView: StackView.view
     readonly property var shellApi: page.shellView ? page.shellView.shellApi : null
+    readonly property bool compactRows: page.availableWidth < Tokens.windowMedium
+                                        || Tokens.textScale >= 1.5
 
     function refresh() {
         page.detail = App.slotDetail(page.slotId);
@@ -71,7 +73,7 @@ Kit.Page {
     }
 
     ColumnLayout {
-        width: parent.width
+        width: Math.min(parent ? parent.width : 0, Tokens.contentMaxReading)
         spacing: Tokens.sectionGap
 
         // Gone-object resilience when unplugged
@@ -103,33 +105,34 @@ Kit.Page {
                     contentItem: ColumnLayout {
                         spacing: Tokens.s4
 
-                        RowLayout {
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: Tokens.s1
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: page.detail.bound
+                                      ? qsTr("Sending to %1").arg(page.detail.boundLabel)
+                                      : qsTr("Not bound to any PC")
+                                color: Theme.onSurface
+                                font.pixelSize: Tokens.textBase
+                                font.weight: Font.DemiBold
+                                wrapMode: Text.WordWrap
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: page.detail.bound && page.detail.emulateName
+                                      ? qsTr("Emulate as %1").arg(page.detail.emulateName)
+                                      : qsTr("Choose a PC and controller type to start streaming.")
+                                color: Theme.muted
+                                font.pixelSize: Tokens.textDetail
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+
+                        Flow {
                             Layout.fillWidth: true
                             spacing: Tokens.s4
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: Tokens.s1
-
-                                Label {
-                                    text: page.detail.bound
-                                          ? qsTr("Sending to %1").arg(page.detail.boundLabel)
-                                          : qsTr("Not bound to any PC")
-                                    color: Theme.onSurface
-                                    font.pixelSize: Tokens.textBase
-                                    font.weight: Font.DemiBold
-                                    wrapMode: Text.WordWrap
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: page.detail.bound && page.detail.emulateName
-                                          ? qsTr("Emulate as %1").arg(page.detail.emulateName)
-                                          : qsTr("Choose a PC and controller type to start streaming.")
-                                    color: Theme.muted
-                                    font.pixelSize: Tokens.textDetail
-                                    wrapMode: Text.WordWrap
-                                }
-                            }
 
                             Kit.KitButton {
                                 visible: page.detail.bound || page.detail.bindable
@@ -177,9 +180,11 @@ Kit.Page {
                     contentItem: ColumnLayout {
                         spacing: Tokens.s4
 
-                        RowLayout {
+                        GridLayout {
                             Layout.fillWidth: true
-                            spacing: Tokens.s6
+                            columns: page.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s6
+                            rowSpacing: Tokens.s3
 
                             ColumnLayout {
                                 Layout.fillWidth: true
@@ -262,10 +267,12 @@ Kit.Page {
                         }
 
                         // Steam Controller family-accurate trackpad picker ("Touchpad", never "Pad")
-                        RowLayout {
+                        GridLayout {
                             Layout.fillWidth: true
                             visible: page.steamTrackpads !== "none"
-                            spacing: Tokens.s6
+                            columns: page.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s6
+                            rowSpacing: Tokens.s3
 
                             ColumnLayout {
                                 Layout.fillWidth: true
@@ -299,11 +306,13 @@ Kit.Page {
                         }
 
                         // Standard touchpad picker (DualSense / DualShock 4): "Touchpad", "Mouse", "Off"
-                        RowLayout {
+                        GridLayout {
                             Layout.fillWidth: true
                             visible: page.steamTrackpads === "none" && page.detail.hasTouchpad === true
                                      && page.detail.bound === true
-                            spacing: Tokens.s6
+                            columns: page.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s6
+                            rowSpacing: Tokens.s3
 
                             ColumnLayout {
                                 Layout.fillWidth: true
@@ -353,10 +362,12 @@ Kit.Page {
                             }
                         }
 
-                        RowLayout {
+                        GridLayout {
                             Layout.fillWidth: true
                             visible: page.detail.micArmed === true
-                            spacing: Tokens.s4
+                            columns: page.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s4
+                            rowSpacing: Tokens.s3
 
                             Label {
                                 Layout.fillWidth: true
@@ -366,6 +377,7 @@ Kit.Page {
                                 color: page.detail.micMuted ? Theme.muted : Theme.micChipLive
                                 font.pixelSize: Tokens.textDetail
                                 font.weight: Font.DemiBold
+                                wrapMode: Text.WordWrap
                             }
 
                             Kit.OutlineButton {

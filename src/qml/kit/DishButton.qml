@@ -33,15 +33,25 @@ Button {
 
     font.pixelSize: control.large ? Tokens.textHeading
                   : control.compact ? Tokens.textDetail
-                  : Tokens.cardFontBody
+                  : Tokens.textBase
     font.weight: control.large ? Font.DemiBold : buttonFace.labelWeight
-    implicitHeight: control.large ? 46 : Tokens.cardControlHeight
+    implicitHeight: control.large
+                    ? Math.max(Tokens.cardControlHeight + Tokens.s7,
+                               control.implicitContentHeight + Tokens.s8)
+                    : Math.max(Tokens.cardControlHeight,
+                               control.implicitContentHeight + Tokens.s4)
     implicitWidth: control.iconOnly
                    ? control.implicitHeight
                    : Math.max(control.implicitContentWidth + control.leftPadding + control.rightPadding,
                               control.implicitHeight)
-    leftPadding: control.iconOnly ? 0 : control.compact ? Tokens.s5 : Tokens.s6
-    rightPadding: control.iconOnly ? 0 : control.compact ? Tokens.s5 : Tokens.s6
+    leftPadding: control.iconOnly
+                 ? 0
+                 : Math.round((control.compact ? Tokens.s5 : Tokens.s6)
+                              * Math.min(Tokens.textScale, 1.5))
+    rightPadding: control.iconOnly
+                  ? 0
+                  : Math.round((control.compact ? Tokens.s5 : Tokens.s6)
+                               * Math.min(Tokens.textScale, 1.5))
 
     readonly property int cornerRadius: control.large ? Tokens.radiusCard : buttonFace.defaultRadius
 
@@ -54,12 +64,15 @@ Button {
     Keys.onEnterPressed: control.clicked()
 
     contentItem: Item {
+        id: contentRoot
         implicitWidth: control.iconOnly
                        ? Tokens.glyphSm
-                       : contentRow.implicitWidth
+                       : (glyphIcon.visible ? glyphIcon.width + contentRow.spacing : 0)
+                         + buttonLabel.implicitWidth
         implicitHeight: control.iconOnly
                         ? Tokens.glyphSm
-                        : contentRow.implicitHeight
+                        : Math.max(glyphIcon.visible ? glyphIcon.height : 0,
+                                   buttonLabel.implicitHeight)
 
         Row {
             id: contentRow
@@ -67,6 +80,7 @@ Button {
             spacing: Tokens.s4
 
             BrandGlyph {
+                id: glyphIcon
                 visible: control.iconGlyph.length > 0
                          && (control.iconOnly || buttonFace.glyphWithWords)
                 width: Tokens.glyphSm
@@ -76,7 +90,14 @@ Button {
             }
 
             Text {
+                id: buttonLabel
                 visible: !control.iconOnly
+                width: contentRoot.width > 0
+                       ? Math.min(buttonLabel.implicitWidth,
+                                  Math.max(0, contentRoot.width
+                                              - (glyphIcon.visible
+                                                 ? glyphIcon.width + contentRow.spacing : 0)))
+                       : buttonLabel.implicitWidth
                 text: control.text
                 font: control.font
                 color: control.foreground

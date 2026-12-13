@@ -48,29 +48,42 @@ Kit.Page {
 
     ColumnLayout {
         id: bodyColumn
-        width: parent.width
+        width: Math.min(parent ? parent.width : 0, Tokens.contentMaxGrid)
         spacing: Tokens.sectionGap
+        readonly property bool compactHeader: bodyColumn.width < Tokens.windowMedium
+                                              || Tokens.textScale >= 1.5
 
         ColumnLayout {
             Layout.fillWidth: true
             spacing: Tokens.s4
 
-            RowLayout {
+            GridLayout {
                 Layout.fillWidth: true
-                spacing: Tokens.s4
+                columns: bodyColumn.compactHeader ? 1 : 2
+                columnSpacing: Tokens.s4
+                rowSpacing: Tokens.s2
 
-                Kit.SectionHeader { glyph: "pad"; label: qsTr("Attached controllers") }
-                Item { Layout.fillWidth: true }
-                Kit.LiveStat { text: qsTr("%n connected", "", App.slotCount) }
+                Kit.SectionHeader {
+                    glyph: "pad"
+                    label: qsTr("Attached controllers")
+                    Layout.fillWidth: true
+                }
+                Kit.LiveStat {
+                    text: qsTr("%n connected", "", App.slotCount)
+                    Layout.alignment: bodyColumn.compactHeader ? Qt.AlignLeft : Qt.AlignRight
+                }
             }
 
             Flow {
+                id: ctrlFlow
                 Layout.fillWidth: true
                 spacing: Tokens.cardGap
 
                 Kit.ControllerCard {
                     visible: App.slotCount === 0
                     empty: true
+                    width: ctrlFlow.width > 0
+                           ? Math.min(Tokens.cardWidth, ctrlFlow.width) : Tokens.cardWidth
                     onPrimaryActionClicked: if (page.shellApi) page.shellApi.openSetupWizard("")
                 }
 
@@ -108,11 +121,13 @@ Kit.Page {
 
                         readonly property var statusInfo: page.controllerStatus(ctrlCell)
 
-                        width: ctrlCard.width
+                        width: ctrlFlow.width > 0
+                               ? Math.min(Tokens.cardWidth, ctrlFlow.width) : Tokens.cardWidth
                         height: ctrlCard.height
 
                         Kit.ControllerCard {
                             id: ctrlCard
+                            width: parent.width
                             name: ctrlCell.name
                             connectionDetail: (ctrlCell.bluetooth ? qsTr("Bluetooth") : qsTr("USB"))
                                               + " · "
@@ -192,14 +207,14 @@ Kit.Page {
     footer: Item {
         implicitHeight: telemetryRow.implicitHeight + Tokens.s8
 
-        RowLayout {
+        Flow {
             id: telemetryRow
             anchors.left: parent.left
-            anchors.right: parent.right
             anchors.top: parent.top
             anchors.leftMargin: Tokens.pagePadding
-            anchors.rightMargin: Tokens.pagePadding
-            spacing: Tokens.s9
+            width: Math.min(Math.max(0, parent.width - 2 * Tokens.pagePadding),
+                            Tokens.contentMaxGrid)
+            spacing: Tokens.s6
 
             Kit.LiveStat {
                 text: qsTr("%n connected", "", App.slotCount)
@@ -209,7 +224,6 @@ Kit.Page {
                 text: qsTr("events/s %1   sends/s %2")
                           .arg(App.eventsPerSec).arg(App.sendsPerSec)
             }
-            Item { Layout.fillWidth: true }
             Kit.LiveStat {
                 text: qsTr("total %1").arg(App.totalSent)
             }

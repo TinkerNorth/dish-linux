@@ -130,8 +130,8 @@ Kit.ContentDialog {
                                                           pinInput.text.length,
                                                           pairDialog.pinLength - 1)
 
-                        implicitWidth: 40
-                        implicitHeight: 48
+                        implicitWidth: Math.max(40, Math.round(Tokens.textHero * 1.6))
+                        implicitHeight: Math.max(48, Math.round(Tokens.textHero * 1.9))
                         radius: Tokens.radiusButton
                         color: Theme.surfaceDim
                         border.width: 1
@@ -236,8 +236,8 @@ Kit.ContentDialog {
                     id: reverseCell
                     required property int index
 
-                    implicitWidth: 40
-                    implicitHeight: 48
+                    implicitWidth: Math.max(40, Math.round(Tokens.textHero * 1.6))
+                    implicitHeight: Math.max(48, Math.round(Tokens.textHero * 1.9))
                     radius: Tokens.radiusButton
                     color: Theme.surfaceDim
                     border.width: 1
@@ -254,9 +254,11 @@ Kit.ContentDialog {
                 }
             }
         },
-        RowLayout {
+        GridLayout {
             visible: pairDialog.reverseLive
-            spacing: Tokens.s5
+            columns: Tokens.textScale >= 1.5 ? 1 : 4
+            columnSpacing: Tokens.s5
+            rowSpacing: Tokens.s3
             Layout.fillWidth: true
 
             Kit.DishProgressBar {

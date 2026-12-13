@@ -49,8 +49,6 @@ Item {
 
     implicitWidth: Tokens.cardWidth
     implicitHeight: Tokens.pcCardHeight
-    width: Tokens.cardWidth
-    height: Tokens.pcCardHeight
 
     // ── Empty P0 card in exact PC box ───────────────────────────────────────
     Card {

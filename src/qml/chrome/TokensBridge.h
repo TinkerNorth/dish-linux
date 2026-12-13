@@ -55,20 +55,20 @@ class TokensBridge : public QObject {
     QML_NAMED_ELEMENT(Tokens)
     QML_SINGLETON
 
-    // Type scale (px) — hard 12 px minimum floor (D-75)
-    Q_PROPERTY(int textDisplay READ textDisplay CONSTANT)
-    Q_PROPERTY(int textHero READ textHero CONSTANT)
-    Q_PROPERTY(int textStatus READ textStatus CONSTANT)
-    Q_PROPERTY(int textTitle READ textTitle CONSTANT)
-    Q_PROPERTY(int textHeading READ textHeading CONSTANT)
-    Q_PROPERTY(int textBase READ textBase CONSTANT)
-    Q_PROPERTY(int textDetail READ textDetail CONSTANT)
-    Q_PROPERTY(int textSummary READ textSummary CONSTANT)
-    Q_PROPERTY(int textCaption READ textCaption CONSTANT)
-    Q_PROPERTY(int textEyebrow READ textEyebrow CONSTANT)
-    Q_PROPERTY(int textMono READ textMono CONSTANT)
-    Q_PROPERTY(int textMonoDetail READ textMonoDetail CONSTANT)
-    Q_PROPERTY(int textNumeric READ textNumeric CONSTANT)
+    // Type scale (px) — live scaled across 100%..225% with hard 12 px floor (D-75, D-80)
+    Q_PROPERTY(int textDisplay READ textDisplay NOTIFY scaleChanged)
+    Q_PROPERTY(int textHero READ textHero NOTIFY scaleChanged)
+    Q_PROPERTY(int textStatus READ textStatus NOTIFY scaleChanged)
+    Q_PROPERTY(int textTitle READ textTitle NOTIFY scaleChanged)
+    Q_PROPERTY(int textHeading READ textHeading NOTIFY scaleChanged)
+    Q_PROPERTY(int textBase READ textBase NOTIFY scaleChanged)
+    Q_PROPERTY(int textDetail READ textDetail NOTIFY scaleChanged)
+    Q_PROPERTY(int textSummary READ textSummary NOTIFY scaleChanged)
+    Q_PROPERTY(int textCaption READ textCaption NOTIFY scaleChanged)
+    Q_PROPERTY(int textEyebrow READ textEyebrow NOTIFY scaleChanged)
+    Q_PROPERTY(int textMono READ textMono NOTIFY scaleChanged)
+    Q_PROPERTY(int textMonoDetail READ textMonoDetail NOTIFY scaleChanged)
+    Q_PROPERTY(int textNumeric READ textNumeric NOTIFY scaleChanged)
     Q_PROPERTY(qreal sectionLetterSpacing READ sectionLetterSpacing CONSTANT)
     Q_PROPERTY(QString monoFamily READ monoFamily CONSTANT)
     Q_PROPERTY(QString sansFamily READ sansFamily CONSTANT)
@@ -131,6 +131,16 @@ class TokensBridge : public QObject {
     Q_PROPERTY(int hitRow READ hitRow CONSTANT)
     Q_PROPERTY(int minTouch READ minTouch CONSTANT)
     Q_PROPERTY(int dotSize READ dotSize CONSTANT)
+    Q_PROPERTY(int windowMedium READ windowMedium CONSTANT)
+    Q_PROPERTY(int windowExpanded READ windowExpanded CONSTANT)
+    Q_PROPERTY(int windowLarge READ windowLarge CONSTANT)
+    Q_PROPERTY(int windowXlarge READ windowXlarge CONSTANT)
+    Q_PROPERTY(int windowHeightCompact READ windowHeightCompact CONSTANT)
+    Q_PROPERTY(int windowHeightMedium READ windowHeightMedium CONSTANT)
+    Q_PROPERTY(int cardMinWidth READ cardMinWidth CONSTANT)
+    Q_PROPERTY(int contentMaxReading READ contentMaxReading CONSTANT)
+    Q_PROPERTY(int contentMaxGrid READ contentMaxGrid CONSTANT)
+    Q_PROPERTY(int sheetMaxWidth READ sheetMaxWidth CONSTANT)
     Q_PROPERTY(int minWindowWidth READ minWindowWidth CONSTANT)
     Q_PROPERTY(int minWindowHeight READ minWindowHeight CONSTANT)
     Q_PROPERTY(int windowDefaultWidth READ windowDefaultWidth CONSTANT)
@@ -165,19 +175,21 @@ class TokensBridge : public QObject {
   public:
     explicit TokensBridge(QObject* parent = nullptr);
 
-    int textDisplay() const { return DishTokens::Text::display.size; }
-    int textHero() const { return DishTokens::Text::numeric.size; }
-    int textStatus() const { return DishTokens::Text::heading.size; }
-    int textTitle() const { return DishTokens::Text::title.size; }
-    int textHeading() const { return DishTokens::Text::heading.size; }
-    int textBase() const { return DishTokens::Text::body.size; }
-    int textDetail() const { return DishTokens::Text::detail.size; }
-    int textSummary() const { return DishTokens::Text::detail.size; }
-    int textCaption() const { return DishTokens::Text::caption.size; }
-    int textEyebrow() const { return DishTokens::Text::eyebrow.size; }
-    int textMono() const { return DishTokens::Text::mono.size; }
-    int textMonoDetail() const { return DishTokens::Text::monoDetail.size; }
-    int textNumeric() const { return DishTokens::Text::numeric.size; }
+    int scaled(int basePx) const noexcept { return ui::scaleTextPx(basePx, box_.scale); }
+
+    int textDisplay() const { return scaled(DishTokens::Text::display.size); }
+    int textHero() const { return scaled(DishTokens::Text::numeric.size); }
+    int textStatus() const { return scaled(DishTokens::Text::heading.size); }
+    int textTitle() const { return scaled(DishTokens::Text::title.size); }
+    int textHeading() const { return scaled(DishTokens::Text::heading.size); }
+    int textBase() const { return scaled(DishTokens::Text::body.size); }
+    int textDetail() const { return scaled(DishTokens::Text::detail.size); }
+    int textSummary() const { return scaled(DishTokens::Text::detail.size); }
+    int textCaption() const { return scaled(DishTokens::Text::caption.size); }
+    int textEyebrow() const { return scaled(DishTokens::Text::eyebrow.size); }
+    int textMono() const { return scaled(DishTokens::Text::mono.size); }
+    int textMonoDetail() const { return scaled(DishTokens::Text::monoDetail.size); }
+    int textNumeric() const { return scaled(DishTokens::Text::numeric.size); }
     qreal sectionLetterSpacing() const { return DishTokens::Text::eyebrowTracking; }
     QString monoFamily() const;
     QString sansFamily() const;
@@ -236,6 +248,16 @@ class TokensBridge : public QObject {
     int minTouch() const { return DishTokens::Size::targetPointer; }
     int dotSize() const { return DishTokens::Size::statusDot; }
 
+    int windowMedium() const { return DishTokens::Layout::windowMedium; }
+    int windowExpanded() const { return DishTokens::Layout::windowExpanded; }
+    int windowLarge() const { return DishTokens::Layout::windowLarge; }
+    int windowXlarge() const { return DishTokens::Layout::windowXlarge; }
+    int windowHeightCompact() const { return DishTokens::Layout::windowHeightCompact; }
+    int windowHeightMedium() const { return DishTokens::Layout::windowHeightMedium; }
+    int cardMinWidth() const { return DishTokens::Layout::cardMinWidth; }
+    int contentMaxReading() const { return DishTokens::Layout::contentMaxReading; }
+    int contentMaxGrid() const { return DishTokens::Layout::contentMaxGrid; }
+    int sheetMaxWidth() const { return DishTokens::Layout::sheetMaxWidth; }
     int minWindowWidth() const { return DishTokens::Layout::windowMinWidth; }
     int minWindowHeight() const { return DishTokens::Layout::windowMinHeight; }
     int windowDefaultWidth() const { return DishTokens::Layout::windowDefaultWidth; }

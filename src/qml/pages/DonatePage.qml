@@ -27,6 +27,8 @@ Kit.Page {
     readonly property string urlBmac: App.donateBmacUrl
 
     readonly property int heroWidth: 330
+    readonly property bool twoCol:
+        donatePage.availableWidth >= Math.round(Tokens.stackBreakpoint * Tokens.textScale)
 
     readonly property var rails: [
         {
@@ -66,16 +68,18 @@ Kit.Page {
     }
 
     GridLayout {
-        width: parent ? parent.width : implicitWidth
+        id: donateGrid
+        width: Math.min(parent ? parent.width : 0,
+                        donatePage.twoCol ? Tokens.contentMaxGrid : Tokens.contentMaxReading)
         // The hero column is FIXED width, so two columns only fit once the rail
         // column still keeps a readable measure.
-        columns: donatePage.width < Tokens.stackBreakpoint ? 1 : 2
+        columns: donatePage.twoCol ? 2 : 1
         columnSpacing: Tokens.s10
         rowSpacing: Tokens.s10
 
         ColumnLayout {
-            Layout.preferredWidth: donatePage.heroWidth
-            Layout.fillWidth: donatePage.width < Tokens.stackBreakpoint
+            Layout.preferredWidth: donatePage.twoCol ? donatePage.heroWidth : -1
+            Layout.fillWidth: !donatePage.twoCol
             Layout.alignment: Qt.AlignTop
             spacing: Tokens.s5
 
@@ -126,8 +130,9 @@ Kit.Page {
                 id: sponsorCta
 
                 Layout.topMargin: Tokens.s3
-                implicitHeight: Tokens.glyphLg + Tokens.s3
-                implicitWidth: ctaRow.implicitWidth + Tokens.s11
+                Layout.maximumWidth: donateGrid.width
+                implicitHeight: Math.max(Tokens.cardControlHeight, ctaRow.implicitHeight + Tokens.s4)
+                implicitWidth: Math.min(ctaRow.implicitWidth + Tokens.s11, donateGrid.width)
                 hoverEnabled: true
                 focusPolicy: Qt.StrongFocus
                 opacity: enabled ? 1.0 : Tokens.disabledOpacity
@@ -167,10 +172,13 @@ Kit.Page {
                     }
                     Label {
                         Layout.rightMargin: Tokens.s8
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         text: qsTr("Sponsor on GitHub Sponsors")
                         color: Theme.onPrimary
                         font.pixelSize: Tokens.textBase
                         font.weight: Font.DemiBold
+                        elide: Text.ElideRight
                     }
                 }
             }
@@ -215,17 +223,17 @@ Kit.Page {
                         onClicked: donatePage.openUrl(rail.modelData.url)
                     }
 
-                    RowLayout {
+                    Flow {
                         Layout.fillWidth: true
                         Layout.leftMargin: Tokens.s6
-                        spacing: Tokens.s9
+                        spacing: Tokens.s6
 
                         Kit.Eyebrow {
                             visible: rail.modelData.recommended === true
                             text: qsTr("Recommended")
                             color: Theme.pulse
                         }
-                        ColumnLayout {
+                        Column {
                             spacing: Tokens.s1
                             Kit.Eyebrow { mutedTone: true; text: qsTr("Cadence") }
                             Label {
@@ -234,7 +242,7 @@ Kit.Page {
                                 font.pixelSize: Tokens.textDetail
                             }
                         }
-                        ColumnLayout {
+                        Column {
                             spacing: Tokens.s1
                             Kit.Eyebrow { mutedTone: true; text: qsTr("Pays with") }
                             Label {
@@ -243,7 +251,6 @@ Kit.Page {
                                 font.pixelSize: Tokens.textDetail
                             }
                         }
-                        Item { Layout.fillWidth: true }
                     }
                 }
             }

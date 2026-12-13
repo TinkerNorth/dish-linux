@@ -50,8 +50,6 @@ Item {
 
     implicitWidth: Tokens.cardWidth
     implicitHeight: Tokens.controllerCardHeight
-    width: Tokens.cardWidth
-    height: Tokens.controllerCardHeight
 
     // ── Empty C0 card in exact controller box ───────────────────────────────
     Card {

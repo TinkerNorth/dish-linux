@@ -28,7 +28,9 @@ Kit.Page {
     readonly property var shellApi: page.shellView ? page.shellView.shellApi : null
 
     // The key column every card's facts line up on.
-    readonly property int keyColumn: 150
+    readonly property int keyColumn: Math.round(150 * Math.min(Tokens.textScale, 1.5))
+    readonly property bool compactRows: page.availableWidth < Tokens.windowMedium
+                                        || Tokens.textScale >= 1.5
     // The log shows its newest lines; Copy takes all of them.
     readonly property int shownEvents: 30
 
@@ -523,14 +525,17 @@ Kit.Page {
     Component {
         id: factLine
 
-        RowLayout {
+        GridLayout {
             id: line
             required property var modelData
             Layout.fillWidth: true
-            spacing: Tokens.s6
+            columns: page.compactRows ? 1 : 2
+            columnSpacing: Tokens.s6
+            rowSpacing: Tokens.s1
 
             Label {
-                Layout.preferredWidth: page.keyColumn
+                Layout.preferredWidth: page.compactRows ? -1 : page.keyColumn
+                Layout.fillWidth: page.compactRows
                 Layout.alignment: Qt.AlignTop
                 text: line.modelData.key
                 color: Theme.muted
@@ -549,7 +554,7 @@ Kit.Page {
     }
 
     ColumnLayout {
-        width: parent ? parent.width : implicitWidth
+        width: Math.min(parent ? parent.width : 0, Tokens.contentMaxReading)
         spacing: Tokens.s8
 
         // ── Hosts ────────────────────────────────────────────────────────────
@@ -607,16 +612,20 @@ Kit.Page {
                             delegate: factLine
                         }
 
-                        RowLayout {
+                        GridLayout {
                             Layout.fillWidth: true
                             visible: hostCard.host.live
-                            spacing: Tokens.s6
+                            columns: page.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s6
+                            rowSpacing: Tokens.s2
 
                             Label {
-                                Layout.preferredWidth: page.keyColumn
+                                Layout.preferredWidth: page.compactRows ? -1 : page.keyColumn
+                                Layout.fillWidth: page.compactRows
                                 text: qsTr("Controller audio")
                                 color: Theme.muted
                                 font.pixelSize: Tokens.textDetail
+                                wrapMode: Text.WordWrap
                             }
                             Flow {
                                 Layout.fillWidth: true
@@ -718,27 +727,36 @@ Kit.Page {
                     contentItem: ColumnLayout {
                         spacing: Tokens.s3
 
-                        RowLayout {
+                        GridLayout {
                             Layout.fillWidth: true
-                            spacing: Tokens.s4
+                            columns: page.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s4
+                            rowSpacing: Tokens.s3
 
                             Label {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 text: pad.name
                                 color: Theme.onSurface
                                 font.pixelSize: Tokens.textBase
                                 font.weight: Font.DemiBold
                                 elide: Text.ElideRight
                             }
-                            Kit.CapabilityChip {
-                                visible: pad.record.matched === true
-                                text: page.chipText(pad.record.chip)
-                                tone: page.chipTone(pad.record.chip)
-                            }
-                            Kit.OutlineButton {
-                                size: Kit.DishButton.Small
-                                text: qsTr("Inspect input")
-                                onClicked: page.openInspector(pad.slotId, pad.name)
+                            Flow {
+                                spacing: Tokens.s3
+                                Layout.fillWidth: page.compactRows
+                                Layout.alignment: page.compactRows ? Qt.AlignLeft : Qt.AlignRight
+
+                                Kit.CapabilityChip {
+                                    visible: pad.record.matched === true
+                                    text: page.chipText(pad.record.chip)
+                                    tone: page.chipTone(pad.record.chip)
+                                }
+                                Kit.OutlineButton {
+                                    size: Kit.DishButton.Small
+                                    text: qsTr("Inspect input")
+                                    onClicked: page.openInspector(pad.slotId, pad.name)
+                                }
                             }
                         }
 
@@ -794,10 +812,12 @@ Kit.Page {
                         delegate: factLine
                     }
 
-                    RowLayout {
+                    GridLayout {
                         Layout.fillWidth: true
                         Layout.topMargin: Tokens.s4
-                        spacing: Tokens.s6
+                        columns: page.compactRows ? 1 : 2
+                        columnSpacing: Tokens.s6
+                        rowSpacing: Tokens.s3
 
                         Kit.OutlineButton {
                             size: Kit.DishButton.Small
@@ -838,9 +858,9 @@ Kit.Page {
                         wrapMode: Text.WordWrap
                     }
 
-                    RowLayout {
+                    Flow {
                         Layout.fillWidth: true
-                        spacing: Tokens.s6
+                        spacing: Tokens.s4
 
                         Kit.KitButton {
                             size: Kit.DishButton.Small
@@ -857,7 +877,6 @@ Kit.Page {
                             text: qsTr("Save diagnostics")
                             onClicked: page.saveDiagnostics()
                         }
-                        Item { Layout.fillWidth: true }
                     }
                 }
             }
@@ -925,10 +944,12 @@ Kit.Page {
                         }
                     }
 
-                    RowLayout {
+                    GridLayout {
                         Layout.fillWidth: true
                         Layout.topMargin: Tokens.s4
-                        spacing: Tokens.s6
+                        columns: page.compactRows ? 1 : 2
+                        columnSpacing: Tokens.s6
+                        rowSpacing: Tokens.s3
 
                         Kit.OutlineButton {
                             size: Kit.DishButton.Small

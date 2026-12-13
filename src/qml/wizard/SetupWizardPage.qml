@@ -385,12 +385,14 @@ Kit.Page {
     readonly property bool sheetOpen: applyOverlay.visible || discardConfirm.visible
                                       || padBlocker.visible || hostBlocker.visible
                                       || destinationPage.modalOpen
+    readonly property bool compactFooter: root.width < 520 || Tokens.textScale >= 1.5
 
     // ── The page ────────────────────────────────────────────────────────────
     ColumnLayout {
         id: root
-        width: parent.width
-        height: parent.height
+        width: Math.min(parent ? parent.width : Tokens.setupColumn, Tokens.setupColumn)
+        x: parent ? Math.max(0, Math.round((parent.width - root.width) / 2)) : 0
+        height: parent ? parent.height : 0
         spacing: Tokens.s6
 
         // The one rate formatter; Kit.LiveStat owns the ~ rule.
@@ -435,9 +437,9 @@ Kit.Page {
             stage: wizard.stage
             subStep: wizard.subStep
             subStepCount: wizard.hasSessionStep ? 4 : 3
-            // Below four-fifths of the minimum window the banner drops its slot
-            // sub-lines and marker labels rather than eating the body.
-            compact: root.height < Tokens.minWindowHeight * 0.8
+            // Active at 560-660 px window heights so the banner drops its slot
+            // sub-lines and marker labels rather than starving the scrolling body.
+            compact: root.height < Tokens.windowMedium
             Layout.fillWidth: true
 
             onStageClicked: function (clickedStage) { wizard.jumpToStage(clickedStage); }
@@ -448,8 +450,11 @@ Kit.Page {
             id: bodyScroll
             clip: true
             contentWidth: availableWidth
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            Layout.preferredHeight: 0
 
             Item {
                 id: stepHost
@@ -524,38 +529,64 @@ Kit.Page {
             Layout.fillWidth: true
         }
 
-        RowLayout {
-            spacing: Tokens.s4
+        ColumnLayout {
             Layout.fillWidth: true
             Layout.bottomMargin: Tokens.s2
+            spacing: Tokens.s2
 
-            Kit.DishButton {
-                text: qsTr("‹ Back")
-                variant: Kit.DishButton.Outline
-                // Disabled, never absent: a control that vanishes on page 1
-                // moves every other control under the pointer.
-                enabled: wizard.step > 0 && !wizard.applying
-                onClicked: wizard.goBack()
-            }
-            Kit.DishButton {
-                text: qsTr("Cancel")
-                variant: Kit.DishButton.Outline
-                enabled: !wizard.applying
-                onClicked: wizard.cancel()
-            }
             Label {
+                visible: wizard.compactFooter && wizard.hintText.length > 0
                 text: wizard.hintText
                 color: Theme.muted
                 font.pixelSize: Tokens.textDetail
                 elide: Text.ElideRight
                 Layout.fillWidth: true
-                Layout.leftMargin: Tokens.s2
             }
-            Kit.DishButton {
-                text: wizard.primaryLabel
-                variant: Kit.DishButton.Primary
-                enabled: wizard.primaryEnabled
-                onClicked: wizard.primaryPressed()
+
+            GridLayout {
+                Layout.fillWidth: true
+                columns: wizard.compactFooter ? 1 : 3
+                columnSpacing: Tokens.s4
+                rowSpacing: Tokens.s3
+
+                Flow {
+                    Layout.maximumWidth: root.width
+                    spacing: Tokens.s3
+
+                    Kit.DishButton {
+                        text: qsTr("‹ Back")
+                        variant: Kit.DishButton.Outline
+                        // Disabled, never absent: a control that vanishes on page 1
+                        // moves every other control under the pointer.
+                        enabled: wizard.step > 0 && !wizard.applying
+                        onClicked: wizard.goBack()
+                    }
+                    Kit.DishButton {
+                        text: qsTr("Cancel")
+                        variant: Kit.DishButton.Outline
+                        enabled: !wizard.applying
+                        onClicked: wizard.cancel()
+                    }
+                }
+
+                Label {
+                    visible: !wizard.compactFooter
+                    text: wizard.hintText
+                    color: Theme.muted
+                    font.pixelSize: Tokens.textDetail
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.leftMargin: Tokens.s2
+                }
+
+                Kit.DishButton {
+                    text: wizard.primaryLabel
+                    variant: Kit.DishButton.Primary
+                    enabled: wizard.primaryEnabled
+                    Layout.alignment: Qt.AlignRight
+                    onClicked: wizard.primaryPressed()
+                }
             }
         }
     }

@@ -36,6 +36,9 @@ Kit.Page {
 
     readonly property var shellView: StackView.view
     readonly property var shellApi: page.shellView ? page.shellView.shellApi : null
+    // D-80 Law 5: activate 2-column side-by-side against pre-inset content pane width (>= 720 px at 1.0x)
+    // so widening past the 993 px rail expansion stays monotonically 2-column.
+    readonly property bool stacked: page.width < Math.round(720 * Tokens.textScale)
 
     // Dirty leave guard (N-14): AppShell reads blocksLeave + requestLeave.
     readonly property bool dirty: page.openedWith !== null
@@ -220,7 +223,9 @@ Kit.Page {
     }
 
     ColumnLayout {
-        width: parent.width
+        id: editorBody
+        width: Math.min(parent ? parent.width : 0,
+                        page.stacked ? Tokens.contentMaxReading : Tokens.contentMaxGrid)
         spacing: Tokens.sectionGap
 
         Kit.EmptyState {
@@ -248,169 +253,183 @@ Kit.Page {
                 onRetryRequested: page.commitBinding()
             }
 
-            // ── 1. Destination PC ────────────────────────────────────────────
-            ColumnLayout {
+            GridLayout {
                 Layout.fillWidth: true
-                spacing: Tokens.s4
-
-                Kit.SectionHeader { glyph: "satellite"; label: qsTr("Destination PC") }
-
-                Kit.Callout {
-                    Layout.fillWidth: true
-                    visible: App.connectionCount === 0 && App.moonlightHosts.length === 0
-                    tone: Kit.Callout.Info
-                    text: qsTr("No PCs saved yet. Add a Satellite or Moonlight PC in Connections first.")
-                }
+                columns: page.stacked ? 1 : 2
+                columnSpacing: Tokens.sectionGap
+                rowSpacing: Tokens.sectionGap
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: Tokens.s3
+                    Layout.alignment: Qt.AlignTop
+                    spacing: Tokens.sectionGap
 
-                    Repeater {
-                        model: App.connectionModel
-                        delegate: Kit.OptionCard {
-                            id: satOpt
-                            required property string connectionId
-                            required property string label
-                            required property string ip
-                            required property bool liveLink
-                            required property int maxControllers
-                            required property int yourSlots
-                            required property int otherSlots
+                    // ── 1. Destination PC ────────────────────────────────────────────
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: Tokens.s4
 
+                        Kit.SectionHeader { glyph: "satellite"; label: qsTr("Destination PC") }
+
+                        Kit.Callout {
                             Layout.fillWidth: true
-                            selected: bindingDraft.hostId === satOpt.connectionId
-                            title: satOpt.label
-                            body: {
-                                const cap = Math.max(1, satOpt.maxControllers);
-                                const used = satOpt.yourSlots + satOpt.otherSlots;
-                                const stateWord = satOpt.liveLink ? qsTr("Online") : qsTr("Offline");
-                                return qsTr("Satellite · %1 · %2 · %3 of %4 slots")
-                                       .arg(satOpt.ip).arg(stateWord).arg(used).arg(cap);
+                            visible: App.connectionCount === 0 && App.moonlightHosts.length === 0
+                            tone: Kit.Callout.Info
+                            text: qsTr("No PCs saved yet. Add a Satellite or Moonlight PC in Connections first.")
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: Tokens.s3
+
+                            Repeater {
+                                model: App.connectionModel
+                                delegate: Kit.OptionCard {
+                                    id: satOpt
+                                    required property string connectionId
+                                    required property string label
+                                    required property string ip
+                                    required property bool liveLink
+                                    required property int maxControllers
+                                    required property int yourSlots
+                                    required property int otherSlots
+
+                                    Layout.fillWidth: true
+                                    selected: bindingDraft.hostId === satOpt.connectionId
+                                    title: satOpt.label
+                                    body: {
+                                        const cap = Math.max(1, satOpt.maxControllers);
+                                        const used = satOpt.yourSlots + satOpt.otherSlots;
+                                        const stateWord = satOpt.liveLink ? qsTr("Online") : qsTr("Offline");
+                                        return qsTr("Satellite · %1 · %2 · %3 of %4 slots")
+                                               .arg(satOpt.ip).arg(stateWord).arg(used).arg(cap);
+                                    }
+                                    onClicked: {
+                                        bindingDraft.chooseDestination(satOpt.connectionId, satOpt.label, "satellite");
+                                        page.loadTypesForHost(satOpt.connectionId, "satellite");
+                                    }
+                                }
                             }
-                            onClicked: {
-                                bindingDraft.chooseDestination(satOpt.connectionId, satOpt.label, "satellite");
-                                page.loadTypesForHost(satOpt.connectionId, "satellite");
+
+                            Repeater {
+                                model: App.moonlightHosts
+                                delegate: Kit.OptionCard {
+                                    id: moonOpt
+                                    required property var modelData
+                                    readonly property string hostLabel:
+                                        moonOpt.modelData.name && moonOpt.modelData.name.length > 0
+                                        ? moonOpt.modelData.name : moonOpt.modelData.address
+
+                                    Layout.fillWidth: true
+                                    selected: bindingDraft.hostId === moonOpt.modelData.uuid
+                                    title: moonOpt.hostLabel
+                                    body: qsTr("Moonlight · %1 · %2 of 4 slots")
+                                          .arg(moonOpt.modelData.address || "")
+                                          .arg(App.hostBoundSlotCount(moonOpt.modelData.uuid))
+                                    onClicked: {
+                                        bindingDraft.chooseDestination(moonOpt.modelData.uuid,
+                                                                       moonOpt.hostLabel,
+                                                                       "moonlight");
+                                        page.loadTypesForHost(moonOpt.modelData.uuid, "moonlight");
+                                    }
+                                }
                             }
+                        }
+
+                        Kit.Callout {
+                            Layout.fillWidth: true
+                            visible: page.displacedName.length > 0
+                            tone: Kit.Callout.Warning
+                            text: qsTr("%1 is at capacity (%2 slots). Applying will unbind %3.")
+                                  .arg(bindingDraft.hostName)
+                                  .arg(page.selectedHostCapacity)
+                                  .arg(page.displacedName)
                         }
                     }
 
-                    Repeater {
-                        model: App.moonlightHosts
-                        delegate: Kit.OptionCard {
-                            id: moonOpt
-                            required property var modelData
-                            readonly property string hostLabel:
-                                moonOpt.modelData.name && moonOpt.modelData.name.length > 0
-                                ? moonOpt.modelData.name : moonOpt.modelData.address
+                    // ── 2. Emulate as ────────────────────────────────────────────────
+                    ColumnLayout {
+                        visible: bindingDraft.hasDestination
+                        Layout.fillWidth: true
+                        spacing: Tokens.s4
 
+                        Flow {
                             Layout.fillWidth: true
-                            selected: bindingDraft.hostId === moonOpt.modelData.uuid
-                            title: moonOpt.hostLabel
-                            body: qsTr("Moonlight · %1 · %2 of 4 slots")
-                                  .arg(moonOpt.modelData.address || "")
-                                  .arg(App.hostBoundSlotCount(moonOpt.modelData.uuid))
-                            onClicked: {
-                                bindingDraft.chooseDestination(moonOpt.modelData.uuid,
-                                                               moonOpt.hostLabel,
-                                                               "moonlight");
-                                page.loadTypesForHost(moonOpt.modelData.uuid, "moonlight");
+                            spacing: Tokens.s4
+
+                            Kit.SectionHeader { glyph: "pad"; label: qsTr("Emulate as") }
+                            Kit.CapabilityChip {
+                                visible: page.hasRememberedType
+                                text: qsTr("Last used on %1").arg(bindingDraft.hostName)
+                                tone: Kit.CapabilityChip.Present
+                            }
+                            Kit.OutlineButton {
+                                visible: !bindingDraft.hostIsMoonlight && App.emulateError.length > 0
+                                size: Kit.DishButton.Small
+                                text: qsTr("Retry")
+                                onClicked: App.refreshEmulateForHost(bindingDraft.hostId)
+                            }
+                        }
+
+                        Kit.DishProgressBar {
+                            visible: !bindingDraft.hostIsMoonlight && App.emulateLoading
+                            indeterminate: true
+                            Layout.fillWidth: true
+                        }
+
+                        Kit.Callout {
+                            Layout.fillWidth: true
+                            visible: !bindingDraft.hostIsMoonlight && App.emulateError.length > 0
+                            tone: Kit.Callout.Warning
+                            text: App.emulateError
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: Tokens.s3
+
+                            Repeater {
+                                model: page.types
+                                delegate: Kit.OptionCard {
+                                    id: typeOpt
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    selected: bindingDraft.type === typeOpt.modelData.type
+                                    title: typeOpt.modelData.name
+                                    body: typeOpt.modelData.description || ""
+                                    onClicked: bindingDraft.chooseType(typeOpt.modelData.type,
+                                                                       typeOpt.modelData.name)
+                                }
                             }
                         }
                     }
                 }
 
-                Kit.Callout {
-                    Layout.fillWidth: true
-                    visible: page.displacedName.length > 0
-                    tone: Kit.Callout.Warning
-                    text: qsTr("%1 is at capacity (%2 slots). Applying will unbind %3.")
-                          .arg(bindingDraft.hostName)
-                          .arg(page.selectedHostCapacity)
-                          .arg(page.displacedName)
-                }
-            }
-
-            // ── 2. Emulate as ────────────────────────────────────────────────
-            ColumnLayout {
-                visible: bindingDraft.hasDestination
-                Layout.fillWidth: true
-                spacing: Tokens.s4
-
-                RowLayout {
-                    Layout.fillWidth: true
+                // ── 3. 12 Canonical Dish 1.0 Capabilities ────────────────────────
+                ColumnLayout {
+                    Layout.fillWidth: page.stacked
+                    Layout.minimumWidth: page.stacked ? 0 : Math.round(280 * Tokens.textScale)
+                    Layout.preferredWidth: page.stacked ? -1 : Math.round(320 * Tokens.textScale)
+                    Layout.alignment: Qt.AlignTop
                     spacing: Tokens.s4
 
-                    Kit.SectionHeader { glyph: "pad"; label: qsTr("Emulate as") }
-                    Kit.CapabilityChip {
-                        visible: page.hasRememberedType
-                        text: qsTr("Last used on %1").arg(bindingDraft.hostName)
-                        tone: Kit.CapabilityChip.Present
-                    }
-                    Item { Layout.fillWidth: true }
-                    Kit.OutlineButton {
-                        visible: !bindingDraft.hostIsMoonlight && App.emulateError.length > 0
-                        size: Kit.DishButton.Small
-                        text: qsTr("Retry")
-                        onClicked: App.refreshEmulateForHost(bindingDraft.hostId)
-                    }
-                }
+                    Kit.SectionHeader { label: qsTr("What carries through") }
 
-                Kit.DishProgressBar {
-                    visible: !bindingDraft.hostIsMoonlight && App.emulateLoading
-                    indeterminate: true
-                    Layout.fillWidth: true
-                }
-
-                Kit.Callout {
-                    Layout.fillWidth: true
-                    visible: !bindingDraft.hostIsMoonlight && App.emulateError.length > 0
-                    tone: Kit.Callout.Warning
-                    text: App.emulateError
-                }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: Tokens.s3
-
-                    Repeater {
-                        model: page.types
-                        delegate: Kit.OptionCard {
-                            id: typeOpt
-                            required property var modelData
-                            Layout.fillWidth: true
-                            selected: bindingDraft.type === typeOpt.modelData.type
-                            title: typeOpt.modelData.name
-                            body: typeOpt.modelData.description || ""
-                            onClicked: bindingDraft.chooseType(typeOpt.modelData.type,
-                                                               typeOpt.modelData.name)
-                        }
-                    }
-                }
-            }
-
-            // ── 3. 12 Canonical Dish 1.0 Capabilities ────────────────────────
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: Tokens.s4
-
-                Kit.SectionHeader { label: qsTr("What carries through") }
-
-                Kit.Card {
-                    Layout.fillWidth: true
-                    contentItem: Kit.CapabilityTable {
+                    Kit.Card {
                         Layout.fillWidth: true
-                        rows: page.canonicalRows
+                        contentItem: Kit.CapabilityTable {
+                            Layout.fillWidth: true
+                            rows: page.canonicalRows
+                        }
                     }
                 }
             }
 
             // ── Action Bar ───────────────────────────────────────────────────
-            RowLayout {
-                Layout.fillWidth: true
+            Flow {
+                Layout.alignment: Qt.AlignRight
+                Layout.maximumWidth: editorBody.width
                 spacing: Tokens.s4
-
-                Item { Layout.fillWidth: true }
 
                 Kit.OutlineButton {
                     text: qsTr("Cancel")

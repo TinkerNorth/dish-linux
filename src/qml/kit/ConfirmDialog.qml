@@ -39,7 +39,7 @@ ContentDialog {
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
         },
-        Column {
+        ColumnLayout {
             visible: confirm.bulletLines.length > 0
             spacing: Tokens.s1
             Layout.fillWidth: true
@@ -47,20 +47,24 @@ ContentDialog {
             Repeater {
                 model: confirm.bulletLines
 
-                delegate: Row {
+                delegate: RowLayout {
                     id: bullet
                     required property string modelData
+                    Layout.fillWidth: true
                     spacing: Tokens.s3
 
                     Text {
                         text: "·"
                         color: Theme.mutedStrong
                         font.pixelSize: Tokens.textBase
+                        Layout.alignment: Qt.AlignTop
                     }
                     Text {
                         text: bullet.modelData
                         color: Theme.onSurface
                         font.pixelSize: Tokens.textSummary
+                        wrapMode: Text.WordWrap
+                        Layout.fillWidth: true
                     }
                 }
             }

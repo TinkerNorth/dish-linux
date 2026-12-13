@@ -20,7 +20,8 @@ TextArea {
                                               || area.focusReason === Qt.BacktabFocusReason
                                               || area.focusReason === Qt.ShortcutFocusReason)
 
-    implicitHeight: Math.max(88, area.contentHeight + area.topPadding + area.bottomPadding)
+    implicitHeight: Math.max(88, Tokens.cardLineHeightBody * 3 + area.topPadding + area.bottomPadding,
+                             area.contentHeight + area.topPadding + area.bottomPadding)
     topPadding: Tokens.s3
     bottomPadding: Tokens.s3
     leftPadding: Tokens.s4

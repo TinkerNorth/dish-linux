@@ -28,7 +28,10 @@ Kit.Page {
         ? qsTr("%1 · raw DirectInput remap").arg(page.slotName)
         : qsTr("Raw DirectInput remap")
 
-    readonly property int bodyWidth: 760
+    readonly property bool twoCol:
+        page.availableWidth >= Math.round(Tokens.stackBreakpoint * Tokens.textScale)
+    readonly property bool compactRows:
+        page.availableWidth < Tokens.windowMedium || Tokens.textScale >= 1.5
 
     // How long an armed row waits for a deliberate input before giving up. Long
     // enough to reach across a desk, short enough that a mis-click self-heals.
@@ -260,7 +263,7 @@ Kit.Page {
                 id: armButton
 
                 Layout.fillWidth: true
-                implicitHeight: Tokens.minTouch
+                implicitHeight: Math.max(Tokens.minTouch, Tokens.cardControlHeight)
                 focusPolicy: Qt.StrongFocus
                 hoverEnabled: true
 
@@ -351,7 +354,8 @@ Kit.Page {
 
     // ---- Body ---------------------------------------------------------------
     ColumnLayout {
-        width: Math.min(page.bodyWidth, parent ? parent.width : 0)
+        width: Math.min(parent ? parent.width : 0,
+                        page.twoCol ? Tokens.contentMaxGrid : Tokens.contentMaxReading)
         spacing: Tokens.s5
 
         // Not remappable: the ControllersPage entry gates on the `remappable`
@@ -384,9 +388,11 @@ Kit.Page {
                 anchors.rightMargin: Tokens.s7
                 spacing: Tokens.s3
 
-                RowLayout {
+                GridLayout {
                     Layout.fillWidth: true
-                    spacing: Tokens.s7
+                    columns: page.compactRows ? 1 : 3
+                    columnSpacing: Tokens.s7
+                    rowSpacing: Tokens.s3
 
                     Kit.DishProgressBar {
                         visible: page.capturing
@@ -399,11 +405,13 @@ Kit.Page {
                         spacing: Tokens.s1
 
                         Label {
+                            Layout.fillWidth: true
                             text: page.capturing ? qsTr("Listening for input")
                                                  : qsTr("Click a control to rebind it")
                             color: Theme.onSurface
                             font.pixelSize: Tokens.textBase
                             font.weight: Font.DemiBold
+                            wrapMode: Text.WordWrap
                         }
                         Label {
                             Layout.fillWidth: true
@@ -420,7 +428,7 @@ Kit.Page {
                         visible: page.capturing
                         variant: Kit.DishButton.Outline
                         text: qsTr("Stop capture")
-                        Layout.alignment: Qt.AlignVCenter
+                        Layout.alignment: page.compactRows ? Qt.AlignLeft : Qt.AlignVCenter
                         onClicked: page.cancelCapture()
                     }
                 }
@@ -440,7 +448,7 @@ Kit.Page {
         GridLayout {
             visible: page.hasRemap
             Layout.fillWidth: true
-            columns: page.availableWidth < Tokens.stackBreakpoint ? 1 : 2
+            columns: page.twoCol ? 2 : 1
             columnSpacing: Tokens.s6
             rowSpacing: Tokens.s6
 
@@ -521,9 +529,11 @@ Kit.Page {
                     }
                 }
 
-                RowLayout {
+                GridLayout {
                     Layout.fillWidth: true
-                    spacing: Tokens.s5
+                    columns: page.compactRows ? 1 : 2
+                    columnSpacing: Tokens.s5
+                    rowSpacing: Tokens.s3
 
                     Label {
                         Layout.fillWidth: true

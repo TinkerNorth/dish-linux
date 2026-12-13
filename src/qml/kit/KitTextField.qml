@@ -26,7 +26,7 @@ TextField {
                                               || field.focusReason === Qt.BacktabFocusReason
                                               || field.focusReason === Qt.ShortcutFocusReason)
 
-    implicitHeight: 32 + field.errorExtra
+    implicitHeight: Tokens.cardControlHeight + field.errorExtra
     topPadding: Tokens.s3
     bottomPadding: Tokens.s3 + field.errorExtra
     leftPadding: Tokens.s4

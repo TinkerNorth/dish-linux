@@ -87,6 +87,31 @@ inline double clampTextScale(double scale) noexcept {
     return std::clamp(scale, 1.0, 2.25);
 }
 
+inline int scaleTextPx(int basePx, double rawScale) noexcept {
+    const double s = std::isfinite(rawScale) && rawScale > 0.0 ? rawScale : 1.0;
+    return std::max(12, static_cast<int>(std::llround(static_cast<double>(basePx) * s)));
+}
+
+struct WindowSize {
+    int width;
+    int height;
+};
+
+// Launch size clamped to available screen geometry minus 24 px, floored at D-80 minimums (640 x
+// 560) so compact laptops (e.g. 1366 x 768 at 125%) open without clipping.
+inline WindowSize clampedLaunchWindowSize(int availableWidth, int availableHeight,
+                                          int margin = DishTokens::Space::pageInset) noexcept {
+    int w = DishTokens::Layout::windowDefaultWidth;
+    int h = DishTokens::Layout::windowDefaultHeight;
+    if (availableWidth > 0) {
+        w = std::max(DishTokens::Layout::windowMinWidth, std::min(w, availableWidth - margin));
+    }
+    if (availableHeight > 0) {
+        h = std::max(DishTokens::Layout::windowMinHeight, std::min(h, availableHeight - margin));
+    }
+    return WindowSize{w, h};
+}
+
 inline BoxMetrics computeBoxMetrics(double rawScale) noexcept {
     const double s = std::isfinite(rawScale) && rawScale > 0.0 ? rawScale : 1.0;
     const auto line = [s](int lh) noexcept {
@@ -111,9 +136,6 @@ inline BoxMetrics computeBoxMetrics(double rawScale) noexcept {
     const int width =
         4 * static_cast<int>(std::ceil(
                 static_cast<double>(DishTokens::Layout::desktopCardWidth) * s / 4.0 - 1e-9));
-    const auto scaledFont = [s](int basePx) noexcept {
-        return std::max(12, static_cast<int>(std::llround(static_cast<double>(basePx) * s)));
-    };
     return BoxMetrics{
         s,
         width,
@@ -126,22 +148,23 @@ inline BoxMetrics computeBoxMetrics(double rawScale) noexcept {
         lhName,
         lhBody,
         lhDetail,
-        scaledFont(DishTokens::Text::heading.size),
-        scaledFont(DishTokens::Text::body.size),
-        scaledFont(DishTokens::Text::detail.size),
+        scaleTextPx(DishTokens::Text::heading.size, s),
+        scaleTextPx(DishTokens::Text::body.size, s),
+        scaleTextPx(DishTokens::Text::detail.size, s),
         static_cast<int>(std::llround(static_cast<double>(kLabelW) * s)),
         static_cast<int>(std::llround(static_cast<double>(kBattW) * s)),
         static_cast<int>(std::llround(static_cast<double>(kRateW) * s)),
     };
 }
 
-// Reactive rail auto-collapse formula (D-65): collapses the 236 px rail to 48 px whenever
-// available content width drops below max(cardWidth(s), 640).
+// Monotonic reactive rail auto-collapse formula (D-80 Law 1, amending D-65): collapses the 236 px
+// rail to 48 px whenever available content width beside the expanded rail drops below max(2 *
+// cardWidth(s) + cardGap, 640), keeping >= 2 full cards continuously at and above 993 px at 1.0x.
 inline bool shouldCollapseRail(int windowWidth, double textScale,
                                int pagePad = DishTokens::Space::pageInset,
                                int scrollbar = 16) noexcept {
     const int cardW = computeBoxMetrics(clampTextScale(textScale)).width;
-    const int floorW = std::max(cardW, 640);
+    const int floorW = std::max(2 * cardW + DishTokens::Space::cardGap, 640);
     const int available =
         windowWidth - DishTokens::Size::railExpanded - 1 - 2 * pagePad - scrollbar;
     return available < floorW;

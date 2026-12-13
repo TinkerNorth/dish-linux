@@ -93,7 +93,12 @@ Item {
 
                 Rectangle {
                     id: pill
-                    implicitWidth: Math.min(pillRow.implicitWidth + 28, 380)
+                    readonly property int maxPillWidth:
+                        Math.max(240,
+                                 Math.min(Tokens.sheetMaxWidth,
+                                          Math.round(380 * Tokens.textScale),
+                                          host.width > 0 ? host.width - 2 * Tokens.pagePadding : 380))
+                    implicitWidth: Math.min(pillRow.implicitWidth + 28, pill.maxPillWidth)
                     implicitHeight: Math.max(pillRow.implicitHeight + 24, 40)
                     radius: Tokens.radiusButton
                     color: Theme.surface
@@ -131,7 +136,7 @@ Item {
                             lineHeight: 1.45
                             wrapMode: Text.WordWrap
                             Layout.fillWidth: true
-                            Layout.maximumWidth: 320
+                            Layout.maximumWidth: Math.max(160, pill.maxPillWidth - 60)
                             Layout.alignment: Qt.AlignVCenter
                         }
 

@@ -244,9 +244,11 @@ ColumnLayout {
         Layout.topMargin: Tokens.s2
     }
 
-    RowLayout {
+    GridLayout {
         visible: !page.waiting && page.pathIsAQuestion
-        spacing: Tokens.s5
+        columns: page.width < 460 || Tokens.textScale >= 1.5 ? 1 : 2
+        columnSpacing: Tokens.s5
+        rowSpacing: Tokens.s4
         Layout.fillWidth: true
 
         Kit.OptionCard {

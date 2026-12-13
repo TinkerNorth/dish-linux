@@ -15,7 +15,19 @@ import "kit" as Kit
 Popup {
     id: popover
 
-    width: 320
+    readonly property real maxPopoverWidth:
+        Overlay.overlay
+        ? Math.max(240, Math.min(Tokens.sheetMaxWidth, Overlay.overlay.width - 2 * Tokens.s4))
+        : Tokens.sheetMaxWidth
+    readonly property real maxPopoverHeight:
+        Overlay.overlay && Overlay.overlay.height > 64 ? Overlay.overlay.height - 64 : 0
+
+    width: Math.min(Math.round(320 * Tokens.textScale), popover.maxPopoverWidth)
+    implicitHeight: popover.maxPopoverHeight > 0
+                    ? Math.min(popoverCol.implicitHeight + popover.topPadding + popover.bottomPadding,
+                               popover.maxPopoverHeight)
+                    : popoverCol.implicitHeight + popover.topPadding + popover.bottomPadding
+    margins: Tokens.s4
     padding: Tokens.s7
 
     modal: false
@@ -31,6 +43,7 @@ Popup {
     }
 
     contentItem: ColumnLayout {
+        id: popoverCol
         spacing: Tokens.s4
 
         Label {
@@ -42,35 +55,54 @@ Popup {
             wrapMode: Text.WordWrap
         }
 
-        // The offer's one fact, in the mono voice the app uses for every
-        // machine reading.
-        Label {
+        ScrollView {
+            id: bodyScroll
             Layout.fillWidth: true
-            text: qsTr("Dish %1").arg(App.updateVersion)
-            color: Theme.muted
-            font.family: Tokens.monoFamily
-            font.pixelSize: Tokens.textDetail
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            Layout.preferredHeight: bodyCol.implicitHeight
+            Layout.maximumHeight: bodyCol.implicitHeight
+            contentWidth: availableWidth
+            clip: true
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+            ColumnLayout {
+                id: bodyCol
+                width: bodyScroll.availableWidth
+                spacing: Tokens.s4
+
+                // The offer's one fact, in the mono voice the app uses for every
+                // machine reading.
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Dish %1").arg(App.updateVersion)
+                    color: Theme.muted
+                    font.family: Tokens.monoFamily
+                    font.pixelSize: Tokens.textDetail
+                    wrapMode: Text.WordWrap
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Dish is installed by your package manager, so it updates itself there. The release page has the packages and the notes.")
+                    color: Theme.muted
+                    font.pixelSize: Tokens.textSummary
+                    wrapMode: Text.WordWrap
+                }
+
+                Kit.Callout {
+                    Layout.fillWidth: true
+                    visible: App.updateRequired
+                    tone: Kit.Callout.Warning
+                    text: qsTr("This version is no longer supported.")
+                }
+            }
         }
 
-        Label {
-            Layout.fillWidth: true
-            text: qsTr("Dish is installed by your package manager, so it updates itself there. The release page has the packages and the notes.")
-            color: Theme.muted
-            font.pixelSize: Tokens.textSummary
-            wrapMode: Text.WordWrap
-        }
-
-        Kit.Callout {
-            Layout.fillWidth: true
-            visible: App.updateRequired
-            tone: Kit.Callout.Warning
-            text: qsTr("This version is no longer supported.")
-        }
-
-        RowLayout {
+        Flow {
             Layout.fillWidth: true
             Layout.topMargin: Tokens.s2
-            spacing: Tokens.s4
+            spacing: Tokens.s3
 
             Kit.KitButton {
                 text: qsTr("Open release page")
@@ -80,18 +112,15 @@ Popup {
                 }
             }
 
-            Item { Layout.fillWidth: true }
-        }
-
-        // Hidden while the update is required: there is nothing to skip to.
-        Kit.OutlineButton {
-            Layout.alignment: Qt.AlignLeft
-            visible: !App.updateRequired
-            size: Kit.DishButton.Small
-            text: qsTr("Skip this version")
-            onClicked: {
-                popover.close();
-                App.skipUpdate();
+            // Hidden while the update is required: there is nothing to skip to.
+            Kit.OutlineButton {
+                visible: !App.updateRequired
+                size: Kit.DishButton.Small
+                text: qsTr("Skip this version")
+                onClicked: {
+                    popover.close();
+                    App.skipUpdate();
+                }
             }
         }
     }

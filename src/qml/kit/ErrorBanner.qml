@@ -41,40 +41,49 @@ Rectangle {
     Accessible.name: banner.text
     Accessible.description: banner.detail
 
-    RowLayout {
+    GridLayout {
         id: layout
+        readonly property bool stacked: (banner.width > 0 && banner.width < 460)
+                                        || Tokens.textScale >= 1.5
         anchors.fill: parent
         anchors.leftMargin: Tokens.s7
         anchors.rightMargin: Tokens.s7
         anchors.topMargin: Tokens.s6
         anchors.bottomMargin: Tokens.s6
-        spacing: Tokens.s5
+        columns: layout.stacked ? 1 : 2
+        columnSpacing: Tokens.s5
+        rowSpacing: Tokens.s3
 
-        StatusDot {
-            token: banner.tone === ErrorBanner.Warning ? "warning" : "error"
-            Layout.alignment: Qt.AlignTop
-            Layout.topMargin: Tokens.s2
-        }
-
-        ColumnLayout {
-            spacing: Tokens.s1
+        RowLayout {
             Layout.fillWidth: true
-            Layout.alignment: Qt.AlignVCenter
+            spacing: Tokens.s5
 
-            Label {
-                text: banner.text
-                color: Theme.onSurface
-                font.pixelSize: Tokens.textBase
-                wrapMode: Text.WordWrap
-                Layout.fillWidth: true
+            StatusDot {
+                token: banner.tone === ErrorBanner.Warning ? "warning" : "error"
+                Layout.alignment: Qt.AlignTop
+                Layout.topMargin: Tokens.s2
             }
-            Label {
-                text: banner.detail
-                visible: banner.detail.length > 0
-                color: Theme.mutedStrong
-                font.pixelSize: Tokens.textDetail
-                wrapMode: Text.WordWrap
+
+            ColumnLayout {
+                spacing: Tokens.s1
                 Layout.fillWidth: true
+                Layout.alignment: Qt.AlignVCenter
+
+                Label {
+                    text: banner.text
+                    color: Theme.onSurface
+                    font.pixelSize: Tokens.textBase
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+                Label {
+                    text: banner.detail
+                    visible: banner.detail.length > 0
+                    color: Theme.mutedStrong
+                    font.pixelSize: Tokens.textDetail
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
             }
         }
 
@@ -83,7 +92,7 @@ Rectangle {
             visible: banner.showRetry
             variant: DishButton.Outline
             size: DishButton.Small
-            Layout.alignment: Qt.AlignVCenter
+            Layout.alignment: layout.stacked ? Qt.AlignLeft : Qt.AlignVCenter
             onClicked: banner.retryRequested()
         }
     }

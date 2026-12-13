@@ -30,7 +30,7 @@ Kit.Page {
     }
 
     ColumnLayout {
-        width: parent.width
+        width: Math.min(parent ? parent.width : 0, Tokens.contentMaxReading)
         spacing: Tokens.sectionGap
 
         Kit.Callout {
@@ -90,7 +90,7 @@ Kit.Page {
                     }
                 }
 
-                RowLayout {
+                Flow {
                     Layout.fillWidth: true
                     spacing: Tokens.s4
 
@@ -109,8 +109,6 @@ Kit.Page {
                         enabled: page.reportBody.length > 0
                         onClicked: App.openCrashIssue()
                     }
-
-                    Item { Layout.fillWidth: true }
 
                     Kit.DishButton {
                         variant: Kit.DishButton.Destructive

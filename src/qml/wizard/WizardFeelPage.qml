@@ -186,8 +186,10 @@ ColumnLayout {
             Accessible.name: qsTr("%1 — %2").arg(feelRow.modelData.label)
                                             .arg(page.bodyFor(feelRow.modelData))
 
-            RowLayout {
-                spacing: Tokens.s6
+            GridLayout {
+                columns: page.width < 460 || Tokens.textScale >= 1.5 ? 1 : 2
+                columnSpacing: Tokens.s6
+                rowSpacing: Tokens.s3
                 Layout.fillWidth: true
                 Layout.topMargin: Tokens.s3
                 Layout.bottomMargin: Tokens.s2

@@ -34,7 +34,7 @@ AbstractButton {
     leftPadding: Tokens.s6
     rightPadding: Tokens.s6
 
-    implicitHeight: Math.max(Tokens.minTouch,
+    implicitHeight: Math.max(Tokens.cardControlHeight,
                              control.implicitContentHeight
                              + control.topPadding + control.bottomPadding)
 
@@ -88,7 +88,7 @@ AbstractButton {
         y: control.height + Tokens.s1
 
         background: Rectangle {
-            implicitWidth: Math.max(control.width, 140)
+            implicitWidth: Math.max(control.width, Math.round(140 * Tokens.textScale))
             color: Theme.surface
             border.width: 1
             border.color: Theme.outline

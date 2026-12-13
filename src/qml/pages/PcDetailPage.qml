@@ -48,6 +48,8 @@ Kit.Page {
 
     readonly property var shellView: StackView.view
     readonly property var shellApi: page.shellView ? page.shellView.shellApi : null
+    readonly property bool compactRows: page.availableWidth < Tokens.windowMedium
+                                        || Tokens.textScale >= 1.5
 
     function refresh() {
         page.detail = App.connectionDetail(page.connectionId);
@@ -70,7 +72,7 @@ Kit.Page {
     }
 
     ColumnLayout {
-        width: parent.width
+        width: Math.min(parent ? parent.width : 0, Tokens.contentMaxReading)
         spacing: Tokens.sectionGap
 
         // Gone-object resilience (D-70)
@@ -102,63 +104,77 @@ Kit.Page {
                     contentItem: ColumnLayout {
                         spacing: Tokens.s4
 
-                        RowLayout {
+                        GridLayout {
                             Layout.fillWidth: true
-                            spacing: Tokens.s4
+                            columns: page.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s4
+                            rowSpacing: Tokens.s3
 
-                            Kit.StatusDot { token: page.headerDot }
-
-                            ColumnLayout {
+                            RowLayout {
                                 Layout.fillWidth: true
-                                spacing: Tokens.s1
+                                spacing: Tokens.s4
 
-                                Label {
+                                Kit.StatusDot { token: page.headerDot }
+
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    text: page.statusSummary()
-                                    color: Theme.onSurface
-                                    font.pixelSize: Tokens.textBase
-                                    font.weight: Font.DemiBold
-                                    wrapMode: Text.WordWrap
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    visible: text.length > 0
-                                    text: page.identityMetaLine()
-                                    color: Theme.muted
-                                    font.family: Tokens.monoFamily
-                                    font.pixelSize: Tokens.textDetail
-                                    elide: Text.ElideMiddle
+                                    Layout.minimumWidth: 0
+                                    spacing: Tokens.s1
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: page.statusSummary()
+                                        color: Theme.onSurface
+                                        font.pixelSize: Tokens.textBase
+                                        font.weight: Font.DemiBold
+                                        wrapMode: Text.WordWrap
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        visible: text.length > 0
+                                        text: page.identityMetaLine()
+                                        color: Theme.muted
+                                        font.family: Tokens.monoFamily
+                                        font.pixelSize: Tokens.textDetail
+                                        elide: Text.ElideMiddle
+                                    }
                                 }
                             }
 
-                            Kit.KitButton {
-                                visible: !page.isMoonlight
-                                         && (page.detail.chip === "needsPairing"
-                                             || page.detail.sessionFailure === "authRejected")
-                                text: qsTr("Pair…")
-                                onClicked: pairDialog.openFor(page.connectionId, page.detail.label)
-                            }
-                            Kit.KitButton {
-                                visible: page.isMoonlight && !page.detail.paired
-                                text: qsTr("Pair")
-                                onClicked: App.pairMoonlight(page.connectionId)
-                            }
-                            Kit.OutlineButton {
-                                visible: !page.isMoonlight && page.detail.live
-                                text: qsTr("Disconnect")
-                                onClicked: App.disconnectConnection(page.connectionId)
-                            }
-                            Kit.OutlineButton {
-                                visible: !page.isMoonlight && !page.detail.live
-                                         && page.detail.chip !== "needsPairing"
-                                         && page.detail.sessionFailure !== "authRejected"
-                                text: page.detail.sessionFailure === "busy"
-                                      ? qsTr("Try again")
-                                      : page.detail.linkState === "connecting"
-                                        ? qsTr("Connecting…")
-                                        : qsTr("Connect")
-                                enabled: page.detail.linkState !== "connecting"
-                                onClicked: App.reconnectConnection(page.connectionId)
+                            Flow {
+                                spacing: Tokens.s3
+                                Layout.fillWidth: page.compactRows
+                                Layout.alignment: page.compactRows ? Qt.AlignLeft : Qt.AlignRight
+
+                                Kit.KitButton {
+                                    visible: !page.isMoonlight
+                                             && (page.detail.chip === "needsPairing"
+                                                 || page.detail.sessionFailure === "authRejected")
+                                    text: qsTr("Pair…")
+                                    onClicked: pairDialog.openFor(page.connectionId, page.detail.label)
+                                }
+                                Kit.KitButton {
+                                    visible: page.isMoonlight && !page.detail.paired
+                                    text: qsTr("Pair")
+                                    onClicked: App.pairMoonlight(page.connectionId)
+                                }
+                                Kit.OutlineButton {
+                                    visible: !page.isMoonlight && page.detail.live
+                                    text: qsTr("Disconnect")
+                                    onClicked: App.disconnectConnection(page.connectionId)
+                                }
+                                Kit.OutlineButton {
+                                    visible: !page.isMoonlight && !page.detail.live
+                                             && page.detail.chip !== "needsPairing"
+                                             && page.detail.sessionFailure !== "authRejected"
+                                    text: page.detail.sessionFailure === "busy"
+                                          ? qsTr("Try again")
+                                          : page.detail.linkState === "connecting"
+                                            ? qsTr("Connecting…")
+                                            : qsTr("Connect")
+                                    enabled: page.detail.linkState !== "connecting"
+                                    onClicked: App.reconnectConnection(page.connectionId)
+                                }
                             }
                         }
 
@@ -273,57 +289,72 @@ Kit.Page {
                     contentItem: ColumnLayout {
                         spacing: Tokens.s3
 
-                        RowLayout {
+                        GridLayout {
                             Layout.fillWidth: true
-                            spacing: Tokens.s4
+                            columns: page.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s4
+                            rowSpacing: Tokens.s1
                             Label {
                                 Layout.fillWidth: true
                                 text: qsTr("Mouse control")
                                 color: Theme.onSurface
                                 font.pixelSize: Tokens.textBase
+                                wrapMode: Text.WordWrap
                             }
                             Label {
+                                Layout.fillWidth: page.compactRows
                                 text: page.mouseCapabilityText()
                                 color: Theme.muted
                                 font.pixelSize: Tokens.textDetail
+                                wrapMode: Text.WordWrap
                             }
                         }
 
-                        RowLayout {
+                        GridLayout {
                             visible: !page.isMoonlight
                             Layout.fillWidth: true
-                            spacing: Tokens.s4
+                            columns: page.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s4
+                            rowSpacing: Tokens.s1
                             Label {
                                 Layout.fillWidth: true
                                 text: qsTr("Controller audio (mic & speaker)")
                                 color: Theme.onSurface
                                 font.pixelSize: Tokens.textBase
+                                wrapMode: Text.WordWrap
                             }
                             Label {
+                                Layout.fillWidth: page.compactRows
                                 text: (page.detail.hostMicAvailable || page.detail.hostSpeakerAvailable)
                                       ? qsTr("Supported")
                                       : qsTr("Not advertised")
                                 color: Theme.muted
                                 font.pixelSize: Tokens.textDetail
+                                wrapMode: Text.WordWrap
                             }
                         }
 
-                        RowLayout {
+                        GridLayout {
                             visible: !page.isMoonlight
                             Layout.fillWidth: true
-                            spacing: Tokens.s4
+                            columns: page.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s4
+                            rowSpacing: Tokens.s1
                             Label {
                                 Layout.fillWidth: true
                                 text: qsTr("Haptic audio")
                                 color: Theme.onSurface
                                 font.pixelSize: Tokens.textBase
+                                wrapMode: Text.WordWrap
                             }
                             Label {
+                                Layout.fillWidth: page.compactRows
                                 text: page.detail.hapticAudioAvailable
                                       ? qsTr("Supported")
                                       : qsTr("Not advertised")
                                 color: Theme.muted
                                 font.pixelSize: Tokens.textDetail
+                                wrapMode: Text.WordWrap
                             }
                         }
                     }
@@ -336,21 +367,31 @@ Kit.Page {
                 Layout.fillWidth: true
                 spacing: Tokens.s4
 
-                RowLayout {
+                GridLayout {
                     Layout.fillWidth: true
-                    spacing: Tokens.s4
+                    columns: page.compactRows ? 1 : 2
+                    columnSpacing: Tokens.s4
+                    rowSpacing: Tokens.s3
 
-                    Kit.SectionHeader { label: qsTr("Moonlight app") }
-                    Item { Layout.fillWidth: true }
-                    Kit.OutlineButton {
-                        size: Kit.DishButton.Small
-                        text: qsTr("Refresh apps")
-                        onClicked: App.refreshMoonlightApps(page.connectionId)
+                    Kit.SectionHeader {
+                        label: qsTr("Moonlight app")
+                        Layout.fillWidth: true
                     }
-                    Kit.OutlineButton {
-                        size: Kit.DishButton.Small
-                        text: qsTr("Quit running app")
-                        onClicked: App.quitMoonlightApp(page.connectionId)
+                    Flow {
+                        spacing: Tokens.s3
+                        Layout.fillWidth: page.compactRows
+                        Layout.alignment: page.compactRows ? Qt.AlignLeft : Qt.AlignRight
+
+                        Kit.OutlineButton {
+                            size: Kit.DishButton.Small
+                            text: qsTr("Refresh apps")
+                            onClicked: App.refreshMoonlightApps(page.connectionId)
+                        }
+                        Kit.OutlineButton {
+                            size: Kit.DishButton.Small
+                            text: qsTr("Quit running app")
+                            onClicked: App.quitMoonlightApp(page.connectionId)
+                        }
                     }
                 }
 

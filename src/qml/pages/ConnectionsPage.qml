@@ -53,25 +53,32 @@ Kit.Page {
 
     ColumnLayout {
         id: bodyColumn
-        width: parent.width
+        width: Math.min(parent ? parent.width : 0, Tokens.contentMaxGrid)
         spacing: Tokens.sectionGap
+        readonly property bool compactRows: bodyColumn.width < Tokens.windowMedium
+                                            || Tokens.textScale >= 1.5
 
         // ── Active Moonlight pairing PIN notice ──────────────────────────────
         Kit.Card {
             visible: App.moonlightPairingActive
             Layout.fillWidth: true
-            contentItem: RowLayout {
-                spacing: Tokens.s6
+            Layout.maximumWidth: Tokens.contentMaxReading
+            contentItem: GridLayout {
+                columns: bodyColumn.compactRows ? 1 : 2
+                columnSpacing: Tokens.s6
+                rowSpacing: Tokens.s3
 
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: Tokens.s1
 
                     Label {
+                        Layout.fillWidth: true
                         text: qsTr("Enter this PIN on your Moonlight host")
                         color: Theme.onSurface
                         font.pixelSize: Tokens.textBase
                         font.weight: Font.DemiBold
+                        wrapMode: Text.WordWrap
                     }
                     Label {
                         text: App.moonlightPairingPin
@@ -92,6 +99,7 @@ Kit.Page {
         // ── Unified Add by address (D-68) ────────────────────────────────────
         ColumnLayout {
             Layout.fillWidth: true
+            Layout.maximumWidth: Tokens.contentMaxReading
             spacing: Tokens.s4
 
             Kit.SectionHeader { glyph: "satellite"; label: qsTr("Add a PC by address") }
@@ -101,9 +109,11 @@ Kit.Page {
                 contentItem: ColumnLayout {
                     spacing: Tokens.s3
 
-                    RowLayout {
+                    GridLayout {
                         Layout.fillWidth: true
-                        spacing: Tokens.s4
+                        columns: bodyColumn.width < 480 || Tokens.textScale >= 1.75 ? 1 : 2
+                        columnSpacing: Tokens.s4
+                        rowSpacing: Tokens.s3
 
                         Kit.KitTextField {
                             id: addressField
@@ -136,22 +146,33 @@ Kit.Page {
             Layout.fillWidth: true
             spacing: Tokens.s4
 
-            RowLayout {
+            GridLayout {
                 Layout.fillWidth: true
-                spacing: Tokens.s4
+                columns: bodyColumn.compactRows ? 1 : 2
+                columnSpacing: Tokens.s4
+                rowSpacing: Tokens.s2
 
-                Kit.SectionHeader { glyph: "satellite"; label: qsTr("Saved PCs") }
-                Item { Layout.fillWidth: true }
-                Kit.LiveStat { text: qsTr("%n saved", "", page.totalPcCount) }
+                Kit.SectionHeader {
+                    glyph: "satellite"
+                    label: qsTr("Saved PCs")
+                    Layout.fillWidth: true
+                }
+                Kit.LiveStat {
+                    text: qsTr("%n saved", "", page.totalPcCount)
+                    Layout.alignment: bodyColumn.compactRows ? Qt.AlignLeft : Qt.AlignRight
+                }
             }
 
             Flow {
+                id: savedFlow
                 Layout.fillWidth: true
                 spacing: Tokens.cardGap
 
                 Kit.PcCard {
                     visible: page.totalPcCount === 0
                     empty: true
+                    width: savedFlow.width > 0
+                           ? Math.min(Tokens.cardWidth, savedFlow.width) : Tokens.cardWidth
                     onActionClicked: addressField.forceActiveFocus()
                 }
 
@@ -180,11 +201,13 @@ Kit.Page {
                             Math.max(satCell.yourSlots,
                                      page.boundCountFor(satCell.connectionId, App.boundSlotCount))
 
-                        width: satCard.width
+                        width: savedFlow.width > 0
+                               ? Math.min(Tokens.cardWidth, savedFlow.width) : Tokens.cardWidth
                         height: satCard.height
 
                         Kit.PcCard {
                             id: satCard
+                            width: parent.width
                             name: satCell.label
                             kindLabel: qsTr("Satellite")
                             address: satCell.ip
@@ -226,11 +249,13 @@ Kit.Page {
                         readonly property int boundYours:
                             page.boundCountFor(moonCell.modelData.uuid, App.boundSlotCount)
 
-                        width: moonCard.width
+                        width: savedFlow.width > 0
+                               ? Math.min(Tokens.cardWidth, savedFlow.width) : Tokens.cardWidth
                         height: moonCard.height
 
                         Kit.PcCard {
                             id: moonCard
+                            width: parent.width
                             name: moonCell.hostLabel
                             kindLabel: qsTr("Moonlight")
                             address: moonCell.modelData.address || ""
@@ -273,24 +298,35 @@ Kit.Page {
             Layout.fillWidth: true
             spacing: Tokens.s4
 
-            RowLayout {
+            GridLayout {
                 Layout.fillWidth: true
-                spacing: Tokens.s4
+                columns: bodyColumn.compactRows ? 1 : 2
+                columnSpacing: Tokens.s4
+                rowSpacing: Tokens.s2
 
-                Kit.SectionHeader { glyph: "satellite"; label: qsTr("Found on your network") }
-                Item { Layout.fillWidth: true }
-                Kit.LiveStat {
-                    live: App.scanning || App.moonlightScanning
-                    text: App.scanning || App.moonlightScanning
-                          ? qsTr("scanning…")
-                          : qsTr("%n found", "", App.foundCount)
+                Kit.SectionHeader {
+                    glyph: "satellite"
+                    label: qsTr("Found on your network")
+                    Layout.fillWidth: true
                 }
-                Kit.OutlineButton {
-                    text: App.scanning ? qsTr("Scanning…") : qsTr("Scan")
-                    enabled: !App.scanning
-                    onClicked: {
-                        App.startDiscovery();
-                        App.scanMoonlight();
+                Flow {
+                    spacing: Tokens.s4
+                    Layout.fillWidth: bodyColumn.compactRows
+                    Layout.alignment: bodyColumn.compactRows ? Qt.AlignLeft : Qt.AlignRight
+
+                    Kit.LiveStat {
+                        live: App.scanning || App.moonlightScanning
+                        text: App.scanning || App.moonlightScanning
+                              ? qsTr("scanning…")
+                              : qsTr("%n found", "", App.foundCount)
+                    }
+                    Kit.OutlineButton {
+                        text: App.scanning ? qsTr("Scanning…") : qsTr("Scan")
+                        enabled: !App.scanning
+                        onClicked: {
+                            App.startDiscovery();
+                            App.scanMoonlight();
+                        }
                     }
                 }
             }
@@ -304,18 +340,23 @@ Kit.Page {
             Kit.Card {
                 visible: App.foundCount === 0 && !App.scanning
                 Layout.fillWidth: true
-                contentItem: RowLayout {
-                    spacing: Tokens.s6
+                Layout.maximumWidth: Tokens.contentMaxReading
+                contentItem: GridLayout {
+                    columns: bodyColumn.compactRows ? 1 : 2
+                    columnSpacing: Tokens.s6
+                    rowSpacing: Tokens.s3
 
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: Tokens.s1
 
                         Label {
+                            Layout.fillWidth: true
                             text: qsTr("No unpaired Satellites found")
                             color: Theme.onSurface
                             font.pixelSize: Tokens.textBase
                             font.weight: Font.DemiBold
+                            wrapMode: Text.WordWrap
                         }
                         Label {
                             Layout.fillWidth: true
@@ -346,39 +387,54 @@ Kit.Page {
                     dense: true
                     Layout.fillWidth: true
 
-                    contentItem: RowLayout {
-                        spacing: Tokens.s4
+                    contentItem: GridLayout {
+                        columns: bodyColumn.compactRows ? 1 : 2
+                        columnSpacing: Tokens.s4
+                        rowSpacing: Tokens.s3
 
-                        Kit.BrandGlyph {
-                            glyph: "satellite"
-                            Layout.preferredWidth: Tokens.glyphSm
-                            Layout.preferredHeight: Tokens.glyphSm
-                            Layout.alignment: Qt.AlignVCenter
-                        }
-                        Kit.StatusDot {
-                            token: "muted"
-                            Layout.alignment: Qt.AlignVCenter
-                        }
-                        Label {
-                            text: foundRow.displayName
-                            color: Theme.onSurface
-                            font.pixelSize: Tokens.textBase
-                            font.weight: Font.DemiBold
-                            elide: Text.ElideRight
+                        RowLayout {
                             Layout.fillWidth: true
+                            spacing: Tokens.s4
+
+                            Kit.BrandGlyph {
+                                glyph: "satellite"
+                                Layout.preferredWidth: Tokens.glyphSm
+                                Layout.preferredHeight: Tokens.glyphSm
+                                Layout.alignment: Qt.AlignVCenter
+                            }
+                            Kit.StatusDot {
+                                token: "muted"
+                                Layout.alignment: Qt.AlignVCenter
+                            }
+                            Label {
+                                text: foundRow.displayName
+                                color: Theme.onSurface
+                                font.pixelSize: Tokens.textBase
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                            }
                         }
-                        Kit.LiveStat {
-                            text: foundRow.modelData.ip + " · " + foundRow.modelData.source
-                            elide: Text.ElideRight
-                        }
-                        Kit.CapabilityChip {
-                            text: linkVocab.tierText(foundRow.modelData.tier)
-                            tone: linkVocab.tierTone(foundRow.modelData.tier)
-                        }
-                        Kit.KitButton {
-                            text: qsTr("Pair…")
-                            onClicked: pairDialog.openFor(foundRow.modelData.id,
-                                                          foundRow.displayName)
+
+                        Flow {
+                            spacing: Tokens.s4
+                            Layout.fillWidth: bodyColumn.compactRows
+                            Layout.alignment: bodyColumn.compactRows ? Qt.AlignLeft : Qt.AlignRight
+
+                            Kit.LiveStat {
+                                text: foundRow.modelData.ip + " · " + foundRow.modelData.source
+                                elide: Text.ElideRight
+                            }
+                            Kit.CapabilityChip {
+                                text: linkVocab.tierText(foundRow.modelData.tier)
+                                tone: linkVocab.tierTone(foundRow.modelData.tier)
+                            }
+                            Kit.KitButton {
+                                text: qsTr("Pair…")
+                                onClicked: pairDialog.openFor(foundRow.modelData.id,
+                                                              foundRow.displayName)
+                            }
                         }
                     }
                 }
@@ -389,20 +445,19 @@ Kit.Page {
     footer: Item {
         implicitHeight: telemetryRow.implicitHeight + Tokens.s8
 
-        RowLayout {
+        Flow {
             id: telemetryRow
             anchors.left: parent.left
-            anchors.right: parent.right
             anchors.top: parent.top
             anchors.leftMargin: Tokens.pagePadding
-            anchors.rightMargin: Tokens.pagePadding
-            spacing: Tokens.s9
+            width: Math.min(Math.max(0, parent.width - 2 * Tokens.pagePadding),
+                            Tokens.contentMaxGrid)
+            spacing: Tokens.s6
 
             Kit.LiveStat {
                 text: qsTr("%n online", "", App.onlineCount) + " · "
                       + qsTr("%n binding(s)", "", App.boundSlotCount)
             }
-            Item { Layout.fillWidth: true }
             Kit.LiveStat {
                 text: qsTr("%n saved", "", page.totalPcCount)
             }

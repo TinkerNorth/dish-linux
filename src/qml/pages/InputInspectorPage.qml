@@ -266,7 +266,7 @@ Kit.Page {
     ]
 
     ColumnLayout {
-        width: parent ? parent.width : implicitWidth
+        width: Math.min(parent ? parent.width : 0, Tokens.contentMaxReading)
         spacing: Tokens.s8
 
         // ── Live input ───────────────────────────────────────────────────────
@@ -486,7 +486,7 @@ Kit.Page {
 
                     // The answer is the test's outcome: kept for this run and carried by the
                     // diagnostics file.
-                    RowLayout {
+                    Flow {
                         Layout.fillWidth: true
                         visible: page.askingAboutSticks
                         spacing: Tokens.s4
@@ -506,7 +506,6 @@ Kit.Page {
                             text: qsTr("No")
                             onClicked: App.answerBenchTest(page.slotId, false)
                         }
-                        Item { Layout.fillWidth: true }
                     }
                 }
             }
@@ -606,7 +605,7 @@ Kit.Page {
 
                     // The answer is the test's outcome: kept for this run and carried by the
                     // diagnostics file.
-                    RowLayout {
+                    Flow {
                         Layout.fillWidth: true
                         visible: page.asking.length > 0 && !page.askingAboutSticks
                         spacing: Tokens.s4
@@ -626,7 +625,6 @@ Kit.Page {
                             text: qsTr("No")
                             onClicked: App.answerBenchTest(page.slotId, false)
                         }
-                        Item { Layout.fillWidth: true }
                     }
 
                     Label {

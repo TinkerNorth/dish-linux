@@ -386,10 +386,20 @@ inline constexpr int railExpanded = 236;
 } // namespace Size
 
 namespace Layout {
-inline constexpr int windowMinWidth = 900;
-inline constexpr int windowMinHeight = 620;
+inline constexpr int windowMedium = 600;
+inline constexpr int windowExpanded = 840;
+inline constexpr int windowLarge = 1200;
+inline constexpr int windowXlarge = 1600;
+inline constexpr int windowHeightCompact = 480;
+inline constexpr int windowHeightMedium = 900;
+inline constexpr int cardMinWidth = 328;
+inline constexpr int contentMaxReading = 680;
+inline constexpr int contentMaxGrid = 1440;
+inline constexpr int sheetMaxWidth = 560;
+inline constexpr int windowMinWidth = 640;
+inline constexpr int windowMinHeight = 560;
 inline constexpr int windowDefaultWidth = 1040;
-inline constexpr int windowDefaultHeight = 680;
+inline constexpr int windowDefaultHeight = 660;
 inline constexpr int desktopCardWidth = 340; // D-40
 inline constexpr int setupColumn = 600;
 } // namespace Layout

@@ -71,11 +71,23 @@ TEST_CASE("DishTokens parity matches Dish 1.0 specification", "[dish10][tokens]"
     CHECK(DishTokens::Motion::normal == 250);
     CHECK(DishTokens::Motion::busy == 1200);
     CHECK(DishTokens::Motion::disabledOpacity == 0.38);
+    // D-80 canonical 16 layout constants.
+    CHECK(DishTokens::Layout::windowMedium == 600);
+    CHECK(DishTokens::Layout::windowExpanded == 840);
+    CHECK(DishTokens::Layout::windowLarge == 1200);
+    CHECK(DishTokens::Layout::windowXlarge == 1600);
+    CHECK(DishTokens::Layout::windowHeightCompact == 480);
+    CHECK(DishTokens::Layout::windowHeightMedium == 900);
+    CHECK(DishTokens::Layout::cardMinWidth == 328);
+    CHECK(DishTokens::Layout::contentMaxReading == 680);
+    CHECK(DishTokens::Layout::contentMaxGrid == 1440);
+    CHECK(DishTokens::Layout::sheetMaxWidth == 560);
+    CHECK(DishTokens::Layout::windowMinWidth == 640);
+    CHECK(DishTokens::Layout::windowMinHeight == 560);
     CHECK(DishTokens::Layout::windowDefaultWidth == 1040);
-    CHECK(DishTokens::Layout::windowDefaultHeight == 680);
-    CHECK(DishTokens::Layout::windowMinWidth == 900);
-    CHECK(DishTokens::Layout::windowMinHeight == 620);
+    CHECK(DishTokens::Layout::windowDefaultHeight == 660);
     CHECK(DishTokens::Layout::desktopCardWidth == 340);
+    CHECK(DishTokens::Layout::setupColumn == 600);
 
     // Hard 12 px minimum floor across every text role (D-75).
     CHECK(DishTokens::Text::display.size >= 12);
@@ -96,7 +108,7 @@ TEST_CASE("DishTokens parity matches Dish 1.0 specification", "[dish10][tokens]"
     CHECK(DishTokens::kLightHighContrast.muted == DishTokens::kLight.onSurface);
 }
 
-TEST_CASE("BoxMetrics and reactive rail collapse match D-65 and D-75", "[dish10][layout]") {
+TEST_CASE("BoxMetrics and monotonic rail collapse match D-75 and D-80", "[dish10][layout]") {
     const auto b100 = dish::ui::computeBoxMetrics(1.0);
     CHECK(b100.width == 340);
     CHECK(b100.controllerHeight == 242);
@@ -112,10 +124,37 @@ TEST_CASE("BoxMetrics and reactive rail collapse match D-65 and D-75", "[dish10]
     CHECK(b225.controllerHeight > b100.controllerHeight);
     CHECK(b225.pcHeight > b100.pcHeight);
 
+    // D-80 Law 1: at 1.0x, 236 + 1 + 48 + 16 + max(2*340 + 12, 640) = 993 px.
+    CHECK(dish::ui::shouldCollapseRail(640, 1.0));
+    CHECK(dish::ui::shouldCollapseRail(992, 1.0));
+    CHECK_FALSE(dish::ui::shouldCollapseRail(993, 1.0));
     CHECK_FALSE(dish::ui::shouldCollapseRail(1040, 1.0));
-    CHECK(dish::ui::shouldCollapseRail(900, 1.0));
+
+    // Scaled monotonic thresholds: 1.25x -> 1169, 1.5x -> 1337, 2.25x -> 1849.
+    CHECK(dish::ui::shouldCollapseRail(1168, 1.25));
+    CHECK_FALSE(dish::ui::shouldCollapseRail(1169, 1.25));
+    CHECK(dish::ui::shouldCollapseRail(1336, 1.5));
+    CHECK_FALSE(dish::ui::shouldCollapseRail(1337, 1.5));
     CHECK(dish::ui::shouldCollapseRail(1040, 2.25));
-    CHECK(dish::ui::shouldCollapseRail(900, 2.25));
+    CHECK(dish::ui::shouldCollapseRail(1848, 2.25));
+    CHECK_FALSE(dish::ui::shouldCollapseRail(1849, 2.25));
+
+    // Launch clamping: 1040 x 660 clamped to available - 24, floored at 640 x 560.
+    const auto fullHd = dish::ui::clampedLaunchWindowSize(1920, 1080);
+    CHECK(fullHd.width == 1040);
+    CHECK(fullHd.height == 660);
+
+    const auto compactLaptop = dish::ui::clampedLaunchWindowSize(1092, 566);
+    CHECK(compactLaptop.width == 1040);
+    CHECK(compactLaptop.height == 560);
+
+    const auto mediumHeight = dish::ui::clampedLaunchWindowSize(1280, 640);
+    CHECK(mediumHeight.width == 1040);
+    CHECK(mediumHeight.height == 616);
+
+    const auto unknownScreen = dish::ui::clampedLaunchWindowSize(0, 0);
+    CHECK(unknownScreen.width == 1040);
+    CHECK(unknownScreen.height == 660);
 }
 
 TEST_CASE("Linux high-contrast, accent focus lift, and KDE scale parsing", "[dish10][theme]") {

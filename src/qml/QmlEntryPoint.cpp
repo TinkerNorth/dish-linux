@@ -18,6 +18,8 @@
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QRect>
+#include <QScreen>
 #include <QWindow>
 #include <QtQml/QQmlExtensionPlugin>
 #include <qqml.h>
@@ -85,13 +87,24 @@ void registerAppSingleton(dish::qml::AppViewModel& appVm) {
 }
 
 // Any binding that evaluated before the palette settled re-reads once the window exists, and again
-// on every later theme change.
+// on every later theme change. Also clamps launch size to available screen geometry minus 24 px
+// (D-80 Law 5).
 void wireThemeRefresh(QQmlApplicationEngine& engine, dish::AppModel& model,
                       dish::qml::AppViewModel& appVm, dish::chrome::ThemeBridge* themeBridge) {
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreated, qApp,
         [themeBridge](QObject* obj, const QUrl&) {
-            if (qobject_cast<QQuickWindow*>(obj) == nullptr) { return; }
+            auto* window = qobject_cast<QQuickWindow*>(obj);
+            if (window == nullptr) { return; }
+            QScreen* screen = window->screen();
+            if (screen == nullptr) { screen = QGuiApplication::primaryScreen(); }
+            if (screen != nullptr) {
+                const QRect avail = screen->availableGeometry();
+                const dish::ui::WindowSize launch =
+                    dish::ui::clampedLaunchWindowSize(avail.width(), avail.height());
+                if (window->width() > launch.width) { window->setWidth(launch.width); }
+                if (window->height() > launch.height) { window->setHeight(launch.height); }
+            }
             if (themeBridge) { themeBridge->refresh(); }
         },
         Qt::DirectConnection);

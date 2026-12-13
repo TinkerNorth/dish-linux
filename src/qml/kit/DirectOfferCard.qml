@@ -51,8 +51,9 @@ Card {
                 wrapMode: Text.WordWrap
             }
 
-            RowLayout {
+            Flow {
                 visible: offer.actionText.length > 0 || offer.secondaryActionText.length > 0
+                Layout.fillWidth: true
                 Layout.topMargin: Tokens.s2
                 spacing: Tokens.s4
 

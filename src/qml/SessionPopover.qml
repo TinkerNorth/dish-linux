@@ -66,7 +66,20 @@ Popup {
         return entry.live ? "success" : "muted";
     }
 
-    width: Tokens.cardWidth
+    readonly property real maxPopoverWidth:
+        Overlay.overlay
+        ? Math.max(240, Math.min(Tokens.sheetMaxWidth, Overlay.overlay.width - 2 * Tokens.s4))
+        : Tokens.sheetMaxWidth
+    readonly property real maxPopoverHeight:
+        Overlay.overlay && Overlay.overlay.height > 64 ? Overlay.overlay.height - 64 : 0
+    readonly property bool compactRows: popover.width < 360 || Tokens.textScale >= 1.5
+
+    width: Math.min(Tokens.cardWidth, popover.maxPopoverWidth)
+    implicitHeight: popover.maxPopoverHeight > 0
+                    ? Math.min(popoverCol.implicitHeight + popover.topPadding + popover.bottomPadding,
+                               popover.maxPopoverHeight)
+                    : popoverCol.implicitHeight + popover.topPadding + popover.bottomPadding
+    margins: Tokens.s4
     padding: Tokens.s7
     modal: false
     dim: false
@@ -95,14 +108,18 @@ Popup {
     }
 
     contentItem: ColumnLayout {
+        id: popoverCol
         spacing: Tokens.s4
 
-        RowLayout {
+        GridLayout {
             Layout.fillWidth: true
-            spacing: Tokens.s4
+            columns: popover.compactRows ? 1 : 2
+            columnSpacing: Tokens.s4
+            rowSpacing: Tokens.s3
 
             Label {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 text: qsTr("Active sessions")
                 color: Theme.onSurface
                 font.pixelSize: Tokens.textHeading
@@ -127,83 +144,106 @@ Popup {
             wrapMode: Text.WordWrap
         }
 
-        ColumnLayout {
+        ScrollView {
+            id: entriesScroll
             visible: popover.entries.length > 0
             Layout.fillWidth: true
-            spacing: Tokens.s3
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            Layout.preferredHeight: entriesCol.implicitHeight
+            Layout.maximumHeight: entriesCol.implicitHeight
+            contentWidth: availableWidth
+            clip: true
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
-            Repeater {
-                model: popover.entries
-                delegate: Rectangle {
-                    id: row
-                    required property var modelData
-                    Layout.fillWidth: true
-                    implicitHeight: rowLayout.implicitHeight + Tokens.s6
-                    radius: Tokens.radiusButton
-                    color: Theme.surfaceDim
-                    border.width: 1
-                    border.color: Theme.outlineSubtle
+            ColumnLayout {
+                id: entriesCol
+                width: entriesScroll.availableWidth
+                spacing: Tokens.s3
 
-                    RowLayout {
-                        id: rowLayout
-                        anchors.fill: parent
-                        anchors.margins: Tokens.s3
-                        spacing: Tokens.s4
-
-                        Kit.StatusDot {
-                            token: popover.dotTone(row.modelData)
-                        }
+                Repeater {
+                    model: popover.entries
+                    delegate: Rectangle {
+                        id: row
+                        required property var modelData
+                        Layout.fillWidth: true
+                        implicitHeight: rowLayout.implicitHeight + Tokens.s6
+                        radius: Tokens.radiusButton
+                        color: Theme.surfaceDim
+                        border.width: 1
+                        border.color: Theme.outlineSubtle
 
                         ColumnLayout {
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-                            spacing: Tokens.s1
+                            id: rowLayout
+                            anchors.fill: parent
+                            anchors.margins: Tokens.s3
+                            spacing: Tokens.s3
 
-                            Label {
+                            RowLayout {
                                 Layout.fillWidth: true
-                                text: row.modelData.label
-                                color: Theme.onSurface
-                                font.pixelSize: Tokens.textBase
-                                font.weight: Font.DemiBold
-                                elide: Text.ElideRight
-                            }
+                                spacing: Tokens.s4
 
-                            Label {
-                                Layout.fillWidth: true
-                                text: {
-                                    const st = popover.stateWord(row.modelData);
-                                    const yours = row.modelData.yourSlots || 0;
-                                    return yours > 0
-                                           ? qsTr("%1 · %n controller(s)", "", yours).arg(st)
-                                           : st;
+                                Kit.StatusDot {
+                                    token: popover.dotTone(row.modelData)
                                 }
-                                color: Theme.muted
-                                font.pixelSize: Tokens.textDetail
-                                elide: Text.ElideRight
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    spacing: Tokens.s1
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: row.modelData.label
+                                        color: Theme.onSurface
+                                        font.pixelSize: Tokens.textBase
+                                        font.weight: Font.DemiBold
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: {
+                                            const st = popover.stateWord(row.modelData);
+                                            const yours = row.modelData.yourSlots || 0;
+                                            return yours > 0
+                                                   ? qsTr("%1 · %n controller(s)", "", yours).arg(st)
+                                                   : st;
+                                        }
+                                        color: Theme.muted
+                                        font.pixelSize: Tokens.textDetail
+                                        wrapMode: Text.WordWrap
+                                    }
+                                }
                             }
-                        }
 
-                        Kit.OutlineButton {
-                            visible: row.modelData.kind === "satellite" && !row.modelData.live
-                                     && row.modelData.linkState !== "connecting"
-                            size: Kit.DishButton.Small
-                            text: qsTr("Reconnect")
-                            onClicked: App.reconnectConnection(row.modelData.connectionId)
-                        }
+                            Flow {
+                                Layout.fillWidth: true
+                                spacing: Tokens.s3
 
-                        Kit.OutlineButton {
-                            visible: row.modelData.kind === "satellite" && row.modelData.live
-                            size: Kit.DishButton.Small
-                            text: qsTr("Disconnect")
-                            onClicked: App.disconnectConnection(row.modelData.connectionId)
-                        }
+                                Kit.OutlineButton {
+                                    visible: row.modelData.kind === "satellite" && !row.modelData.live
+                                             && row.modelData.linkState !== "connecting"
+                                    size: Kit.DishButton.Small
+                                    text: qsTr("Reconnect")
+                                    onClicked: App.reconnectConnection(row.modelData.connectionId)
+                                }
 
-                        Kit.OutlineButton {
-                            size: Kit.DishButton.Small
-                            text: qsTr("Open")
-                            onClicked: {
-                                popover.close();
-                                popover.openPc(row.modelData.connectionId, row.modelData.label);
+                                Kit.OutlineButton {
+                                    visible: row.modelData.kind === "satellite" && row.modelData.live
+                                    size: Kit.DishButton.Small
+                                    text: qsTr("Disconnect")
+                                    onClicked: App.disconnectConnection(row.modelData.connectionId)
+                                }
+
+                                Kit.OutlineButton {
+                                    size: Kit.DishButton.Small
+                                    text: qsTr("Open")
+                                    onClicked: {
+                                        popover.close();
+                                        popover.openPc(row.modelData.connectionId, row.modelData.label);
+                                    }
+                                }
                             }
                         }
                     }
@@ -217,9 +257,11 @@ Popup {
             color: Theme.outlineSubtle
         }
 
-        RowLayout {
+        GridLayout {
             Layout.fillWidth: true
-            spacing: Tokens.s4
+            columns: popover.compactRows ? 1 : 2
+            columnSpacing: Tokens.s4
+            rowSpacing: Tokens.s3
 
             Label {
                 Layout.fillWidth: true

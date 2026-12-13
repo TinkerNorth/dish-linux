@@ -70,12 +70,15 @@ Kit.Page {
     }
 
     // ── Metrics ─────────────────────────────────────────────────────────────
-    // Below the min-window content width the matrix goes full width underneath
-    // the editor instead of shrinking it toward zero.
-    readonly property int labelColumn: 82
-    readonly property int matrixWidth: 292
-    readonly property int matrixMinWidth: 260
-    readonly property bool stacked: page.availableWidth < Tokens.minWindowWidth
+    // D-80 Law 5: activate side-by-side 2-column layout against actual content
+    // pane width (>= 720 px at 1.0x), so default 1040x660 shows editor + matrix
+    // side by side matching the copy.
+    readonly property int labelColumn: Math.round(82 * Tokens.textScale)
+    readonly property int matrixWidth: Math.round(292 * Tokens.textScale)
+    readonly property int matrixMinWidth: Math.round(260 * Tokens.textScale)
+    readonly property bool stacked: page.width < Math.round(720 * Tokens.textScale)
+    readonly property bool compactRows: page.availableWidth < Tokens.windowMedium
+                                        || Tokens.textScale >= 1.5
 
     // Two segments, never three: `auto` is a setSlotPath INPUT and never appears
     // in desiredPath, so it is not an answer this page can offer.
@@ -705,7 +708,9 @@ Kit.Page {
 
     // ── Body ────────────────────────────────────────────────────────────────
     ColumnLayout {
-        width: parent.width
+        id: pageBody
+        width: Math.min(parent ? parent.width : 0,
+                        page.stacked ? Tokens.contentMaxReading : Tokens.contentMaxGrid)
         height: parent.height
         spacing: Tokens.s6
 
@@ -714,8 +719,11 @@ Kit.Page {
             id: bodyScroll
             clip: true
             contentWidth: availableWidth
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            Layout.preferredHeight: 0
 
             ColumnLayout {
                 width: bodyScroll.availableWidth
@@ -768,14 +776,14 @@ Kit.Page {
                             contentItem: ColumnLayout {
                                 spacing: Tokens.s5
 
-                                RowLayout {
+                                Flow {
                                     Layout.fillWidth: true
                                     spacing: Tokens.s4
 
                                     Kit.Eyebrow {
                                         mutedTone: true
                                         text: qsTr("Connection")
-                                        Layout.preferredWidth: page.labelColumn
+                                        width: page.labelColumn
                                     }
                                     Kit.CapabilityChip {
                                         tone: Kit.CapabilityChip.Neutral
@@ -790,8 +798,6 @@ Kit.Page {
                                               : ""
                                         visible: padRate.text.length > 0
                                     }
-                                    Item { Layout.fillWidth: true }
-
                                     Kit.SegmentedControl {
                                         visible: page.padClaimable
                                         small: true
@@ -1233,10 +1239,12 @@ Kit.Page {
                                     color: Theme.outlineSubtle
                                 }
 
-                                RowLayout {
+                                GridLayout {
                                     visible: page.trackpadsTunable
                                     Layout.fillWidth: true
-                                    spacing: Tokens.s5
+                                    columns: page.compactRows ? 1 : 2
+                                    columnSpacing: Tokens.s5
+                                    rowSpacing: Tokens.s3
 
                                     Label {
                                         Layout.fillWidth: true
@@ -1252,10 +1260,12 @@ Kit.Page {
                                     }
                                 }
 
-                                RowLayout {
+                                GridLayout {
                                     visible: page.touchpadTunable && !page.trackpadsTunable
                                     Layout.fillWidth: true
-                                    spacing: Tokens.s5
+                                    columns: page.compactRows ? 1 : 2
+                                    columnSpacing: Tokens.s5
+                                    rowSpacing: Tokens.s3
 
                                     Label {
                                         Layout.fillWidth: true
@@ -1354,8 +1364,8 @@ Kit.Page {
                     Kit.Card {
                         Layout.alignment: Qt.AlignTop
                         Layout.fillWidth: page.stacked
-                        Layout.minimumWidth: page.matrixMinWidth
-                        Layout.preferredWidth: page.matrixWidth
+                        Layout.minimumWidth: page.stacked ? 0 : page.matrixMinWidth
+                        Layout.preferredWidth: page.stacked ? -1 : page.matrixWidth
 
                         contentItem: ColumnLayout {
                             spacing: Tokens.s4
@@ -1408,43 +1418,66 @@ Kit.Page {
             color: Theme.outline
         }
 
-        RowLayout {
+        ColumnLayout {
             Layout.fillWidth: true
-            spacing: Tokens.s4
-
-            Kit.DishButton {
-                visible: page.padBound && !page.noHosts
-                variant: Kit.DishButton.Destructive
-                text: qsTr("Unbind")
-                Accessible.name: qsTr("Unbind %1").arg(page.padName)
-                onClicked: page.unbind()
-            }
+            spacing: Tokens.s2
 
             Label {
-                visible: !page.noHosts
+                visible: page.compactRows && !page.noHosts
                 Layout.fillWidth: true
                 text: page.actionHint
                 color: Theme.mutedStrong
                 font.pixelSize: Tokens.textDetail
                 wrapMode: Text.WordWrap
             }
-            Item {
-                visible: page.noHosts
-                Layout.fillWidth: true
-            }
 
-            Kit.DishButton {
-                visible: !page.noHosts
-                variant: Kit.DishButton.Outline
-                text: qsTr("Cancel")
-                onClicked: page.leave()
-            }
-            Kit.DishButton {
-                variant: Kit.DishButton.Primary
-                enabled: page.noHosts || page.canApply
-                text: page.noHosts ? qsTr("Close")
-                                   : page.padBound ? qsTr("Apply") : qsTr("Bind")
-                onClicked: page.noHosts ? page.leave() : page.apply()
+            GridLayout {
+                Layout.fillWidth: true
+                columns: page.compactRows ? 1 : 3
+                columnSpacing: Tokens.s4
+                rowSpacing: Tokens.s3
+
+                Kit.DishButton {
+                    visible: page.padBound && !page.noHosts
+                    variant: Kit.DishButton.Destructive
+                    text: qsTr("Unbind")
+                    Accessible.name: qsTr("Unbind %1").arg(page.padName)
+                    onClicked: page.unbind()
+                }
+
+                Label {
+                    visible: !page.compactRows && !page.noHosts
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: page.actionHint
+                    color: Theme.mutedStrong
+                    font.pixelSize: Tokens.textDetail
+                    wrapMode: Text.WordWrap
+                }
+                Item {
+                    visible: !page.compactRows && page.noHosts
+                    Layout.fillWidth: true
+                }
+
+                Flow {
+                    Layout.alignment: Qt.AlignRight
+                    Layout.maximumWidth: pageBody.width
+                    spacing: Tokens.s4
+
+                    Kit.DishButton {
+                        visible: !page.noHosts
+                        variant: Kit.DishButton.Outline
+                        text: qsTr("Cancel")
+                        onClicked: page.leave()
+                    }
+                    Kit.DishButton {
+                        variant: Kit.DishButton.Primary
+                        enabled: page.noHosts || page.canApply
+                        text: page.noHosts ? qsTr("Close")
+                                           : page.padBound ? qsTr("Apply") : qsTr("Bind")
+                        onClicked: page.noHosts ? page.leave() : page.apply()
+                    }
+                }
             }
         }
     }
