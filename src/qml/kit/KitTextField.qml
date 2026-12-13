@@ -6,8 +6,9 @@
 // height so the layout does not jump when the error appears.
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import Dish.Chrome
+import Dish.Kit.Face as Face
 
 TextField {
     id: field
@@ -39,33 +40,25 @@ TextField {
     Accessible.description: field.hasError ? field.errorText : ""
 
     background: Item {
-        Rectangle {
+        Face.ControlFace {
             id: frame
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
             height: parent.height - field.errorExtra
-            radius: Tokens.radiusButton
-            color: Theme.surface
-            border.width: 1
-            border.color: field.hasError ? Theme.error
-                        : field.activeFocus ? Theme.primary
-                        : Theme.outline
-
-            Behavior on border.color {
-                enabled: !Tokens.reducedMotion
-                ColorAnimation { duration: Tokens.durFast }
-            }
-        }
-
-        Rectangle {
-            anchors.fill: frame
-            anchors.margins: -2
-            radius: Tokens.radiusButton + 2
-            visible: field.keyboardFocus
-            color: "transparent"
-            border.width: 2
-            border.color: Theme.focusRing
+            cornerRadius: Tokens.radiusButton
+            hasError: field.hasError
+            controlEnabled: field.enabled
+            activeFocusBorder: field.activeFocus
+            visualFocus: field.keyboardFocus
+            reducedMotion: Tokens.reducedMotion
+            transitionDuration: Tokens.durFast
+            surfaceColor: Theme.surface
+            borderColor: Theme.outlineStrong
+            selectedBorderColor: Theme.primary
+            errorBorderColor: Theme.error
+            disabledBorderColor: Theme.disabledFg
+            focusRingColor: Theme.focusRing
         }
 
         Text {
@@ -77,7 +70,7 @@ TextField {
             visible: field.hasError && field.errorText.length > 0
             text: field.errorText
             color: Theme.error
-            font.pixelSize: Tokens.textMeta
+            font.pixelSize: Tokens.textDetail
             wrapMode: Text.WordWrap
         }
     }

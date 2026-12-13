@@ -3,6 +3,7 @@
 
 #include "update/UpdateChecker.h"
 
+#include "Util/Sandbox.h"
 #include "update/HttpGateways.h"
 
 #include <QNetworkInformation>
@@ -38,7 +39,8 @@ UpdateChecker::UpdateChecker(source::UpdatePreferenceStore* prefs, QObject* pare
 
 UpdateChecker::UpdateChecker(source::UpdatePreferenceStore* prefs,
                              std::unique_ptr<ManifestGateway> gateway, QObject* parent)
-    : QObject(parent), prefs_(prefs), gateway_(std::move(gateway)), clock_(systemClockMs) {
+    : QObject(parent), prefs_(prefs), gateway_(std::move(gateway)),
+      flatpakManaged_(util::runningInFlatpak()), clock_(systemClockMs) {
     construct();
 }
 
@@ -97,7 +99,21 @@ void UpdateChecker::hookConnectivity() {
 }
 
 void UpdateChecker::onPrefsChanged(const source::UpdatePreferences& prefs) {
-    dispatch(reducer::update_event::PrefsChanged{prefs.checksEnabled, prefs.skippedVersion});
+    const bool enabled = !flatpakManaged_ && prefs.checksEnabled;
+    dispatch(reducer::update_event::PrefsChanged{enabled, prefs.skippedVersion});
+}
+
+void UpdateChecker::setFlatpakManaged(bool managed) {
+    if (flatpakManaged_ == managed) { return; }
+    flatpakManaged_ = managed;
+    if (flatpakManaged_) {
+        pendingCheckDelayMs_ = -1;
+        if (checkTimer_ != nullptr) { checkTimer_->stop(); }
+        if (gateway_ != nullptr) { gateway_->cancel(); }
+        dispatch(reducer::update_event::PrefsChanged{false, status_.value().skippedVersion});
+    } else if (prefs_ != nullptr) {
+        onPrefsChanged(prefs_->state().value());
+    }
 }
 
 void UpdateChecker::setClock(ClockFn clock) {
@@ -113,7 +129,7 @@ void UpdateChecker::setCurrentVersion(const QString& version) {
 void UpdateChecker::start() {
     if (started_) { return; }
     started_ = true;
-    if (!status_.value().checksEnabled) { return; }
+    if (flatpakManaged_ || !status_.value().checksEnabled) { return; }
 
     // The gap is measured from the last COMPLETED check so a relaunch loop
     // cannot hammer the permalink. A stored time in the future is a clock that
@@ -140,6 +156,7 @@ void UpdateChecker::start() {
 }
 
 void UpdateChecker::checkNow() {
+    if (flatpakManaged_) { return; }
     const qint64 now = clock_();
     if (lastManualCheckMs_ != 0 && now - lastManualCheckMs_ < sched::kManualMinGapMs) { return; }
     lastManualCheckMs_ = now;

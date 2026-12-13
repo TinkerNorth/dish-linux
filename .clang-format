@@ -59,4 +59,4 @@ FixNamespaceComments: true
 MaxEmptyLinesToKeep: 1
 ReflowComments: true
 SpaceBeforeCpp11BracedList: false
-Standard: c++17
+Standard: c++20

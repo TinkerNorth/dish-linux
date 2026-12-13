@@ -85,6 +85,20 @@ void ConnectionCoordinator::refreshSessions() {
         s.latencyOneWayMs = conn->latencyOneWayMs();
         s.latencySamples = conn->latencySamples();
         s.compat = conn->protocolCompat();
+        s.maxControllers = conn->maxControllers();
+        s.yourSlots = conn->yourSlots();
+        s.otherSlots = conn->otherSlots();
+        s.mouseControlState = conn->mouseControlStateToken().toStdString();
+        s.pointerRefused = conn->pointerRefused();
+        s.sessionFailure = conn->sessionFailureToken().toStdString();
+        s.closeReason = conn->lastCloseReasonToken().toStdString();
+        s.retryCountdownSec = conn->retryCountdownSec();
+        s.settledProtocolVersion = conn->settledProtocolVersion();
+        if (const auto& caps = conn->lastCapabilities()) {
+            s.serverVersion = caps->serverVersion.toStdString();
+            s.backendId = caps->backendId.toStdString();
+        }
+        s.hapticAudioAvailable = conn->hostHapticAudioAvailable();
         next.push_back(std::move(s));
         // Mark the id stale too, so a remembered row at the same id keeps
         // reading "Needs pairing" after the live row is gone.

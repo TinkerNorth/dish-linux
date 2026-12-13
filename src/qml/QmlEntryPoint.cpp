@@ -19,7 +19,10 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QWindow>
+#include <QtQml/QQmlExtensionPlugin>
 #include <qqml.h>
+
+Q_IMPORT_QML_PLUGIN(DishKitFacePlugin)
 
 namespace dish::qml {
 
@@ -47,21 +50,26 @@ void resolveStartupAppearance(dish::AppModel& model) {
                             : mode == dish::source::ThemeMode::Dark
                                 ? dish::ui::Appearance::Dark
                                 : dish::ui::detectSystemAppearance();
-    dish::ui::setActiveAppearance(appearance);
+    dish::ui::setActiveAppearance(appearance, dish::ui::detectSystemHighContrast());
 }
 
 // Registered BY INSTANCE rather than via QML_SINGLETON so the names reach the engine even when
 // link-time optimization strips the generated QQmlModuleRegistration initializer. Parented to qApp
 // so they outlive the engine; CppOwnership so QML never deletes them. Returns the theme bridge,
 // the one the window wiring below needs again.
-dish::chrome::ThemeBridge* registerChromeSingletons() {
+struct ChromeBridges {
+    dish::chrome::ThemeBridge* theme = nullptr;
+    dish::chrome::TokensBridge* tokens = nullptr;
+};
+
+ChromeBridges registerChromeSingletons() {
     auto* themeBridge = new dish::chrome::ThemeBridge(qApp);
     auto* tokensBridge = new dish::chrome::TokensBridge(qApp);
     QQmlEngine::setObjectOwnership(themeBridge, QQmlEngine::CppOwnership);
     QQmlEngine::setObjectOwnership(tokensBridge, QQmlEngine::CppOwnership);
     qmlRegisterSingletonInstance("Dish.Chrome", 1, 0, "Theme", themeBridge);
     qmlRegisterSingletonInstance("Dish.Chrome", 1, 0, "Tokens", tokensBridge);
-    return themeBridge;
+    return {themeBridge, tokensBridge};
 }
 
 // `App` is a module singleton, not a context property: a context property is invisible to qmllint,
@@ -78,8 +86,8 @@ void registerAppSingleton(dish::qml::AppViewModel& appVm) {
 
 // Any binding that evaluated before the palette settled re-reads once the window exists, and again
 // on every later theme change.
-void wireThemeRefresh(QQmlApplicationEngine& engine, dish::qml::AppViewModel& appVm,
-                      dish::chrome::ThemeBridge* themeBridge) {
+void wireThemeRefresh(QQmlApplicationEngine& engine, dish::AppModel& model,
+                      dish::qml::AppViewModel& appVm, dish::chrome::ThemeBridge* themeBridge) {
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreated, qApp,
         [themeBridge](QObject* obj, const QUrl&) {
@@ -90,6 +98,15 @@ void wireThemeRefresh(QQmlApplicationEngine& engine, dish::qml::AppViewModel& ap
     appVm.setThemeAppliedSink([themeBridge](bool) {
         if (themeBridge) { themeBridge->refresh(); }
     });
+    if (themeBridge) {
+        QObject::connect(themeBridge, &dish::chrome::ThemeBridge::systemAppearanceChanged, qApp,
+                         [&model, themeBridge]() {
+                             if (model.themeStore()->mode() == dish::source::ThemeMode::System) {
+                                 resolveStartupAppearance(model);
+                                 themeBridge->refresh();
+                             }
+                         });
+    }
 }
 
 } // namespace
@@ -109,11 +126,17 @@ int runQmlApp(dish::AppModel& model) {
     dish::qml::AppViewModel appVm(&model);
 
     resolveStartupAppearance(model);
-    auto* themeBridge = registerChromeSingletons();
+    auto bridges = registerChromeSingletons();
     registerAppSingleton(appVm);
+    if (bridges.tokens != nullptr) {
+        bridges.tokens->setUiScaleOverride(appVm.uiScale());
+        QObject::connect(
+            &appVm, &dish::qml::AppViewModel::uiScaleChanged, bridges.tokens,
+            [&appVm, tokens = bridges.tokens]() { tokens->setUiScaleOverride(appVm.uiScale()); });
+    }
 
     QQmlApplicationEngine engine;
-    wireThemeRefresh(engine, appVm, themeBridge);
+    wireThemeRefresh(engine, model, appVm, bridges.theme);
     // A false return falls through to App.errorMessage (the QML toast channel).
     appVm.setExternalOpenSink([](const QString& url) { return dish::ui::openExternalUrl(url); });
 

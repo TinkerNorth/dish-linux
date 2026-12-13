@@ -15,7 +15,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import "../kit" as Kit
 import Dish.Chrome
@@ -203,7 +203,7 @@ Kit.Page {
                         visible: !deviceCard.hasGyro
                         text: qsTr("Motion forwarding unavailable — this device has no gyroscope.")
                         color: Theme.mutedStrong
-                        font.pixelSize: Tokens.textMeta
+                        font.pixelSize: Tokens.textDetail
                         wrapMode: Text.WordWrap
                     }
                 }
@@ -214,7 +214,7 @@ Kit.Page {
             Layout.fillWidth: true
             text: qsTr("Overrides are stored per device and take effect immediately.")
             color: Theme.muted
-            font.pixelSize: Tokens.textMeta
+            font.pixelSize: Tokens.textDetail
             wrapMode: Text.WordWrap
         }
     }

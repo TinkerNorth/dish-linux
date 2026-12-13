@@ -10,7 +10,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import "../kit" as Kit
 import Dish.Chrome
@@ -179,7 +179,7 @@ Kit.Page {
                 Layout.fillWidth: true
                 text: qsTr("Recommended — lowest fees, matched by GitHub where eligible.")
                 color: Theme.muted
-                font.pixelSize: Tokens.textChip
+                font.pixelSize: Tokens.textCaption
                 wrapMode: Text.WordWrap
             }
 
@@ -188,7 +188,7 @@ Kit.Page {
                 Layout.topMargin: Tokens.s8
                 text: qsTr("Thank you. Every dollar, every star, every shared link. — Emir")
                 color: Theme.muted
-                font.pixelSize: Tokens.textMeta
+                font.pixelSize: Tokens.textDetail
                 wrapMode: Text.WordWrap
             }
         }
@@ -231,7 +231,7 @@ Kit.Page {
                             Label {
                                 text: rail.modelData.cadence
                                 color: Theme.onSurface
-                                font.pixelSize: Tokens.textMeta
+                                font.pixelSize: Tokens.textDetail
                             }
                         }
                         ColumnLayout {
@@ -240,7 +240,7 @@ Kit.Page {
                             Label {
                                 text: rail.modelData.currencies
                                 color: Theme.onSurface
-                                font.pixelSize: Tokens.textMeta
+                                font.pixelSize: Tokens.textDetail
                             }
                         }
                         Item { Layout.fillWidth: true }
@@ -275,7 +275,7 @@ Kit.Page {
                                  + "listings and policy upkeep. <b>Time</b> — honest answer: most "
                                  + "of it.")
                         color: Theme.muted
-                        font.pixelSize: Tokens.textMeta
+                        font.pixelSize: Tokens.textDetail
                         lineHeight: 1.4
                         wrapMode: Text.WordWrap
                     }

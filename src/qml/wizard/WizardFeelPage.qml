@@ -10,7 +10,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
 import "../kit" as Kit
@@ -88,8 +88,8 @@ ColumnLayout {
 
     readonly property bool mouseOffered: page.draft.offersMouse(page.solved)
     readonly property var touchpadOptions: page.mouseOffered
-                                           ? [qsTr("Off"), qsTr("Pad"), qsTr("Mouse")]
-                                           : [qsTr("Off"), qsTr("Pad")]
+                                           ? [qsTr("Off"), qsTr("Touchpad"), qsTr("Mouse")]
+                                           : [qsTr("Off"), qsTr("Touchpad")]
 
     // Re-solved whenever the draft moves; a function call is not a dependency,
     // so `revision` is read to make one.
@@ -207,7 +207,7 @@ ColumnLayout {
                     Label {
                         text: page.bodyFor(feelRow.modelData)
                         color: Theme.mutedStrong
-                        font.pixelSize: Tokens.textMeta
+                        font.pixelSize: Tokens.textDetail
                         lineHeight: 1.3
                         wrapMode: Text.WordWrap
                         Layout.fillWidth: true

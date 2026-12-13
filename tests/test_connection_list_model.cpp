@@ -85,7 +85,7 @@ QVariant roleOf(const ConnectionListModel& model, int row, int role) {
 TEST_CASE("ConnectionListModel: roleNames covers every Roles enumerator", "[connmodel][roles]") {
     ConnectionListModel model;
     const auto names = model.roleNames();
-    REQUIRE(names.size() == 14);
+    REQUIRE(names.size() == 26);
     REQUIRE(names.value(ConnectionListModel::IdRole) == QByteArray("connectionId"));
     REQUIRE(names.value(ConnectionListModel::TierRole) == QByteArray("tier"));
     REQUIRE(names.value(ConnectionListModel::CompatRole) == QByteArray("compat"));

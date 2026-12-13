@@ -7,7 +7,7 @@
 // The caller owns the steps and the outcome — this sheet never self-closes.
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
 
@@ -50,7 +50,7 @@ ContentDialog {
             visible: overlay.slowHint.length > 0
             text: overlay.slowHint
             color: Theme.mutedStrong
-            font.pixelSize: Tokens.textMeta
+            font.pixelSize: Tokens.textDetail
             lineHeight: 1.5
             wrapMode: Text.WordWrap
             Layout.fillWidth: true

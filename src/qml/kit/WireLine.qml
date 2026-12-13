@@ -47,7 +47,7 @@ Item {
             text: wire.label
             elide: Text.ElideRight
             font.family: Tokens.monoFamily
-            font.pixelSize: Tokens.textChip
+            font.pixelSize: Tokens.textCaption
             color: (wire.live || wire.transmitting) ? Theme.primary : Theme.mutedStrong
         }
 

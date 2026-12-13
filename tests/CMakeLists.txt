@@ -294,7 +294,8 @@ set(DISH_TEST_SOURCES
     test_feedback_bench.cpp
     test_bench_surfaces.cpp
     test_bench_audio.cpp
-    test_feedback_bench_coordinator.cpp)
+    test_feedback_bench_coordinator.cpp
+    test_dish_1_0_parity.cpp)
 
 add_executable(DishTests ${DISH_TEST_SOURCES})
 target_link_libraries(DishTests
@@ -330,7 +331,8 @@ target_include_directories(DishTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../thir
 # Same reason for the .qm files, which land beside the top-level binary dir.
 target_compile_definitions(DishTests PRIVATE
     DISH_QM_DIR="${CMAKE_BINARY_DIR}"
-    DISH_TS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../translations")
+    DISH_TS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../translations"
+    DISH_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 
 # Same reason again for the udev rule: it is packaging data, not a resource, and
 # the test that cross-checks it against the claimable-model table reads the file.

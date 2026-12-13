@@ -65,6 +65,30 @@ QVariant ConnectionListModel::data(const QModelIndex& index, int role) const {
         return tierToken(r.tier);
     case CompatRole:
         return compatToken(r.compat);
+    case MaxControllersRole:
+        return r.maxControllers;
+    case YourSlotsRole:
+        return r.yourSlots;
+    case OtherSlotsRole:
+        return r.otherSlots;
+    case MouseControlStateRole:
+        return QString::fromStdString(r.mouseControlState);
+    case PointerRefusedRole:
+        return r.pointerRefused;
+    case SessionFailureRole:
+        return QString::fromStdString(r.sessionFailure);
+    case CloseReasonRole:
+        return QString::fromStdString(r.closeReason);
+    case RetryCountdownSecRole:
+        return r.retryCountdownSec;
+    case SettledProtocolRole:
+        return r.settledProtocolVersion;
+    case ServerVersionRole:
+        return QString::fromStdString(r.serverVersion);
+    case BackendIdRole:
+        return QString::fromStdString(r.backendId);
+    case HapticAudioAvailableRole:
+        return r.hapticAudioAvailable;
     default:
         return {};
     }
@@ -86,6 +110,18 @@ QHash<int, QByteArray> ConnectionListModel::roleNames() const {
         {LatencySamplesRole, "latencySamples"},
         {TierRole, "tier"},
         {CompatRole, "compat"},
+        {MaxControllersRole, "maxControllers"},
+        {YourSlotsRole, "yourSlots"},
+        {OtherSlotsRole, "otherSlots"},
+        {MouseControlStateRole, "mouseControlState"},
+        {PointerRefusedRole, "pointerRefused"},
+        {SessionFailureRole, "sessionFailure"},
+        {CloseReasonRole, "closeReason"},
+        {RetryCountdownSecRole, "retryCountdownSec"},
+        {SettledProtocolRole, "settledProtocolVersion"},
+        {ServerVersionRole, "serverVersion"},
+        {BackendIdRole, "backendId"},
+        {HapticAudioAvailableRole, "hapticAudioAvailable"},
     };
 }
 

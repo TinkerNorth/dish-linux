@@ -17,7 +17,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import "../kit" as Kit
 import Dish.Chrome
@@ -197,7 +197,7 @@ Kit.Page {
                             Label {
                                 text: qsTr("Moonlight host (Sunshine, Apollo or Wolf)")
                                 color: Theme.muted
-                                font.pixelSize: Tokens.textMeta
+                                font.pixelSize: Tokens.textDetail
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
@@ -244,7 +244,7 @@ Kit.Page {
                         Label {
                             text: host.modelData.appName
                             color: Theme.onSurface
-                            font.pixelSize: Tokens.textMeta
+                            font.pixelSize: Tokens.textDetail
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                         }
@@ -286,7 +286,7 @@ Kit.Page {
             visible: page.hostRows.length > 0
             text: qsTr("Pairing is one-time trust, not a connection. Dish re-checks it when you use a controller.")
             color: Theme.mutedStrong
-            font.pixelSize: Tokens.textMeta
+            font.pixelSize: Tokens.textDetail
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
             Layout.topMargin: Tokens.s2

@@ -1,6 +1,6 @@
 <!--
-  Qt resource bundle for dish-linux. Four prefixes: the launcher icon, the
-  bundled UI face, the third-party attribution manifest, and the v6 TinkerNorth
+  Qt resource bundle for dish-linux. Three prefixes: the launcher icon, the
+  third-party attribution manifest, and the v6 TinkerNorth
   brand iconography shared with dish-windows, dish-android (as VectorDrawables),
   dish-mac (as native SwiftUI paths), and the satellite web dashboards.
 
@@ -11,16 +11,6 @@
 <RCC>
   <qresource prefix="/icons">
     <file alias="dish.svg">../packaging/dish.svg</file>
-  </qresource>
-  <qresource prefix="/fonts">
-    <!-- Inter (SIL OFL 1.1, packaging/fonts/Inter-LICENSE.txt): the design
-         system's UI face. Bundled so the app matches the design on machines
-         without Inter installed; loaded in main() via QFontDatabase. -->
-    <file alias="Inter-Regular.ttf">../packaging/fonts/Inter-Regular.ttf</file>
-    <file alias="Inter-Medium.ttf">../packaging/fonts/Inter-Medium.ttf</file>
-    <file alias="Inter-SemiBold.ttf">../packaging/fonts/Inter-SemiBold.ttf</file>
-    <file alias="Inter-Bold.ttf">../packaging/fonts/Inter-Bold.ttf</file>
-    <file alias="Inter-LICENSE.txt">../packaging/fonts/Inter-LICENSE.txt</file>
   </qresource>
   <qresource prefix="/licenses">
     <file alias="licenses.json">../assets/licenses/licenses.json</file>

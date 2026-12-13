@@ -12,7 +12,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
 
@@ -182,7 +182,7 @@ Item {
                 width: parent.width
                 text: slot.sub
                 elide: Text.ElideRight
-                font.pixelSize: Tokens.textChip
+                font.pixelSize: Tokens.textCaption
                 color: Theme.mutedStrong
             }
         }
@@ -316,7 +316,7 @@ Item {
                                 Text {
                                     anchors.centerIn: parent
                                     text: marker.completed ? "✓" : String(marker.stageNumber)
-                                    font.pixelSize: Tokens.textChip
+                                    font.pixelSize: Tokens.textCaption
                                     font.weight: marker.current ? Font.Bold : Font.Normal
                                     color: marker.current ? Theme.onPrimary
                                          : marker.completed ? Theme.primary
@@ -329,7 +329,7 @@ Item {
                                 text: marker.modelData
                                 elide: Text.ElideRight
                                 font.family: Tokens.monoFamily
-                                font.pixelSize: Tokens.textChip
+                                font.pixelSize: Tokens.textCaption
                                 font.letterSpacing: Tokens.sectionLetterSpacing
                                 font.capitalization: Font.AllUppercase
                                 color: marker.current ? Theme.primary

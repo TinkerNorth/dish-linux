@@ -3,6 +3,7 @@
 
 #include "AppModel.h"
 #include "UI/CrashHandler.h"
+#include "UI/DishTokens.h"
 #include "core/thread/TrackedMutex.h"
 #include "Util/Localization.h"
 #include "Util/UnixSignalWatcher.h"
@@ -52,14 +53,9 @@ void applyUiAppearance(QGuiApplication& app) {
     // several compositors still read the window's own.
     app.setWindowIcon(QIcon(QStringLiteral(":/icons/dish.svg")));
 
-    // Inter is bundled (SIL OFL, see packaging/fonts/) so the app matches the design on a machine
-    // that does not have it installed. The four faces give the weight ladder the tokens use.
-    for (const char* face : {":/fonts/Inter-Regular.ttf", ":/fonts/Inter-Medium.ttf",
-                             ":/fonts/Inter-SemiBold.ttf", ":/fonts/Inter-Bold.ttf"}) {
-        QFontDatabase::addApplicationFont(QLatin1String(face));
-    }
-    QFont uiFont(QStringLiteral("Inter"));
-    uiFont.setPixelSize(13); // the token base; pages override per role
+    // Follow the desktop's UI font (D-0, D-76) rather than shipping a bundled face.
+    QFont uiFont = QFontDatabase::systemFont(QFontDatabase::GeneralFont);
+    uiFont.setPixelSize(DishTokens::Text::body.size);
     app.setFont(uiFont);
 }
 

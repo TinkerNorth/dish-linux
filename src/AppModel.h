@@ -231,6 +231,10 @@ class AppModel : public QObject {
 
     // The type a slot WOULD start on against a connection it is not bound to.
     int currentTypeForConnection(const QString& connId, const QString& slotId) const;
+    // True when a previous Emulate-as choice is remembered for this (PC, controller) pair (D-5).
+    bool hasRememberedTypeForConnection(const QString& connId, const QString& slotId) const;
+    void rememberControllerType(const QString& connId, const QString& slotId, int type);
+    void forgetRememberedTypesForConnection(const QString& connId);
 
     void setSlotControllerType(const QString& slotId, int type);
 

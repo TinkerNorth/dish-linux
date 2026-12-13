@@ -13,7 +13,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
 import "../kit" as Kit
@@ -127,7 +127,7 @@ Kit.Page {
                   ? qsTr("Ask us anything about Dish. Your question goes to support@tinkernorth.com from your own mail app, with a file of what Dish sees so we can answer for your setup.")
                   : qsTr("Tell us what went wrong. Dish writes a file of what it sees and opens your own mail app addressed to support@tinkernorth.com, with the file attached.")
             color: Theme.muted
-            font.pixelSize: Tokens.textMeta
+            font.pixelSize: Tokens.textDetail
             wrapMode: Text.WordWrap
         }
 
@@ -194,7 +194,7 @@ Kit.Page {
                     Layout.fillWidth: true
                     text: page.captureWords
                     color: Theme.muted
-                    font.pixelSize: Tokens.textMeta
+                    font.pixelSize: Tokens.textDetail
                     wrapMode: Text.WordWrap
                 }
                 Kit.OutlineButton {
@@ -231,7 +231,7 @@ Kit.Page {
                             Layout.fillWidth: true
                             text: "• " + holdsLine.modelData
                             color: Theme.onSurface
-                            font.pixelSize: Tokens.textMeta
+                            font.pixelSize: Tokens.textDetail
                             wrapMode: Text.WordWrap
                         }
                     }
@@ -241,7 +241,7 @@ Kit.Page {
                         Layout.topMargin: Tokens.s2
                         text: qsTr("It never holds pairing keys, certificate fingerprints, IP addresses, Wi-Fi names or the names of your PCs and devices. Nothing is sent until you click Send in your mail app.")
                         color: Theme.muted
-                        font.pixelSize: Tokens.textMeta
+                        font.pixelSize: Tokens.textDetail
                         wrapMode: Text.WordWrap
                     }
                 }
@@ -252,7 +252,7 @@ Kit.Page {
                 visible: page.handedFileName !== ""
                 text: qsTr("Your mail should carry the file %1. If it does not, attach it from the folder that just opened.").arg(page.handedFileName)
                 color: Theme.onSurface
-                font.pixelSize: Tokens.textMeta
+                font.pixelSize: Tokens.textDetail
                 wrapMode: Text.WordWrap
             }
 
@@ -261,7 +261,7 @@ Kit.Page {
                 visible: !App.reportReady
                 text: qsTr("Asking each Satellite for its side of the session…")
                 color: Theme.muted
-                font.pixelSize: Tokens.textMeta
+                font.pixelSize: Tokens.textDetail
                 wrapMode: Text.WordWrap
             }
 
@@ -295,7 +295,7 @@ Kit.Page {
                     selectionColor: Theme.primary
                     selectedTextColor: Theme.onPrimary
                     font.family: Tokens.monoFamily
-                    font.pixelSize: Tokens.textMeta
+                    font.pixelSize: Tokens.textDetail
                     wrapMode: TextEdit.WrapAnywhere
                 }
             }

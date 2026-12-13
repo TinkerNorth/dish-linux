@@ -18,7 +18,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import "../kit" as Kit
 import Dish.Chrome
@@ -189,7 +189,7 @@ Kit.ContentDialog {
             visible: pairDialog.pinErrorText.length > 0
             text: pairDialog.pinErrorText
             color: Theme.error
-            font.pixelSize: Tokens.textMeta
+            font.pixelSize: Tokens.textDetail
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
 
@@ -207,7 +207,7 @@ Kit.ContentDialog {
             Label {
                 text: qsTr("or")
                 color: Theme.muted
-                font.pixelSize: Tokens.textMeta
+                font.pixelSize: Tokens.textDetail
             }
             Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.outline }
         },
@@ -299,7 +299,7 @@ Kit.ContentDialog {
                 text: qsTr("~2 min")
                 color: Theme.muted
                 font.family: Tokens.monoFamily
-                font.pixelSize: Tokens.textChip
+                font.pixelSize: Tokens.textCaption
             }
         }
     ]

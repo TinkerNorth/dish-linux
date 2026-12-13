@@ -42,6 +42,18 @@ class ConnectionListModel : public QAbstractListModel {
         LatencySamplesRole,
         TierRole,
         CompatRole,
+        MaxControllersRole,
+        YourSlotsRole,
+        OtherSlotsRole,
+        MouseControlStateRole,
+        PointerRefusedRole,
+        SessionFailureRole,
+        CloseReasonRole,
+        RetryCountdownSecRole,
+        SettledProtocolRole,
+        ServerVersionRole,
+        BackendIdRole,
+        HapticAudioAvailableRole,
     };
     Q_ENUM(Roles)
 

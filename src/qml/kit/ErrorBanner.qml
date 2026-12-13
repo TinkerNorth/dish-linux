@@ -7,7 +7,7 @@
 //   detail: "Has it moved networks?"
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
 
@@ -72,7 +72,7 @@ Rectangle {
                 text: banner.detail
                 visible: banner.detail.length > 0
                 color: Theme.mutedStrong
-                font.pixelSize: Tokens.textMeta
+                font.pixelSize: Tokens.textDetail
                 wrapMode: Text.WordWrap
                 Layout.fillWidth: true
             }

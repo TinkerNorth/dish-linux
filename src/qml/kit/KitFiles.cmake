@@ -8,6 +8,11 @@
 # and Qt derives each file's resource alias from the path relative to the
 # declaring CMakeLists' directory.
 
+set(DISH_KIT_FACE_QML_FILES
+    src/qml/kit/face/ButtonFace.qml
+    src/qml/kit/face/ControlFace.qml
+    src/qml/kit/face/FocusFace.qml)
+
 set(DISH_KIT_QML_FILES
     src/qml/kit/SectionHeader.qml
     src/qml/kit/KitButton.qml
@@ -43,6 +48,11 @@ set(DISH_KIT_QML_FILES
     src/qml/kit/SelectRow.qml
     src/qml/kit/OptionCard.qml
     src/qml/kit/ActionCard.qml
+    src/qml/kit/ActivatableCard.qml
+    src/qml/kit/SlotMeter.qml
+    src/qml/kit/ControllerCard.qml
+    src/qml/kit/PcCard.qml
+    src/qml/kit/DirectOfferCard.qml
     # The shared loading/error/empty states every page binds. See
     # ARCHITECTURE.md §7 "bind all the states".
     src/qml/kit/LoadingSpinner.qml

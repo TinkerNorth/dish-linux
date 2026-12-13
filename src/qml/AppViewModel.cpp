@@ -57,6 +57,7 @@
 #include "source/store/ControllerTypeStore.h"
 #include "source/store/ThemePreferenceStore.h"
 #include "source/store/TouchpadModeStore.h"
+#include "core/net/IpLiterals.h"
 #include "core/diagnostics/ReportCapture.h"
 #include "core/diagnostics/UsbDescriptors.h"
 #include "core/diagnostics/UsbHost.h"
@@ -73,7 +74,9 @@
 #include <QDateTime>
 #include <QClipboard>
 #include <QDesktopServices>
+#include <QFile>
 #include <QGuiApplication>
+#include <QHostInfo>
 #include <QLocale>
 #include <QSet>
 #include <QStyleHints>
@@ -82,8 +85,10 @@
 #include <QVariantMap>
 #include <QWindow>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -207,6 +212,14 @@ QString capFeatureToken(reducer::CapFeature f) {
         return QStringLiteral("mic");
     case reducer::CapFeature::Speaker:
         return QStringLiteral("speaker");
+    case reducer::CapFeature::TriggerRumble:
+        return QStringLiteral("triggerRumble");
+    case reducer::CapFeature::ExtendedButtons:
+        return QStringLiteral("extendedButtons");
+    case reducer::CapFeature::MicLed:
+        return QStringLiteral("micLed");
+    case reducer::CapFeature::HapticAudio:
+        return QStringLiteral("hapticAudio");
     }
     return {};
 }
@@ -321,8 +334,9 @@ QString updateNoticeToken(reducer::UpdateNotice notice) {
 constexpr const char* kReleasesPageUrl =
     "https://github.com/TinkerNorth/dish-linux/releases/latest";
 
-// The satellite's controller board is four pads wide.
-constexpr int kHostSlotCapacity = 4;
+// Satellite supports up to 16 virtual slots dynamically (D-66); Moonlight caps at 4.
+constexpr int kDefaultSatelliteSlotCapacity = 16;
+constexpr int kMoonlightSlotCapacity = 4;
 // A raw-HID claim can hold the device while the kernel releases it; a REST
 // round-trip that has not answered in 8 s means an unreachable host.
 constexpr int kPathBudgetMs = 20'000;
@@ -442,6 +456,7 @@ AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
         [this](const source::UpdatePreferences&) { emit updatePrefsChanged(); }, false);
     QObject::connect(model_->updates(), &update::UpdateChecker::notice, this,
                      [this](reducer::UpdateNotice notice, const QString& version) {
+                         if (runningInFlatpak()) { return; }
                          emit updateNotice(updateNoticeToken(notice), version);
                      });
 
@@ -451,8 +466,11 @@ AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
     keepAwakePrefsSub_ = model_->keepAwakeStore()->state().subscribe(
         [this](const reducer::KeepAwakePreferences&) { emit keepAwakePrefsChanged(); }, false);
 
-    QObject::connect(model_->featureSettings(), &FeatureSettings::changed, this,
-                     [this] { emit lightbarChanged(); });
+    QObject::connect(model_->featureSettings(), &FeatureSettings::changed, this, [this] {
+        emit lightbarChanged();
+        emit globalFeaturesChanged();
+    });
+    model_->wifi()->setDeviceName(uiPrefs_.deviceName());
 
     // WifiConnection::idFor(server) is already the stable id the sheet knows, so
     // the rejected-PIN forward is verbatim.
@@ -689,9 +707,67 @@ bool AppViewModel::lightbarFollowGame() const {
 void AppViewModel::setLightbarFollowGame(bool followGame) {
     model_->featureSettings()->setLightbarMode(followGame ? LightbarMode::FollowGame
                                                           : LightbarMode::Off);
-    // FeatureSettings::changed fires too; this keeps the property NOTIFY correct
-    // if that connection is ever removed.
     emit lightbarChanged();
+    emit globalFeaturesChanged();
+}
+
+bool AppViewModel::globalMotionEnabled() const {
+    return model_->featureSettings()->motionEnabled();
+}
+
+void AppViewModel::setGlobalMotionEnabled(bool enabled) {
+    model_->featureSettings()->setMotionEnabled(enabled);
+}
+
+bool AppViewModel::globalRumbleEnabled() const {
+    return model_->featureSettings()->rumbleEnabled();
+}
+
+void AppViewModel::setGlobalRumbleEnabled(bool enabled) {
+    model_->featureSettings()->setRumbleEnabled(enabled);
+}
+
+bool AppViewModel::globalTouchpadEnabled() const {
+    return model_->featureSettings()->touchpadEnabled();
+}
+
+void AppViewModel::setGlobalTouchpadEnabled(bool enabled) {
+    model_->featureSettings()->setTouchpadEnabled(enabled);
+}
+
+bool AppViewModel::hasUdevRuleInstalled() const {
+    return QFile::exists(QStringLiteral("/etc/udev/rules.d/70-dish-hidraw.rules")) ||
+           QFile::exists(QStringLiteral("/usr/lib/udev/rules.d/70-dish-hidraw.rules")) ||
+           QFile::exists(QStringLiteral("/lib/udev/rules.d/70-dish-hidraw.rules"));
+}
+
+QString AppViewModel::defaultDeviceName() const {
+    const QString host = QHostInfo::localHostName();
+    return host.isEmpty() ? QStringLiteral("Linux") : host;
+}
+
+QString AppViewModel::deviceName() const {
+    const QString saved = uiPrefs_.deviceName();
+    return saved.isEmpty() ? defaultDeviceName() : saved;
+}
+
+void AppViewModel::setDeviceName(const QString& name) {
+    uiPrefs_.setDeviceName(name);
+    model_->wifi()->setDeviceName(uiPrefs_.deviceName());
+    emit deviceNameChanged();
+}
+
+qreal AppViewModel::uiScale() const { return uiPrefs_.uiScale(); }
+
+void AppViewModel::setUiScale(qreal scale) {
+    const qreal before = uiPrefs_.uiScale();
+    uiPrefs_.setUiScale(scale);
+    if (std::abs(uiPrefs_.uiScale() - before) > 1e-4) { emit uiScaleChanged(); }
+}
+
+bool AppViewModel::hasRememberedTypeForHost(const QString& connectionId,
+                                            const QString& slotId) const {
+    return model_->hasRememberedTypeForConnection(connectionId, slotId);
 }
 
 void AppViewModel::bindSlot(const QString& slotId, const QString& connectionId) {
@@ -1108,7 +1184,282 @@ void AppViewModel::disconnectConnection(const QString& connectionId) {
 }
 
 void AppViewModel::forgetConnection(const QString& connectionId) {
+    model_->forgetRememberedTypesForConnection(connectionId);
     model_->connections()->forgetConnection(connectionId);
+}
+
+void AppViewModel::addHostByAddress(const QString& rawAddress) {
+    const QString trimmed = rawAddress.trimmed();
+    if (trimmed.isEmpty()) { return; }
+
+    QString host = trimmed;
+    int port = 0;
+
+    if (trimmed.startsWith(QLatin1Char('['))) {
+        const qsizetype closeBracket = trimmed.indexOf(QLatin1Char(']'));
+        if (closeBracket <= 1) {
+            emit errorMessage(tr("Enter an IPv4 address or hostname, optionally with :port."));
+            return;
+        }
+        host = trimmed.mid(1, closeBracket - 1);
+        if (closeBracket + 1 < trimmed.size()) {
+            if (trimmed.at(closeBracket + 1) != QLatin1Char(':')) {
+                emit errorMessage(tr("Enter an IPv4 address or hostname, optionally with :port."));
+                return;
+            }
+            bool ok = false;
+            port = trimmed.mid(closeBracket + 2).toInt(&ok);
+            if (!ok || port < 1 || port > 65535) {
+                emit errorMessage(tr("Port must be between 1 and 65535."));
+                return;
+            }
+        }
+    } else if (trimmed.count(QLatin1Char(':')) == 1) {
+        const qsizetype colon = trimmed.indexOf(QLatin1Char(':'));
+        host = trimmed.left(colon);
+        bool ok = false;
+        port = trimmed.mid(colon + 1).toInt(&ok);
+        if (!ok || port < 1 || port > 65535) {
+            emit errorMessage(tr("Port must be between 1 and 65535."));
+            return;
+        }
+    } else if (trimmed.count(QLatin1Char(':')) > 1) {
+        // Bare IPv6 address: Satellite is IPv4-only; guard cleanly per D-68.
+        emit errorMessage(tr("Satellite only accepts IPv4 addresses. Wrap IPv6 hosts in brackets "
+                             "for Moonlight."));
+        return;
+    }
+
+    if (port == 47989 || port == 47984) {
+        addMoonlightHost(host);
+        return;
+    }
+    if (net::isIpv6Address(host.toStdString())) {
+        addMoonlightHost(host);
+        return;
+    }
+    model_->wifi()->connectToAddress(host, port > 0 ? port : models::kDefaultHttpPort);
+}
+
+QVariantMap AppViewModel::connectionDetail(const QString& connectionId) const {
+    QVariantMap out;
+    if (connectionId.isEmpty()) { return out; }
+
+    if (const auto moon = moonlightRowFor(model_, connectionId)) {
+        out[QStringLiteral("exists")] = true;
+        out[QStringLiteral("connectionId")] = moon->uuid;
+        out[QStringLiteral("kind")] = QStringLiteral("moonlight");
+        out[QStringLiteral("label")] = moon->name.isEmpty() ? moon->address : moon->name;
+        out[QStringLiteral("address")] = moon->address;
+        out[QStringLiteral("paired")] = moon->paired;
+        out[QStringLiteral("discovered")] = moon->discovered;
+        out[QStringLiteral("live")] = moon->link == source::moon::MoonlightLinkState::Live;
+        const auto link = moon->link;
+        out[QStringLiteral("linkState")] =
+            link == source::moon::MoonlightLinkState::Live      ? QStringLiteral("connected")
+            : link == source::moon::MoonlightLinkState::Linking ? QStringLiteral("connecting")
+            : link == source::moon::MoonlightLinkState::Failed  ? QStringLiteral("stale")
+            : moon->paired                                      ? QStringLiteral("ready")
+                                                                : QStringLiteral("found");
+        out[QStringLiteral("maxControllers")] = kMoonlightSlotCapacity;
+        out[QStringLiteral("yourSlots")] = hostBoundSlotCount(connectionId);
+        out[QStringLiteral("otherSlots")] = 0;
+        out[QStringLiteral("appName")] = moon->lastAppName;
+        out[QStringLiteral("appId")] = moon->lastAppId;
+        out[QStringLiteral("mouseControlState")] = QStringLiteral("notSupported");
+        out[QStringLiteral("pointerRefused")] = false;
+        out[QStringLiteral("hapticAudioAvailable")] = false;
+        out[QStringLiteral("latencyText")] = QString();
+        out[QStringLiteral("settledProtocolVersion")] = 0;
+        out[QStringLiteral("serverVersion")] = QString();
+        out[QStringLiteral("backendId")] = QStringLiteral("Moonlight");
+        out[QStringLiteral("sessionFailure")] = QString();
+        out[QStringLiteral("closeReason")] = QString();
+        out[QStringLiteral("compat")] = QStringLiteral("unknown");
+        return out;
+    }
+
+    const auto summary = model_->connections()->summary(connectionId.toStdString());
+    if (!summary.has_value()) {
+        out[QStringLiteral("exists")] = false;
+        return out;
+    }
+    const auto* conn = model_->wifi()->get(connectionId);
+    out[QStringLiteral("exists")] = true;
+    out[QStringLiteral("connectionId")] = connectionId;
+    out[QStringLiteral("kind")] = QStringLiteral("satellite");
+    out[QStringLiteral("label")] = QString::fromStdString(summary->label);
+    out[QStringLiteral("address")] = QString::fromStdString(summary->ip);
+    out[QStringLiteral("udpPort")] = summary->udpPort;
+    out[QStringLiteral("live")] = reducer::isLiveLink(summary->live);
+    out[QStringLiteral("linkState")] = tokens::linkStateToken(summary->live);
+    out[QStringLiteral("chip")] = tokens::chipToken(summary->chip);
+    out[QStringLiteral("dotColor")] = tokens::dotToken(summary->dotColor);
+    out[QStringLiteral("compat")] = tokens::compatToken(summary->compat);
+    out[QStringLiteral("maxControllers")] = summary->maxControllers;
+    out[QStringLiteral("yourSlots")] =
+        std::max(summary->yourSlots, hostBoundSlotCount(connectionId));
+    out[QStringLiteral("otherSlots")] = summary->otherSlots;
+    out[QStringLiteral("mouseControlState")] = QString::fromStdString(summary->mouseControlState);
+    out[QStringLiteral("pointerRefused")] = summary->pointerRefused;
+    out[QStringLiteral("sessionFailure")] = QString::fromStdString(summary->sessionFailure);
+    out[QStringLiteral("closeReason")] = QString::fromStdString(summary->closeReason);
+    out[QStringLiteral("retryCountdownSec")] = summary->retryCountdownSec;
+    out[QStringLiteral("settledProtocolVersion")] = summary->settledProtocolVersion;
+    out[QStringLiteral("serverVersion")] = QString::fromStdString(summary->serverVersion);
+    out[QStringLiteral("backendId")] = QString::fromStdString(summary->backendId);
+    out[QStringLiteral("hapticAudioAvailable")] = summary->hapticAudioAvailable;
+    out[QStringLiteral("hostMicAvailable")] = conn != nullptr && conn->hostMicAvailable();
+    out[QStringLiteral("hostSpeakerAvailable")] = conn != nullptr && conn->hostSpeakerAvailable();
+    out[QStringLiteral("latencyText")] =
+        summary->latencySamples > 0
+            ? QString::fromStdString(reducer::formatLatencyMs(summary->latencyOneWayMs))
+            : QString();
+    out[QStringLiteral("latencySamples")] = summary->latencySamples;
+    return out;
+}
+
+QVariantMap AppViewModel::slotDetail(const QString& slotId) const {
+    QVariantMap out;
+    const auto* slot = slotById(slotId);
+    if (slot == nullptr) {
+        out[QStringLiteral("exists")] = false;
+        return out;
+    }
+    const auto hw = model_->slotHardware(slotId);
+    out[QStringLiteral("exists")] = true;
+    out[QStringLiteral("slotId")] = slot->id;
+    out[QStringLiteral("name")] = slot->name;
+    out[QStringLiteral("bound")] = slot->boundConnectionId.has_value();
+    out[QStringLiteral("boundConnectionId")] = slot->boundConnectionId.value_or(QString());
+    out[QStringLiteral("boundLabel")] =
+        slot->boundStatus.has_value() ? slot->boundStatus->label : QString();
+    out[QStringLiteral("emulateName")] = slot->emulateName;
+    out[QStringLiteral("usbDirect")] = slot->usbDirect;
+    out[QStringLiteral("bluetooth")] = slot->bluetooth;
+    out[QStringLiteral("remappable")] = slot->remappable;
+    out[QStringLiteral("bindable")] = slot->bindable;
+    out[QStringLiteral("pathSupported")] = slot->pathSupported;
+    out[QStringLiteral("desiredPath")] = slot->desiredPath == reducer::PathChoice::Direct
+                                             ? QStringLiteral("direct")
+                                             : QStringLiteral("standard");
+    out[QStringLiteral("directFailure")] = slot->directFailure.has_value()
+                                               ? tokens::directFailureToken(*slot->directFailure)
+                                               : QString();
+    out[QStringLiteral("verifiedModel")] = slot->verifiedModel;
+    out[QStringLiteral("hasMotion")] = slot->capabilities.hasMotion;
+    out[QStringLiteral("hasRumble")] = slot->capabilities.hasRumble;
+    out[QStringLiteral("hasTouchpad")] = slot->capabilities.hasTouchpad;
+    out[QStringLiteral("hasLightbar")] = slot->capabilities.hasLightbar;
+    out[QStringLiteral("hasExtendedButtons")] = hw.hasExtendedButtons;
+    out[QStringLiteral("hasMicRoute")] = model_->slotCarriesMicSource(slotId);
+    out[QStringLiteral("hasSpeakerRoute")] = model_->slotCarriesSpeakerSink(slotId);
+    out[QStringLiteral("hasHapticRoute")] = model_->slotCarriesHapticSink(slotId);
+    out[QStringLiteral("micArmed")] = slot->micArmed;
+    out[QStringLiteral("micMuted")] = slot->micMuted;
+    out[QStringLiteral("batteryLevel")] = static_cast<int>(slot->capabilities.batteryLevel);
+    out[QStringLiteral("batteryStatus")] = static_cast<int>(slot->capabilities.batteryStatus);
+    out[QStringLiteral("gamepadHz")] = slot->liveRates.gamepadHz;
+    out[QStringLiteral("motionHz")] = slot->liveRates.motionHz;
+    out[QStringLiteral("pollHz")] = slot->liveRates.directPollHz;
+    return out;
+}
+
+QVariantMap AppViewModel::directOffer() const {
+    QVariantMap out;
+    const auto& slotsRef = model_->state().slotList;
+    for (const auto& s : slotsRef) {
+        if (!s.pathSupported) { continue; }
+        if (s.directFailure.has_value()) {
+            out[QStringLiteral("slotId")] = s.id;
+            out[QStringLiteral("name")] = s.name;
+            out[QStringLiteral("failure")] = tokens::directFailureToken(*s.directFailure);
+            return out;
+        }
+    }
+    for (const auto& s : slotsRef) {
+        if (!s.pathSupported) { continue; }
+        if (s.desiredPath != reducer::PathChoice::Direct) {
+            out[QStringLiteral("slotId")] = s.id;
+            out[QStringLiteral("name")] = s.name;
+            out[QStringLiteral("failure")] = QString();
+            return out;
+        }
+    }
+    return out;
+}
+
+QVariantList AppViewModel::liveSessionEntries() const {
+    struct Entry {
+        int severity = 0; // higher = worse, sorted worst-first
+        QVariantMap map;
+    };
+    std::vector<Entry> items;
+    for (const auto& r : model_->connections()->connections().value()) {
+        const bool show = reducer::isLiveLink(r.live) ||
+                          r.live == reducer::UiLinkState::Connecting ||
+                          r.live == reducer::UiLinkState::Stale || !r.sessionFailure.empty() ||
+                          !r.boundSlotId.empty();
+        if (!show) { continue; }
+        int sev = 0;
+        if (r.live == reducer::UiLinkState::Stale || !r.sessionFailure.empty()) {
+            sev = 3;
+        } else if (r.live == reducer::UiLinkState::Unstable ||
+                   r.live == reducer::UiLinkState::Connecting) {
+            sev = 2;
+        } else if (reducer::isLiveLink(r.live)) {
+            sev = 1;
+        }
+        QVariantMap m;
+        m[QStringLiteral("connectionId")] = QString::fromStdString(r.id);
+        m[QStringLiteral("kind")] = QStringLiteral("satellite");
+        m[QStringLiteral("label")] = QString::fromStdString(r.label);
+        m[QStringLiteral("linkState")] = tokens::linkStateToken(r.live);
+        m[QStringLiteral("live")] = reducer::isLiveLink(r.live);
+        m[QStringLiteral("latencyText")] =
+            r.latencySamples > 0
+                ? QString::fromStdString(reducer::formatLatencyMs(r.latencyOneWayMs))
+                : QString();
+        m[QStringLiteral("sessionFailure")] = QString::fromStdString(r.sessionFailure);
+        m[QStringLiteral("yourSlots")] =
+            std::max(r.yourSlots, hostBoundSlotCount(QString::fromStdString(r.id)));
+        m[QStringLiteral("maxControllers")] = r.maxControllers;
+        items.push_back(Entry{sev, std::move(m)});
+    }
+    for (const auto& moon : model_->moonlight()->rows()) {
+        const bool live = moon.link == source::moon::MoonlightLinkState::Live;
+        const bool linking = moon.link == source::moon::MoonlightLinkState::Linking;
+        const bool failed = moon.link == source::moon::MoonlightLinkState::Failed;
+        if (!live && !linking && !failed) { continue; }
+        QVariantMap m;
+        m[QStringLiteral("connectionId")] = moon.uuid;
+        m[QStringLiteral("kind")] = QStringLiteral("moonlight");
+        m[QStringLiteral("label")] = moon.name.isEmpty() ? moon.address : moon.name;
+        m[QStringLiteral("linkState")] =
+            live ? QStringLiteral("connected")
+                 : (linking ? QStringLiteral("connecting") : QStringLiteral("stale"));
+        m[QStringLiteral("live")] = live;
+        m[QStringLiteral("latencyText")] = QString();
+        m[QStringLiteral("sessionFailure")] = failed ? QStringLiteral("unreachable") : QString();
+        m[QStringLiteral("yourSlots")] = hostBoundSlotCount(moon.uuid);
+        m[QStringLiteral("maxControllers")] = kMoonlightSlotCapacity;
+        items.push_back(Entry{failed ? 3 : (linking ? 2 : 1), std::move(m)});
+    }
+    std::stable_sort(items.begin(), items.end(),
+                     [](const Entry& a, const Entry& b) { return a.severity > b.severity; });
+    QVariantList out;
+    out.reserve(static_cast<qsizetype>(items.size()));
+    for (auto& item : items) { out.append(std::move(item.map)); }
+    return out;
+}
+
+void AppViewModel::reconnectAllDisconnected() {
+    for (const auto& r : model_->connections()->connections().value()) {
+        if (!reducer::isLiveLink(r.live) && r.live != reducer::UiLinkState::Connecting &&
+            r.live != reducer::UiLinkState::Found) {
+            reconnectConnection(QString::fromStdString(r.id));
+        }
+    }
 }
 
 void AppViewModel::pairByServerId(const QString& serverId, const QString& pin) {
@@ -1410,28 +1761,29 @@ QVariantList AppViewModel::capabilityForCandidate(const QString& slotId, int typ
     reducer::CapabilityInputs in;
     in.linkRoutesMouse = reducer::kClientRoutesTouchpadAsMouse;
 
-    // An unknown slot leaves the input layer at its defaults rather than
-    // inventing capabilities.
     if (const auto* slot = slotById(slotId)) {
         in.padMotion = slot->capabilities.hasMotion;
         in.padTouchpad = slot->capabilities.hasTouchpad;
         in.padLightbar = slot->capabilities.hasLightbar;
         in.padRumble = slot->capabilities.hasRumble;
-        // The protocol-2 actuators and the SDL effect route, from the same
-        // per-slot facts the descriptor caps fold over.
         const auto hw = model_->slotHardware(slotId);
+        in.padTriggerRumble = hw.hasTriggerRumble;
         in.padTriggerEffects = hw.hasTriggerEffects;
         in.padPlayerLeds = hw.hasPlayerLeds;
+        in.padExtendedButtons = hw.hasExtendedButtons;
+        in.padMicLed = hw.hasMicLed;
         in.linkStandardEffects = hw.sdlEffects;
-        // The audio-route seam, one owner with the descriptor caps.
         in.padMic = model_->slotCarriesMicSource(slotId);
         in.padSpeaker = model_->slotCarriesSpeakerSink(slotId);
-        // A Bluetooth pad has no USB path to claim, so Direct is unreachable
-        // rather than merely unselected.
+        in.padHapticAudio = model_->slotCarriesHapticSink(slotId);
         in.linkUsb = !slot->bluetooth;
         in.padClaimable = slot->pathSupported;
         in.linkDirect = in.linkUsb && slot->pathSupported && desiredPath == QLatin1String("direct");
     }
+    in.globalMotionOn = model_->featureSettings()->motionEnabled();
+    in.globalRumbleOn = model_->featureSettings()->rumbleEnabled();
+    in.globalTouchpadOn = model_->featureSettings()->touchpadEnabled();
+    in.globalLightbarOn = model_->featureSettings()->lightbarFollowGame();
 
     const bool hostIsBluetooth = hostKind == QLatin1String("bluetooth");
     const bool hostIsMoonlight = hostKind == QLatin1String("moonlight");
@@ -1497,6 +1849,7 @@ QVariantList AppViewModel::capabilityForCandidate(const QString& slotId, int typ
         const auto audio = model_->hostControllerAudioFor(hostId);
         in.hostMic = audio.mic;
         in.hostSpeaker = audio.speaker;
+        in.hostHapticAudio = audio.hapticAudio;
     }
 
     // Unresolved leaves typeResolved false, which refuses nothing.
@@ -1506,16 +1859,16 @@ QVariantList AppViewModel::capabilityForCandidate(const QString& slotId, int typ
         in.typeMotion = reducer::isFeatureOffered(*typeDto, catalog::kFeatureMotion, known);
         in.typeTouchpad = reducer::typeOffersTouchpadDs4(*typeDto);
         in.typeRumble = reducer::isFeatureOffered(*typeDto, catalog::kFeatureRumble, known);
+        in.typeTriggerRumble = type == proto::kControllerTypeXbox;
         in.typeLightbar = reducer::isFeatureOffered(*typeDto, catalog::kFeatureLightbar, known);
-        // The audio slugs ride their own whitelist: they are protocol-2
-        // vocabulary and deliberately not in knownFeatureSlugs(), the
-        // protocol-1 vocabulary (see BundledCatalog.h).
         const auto audioSlugs = catalog::audioFeatureSlugs();
         in.typeMic = reducer::isFeatureOffered(*typeDto, catalog::kFeatureMic, audioSlugs);
         in.typeSpeaker = reducer::isFeatureOffered(*typeDto, catalog::kFeatureSpeaker, audioSlugs);
-        // The feedback surfaces the same way: a live catalog reports them per
-        // type, and the legacy translation of a pre-catalog satellite never
-        // claims them (BundledCatalog.h), so an old host refuses here.
+        in.typeMicLed =
+            type == proto::kControllerTypeDualSense || type == proto::kControllerTypeDualSenseEdge;
+        in.typeHapticAudio =
+            type == proto::kControllerTypeDualSense || type == proto::kControllerTypeDualSenseEdge;
+        in.typeExtendedButtons = type == proto::kControllerTypeDualSenseEdge;
         const auto feedbackSlugs = catalog::feedbackFeatureSlugs();
         in.typeTriggerEffects =
             reducer::isFeatureOffered(*typeDto, catalog::kFeatureTriggerEffects, feedbackSlugs);
@@ -1531,6 +1884,112 @@ QVariantList AppViewModel::capabilityForCandidate(const QString& slotId, int typ
 
     QVariantList out;
     for (const auto& row : reducer::solveCapabilities(in)) {
+        QVariantMap m;
+        m[QStringLiteral("feature")] = capFeatureToken(row.feature);
+        m[QStringLiteral("inOk")] = row.inOk;
+        m[QStringLiteral("linkOk")] = row.linkOk;
+        m[QStringLiteral("typeOk")] = row.typeOk;
+        m[QStringLiteral("hostOk")] = row.hostOk;
+        m[QStringLiteral("verdict")] = capVerdictToken(row.verdict);
+        m[QStringLiteral("failingLayer")] = capLayerToken(row.failingLayer);
+        m[QStringLiteral("hasFailingLayer")] = row.hasFailingLayer;
+        out.append(m);
+    }
+    return out;
+}
+
+QVariantList AppViewModel::canonicalCapabilitiesForCandidate(
+    const QString& slotId, int type, const QString& hostKind, const QString& hostId,
+    const QString& desiredPath, bool motionOn, bool rumbleOn, int touchpadMode, bool micOn,
+    bool speakerOn) const {
+    reducer::CapabilityInputs in;
+    in.linkRoutesMouse = reducer::kClientRoutesTouchpadAsMouse;
+    if (const auto* slot = slotById(slotId)) {
+        in.padMotion = slot->capabilities.hasMotion;
+        in.padTouchpad = slot->capabilities.hasTouchpad;
+        in.padLightbar = slot->capabilities.hasLightbar;
+        in.padRumble = slot->capabilities.hasRumble;
+        const auto hw = model_->slotHardware(slotId);
+        in.padTriggerRumble = hw.hasTriggerRumble;
+        in.padTriggerEffects = hw.hasTriggerEffects;
+        in.padPlayerLeds = hw.hasPlayerLeds;
+        in.padExtendedButtons = hw.hasExtendedButtons;
+        in.padMicLed = hw.hasMicLed;
+        in.linkStandardEffects = hw.sdlEffects;
+        in.padMic = model_->slotCarriesMicSource(slotId);
+        in.padSpeaker = model_->slotCarriesSpeakerSink(slotId);
+        in.padHapticAudio = model_->slotCarriesHapticSink(slotId);
+        in.linkUsb = !slot->bluetooth;
+        in.padClaimable = slot->pathSupported;
+        in.linkDirect = in.linkUsb && slot->pathSupported && desiredPath == QLatin1String("direct");
+    }
+    in.globalMotionOn = model_->featureSettings()->motionEnabled();
+    in.globalRumbleOn = model_->featureSettings()->rumbleEnabled();
+    in.globalTouchpadOn = model_->featureSettings()->touchpadEnabled();
+    in.globalLightbarOn = model_->featureSettings()->lightbarFollowGame();
+
+    const bool hostIsBluetooth = hostKind == QLatin1String("bluetooth");
+    const bool hostIsMoonlight = hostKind == QLatin1String("moonlight");
+    in.hostIsBluetooth = hostIsBluetooth;
+    if (hostIsMoonlight) {
+        in.hostResolved = !hostId.isEmpty();
+        in.hostMouseControl = true;
+        in.hostRumble = true;
+        in.hostExtendedButtons = false;
+        const std::uint8_t resolved = moonlight::resolveControllerType(type, in.padMotion);
+        const std::uint8_t ceiling = moonlight::typeCapabilityCeiling(resolved);
+        in.typeResolved = true;
+        in.typeMotion = (ceiling & moonproto::kCapGyro) != 0;
+        in.typeTouchpad = (ceiling & moonproto::kCapTouchpad) != 0;
+        in.typeRumble = (ceiling & moonproto::kCapRumble) != 0;
+        in.typeTriggerRumble = (ceiling & moonproto::kCapTriggerRumble) != 0;
+        in.typeLightbar = (ceiling & moonproto::kCapRgbLed) != 0;
+    } else {
+        in.hostResolved = hostIsBluetooth ? !hostId.isEmpty() : model_->hasCatalogFor(hostId);
+        if (!hostIsBluetooth && in.hostResolved) {
+            const auto hostFeatures = model_->catalogHostFeatures(hostId);
+            in.hostMouseControl = reducer::hostAdvertisesMouseControl(hostFeatures);
+            const auto rumble = hostFeatures.constFind(catalog::kFeatureRumble);
+            in.hostRumble = rumble == hostFeatures.constEnd() ? true : rumble->supported;
+        }
+        if (!hostIsBluetooth) {
+            const auto audio = model_->hostControllerAudioFor(hostId);
+            in.hostMic = audio.mic;
+            in.hostSpeaker = audio.speaker;
+            in.hostHapticAudio = audio.hapticAudio;
+        }
+        if (const auto typeDto = model_->catalogTypeFor(hostId, type)) {
+            const auto known = catalog::knownFeatureSlugs();
+            in.typeResolved = true;
+            in.typeMotion = reducer::isFeatureOffered(*typeDto, catalog::kFeatureMotion, known);
+            in.typeTouchpad = reducer::typeOffersTouchpadDs4(*typeDto);
+            in.typeRumble = reducer::isFeatureOffered(*typeDto, catalog::kFeatureRumble, known);
+            in.typeTriggerRumble = type == proto::kControllerTypeXbox;
+            in.typeLightbar = reducer::isFeatureOffered(*typeDto, catalog::kFeatureLightbar, known);
+            const auto audioSlugs = catalog::audioFeatureSlugs();
+            in.typeMic = reducer::isFeatureOffered(*typeDto, catalog::kFeatureMic, audioSlugs);
+            in.typeSpeaker =
+                reducer::isFeatureOffered(*typeDto, catalog::kFeatureSpeaker, audioSlugs);
+            in.typeMicLed = type == proto::kControllerTypeDualSense ||
+                            type == proto::kControllerTypeDualSenseEdge;
+            in.typeHapticAudio = type == proto::kControllerTypeDualSense ||
+                                 type == proto::kControllerTypeDualSenseEdge;
+            in.typeExtendedButtons = type == proto::kControllerTypeDualSenseEdge;
+            const auto feedbackSlugs = catalog::feedbackFeatureSlugs();
+            in.typeTriggerEffects =
+                reducer::isFeatureOffered(*typeDto, catalog::kFeatureTriggerEffects, feedbackSlugs);
+            in.typePlayerLeds =
+                reducer::isFeatureOffered(*typeDto, catalog::kFeaturePlayerLeds, feedbackSlugs);
+        }
+    }
+    in.userMotionOn = motionOn;
+    in.userRumbleOn = rumbleOn;
+    in.userMicOn = micOn;
+    in.userSpeakerOn = speakerOn;
+    in.userTouchpadMode = touchpadMode;
+
+    QVariantList out;
+    for (const auto& row : reducer::solveCanonicalCapabilities(in)) {
         QVariantMap m;
         m[QStringLiteral("feature")] = capFeatureToken(row.feature);
         m[QStringLiteral("inOk")] = row.inOk;
@@ -1583,12 +2042,20 @@ int AppViewModel::hostBoundSlotCount(const QString& connectionId) const {
     return count;
 }
 
-int AppViewModel::hostSlotCapacity() const { return kHostSlotCapacity; }
+int AppViewModel::hostSlotCapacity() const { return kDefaultSatelliteSlotCapacity; }
+
+int AppViewModel::hostSlotCapacityFor(const QString& connectionId) const {
+    if (connectionId.isEmpty()) { return kDefaultSatelliteSlotCapacity; }
+    if (model_->moonlight()->knows(connectionId)) { return kMoonlightSlotCapacity; }
+    if (const auto* conn = model_->wifi()->get(connectionId)) {
+        return std::clamp(conn->maxControllers(), 1, kDefaultSatelliteSlotCapacity);
+    }
+    return kDefaultSatelliteSlotCapacity;
+}
 
 QString AppViewModel::displacedSlotName(const QString& connectionId) const {
-    if (hostBoundSlotCount(connectionId) < kHostSlotCapacity) { return {}; }
-    // The board fills in slot-list order, so a fifth bind pushes off the first
-    // pad bound to this host.
+    const int capacity = hostSlotCapacityFor(connectionId);
+    if (hostBoundSlotCount(connectionId) < capacity) { return {}; }
     for (const auto& s : model_->state().slotList) {
         if (s.boundConnectionId.has_value() && *s.boundConnectionId == connectionId) {
             return s.name;
@@ -1789,10 +2256,7 @@ void AppViewModel::beginApplyBind() {
     // store because AppModel::setSlotControllerType needs an existing binding
     // and would bind a second time.
     if (applyType_ > 0 || (applyIsMoonlight_ && applyType_ != -1)) {
-        // A Moonlight binding stores its Auto sentinel too: 0xFF is a real pick
-        // there, resolved against the pad at CONTROLLER_ARRIVAL time.
-        model_->typeStore()->setType(applyConnectionId_.toStdString(), applySlotId_.toStdString(),
-                                     applyType_);
+        model_->rememberControllerType(applyConnectionId_, applySlotId_, applyType_);
     }
     setMotionEnabled(applySlotId_, applyMotionOn_);
     if (const auto choice = touchpadChoiceForDraftMode(applyTouchpadMode_)) {
@@ -1943,7 +2407,15 @@ void AppViewModel::openExternalUrl(const QString& url) {
 
 // ── Auto-updater ────────────────────────────────────────────────────────────
 
-QString AppViewModel::updatePhase() const { return updatePhaseToken(update_.phase); }
+QString AppViewModel::updatePhase() const {
+    if (runningInFlatpak()) { return QStringLiteral("disabled"); }
+    return updatePhaseToken(update_.phase);
+}
+
+bool AppViewModel::updateChecksEnabled() const {
+    if (runningInFlatpak()) { return false; }
+    return update_.checksEnabled;
+}
 
 QString AppViewModel::updateVersion() const { return update_.availableVersion; }
 
@@ -1957,10 +2429,14 @@ QString AppViewModel::updateNotesUrl() const { return update_.notesUrl; }
 QDateTime AppViewModel::updateLastCheck() const { return model_->updates()->lastCheck(); }
 
 void AppViewModel::setUpdateChecksEnabled(bool enabled) {
+    if (runningInFlatpak()) { return; }
     model_->updatePreferenceStore()->setChecksEnabled(enabled);
 }
 
-void AppViewModel::checkForUpdatesNow() { model_->updates()->checkNow(); }
+void AppViewModel::checkForUpdatesNow() {
+    if (runningInFlatpak()) { return; }
+    model_->updates()->checkNow();
+}
 
 void AppViewModel::skipUpdate() { model_->updates()->skipAvailableVersion(); }
 

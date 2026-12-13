@@ -12,7 +12,7 @@ Text {
     property bool mutedTone: false
 
     font.family: Tokens.monoFamily
-    font.pixelSize: Tokens.textChip
+    font.pixelSize: Tokens.textEyebrow
     font.weight: Font.DemiBold
     font.letterSpacing: Tokens.sectionLetterSpacing
     font.capitalization: Font.AllUppercase

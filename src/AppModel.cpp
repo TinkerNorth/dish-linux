@@ -3,6 +3,7 @@
 
 #include "AppModel.h"
 
+#include "repository/AppSettings.h"
 #include "core/Bits.h"
 #include "Util/HostBattery.h"
 #include "core/reducer/BatteryRouting.h"
@@ -356,6 +357,33 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
     // The rumble switch rides the published routes, so a flip republishes them.
     rumbleSwitchSub_ = rumbleEnabledStore_.state().subscribe(
         [this](const source::RumbleEnabledMap&) { republishRouting(); }, /*emitCurrent=*/false);
+    // Global forwarded-feature switches (D-4): republish lock-free routes, halt active motors
+    // immediately if global rumble goes off, and re-fold touchpad descriptors on bound slots.
+    QObject::connect(featureSettings_, &FeatureSettings::changed, this, [this] {
+        republishRouting();
+        const auto bindings = hub_->bindings();
+        for (auto it = bindings.cbegin(); it != bindings.cend(); ++it) {
+            if (!featureSettings_->rumbleEnabled()) { stopMotors(it.key()); }
+            republishSlotCaps(it.key());
+        }
+    });
+    // Hydrate persisted per-PC Emulate-as memory (D-5).
+    {
+        auto s = repository::makeSettings();
+        s->beginGroup(QStringLiteral("controller_type_memory"));
+        for (const QString& connKey : s->childGroups()) {
+            s->beginGroup(connKey);
+            for (const QString& slotKey : s->childKeys()) {
+                bool ok = false;
+                const int val = s->value(slotKey).toInt(&ok);
+                if (ok) {
+                    typeStore_.setTypeIfAbsent(connKey.toStdString(), slotKey.toStdString(), val);
+                }
+            }
+            s->endGroup();
+        }
+        s->endGroup();
+    }
     // A trackpad pick moves the pad's decoder and the slot's declared touchpadMode.
     trackpadPickSub_ = trackpadPickStore_.state().subscribe(
         [this](const source::TrackpadPickMap&) { syncTrackpadPicks(); }, /*emitCurrent=*/false);
@@ -580,6 +608,7 @@ void AppModel::forgetMoonlightHost(const QString& hostUuid) {
     // here IS the host. Left behind, they would seed a later re-pairing of the
     // same box with picks made for a trust relationship that no longer exists.
     typeStore_.clearConnection(hostUuid.toStdString());
+    forgetRememberedTypesForConnection(hostUuid);
     moonlight_->forget(hostUuid);
     rebuild();
 }
@@ -1297,6 +1326,7 @@ bool AppModel::slotCarriesHapticSink(const QString& slotId) const {
 }
 
 std::uint8_t AppModel::declaredTouchpadMode(const QString& slotId) const {
+    if (!featureSettings_->touchpadEnabled()) { return proto::kTouchpadModeOff; }
     const QString connId = hub_->bindings().value(slotId);
     const auto catalog = connId.isEmpty() ? std::nullopt : catalogRepo_.cached(connId);
     const input::usbparse::SteamTrackpads steam = steamTrackpadsFor(slotId);
@@ -1802,10 +1832,35 @@ QList<composer::PickableType> AppModel::pickableTypesForConnection(const QString
     return catalogComposer_.state().value();
 }
 
+bool AppModel::hasRememberedTypeForConnection(const QString& connId, const QString& slotId) const {
+    if (connId.isEmpty() || slotId.isEmpty()) { return false; }
+    return typeStore_.typeFor(connId.toStdString(), slotId.toStdString()).has_value();
+}
+
+void AppModel::rememberControllerType(const QString& connId, const QString& slotId, int type) {
+    if (connId.isEmpty() || slotId.isEmpty()) { return; }
+    typeStore_.setType(connId.toStdString(), slotId.toStdString(), type);
+    auto s = repository::makeSettings();
+    s->beginGroup(QStringLiteral("controller_type_memory"));
+    s->beginGroup(connId);
+    s->setValue(slotId, type);
+    s->endGroup();
+    s->endGroup();
+}
+
+void AppModel::forgetRememberedTypesForConnection(const QString& connId) {
+    if (connId.isEmpty()) { return; }
+    typeStore_.clearConnection(connId.toStdString());
+    auto s = repository::makeSettings();
+    s->beginGroup(QStringLiteral("controller_type_memory"));
+    s->remove(connId);
+    s->endGroup();
+}
+
 void AppModel::setSlotControllerType(const QString& slotId, int type) {
     const QString connId = hub_->bindings().value(slotId);
     if (connId.isEmpty()) { return; } // unbound: nothing to emulate
-    typeStore_.setType(connId.toStdString(), slotId.toStdString(), type);
+    rememberControllerType(connId, slotId, type);
     // The pick travels into the standing binding, so a restart sends the type last chosen.
     if (auto standing = moonlight_->standingBinding(slotId);
         standing && standing->hostUuid == connId) {

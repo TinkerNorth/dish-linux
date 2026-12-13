@@ -67,19 +67,6 @@
       ]
     },
     {
-      "group": "com.rsms",
-      "artifact": "inter",
-      "version": "4.001",
-      "name": "Inter",
-      "url": "https://rsms.me/inter/",
-      "licenses": [
-        {
-          "name": "SIL Open Font License 1.1",
-          "url": "https://openfontlicense.org/open-font-license-official-text/"
-        }
-      ]
-    },
-    {
       "group": "com.github.cgutman",
       "artifact": "enet",
       "version": "4cde9cc",

@@ -778,15 +778,41 @@ endif()
 # still scans and still links, which is the only configuration that needs it.
 # QT_QML_MODULE_NO_IMPORT_SCAN is Qt's own early-out, read at the top of
 # qt6_import_qml_plugins.
+# Linux 3-file Dish.Kit.Face Basic adapter (D-26, D-76).
+set_source_files_properties(
+    src/qml/kit/face/ButtonFace.qml
+    PROPERTIES QT_RESOURCE_ALIAS ButtonFace.qml)
+set_source_files_properties(
+    src/qml/kit/face/ControlFace.qml
+    PROPERTIES QT_RESOURCE_ALIAS ControlFace.qml)
+set_source_files_properties(
+    src/qml/kit/face/FocusFace.qml
+    PROPERTIES QT_RESOURCE_ALIAS FocusFace.qml)
+qt_add_qml_module(dish_kit_face
+    URI Dish.Kit.Face
+    VERSION 1.0
+    STATIC
+    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml/Dish/Kit/Face"
+    CLASS_NAME DishKitFacePlugin
+    DEPENDENCIES QtQuick
+    QML_FILES ${DISH_KIT_FACE_QML_FILES})
+if(QT6_IS_SHARED_LIBS_BUILD)
+    set_target_properties(dish_kit_face PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN ON)
+endif()
+set_target_properties(dish_kit_face PROPERTIES QT_QMLCACHEGEN_ARGUMENTS "--only-bytecode")
+target_link_libraries(dish_kit_face PRIVATE Qt6::Quick Qt6::Qml)
+
 qt_add_qml_module(Dish
     URI Dish.Chrome
     VERSION 1.0
-    # So qmllint/qmlcachegen load QtQuick's type database when analysing this
-    # module; without it the singletons' QColor properties don't resolve.
-    DEPENDENCIES QtQuick
+    # So qmllint/qmlcachegen load QtQuick's and Dish.Kit.Face's type databases
+    # when analysing this module; without it the singletons' QColor properties
+    # and Face.* components don't resolve.
+    DEPENDENCIES QtQuick Dish.Kit.Face
     QML_FILES
         src/qml/Main.qml
         src/qml/AppShell.qml
+        src/qml/SessionPopover.qml
         src/qml/UpdatePill.qml
         src/qml/UpdatePopover.qml
         ${DISH_KIT_QML_FILES}
@@ -799,6 +825,10 @@ qt_add_qml_module(Dish
         src/qml/pages/SettingsPage.qml
         # Detail pages pushed via Qt.resolvedUrl, so they must be listed in the
         # module or the resolved URL maps to no registered component.
+        src/qml/pages/PcDetailPage.qml
+        src/qml/pages/ControllerPage.qml
+        src/qml/pages/BindingEditorPage.qml
+        src/qml/pages/CrashReportPage.qml
         src/qml/pages/DeadzoneSettingsPage.qml
         src/qml/pages/DonatePage.qml
         src/qml/pages/LicensesPage.qml
@@ -843,7 +873,7 @@ target_include_directories(Dish PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/qml/chro
 # they also need no warning carve-out.
 set_target_properties(Dish PROPERTIES QT_QMLCACHEGEN_ARGUMENTS "--only-bytecode")
 
-target_link_libraries(Dish PRIVATE Qt6::Quick Qt6::Qml Qt6::QuickControls2)
+target_link_libraries(Dish PRIVATE dish_kit_face dish_kit_faceplugin Qt6::Quick Qt6::Qml Qt6::QuickControls2)
 
 # --------------------------------------------------------------------------
 # Translations (Qt Linguist)
@@ -952,10 +982,9 @@ if(DISH_INSTALL_UDEV_RULES)
 endif()
 
 # LGPL-3.0-or-later needs both texts (the LGPL is written as permissions over
-# the GPL), THIRD_PARTY.md is the attribution manifest, and Inter ships under
-# the OFL. Debian Policy 12.5 additionally wants `copyright` under this name.
-install(FILES LICENSE COPYING.GPL3 THIRD_PARTY.md
-              packaging/fonts/Inter-LICENSE.txt packaging/deb/copyright
+# the GPL) and THIRD_PARTY.md is the attribution manifest. Debian Policy 12.5
+# additionally wants `copyright` under this name.
+install(FILES LICENSE COPYING.GPL3 THIRD_PARTY.md packaging/deb/copyright
         DESTINATION ${CMAKE_INSTALL_DOCDIR}
         COMPONENT Runtime)
 

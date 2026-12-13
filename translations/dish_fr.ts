@@ -16,40 +16,73 @@
         <translation>Connexions</translation>
     </message>
     <message>
-        <source>Support Dish</source>
-        <translation>Soutenir Dish</translation>
-    </message>
-    <message>
         <source>Settings</source>
         <translation>Paramètres</translation>
-    </message>
-    <message>
-        <source>Dish %1</source>
-        <translation>Dish %1</translation>
     </message>
     <message>
         <source>Set up Dish</source>
         <translation>Configurer Dish</translation>
     </message>
     <message>
-        <source>Streaming · kept awake, even with the lid closed</source>
-        <translation>Diffusion · maintenu éveillé, même capot fermé</translation>
+        <source>Streaming to %1</source>
+        <translation>Diffusion vers %1</translation>
     </message>
     <message>
-        <source>Streaming · display kept awake</source>
-        <translation>Diffusion · écran maintenu allumé</translation>
+        <source>Connected to %1</source>
+        <translation>Connecté à %1</translation>
     </message>
     <message>
-        <source>Streaming · computer kept awake</source>
-        <translation>Diffusion · ordinateur maintenu éveillé</translation>
+        <source>Connecting to %1</source>
+        <translation>Connexion à %1</translation>
+    </message>
+    <message>
+        <source>%1 · Attention</source>
+        <translation>%1 · Attention</translation>
+    </message>
+    <message numerus="yes">
+        <source>Streaming to %n PC(s)</source>
+        <translation>
+            <numerusform>Diffusion vers %n PC</numerusform>
+            <numerusform>Diffusion vers %n PC</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n PC(s) active</source>
+        <translation>
+            <numerusform>%n PC actif</numerusform>
+            <numerusform>%n PC actifs</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 · %n need attention</source>
+        <translation>
+            <numerusform>%1 · %n demande votre attention</numerusform>
+            <numerusform>%1 · %n demandent votre attention</numerusform>
+        </translation>
     </message>
     <message>
         <source>Streaming</source>
         <translation>Diffusion</translation>
     </message>
     <message>
+        <source>%1 · Awake (lid closed)</source>
+        <translation>%1 · Éveillé (capot fermé)</translation>
+    </message>
+    <message>
+        <source>%1 · Display awake</source>
+        <translation>%1 · Écran actif</translation>
+    </message>
+    <message>
+        <source>%1 · Awake</source>
+        <translation>%1 · Éveillé</translation>
+    </message>
+    <message>
         <source>Dish</source>
         <translation>Dish</translation>
+    </message>
+    <message>
+        <source>Navigation collapsed to fit window width</source>
+        <translation>Navigation réduite pour s’adapter à la largeur de la fenêtre</translation>
     </message>
     <message>
         <source>Expand navigation</source>
@@ -64,16 +97,12 @@
         <translation>Configurer</translation>
     </message>
     <message>
+        <source>Dish %1</source>
+        <translation>Dish %1</translation>
+    </message>
+    <message>
         <source>Back</source>
         <translation>Retour</translation>
-    </message>
-    <message>
-        <source>Configure</source>
-        <translation>Configurer</translation>
-    </message>
-    <message>
-        <source>Configure keep-awake</source>
-        <translation>Configurer le maintien en éveil</translation>
     </message>
     <message>
         <source>Microphone is live. Click to mute it.</source>
@@ -130,8 +159,8 @@
         <translation>Gâchettes analogiques</translation>
     </message>
     <message>
-        <source>Gyro</source>
-        <translation>Gyro</translation>
+        <source>Motion</source>
+        <translation>Mouvement</translation>
     </message>
     <message>
         <source>Touchpad</source>
@@ -146,7 +175,11 @@
         <translation>Vibration</translation>
     </message>
     <message>
-        <source>Lightbar</source>
+        <source>Trigger rumble</source>
+        <translation>Vibration des gâchettes</translation>
+    </message>
+    <message>
+        <source>Light bar</source>
         <translation>Barre lumineuse</translation>
     </message>
     <message>
@@ -158,20 +191,24 @@
         <translation>LED de joueur</translation>
     </message>
     <message>
+        <source>Extended buttons</source>
+        <translation>Boutons étendus</translation>
+    </message>
+    <message>
+        <source>Mic mute LED</source>
+        <translation>LED de coupure du micro</translation>
+    </message>
+    <message>
         <source>Microphone</source>
         <translation>Microphone</translation>
     </message>
     <message>
-        <source>Controller sound</source>
-        <translation>Son de la manette</translation>
+        <source>Speaker</source>
+        <translation>Haut-parleur</translation>
     </message>
     <message>
-        <source>Haptics</source>
-        <translation>Retour haptique</translation>
-    </message>
-    <message>
-        <source>Extra buttons</source>
-        <translation>Boutons supplémentaires</translation>
+        <source>Haptic audio</source>
+        <translation>Audio haptique</translation>
     </message>
     <message>
         <source>buttons or sticks</source>
@@ -182,8 +219,8 @@
         <translation>gâchettes analogiques</translation>
     </message>
     <message>
-        <source>gyro</source>
-        <translation>gyro</translation>
+        <source>motion sensor</source>
+        <translation>capteur de mouvement</translation>
     </message>
     <message>
         <source>touchpad</source>
@@ -198,7 +235,11 @@
         <translation>moteurs de vibration</translation>
     </message>
     <message>
-        <source>lightbar</source>
+        <source>trigger motors</source>
+        <translation>moteurs de gâchettes</translation>
+    </message>
+    <message>
+        <source>light bar</source>
         <translation>barre lumineuse</translation>
     </message>
     <message>
@@ -210,12 +251,24 @@
         <translation>LED de joueur</translation>
     </message>
     <message>
+        <source>extended buttons</source>
+        <translation>boutons étendus</translation>
+    </message>
+    <message>
+        <source>mic mute LED</source>
+        <translation>LED de coupure du micro</translation>
+    </message>
+    <message>
         <source>microphone</source>
         <translation>microphone</translation>
     </message>
     <message>
         <source>speaker</source>
         <translation>haut-parleur</translation>
+    </message>
+    <message>
+        <source>haptic audio</source>
+        <translation>audio haptique</translation>
     </message>
     <message>
         <source>Waiting on a destination.</source>
@@ -230,12 +283,16 @@
         <translation>Résolution depuis le catalogue de %1…</translation>
     </message>
     <message>
+        <source>Turned off in Settings.</source>
+        <translation>Désactivé dans les Paramètres.</translation>
+    </message>
+    <message>
         <source>Routed to mouse instead.</source>
         <translation>Redirigé vers la souris à la place.</translation>
     </message>
     <message>
-        <source>Turned off for this binding.</source>
-        <translation>Désactivé pour cette liaison.</translation>
+        <source>Turned off for this controller.</source>
+        <translation>Désactivé pour cette manette.</translation>
     </message>
     <message>
         <source>No touchpad on this controller to drive a mouse.</source>
@@ -248,6 +305,10 @@
     <message>
         <source>Dish can’t use the touchpad as a mouse.</source>
         <translation>Dish ne peut pas utiliser le pavé tactile comme souris.</translation>
+    </message>
+    <message>
+        <source>Direct mode can’t drive it — switch the connection to Standard.</source>
+        <translation>Le Mode direct ne peut pas le piloter — passez la connexion en Standard.</translation>
     </message>
     <message>
         <source>The driver this controller is on can’t drive it.</source>
@@ -277,9 +338,168 @@
         <source>%1 doesn’t advertise %2.</source>
         <translation>%1 ne déclare pas de %2.</translation>
     </message>
+</context>
+<context>
+    <name>BindingEditorPage</name>
     <message>
-        <source>Direct mode can’t drive it — switch the connection to Standard.</source>
-        <translation>Le Mode direct ne peut pas le piloter — passez la connexion en Standard.</translation>
+        <source>Configure binding</source>
+        <translation>Configurer la liaison</translation>
+    </message>
+    <message>
+        <source>Controller disconnected</source>
+        <translation>Manette déconnectée</translation>
+    </message>
+    <message>
+        <source>Auto (Match controller)</source>
+        <translation>Automatique (selon la manette)</translation>
+    </message>
+    <message>
+        <source>PlayStation if motion-capable, otherwise Xbox.</source>
+        <translation>PlayStation si capteur de mouvement présent, sinon Xbox.</translation>
+    </message>
+    <message>
+        <source>Xbox</source>
+        <translation>Xbox</translation>
+    </message>
+    <message>
+        <source>Broadest Windows game compatibility.</source>
+        <translation>Compatibilité la plus large avec les jeux Windows.</translation>
+    </message>
+    <message>
+        <source>PlayStation</source>
+        <translation>PlayStation</translation>
+    </message>
+    <message>
+        <source>Carries gyro and touchpad over Moonlight.</source>
+        <translation>Transmet le gyroscope et le pavé tactile via Moonlight.</translation>
+    </message>
+    <message>
+        <source>The host’s virtual controller driver isn’t ready. Check Satellite on the PC and try again.</source>
+        <translation>Le pilote de manette virtuelle de l’hôte n’est pas prêt. Vérifiez Satellite sur le PC et réessayez.</translation>
+    </message>
+    <message>
+        <source>Couldn’t switch the USB controller cleanly. Replug the controller and try again.</source>
+        <translation>Impossible de basculer proprement la manette USB. Rebranchez-la et réessayez.</translation>
+    </message>
+    <message>
+        <source>The PC is busy right now (all slots or capacity are in use). Try again in a moment.</source>
+        <translation>Le PC est occupé pour le moment (tous les emplacements ou la capacité sont utilisés). Réessayez dans un instant.</translation>
+    </message>
+    <message>
+        <source>Couldn’t reach %1. Make sure it’s online and try again.</source>
+        <translation>Impossible de joindre %1. Vérifiez qu’il est en ligne et réessayez.</translation>
+    </message>
+    <message>
+        <source>%1 rejected the binding request. Try again or pick another controller type.</source>
+        <translation>%1 a refusé la demande d’association. Réessayez ou choisissez un autre type de manette.</translation>
+    </message>
+    <message>
+        <source>This controller was disconnected before the binding finished.</source>
+        <translation>Cette manette a été déconnectée avant la fin de l’association.</translation>
+    </message>
+    <message>
+        <source>Couldn’t apply the binding. Try again.</source>
+        <translation>Impossible d’appliquer l’association. Réessayez.</translation>
+    </message>
+    <message>
+        <source>Binding applied (using Standard USB mode)</source>
+        <translation>Association appliquée (mode USB Standard)</translation>
+    </message>
+    <message>
+        <source>Binding applied</source>
+        <translation>Liaison appliquée</translation>
+    </message>
+    <message>
+        <source>Reconnect the controller to configure its binding.</source>
+        <translation>Reconnectez la manette pour configurer son association.</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Réessayer</translation>
+    </message>
+    <message>
+        <source>Destination PC</source>
+        <translation>PC de destination</translation>
+    </message>
+    <message>
+        <source>No PCs saved yet. Add a Satellite or Moonlight PC in Connections first.</source>
+        <translation>Aucun PC enregistré. Ajoutez d’abord un PC Satellite ou Moonlight dans Connexions.</translation>
+    </message>
+    <message>
+        <source>Online</source>
+        <translation>En ligne</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>Hors ligne</translation>
+    </message>
+    <message>
+        <source>Satellite · %1 · %2 · %3 of %4 slots</source>
+        <translation>Satellite · %1 · %2 · %3 sur %4 emplacements</translation>
+    </message>
+    <message>
+        <source>Moonlight · %1 · %2 of 4 slots</source>
+        <translation>Moonlight · %1 · %2 sur 4 emplacements</translation>
+    </message>
+    <message>
+        <source>%1 is at capacity (%2 slots). Applying will unbind %3.</source>
+        <translation>%1 est plein (%2 emplacements). Appliquer dissociera %3.</translation>
+    </message>
+    <message>
+        <source>Emulate as</source>
+        <translation>Émuler comme</translation>
+    </message>
+    <message>
+        <source>Last used on %1</source>
+        <translation>Dernier utilisé sur %1</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>Réessayer</translation>
+    </message>
+    <message>
+        <source>What carries through</source>
+        <translation>Ce qui est transmis</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Apply binding</source>
+        <translation>Appliquer l’association</translation>
+    </message>
+    <message>
+        <source>Controller connection</source>
+        <translation>Connexion de la manette</translation>
+    </message>
+    <message>
+        <source>Still waiting for the kernel to hand over the controller…</source>
+        <translation>En attente que le noyau cède la manette…</translation>
+    </message>
+    <message>
+        <source>Unsaved changes</source>
+        <translation>Modifications non enregistrées</translation>
+    </message>
+    <message>
+        <source>Discard binding edits?</source>
+        <translation>Ignorer les modifications d’association ?</translation>
+    </message>
+    <message>
+        <source>Your changes to Destination or Emulate as haven’t been applied yet.</source>
+        <translation>Vos modifications de destination ou d’émulation n’ont pas encore été appliquées.</translation>
+    </message>
+    <message>
+        <source>Discard</source>
+        <translation>Abandonner</translation>
+    </message>
+    <message>
+        <source>Keep editing</source>
+        <translation>Continuer l&apos;édition</translation>
     </message>
 </context>
 <context>
@@ -449,6 +669,10 @@
         <translation>Accès direct refusé : hidraw a besoin d&apos;une règle udev. Ce Flatpak la fournit dans /app/share/dish/70-dish-hidraw.rules. Copiez-la dans /etc/udev/rules.d sur l&apos;hôte, exécutez udevadm control --reload-rules &amp;&amp; udevadm trigger, puis rebranchez la manette.</translation>
     </message>
     <message>
+        <source>Direct access denied — hidraw needs a udev rule. Install packaging/udev/70-dish-hidraw.rules, run udevadm control --reload-rules &amp;&amp; udevadm trigger, then replug the controller.</source>
+        <translation>Accès Direct refusé — hidraw nécessite une règle udev. Installez packaging/udev/70-dish-hidraw.rules, exécutez udevadm control --reload-rules &amp;&amp; udevadm trigger, puis rebranchez la manette.</translation>
+    </message>
+    <message>
         <source>Unplug and replug the controller to finish switching.</source>
         <translation>Débranchez puis rebranchez la manette pour terminer le changement.</translation>
     </message>
@@ -489,20 +713,20 @@
         <translation>type —</translation>
     </message>
     <message>
-        <source>Off</source>
-        <translation>Désactivé</translation>
+        <source>Right stick</source>
+        <translation>Stick droit</translation>
     </message>
     <message>
-        <source>Pad</source>
-        <translation>Pavé</translation>
+        <source>Touchpad</source>
+        <translation>Pavé tactile</translation>
     </message>
     <message>
         <source>Mouse</source>
         <translation>Souris</translation>
     </message>
     <message>
-        <source>Right stick</source>
-        <translation>Stick droit</translation>
+        <source>Off</source>
+        <translation>Désactivé</translation>
     </message>
     <message>
         <source>Found</source>
@@ -652,6 +876,10 @@
         <translation>Non reconnue. Le Mode direct devine la disposition de cette manette, donc certaines entrées peuvent être mal lues. Vous pouvez revenir à tout moment.</translation>
     </message>
     <message>
+        <source>Direct mode needs a USB connection. Over Bluetooth this pad runs on the Standard path.</source>
+        <translation>Le Mode direct nécessite une connexion USB. En Bluetooth, cette manette passe par la voie Standard.</translation>
+    </message>
+    <message>
         <source>Functions</source>
         <translation>Fonctions</translation>
     </message>
@@ -660,16 +888,16 @@
         <translation>Vibration</translation>
     </message>
     <message>
+        <source>No rumble</source>
+        <translation>Sans vibration</translation>
+    </message>
+    <message>
         <source>Gyro</source>
         <translation>Gyro</translation>
     </message>
     <message>
         <source>No gyro</source>
         <translation>Sans gyro</translation>
-    </message>
-    <message>
-        <source>Touchpad</source>
-        <translation>Pavé tactile</translation>
     </message>
     <message>
         <source>No touchpad</source>
@@ -706,38 +934,6 @@
     <message>
         <source>This machine pairs as a Bluetooth gamepad. Gyro, touchpad and mouse need a Satellite host.</source>
         <translation>Cette machine s&apos;appaire comme manette Bluetooth. Le gyro, le pavé tactile et la souris nécessitent un hôte Satellite.</translation>
-    </message>
-    <message>
-        <source>Auto sends %1 for this controller.</source>
-        <translation>Automatique envoie %1 pour cette manette.</translation>
-    </message>
-    <message>
-        <source>Microphone</source>
-        <translation>Microphone</translation>
-    </message>
-    <message>
-        <source>The pad’s mic carries your voice to the host. Off sends nothing.</source>
-        <translation>Le micro de la manette porte votre voix vers l’hôte. Désactivé, rien n’est envoyé.</translation>
-    </message>
-    <message>
-        <source>Mic muted</source>
-        <translation>Micro coupé</translation>
-    </message>
-    <message>
-        <source>Mic live</source>
-        <translation>Micro actif</translation>
-    </message>
-    <message>
-        <source>Controller sound</source>
-        <translation>Son de la manette</translation>
-    </message>
-    <message>
-        <source>Audio from the host plays on the pad’s speaker or headset.</source>
-        <translation>L’audio de l’hôte est lu sur le haut-parleur ou le casque de la manette.</translation>
-    </message>
-    <message>
-        <source>Handing the device over can take a few seconds.</source>
-        <translation>Céder le périphérique peut prendre quelques secondes.</translation>
     </message>
     <message>
         <source>Gets</source>
@@ -780,6 +976,10 @@
         <translation>Impossible de charger les types.</translation>
     </message>
     <message>
+        <source>Auto sends %1 for this controller.</source>
+        <translation>Automatique envoie %1 pour cette manette.</translation>
+    </message>
+    <message>
         <source>Motion</source>
         <translation>Mouvement</translation>
     </message>
@@ -794,6 +994,30 @@
     <message>
         <source>Feedback from the host drives the pad’s motors.</source>
         <translation>Le retour de l&apos;hôte pilote les moteurs de la manette.</translation>
+    </message>
+    <message>
+        <source>Microphone</source>
+        <translation>Microphone</translation>
+    </message>
+    <message>
+        <source>The pad’s mic carries your voice to the host. Off sends nothing.</source>
+        <translation>Le micro de la manette porte votre voix vers l’hôte. Désactivé, rien n’est envoyé.</translation>
+    </message>
+    <message>
+        <source>Mic muted</source>
+        <translation>Micro coupé</translation>
+    </message>
+    <message>
+        <source>Mic live</source>
+        <translation>Micro actif</translation>
+    </message>
+    <message>
+        <source>Controller sound</source>
+        <translation>Son de la manette</translation>
+    </message>
+    <message>
+        <source>Audio from the host plays on the pad’s speaker or headset.</source>
+        <translation>L’audio de l’hôte est lu sur le haut-parleur ou le casque de la manette.</translation>
     </message>
     <message>
         <source>Nothing to tune for this combination — see why on the right. The pad is ready to bind.</source>
@@ -852,16 +1076,8 @@
         <translation>Continuer l&apos;édition</translation>
     </message>
     <message>
-        <source>Direct mode needs a USB connection. Over Bluetooth this pad runs on the Standard path.</source>
-        <translation>Le Mode direct nécessite une connexion USB. En Bluetooth, cette manette passe par la voie Standard.</translation>
-    </message>
-    <message>
-        <source>No rumble</source>
-        <translation>Sans vibration</translation>
-    </message>
-    <message>
-        <source>Direct access denied — hidraw needs a udev rule. Install packaging/udev/70-dish-hidraw.rules, run udevadm control --reload-rules &amp;&amp; udevadm trigger, then replug the controller.</source>
-        <translation>Accès Direct refusé — hidraw nécessite une règle udev. Installez packaging/udev/70-dish-hidraw.rules, exécutez udevadm control --reload-rules &amp;&amp; udevadm trigger, puis rebranchez la manette.</translation>
+        <source>Handing the device over can take a few seconds.</source>
+        <translation>Céder le périphérique peut prendre quelques secondes.</translation>
     </message>
 </context>
 <context>
@@ -870,59 +1086,11 @@
         <source>Connections</source>
         <translation>Connexions</translation>
     </message>
-    <message>
-        <source>Found</source>
-        <translation>Trouvée</translation>
-    </message>
-    <message>
-        <source>Connecting…</source>
-        <translation>Connexion…</translation>
-    </message>
-    <message>
-        <source>Scanning…</source>
-        <translation>Recherche…</translation>
-    </message>
-    <message>
-        <source>Scan</source>
-        <translation>Scanner</translation>
-    </message>
-    <message>
-        <source>Pair…</source>
-        <translation>Appairer…</translation>
-    </message>
-    <message>
-        <source>%1 • UDP %2</source>
-        <translation>%1 • UDP %2</translation>
-    </message>
-    <message>
-        <source>%1 · last %2 pings</source>
-        <translation>%1 · %2 derniers pings</translation>
-    </message>
-    <message>
-        <source>Disconnect</source>
-        <translation>Déconnecter</translation>
-    </message>
-    <message>
-        <source>Moonlight hosts</source>
-        <translation>Hôtes Moonlight</translation>
-    </message>
-    <message>
-        <source>Stream to a PC running Sunshine, Apollo or Wolf instead of a satellite.</source>
-        <translation>Diffusez vers un PC équipé de Sunshine, Apollo ou Wolf plutôt que vers un satellite.</translation>
-    </message>
-    <message>
-        <source>Forget</source>
-        <translation>Oublier</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>Annuler</translation>
-    </message>
     <message numerus="yes">
-        <source>%n found · nothing paired yet</source>
+        <source>%n found · nothing saved yet</source>
         <translation>
-            <numerusform>%n trouvé · aucun appairage</numerusform>
-            <numerusform>%n trouvés · aucun appairage</numerusform>
+            <numerusform>%n trouvé · rien d’enregistré</numerusform>
+            <numerusform>%n trouvés · rien d’enregistré</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -933,11 +1101,95 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n paired</source>
+        <source>%n saved</source>
         <translation>
-            <numerusform>%n appairée</numerusform>
-            <numerusform>%n appairées</numerusform>
+            <numerusform>%n enregistré</numerusform>
+            <numerusform>%n enregistrés</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Enter this PIN on your Moonlight host</source>
+        <translation>Saisissez ce code PIN sur votre hôte Moonlight</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Add a PC by address</source>
+        <translation>Ajouter un PC par adresse</translation>
+    </message>
+    <message>
+        <source>192.168.1.50 or hostname[:port]</source>
+        <translation>192.168.1.50 ou nom[:port]</translation>
+    </message>
+    <message>
+        <source>PC address</source>
+        <translation>Adresse du PC</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Ajouter</translation>
+    </message>
+    <message>
+        <source>Satellite uses IPv4 (default port 9876). Use port 47989 or a bracketed IPv6 address for Moonlight (Sunshine, Apollo, Wolf).</source>
+        <translation>Satellite utilise IPv4 (port par défaut 9876). Utilisez le port 47989 ou une adresse IPv6 entre crochets pour Moonlight (Sunshine, Apollo, Wolf).</translation>
+    </message>
+    <message>
+        <source>Saved PCs</source>
+        <translation>PC enregistrés</translation>
+    </message>
+    <message>
+        <source>Satellite</source>
+        <translation>Satellite</translation>
+    </message>
+    <message>
+        <source>Moonlight</source>
+        <translation>Moonlight</translation>
+    </message>
+    <message>
+        <source>Streaming</source>
+        <translation>Diffusion</translation>
+    </message>
+    <message>
+        <source>Starting…</source>
+        <translation>Démarrage…</translation>
+    </message>
+    <message>
+        <source>Couldn’t connect</source>
+        <translation>Connexion impossible</translation>
+    </message>
+    <message>
+        <source>Not paired</source>
+        <translation>Non associé</translation>
+    </message>
+    <message>
+        <source>Paired</source>
+        <translation>Associé</translation>
+    </message>
+    <message>
+        <source>Pair</source>
+        <translation>Appairer</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Ouvrir</translation>
+    </message>
+    <message>
+        <source>%1 · %2 of 4</source>
+        <translation>%1 · %2 sur 4</translation>
+    </message>
+    <message>
+        <source>%1 of 4 slots</source>
+        <translation>%1 sur 4 emplacements</translation>
+    </message>
+    <message>
+        <source>Mouse control not supported</source>
+        <translation>Contrôle de la souris non pris en charge</translation>
+    </message>
+    <message>
+        <source>Found on your network</source>
+        <translation>Trouvés sur votre réseau</translation>
     </message>
     <message>
         <source>scanning…</source>
@@ -951,90 +1203,131 @@
         </translation>
     </message>
     <message>
-        <source>Looking for satellites</source>
-        <translation>Recherche de satellites</translation>
+        <source>Scanning…</source>
+        <translation>Recherche…</translation>
     </message>
     <message>
-        <source>Scanning your network over mDNS and UDP broadcast. Hosts appear here as they answer.</source>
-        <translation>Analyse de votre réseau via mDNS et diffusion UDP. Les hôtes apparaissent ici dès qu&apos;ils répondent.</translation>
+        <source>Scan</source>
+        <translation>Scanner</translation>
     </message>
     <message>
-        <source>No satellites found</source>
-        <translation>Aucun satellite trouvé</translation>
+        <source>No unpaired Satellites found</source>
+        <translation>Aucun Satellite non jumelé trouvé</translation>
     </message>
     <message>
-        <source>A PC shows up here once the free Satellite app is running on it and both machines are on the same network.</source>
-        <translation>Un PC apparaît ici dès que l&apos;app gratuite Satellite y est lancée et que les deux machines sont sur le même réseau.</translation>
+        <source>Start the free Satellite app on your PC on the same network, or add its address above.</source>
+        <translation>Lancez l’application gratuite Satellite sur votre PC sur le même réseau, ou ajoutez son adresse ci-dessus.</translation>
     </message>
     <message>
         <source>Get Satellite ↗</source>
         <translation>Obtenir Satellite ↗</translation>
     </message>
     <message>
-        <source>Scan again</source>
-        <translation>Relancer la recherche</translation>
+        <source>Pair…</source>
+        <translation>Appairer…</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n binding(s)</source>
+        <translation>
+            <numerusform>%n association</numerusform>
+            <numerusform>%n associations</numerusform>
+        </translation>
     </message>
     <message>
-        <source>%1, found, %2</source>
-        <translation>%1, trouvé, %2</translation>
+        <source>PC</source>
+        <translation>PC</translation>
     </message>
     <message>
-        <source>Paired</source>
-        <translation>Associé</translation>
+        <source>PC is busy</source>
+        <translation>Le PC est occupé</translation>
     </message>
     <message>
-        <source>Nothing paired yet</source>
-        <translation>Aucun appairage pour l&apos;instant</translation>
+        <source>Try again</source>
+        <translation>Réessayer</translation>
     </message>
     <message>
-        <source>Pair a satellite and Dish saves it here for next time.</source>
-        <translation>Appairez un satellite et Dish le mémorise ici pour la prochaine fois.</translation>
+        <source>Host identity changed</source>
+        <translation>Identité de l’hôte modifiée</translation>
     </message>
     <message>
-        <source>%1, %2</source>
-        <translation>%1, %2</translation>
+        <source>Inspect</source>
+        <translation>Vérifier</translation>
     </message>
     <message>
-        <source>Carrying</source>
-        <translation>Transmet</translation>
+        <source>Update required</source>
+        <translation>Mise à jour requise</translation>
     </message>
     <message>
-        <source>Nothing bound yet</source>
-        <translation>Aucune liaison pour l&apos;instant</translation>
+        <source>How to update</source>
+        <translation>Comment mettre à jour</translation>
+    </message>
+    <message>
+        <source>Pairing required</source>
+        <translation>Jumelage requis</translation>
+    </message>
+    <message>
+        <source>Connecting…</source>
+        <translation>Connexion…</translation>
+    </message>
+    <message>
+        <source>Unstable</source>
+        <translation>Instable</translation>
+    </message>
+    <message>
+        <source>Disconnect</source>
+        <translation>Déconnecter</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Connectée</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Déconnecté</translation>
+    </message>
+    <message>
+        <source>Reconnect</source>
+        <translation>Reconnecter</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>Hors ligne</translation>
     </message>
     <message>
         <source>Connect</source>
         <translation>Connecter</translation>
     </message>
     <message>
-        <source>More actions for %1</source>
-        <translation>Plus d&apos;actions pour %1</translation>
+        <source>%1 of %2 · %3 yours · %4 elsewhere</source>
+        <translation>%1 sur %2 · %3 les vôtres · %4 ailleurs</translation>
     </message>
     <message>
-        <source>Forget %1?</source>
-        <translation>Oublier %1 ?</translation>
+        <source>%1 of %2 slots</source>
+        <translation>%1 sur %2 emplacements</translation>
     </message>
     <message>
-        <source>Its pairing key is deleted — you’ll need the PIN again.</source>
-        <translation>Sa clé d&apos;appairage est supprimée — vous aurez de nouveau besoin du PIN.</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n bindings</source>
-        <translation>
-            <numerusform>%n liaison</numerusform>
-            <numerusform>%n liaisons</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n bindings ride on it and will be dropped:</source>
-        <translation>
-            <numerusform>%n liaison en dépend et sera supprimée :</numerusform>
-            <numerusform>%n liaisons en dépendent et seront supprimées :</numerusform>
-        </translation>
+        <source>0 of %1 slots</source>
+        <translation>0 sur %1 emplacements</translation>
     </message>
     <message>
-        <source>%1 — as %2</source>
-        <translation>%1 — comme %2</translation>
+        <source>Idle</source>
+        <translation>Inactif</translation>
+    </message>
+    <message>
+        <source>—</source>
+        <translation>—</translation>
+    </message>
+    <message>
+        <source>Blocked by elevated window</source>
+        <translation>Bloqué par une fenêtre administrateur</translation>
+    </message>
+    <message>
+        <source>Mouse control on</source>
+        <translation>Contrôle de la souris activé</translation>
+    </message>
+    <message>
+        <source>Mouse control is off</source>
+        <translation>Contrôle de la souris désactivé</translation>
     </message>
 </context>
 <context>
@@ -1046,6 +1339,41 @@
     <message>
         <source>Cancel</source>
         <translation>Annuler</translation>
+    </message>
+</context>
+<context>
+    <name>ControllerCard</name>
+    <message>
+        <source>No controllers connected</source>
+        <translation>Aucune manette connectée</translation>
+    </message>
+    <message>
+        <source>Wired or Bluetooth.</source>
+        <translation>Filaire ou Bluetooth.</translation>
+    </message>
+    <message>
+        <source>Set up a controller</source>
+        <translation>Configurer une manette</translation>
+    </message>
+    <message>
+        <source>Sends to %1. Emulate as %2. Rates %3.</source>
+        <translation>Envoie vers %1. Émuler en %2. Fréquences %3.</translation>
+    </message>
+    <message>
+        <source>Sends to</source>
+        <translation>Envoie vers</translation>
+    </message>
+    <message>
+        <source>Emulate as</source>
+        <translation>Émuler comme</translation>
+    </message>
+    <message>
+        <source>Rates</source>
+        <translation>Fréquences</translation>
+    </message>
+    <message>
+        <source>Configure binding</source>
+        <translation>Configurer la liaison</translation>
     </message>
 </context>
 <context>
@@ -1072,126 +1400,261 @@
     </message>
 </context>
 <context>
-    <name>ControllersPage</name>
+    <name>ControllerPage</name>
     <message>
-        <source>Controllers</source>
-        <translation>Manettes</translation>
+        <source>Controller</source>
+        <translation>Manette</translation>
     </message>
     <message>
-        <source>No controllers connected</source>
-        <translation>Aucune manette connectée</translation>
-    </message>
-    <message>
-        <source>Open Connections</source>
-        <translation>Ouvrir Connexions</translation>
-    </message>
-    <message>
-        <source>Registering controller…</source>
-        <translation>Enregistrement de la manette…</translation>
+        <source>Controller disconnected</source>
+        <translation>Manette déconnectée</translation>
     </message>
     <message>
         <source>Bluetooth</source>
         <translation>Bluetooth</translation>
     </message>
     <message>
-        <source>Gyro</source>
-        <translation>Gyro</translation>
-    </message>
-    <message>
-        <source>Plug in an Xbox, PlayStation, or generic pad over USB or Bluetooth — the system detects it and Dish lists it here automatically.</source>
-        <translation>Branchez une manette Xbox, PlayStation ou générique en USB ou Bluetooth — le système la détecte et Dish l&apos;affiche ici automatiquement.</translation>
-    </message>
-    <message>
-        <source>No gyro</source>
-        <translation>Sans gyro</translation>
-    </message>
-    <message>
-        <source>Lightbar</source>
-        <translation>Barre lumineuse</translation>
-    </message>
-    <message>
-        <source>Mic muted</source>
-        <translation>Micro coupé</translation>
-    </message>
-    <message>
-        <source>Mic live</source>
-        <translation>Micro actif</translation>
-    </message>
-    <message>
-        <source>Microphone muted, click to unmute</source>
-        <translation>Micro coupé, cliquez pour le réactiver</translation>
-    </message>
-    <message>
-        <source>Microphone live, click to mute</source>
-        <translation>Micro actif, cliquez pour le couper</translation>
-    </message>
-    <message>
-        <source>Motion %1 Hz</source>
-        <translation>Mouvement %1 Hz</translation>
-    </message>
-    <message>
-        <source>Poll %1 Hz</source>
-        <translation>Sondage %1 Hz</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>Standard</translation>
+        <source>USB</source>
+        <translation>USB</translation>
     </message>
     <message>
         <source>Direct</source>
         <translation>Direct</translation>
     </message>
     <message>
-        <source>Claiming controller…</source>
-        <translation>Acquisition de la manette…</translation>
+        <source>Standard</source>
+        <translation>Standard</translation>
     </message>
     <message>
-        <source>events/s %1   sends/s %2</source>
-        <translation>évén./s %1   envois/s %2</translation>
+        <source>Verified model</source>
+        <translation>Modèle vérifié</translation>
     </message>
     <message>
-        <source>total %1</source>
-        <translation>total %1</translation>
+        <source>This controller was unplugged or turned off.</source>
+        <translation>Cette manette a été débranchée ou éteinte.</translation>
     </message>
     <message>
-        <source>Battery wired</source>
-        <translation>Alimentation filaire</translation>
+        <source>Back</source>
+        <translation>Retour</translation>
     </message>
     <message>
-        <source>Battery %1% ↑</source>
-        <translation>Batterie %1 % ↑</translation>
+        <source>Binding</source>
+        <translation>Liaison</translation>
     </message>
     <message>
-        <source>Battery full</source>
-        <translation>Batterie pleine</translation>
+        <source>Sending to %1</source>
+        <translation>Envoi vers %1</translation>
     </message>
     <message>
-        <source>Battery %1%</source>
-        <translation>Batterie %1 %</translation>
+        <source>Not bound to any PC</source>
+        <translation>Associée à aucun PC</translation>
     </message>
     <message>
-        <source>Dish is reading this receiver directly. Turn on a controller paired with it.</source>
-        <translation>Dish lit ce récepteur directement. Allumez une manette appairée avec lui.</translation>
+        <source>Emulate as %1</source>
+        <translation>Émuler en %1</translation>
     </message>
     <message>
-        <source>Unplug and replug the controller to finish switching.</source>
-        <translation>Débranchez puis rebranchez la manette pour terminer le changement.</translation>
+        <source>Choose a PC and controller type to start streaming.</source>
+        <translation>Choisissez un PC et un type de manette pour commencer la diffusion.</translation>
     </message>
     <message>
-        <source>Direct access denied: hidraw needs a udev rule. This Flatpak carries it at /app/share/dish/70-dish-hidraw.rules. Copy it to /etc/udev/rules.d on the host, run udevadm control --reload-rules &amp;&amp; udevadm trigger, then replug the controller.</source>
-        <translation>Accès direct refusé : hidraw a besoin d&apos;une règle udev. Ce Flatpak la fournit dans /app/share/dish/70-dish-hidraw.rules. Copiez-la dans /etc/udev/rules.d sur l&apos;hôte, exécutez udevadm control --reload-rules &amp;&amp; udevadm trigger, puis rebranchez la manette.</translation>
+        <source>Configure binding</source>
+        <translation>Configurer la liaison</translation>
     </message>
     <message>
-        <source>Direct claim is busy — another app or driver holds the device.</source>
-        <translation>Acquisition Direct occupée — une autre app ou un pilote détient le périphérique.</translation>
+        <source>Bind</source>
+        <translation>Lier</translation>
     </message>
     <message>
-        <source>Direct read nothing it could use from the controller, so it stays on Standard.</source>
-        <translation>Direct n&apos;a rien lu d&apos;utilisable sur la manette, elle reste donc en Standard.</translation>
+        <source>Open PC</source>
+        <translation>Ouvrir le PC</translation>
     </message>
     <message>
-        <source>The device dropped during the claim — a replug is needed.</source>
-        <translation>Le périphérique s&apos;est déconnecté pendant l&apos;acquisition — un rebranchement est nécessaire.</translation>
+        <source>Unbind</source>
+        <translation>Délier</translation>
+    </message>
+    <message>
+        <source>Input path</source>
+        <translation>Voie d&apos;entrée</translation>
+    </message>
+    <message>
+        <source>USB access mode</source>
+        <translation>Mode d’accès USB</translation>
+    </message>
+    <message>
+        <source>Direct uses raw HID over USB for native polling, touchpad, gyro, and adaptive features. Standard uses SDL.</source>
+        <translation>Direct utilise le raw HID via USB pour la fréquence native, le pavé tactile, le gyroscope et les fonctions adaptatives. Standard utilise SDL.</translation>
+    </message>
+    <message>
+        <source>Features</source>
+        <translation>Fonctionnalités</translation>
+    </message>
+    <message>
+        <source>Motion</source>
+        <translation>Mouvement</translation>
+    </message>
+    <message>
+        <source>Forward gyro and accelerometer data from this controller.</source>
+        <translation>Transmettre les données du gyroscope et de l’accéléromètre de cette manette.</translation>
+    </message>
+    <message>
+        <source>Motion is currently turned off globally in Settings &gt; Forwarded features.</source>
+        <translation>Le mouvement est actuellement désactivé globalement dans Paramètres &gt; Fonctionnalités transmises.</translation>
+    </message>
+    <message>
+        <source>Rumble</source>
+        <translation>Vibration</translation>
+    </message>
+    <message>
+        <source>Forward rumble motors to this controller.</source>
+        <translation>Transmettre les vibrations à cette manette.</translation>
+    </message>
+    <message>
+        <source>Rumble is currently turned off globally in Settings &gt; Forwarded features.</source>
+        <translation>Les vibrations sont actuellement désactivées globalement dans Paramètres &gt; Fonctionnalités transmises.</translation>
+    </message>
+    <message>
+        <source>Trackpads</source>
+        <translation>Trackpads</translation>
+    </message>
+    <message>
+        <source>Choose how this Steam Controller’s trackpads are forwarded.</source>
+        <translation>Choisissez comment les pavés tactiles de ce Steam Controller sont transmis.</translation>
+    </message>
+    <message>
+        <source>Touchpad forwarding is currently turned off globally in Settings &gt; Forwarded features.</source>
+        <translation>La transmission du pavé tactile est actuellement désactivée globalement dans Paramètres &gt; Fonctionnalités transmises.</translation>
+    </message>
+    <message>
+        <source>Touchpad</source>
+        <translation>Pavé tactile</translation>
+    </message>
+    <message>
+        <source>Forward as controller touchpad, PC mouse pointer, or turn off.</source>
+        <translation>Transmettre en pavé tactile de manette, pointeur de souris PC ou désactiver.</translation>
+    </message>
+    <message>
+        <source>Mouse</source>
+        <translation>Souris</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Désactivé</translation>
+    </message>
+    <message>
+        <source>Microphone</source>
+        <translation>Microphone</translation>
+    </message>
+    <message>
+        <source>Opt-in per controller. Streams this controller’s built-in microphone to the PC.</source>
+        <translation>Optionnel par manette. Diffuse le microphone intégré de cette manette vers le PC.</translation>
+    </message>
+    <message>
+        <source>Microphone is muted</source>
+        <translation>Le microphone est coupé</translation>
+    </message>
+    <message>
+        <source>Microphone is live</source>
+        <translation>Le microphone est actif</translation>
+    </message>
+    <message>
+        <source>Unmute mic</source>
+        <translation>Réactiver le micro</translation>
+    </message>
+    <message>
+        <source>Mute mic</source>
+        <translation>Couper le micro</translation>
+    </message>
+    <message>
+        <source>Speaker</source>
+        <translation>Haut-parleur</translation>
+    </message>
+    <message>
+        <source>Play game audio through this controller’s speaker.</source>
+        <translation>Lire l’audio du jeu sur le haut-parleur de cette manette.</translation>
+    </message>
+    <message>
+        <source>Tuning &amp; diagnostics</source>
+        <translation>Réglages et diagnostic</translation>
+    </message>
+    <message>
+        <source>Dead zones &amp; motion</source>
+        <translation>Zones mortes et mouvement</translation>
+    </message>
+    <message>
+        <source>Adjust stick and trigger dead zones.</source>
+        <translation>Régler les zones mortes des sticks et gâchettes.</translation>
+    </message>
+    <message>
+        <source>Configure controls</source>
+        <translation>Configurer les commandes</translation>
+    </message>
+    <message>
+        <source>Remap raw axes and buttons for this controller.</source>
+        <translation>Remapper les axes bruts et boutons de cette manette.</translation>
+    </message>
+    <message>
+        <source>Diagnostics &amp; input test</source>
+        <translation>Diagnostic et test des entrées</translation>
+    </message>
+    <message>
+        <source>Inspect live axes, buttons, motion rates, and session telemetry.</source>
+        <translation>Inspecter les axes, boutons, fréquences de mouvement et télémétrie en direct.</translation>
+    </message>
+    <message>
+        <source>Diagnostics</source>
+        <translation>Diagnostics</translation>
+    </message>
+    <message>
+        <source>Unbind %1?</source>
+        <translation>Dissocier %1 ?</translation>
+    </message>
+    <message>
+        <source>Streaming from this controller to %1 will stop immediately.</source>
+        <translation>La diffusion de cette manette vers %1 s’arrêtera immédiatement.</translation>
+    </message>
+    <message>
+        <source>its PC</source>
+        <translation>son PC</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Binding removed</source>
+        <translation>Liaison supprimée</translation>
+    </message>
+    <message>
+        <source>Right stick</source>
+        <translation>Stick droit</translation>
+    </message>
+    <message>
+        <source>Direct access denied: copy /app/share/dish/70-dish-hidraw.rules to /etc/udev/rules.d on the host, run udevadm control --reload-rules &amp;&amp; udevadm trigger, then replug.</source>
+        <translation>Accès Direct refusé : copiez /app/share/dish/70-dish-hidraw.rules dans /etc/udev/rules.d sur l’hôte, exécutez udevadm control --reload-rules &amp;&amp; udevadm trigger, puis rebranchez.</translation>
+    </message>
+    <message>
+        <source>Direct access denied: install packaging/udev/70-dish-hidraw.rules into /etc/udev/rules.d, run udevadm control --reload-rules &amp;&amp; udevadm trigger, then replug.</source>
+        <translation>Accès Direct refusé : installez packaging/udev/70-dish-hidraw.rules dans /etc/udev/rules.d, exécutez udevadm control --reload-rules &amp;&amp; udevadm trigger, puis rebranchez.</translation>
+    </message>
+    <message>
+        <source>Direct claim is busy — another application holds the USB interface.</source>
+        <translation>La prise en main Direct est occupée — une autre application utilise l’interface USB.</translation>
+    </message>
+    <message>
+        <source>Direct couldn’t read usable reports from this controller, so it stayed on Standard.</source>
+        <translation>Direct n’a pas pu lire de rapports exploitables depuis cette manette et est resté sur Standard.</translation>
+    </message>
+    <message>
+        <source>The controller disconnected during the Direct claim — replug to retry.</source>
+        <translation>La manette s’est déconnectée pendant la prise en main Direct — rebranchez-la pour réessayer.</translation>
+    </message>
+</context>
+<context>
+    <name>ControllersPage</name>
+    <message>
+        <source>Controllers</source>
+        <translation>Manettes</translation>
     </message>
     <message numerus="yes">
         <source>%n connected</source>
@@ -1208,68 +1671,180 @@
         </translation>
     </message>
     <message>
-        <source>Connected</source>
-        <translation>Connectée</translation>
+        <source>Attached controllers</source>
+        <translation>Manettes connectées</translation>
     </message>
     <message>
-        <source>%1, bound to %2</source>
-        <translation>%1, liée à %2</translation>
-    </message>
-    <message>
-        <source>%1, not bound</source>
-        <translation>%1, non liée</translation>
-    </message>
-    <message>
-        <source>Bound · %1 ›</source>
-        <translation>Liée · %1 ›</translation>
-    </message>
-    <message>
-        <source>not bound</source>
-        <translation>non liée</translation>
-    </message>
-    <message>
-        <source>Touchpad</source>
-        <translation>Pavé tactile</translation>
-    </message>
-    <message>
-        <source>No touchpad</source>
-        <translation>Sans pavé tactile</translation>
-    </message>
-    <message>
-        <source>Dead zones…</source>
-        <translation>Zones mortes…</translation>
-    </message>
-    <message>
-        <source>Remap…</source>
-        <translation>Réaffecter…</translation>
-    </message>
-    <message>
-        <source>Input path</source>
-        <translation>Voie d&apos;entrée</translation>
-    </message>
-    <message>
-        <source>Configure binding</source>
-        <translation>Configurer la liaison</translation>
-    </message>
-    <message>
-        <source>Configure controls</source>
-        <translation>Configurer les commandes</translation>
-    </message>
-    <message>
-        <source>Dead zones &amp; motion</source>
-        <translation>Zones mortes et mouvement</translation>
+        <source>Bluetooth</source>
+        <translation>Bluetooth</translation>
     </message>
     <message>
         <source>USB</source>
         <translation>USB</translation>
     </message>
     <message>
-        <source>Standard mode isn’t responding — switch to Direct, retry, or replug.</source>
-        <translation>Le Mode standard ne répond pas — passez en Direct, réessayez ou rebranchez.</translation>
+        <source>Direct</source>
+        <translation>Direct</translation>
     </message>
     <message>
-        <source>Direct access denied — hidraw needs a udev rule. Install packaging/udev/70-dish-hidraw.rules, run udevadm control --reload-rules &amp;&amp; udevadm trigger, then replug the controller.</source>
-        <translation>Accès Direct refusé — hidraw nécessite une règle udev. Installez packaging/udev/70-dish-hidraw.rules, exécutez udevadm control --reload-rules &amp;&amp; udevadm trigger, puis rebranchez la manette.</translation>
+        <source>Standard</source>
+        <translation>Standard</translation>
+    </message>
+    <message>
+        <source>Not bound</source>
+        <translation>Non liée</translation>
+    </message>
+    <message>
+        <source>—</source>
+        <translation>—</translation>
+    </message>
+    <message>
+        <source>Configure binding</source>
+        <translation>Configurer la liaison</translation>
+    </message>
+    <message>
+        <source>Bind</source>
+        <translation>Lier</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Ouvrir</translation>
+    </message>
+    <message>
+        <source>Direct USB access needs a udev rule</source>
+        <translation>L’accès USB Direct nécessite une règle udev</translation>
+    </message>
+    <message>
+        <source>Direct mode couldn’t claim %1</source>
+        <translation>Le mode Direct n’a pas pu prendre en main %1</translation>
+    </message>
+    <message>
+        <source>Unlock full Direct USB mode for %1</source>
+        <translation>Activer le mode USB Direct complet pour %1</translation>
+    </message>
+    <message>
+        <source>This Flatpak carries the hidraw rule at /app/share/dish/70-dish-hidraw.rules. Copy it to /etc/udev/rules.d on the host, run udevadm control --reload-rules &amp;&amp; udevadm trigger, then replug the controller.</source>
+        <translation>Ce Flatpak contient la règle hidraw dans /app/share/dish/70-dish-hidraw.rules. Copiez-la dans /etc/udev/rules.d sur l’hôte, exécutez udevadm control --reload-rules &amp;&amp; udevadm trigger, puis rebranchez la manette.</translation>
+    </message>
+    <message>
+        <source>Install packaging/udev/70-dish-hidraw.rules into /etc/udev/rules.d, run udevadm control --reload-rules &amp;&amp; udevadm trigger, then replug the controller.</source>
+        <translation>Installez packaging/udev/70-dish-hidraw.rules dans /etc/udev/rules.d, exécutez udevadm control --reload-rules &amp;&amp; udevadm trigger, puis rebranchez la manette.</translation>
+    </message>
+    <message>
+        <source>Another application or driver is holding the USB interface. Close it, then retry Direct mode.</source>
+        <translation>Une autre application ou un pilote utilise l’interface USB. Fermez-le puis réessayez le mode Direct.</translation>
+    </message>
+    <message>
+        <source>Dish fell back to Standard input for this controller. Replug it or inspect details on the controller page.</source>
+        <translation>Dish est revenu à l’entrée Standard pour cette manette. Rebranchez-la ou consultez les détails sur la page de la manette.</translation>
+    </message>
+    <message>
+        <source>Direct raw-HID access unlocks native polling rates, full touchpad, gyro, lightbar, and adaptive features over USB.</source>
+        <translation>L’accès Direct raw-HID débloque les fréquences natives, le pavé tactile complet, le gyroscope, la barre lumineuse et les fonctions adaptatives en USB.</translation>
+    </message>
+    <message>
+        <source>Open controller</source>
+        <translation>Ouvrir la manette</translation>
+    </message>
+    <message>
+        <source>Retry Direct</source>
+        <translation>Réessayer Direct</translation>
+    </message>
+    <message>
+        <source>Use Direct</source>
+        <translation>Utiliser Direct</translation>
+    </message>
+    <message>
+        <source>Controller details</source>
+        <translation>Détails de la manette</translation>
+    </message>
+    <message>
+        <source>events/s %1   sends/s %2</source>
+        <translation>évén./s %1   envois/s %2</translation>
+    </message>
+    <message>
+        <source>total %1</source>
+        <translation>total %1</translation>
+    </message>
+    <message>
+        <source>Controller</source>
+        <translation>Manette</translation>
+    </message>
+    <message>
+        <source>Wired</source>
+        <translation>Filaire</translation>
+    </message>
+    <message>
+        <source>%1% ↑</source>
+        <translation>%1 % ↑</translation>
+    </message>
+    <message>
+        <source>Full</source>
+        <translation>Pleine</translation>
+    </message>
+    <message>
+        <source>%1%</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
+        <source>Idle</source>
+        <translation>Inactif</translation>
+    </message>
+    <message>
+        <source>Gyro %1 Hz</source>
+        <translation>Gyro %1 Hz</translation>
+    </message>
+    <message>
+        <source>Poll %1 Hz</source>
+        <translation>Sondage %1 Hz</translation>
+    </message>
+    <message>
+        <source>Live</source>
+        <translation>Actif</translation>
+    </message>
+    <message>
+        <source>Registering controller…</source>
+        <translation>Enregistrement de la manette…</translation>
+    </message>
+    <message>
+        <source>Switching to Direct…</source>
+        <translation>Passage en mode Direct…</translation>
+    </message>
+    <message>
+        <source>Turn on paired controller</source>
+        <translation>Allumez une manette jumelée</translation>
+    </message>
+    <message>
+        <source>Replug to finish switching</source>
+        <translation>Rebranchez pour terminer le changement</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>Détails</translation>
+    </message>
+    <message>
+        <source>Standard mode stuck</source>
+        <translation>Mode Standard bloqué</translation>
+    </message>
+    <message>
+        <source>Direct needs attention</source>
+        <translation>Direct nécessite votre attention</translation>
+    </message>
+    <message>
+        <source>Streaming</source>
+        <translation>Diffusion</translation>
+    </message>
+    <message>
+        <source>Connecting…</source>
+        <translation>Connexion…</translation>
+    </message>
+    <message>
+        <source>Pairing required</source>
+        <translation>Jumelage requis</translation>
+    </message>
+    <message>
+        <source>Bound · PC offline</source>
+        <translation>Associée · PC hors ligne</translation>
     </message>
 </context>
 <context>
@@ -1473,6 +2048,49 @@
     <message>
         <source>No input seen — click the row to try again.</source>
         <translation>Aucune entrée détectée — cliquez sur la ligne pour réessayer.</translation>
+    </message>
+</context>
+<context>
+    <name>CrashReportPage</name>
+    <message>
+        <source>Last crash report</source>
+        <translation>Dernier rapport de plantage</translation>
+    </message>
+    <message>
+        <source>Redacted local crash details</source>
+        <translation>Détails locaux du plantage expurgés</translation>
+    </message>
+    <message>
+        <source>Dish closed unexpectedly on an earlier run. Your home folder, network addresses, and key-like tokens have been redacted from the text below before anything leaves this machine.</source>
+        <translation>Dish s’est fermé de manière inattendue lors d’une exécution précédente. Votre dossier personnel, vos adresses réseau et les jetons de type clé ont été masqués dans le texte ci-dessous avant que quoi que ce soit ne quitte cet appareil.</translation>
+    </message>
+    <message>
+        <source>Redacted report</source>
+        <translation>Rapport expurgé</translation>
+    </message>
+    <message>
+        <source>Copied to clipboard</source>
+        <translation>Copié dans le presse-papiers</translation>
+    </message>
+    <message>
+        <source>No crash report is available.</source>
+        <translation>Aucun rapport de plantage disponible.</translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <translation>Copié</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Copier</translation>
+    </message>
+    <message>
+        <source>Report on GitHub</source>
+        <translation>Signaler sur GitHub</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>Ignorer</translation>
     </message>
 </context>
 <context>
@@ -2434,116 +3052,167 @@
         <translation>Accueil</translation>
     </message>
     <message>
-        <source>Plug in a controller and pair a Satellite to get started</source>
-        <translation>Branchez une manette et appairez un Satellite pour commencer</translation>
+        <source>Plug in a controller and add a PC to get started</source>
+        <translation>Branchez une manette et ajoutez un PC pour commencer</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n controller(s) streaming</source>
+        <translation>
+            <numerusform>%n manette en diffusion</numerusform>
+            <numerusform>%n manettes en diffusion</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n PC(s) online</source>
+        <translation>
+            <numerusform>%n PC en ligne</numerusform>
+            <numerusform>%n PC en ligne</numerusform>
+        </translation>
     </message>
     <message>
-        <source> · nothing streaming</source>
-        <translation> · aucune diffusion</translation>
+        <source>Idle</source>
+        <translation>Inactif</translation>
     </message>
     <message>
-        <source>Nothing streaming</source>
-        <translation>Aucune diffusion</translation>
+        <source>Controllers</source>
+        <translation>Manettes</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n connected</source>
+        <translation>
+            <numerusform>%n connectée</numerusform>
+            <numerusform>%n connectées</numerusform>
+        </translation>
     </message>
     <message>
-        <source>This PC</source>
-        <translation>Ce PC</translation>
+        <source>None connected</source>
+        <translation>Aucune connectée</translation>
+    </message>
+    <message>
+        <source>Set up</source>
+        <translation>Configurer</translation>
+    </message>
+    <message>
+        <source>Not bound</source>
+        <translation>Non liée</translation>
+    </message>
+    <message>
+        <source>—</source>
+        <translation>—</translation>
+    </message>
+    <message>
+        <source>Configure binding</source>
+        <translation>Configurer la liaison</translation>
+    </message>
+    <message>
+        <source>Bind</source>
+        <translation>Lier</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>Détails</translation>
+    </message>
+    <message>
+        <source>PCs</source>
+        <translation>PC</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n online</source>
+        <translation>
+            <numerusform>%n en ligne</numerusform>
+            <numerusform>%n en ligne</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n saved</source>
+        <translation>
+            <numerusform>%n enregistré</numerusform>
+            <numerusform>%n enregistrés</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>None saved</source>
+        <translation>Aucun enregistré</translation>
+    </message>
+    <message>
+        <source>Add a PC</source>
+        <translation>Ajouter un PC</translation>
     </message>
     <message>
         <source>Satellite</source>
         <translation>Satellite</translation>
     </message>
     <message>
+        <source>Moonlight</source>
+        <translation>Moonlight</translation>
+    </message>
+    <message>
+        <source>Streaming</source>
+        <translation>Diffusion</translation>
+    </message>
+    <message>
+        <source>Starting…</source>
+        <translation>Démarrage…</translation>
+    </message>
+    <message>
+        <source>Couldn’t connect</source>
+        <translation>Connexion impossible</translation>
+    </message>
+    <message>
+        <source>Not paired</source>
+        <translation>Non associé</translation>
+    </message>
+    <message>
+        <source>Paired</source>
+        <translation>Associé</translation>
+    </message>
+    <message>
+        <source>Pair</source>
+        <translation>Appairer</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Ouvrir</translation>
+    </message>
+    <message>
+        <source>%1 · %2 of 4</source>
+        <translation>%1 · %2 sur 4</translation>
+    </message>
+    <message>
+        <source>%1 of 4 slots</source>
+        <translation>%1 sur 4 emplacements</translation>
+    </message>
+    <message>
+        <source>Mouse control not supported</source>
+        <translation>Contrôle de la souris non pris en charge</translation>
+    </message>
+    <message>
+        <source>Open controller</source>
+        <translation>Ouvrir la manette</translation>
+    </message>
+    <message>
+        <source>Configure binding…</source>
+        <translation>Configurer la liaison…</translation>
+    </message>
+    <message>
         <source>Bind…</source>
         <translation>Lier…</translation>
     </message>
     <message>
-        <source>Choose a satellite for this pad</source>
-        <translation>Choisir un satellite pour cette manette</translation>
+        <source>Unbind</source>
+        <translation>Délier</translation>
     </message>
     <message>
-        <source>Registering controller…</source>
-        <translation>Enregistrement de la manette…</translation>
+        <source>Binding removed</source>
+        <translation>Liaison supprimée</translation>
     </message>
     <message>
-        <source>Unbound</source>
-        <translation>Non liée</translation>
+        <source>Configure controls…</source>
+        <translation>Configurer les commandes…</translation>
     </message>
     <message>
-        <source>as %1</source>
-        <translation>comme %1</translation>
-    </message>
-    <message>
-        <source>Bluetooth</source>
-        <translation>Bluetooth</translation>
-    </message>
-    <message>
-        <source>Battery wired</source>
-        <translation>Alimentation filaire</translation>
-    </message>
-    <message>
-        <source>Battery %1% ↑</source>
-        <translation>Batterie %1 % ↑</translation>
-    </message>
-    <message>
-        <source>Battery full</source>
-        <translation>Batterie pleine</translation>
-    </message>
-    <message>
-        <source>Battery %1%</source>
-        <translation>Batterie %1 %</translation>
-    </message>
-    <message>
-        <source>idle</source>
-        <translation>inactive</translation>
-    </message>
-    <message>
-        <source>live</source>
-        <translation>active</translation>
-    </message>
-    <message>
-        <source>Set up a controller</source>
-        <translation>Configurer une manette</translation>
-    </message>
-    <message>
-        <source>Plug one in, then pick where it goes</source>
-        <translation>Branchez-en une, puis choisissez sa destination</translation>
-    </message>
-    <message>
-        <source>nothing to draw</source>
-        <translation>rien à afficher</translation>
-    </message>
-    <message>
-        <source>No destination</source>
-        <translation>Aucune destination</translation>
-    </message>
-    <message>
-        <source>nothing paired</source>
-        <translation>aucun appairage</translation>
-    </message>
-    <message>
-        <source>Nothing set up yet</source>
-        <translation>Rien de configuré pour l&apos;instant</translation>
-    </message>
-    <message>
-        <source>Setup fills this diagram in, one answer at a time — and hands it back finished.</source>
-        <translation>La configuration remplit ce schéma, une réponse à la fois — et vous le rend terminé.</translation>
-    </message>
-    <message>
-        <source>Set up Dish ›</source>
-        <translation>Configurer Dish ›</translation>
-    </message>
-    <message>
-        <source>%1, bound to %2, %3</source>
-        <translation>%1, liée à %2, %3</translation>
-    </message>
-    <message>
-        <source>%1, not bound</source>
-        <translation>%1, non liée</translation>
-    </message>
-    <message>
-        <source>Report rate: measured. Latency: median round-trip ÷ 2 over the last 64 pings.</source>
-        <translation>Fréquence de rapport : mesurée. Latence : aller-retour médian ÷ 2 sur les 64 derniers pings.</translation>
+        <source>Configure controls</source>
+        <translation>Configurer les commandes</translation>
     </message>
     <message>
         <source>events/s %1   sends/s %2</source>
@@ -2554,151 +3223,196 @@
         <translation>total %1</translation>
     </message>
     <message>
-        <source>Configure binding</source>
-        <translation>Configurer la liaison</translation>
+        <source>Controller</source>
+        <translation>Manette</translation>
     </message>
     <message>
-        <source>Configure binding…</source>
-        <translation>Configurer la liaison…</translation>
+        <source>PC</source>
+        <translation>PC</translation>
     </message>
     <message>
-        <source>Unbind</source>
-        <translation>Délier</translation>
-    </message>
-    <message>
-        <source>Configure controls…</source>
-        <translation>Configurer les commandes…</translation>
-    </message>
-    <message>
-        <source>Dead zones…</source>
-        <translation>Zones mortes…</translation>
-    </message>
-    <message>
-        <source>Binding removed</source>
-        <translation>Liaison supprimée</translation>
-    </message>
-    <message>
-        <source>Configure controls</source>
-        <translation>Configurer les commandes</translation>
-    </message>
-    <message>
-        <source>Dead zones &amp; motion</source>
-        <translation>Zones mortes et mouvement</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n controllers streaming</source>
-        <translation>
-            <numerusform>%n manette en diffusion</numerusform>
-            <numerusform>%n manettes en diffusion</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n satellites online</source>
-        <translation>
-            <numerusform>%n satellite en ligne</numerusform>
-            <numerusform>%n satellites en ligne</numerusform>
-        </translation>
+        <source>Bluetooth</source>
+        <translation>Bluetooth</translation>
     </message>
     <message>
         <source>USB</source>
         <translation>USB</translation>
     </message>
     <message>
-        <source>slot %1 of %2</source>
-        <translation>emplacement %1 sur %2</translation>
+        <source>Direct</source>
+        <translation>Direct</translation>
     </message>
     <message>
-        <source>direct · raw HID</source>
-        <translation>direct · HID brut</translation>
+        <source>Standard</source>
+        <translation>Standard</translation>
     </message>
     <message>
-        <source>standard</source>
-        <translation>standard</translation>
+        <source>Wired</source>
+        <translation>Filaire</translation>
     </message>
     <message>
-        <source>no gyro · pad</source>
-        <translation>sans gyro · manette</translation>
+        <source>%1% ↑</source>
+        <translation>%1 % ↑</translation>
     </message>
     <message>
-        <source>No gyro on this controller.</source>
-        <translation>Cette manette n&apos;a pas de gyroscope.</translation>
+        <source>Full</source>
+        <translation>Pleine</translation>
     </message>
     <message>
-        <source>gyro off</source>
-        <translation>gyro désactivé</translation>
+        <source>%1%</source>
+        <translation>%1 %</translation>
     </message>
     <message>
-        <source>Motion forwarding is off for this device.</source>
-        <translation>La transmission du mouvement est désactivée pour cet appareil.</translation>
+        <source>Gyro %1 Hz</source>
+        <translation>Gyro %1 Hz</translation>
     </message>
     <message>
-        <source>gyro on</source>
-        <translation>gyro activé</translation>
+        <source>Poll %1 Hz</source>
+        <translation>Sondage %1 Hz</translation>
     </message>
     <message>
-        <source>no touchpad · pad</source>
-        <translation>sans pavé · manette</translation>
+        <source>Live</source>
+        <translation>Actif</translation>
     </message>
     <message>
-        <source>No touchpad on this controller.</source>
-        <translation>Cette manette n&apos;a pas de pavé tactile.</translation>
+        <source>Registering controller…</source>
+        <translation>Enregistrement de la manette…</translation>
     </message>
     <message>
-        <source>touchpad off</source>
-        <translation>pavé désactivé</translation>
+        <source>Switching to Direct…</source>
+        <translation>Passage en mode Direct…</translation>
     </message>
     <message>
-        <source>Touchpad routing is off for this binding.</source>
-        <translation>L&apos;acheminement du pavé tactile est désactivé pour cette liaison.</translation>
+        <source>Turn on paired controller</source>
+        <translation>Allumez une manette jumelée</translation>
     </message>
     <message>
-        <source>touchpad → mouse</source>
-        <translation>pavé → souris</translation>
+        <source>Replug to finish switching</source>
+        <translation>Rebranchez pour terminer le changement</translation>
     </message>
     <message>
-        <source>touchpad → pad</source>
-        <translation>pavé → manette</translation>
+        <source>Standard mode stuck</source>
+        <translation>Mode Standard bloqué</translation>
     </message>
     <message>
-        <source>rumble on</source>
-        <translation>vibration activée</translation>
+        <source>Retry</source>
+        <translation>Réessayer</translation>
     </message>
     <message>
-        <source>rumble off</source>
-        <translation>vibration désactivée</translation>
+        <source>USB permission needed</source>
+        <translation>Autorisation USB requise</translation>
     </message>
     <message>
-        <source>Rumble is off for this binding.</source>
-        <translation>La vibration est désactivée pour cette liaison.</translation>
+        <source>Fix</source>
+        <translation>Corriger</translation>
     </message>
     <message>
-        <source>no lightbar · pad</source>
-        <translation>sans barre · manette</translation>
+        <source>Direct busy (another app)</source>
+        <translation>Direct occupé (autre application)</translation>
     </message>
     <message>
-        <source>No lightbar on this controller.</source>
-        <translation>Cette manette n&apos;a pas de barre lumineuse.</translation>
+        <source>Dropped during claim</source>
+        <translation>Déconnectée pendant la prise en main</translation>
     </message>
     <message>
-        <source>lightbar off</source>
-        <translation>barre désactivée</translation>
+        <source>Direct failed · Standard</source>
+        <translation>Échec Direct · Standard</translation>
     </message>
     <message>
-        <source>Lightbar following is off in Settings.</source>
-        <translation>Le suivi de la barre lumineuse est désactivé dans les Paramètres.</translation>
+        <source>Connecting…</source>
+        <translation>Connexion…</translation>
     </message>
     <message>
-        <source>lightbar on</source>
-        <translation>barre activée</translation>
+        <source>Pairing required</source>
+        <translation>Jumelage requis</translation>
     </message>
     <message>
-        <source>dead zones stick %1% · trigger %2%</source>
-        <translation>zones mortes stick %1 % · gâchette %2 %</translation>
+        <source>Link unstable</source>
+        <translation>Liaison instable</translation>
     </message>
     <message>
-        <source>Pad</source>
-        <comment>the controller column of the wire diagram</comment>
-        <translation>Manette</translation>
+        <source>Bound · PC offline</source>
+        <translation>Associée · PC hors ligne</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>Connecter</translation>
+    </message>
+    <message>
+        <source>Receiver ready</source>
+        <translation>Récepteur prêt</translation>
+    </message>
+    <message>
+        <source>PC is busy</source>
+        <translation>Le PC est occupé</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Réessayer</translation>
+    </message>
+    <message>
+        <source>Host identity changed</source>
+        <translation>Identité de l’hôte modifiée</translation>
+    </message>
+    <message>
+        <source>Inspect</source>
+        <translation>Vérifier</translation>
+    </message>
+    <message>
+        <source>Update required</source>
+        <translation>Mise à jour requise</translation>
+    </message>
+    <message>
+        <source>How to update</source>
+        <translation>Comment mettre à jour</translation>
+    </message>
+    <message>
+        <source>Unstable</source>
+        <translation>Instable</translation>
+    </message>
+    <message>
+        <source>Disconnect</source>
+        <translation>Déconnecter</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Connectée</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Déconnecté</translation>
+    </message>
+    <message>
+        <source>Reconnect</source>
+        <translation>Reconnecter</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>Hors ligne</translation>
+    </message>
+    <message>
+        <source>%1 of %2 · %3 yours · %4 elsewhere</source>
+        <translation>%1 sur %2 · %3 les vôtres · %4 ailleurs</translation>
+    </message>
+    <message>
+        <source>%1 of %2 slots</source>
+        <translation>%1 sur %2 emplacements</translation>
+    </message>
+    <message>
+        <source>0 of %1 slots</source>
+        <translation>0 sur %1 emplacements</translation>
+    </message>
+    <message>
+        <source>Blocked by elevated window</source>
+        <translation>Bloqué par une fenêtre administrateur</translation>
+    </message>
+    <message>
+        <source>Mouse control on</source>
+        <translation>Contrôle de la souris activé</translation>
+    </message>
+    <message>
+        <source>Mouse control is off</source>
+        <translation>Contrôle de la souris désactivé</translation>
     </message>
 </context>
 <context>
@@ -3151,12 +3865,16 @@
         <translation>Boutons et sticks</translation>
     </message>
     <message>
-        <source>Gyro</source>
-        <translation>Gyro</translation>
-    </message>
-    <message>
         <source>Rumble</source>
         <translation>Vibration</translation>
+    </message>
+    <message>
+        <source>Direct mode can’t drive it — switch the connection to Standard.</source>
+        <translation>Le Mode direct ne peut pas le piloter — passez la connexion en Standard.</translation>
+    </message>
+    <message>
+        <source>Gyro</source>
+        <translation>Gyro</translation>
     </message>
     <message>
         <source>Turned off for this binding.</source>
@@ -3379,18 +4097,6 @@
         <translation>Lecture via la couche manette du système. Fonctionne avec tout.</translation>
     </message>
     <message>
-        <source>Bluetooth is off on this machine. Turn it on in your system settings to use a wireless pad, or plug one in over USB.</source>
-        <translation>Le Bluetooth est désactivé sur cette machine. Activez-le dans les paramètres de votre système pour utiliser une manette sans fil, ou branchez-en une en USB.</translation>
-    </message>
-    <message>
-        <source>A page inset, on the shell’s ground.</source>
-        <translation>Un encart de page, sur le fond du shell.</translation>
-    </message>
-    <message>
-        <source>Handing the device over can take a few seconds.</source>
-        <translation>Céder le périphérique peut prendre quelques secondes.</translation>
-    </message>
-    <message>
         <source>Direct</source>
         <translation>Direct</translation>
     </message>
@@ -3405,10 +4111,6 @@
     <message>
         <source>Off</source>
         <translation>Désactivé</translation>
-    </message>
-    <message>
-        <source>Pad</source>
-        <translation>Pavé</translation>
     </message>
     <message>
         <source>Mouse</source>
@@ -3547,6 +4249,10 @@
         <translation>Rien n&apos;est modifié avant la dernière étape.</translation>
     </message>
     <message>
+        <source>Bluetooth is off on this machine. Turn it on in your system settings to use a wireless pad, or plug one in over USB.</source>
+        <translation>Le Bluetooth est désactivé sur cette machine. Activez-le dans les paramètres de votre système pour utiliser une manette sans fil, ou branchez-en une en USB.</translation>
+    </message>
+    <message>
         <source>Open Bluetooth settings ↗</source>
         <translation>Paramètres Bluetooth ↗</translation>
     </message>
@@ -3647,6 +4353,10 @@
         <translation>Manettes</translation>
     </message>
     <message>
+        <source>A page inset, on the shell’s ground.</source>
+        <translation>Un encart de page, sur le fond du shell.</translation>
+    </message>
+    <message>
         <source>WireLine</source>
         <translation>WireLine</translation>
     </message>
@@ -3715,8 +4425,8 @@
         <translation>Continuer la configuration</translation>
     </message>
     <message>
-        <source>Direct mode can’t drive it — switch the connection to Standard.</source>
-        <translation>Le Mode direct ne peut pas le piloter — passez la connexion en Standard.</translation>
+        <source>Handing the device over can take a few seconds.</source>
+        <translation>Céder le périphérique peut prendre quelques secondes.</translation>
     </message>
 </context>
 <context>
@@ -3812,28 +4522,43 @@
         <translation>Diffusion</translation>
     </message>
     <message>
-        <source>Stop streaming and quit?</source>
-        <translation>Arrêter la diffusion et quitter ?</translation>
+        <source>Quit while streaming?</source>
+        <translation>Quitter pendant la diffusion ?</translation>
     </message>
     <message>
-        <source>A controller is still streaming, and the display is being kept awake.</source>
-        <translation>Une manette diffuse encore, et l&apos;écran est maintenu allumé.</translation>
+        <source>Streaming to %1 will stop.</source>
+        <translation>La diffusion vers %1 va s’arrêter.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Streaming to %n PC(s) will stop.</source>
+        <translation>
+            <numerusform>La diffusion vers %n PC va s’arrêter.</numerusform>
+            <numerusform>La diffusion vers %n PC va s’arrêter.</numerusform>
+        </translation>
     </message>
     <message>
-        <source>A controller is still streaming, and the computer is being kept awake.</source>
-        <translation>Une manette diffuse encore, et l&apos;ordinateur est maintenu éveillé.</translation>
+        <source>Your active controller stream will stop.</source>
+        <translation>La diffusion active de votre manette va s’arrêter.</translation>
     </message>
     <message>
-        <source>A controller is still streaming.</source>
-        <translation>Une manette diffuse encore.</translation>
+        <source> This machine will no longer stay awake with the lid closed.</source>
+        <translation> Cet ordinateur ne restera plus éveillé capot fermé.</translation>
+    </message>
+    <message>
+        <source> The display will no longer be kept awake.</source>
+        <translation> L’écran ne sera plus maintenu allumé.</translation>
+    </message>
+    <message>
+        <source> The computer will no longer be kept awake.</source>
+        <translation> L’ordinateur ne sera plus maintenu éveillé.</translation>
     </message>
     <message>
         <source>Quit</source>
         <translation>Quitter</translation>
     </message>
     <message>
-        <source>Cancel</source>
-        <translation>Annuler</translation>
+        <source>Keep streaming</source>
+        <translation>Continuer la diffusion</translation>
     </message>
 </context>
 <context>
@@ -4162,6 +4887,295 @@
     </message>
 </context>
 <context>
+    <name>PcCard</name>
+    <message>
+        <source>No PCs yet</source>
+        <translation>Aucun PC pour le moment</translation>
+    </message>
+    <message>
+        <source>Install Satellite on a PC, or add a Moonlight host.</source>
+        <translation>Installez Satellite sur un PC ou ajoutez un hôte Moonlight.</translation>
+    </message>
+    <message>
+        <source>Add a PC</source>
+        <translation>Ajouter un PC</translation>
+    </message>
+    <message>
+        <source>Session %1. Pointer %2.</source>
+        <translation>Session %1. Pointeur %2.</translation>
+    </message>
+    <message>
+        <source>· Update ready</source>
+        <translation>· Mise à jour prête</translation>
+    </message>
+    <message>
+        <source>Session</source>
+        <translation>Session</translation>
+    </message>
+    <message>
+        <source>Pointer</source>
+        <translation>Pointeur</translation>
+    </message>
+</context>
+<context>
+    <name>PcDetailPage</name>
+    <message>
+        <source>PC</source>
+        <translation>PC</translation>
+    </message>
+    <message>
+        <source>This PC is no longer saved</source>
+        <translation>Ce PC n’est plus enregistré</translation>
+    </message>
+    <message>
+        <source>Moonlight</source>
+        <translation>Moonlight</translation>
+    </message>
+    <message>
+        <source>Satellite</source>
+        <translation>Satellite</translation>
+    </message>
+    <message>
+        <source>PC no longer available</source>
+        <translation>PC indisponible</translation>
+    </message>
+    <message>
+        <source>This PC was forgotten or removed.</source>
+        <translation>Ce PC a été oublié ou supprimé.</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Connection</source>
+        <translation>Connexion</translation>
+    </message>
+    <message>
+        <source>Pair…</source>
+        <translation>Appairer…</translation>
+    </message>
+    <message>
+        <source>Pair</source>
+        <translation>Appairer</translation>
+    </message>
+    <message>
+        <source>Disconnect</source>
+        <translation>Déconnecter</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Réessayer</translation>
+    </message>
+    <message>
+        <source>Connecting…</source>
+        <translation>Connexion…</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>Connecter</translation>
+    </message>
+    <message>
+        <source>This PC is busy right now (all slots or session capacity are in use). Wait a moment and try again.</source>
+        <translation>Ce PC est occupé pour le moment (tous les emplacements ou la capacité de session sont utilisés). Patientez un instant et réessayez.</translation>
+    </message>
+    <message>
+        <source>This PC’s Satellite protocol doesn’t match Dish (protocol v%1). Update Satellite on the PC and Dish here, then reconnect.</source>
+        <translation>Le protocole Satellite de ce PC ne correspond pas à Dish (protocole v%1). Mettez à jour Satellite sur le PC et Dish ici, puis reconnectez-vous.</translation>
+    </message>
+    <message>
+        <source>This PC’s security identity changed. If Satellite was reinstalled, forget this PC below and pair again.</source>
+        <translation>L’identité de sécurité de ce PC a changé. Si Satellite a été réinstallé, oubliez ce PC ci-dessous puis jumelez-le de nouveau.</translation>
+    </message>
+    <message>
+        <source>Mouse control is paused while an elevated (administrator) window has focus on this PC.</source>
+        <translation>Le contrôle de la souris est en pause tant qu’une fenêtre administrateur a le focus sur ce PC.</translation>
+    </message>
+    <message>
+        <source>Controller slots</source>
+        <translation>Emplacements de manettes</translation>
+    </message>
+    <message>
+        <source>No controllers from this device are bound to this PC yet.</source>
+        <translation>Aucune manette de cet appareil n’est encore associée à ce PC.</translation>
+    </message>
+    <message>
+        <source>Emulating %1</source>
+        <translation>Émulation : %1</translation>
+    </message>
+    <message>
+        <source>Bound to this PC</source>
+        <translation>Associée à ce PC</translation>
+    </message>
+    <message>
+        <source>Host capabilities</source>
+        <translation>Capacités de l’hôte</translation>
+    </message>
+    <message>
+        <source>Mouse control</source>
+        <translation>Contrôle souris</translation>
+    </message>
+    <message>
+        <source>Controller audio (mic &amp; speaker)</source>
+        <translation>Audio de la manette (micro et haut-parleur)</translation>
+    </message>
+    <message>
+        <source>Supported</source>
+        <translation>Pris en charge</translation>
+    </message>
+    <message>
+        <source>Not advertised</source>
+        <translation>Non annoncé</translation>
+    </message>
+    <message>
+        <source>Haptic audio</source>
+        <translation>Audio haptique</translation>
+    </message>
+    <message>
+        <source>Moonlight app</source>
+        <translation>Application Moonlight</translation>
+    </message>
+    <message>
+        <source>Refresh apps</source>
+        <translation>Actualiser les applications</translation>
+    </message>
+    <message>
+        <source>Quit running app</source>
+        <translation>Quitter l’application en cours</translation>
+    </message>
+    <message>
+        <source>Selected app: %1</source>
+        <translation>Application sélectionnée : %1</translation>
+    </message>
+    <message>
+        <source>No app selected yet.</source>
+        <translation>Aucune application sélectionnée.</translation>
+    </message>
+    <message>
+        <source>Selected for next session</source>
+        <translation>Sélectionnée pour la prochaine session</translation>
+    </message>
+    <message>
+        <source>Forget PC…</source>
+        <translation>Oublier le PC…</translation>
+    </message>
+    <message>
+        <source>Forget PC</source>
+        <translation>Oublier le PC</translation>
+    </message>
+    <message>
+        <source>Forget %1?</source>
+        <translation>Oublier %1 ?</translation>
+    </message>
+    <message>
+        <source>Its pairing key is deleted — you’ll need to pair again.</source>
+        <translation>Sa clé de jumelage sera supprimée — vous devrez le jumeler à nouveau.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n binding(s) ride on this PC and will be removed:</source>
+        <translation>
+            <numerusform>%n association utilise ce PC et sera supprimée :</numerusform>
+            <numerusform>%n associations utilisent ce PC et seront supprimées :</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Forget</source>
+        <translation>Oublier</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Streaming via Moonlight</source>
+        <translation>Diffusion via Moonlight</translation>
+    </message>
+    <message>
+        <source>Starting Moonlight session…</source>
+        <translation>Démarrage de la session Moonlight…</translation>
+    </message>
+    <message>
+        <source>Not paired</source>
+        <translation>Non associé</translation>
+    </message>
+    <message>
+        <source>Paired and ready</source>
+        <translation>Jumelé et prêt</translation>
+    </message>
+    <message>
+        <source>PC is busy</source>
+        <translation>Le PC est occupé</translation>
+    </message>
+    <message>
+        <source>Host identity changed</source>
+        <translation>Identité de l’hôte modifiée</translation>
+    </message>
+    <message>
+        <source>Satellite update required</source>
+        <translation>Mise à jour de Satellite requise</translation>
+    </message>
+    <message>
+        <source>Pairing required</source>
+        <translation>Jumelage requis</translation>
+    </message>
+    <message>
+        <source>Connected · %1</source>
+        <translation>Connecté · %1</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Connectée</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Déconnecté</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>Hors ligne</translation>
+    </message>
+    <message>
+        <source>Satellite %1</source>
+        <translation>Satellite %1</translation>
+    </message>
+    <message>
+        <source>Protocol v%1</source>
+        <translation>Protocole v%1</translation>
+    </message>
+    <message>
+        <source>%1 of %2 slots · %3 yours · %4 elsewhere</source>
+        <translation>%1 sur %2 emplacements · %3 les vôtres · %4 ailleurs</translation>
+    </message>
+    <message>
+        <source>%1 of %2 slots in use</source>
+        <translation>%1 sur %2 emplacements utilisés</translation>
+    </message>
+    <message>
+        <source>Not supported on Moonlight</source>
+        <translation>Non pris en charge sur Moonlight</translation>
+    </message>
+    <message>
+        <source>Paused (elevated window)</source>
+        <translation>En pause (fenêtre administrateur)</translation>
+    </message>
+    <message>
+        <source>Allowed on this PC</source>
+        <translation>Autorisé sur ce PC</translation>
+    </message>
+    <message>
+        <source>Turned off on this PC</source>
+        <translation>Désactivé sur ce PC</translation>
+    </message>
+    <message>
+        <source>Not supported by this Satellite</source>
+        <translation>Non pris en charge par ce Satellite</translation>
+    </message>
+    <message>
+        <source>Connect to check</source>
+        <translation>Connectez-vous pour vérifier</translation>
+    </message>
+</context>
+<context>
     <name>ReportProblemPage</name>
     <message>
         <source>Ask a question</source>
@@ -4305,6 +5319,103 @@
     </message>
 </context>
 <context>
+    <name>SessionPopover</name>
+    <message>
+        <source>PC is busy</source>
+        <translation>Le PC est occupé</translation>
+    </message>
+    <message>
+        <source>Host identity changed</source>
+        <translation>Identité de l’hôte modifiée</translation>
+    </message>
+    <message>
+        <source>Pairing required</source>
+        <translation>Jumelage requis</translation>
+    </message>
+    <message>
+        <source>Update needed</source>
+        <translation>Mise à jour requise</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>Connexion</translation>
+    </message>
+    <message>
+        <source>Unstable</source>
+        <translation>Instable</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Déconnecté</translation>
+    </message>
+    <message>
+        <source>Connected · %1</source>
+        <translation>Connecté · %1</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Connectée</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>Hors ligne</translation>
+    </message>
+    <message>
+        <source>Active sessions</source>
+        <translation>Sessions actives</translation>
+    </message>
+    <message numerus="yes">
+        <source>Reconnect %n PC(s)</source>
+        <translation>
+            <numerusform>Reconnecter %n PC</numerusform>
+            <numerusform>Reconnecter %n PC</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No active PC sessions.</source>
+        <translation>Aucune session PC active.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 · %n controller(s)</source>
+        <translation>
+            <numerusform>%1 · %n manette</numerusform>
+            <numerusform>%1 · %n manettes</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Reconnect</source>
+        <translation>Reconnecter</translation>
+    </message>
+    <message>
+        <source>Disconnect</source>
+        <translation>Déconnecter</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Ouvrir</translation>
+    </message>
+    <message>
+        <source>Kept awake, even with the lid closed</source>
+        <translation>Maintenu éveillé, même capot fermé</translation>
+    </message>
+    <message>
+        <source>Display and computer kept awake</source>
+        <translation>Écran et ordinateur maintenus éveillés</translation>
+    </message>
+    <message>
+        <source>Computer kept awake</source>
+        <translation>Ordinateur maintenu éveillé</translation>
+    </message>
+    <message>
+        <source>Keep-awake is off</source>
+        <translation>Maintien en éveil désactivé</translation>
+    </message>
+    <message>
+        <source>Power settings</source>
+        <translation>Paramètres d’alimentation</translation>
+    </message>
+</context>
+<context>
     <name>SettingsPage</name>
     <message>
         <source>Settings</source>
@@ -4343,8 +5454,64 @@
         <translation>Pendant la connexion</translation>
     </message>
     <message>
-        <source>The release information didn&apos;t parse. Dish will retry automatically.</source>
-        <translation>Les informations de version n&apos;ont pas pu être analysées. Dish réessaiera automatiquement.</translation>
+        <source>100%</source>
+        <translation>100 %</translation>
+    </message>
+    <message>
+        <source>125%</source>
+        <translation>125 %</translation>
+    </message>
+    <message>
+        <source>150%</source>
+        <translation>150 %</translation>
+    </message>
+    <message>
+        <source>175%</source>
+        <translation>175 %</translation>
+    </message>
+    <message>
+        <source>200%</source>
+        <translation>200 %</translation>
+    </message>
+    <message>
+        <source>225%</source>
+        <translation>225 %</translation>
+    </message>
+    <message>
+        <source>Automatic update checks are off.</source>
+        <translation>La recherche automatique de mises à jour est désactivée.</translation>
+    </message>
+    <message>
+        <source>Checking for updates…</source>
+        <translation>Recherche de mises à jour…</translation>
+    </message>
+    <message>
+        <source>Dish %1 is available.</source>
+        <translation>Dish %1 est disponible.</translation>
+    </message>
+    <message>
+        <source>You’re on the latest version.</source>
+        <translation>Vous utilisez la dernière version.</translation>
+    </message>
+    <message>
+        <source>No update information yet.</source>
+        <translation>Aucune information de mise à jour pour l&apos;instant.</translation>
+    </message>
+    <message>
+        <source>You’re offline. Dish will retry automatically.</source>
+        <translation>Vous êtes hors ligne. Dish réessaiera automatiquement.</translation>
+    </message>
+    <message>
+        <source>The release information didn’t parse. Dish will retry automatically.</source>
+        <translation>Les informations de version n’ont pas pu être lues. Dish réessaiera automatiquement.</translation>
+    </message>
+    <message>
+        <source>The update check failed. Dish will retry automatically.</source>
+        <translation>La recherche de mise à jour a échoué. Dish réessaiera automatiquement.</translation>
+    </message>
+    <message>
+        <source>never</source>
+        <translation>jamais</translation>
     </message>
     <message>
         <source>Checking for controller updates…</source>
@@ -4359,16 +5526,24 @@
         <translation>Liste des manettes v%1 · dernière vérification %2 : %3</translation>
     </message>
     <message>
-        <source>Setup &amp; help</source>
-        <translation>Configuration et aide</translation>
+        <source>This device</source>
+        <translation>Cet appareil</translation>
     </message>
     <message>
-        <source>Help &amp; FAQ</source>
-        <translation>Aide et FAQ</translation>
+        <source>Device name</source>
+        <translation>Nom de l’appareil</translation>
     </message>
     <message>
-        <source>Concepts, performance tips, and troubleshooting.</source>
-        <translation>Concepts, conseils de performance et dépannage.</translation>
+        <source>Shown to Satellite hosts when pairing and connecting. Leave blank to use your system hostname (%1).</source>
+        <translation>Affiché aux hôtes Satellite lors du jumelage et de la connexion. Laissez vide pour utiliser le nom d’hôte système (%1).</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Enregistrer</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Réinitialiser</translation>
     </message>
     <message>
         <source>Appearance</source>
@@ -4379,8 +5554,48 @@
         <translation>Thème</translation>
     </message>
     <message>
+        <source>System high contrast is active. Dish steps borders and secondary text for legibility.</source>
+        <translation>Le contraste élevé du système est actif. Dish renforce les bordures et le texte secondaire pour la lisibilité.</translation>
+    </message>
+    <message>
+        <source>Choose how Dish looks. System matches your desktop’s light, dark, and contrast settings.</source>
+        <translation>Choisissez l’apparence de Dish. Système suit les réglages clair, sombre et de contraste de votre bureau.</translation>
+    </message>
+    <message>
+        <source>Interface scale</source>
+        <translation>Échelle de l’interface</translation>
+    </message>
+    <message>
+        <source>Follow your desktop text scale or pick an explicit scale up to 225%. Active: %1%.</source>
+        <translation>Suivez l’échelle de texte du bureau ou choisissez une échelle fixe jusqu’à 225 %. Actuelle : %1 %.</translation>
+    </message>
+    <message>
         <source>Forwarded features</source>
         <translation>Fonctions transmises</translation>
+    </message>
+    <message>
+        <source>Motion</source>
+        <translation>Mouvement</translation>
+    </message>
+    <message>
+        <source>Allow gyro and accelerometer forwarding across controllers. Turning this off overrides individual controllers.</source>
+        <translation>Autoriser la transmission du gyroscope et de l’accéléromètre sur les manettes. La désactivation prime sur chaque manette.</translation>
+    </message>
+    <message>
+        <source>Rumble</source>
+        <translation>Vibration</translation>
+    </message>
+    <message>
+        <source>Allow host rumble motors across controllers. Turning this off silences motors immediately.</source>
+        <translation>Autoriser les vibrations de l’hôte sur les manettes. La désactivation arrête immédiatement les moteurs.</translation>
+    </message>
+    <message>
+        <source>Touchpad</source>
+        <translation>Pavé tactile</translation>
+    </message>
+    <message>
+        <source>Allow touchpad and trackpad forwarding (including mouse control) across controllers.</source>
+        <translation>Autoriser la transmission du pavé tactile et des trackpads (y compris le contrôle souris) sur les manettes.</translation>
     </message>
     <message>
         <source>Light bar</source>
@@ -4391,32 +5606,20 @@
         <translation>Suivre le jeu : la LED de la manette suit le jeu de l&apos;hôte. Désactivé : la LED reste inchangée.</translation>
     </message>
     <message>
-        <source>Controller tuning</source>
-        <translation>Réglage de la manette</translation>
+        <source>These switches are global gates (a feature is forwarded only when enabled both here and on the controller). Microphone and speaker are configured per controller.</source>
+        <translation>Ces interrupteurs sont des verrous globaux (une fonction n’est transmise que si elle est activée ici et sur la manette). Le micro et le haut-parleur se règlent par manette.</translation>
     </message>
     <message>
-        <source>Dead zones &amp; motion…</source>
-        <translation>Zones mortes et mouvement…</translation>
-    </message>
-    <message>
-        <source>Per-device stick / trigger flats and gyro forwarding.</source>
-        <translation>Zones plates des sticks / gâchettes par appareil et transmission du gyro.</translation>
-    </message>
-    <message>
-        <source>Dead zones &amp; motion</source>
-        <translation>Zones mortes et mouvement</translation>
-    </message>
-    <message>
-        <source>Power</source>
-        <translation>Alimentation</translation>
+        <source>Power and screen</source>
+        <translation>Alimentation et écran</translation>
     </message>
     <message>
         <source>Keep the computer awake</source>
         <translation>Maintenir l&apos;ordinateur éveillé</translation>
     </message>
     <message>
-        <source>While playing: hold only while a bound controller is being used. While connected: hold for as long as a controller is streaming, however long it sits still.</source>
-        <translation>Pendant le jeu : maintient uniquement pendant qu&apos;une manette liée est utilisée. Pendant la connexion : maintient tant qu&apos;une manette diffuse, même si elle reste longtemps immobile.</translation>
+        <source>While playing: hold only while a bound controller is being used. While connected: hold for as long as a controller is streaming.</source>
+        <translation>En jeu : maintenir éveillé uniquement pendant l’utilisation d’une manette associée. Tant que connecté : tant qu’une manette diffuse.</translation>
     </message>
     <message>
         <source>Let go after this much stillness</source>
@@ -4431,56 +5634,192 @@
         <translation>Maintenir aussi l&apos;écran allumé</translation>
     </message>
     <message>
-        <source>Forwarding a controller needs the machine, not the screen, so this is off unless a game is being watched on this display.</source>
-        <translation>Transmettre une manette nécessite la machine, pas l&apos;écran, donc ceci est désactivé sauf si vous regardez un jeu sur cet écran.</translation>
+        <source>Forwarding a controller needs the machine, not the screen, so leave this off unless a game is watched on this display.</source>
+        <translation>Transmettre une manette nécessite l’ordinateur, pas l’écran ; laissez désactivé sauf si vous regardez le jeu sur cet écran.</translation>
     </message>
     <message>
         <source>Keep streaming with the lid closed</source>
         <translation>Continuer la diffusion capot fermé</translation>
     </message>
     <message>
-        <source>The laptop keeps running with its lid shut and can get hot in a bag, so leave this off unless you need it.</source>
-        <translation>L&apos;ordinateur portable continue de fonctionner capot fermé et peut chauffer dans un sac ; laissez donc ceci désactivé sauf si vous en avez besoin.</translation>
+        <source>Holds systemd handle-lid-switch while streaming. The laptop stays running with its lid shut and can warm up in a bag.</source>
+        <translation>Retient systemd handle-lid-switch pendant la diffusion. L’ordinateur portable reste actif capot fermé et peut chauffer dans un sac.</translation>
     </message>
     <message>
-        <source>Diagnostics</source>
-        <translation>Diagnostics</translation>
+        <source>Keep running in the background</source>
+        <translation>Continuer à s&apos;exécuter en arrière-plan</translation>
     </message>
     <message>
-        <source>Diagnostics…</source>
-        <translation>Diagnostics…</translation>
+        <source>Closing the window keeps controllers streaming. Quit from the tray icon or with Ctrl+Q.</source>
+        <translation>Fermer la fenêtre laisse les manettes diffuser. Quittez depuis la zone de notification ou avec Ctrl+Q.</translation>
     </message>
     <message>
-        <source>Each host&apos;s session, each controller down to the wire, and a log of what changed.</source>
-        <translation>La session de chaque hôte, chaque manette jusqu&apos;à la connexion et un journal des changements.</translation>
+        <source>This desktop has no tray, so closing the window quits Dish.</source>
+        <translation>Ce bureau n&apos;a pas de zone de notification, donc fermer la fenêtre quitte Dish.</translation>
     </message>
     <message>
-        <source>Your package manager installs updates. Dish only tells you one exists.</source>
-        <translation>Votre gestionnaire de paquets installe les mises à jour. Dish se contente de vous signaler qu&apos;il en existe une.</translation>
+        <source>Platform and input</source>
+        <translation>Plateforme et entrée</translation>
+    </message>
+    <message>
+        <source>USB Direct hidraw udev rule</source>
+        <translation>Règle udev hidraw USB Direct</translation>
+    </message>
+    <message>
+        <source>Installed</source>
+        <translation>Installée</translation>
+    </message>
+    <message>
+        <source>Not detected</source>
+        <translation>Non détectée</translation>
+    </message>
+    <message>
+        <source>Direct USB access requires a host udev rule. Copy /app/share/dish/70-dish-hidraw.rules to /etc/udev/rules.d, run udevadm control --reload-rules &amp;&amp; udevadm trigger, then replug.</source>
+        <translation>L’accès USB Direct nécessite une règle udev sur l’hôte. Copiez /app/share/dish/70-dish-hidraw.rules dans /etc/udev/rules.d, exécutez udevadm control --reload-rules &amp;&amp; udevadm trigger, puis rebranchez.</translation>
+    </message>
+    <message>
+        <source>70-dish-hidraw.rules is installed. Supported USB controllers can use Direct raw-HID mode.</source>
+        <translation>70-dish-hidraw.rules est installée. Les manettes USB compatibles peuvent utiliser le mode Direct raw-HID.</translation>
+    </message>
+    <message>
+        <source>Install packaging/udev/70-dish-hidraw.rules into /etc/udev/rules.d and reload udev to enable Direct raw-HID mode over USB.</source>
+        <translation>Installez packaging/udev/70-dish-hidraw.rules dans /etc/udev/rules.d et rechargez udev pour activer le mode Direct raw-HID en USB.</translation>
+    </message>
+    <message>
+        <source>Dead zones &amp; motion</source>
+        <translation>Zones mortes et mouvement</translation>
+    </message>
+    <message>
+        <source>Per-device stick / trigger dead zones and gyro forwarding.</source>
+        <translation>Zones mortes des sticks/gâchettes et transmission du gyroscope par appareil.</translation>
+    </message>
+    <message>
+        <source>Updates and controller database</source>
+        <translation>Mises à jour et base de manettes</translation>
+    </message>
+    <message>
+        <source>App updates</source>
+        <translation>Mises à jour de l’application</translation>
+    </message>
+    <message>
+        <source>Updates for this Flatpak build are managed by Flathub / Flatpak.</source>
+        <translation>Les mises à jour de cette version Flatpak sont gérées par Flathub / Flatpak.</translation>
+    </message>
+    <message>
+        <source>Dish %1 · last checked %2</source>
+        <translation>Dish %1 · dernière vérification %2</translation>
+    </message>
+    <message>
+        <source>This version is no longer supported. Please update.</source>
+        <translation>Cette version n&apos;est plus prise en charge. Veuillez la mettre à jour.</translation>
+    </message>
+    <message>
+        <source>Check for updates</source>
+        <translation>Rechercher des mises à jour</translation>
     </message>
     <message>
         <source>Open release page</source>
         <translation>Ouvrir la page de publication</translation>
     </message>
     <message>
-        <source>Dish asks GitHub for the newest release at startup and every few hours. Only a standard web request is sent; see the privacy policy for details. In the Flatpak it starts off, because Flathub delivers the updates.</source>
-        <translation>Dish demande à GitHub la dernière version au démarrage et toutes les quelques heures. Seule une requête web ordinaire est envoyée ; consultez la politique de confidentialité pour les détails. Dans le Flatpak, il est désactivé au départ, car Flathub fournit les mises à jour.</translation>
+        <source>Check for updates automatically</source>
+        <translation>Rechercher les mises à jour automatiquement</translation>
+    </message>
+    <message>
+        <source>Dish asks GitHub for the newest release at startup and every few hours. Only a standard web request is sent.</source>
+        <translation>Dish vérifie la dernière version sur GitHub au démarrage et toutes les quelques heures. Seule une requête web standard est envoyée.</translation>
     </message>
     <message>
         <source>Check for controller updates automatically</source>
         <translation>Rechercher les mises à jour des manettes automatiquement</translation>
     </message>
     <message>
-        <source>Ten seconds after it starts and every six hours, Dish asks dish.tinkernorth.com for a newer list of the controllers it recognises. The request carries no identifier; with this off, none is sent. See the privacy policy for details.</source>
-        <translation>Dix secondes après son démarrage puis toutes les six heures, Dish demande à dish.tinkernorth.com une liste plus récente des manettes qu’il reconnaît. La requête ne porte aucun identifiant ; quand ceci est désactivé, aucune n’est envoyée. Voir la politique de confidentialité pour les détails.</translation>
+        <source>Dish periodically fetches a newer list of recognised controllers from dish.tinkernorth.com. No identifier is sent.</source>
+        <translation>Dish récupère périodiquement une liste à jour des manettes reconnues sur dish.tinkernorth.com. Aucun identifiant n’est envoyé.</translation>
     </message>
     <message>
         <source>Check now</source>
         <translation>Vérifier maintenant</translation>
     </message>
     <message>
-        <source>About</source>
-        <translation>À propos</translation>
+        <source>Setup and help</source>
+        <translation>Configuration et aide</translation>
+    </message>
+    <message>
+        <source>Set up Dish</source>
+        <translation>Configurer Dish</translation>
+    </message>
+    <message>
+        <source>Walk through controller, destination, and binding. Re-run any time.</source>
+        <translation>Parcourez le choix de la manette, de la destination et de l’association. Relançable à tout moment.</translation>
+    </message>
+    <message>
+        <source>Help &amp; FAQ</source>
+        <translation>Aide et FAQ</translation>
+    </message>
+    <message>
+        <source>Concepts, performance tips, and troubleshooting.</source>
+        <translation>Concepts, conseils de performance et dépannage.</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts</source>
+        <translation>Raccourcis clavier</translation>
+    </message>
+    <message>
+        <source>Ctrl+1 Home · Ctrl+2 Controllers · Ctrl+3 Connections · Ctrl+4 or Ctrl+, Settings · Ctrl+N Set up · Ctrl+Q Quit · Alt+Left Back · F6 Switch pane</source>
+        <translation>Ctrl+1 Accueil · Ctrl+2 Manettes · Ctrl+3 Connexions · Ctrl+4 ou Ctrl+, Paramètres · Ctrl+N Configurer · Ctrl+Q Quitter · Alt+Gauche Retour · F6 Changer de volet</translation>
+    </message>
+    <message>
+        <source>Diagnostics and support</source>
+        <translation>Diagnostic et assistance</translation>
+    </message>
+    <message>
+        <source>Diagnostics</source>
+        <translation>Diagnostics</translation>
+    </message>
+    <message>
+        <source>Each host’s session, each controller down to the wire, and a log of what changed.</source>
+        <translation>Session de chaque hôte, détail de chaque manette jusqu’au fil et journal des changements.</translation>
+    </message>
+    <message>
+        <source>Report a problem</source>
+        <translation>Signaler un problème</translation>
+    </message>
+    <message>
+        <source>Capture a redacted diagnostics bundle to attach to a bug report.</source>
+        <translation>Générer une archive de diagnostic expurgée à joindre à un rapport de bogue.</translation>
+    </message>
+    <message>
+        <source>Review last crash report</source>
+        <translation>Consulter le dernier rapport de plantage</translation>
+    </message>
+    <message>
+        <source>Inspect the redacted local crash log, copy it, or open a GitHub issue.</source>
+        <translation>Inspectez le journal local expurgé, copiez-le ou ouvrez un ticket GitHub.</translation>
+    </message>
+    <message>
+        <source>Last crash report</source>
+        <translation>Dernier rapport de plantage</translation>
+    </message>
+    <message>
+        <source>Share crash reports</source>
+        <translation>Partager les rapports de plantage</translation>
+    </message>
+    <message>
+        <source>Opt in to sharing anonymized crash logs and stack traces with TinkerNorth to help fix bugs. No gameplay or controller input is included.</source>
+        <translation>Acceptez de partager des journaux de plantage et traces anonymisés avec TinkerNorth pour corriger les bogues. Aucune donnée de jeu ni entrée manette n’est incluse.</translation>
+    </message>
+    <message>
+        <source>About and Support Dish</source>
+        <translation>À propos et soutenir Dish</translation>
+    </message>
+    <message>
+        <source>Dish %1 · Protocol v%2</source>
+        <translation>Dish %1 · Protocole v%2</translation>
+    </message>
+    <message>
+        <source>TinkerNorth · LGPL-3.0-or-later</source>
+        <translation>TinkerNorth · LGPL-3.0-or-later</translation>
     </message>
     <message>
         <source>Open source licenses</source>
@@ -4497,122 +5836,6 @@
     <message>
         <source>Donate via GitHub Sponsors, Ko-fi, or Buy Me a Coffee.</source>
         <translation>Faites un don via GitHub Sponsors, Ko-fi ou Buy Me a Coffee.</translation>
-    </message>
-    <message>
-        <source>Dish %1 · TinkerNorth · LGPL-3.0</source>
-        <translation>Dish %1 · TinkerNorth · LGPL-3.0</translation>
-    </message>
-    <message>
-        <source>Set up Dish</source>
-        <translation>Configurer Dish</translation>
-    </message>
-    <message>
-        <source>Walk through input, destination and binding. Re-run any time.</source>
-        <translation>Parcourez l&apos;entrée, la destination et la liaison. Relancez à tout moment.</translation>
-    </message>
-    <message>
-        <source>Features only apply when your controller’s hardware supports them — the controller list shows what was detected.</source>
-        <translation>Les fonctions ne s&apos;appliquent que si le matériel de votre manette les prend en charge — la liste des manettes indique ce qui a été détecté.</translation>
-    </message>
-    <message>
-        <source>Automatic update checks are off.</source>
-        <translation>La recherche automatique de mises à jour est désactivée.</translation>
-    </message>
-    <message>
-        <source>Checking for updates…</source>
-        <translation>Recherche de mises à jour…</translation>
-    </message>
-    <message>
-        <source>Dish %1 is available.</source>
-        <translation>Dish %1 est disponible.</translation>
-    </message>
-    <message>
-        <source>You&apos;re on the latest version.</source>
-        <translation>Vous avez la dernière version.</translation>
-    </message>
-    <message>
-        <source>No update information yet.</source>
-        <translation>Aucune information de mise à jour pour l&apos;instant.</translation>
-    </message>
-    <message>
-        <source>You&apos;re offline. Dish will retry automatically.</source>
-        <translation>Vous êtes hors ligne. Dish réessaiera automatiquement.</translation>
-    </message>
-    <message>
-        <source>The update check failed. Dish will retry automatically.</source>
-        <translation>La recherche de mise à jour a échoué. Dish réessaiera automatiquement.</translation>
-    </message>
-    <message>
-        <source>never</source>
-        <translation>jamais</translation>
-    </message>
-    <message>
-        <source>Choose how Dish looks. System matches your desktop’s light or dark setting.</source>
-        <translation>Choisissez l&apos;apparence de Dish. Système suit le réglage clair ou sombre de votre bureau.</translation>
-    </message>
-    <message>
-        <source>Share crash reports</source>
-        <translation>Partager les rapports de plantage</translation>
-    </message>
-    <message>
-        <source>Share anonymized crash logs and stack traces with TinkerNorth to help fix bugs. No gameplay or controller input is included.</source>
-        <translation>Partagez avec TinkerNorth des journaux de plantage anonymisés et des traces de pile pour aider à corriger les bugs. Aucune partie ni entrée de manette n&apos;est incluse.</translation>
-    </message>
-    <message>
-        <source>Dish closed unexpectedly last time. The report below has had your home folder, network addresses and any key-like values removed.</source>
-        <translation>Dish s&apos;est fermé inopinément la dernière fois. Le rapport ci-dessous a été expurgé de votre dossier personnel, des adresses réseau et de toute valeur ressemblant à une clé.</translation>
-    </message>
-    <message>
-        <source>Copy</source>
-        <translation>Copier</translation>
-    </message>
-    <message>
-        <source>Report on GitHub</source>
-        <translation>Signaler sur GitHub</translation>
-    </message>
-    <message>
-        <source>Dismiss</source>
-        <translation>Ignorer</translation>
-    </message>
-    <message>
-        <source>Updates</source>
-        <translation>Mises à jour</translation>
-    </message>
-    <message>
-        <source>Dish %1 · last checked %2</source>
-        <translation>Dish %1 · dernière vérification %2</translation>
-    </message>
-    <message>
-        <source>This version is no longer supported. Please update.</source>
-        <translation>Cette version n&apos;est plus prise en charge. Veuillez la mettre à jour.</translation>
-    </message>
-    <message>
-        <source>Check for updates</source>
-        <translation>Rechercher des mises à jour</translation>
-    </message>
-    <message>
-        <source>Check for updates automatically</source>
-        <translation>Rechercher les mises à jour automatiquement</translation>
-    </message>
-    <message>
-        <source>Checking connects to github.com and sends no account data.</source>
-        <translation>La vérification se connecte à github.com et n&apos;envoie aucune donnée de compte.</translation>
-    </message>
-    <message>
-        <source>Window</source>
-        <translation>Fenêtre</translation>
-    </message>
-    <message>
-        <source>Keep running in the background</source>
-        <translation>Continuer à s&apos;exécuter en arrière-plan</translation>
-    </message>
-    <message>
-        <source>Closing the window keeps controllers streaming. Quit from the tray icon.</source>
-        <translation>Fermer la fenêtre laisse les manettes diffuser. Quittez depuis l&apos;icône de la zone de notification.</translation>
-    </message>
-    <message>
-        <source>This desktop has no tray, so closing the window quits Dish.</source>
-        <translation>Ce bureau n&apos;a pas de zone de notification, donc fermer la fenêtre quitte Dish.</translation>
     </message>
 </context>
 <context>
@@ -5185,10 +6408,6 @@
     <message>
         <source>Off</source>
         <translation>Désactivé</translation>
-    </message>
-    <message>
-        <source>Pad</source>
-        <translation>Pavé</translation>
     </message>
     <message>
         <source>Mouse</source>
@@ -5961,6 +7180,18 @@
     <message>
         <source>Couldn’t open browser</source>
         <translation>Impossible d&apos;ouvrir le navigateur</translation>
+    </message>
+    <message>
+        <source>Enter an IPv4 address or hostname, optionally with :port.</source>
+        <translation>Saisissez une adresse IPv4 ou un nom d’hôte, éventuellement avec :port.</translation>
+    </message>
+    <message>
+        <source>Port must be between 1 and 65535.</source>
+        <translation>Le port doit être compris entre 1 et 65535.</translation>
+    </message>
+    <message>
+        <source>Satellite only accepts IPv4 addresses. Wrap IPv6 hosts in brackets for Moonlight.</source>
+        <translation>Satellite n’accepte que les adresses IPv4. Encadrez les hôtes IPv6 de crochets pour Moonlight.</translation>
     </message>
 </context>
 <context>

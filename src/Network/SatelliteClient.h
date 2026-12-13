@@ -62,6 +62,8 @@ class SatelliteClient {
     static constexpr std::uint16_t kMsgSpeakerAudio = proto::kMsgSpeakerAudio;
     static constexpr std::uint16_t kMsgHapticAudio = proto::kMsgHapticAudio;
     static constexpr std::uint16_t kMsgMicLed = proto::kMsgMicLed;
+    static constexpr std::uint16_t kMsgPointer = proto::kMsgPointer;
+    static constexpr std::uint16_t kMsgPointerRefused = proto::kMsgPointerRefused;
 
     // Carried in the REST descriptor's caps object.
     static constexpr std::uint16_t kCapAnalogTriggers = proto::kCapAnalogTriggers;
@@ -203,6 +205,14 @@ class SatelliteClient {
                       bool buttonPressed, std::uint32_t eventTimeMs, bool rightPressed = false,
                       std::int16_t scrollV = 0);
 
+    // Protocol 5 controller-free session pointer (0x0016): 18-byte TouchpadReportV2 with NO
+    // ctrlIdx. Sends only when the settled session speaks protocol 5+.
+    bool sendSessionPointer(bool finger0Active, std::uint8_t finger0Id, std::int16_t finger0X,
+                            std::int16_t finger0Y, bool finger1Active, std::uint8_t finger1Id,
+                            std::int16_t finger1X, std::int16_t finger1Y, bool buttonPressed,
+                            std::uint32_t eventTimeMs, bool rightPressed = false,
+                            std::int16_t scrollV = 0);
+
     // MSG_MIC_AUDIO: ctrlIdx(1) + seq(u16 BE) + exactly one 20 ms Opus packet.
     // `seq` wraps and exists only for the receiver's gap detection and
     // late-drop; the caller advances it once per encoded frame. An empty packet
@@ -245,6 +255,10 @@ class SatelliteClient {
     // flags bit2 in v1 is buttons bit0 here.
     static std::array<std::uint8_t, 19> encodePointerPayload(std::uint8_t controllerIndex,
                                                              const reducer::TouchpadForward& f);
+
+    // Protocol 5 session pointer (0x0016): exact 18-byte TouchpadReportV2 without ctrlIdx.
+    static std::array<std::uint8_t, 18>
+    encodeSessionPointerPayload(const reducer::TouchpadForward& f);
 
     // MSG_INPUT, sized by the settled version: ctrlIdx(1) + the 12-byte XUSB
     // report, then from protocol 4 the extended-buttons word (u32 LE). A fixed
@@ -381,6 +395,18 @@ class SatelliteClient {
     static std::optional<HeartbeatAck> parseHeartbeatAck(const std::uint8_t* payload,
                                                          std::size_t len);
 
+    struct PointerRefusedMessage {
+        bool refused = false;
+    };
+
+    using PointerRefusedHandler = std::function<void(const PointerRefusedMessage&)>;
+    void setPointerRefusedHandler(PointerRefusedHandler handler);
+
+    static constexpr std::size_t kPointerRefusedPayloadLen =
+        static_cast<std::size_t>(proto::kPointerRefusedPayloadBytes);
+    static std::optional<PointerRefusedMessage>
+    parsePointerRefusedMessage(const std::uint8_t* payload, std::size_t len);
+
     // Invoked on the receive thread.
     using HeartbeatAckHandler = std::function<void(const HeartbeatAck&)>;
     void setHeartbeatAckHandler(HeartbeatAckHandler handler);
@@ -415,6 +441,7 @@ class SatelliteClient {
     std::int32_t sessionCloseReason() const {
         return sessionCloseReason_.load(std::memory_order_relaxed);
     }
+    bool pointerRefused() const { return pointerRefused_.load(std::memory_order_relaxed); }
     // The next counter value, for the proactive re-PUT guard. Clamped rather than
     // truncated so that past exhaustion the poll keeps reading "re-PUT needed"
     // instead of wrapping back under the threshold.
@@ -468,6 +495,7 @@ class SatelliteClient {
     void recordAckLatency();
     void onHeartbeatAck(const std::uint8_t* body, std::size_t bodyLen);
     void onSessionClose(const std::uint8_t* body, std::size_t bodyLen);
+    void onPointerRefused(const std::uint8_t* body, std::size_t bodyLen);
     void holdSendGate();
     void releaseSendGate();
     // Moves the receive thread's round trips into the window. Caller holds latencyMtx_.
@@ -520,6 +548,7 @@ class SatelliteClient {
     std::atomic<std::int8_t> backendAvailable_{-1};
     std::atomic<std::int8_t> activeControllerCount_{-1};
     std::atomic<std::int32_t> sessionCloseReason_{-1};
+    std::atomic<bool> pointerRefused_{false};
 
     // Every handler the receive thread calls. The setters edit their own copy under handlersMtx_
     // and hand the receive thread a fresh immutable one, which it takes before its next message.
@@ -531,6 +560,7 @@ class SatelliteClient {
         SpeakerAudioHandler speakerAudio;
         HapticAudioHandler hapticAudio;
         MicLedHandler micLed;
+        PointerRefusedHandler pointerRefused;
         HeartbeatAckHandler ack;
         CloseHandler close;
     };

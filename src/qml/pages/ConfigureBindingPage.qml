@@ -11,7 +11,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 // BindingDraft resolves through Dish.Chrome; a `import "../shared"` directory
 // import would shadow it with a second, incompatible copy of the same file.
@@ -462,8 +462,8 @@ Kit.Page {
 
     readonly property bool mouseOffered: bindingDraft.offersMouse(page.matrixRows)
     readonly property var touchpadOptions: page.mouseOffered
-                                           ? [qsTr("Off"), qsTr("Pad"), qsTr("Mouse")]
-                                           : [qsTr("Off"), qsTr("Pad")]
+                                           ? [qsTr("Off"), qsTr("Touchpad"), qsTr("Mouse")]
+                                           : [qsTr("Off"), qsTr("Touchpad")]
 
     // ── Link vocabulary ─────────────────────────────────────────────────────
     function chipText(token) {
@@ -506,7 +506,7 @@ Kit.Page {
     // host says how much room it has, not where the pad lands. `boundCount` is
     // only a reactivity token: a call is not a binding dependency.
     function hostSubtitle(connectionId, boundCount) {
-        const free = App.hostSlotCapacity() - App.hostBoundSlotCount(connectionId);
+        const free = App.hostSlotCapacityFor(connectionId) - App.hostBoundSlotCount(connectionId);
         if (free > 0) {
             return qsTr("%n slots free", "", free);
         }
@@ -757,7 +757,7 @@ Kit.Page {
                                 text: page.padName
                                 color: Theme.mutedStrong
                                 font.family: Tokens.monoFamily
-                                font.pixelSize: Tokens.textMeta
+                                font.pixelSize: Tokens.textDetail
                                 elide: Text.ElideRight
                             }
                         }
@@ -817,7 +817,7 @@ Kit.Page {
                                     text: page.pathNote
                                     color: page.padFailure === "permissionDenied" ? Theme.error
                                                                                   : Theme.warning
-                                    font.pixelSize: Tokens.textMeta
+                                    font.pixelSize: Tokens.textDetail
                                     wrapMode: Text.WordWrap
                                 }
 
@@ -1035,7 +1035,7 @@ Kit.Page {
                                 Layout.fillWidth: true
                                 text: qsTr("Waiting on the type…")
                                 color: Theme.mutedStrong
-                                font.pixelSize: Tokens.textMeta
+                                font.pixelSize: Tokens.textDetail
                                 font.italic: true
                             }
                             Flow {
@@ -1073,7 +1073,7 @@ Kit.Page {
                                 text: page.matrixPending ? qsTr("Waiting on the type…")
                                                          : qsTr("No return channel")
                                 color: Theme.mutedStrong
-                                font.pixelSize: Tokens.textMeta
+                                font.pixelSize: Tokens.textDetail
                                 font.italic: true
                             }
                             Flow {
@@ -1122,7 +1122,7 @@ Kit.Page {
                                 Layout.fillWidth: true
                                 text: qsTr("Fixed by the Bluetooth HID profile.")
                                 color: Theme.mutedStrong
-                                font.pixelSize: Tokens.textMeta
+                                font.pixelSize: Tokens.textDetail
                                 wrapMode: Text.WordWrap
                             }
                         }
@@ -1341,7 +1341,7 @@ Kit.Page {
                                     Layout.fillWidth: true
                                     text: qsTr("Nothing to tune for this combination — see why on the right. The pad is ready to bind.")
                                     color: Theme.mutedStrong
-                                    font.pixelSize: Tokens.textMeta
+                                    font.pixelSize: Tokens.textDetail
                                     wrapMode: Text.WordWrap
                                 }
                             }
@@ -1375,7 +1375,7 @@ Kit.Page {
                                                               .arg(page.matrixRows.length)
                                     color: Theme.mutedStrong
                                     font.family: Tokens.monoFamily
-                                    font.pixelSize: Tokens.textChip
+                                    font.pixelSize: Tokens.textCaption
                                 }
                             }
 
@@ -1390,7 +1390,7 @@ Kit.Page {
                                 text: page.panelFooter
                                 color: Theme.mutedStrong
                                 font.family: Tokens.monoFamily
-                                font.pixelSize: Tokens.textChip
+                                font.pixelSize: Tokens.textCaption
                                 wrapMode: Text.WordWrap
                             }
                         }
@@ -1425,7 +1425,7 @@ Kit.Page {
                 Layout.fillWidth: true
                 text: page.actionHint
                 color: Theme.mutedStrong
-                font.pixelSize: Tokens.textMeta
+                font.pixelSize: Tokens.textDetail
                 wrapMode: Text.WordWrap
             }
             Item {

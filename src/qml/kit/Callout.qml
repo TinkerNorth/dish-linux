@@ -9,7 +9,7 @@
 // `contentItem`) — a bare child would re-parent into that row, inside itself.
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
 
@@ -57,7 +57,7 @@ Control {
         Text {
             text: callout.text
             color: callout.toneColor
-            font.pixelSize: Tokens.textMeta
+            font.pixelSize: Tokens.textDetail
             lineHeight: 1.5
             wrapMode: Text.WordWrap
             Layout.fillWidth: true

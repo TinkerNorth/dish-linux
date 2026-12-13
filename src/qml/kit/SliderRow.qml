@@ -10,7 +10,7 @@
 // emits a value per pixel, each of which would otherwise be a repository write.
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
 
@@ -53,7 +53,7 @@ ColumnLayout {
             // inbound binding, and the readout must follow the handle.
             text: control.valueText
             font.family: Tokens.monoFamily
-            font.pixelSize: Tokens.textMeta
+            font.pixelSize: Tokens.textDetail
             color: Theme.muted
         }
     }

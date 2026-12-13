@@ -10,7 +10,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 // BindingDraft comes from Dish.Chrome, NOT from a `import "../shared"` directory
 // import: the module copy and the source-tree copy are two distinct types, so a
@@ -176,7 +176,7 @@ Kit.Page {
     // so the caller's binding re-runs when a slot is bound elsewhere.
     function hostSubText() {
         const free = wizard.accounting >= 0
-                   ? App.hostSlotCapacity() - App.hostBoundSlotCount(wizard.draft.hostId) : 0;
+                   ? App.hostSlotCapacityFor(wizard.draft.hostId) - App.hostBoundSlotCount(wizard.draft.hostId) : 0;
         // A Moonlight session carries the same four, and calling it a satellite
         // would be the one word on this screen that is simply untrue.
         const kind = wizard.draft.hostKind === "moonlight" ? qsTr("moonlight")
@@ -546,7 +546,7 @@ Kit.Page {
             Label {
                 text: wizard.hintText
                 color: Theme.muted
-                font.pixelSize: Tokens.textMeta
+                font.pixelSize: Tokens.textDetail
                 elide: Text.ElideRight
                 Layout.fillWidth: true
                 Layout.leftMargin: Tokens.s2

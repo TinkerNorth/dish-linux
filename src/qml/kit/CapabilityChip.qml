@@ -41,7 +41,7 @@ Rectangle {
         id: label
         anchors.centerIn: parent
         text: chip.text
-        font.pixelSize: Tokens.textChip
+        font.pixelSize: Tokens.textCaption
         font.weight: chip.tone === CapabilityChip.Low ? Font.DemiBold : Font.Medium
         color: chip.tone === CapabilityChip.Absent ? Theme.mutedStrong
              : chip.tone === CapabilityChip.Low ? Theme.warning

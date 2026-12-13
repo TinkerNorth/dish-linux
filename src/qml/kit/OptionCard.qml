@@ -6,9 +6,10 @@
 // ←/→ move AND select among sibling cards.
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
+import Dish.Kit.Face as Face
 
 AbstractButton {
     id: control
@@ -62,37 +63,25 @@ AbstractButton {
         }
     }
 
-    background: Item {
-        Rectangle {
-            anchors.fill: parent
-            radius: Tokens.radiusCard
-            color: control.selected
-                     ? (control.down ? Theme.accentWash24
-                        : control.hovered ? Theme.primaryPress
-                        : Theme.primaryFill)
-                     : (control.down ? Theme.primaryPress
-                        : control.hovered ? Theme.primaryHover
-                        : "transparent")
-            border.width: 1
-            border.color: !control.enabled ? Theme.disabledFg
-                        : control.selected ? Theme.primary
-                        : Theme.outline
-
-            Behavior on color {
-                enabled: !Tokens.reducedMotion
-                ColorAnimation { duration: Tokens.durFast }
-            }
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -2
-            radius: Tokens.radiusCard + 2
-            visible: control.visualFocus
-            color: "transparent"
-            border.width: 2
-            border.color: Theme.focusRing
-        }
+    background: Face.ControlFace {
+        cornerRadius: Tokens.radiusCard
+        filled: true
+        interactive: true
+        selected: control.selected
+        hovered: control.hovered
+        pressed: control.down
+        controlEnabled: control.enabled
+        visualFocus: control.visualFocus
+        reducedMotion: Tokens.reducedMotion
+        transitionDuration: Tokens.durFast
+        surfaceColor: Theme.surface
+        borderColor: Theme.outlineSubtle
+        selectedFillColor: Theme.primaryFill
+        selectedBorderColor: Theme.primary
+        disabledBorderColor: Theme.disabledFg
+        hoverWashColor: Theme.hoverWash
+        pressWashColor: Theme.pressWash
+        focusRingColor: Theme.focusRing
     }
 
     contentItem: ColumnLayout {
@@ -124,7 +113,7 @@ AbstractButton {
             text: control.body
             visible: control.body.length > 0
             color: Theme.mutedStrong
-            font.pixelSize: Tokens.textMeta
+            font.pixelSize: Tokens.textDetail
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
         }

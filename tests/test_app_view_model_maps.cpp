@@ -305,12 +305,12 @@ TEST_CASE("a stored pick this client cannot read reads as Off", "[appvm][touchpa
 
 TEST_CASE("crash-reporting toggle forwards through the store", "[appvm][crash]") {
     CrashReportingStore store(uniqueIniSettings("crash"));
-    REQUIRE(store.enabled() == true); // opt-out: default ON
+    REQUIRE(store.enabled() == false); // opt-in: default OFF (D-72)
 
-    store.setEnabled(false);
-    REQUIRE(store.enabled() == false);
     store.setEnabled(true);
     REQUIRE(store.enabled() == true);
+    store.setEnabled(false);
+    REQUIRE(store.enabled() == false);
 }
 
 TEST_CASE("deadzoneRowFor seeds the default profile for an unset device", "[appvm][deadzone]") {

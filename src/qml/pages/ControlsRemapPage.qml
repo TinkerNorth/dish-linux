@@ -11,7 +11,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import "../kit" as Kit
 import Dish.Chrome
@@ -329,7 +329,7 @@ Kit.Page {
                                                   : assignRow.modelData.value
                             color: assignRow.armed ? Theme.primary : Theme.muted
                             font.family: Tokens.monoFamily
-                            font.pixelSize: Tokens.textChip
+                            font.pixelSize: Tokens.textCaption
                         }
                     }
                 }
@@ -412,7 +412,7 @@ Kit.Page {
                                   ? qsTr("Press the input on your controller to assign <b>%1</b>. Idle jitter is ignored — a resting pad never self-assigns.").arg(page.capturingLabel)
                                   : qsTr("Then physically press or move the input on your controller to bind it. Esc cancels.")
                             color: Theme.muted
-                            font.pixelSize: Tokens.textMeta
+                            font.pixelSize: Tokens.textDetail
                             wrapMode: Text.WordWrap
                         }
                     }
@@ -431,7 +431,7 @@ Kit.Page {
                     Layout.fillWidth: true
                     text: qsTr("No input seen — click the row to try again.")
                     color: Theme.mutedStrong
-                    font.pixelSize: Tokens.textMeta
+                    font.pixelSize: Tokens.textDetail
                     wrapMode: Text.WordWrap
                 }
             }
@@ -529,7 +529,7 @@ Kit.Page {
                         Layout.fillWidth: true
                         text: qsTr("Stored for this controller model — applies on the next report, no re-attach.")
                         color: Theme.muted
-                        font.pixelSize: Tokens.textMeta
+                        font.pixelSize: Tokens.textDetail
                         wrapMode: Text.WordWrap
                     }
                     Kit.DishButton {

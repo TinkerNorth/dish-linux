@@ -8,7 +8,7 @@
 // own `Page` (this file), so an unqualified import would make the root `Page`
 // resolve to this component and qmllint would report an inheritance cycle.
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import Dish.Chrome as Chrome
 
 Page {

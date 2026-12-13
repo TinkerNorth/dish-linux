@@ -9,7 +9,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import "../kit" as Kit
 import Dish.Chrome
@@ -74,7 +74,7 @@ Kit.Page {
             text: qsTr("Dish %1 · TinkerNorth · LGPL-3.0").arg(App.appVersion)
             color: Theme.muted
             font.family: Tokens.monoFamily
-            font.pixelSize: Tokens.textMeta
+            font.pixelSize: Tokens.textDetail
             wrapMode: Text.WordWrap
         }
     }

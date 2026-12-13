@@ -163,7 +163,7 @@ Column {
                 text: stepRow.stepMeta
                 color: Theme.mutedStrong
                 font.family: Tokens.monoFamily
-                font.pixelSize: Tokens.textChip
+                font.pixelSize: Tokens.textCaption
                 font.letterSpacing: Tokens.sectionLetterSpacing
                 font.capitalization: Font.AllUppercase
             }

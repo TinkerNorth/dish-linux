@@ -9,7 +9,7 @@
 namespace dish::source {
 
 bool CrashReportingStore::readInitial(QSettings& settings) {
-    // Absent -> kDefaultEnabled (true): collection is opt-out.
+    // Absent -> kDefaultEnabled (false): collection is opt-in (D-72).
     return settings.value(QLatin1String(kKeyCollectionEnabled), kDefaultEnabled).toBool();
 }
 

@@ -225,7 +225,7 @@ Item {
 
                                     width: table.layerColumnWidth
                                     horizontalAlignment: Text.AlignHCenter
-                                    font.pixelSize: Tokens.textMeta
+                                    font.pixelSize: Tokens.textDetail
                                     font.weight: cell.modelData.heavy && !capRow.pending
                                                ? Font.DemiBold : Font.Normal
                                     text: capRow.markText(cell.modelData.ok)
@@ -244,7 +244,7 @@ Item {
                             text: table.verdictText(capRow.verdict)
                             color: table.verdictColor(capRow.verdict)
                             font.family: Tokens.monoFamily
-                            font.pixelSize: Tokens.textChip
+                            font.pixelSize: Tokens.textCaption
                         }
                     }
 
@@ -265,14 +265,14 @@ Item {
                                 Text {
                                     text: layerChip.modelData.label
                                     font.family: Tokens.monoFamily
-                                    font.pixelSize: Tokens.textChip
+                                    font.pixelSize: Tokens.textCaption
                                     font.letterSpacing: Tokens.sectionLetterSpacing
                                     font.capitalization: Font.AllUppercase
                                     color: Theme.mutedStrong
                                 }
                                 Text {
                                     text: capRow.markText(layerChip.modelData.ok)
-                                    font.pixelSize: Tokens.textChip
+                                    font.pixelSize: Tokens.textCaption
                                     font.weight: layerChip.modelData.heavy && !capRow.pending
                                                ? Font.DemiBold : Font.Normal
                                     color: capRow.markColor(layerChip.modelData.ok)
@@ -287,7 +287,7 @@ Item {
                         width: parent.width
                         text: capRow.why
                         wrapMode: Text.WordWrap
-                        font.pixelSize: Tokens.textMeta
+                        font.pixelSize: Tokens.textDetail
                         color: Theme.mutedStrong
                     }
                 }

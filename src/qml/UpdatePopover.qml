@@ -7,7 +7,7 @@
 // so dismissing it costs the user nothing.
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
 import "kit" as Kit
@@ -49,7 +49,7 @@ Popup {
             text: qsTr("Dish %1").arg(App.updateVersion)
             color: Theme.muted
             font.family: Tokens.monoFamily
-            font.pixelSize: Tokens.textMeta
+            font.pixelSize: Tokens.textDetail
         }
 
         Label {

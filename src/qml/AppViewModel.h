@@ -113,6 +113,14 @@ class AppViewModel : public QObject {
     // ── About ─────────────────────────────────────────────────────────────────
     // CMake project VERSION, threaded in as DISH_VERSION.
     Q_PROPERTY(QString appVersion READ appVersion CONSTANT)
+    Q_PROPERTY(int protocolVersion READ protocolVersion CONSTANT)
+    Q_PROPERTY(bool udevRuleInstalled READ hasUdevRuleInstalled CONSTANT)
+
+    // ── Settings: device & scale (D-72, D-65) ────────────────────────────────
+    Q_PROPERTY(QString deviceName READ deviceName WRITE setDeviceName NOTIFY deviceNameChanged)
+    Q_PROPERTY(QString defaultDeviceName READ defaultDeviceName CONSTANT)
+    // 0.0 = follow desktop text scale, else 1.0..2.25.
+    Q_PROPERTY(qreal uiScale READ uiScale WRITE setUiScale NOTIFY uiScaleChanged)
 
     // ── Connections discovery ────────────────────────────────────────────────
     Q_PROPERTY(QVariantList discoveredServers READ discoveredServers NOTIFY discoveredChanged)
@@ -187,6 +195,12 @@ class AppViewModel : public QObject {
         bool railCollapsed READ railCollapsed WRITE setRailCollapsed NOTIFY railCollapsedChanged)
     Q_PROPERTY(bool lightbarFollowGame READ lightbarFollowGame WRITE setLightbarFollowGame NOTIFY
                    lightbarChanged)
+    Q_PROPERTY(bool globalMotionEnabled READ globalMotionEnabled WRITE setGlobalMotionEnabled NOTIFY
+                   globalFeaturesChanged)
+    Q_PROPERTY(bool globalRumbleEnabled READ globalRumbleEnabled WRITE setGlobalRumbleEnabled NOTIFY
+                   globalFeaturesChanged)
+    Q_PROPERTY(bool globalTouchpadEnabled READ globalTouchpadEnabled WRITE setGlobalTouchpadEnabled
+                   NOTIFY globalFeaturesChanged)
 
     // ── Settings: keep awake ─────────────────────────────────────────────────
     // 0 Off, 1 While a controller is active, 2 While connected — the
@@ -309,6 +323,13 @@ class AppViewModel : public QObject {
     Q_INVOKABLE bool requestWindowClose();
     Q_INVOKABLE void setWindowVisible(bool visible);
     QString appVersion() const;
+    int protocolVersion() const { return proto::kProtocolVersion; }
+    bool hasUdevRuleInstalled() const;
+    QString deviceName() const;
+    QString defaultDeviceName() const;
+    Q_INVOKABLE void setDeviceName(const QString& name);
+    qreal uiScale() const;
+    Q_INVOKABLE void setUiScale(qreal scale);
     bool onboardingNeeded() const;
     QString reversePairingPhase() const;
     QString reversePairingPin() const;
@@ -330,6 +351,12 @@ class AppViewModel : public QObject {
     Q_INVOKABLE void setRailCollapsed(bool collapsed);
     bool lightbarFollowGame() const;
     Q_INVOKABLE void setLightbarFollowGame(bool followGame);
+    bool globalMotionEnabled() const;
+    Q_INVOKABLE void setGlobalMotionEnabled(bool enabled);
+    bool globalRumbleEnabled() const;
+    Q_INVOKABLE void setGlobalRumbleEnabled(bool enabled);
+    bool globalTouchpadEnabled() const;
+    Q_INVOKABLE void setGlobalTouchpadEnabled(bool enabled);
 
     int keepAwakeMode() const;
     Q_INVOKABLE void setKeepAwakeMode(int mode);
@@ -398,6 +425,9 @@ class AppViewModel : public QObject {
     Q_INVOKABLE QVariantList emulateTypesForHost(const QString& connectionId) const;
     Q_INVOKABLE int emulateCurrentTypeForHost(const QString& connectionId,
                                               const QString& slotId) const;
+    // True when a previous Emulate-as pick is remembered for (connectionId, slotId) (D-5).
+    Q_INVOKABLE bool hasRememberedTypeForHost(const QString& connectionId,
+                                              const QString& slotId) const;
     bool emulateLoading() const;
     QString emulateError() const;
     bool emulateStale() const;
@@ -426,6 +456,17 @@ class AppViewModel : public QObject {
 
     // Disconnects a live session without forgetting it: the row and the key stay.
     Q_INVOKABLE void disconnectConnection(const QString& connectionId);
+
+    // Unified Add by address (D-68): parses host[:port] with IPv6 bracket guard.
+    Q_INVOKABLE void addHostByAddress(const QString& rawAddress);
+    // Detail snapshots for PcDetailPage and ControllerPage (D-70).
+    Q_INVOKABLE QVariantMap connectionDetail(const QString& connectionId) const;
+    Q_INVOKABLE QVariantMap slotDetail(const QString& slotId) const;
+    // Direct-mode upgrade offer or failure recovery for ControllersPage (D-67, D-79).
+    Q_INVOKABLE QVariantMap directOffer() const;
+    // Live + reconnecting PCs sorted worst-first for SessionPopover (S0-S9).
+    Q_INVOKABLE QVariantList liveSessionEntries() const;
+    Q_INVOKABLE void reconnectAllDisconnected();
 
     // clearPairingTarget consumes the one-shot trigger before the sheet shows.
     Q_INVOKABLE void pairByServerId(const QString& serverId, const QString& pin);
@@ -530,6 +571,11 @@ class AppViewModel : public QObject {
                                                     const QString& desiredPath, bool motionOn,
                                                     bool rumbleOn, int touchpadMode, bool micOn,
                                                     bool speakerOn) const;
+    // The 12 canonical Dish 1.0 features in exact D-70 order for BindingEditorPage.
+    Q_INVOKABLE QVariantList canonicalCapabilitiesForCandidate(
+        const QString& slotId, int type, const QString& hostKind, const QString& hostId,
+        const QString& desiredPath, bool motionOn, bool rumbleOn, int touchpadMode, bool micOn,
+        bool speakerOn) const;
 
     // { feature, supported } rows for the type picker's preview pills. Empty
     // while the catalog is unresolved: a guessed pill is worse than none.
@@ -543,6 +589,7 @@ class AppViewModel : public QObject {
     // allocates one.
     Q_INVOKABLE int hostBoundSlotCount(const QString& connectionId) const;
     Q_INVOKABLE int hostSlotCapacity() const;
+    Q_INVOKABLE int hostSlotCapacityFor(const QString& connectionId) const;
     // The pad that would be unbound if this host is already full, "" when none.
     Q_INVOKABLE QString displacedSlotName(const QString& connectionId) const;
 
@@ -618,7 +665,7 @@ class AppViewModel : public QObject {
     QString updateNotesUrl() const;
     bool updateRequired() const { return update_.required; }
     QDateTime updateLastCheck() const;
-    bool updateChecksEnabled() const { return update_.checksEnabled; }
+    bool updateChecksEnabled() const;
     Q_INVOKABLE void setUpdateChecksEnabled(bool enabled);
 
     Q_INVOKABLE void checkForUpdatesNow();
@@ -733,9 +780,12 @@ class AppViewModel : public QObject {
     void emulateStateChanged();
     void deadzonesChanged();
     void railCollapsedChanged();
+    void deviceNameChanged();
+    void uiScaleChanged();
 
     // Folds FeatureSettings::changed so an external mutation re-reads too.
     void lightbarChanged();
+    void globalFeaturesChanged();
 
     void keepAwakePrefsChanged();
 

@@ -11,7 +11,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
 import "../kit" as Kit
@@ -105,7 +105,7 @@ ColumnLayout {
     // its own message: it states a consequence rather than counting anything.
     function slotsFreeText(connectionId) {
         const free = page.accounting >= 0
-                   ? App.hostSlotCapacity() - App.hostBoundSlotCount(connectionId) : 0;
+                   ? App.hostSlotCapacityFor(connectionId) - App.hostBoundSlotCount(connectionId) : 0;
         if (free <= 0)
             return qsTr("0 slots free — one pad will be unbound");
         return qsTr("%n slots free", "", free);
@@ -141,7 +141,7 @@ ColumnLayout {
             parts.push(row.address);
         // A Moonlight session refuses a fifth pad rather than pushing one off,
         // so the zero case says what actually happens.
-        const free = App.hostSlotCapacity() - App.hostBoundSlotCount(row.uuid);
+        const free = App.hostSlotCapacityFor(row.uuid) - App.hostBoundSlotCount(row.uuid);
         parts.push(free > 0 ? qsTr("%n slots free", "", free) : qsTr("full"));
         return parts.join(" · ");
     }
@@ -226,7 +226,7 @@ ColumnLayout {
             text: qsTr("%n found", "", page.hostCount)
             color: Theme.mutedStrong
             font.family: Tokens.monoFamily
-            font.pixelSize: Tokens.textChip
+            font.pixelSize: Tokens.textCaption
 
             Accessible.role: Accessible.StaticText
             Accessible.name: text
@@ -334,7 +334,7 @@ ColumnLayout {
             text: qsTr("%n found", "", page.moonlightRows.length)
             color: Theme.mutedStrong
             font.family: Tokens.monoFamily
-            font.pixelSize: Tokens.textChip
+            font.pixelSize: Tokens.textCaption
 
             Accessible.role: Accessible.StaticText
             Accessible.name: text
@@ -369,7 +369,7 @@ ColumnLayout {
         visible: page.moonlightRows.length === 0 && page.hostCount > 0
         text: qsTr("A PC appears here once Sunshine, Apollo or Wolf is running on it and both machines are on the same network. You can also add one by address.")
         color: Theme.mutedStrong
-        font.pixelSize: Tokens.textMeta
+        font.pixelSize: Tokens.textDetail
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
         Layout.topMargin: Tokens.s2
@@ -417,7 +417,7 @@ ColumnLayout {
         visible: page.hostCount > 0
         text: qsTr("Pairing is one-time. After this, Dish reconnects to it by itself.")
         color: Theme.mutedStrong
-        font.pixelSize: Tokens.textMeta
+        font.pixelSize: Tokens.textDetail
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }

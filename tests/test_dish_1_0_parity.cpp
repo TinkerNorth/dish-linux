@@ -1,0 +1,392 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 Dish contributors.
+//
+// Dish 1.0 parity, architecture, token, protocol v5, no-suppression, and SPDX checks.
+
+#include "FeatureSettings.h"
+#include "Network/SatelliteClient.h"
+#include "Network/WifiConnection.h"
+#include "Network/WifiConnectionManager.h"
+#include "UI/DishTokens.h"
+#include "UI/Theme.h"
+#include "core/model/Protocol.h"
+#include "core/reducer/CapabilitySolver.h"
+#include "core/reducer/TouchpadRouting.h"
+#include "source/store/CrashReportingStore.h"
+#include "source/store/UpdatePreferenceStore.h"
+#include "update/UpdateChecker.h"
+
+#include "ManagerRig.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <QDir>
+#include <QDirIterator>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonObject>
+#include <QSettings>
+#include <QString>
+#include <QStringList>
+#include <QTemporaryDir>
+
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <string_view>
+
+namespace {
+
+QString readTextFile(const QString& path) {
+    QFile file(path);
+    REQUIRE(file.open(QIODevice::ReadOnly | QIODevice::Text));
+    return QString::fromUtf8(file.readAll());
+}
+
+bool containsNonCommentToken(const QString& text, const QString& needle) {
+    const QStringList lines = text.split(QLatin1Char('\n'));
+    for (const QString& raw : lines) {
+        const QString trimmed = raw.trimmed();
+        if (trimmed.startsWith(QLatin1String("//")) || trimmed.startsWith(QLatin1String("/*")) ||
+            trimmed.startsWith(QLatin1Char('*'))) {
+            continue;
+        }
+        if (trimmed.contains(needle)) { return true; }
+    }
+    return false;
+}
+
+class CountingGateway final : public dish::update::ManifestGateway {
+  public:
+    void fetch(Callback /*done*/) override { fetches += 1; }
+    void cancel() override {}
+    int fetches = 0;
+};
+
+} // namespace
+
+TEST_CASE("DishTokens parity matches Dish 1.0 specification", "[dish10][tokens]") {
+    CHECK(DishTokens::Radius::control == 6);
+    CHECK(DishTokens::Radius::card == 8);
+    CHECK(DishTokens::Motion::normal == 250);
+    CHECK(DishTokens::Motion::busy == 1200);
+    CHECK(DishTokens::Motion::disabledOpacity == 0.38);
+    CHECK(DishTokens::Layout::windowDefaultWidth == 1040);
+    CHECK(DishTokens::Layout::windowDefaultHeight == 680);
+    CHECK(DishTokens::Layout::windowMinWidth == 900);
+    CHECK(DishTokens::Layout::windowMinHeight == 620);
+    CHECK(DishTokens::Layout::desktopCardWidth == 340);
+
+    // Hard 12 px minimum floor across every text role (D-75).
+    CHECK(DishTokens::Text::display.size >= 12);
+    CHECK(DishTokens::Text::title.size >= 12);
+    CHECK(DishTokens::Text::heading.size >= 12);
+    CHECK(DishTokens::Text::body.size >= 12);
+    CHECK(DishTokens::Text::detail.size >= 12);
+    CHECK(DishTokens::Text::caption.size >= 12);
+    CHECK(DishTokens::Text::eyebrow.size >= 12);
+    CHECK(DishTokens::Text::mono.size >= 12);
+    CHECK(DishTokens::Text::monoDetail.size >= 12);
+    CHECK(DishTokens::Text::numeric.size >= 12);
+
+    // High-contrast stepping (D-47).
+    CHECK(DishTokens::kDarkHighContrast.outlineSubtle == DishTokens::kDark.outlineStrong);
+    CHECK(DishTokens::kDarkHighContrast.muted == DishTokens::kDark.onSurface);
+    CHECK(DishTokens::kLightHighContrast.outlineSubtle == DishTokens::kLight.outlineStrong);
+    CHECK(DishTokens::kLightHighContrast.muted == DishTokens::kLight.onSurface);
+}
+
+TEST_CASE("BoxMetrics and reactive rail collapse match D-65 and D-75", "[dish10][layout]") {
+    const auto b100 = dish::ui::computeBoxMetrics(1.0);
+    CHECK(b100.width == 340);
+    CHECK(b100.controllerHeight == 242);
+    CHECK(b100.pcHeight == 174);
+    CHECK(b100.pxDetail >= 12);
+
+    const auto b085 = dish::ui::computeBoxMetrics(0.85);
+    CHECK(b085.pxDetail >= 12);
+    CHECK(b085.pxBody >= 12);
+
+    const auto b225 = dish::ui::computeBoxMetrics(2.25);
+    CHECK(b225.width > b100.width);
+    CHECK(b225.controllerHeight > b100.controllerHeight);
+    CHECK(b225.pcHeight > b100.pcHeight);
+
+    CHECK_FALSE(dish::ui::shouldCollapseRail(1040, 1.0));
+    CHECK(dish::ui::shouldCollapseRail(900, 1.0));
+    CHECK(dish::ui::shouldCollapseRail(1040, 2.25));
+    CHECK(dish::ui::shouldCollapseRail(900, 2.25));
+}
+
+TEST_CASE("Linux high-contrast, accent focus lift, and KDE scale parsing", "[dish10][theme]") {
+    CHECK(dish::ui::parsePortalHighContrast(QVariant(1u), QVariant()) == true);
+    CHECK(dish::ui::parsePortalHighContrast(QVariant(0u), QVariant()) == false);
+    CHECK(dish::ui::parsePortalHighContrast(QVariant(), QVariant(true)) == true);
+    CHECK_FALSE(dish::ui::parsePortalHighContrast(QVariant(), QVariant()).has_value());
+
+    const auto accent = dish::ui::accentFromUnitRgb(0.2, 0.4, 0.8);
+    REQUIRE(accent.has_value());
+    CHECK_FALSE(dish::ui::accentFromUnitRgb(-0.1, 0.5, 0.5).has_value());
+
+    const auto& dark = dish::ui::darkPalette();
+    const QRgb liftedDark = dish::ui::liftFocusRingColor(
+        qRgb(0x10, 0x10, 0x20), dark.primary, dark.surface, dark.background, dark.onSurface);
+    CHECK(dish::ui::wcagContrastRatio(liftedDark, dark.surface) >= 3.0);
+    CHECK(dish::ui::wcagContrastRatio(liftedDark, dark.background) >= 3.0);
+
+    const auto& light = dish::ui::lightPalette();
+    const QRgb liftedLight = dish::ui::liftFocusRingColor(
+        qRgb(0xF0, 0xF0, 0xF8), light.primary, light.surface, light.background, light.onSurface);
+    CHECK(dish::ui::wcagContrastRatio(liftedLight, light.surface) >= 3.0);
+    CHECK(dish::ui::wcagContrastRatio(liftedLight, light.background) >= 3.0);
+
+    const auto kdeScale = dish::ui::parseKdeFontScale(QStringLiteral("Noto Sans,15,-1,5,400,0,0"));
+    REQUIRE(kdeScale.has_value());
+    CHECK(*kdeScale == 1.5);
+}
+
+TEST_CASE("Protocol v5 wire constants and session pointer framing", "[dish10][protocol]") {
+    CHECK(dish::proto::kProtocolVersion == 5);
+    CHECK(dish::proto::kMsgPointer == 0x0016);
+    CHECK(dish::proto::kMsgPointerRefused == 0x0017);
+    CHECK(dish::proto::kPointerRefusedCleared == 0);
+    CHECK(dish::proto::kPointerRefusedBlocked == 1);
+    CHECK(dish::proto::kPointerRefusedPayloadBytes == 1);
+    CHECK(std::string_view(dish::proto::kHostDenyDisabledByHost) == "disabledByHost");
+    CHECK(dish::proto::settledSpeaksSessionPointer(5));
+    CHECK_FALSE(dish::proto::settledSpeaksSessionPointer(4));
+
+    CHECK(dish::proto::computeOtherSlots(6, 0b0011u) == 4);
+    CHECK(dish::proto::computeOtherSlots(2, 0b0111u) == 0);
+
+    dish::reducer::TouchpadForward tp{};
+    tp.finger0Active = true;
+    tp.finger0X = 512;
+    tp.finger0Y = 256;
+    tp.eventTimeMs = 42u;
+    const auto payload = dish::net::SatelliteClient::encodeSessionPointerPayload(tp);
+    CHECK(payload.size() == 18u);
+
+    const std::uint8_t blockedByte = dish::proto::kPointerRefusedBlocked;
+    const auto blocked = dish::net::SatelliteClient::parsePointerRefusedMessage(&blockedByte, 1u);
+    REQUIRE(blocked.has_value());
+    CHECK(blocked->refused);
+
+    const std::uint8_t clearedByte = dish::proto::kPointerRefusedCleared;
+    const auto cleared = dish::net::SatelliteClient::parsePointerRefusedMessage(&clearedByte, 1u);
+    REQUIRE(cleared.has_value());
+    CHECK_FALSE(cleared->refused);
+    CHECK_FALSE(
+        dish::net::SatelliteClient::parsePointerRefusedMessage(&clearedByte, 0u).has_value());
+}
+
+TEST_CASE("Concurrent Path A + Path B pairing downgrades cleanly from v5 to v4 without false "
+          "versionMismatch",
+          "[dish10][protocol]") {
+    dish::test::ManagerRig rig;
+    REQUIRE(rig.listener.listening());
+
+    std::atomic<int> v5Rejects{0};
+    std::atomic<int> v4PairRequests{0};
+    rig.listener.respond = [&](const dish::test::SeenRequest& r) {
+        if (r.path == QStringLiteral("/api/pair")) {
+            if (r.body.value(QStringLiteral("protocolVersion")).toInt() > 4) {
+                v5Rejects.fetch_add(1);
+                return dish::test::PairingAnswer{409,
+                                                 QJsonObject{{QStringLiteral("supported"), 4},
+                                                             {QStringLiteral("supportedMin"), 1}}};
+            }
+            v4PairRequests.fetch_add(1);
+            if (!r.body.value(QStringLiteral("pin")).toString().isEmpty()) {
+                return dish::test::PairingAnswer{
+                    200, QJsonObject{{QStringLiteral("ok"), true},
+                                     {QStringLiteral("sharedKey"), dish::test::kFixtureSharedKey}}};
+            }
+            return dish::test::PairingAnswer{
+                200, QJsonObject{{QStringLiteral("ok"), false}, {QStringLiteral("pending"), true}}};
+        }
+        if (r.path == QStringLiteral("/api/pair/status")) {
+            return dish::test::PairingAnswer{
+                200, QJsonObject{{QStringLiteral("status"), QStringLiteral("pending")}}};
+        }
+        if (r.path == QStringLiteral("/api/server/capabilities")) {
+            return dish::test::PairingAnswer{200, QJsonObject{}};
+        }
+        return dish::test::PairingAnswer{
+            200, QJsonObject{{QStringLiteral("connectionId"), QStringLiteral("c-v4")},
+                             {QStringLiteral("token"), QStringLiteral("0a0b0c0d")},
+                             {QStringLiteral("sessionSalt"), QStringLiteral("0102030405060708")},
+                             {QStringLiteral("epoch"), 1},
+                             {QStringLiteral("protocolVersion"), 4}}};
+    };
+
+    // Launch both Path B and Path A back-to-back while offeredProtocolVersion is still 5 so both
+    // race into HTTP 409 from the v4 Satellite.
+    rig.wifi->requestReversePairing(rig.server);
+    rig.wifi->pairWithPin(rig.server, QStringLiteral("1234"));
+
+    REQUIRE(dish::test::spinFor(
+        [&] {
+            auto* conn = rig.wifi->get(rig.server.id());
+            return conn != nullptr && conn->state() == dish::net::SessionState::Live &&
+                   v4PairRequests.load() >= 2;
+        },
+        8000));
+
+    CHECK(v5Rejects.load() >= 2);
+    CHECK(rig.pairingFailures.empty());
+    CHECK(rig.wifi->reversePairingPhase() != dish::net::ReversePairingPhase::VersionMismatch);
+    auto* conn = rig.wifi->get(rig.server.id());
+    REQUIRE(conn != nullptr);
+    CHECK(conn->offeredProtocolVersion() == 4);
+    CHECK(conn->settledProtocolVersion() == 4);
+    CHECK(rig.store->sharedKey(rig.server.id()) == dish::test::kFixtureSharedKey);
+
+    rig.wifi->cancelReversePairing();
+    rig.wifi->disconnect(rig.server.id());
+}
+
+TEST_CASE("Canonical 12-feature capability solver and global switches", "[dish10][capabilities]") {
+    dish::reducer::CapabilityInputs in{};
+    in.padMotion = true;
+    in.padTouchpad = true;
+    in.padRumble = true;
+    in.padLightbar = true;
+    in.padTriggerEffects = true;
+    in.padPlayerLeds = true;
+    in.padTriggerRumble = true;
+    in.padExtendedButtons = true;
+    in.padMicLed = true;
+    in.padMic = true;
+    in.padSpeaker = true;
+    in.padHapticAudio = true;
+    in.linkDirect = true;
+    in.linkRoutesMouse = true;
+    in.typeResolved = true;
+    in.typeMotion = true;
+    in.typeTouchpad = true;
+    in.typeRumble = true;
+    in.typeTriggerRumble = true;
+    in.typeLightbar = true;
+    in.typeTriggerEffects = true;
+    in.typePlayerLeds = true;
+    in.typeExtendedButtons = true;
+    in.typeMicLed = true;
+    in.typeMic = true;
+    in.typeSpeaker = true;
+    in.typeHapticAudio = true;
+    in.hostResolved = true;
+    in.hostMouseControl = true;
+    in.hostRumble = true;
+    in.hostMic = true;
+    in.hostSpeaker = true;
+    in.hostHapticAudio = true;
+    in.userMotionOn = true;
+    in.userRumbleOn = true;
+    in.userTouchpadMode = 1;
+    in.userMicOn = true;
+    in.userSpeakerOn = true;
+
+    const auto rows = dish::reducer::solveCanonicalCapabilities(in);
+    REQUIRE(rows.size() == 12u);
+    CHECK(rows[0].feature == dish::reducer::CapFeature::Motion);
+    CHECK(rows[1].feature == dish::reducer::CapFeature::Touchpad);
+    CHECK(rows[2].feature == dish::reducer::CapFeature::Rumble);
+    CHECK(rows[3].feature == dish::reducer::CapFeature::TriggerRumble);
+    CHECK(rows[4].feature == dish::reducer::CapFeature::TriggerEffects);
+    CHECK(rows[5].feature == dish::reducer::CapFeature::Lightbar);
+    CHECK(rows[6].feature == dish::reducer::CapFeature::PlayerLeds);
+    CHECK(rows[7].feature == dish::reducer::CapFeature::ExtendedButtons);
+    CHECK(rows[8].feature == dish::reducer::CapFeature::MicLed);
+    CHECK(rows[9].feature == dish::reducer::CapFeature::Mic);
+    CHECK(rows[10].feature == dish::reducer::CapFeature::Speaker);
+    CHECK(rows[11].feature == dish::reducer::CapFeature::HapticAudio);
+
+    CHECK(rows[0].verdict == dish::reducer::CapVerdict::Available);
+    in.globalMotionOn = false;
+    const auto gated = dish::reducer::solveCanonicalCapabilities(in);
+    CHECK(gated[0].verdict == dish::reducer::CapVerdict::Off);
+}
+
+TEST_CASE("Crash reporting defaults opt-in and Flatpak suppresses UpdateChecker",
+          "[dish10][policy]") {
+    CHECK_FALSE(dish::source::CrashReportingStore::kDefaultEnabled);
+
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    dish::source::UpdatePreferenceStore prefs(std::make_unique<QSettings>(
+        dir.filePath(QStringLiteral("prefs.ini")), QSettings::IniFormat));
+    auto gateway = std::make_unique<CountingGateway>();
+    auto* rawGateway = gateway.get();
+
+    dish::update::UpdateChecker checker(&prefs, std::move(gateway));
+    checker.setFlatpakManaged(true);
+    checker.start();
+    checker.checkNow();
+    prefs.setChecksEnabled(true);
+    CHECK(checker.pendingCheckDelayMs() == -1);
+    CHECK(rawGateway->fetches == 0);
+}
+
+TEST_CASE("Architecture invariants: zero Basic imports, retired tokens, suppressions, and SPDX",
+          "[dish10][architecture]") {
+    const QString root = QStringLiteral(DISH_REPO_ROOT);
+
+    // No bundled Inter fonts anywhere in packaging/fonts or resources/icons.qrc.
+    CHECK_FALSE(QFileInfo::exists(root + QStringLiteral("/packaging/fonts")));
+    const QString qrc = readTextFile(root + QStringLiteral("/resources/icons.qrc"));
+    CHECK_FALSE(qrc.contains(QStringLiteral("Inter-")));
+
+    // Pseudolocale test fixture exists and is NOT in production CMake TS_FILES.
+    CHECK(QFileInfo::exists(root + QStringLiteral("/tests/fixtures/i18n/dish_en_XA.ts")));
+    const QString cmake = readTextFile(root + QStringLiteral("/CMakeLists.txt"));
+    CHECK_FALSE(cmake.contains(QStringLiteral("dish_en_XA.ts")));
+
+    // Scan every QML file under src/qml.
+    QDirIterator qmlIt(root + QStringLiteral("/src/qml"), {QStringLiteral("*.qml")}, QDir::Files,
+                       QDirIterator::Subdirectories);
+    int qmlCount = 0;
+    while (qmlIt.hasNext()) {
+        const QString path = qmlIt.next();
+        const QString rel = QDir(root).relativeFilePath(path);
+        const QString text = readTextFile(path);
+        qmlCount += 1;
+
+        INFO("QML file: " << rel.toStdString());
+        CHECK(text.contains(QStringLiteral("SPDX-License-Identifier: LGPL-3.0-or-later")));
+        CHECK_FALSE(text.contains(QStringLiteral("QtQuick.Controls.Basic")));
+        CHECK_FALSE(text.contains(QStringLiteral("Tokens.textMeta")));
+        CHECK_FALSE(text.contains(QStringLiteral("Tokens.textChip")));
+        CHECK_FALSE(text.contains(QStringLiteral("qmllint disable")));
+
+        if (rel.startsWith(QStringLiteral("src/qml/kit/")) &&
+            !rel.endsWith(QStringLiteral("KitGallery.qml"))) {
+            CHECK_FALSE(containsNonCommentToken(text, QStringLiteral("App.")));
+        }
+        if (rel.startsWith(QStringLiteral("src/qml/kit/face/"))) {
+            CHECK_FALSE(text.contains(QStringLiteral("Dish.Chrome")));
+        }
+    }
+    CHECK(qmlCount > 50);
+
+    // Ensure key Dish 1.0 files have zero lint suppressions and carry SPDX headers.
+    const QStringList auditedCpp = {
+        QStringLiteral("src/UI/Theme.h"),
+        QStringLiteral("src/UI/Theme.cpp"),
+        QStringLiteral("src/qml/chrome/ThemeBridge.h"),
+        QStringLiteral("src/qml/chrome/ThemeBridge.cpp"),
+        QStringLiteral("src/qml/chrome/TokensBridge.h"),
+        QStringLiteral("src/qml/chrome/TokensBridge.cpp"),
+        QStringLiteral("src/FeatureSettings.h"),
+        QStringLiteral("src/FeatureSettings.cpp"),
+        QStringLiteral("src/SlotRouter.cpp"),
+        QStringLiteral("src/update/UpdateChecker.cpp"),
+    };
+    for (const QString& rel : auditedCpp) {
+        const QString text = readTextFile(root + QLatin1Char('/') + rel);
+        INFO("C++ file: " << rel.toStdString());
+        CHECK(text.contains(QStringLiteral("SPDX-License-Identifier: LGPL-3.0-or-later")));
+        CHECK_FALSE(text.contains(QStringLiteral("NOLINT")));
+        CHECK_FALSE(text.contains(QStringLiteral("clang-format off")));
+    }
+}

@@ -72,6 +72,10 @@ class UpdateChecker : public QObject {
     // The running build, DISH_VERSION unless a test overrides it before start().
     void setCurrentVersion(const QString& version);
 
+    // D-79: under Flatpak, the store owns updates and the checker stays completely inert.
+    void setFlatpakManaged(bool managed);
+    bool isFlatpakManaged() const { return flatpakManaged_; }
+
   signals:
     // Edge-detected, at most once per version per session. The facade maps the
     // enum to a token; the engine never vends a sentence.
@@ -94,6 +98,7 @@ class UpdateChecker : public QObject {
     int pendingCheckDelayMs_ = -1;
     qint64 lastManualCheckMs_ = 0;
     bool started_ = false;
+    bool flatpakManaged_ = false;
     ClockFn clock_;
 };
 

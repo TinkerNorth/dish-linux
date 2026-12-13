@@ -69,6 +69,8 @@ class WifiConnectionManager : public QObject {
     ~WifiConnectionManager() override;
 
     bool isScanning() const { return scanning_; }
+    QString deviceName() const { return deviceName_; }
+    void setDeviceName(const QString& name);
     QList<models::DiscoveredServer> discoveredServers() const { return discovered_; }
     const QHash<QString, WifiConnection*>& connections() const { return connections_; }
     WifiConnection* get(const QString& id) const { return connections_.value(id, nullptr); }
@@ -79,6 +81,8 @@ class WifiConnectionManager : public QObject {
     void startDiscovery();
     void connectTo(const models::DiscoveredServer& server,
                    ConnectIntent intent = ConnectIntent::UserInitiated);
+    void connectToAddress(const QString& host, int httpPort = models::kDefaultHttpPort,
+                          int udpPort = models::kDefaultUdpPort);
     void pairWithPin(const models::DiscoveredServer& server, const QString& pin);
 
     // Posts a generated clientPin, then polls /api/pair/status until the operator
@@ -157,17 +161,17 @@ class WifiConnectionManager : public QObject {
                      const QString& pin);
     void sendReversePair(WifiConnection* conn, const models::DiscoveredServer& server,
                          const QString& pin);
-    // True when a 409's range lowered this connection's offer and the caller may send again; false
-    // when the attempt is over and a user's attempt has been told which end must update.
-    bool lowerOfferOrFail(WifiConnection* conn, ConnectIntent intent, int supported,
+    // True when a 409's range lowered what THIS request offered and the caller may send again;
+    // false when the attempt is over and a user's attempt has been told which end must update.
+    bool lowerOfferOrFail(WifiConnection* conn, ConnectIntent intent, int offered, int supported,
                           int supportedMin);
     // The forward pairs' replies: a connect's PIN-less one, and the operator's PIN from the sheet.
     // `sentOn` is the connection the request went out on.
     void onConnectPairReply(const QString& id, const QPointer<WifiConnection>& sentOn,
                             const models::DiscoveredServer& server, ConnectIntent intent,
-                            const PairingOutcome::Arm& outcome);
+                            int offered, const PairingOutcome::Arm& outcome);
     void onPinPairReply(const QString& id, const QPointer<WifiConnection>& sentOn,
-                        const models::DiscoveredServer& server, const QString& pin,
+                        const models::DiscoveredServer& server, const QString& pin, int offered,
                         const PairingOutcome::Arm& outcome);
     // What a reply for `id` may act on: the connection its request went out on, while that is still
     // the one filed under the id. A Forget in between leaves none, and a Forget and a fresh pair
@@ -195,7 +199,7 @@ class WifiConnectionManager : public QObject {
     // then converges the slot changes that raced the round trip. `sentOn` is the connection the
     // PUT went out on.
     void onSessionReply(const QString& id, const QPointer<WifiConnection>& sentOn,
-                        const models::DiscoveredServer& server, ConnectIntent intent,
+                        const models::DiscoveredServer& server, ConnectIntent intent, int offered,
                         const std::array<std::uint8_t, 32>& pairingKey,
                         const std::vector<reducer::DesiredSlot>& sentDescriptors,
                         const models::SessionResponse& resp, bool pinMismatch);
@@ -212,10 +216,11 @@ class WifiConnectionManager : public QObject {
     void releaseSession(const QString& id, const models::DiscoveredServer& server,
                         const QString& connectionId);
     void onSessionRefused(WifiConnection* conn, const models::DiscoveredServer& server,
-                          ConnectIntent intent, reducer::RestVerdict verdict,
+                          ConnectIntent intent, int offered, reducer::RestVerdict verdict,
                           const models::SessionResponse& resp);
     void onSessionVersionRefused(WifiConnection* conn, const models::DiscoveredServer& server,
-                                 ConnectIntent intent, const models::SessionResponse& resp);
+                                 ConnectIntent intent, int offered,
+                                 const models::SessionResponse& resp);
     // `connectionId` rides beside `resp` because onSessionReply is where its presence is checked.
     void startSession(WifiConnection* conn, const models::DiscoveredServer& server,
                       const std::shared_ptr<SatelliteClient>& client, const QString& connectionId,
@@ -279,11 +284,11 @@ class WifiConnectionManager : public QObject {
     bool reverseAttemptIsCurrent(const models::DiscoveredServer& server, const QString& pin) const;
     void startReversePoll();
     void adoptReverseGrant(const models::DiscoveredServer& server, const QString& sharedKeyHex);
-    void applyReverseOutcome(const models::DiscoveredServer& server,
+    void applyReverseOutcome(const models::DiscoveredServer& server, int offered,
                              const models::PairResponse& response, bool pinMismatch);
     // `sentOn` is the connection the POST went out on.
     void onReversePairReply(const QString& id, const QPointer<WifiConnection>& sentOn,
-                            const models::DiscoveredServer& server, const QString& pin,
+                            const models::DiscoveredServer& server, const QString& pin, int offered,
                             const models::PairResponse& response, bool pinMismatch);
     static reducer::ApprovalReply approvalReplyOf(const models::PairResponse& status);
     void applyReverseAction(reducer::ReversePairingAction action, const QString& sharedKeyHex,

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
-#include "repository/AppSettings.h"
 #include "FeatureSettings.h"
+#include "repository/AppSettings.h"
 
 #include <QCoreApplication>
 #include <QVariant>
@@ -16,6 +16,9 @@ namespace {
 
 // Persisted verbatim, and shared with the other Dish clients: do not rename.
 constexpr const char* kLightbarModeKey = "feature_lightbar_mode";
+constexpr const char* kMotionEnabledKey = "feature_motion_enabled";
+constexpr const char* kRumbleEnabledKey = "feature_rumble_enabled";
+constexpr const char* kTouchpadEnabledKey = "feature_touchpad_enabled";
 constexpr const char* kPumpSpinKey = "input/pumpSpin";
 constexpr const char* kPumpPeriodUsKey = "input/pumpPeriodUs";
 constexpr const char* kLightbarFollowGame = "followGame";
@@ -34,15 +37,11 @@ QString lightbarModeToKey(LightbarMode mode) {
 }
 
 LightbarMode lightbarModeFromKey(const QString& key) {
-    // Only the exact "off" token disables the light bar; an empty or unknown
-    // value from a first launch or a newer config falls back to the default.
     if (key == QLatin1String(kLightbarOff)) { return LightbarMode::Off; }
     return LightbarMode::FollowGame;
 }
 
 QString lightbarModeLabel(LightbarMode mode) {
-    // Routed through translate() so lupdate picks the labels up under the
-    // "FeatureSettings" context.
     switch (mode) {
     case LightbarMode::Off:
         return QCoreApplication::translate("FeatureSettings", "Off");
@@ -66,6 +65,16 @@ void FeatureSettings::load() {
     const auto raw = settings_->value(QLatin1String(kLightbarModeKey)).toString();
     lightbarMode_ = lightbarModeFromKey(raw);
     lightbarFollowGame_.store(lightbarMode_ == LightbarMode::FollowGame, std::memory_order_relaxed);
+
+    motionEnabled_ = settings_->value(QLatin1String(kMotionEnabledKey), true).toBool();
+    motionEnabledAtomic_.store(motionEnabled_, std::memory_order_relaxed);
+
+    rumbleEnabled_ = settings_->value(QLatin1String(kRumbleEnabledKey), true).toBool();
+    rumbleEnabledAtomic_.store(rumbleEnabled_, std::memory_order_relaxed);
+
+    touchpadEnabled_ = settings_->value(QLatin1String(kTouchpadEnabledKey), true).toBool();
+    touchpadEnabledAtomic_.store(touchpadEnabled_, std::memory_order_relaxed);
+
     const QVariant periodUs = settings_->value(QLatin1String(kPumpPeriodUsKey));
     bool periodOk = false;
     const qlonglong period = periodUs.toLongLong(&periodOk);
@@ -79,6 +88,30 @@ void FeatureSettings::setLightbarMode(LightbarMode mode) {
     lightbarMode_ = mode;
     lightbarFollowGame_.store(mode == LightbarMode::FollowGame, std::memory_order_relaxed);
     settings_->setValue(QLatin1String(kLightbarModeKey), lightbarModeToKey(mode));
+    emit changed();
+}
+
+void FeatureSettings::setMotionEnabled(bool enabled) {
+    if (enabled == motionEnabled_) { return; }
+    motionEnabled_ = enabled;
+    motionEnabledAtomic_.store(enabled, std::memory_order_relaxed);
+    settings_->setValue(QLatin1String(kMotionEnabledKey), enabled);
+    emit changed();
+}
+
+void FeatureSettings::setRumbleEnabled(bool enabled) {
+    if (enabled == rumbleEnabled_) { return; }
+    rumbleEnabled_ = enabled;
+    rumbleEnabledAtomic_.store(enabled, std::memory_order_relaxed);
+    settings_->setValue(QLatin1String(kRumbleEnabledKey), enabled);
+    emit changed();
+}
+
+void FeatureSettings::setTouchpadEnabled(bool enabled) {
+    if (enabled == touchpadEnabled_) { return; }
+    touchpadEnabled_ = enabled;
+    touchpadEnabledAtomic_.store(enabled, std::memory_order_relaxed);
+    settings_->setValue(QLatin1String(kTouchpadEnabledKey), enabled);
     emit changed();
 }
 
