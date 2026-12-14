@@ -503,26 +503,6 @@
         <translation>Cancelar</translation>
     </message>
     <message>
-        <source>Add a PC by address</source>
-        <translation>Añadir un PC por dirección</translation>
-    </message>
-    <message>
-        <source>192.168.1.50 or hostname[:port]</source>
-        <translation>192.168.1.50 o nombre[:puerto]</translation>
-    </message>
-    <message>
-        <source>PC address</source>
-        <translation>Dirección del PC</translation>
-    </message>
-    <message>
-        <source>Add</source>
-        <translation>Añadir</translation>
-    </message>
-    <message>
-        <source>Satellite uses IPv4 (default port 9876). Use port 47989 or a bracketed IPv6 address for Moonlight (Sunshine, Apollo, Wolf).</source>
-        <translation>Satellite usa IPv4 (puerto predeterminado 9876). Usa el puerto 47989 o una dirección IPv6 entre corchetes para Moonlight (Sunshine, Apollo, Wolf).</translation>
-    </message>
-    <message>
         <source>Saved PCs</source>
         <translation>PCs guardados</translation>
     </message>
@@ -575,12 +555,8 @@
         <translation>Control de ratón no compatible</translation>
     </message>
     <message>
-        <source>Found on your network</source>
-        <translation>Encontrado en tu red</translation>
-    </message>
-    <message>
-        <source>scanning…</source>
-        <translation>buscando…</translation>
+        <source>Found on network</source>
+        <translation>Encontrado en la red</translation>
     </message>
     <message numerus="yes">
         <source>%n found</source>
@@ -590,28 +566,12 @@
         </translation>
     </message>
     <message>
-        <source>Scanning…</source>
-        <translation>Buscando…</translation>
-    </message>
-    <message>
-        <source>Scan</source>
-        <translation>Buscar</translation>
-    </message>
-    <message>
         <source>No unpaired Satellites found</source>
         <translation>No se encontraron Satellites sin emparejar</translation>
     </message>
     <message>
-        <source>Start the free Satellite app on your PC on the same network, or add its address above.</source>
-        <translation>Inicia la aplicación gratuita Satellite en tu PC en la misma red o añade su dirección arriba.</translation>
-    </message>
-    <message>
-        <source>Get Satellite ↗</source>
-        <translation>Obtener Satellite ↗</translation>
-    </message>
-    <message>
-        <source>Pair…</source>
-        <translation>Emparejar…</translation>
+        <source>Get Satellite</source>
+        <translation>Obtener Satellite</translation>
     </message>
     <message numerus="yes">
         <source>%n binding(s)</source>
@@ -715,6 +675,38 @@
     <message>
         <source>Mouse control is off</source>
         <translation>El control de ratón está desactivado</translation>
+    </message>
+    <message>
+        <source>Looking for PCs on your network…</source>
+        <translation>Buscando PCs en tu red…</translation>
+    </message>
+    <message>
+        <source>Custom connection</source>
+        <translation>Conexión personalizada</translation>
+    </message>
+    <message>
+        <source>Scan again</source>
+        <translation>Buscar de nuevo</translation>
+    </message>
+    <message>
+        <source>No PCs found yet</source>
+        <translation>Aún no se encontró ningún PC</translation>
+    </message>
+    <message>
+        <source>Start Satellite, Sunshine, Apollo, or Wolf on a PC on the same network, or open Custom connection.</source>
+        <translation>Inicia Satellite, Sunshine, Apollo o Wolf en un PC de la misma red, o abre Conexión personalizada.</translation>
+    </message>
+    <message>
+        <source>Found</source>
+        <translation>Encontrado</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>Buscando…</translation>
+    </message>
+    <message>
+        <source>Start the free Satellite app on your PC on the same network, or open Custom connection.</source>
+        <translation>Inicia la aplicación gratuita Satellite en tu PC en la misma red o abre Conexión personalizada.</translation>
     </message>
 </context>
 <context>
@@ -947,10 +939,6 @@
     <message>
         <source>Sends to</source>
         <translation>Envía a</translation>
-    </message>
-    <message>
-        <source>+ Add a PC</source>
-        <translation>+ Añadir un PC</translation>
     </message>
     <message>
         <source>No PCs saved yet. Add a Satellite or Moonlight PC to start binding.</source>
@@ -1231,6 +1219,14 @@
     <message>
         <source>The controller disconnected during the Direct claim. Replug to retry.</source>
         <translation>El mando se desconectó durante el reclamo Direct. Vuelve a conectarlo para reintentar.</translation>
+    </message>
+    <message>
+        <source>Manage connections</source>
+        <translation>Gestionar conexiones</translation>
+    </message>
+    <message>
+        <source>Custom connection</source>
+        <translation>Conexión personalizada</translation>
     </message>
 </context>
 <context>
@@ -1674,6 +1670,65 @@
     <message>
         <source>Dismiss</source>
         <translation>Descartar</translation>
+    </message>
+</context>
+<context>
+    <name>CustomConnectionDialog</name>
+    <message>
+        <source>Auto</source>
+        <translation>Automático</translation>
+    </message>
+    <message>
+        <source>Satellite</source>
+        <translation>Satélite</translation>
+    </message>
+    <message>
+        <source>Moonlight</source>
+        <translation>Moonlight</translation>
+    </message>
+    <message>
+        <source>Connections</source>
+        <translation>Conexiones</translation>
+    </message>
+    <message>
+        <source>Custom connection</source>
+        <translation>Conexión personalizada</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>Conectar</translation>
+    </message>
+    <message>
+        <source>Enter a PC address or hostname. Pick Satellite or Moonlight, or leave Auto to detect by port.</source>
+        <translation>Introduce la dirección o el nombre del PC. Elige Satélite o Moonlight, o deja Automático para detectar según el puerto.</translation>
+    </message>
+    <message>
+        <source>192.168.1.50 or hostname[:port]</source>
+        <translation>192.168.1.50 o nombre[:puerto]</translation>
+    </message>
+    <message>
+        <source>PC address</source>
+        <translation>Dirección del PC</translation>
+    </message>
+    <message>
+        <source>Name (optional)</source>
+        <translation>Nombre (opcional)</translation>
+    </message>
+    <message>
+        <source>Host name</source>
+        <translation>Nombre del host</translation>
+    </message>
+    <message>
+        <source>Satellite uses IPv4 (default port 9443). Use Moonlight or port 47989 for Sunshine, Apollo, or Wolf.</source>
+        <translation>Satellite usa IPv4 (puerto predeterminado 9443). Usa Moonlight o el puerto 47989 para Sunshine, Apollo o Wolf.</translation>
+    </message>
+    <message>
+        <source>Connecting…</source>
+        <translation>Conectando…</translation>
     </message>
 </context>
 <context>
@@ -2730,10 +2785,6 @@
         <translation>Ninguno guardado</translation>
     </message>
     <message>
-        <source>Add a PC</source>
-        <translation>Añadir un PC</translation>
-    </message>
-    <message>
         <source>Satellite</source>
         <translation>Satélite</translation>
     </message>
@@ -3020,6 +3071,41 @@
     <message>
         <source>Mouse control is off</source>
         <translation>El control de ratón está desactivado</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n found</source>
+        <translation>
+            <numerusform>%n encontrado</numerusform>
+            <numerusform>%n encontrados</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Manage connections</source>
+        <translation>Gestionar conexiones</translation>
+    </message>
+    <message>
+        <source>Looking for PCs on your network…</source>
+        <translation>Buscando PCs en tu red…</translation>
+    </message>
+    <message>
+        <source>Add a connection</source>
+        <translation>Añadir una conexión</translation>
+    </message>
+    <message>
+        <source>Found</source>
+        <translation>Encontrado</translation>
+    </message>
+    <message>
+        <source>Found on network</source>
+        <translation>Encontrado en la red</translation>
+    </message>
+    <message>
+        <source>Pair to see capabilities</source>
+        <translation>Empareja para ver las capacidades</translation>
+    </message>
+    <message>
+        <source>Custom connection</source>
+        <translation>Conexión personalizada</translation>
     </message>
 </context>
 <context>
@@ -4169,137 +4255,7 @@
     </message>
 </context>
 <context>
-    <name>MoonlightHostsPage</name>
-    <message>
-        <source>Moonlight hosts</source>
-        <translation>Hosts de Moonlight</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n found</source>
-        <translation>
-            <numerusform>%n encontrado</numerusform>
-            <numerusform>%n encontrados</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n paired</source>
-        <translation>
-            <numerusform>%n emparejada</numerusform>
-            <numerusform>%n emparejadas</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Found</source>
-        <translation>Encontrado</translation>
-    </message>
-    <message>
-        <source>scanning…</source>
-        <translation>buscando…</translation>
-    </message>
-    <message>
-        <source>Add by address…</source>
-        <translation>Añadir por dirección…</translation>
-    </message>
-    <message>
-        <source>Scanning…</source>
-        <translation>Buscando…</translation>
-    </message>
-    <message>
-        <source>Scan</source>
-        <translation>Buscar</translation>
-    </message>
-    <message>
-        <source>Looking for Moonlight hosts</source>
-        <translation>Buscando hosts de Moonlight</translation>
-    </message>
-    <message>
-        <source>Scanning your network for hosts advertising GameStream. They appear here as they answer.</source>
-        <translation>Buscando en tu red hosts que anuncian GameStream. Aparecen aquí en cuanto responden.</translation>
-    </message>
-    <message>
-        <source>No Moonlight hosts found</source>
-        <translation>No se encontró ningún host de Moonlight</translation>
-    </message>
-    <message>
-        <source>A PC appears here once Sunshine, Apollo or Wolf is running on it and both machines are on the same network. You can also add one by address.</source>
-        <translation>Un PC aparece aquí en cuanto ejecuta Sunshine, Apollo o Wolf y ambas máquinas están en la misma red. También puedes añadirlo por dirección.</translation>
-    </message>
-    <message>
-        <source>Get Sunshine ↗</source>
-        <translation>Obtener Sunshine ↗</translation>
-    </message>
-    <message>
-        <source>%1, Moonlight host, %2</source>
-        <translation>%1, host de Moonlight, %2</translation>
-    </message>
-    <message>
-        <source>In use by %1</source>
-        <translation>En uso por %1</translation>
-    </message>
-    <message>
-        <source>Session</source>
-        <translation>Sesión</translation>
-    </message>
-    <message>
-        <source>Pair again</source>
-        <translation>Emparejar de nuevo</translation>
-    </message>
-    <message>
-        <source>Pair…</source>
-        <translation>Emparejar…</translation>
-    </message>
-    <message>
-        <source>More actions for %1</source>
-        <translation>Más acciones para %1</translation>
-    </message>
-    <message>
-        <source>Pairing is one-time trust, not a connection. Dish re-checks it when you use a controller.</source>
-        <translation>El emparejamiento es una confianza de una sola vez, no una conexión. Dish la vuelve a comprobar cuando usas un mando.</translation>
-    </message>
-    <message>
-        <source>Quit session</source>
-        <translation>Terminar sesión</translation>
-    </message>
-    <message>
-        <source>Forget</source>
-        <translation>Olvidar</translation>
-    </message>
-    <message>
-        <source>Forget %1?</source>
-        <translation>¿Olvidar %1?</translation>
-    </message>
-    <message>
-        <source>Dish deletes its pairing and you will need the PIN again. %1 keeps its own record of this device until you remove it there.</source>
-        <translation>Dish borra su emparejamiento y necesitarás el PIN de nuevo. %1 conserva su propio registro de este dispositivo hasta que lo elimines allí.</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>Cancelar</translation>
-    </message>
-    <message>
-        <source>Moonlight host</source>
-        <translation>Host de Moonlight</translation>
-    </message>
-    <message>
-        <source>Add a host by address</source>
-        <translation>Añadir un host por dirección</translation>
-    </message>
-    <message>
-        <source>Add</source>
-        <translation>Añadir</translation>
-    </message>
-    <message>
-        <source>Enter the host IP address or hostname. Dish uses the standard Moonlight ports.</source>
-        <translation>Introduce la dirección IP o el nombre del host. Dish usa los puertos estándar de Moonlight.</translation>
-    </message>
-    <message>
-        <source>192.168.1.20</source>
-        <translation>192.168.1.20</translation>
-    </message>
-    <message>
-        <source>Name (optional)</source>
-        <translation>Nombre (opcional)</translation>
-    </message>
+    <name>MoonlightPairingDialog</name>
     <message>
         <source>Pairing</source>
         <translation>Emparejamiento</translation>
@@ -4309,42 +4265,12 @@
         <translation>Emparejar con %1</translation>
     </message>
     <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
         <source>Done</source>
         <translation>Listo</translation>
-    </message>
-    <message>
-        <source>Type %1 into the Moonlight or Sunshine page on %2.</source>
-        <translation>Escribe %1 en la página de Moonlight o Sunshine de %2.</translation>
-    </message>
-    <message>
-        <source>Check that the code went into the right host, then try again.</source>
-        <translation>Comprueba que el código se introdujo en el host correcto y vuelve a intentarlo.</translation>
-    </message>
-    <message>
-        <source>Waiting for the host to accept the PIN…</source>
-        <translation>Esperando a que el host acepte el PIN…</translation>
-    </message>
-    <message>
-        <source>Moonlight host (Sunshine, Apollo or Wolf)</source>
-        <translation>Host de Moonlight (Sunshine, Apollo o Wolf)</translation>
-    </message>
-    <message>
-        <source>New code</source>
-        <translation>Nuevo código</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n bindings ride on it and will be dropped:</source>
-        <translation>
-            <numerusform>%n vínculo depende de este host y se perderá:</numerusform>
-            <numerusform>%n vínculos dependen de este host y se perderán:</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>Its session ends for the %n controllers on it.</source>
-        <translation>
-            <numerusform>Su sesión termina para el %n mando que la usa.</numerusform>
-            <numerusform>Su sesión termina para los %n mandos que la usan.</numerusform>
-        </translation>
     </message>
     <message>
         <source>%1 did not answer. Check that it is switched on and on this network.</source>
@@ -4359,51 +4285,20 @@
         <translation>Dish no pudo preparar su propia identidad para el emparejamiento. Vuelve a intentarlo.</translation>
     </message>
     <message>
-        <source>Paired</source>
-        <translation>Vinculado</translation>
+        <source>Check that the code went into the right host, then try again.</source>
+        <translation>Comprueba que el código se introdujo en el host correcto y vuelve a intentarlo.</translation>
     </message>
     <message>
-        <source>Remembered</source>
-        <translation>Recordado</translation>
+        <source>Type %1 into the Moonlight or Sunshine page on %2.</source>
+        <translation>Escribe %1 en la página de Moonlight o Sunshine de %2.</translation>
     </message>
     <message>
-        <source>Not paired</source>
-        <translation>Sin vincular</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n controllers</source>
-        <translation>
-            <numerusform>%n mando</numerusform>
-            <numerusform>%n mandos</numerusform>
-        </translation>
+        <source>Waiting for the host to accept the PIN…</source>
+        <translation>Esperando a que el host acepte el PIN…</translation>
     </message>
     <message>
-        <source>Pairing…</source>
-        <translation>Emparejando…</translation>
-    </message>
-    <message>
-        <source>Starting…</source>
-        <translation>Iniciando…</translation>
-    </message>
-    <message>
-        <source>Connecting…</source>
-        <translation>Conectando…</translation>
-    </message>
-    <message>
-        <source>Streaming</source>
-        <translation>Transmitiendo</translation>
-    </message>
-    <message>
-        <source>Unsteady</source>
-        <translation>Inestable</translation>
-    </message>
-    <message>
-        <source>Failed</source>
-        <translation>Falló</translation>
-    </message>
-    <message>
-        <source>Disconnected</source>
-        <translation>Desconectado</translation>
+        <source>New code</source>
+        <translation>Nuevo código</translation>
     </message>
 </context>
 <context>
@@ -4504,10 +4399,6 @@
         <translation>Instala Satellite en un PC o añade un host de Moonlight.</translation>
     </message>
     <message>
-        <source>Add a PC</source>
-        <translation>Añadir un PC</translation>
-    </message>
-    <message>
         <source>Session %1. Pointer %2.</source>
         <translation>Sesión %1. Puntero %2.</translation>
     </message>
@@ -4522,6 +4413,10 @@
     <message>
         <source>Pointer</source>
         <translation>Puntero</translation>
+    </message>
+    <message>
+        <source>Add a connection</source>
+        <translation>Añadir una conexión</translation>
     </message>
 </context>
 <context>
@@ -4557,10 +4452,6 @@
     <message>
         <source>Connection</source>
         <translation>Conexión</translation>
-    </message>
-    <message>
-        <source>Pair…</source>
-        <translation>Emparejar…</translation>
     </message>
     <message>
         <source>Pair</source>
@@ -5812,10 +5703,6 @@
 <context>
     <name>WizardDestinationPage</name>
     <message>
-        <source>Pair…</source>
-        <translation>Emparejar…</translation>
-    </message>
-    <message>
         <source>Continue ›</source>
         <translation>Continuar ›</translation>
     </message>
@@ -5891,12 +5778,12 @@
         <translation>Elige el PC que este mando debe controlar.</translation>
     </message>
     <message>
-        <source>Scanning your Wi-Fi for a Satellite host.</source>
-        <translation>Buscando un host Satélite en tu Wi-Fi.</translation>
+        <source>Looking for PCs on your network…</source>
+        <translation>Buscando PCs en tu red…</translation>
     </message>
     <message>
-        <source>Scanning your Wi-Fi</source>
-        <translation>Buscando en tu Wi-Fi</translation>
+        <source>Found on network</source>
+        <translation>Encontrado en la red</translation>
     </message>
     <message numerus="yes">
         <source>%n found</source>
@@ -5918,10 +5805,6 @@
         <translation>Host de Moonlight · %1</translation>
     </message>
     <message>
-        <source>A PC appears here once Sunshine, Apollo or Wolf is running on it and both machines are on the same network. You can also add one by address.</source>
-        <translation>Un PC aparece aquí en cuanto ejecuta Sunshine, Apollo o Wolf y ambas máquinas están en la misma red. También puedes añadirlo por dirección.</translation>
-    </message>
-    <message>
         <source>No PCs found yet</source>
         <translation>Aún no se encontró ningún PC</translation>
     </message>
@@ -5934,8 +5817,8 @@
         <translation>¿No ves tu PC? Instala en él la app gratuita Satellite.</translation>
     </message>
     <message>
-        <source>Get Satellite ↗</source>
-        <translation>Obtener Satellite ↗</translation>
+        <source>Get Satellite</source>
+        <translation>Obtener Satellite</translation>
     </message>
     <message>
         <source>Scanning…</source>
@@ -5948,6 +5831,18 @@
     <message>
         <source>Pairing is one-time. After this, Dish reconnects to it by itself.</source>
         <translation>El emparejamiento se hace una sola vez. Después, Dish se reconecta por sí solo.</translation>
+    </message>
+    <message>
+        <source>Pair</source>
+        <translation>Emparejar</translation>
+    </message>
+    <message>
+        <source>A PC appears here once Sunshine, Apollo or Wolf is running on it and both machines are on the same network, or use Custom connection.</source>
+        <translation>Un PC aparece aquí en cuanto ejecuta Sunshine, Apollo o Wolf y ambas máquinas están en la misma red, o usa Conexión personalizada.</translation>
+    </message>
+    <message>
+        <source>Custom connection</source>
+        <translation>Conexión personalizada</translation>
     </message>
 </context>
 <context>
@@ -6728,6 +6623,14 @@
         <source>Refusing to connect to a non-local address (%1).</source>
         <translation>Se rechaza la conexión a una dirección no local (%1).</translation>
     </message>
+    <message>
+        <source>%1 resolved only to IPv6, and a satellite can only be reached over IPv4.</source>
+        <translation>%1 solo se resolvió a IPv6, y un satélite solo se puede alcanzar por IPv4.</translation>
+    </message>
+    <message>
+        <source>Could not resolve %1. Check the hostname and your network.</source>
+        <translation>No se pudo resolver %1. Comprueba el nombre de host y tu red.</translation>
+    </message>
 </context>
 <context>
     <name>dish::qml::AppViewModel</name>
@@ -6766,8 +6669,8 @@
         </translation>
     </message>
     <message>
-        <source>Open Connections to add one</source>
-        <translation>Abre Conexiones para añadir una</translation>
+        <source>Looking for PCs on your network…</source>
+        <translation>Buscando PCs en tu red…</translation>
     </message>
     <message numerus="yes">
         <source>%1 of %n online</source>
@@ -6803,6 +6706,30 @@
     <message>
         <source>Open your desktop Bluetooth settings to turn Bluetooth on.</source>
         <translation>Abre los ajustes de Bluetooth de tu escritorio para activar Bluetooth.</translation>
+    </message>
+    <message>
+        <source>Satellite only accepts IPv4 addresses or hostnames.</source>
+        <translation>Satellite solo acepta direcciones IPv4 o nombres de host.</translation>
+    </message>
+    <message>
+        <source>No PCs yet</source>
+        <translation>Aún no hay PCs</translation>
+    </message>
+    <message>
+        <source>That machine is reachable, but no Moonlight host is listening on port %1.</source>
+        <translation>Ese equipo es accesible, pero no hay ningún host Moonlight escuchando en el puerto %1.</translation>
+    </message>
+    <message>
+        <source>%1 did not answer in time on port %2. Check that it is awake and on the same network.</source>
+        <translation>%1 no respondió a tiempo en el puerto %2. Comprueba que esté encendido y en la misma red.</translation>
+    </message>
+    <message>
+        <source>The host at %1:%2 did not answer as a Moonlight host.</source>
+        <translation>El host en %1:%2 no respondió como un host Moonlight.</translation>
+    </message>
+    <message>
+        <source>Could not reach %1:%2. Check the address and make sure Sunshine, Apollo, or Wolf is running.</source>
+        <translation>No se pudo contactar con %1:%2. Comprueba la dirección y asegúrate de que Sunshine, Apollo o Wolf esté ejecutándose.</translation>
     </message>
 </context>
 <context>

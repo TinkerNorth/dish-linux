@@ -510,26 +510,6 @@
         <translation>Otkaži</translation>
     </message>
     <message>
-        <source>Add a PC by address</source>
-        <translation>Dodaj računar po adresi</translation>
-    </message>
-    <message>
-        <source>192.168.1.50 or hostname[:port]</source>
-        <translation>192.168.1.50 ili naziv[:port]</translation>
-    </message>
-    <message>
-        <source>PC address</source>
-        <translation>Adresa računara</translation>
-    </message>
-    <message>
-        <source>Add</source>
-        <translation>Dodaj</translation>
-    </message>
-    <message>
-        <source>Satellite uses IPv4 (default port 9876). Use port 47989 or a bracketed IPv6 address for Moonlight (Sunshine, Apollo, Wolf).</source>
-        <translation>Satellite koristi IPv4 (zadani port 9876). Koristite port 47989 ili IPv6 adresu u uglastim zagradama za Moonlight (Sunshine, Apollo, Wolf).</translation>
-    </message>
-    <message>
         <source>Saved PCs</source>
         <translation>Sačuvani računari</translation>
     </message>
@@ -582,12 +562,8 @@
         <translation>Kontrola miša nije podržana</translation>
     </message>
     <message>
-        <source>Found on your network</source>
-        <translation>Pronađeno na vašoj mreži</translation>
-    </message>
-    <message>
-        <source>scanning…</source>
-        <translation>skeniranje…</translation>
+        <source>Found on network</source>
+        <translation>Pronađeno na mreži</translation>
     </message>
     <message numerus="yes">
         <source>%n found</source>
@@ -598,28 +574,12 @@
         </translation>
     </message>
     <message>
-        <source>Scanning…</source>
-        <translation>Skeniranje…</translation>
-    </message>
-    <message>
-        <source>Scan</source>
-        <translation>Skeniraj</translation>
-    </message>
-    <message>
         <source>No unpaired Satellites found</source>
         <translation>Nisu pronađeni neupareni Satellite domaćini</translation>
     </message>
     <message>
-        <source>Start the free Satellite app on your PC on the same network, or add its address above.</source>
-        <translation>Pokrenite besplatnu aplikaciju Satellite na računaru na istoj mreži ili dodajte njegovu adresu iznad.</translation>
-    </message>
-    <message>
-        <source>Get Satellite ↗</source>
-        <translation>Preuzmi Satellite ↗</translation>
-    </message>
-    <message>
-        <source>Pair…</source>
-        <translation>Upari…</translation>
+        <source>Get Satellite</source>
+        <translation>Preuzmi Satellite</translation>
     </message>
     <message numerus="yes">
         <source>%n binding(s)</source>
@@ -724,6 +684,38 @@
     <message>
         <source>Mouse control is off</source>
         <translation>Kontrola miša je isključena</translation>
+    </message>
+    <message>
+        <source>Looking for PCs on your network…</source>
+        <translation>Traženje računara na vašoj mreži…</translation>
+    </message>
+    <message>
+        <source>Custom connection</source>
+        <translation>Prilagođena veza</translation>
+    </message>
+    <message>
+        <source>Scan again</source>
+        <translation>Skeniraj ponovo</translation>
+    </message>
+    <message>
+        <source>No PCs found yet</source>
+        <translation>Još nema pronađenih PC-a</translation>
+    </message>
+    <message>
+        <source>Start Satellite, Sunshine, Apollo, or Wolf on a PC on the same network, or open Custom connection.</source>
+        <translation>Pokrenite Satellite, Sunshine, Apollo ili Wolf na računaru na istoj mreži, ili otvorite Prilagođena veza.</translation>
+    </message>
+    <message>
+        <source>Found</source>
+        <translation>Pronađen</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>Pretraživanje…</translation>
+    </message>
+    <message>
+        <source>Start the free Satellite app on your PC on the same network, or open Custom connection.</source>
+        <translation>Pokrenite besplatnu aplikaciju Satellite na računaru na istoj mreži ili otvorite Prilagođena veza.</translation>
     </message>
 </context>
 <context>
@@ -956,10 +948,6 @@
     <message>
         <source>Sends to</source>
         <translation>Šalje na</translation>
-    </message>
-    <message>
-        <source>+ Add a PC</source>
-        <translation>+ Dodaj računar</translation>
     </message>
     <message>
         <source>No PCs saved yet. Add a Satellite or Moonlight PC to start binding.</source>
@@ -1240,6 +1228,14 @@
     <message>
         <source>The controller disconnected during the Direct claim. Replug to retry.</source>
         <translation>Kontroler je prekinuo vezu tokom Direct preuzimanja. Ponovo ga priključite za novi pokušaj.</translation>
+    </message>
+    <message>
+        <source>Manage connections</source>
+        <translation>Upravljaj vezama</translation>
+    </message>
+    <message>
+        <source>Custom connection</source>
+        <translation>Prilagođena veza</translation>
     </message>
 </context>
 <context>
@@ -1685,6 +1681,65 @@
     <message>
         <source>Dismiss</source>
         <translation>Odbaci</translation>
+    </message>
+</context>
+<context>
+    <name>CustomConnectionDialog</name>
+    <message>
+        <source>Auto</source>
+        <translation>Automatski</translation>
+    </message>
+    <message>
+        <source>Satellite</source>
+        <translation>Satelit</translation>
+    </message>
+    <message>
+        <source>Moonlight</source>
+        <translation>Moonlight</translation>
+    </message>
+    <message>
+        <source>Connections</source>
+        <translation>Veze</translation>
+    </message>
+    <message>
+        <source>Custom connection</source>
+        <translation>Prilagođena veza</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Otkaži</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>Poveži se</translation>
+    </message>
+    <message>
+        <source>Enter a PC address or hostname. Pick Satellite or Moonlight, or leave Auto to detect by port.</source>
+        <translation>Unesite adresu PC-a ili naziv hosta. Odaberite Satelit ili Moonlight, ili ostavite Automatski za prepoznavanje po portu.</translation>
+    </message>
+    <message>
+        <source>192.168.1.50 or hostname[:port]</source>
+        <translation>192.168.1.50 ili naziv[:port]</translation>
+    </message>
+    <message>
+        <source>PC address</source>
+        <translation>Adresa računara</translation>
+    </message>
+    <message>
+        <source>Name (optional)</source>
+        <translation>Ime (opcionalno)</translation>
+    </message>
+    <message>
+        <source>Host name</source>
+        <translation>Naziv hosta</translation>
+    </message>
+    <message>
+        <source>Satellite uses IPv4 (default port 9443). Use Moonlight or port 47989 for Sunshine, Apollo, or Wolf.</source>
+        <translation>Satellite koristi IPv4 (zadani port 9443). Za Sunshine, Apollo ili Wolf koristite Moonlight ili port 47989.</translation>
+    </message>
+    <message>
+        <source>Connecting…</source>
+        <translation>Povezivanje…</translation>
     </message>
 </context>
 <context>
@@ -2748,10 +2803,6 @@
         <translation>Nijedan nije sačuvan</translation>
     </message>
     <message>
-        <source>Add a PC</source>
-        <translation>Dodaj računar</translation>
-    </message>
-    <message>
         <source>Satellite</source>
         <translation>Satelit</translation>
     </message>
@@ -3038,6 +3089,42 @@
     <message>
         <source>Mouse control is off</source>
         <translation>Kontrola miša je isključena</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n found</source>
+        <translation>
+            <numerusform>%n pronađen</numerusform>
+            <numerusform>%n pronađena</numerusform>
+            <numerusform>%n pronađenih</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Manage connections</source>
+        <translation>Upravljaj vezama</translation>
+    </message>
+    <message>
+        <source>Looking for PCs on your network…</source>
+        <translation>Traženje računara na vašoj mreži…</translation>
+    </message>
+    <message>
+        <source>Add a connection</source>
+        <translation>Dodaj vezu</translation>
+    </message>
+    <message>
+        <source>Found</source>
+        <translation>Pronađen</translation>
+    </message>
+    <message>
+        <source>Found on network</source>
+        <translation>Pronađeno na mreži</translation>
+    </message>
+    <message>
+        <source>Pair to see capabilities</source>
+        <translation>Uparite da vidite mogućnosti</translation>
+    </message>
+    <message>
+        <source>Custom connection</source>
+        <translation>Prilagođena veza</translation>
     </message>
 </context>
 <context>
@@ -4188,139 +4275,7 @@
     </message>
 </context>
 <context>
-    <name>MoonlightHostsPage</name>
-    <message>
-        <source>Moonlight hosts</source>
-        <translation>Moonlight hostovi</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n found</source>
-        <translation>
-            <numerusform>%n pronađen</numerusform>
-            <numerusform>%n pronađena</numerusform>
-            <numerusform>%n pronađenih</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n paired</source>
-        <translation>
-            <numerusform>%n uparen</numerusform>
-            <numerusform>%n uparena</numerusform>
-            <numerusform>%n uparenih</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Found</source>
-        <translation>Pronađen</translation>
-    </message>
-    <message>
-        <source>scanning…</source>
-        <translation>skeniranje…</translation>
-    </message>
-    <message>
-        <source>Add by address…</source>
-        <translation>Dodaj po adresi…</translation>
-    </message>
-    <message>
-        <source>Scanning…</source>
-        <translation>Skeniranje…</translation>
-    </message>
-    <message>
-        <source>Scan</source>
-        <translation>Skeniraj</translation>
-    </message>
-    <message>
-        <source>Looking for Moonlight hosts</source>
-        <translation>Traženje Moonlight hostova</translation>
-    </message>
-    <message>
-        <source>Scanning your network for hosts advertising GameStream. They appear here as they answer.</source>
-        <translation>Skeniranje vaše mreže za hostove koji oglašavaju GameStream. Pojavljuju se ovdje čim odgovore.</translation>
-    </message>
-    <message>
-        <source>No Moonlight hosts found</source>
-        <translation>Nema pronađenih Moonlight hostova</translation>
-    </message>
-    <message>
-        <source>A PC appears here once Sunshine, Apollo or Wolf is running on it and both machines are on the same network. You can also add one by address.</source>
-        <translation>PC se pojavi ovdje čim na njemu radi Sunshine, Apollo ili Wolf i obje mašine su na istoj mreži. Možete ga dodati i po adresi.</translation>
-    </message>
-    <message>
-        <source>Get Sunshine ↗</source>
-        <translation>Preuzmi Sunshine ↗</translation>
-    </message>
-    <message>
-        <source>%1, Moonlight host, %2</source>
-        <translation>%1, Moonlight host, %2</translation>
-    </message>
-    <message>
-        <source>In use by %1</source>
-        <translation>Koristi ga %1</translation>
-    </message>
-    <message>
-        <source>Session</source>
-        <translation>Sesija</translation>
-    </message>
-    <message>
-        <source>Pair again</source>
-        <translation>Upari ponovo</translation>
-    </message>
-    <message>
-        <source>Pair…</source>
-        <translation>Upari…</translation>
-    </message>
-    <message>
-        <source>More actions for %1</source>
-        <translation>Više radnji za %1</translation>
-    </message>
-    <message>
-        <source>Pairing is one-time trust, not a connection. Dish re-checks it when you use a controller.</source>
-        <translation>Uparivanje je jednokratno povjerenje, a ne veza. Dish ga ponovo provjeri kad upotrijebite kontroler.</translation>
-    </message>
-    <message>
-        <source>Quit session</source>
-        <translation>Prekini sesiju</translation>
-    </message>
-    <message>
-        <source>Forget</source>
-        <translation>Zaboravi</translation>
-    </message>
-    <message>
-        <source>Forget %1?</source>
-        <translation>Zaboraviti %1?</translation>
-    </message>
-    <message>
-        <source>Dish deletes its pairing and you will need the PIN again. %1 keeps its own record of this device until you remove it there.</source>
-        <translation>Dish briše svoje uparivanje i PIN će vam ponovo biti potreban. %1 čuva vlastiti zapis o ovom uređaju dok ga tamo ne uklonite.</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>Otkaži</translation>
-    </message>
-    <message>
-        <source>Moonlight host</source>
-        <translation>Moonlight host</translation>
-    </message>
-    <message>
-        <source>Add a host by address</source>
-        <translation>Dodaj host po adresi</translation>
-    </message>
-    <message>
-        <source>Add</source>
-        <translation>Dodaj</translation>
-    </message>
-    <message>
-        <source>Enter the host IP address or hostname. Dish uses the standard Moonlight ports.</source>
-        <translation>Unesite IP adresu ili ime hosta. Dish koristi standardne Moonlight portove.</translation>
-    </message>
-    <message>
-        <source>192.168.1.20</source>
-        <translation>192.168.1.20</translation>
-    </message>
-    <message>
-        <source>Name (optional)</source>
-        <translation>Ime (opcionalno)</translation>
-    </message>
+    <name>MoonlightPairingDialog</name>
     <message>
         <source>Pairing</source>
         <translation>Uparivanje</translation>
@@ -4330,44 +4285,12 @@
         <translation>Upari sa %1</translation>
     </message>
     <message>
+        <source>Cancel</source>
+        <translation>Otkaži</translation>
+    </message>
+    <message>
         <source>Done</source>
         <translation>Gotovo</translation>
-    </message>
-    <message>
-        <source>Type %1 into the Moonlight or Sunshine page on %2.</source>
-        <translation>Upišite %1 na Moonlight ili Sunshine stranicu na %2.</translation>
-    </message>
-    <message>
-        <source>Check that the code went into the right host, then try again.</source>
-        <translation>Provjerite je li kod unesen na pravi host, pa pokušajte ponovo.</translation>
-    </message>
-    <message>
-        <source>Waiting for the host to accept the PIN…</source>
-        <translation>Čeka se da host prihvati PIN…</translation>
-    </message>
-    <message>
-        <source>Moonlight host (Sunshine, Apollo or Wolf)</source>
-        <translation>Moonlight host (Sunshine, Apollo ili Wolf)</translation>
-    </message>
-    <message>
-        <source>New code</source>
-        <translation>Novi kod</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n bindings ride on it and will be dropped:</source>
-        <translation>
-            <numerusform>%n povezivanje se oslanja na njega i bit će uklonjeno:</numerusform>
-            <numerusform>%n povezivanja se oslanjaju na njega i bit će uklonjena:</numerusform>
-            <numerusform>%n povezivanja se oslanja na njega i bit će uklonjeno:</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>Its session ends for the %n controllers on it.</source>
-        <translation>
-            <numerusform>Sesija se završava za %n kontroler na njemu.</numerusform>
-            <numerusform>Sesija se završava za %n kontrolera na njemu.</numerusform>
-            <numerusform>Sesija se završava za %n kontrolera na njemu.</numerusform>
-        </translation>
     </message>
     <message>
         <source>%1 did not answer. Check that it is switched on and on this network.</source>
@@ -4382,52 +4305,20 @@
         <translation>Dish nije mogao pripremiti vlastiti identitet za uparivanje. Pokušajte ponovo.</translation>
     </message>
     <message>
-        <source>Paired</source>
-        <translation>Uparen</translation>
+        <source>Check that the code went into the right host, then try again.</source>
+        <translation>Provjerite je li kod unesen na pravi host, pa pokušajte ponovo.</translation>
     </message>
     <message>
-        <source>Remembered</source>
-        <translation>Zapamćen</translation>
+        <source>Type %1 into the Moonlight or Sunshine page on %2.</source>
+        <translation>Upišite %1 na Moonlight ili Sunshine stranicu na %2.</translation>
     </message>
     <message>
-        <source>Not paired</source>
-        <translation>Nije uparen</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n controllers</source>
-        <translation>
-            <numerusform>%n kontroler</numerusform>
-            <numerusform>%n kontrolera</numerusform>
-            <numerusform>%n kontrolera</numerusform>
-        </translation>
+        <source>Waiting for the host to accept the PIN…</source>
+        <translation>Čeka se da host prihvati PIN…</translation>
     </message>
     <message>
-        <source>Pairing…</source>
-        <translation>Uparivanje…</translation>
-    </message>
-    <message>
-        <source>Starting…</source>
-        <translation>Pokretanje…</translation>
-    </message>
-    <message>
-        <source>Connecting…</source>
-        <translation>Povezivanje…</translation>
-    </message>
-    <message>
-        <source>Streaming</source>
-        <translation>Striming</translation>
-    </message>
-    <message>
-        <source>Unsteady</source>
-        <translation>Nestabilan</translation>
-    </message>
-    <message>
-        <source>Failed</source>
-        <translation>Neuspjelo</translation>
-    </message>
-    <message>
-        <source>Disconnected</source>
-        <translation>Prekinuto</translation>
+        <source>New code</source>
+        <translation>Novi kod</translation>
     </message>
 </context>
 <context>
@@ -4528,10 +4419,6 @@
         <translation>Instalirajte Satellite na računar ili dodajte Moonlight domaćina.</translation>
     </message>
     <message>
-        <source>Add a PC</source>
-        <translation>Dodaj računar</translation>
-    </message>
-    <message>
         <source>Session %1. Pointer %2.</source>
         <translation>Sesija %1. Pokazivač %2.</translation>
     </message>
@@ -4546,6 +4433,10 @@
     <message>
         <source>Pointer</source>
         <translation>Pokazivač</translation>
+    </message>
+    <message>
+        <source>Add a connection</source>
+        <translation>Dodaj vezu</translation>
     </message>
 </context>
 <context>
@@ -4581,10 +4472,6 @@
     <message>
         <source>Connection</source>
         <translation>Veza</translation>
-    </message>
-    <message>
-        <source>Pair…</source>
-        <translation>Upari…</translation>
     </message>
     <message>
         <source>Pair</source>
@@ -5841,10 +5728,6 @@
 <context>
     <name>WizardDestinationPage</name>
     <message>
-        <source>Pair…</source>
-        <translation>Upari…</translation>
-    </message>
-    <message>
         <source>Continue ›</source>
         <translation>Nastavi ›</translation>
     </message>
@@ -5921,12 +5804,12 @@
         <translation>Odaberite PC kojim će ovaj kontroler upravljati.</translation>
     </message>
     <message>
-        <source>Scanning your Wi-Fi for a Satellite host.</source>
-        <translation>Skeniranje vašeg Wi-Fija za Satelit host.</translation>
+        <source>Looking for PCs on your network…</source>
+        <translation>Traženje računara na vašoj mreži…</translation>
     </message>
     <message>
-        <source>Scanning your Wi-Fi</source>
-        <translation>Skeniranje vašeg Wi-Fija</translation>
+        <source>Found on network</source>
+        <translation>Pronađeno na mreži</translation>
     </message>
     <message numerus="yes">
         <source>%n found</source>
@@ -5949,10 +5832,6 @@
         <translation>Moonlight host · %1</translation>
     </message>
     <message>
-        <source>A PC appears here once Sunshine, Apollo or Wolf is running on it and both machines are on the same network. You can also add one by address.</source>
-        <translation>PC se pojavi ovdje čim na njemu radi Sunshine, Apollo ili Wolf i obje mašine su na istoj mreži. Možete ga dodati i po adresi.</translation>
-    </message>
-    <message>
         <source>No PCs found yet</source>
         <translation>Još nema pronađenih PC-a</translation>
     </message>
@@ -5965,8 +5844,8 @@
         <translation>Ne vidite svoj PC? Instalirajte besplatnu aplikaciju Satellite na njega.</translation>
     </message>
     <message>
-        <source>Get Satellite ↗</source>
-        <translation>Preuzmi Satellite ↗</translation>
+        <source>Get Satellite</source>
+        <translation>Preuzmi Satellite</translation>
     </message>
     <message>
         <source>Scanning…</source>
@@ -5979,6 +5858,18 @@
     <message>
         <source>Pairing is one-time. After this, Dish reconnects to it by itself.</source>
         <translation>Uparivanje je jednokratno. Nakon toga se Dish sam ponovo povezuje s njim.</translation>
+    </message>
+    <message>
+        <source>Pair</source>
+        <translation>Upari</translation>
+    </message>
+    <message>
+        <source>A PC appears here once Sunshine, Apollo or Wolf is running on it and both machines are on the same network, or use Custom connection.</source>
+        <translation>PC se pojavi ovdje čim na njemu radi Sunshine, Apollo ili Wolf i obje mašine su na istoj mreži, ili koristite Prilagođena veza.</translation>
+    </message>
+    <message>
+        <source>Custom connection</source>
+        <translation>Prilagođena veza</translation>
     </message>
 </context>
 <context>
@@ -6759,6 +6650,14 @@
         <source>Refusing to connect to a non-local address (%1).</source>
         <translation>Odbijeno povezivanje na nelokalnu adresu (%1).</translation>
     </message>
+    <message>
+        <source>%1 resolved only to IPv6, and a satellite can only be reached over IPv4.</source>
+        <translation>%1 je razriješen samo na IPv6, a satelit je dostupan samo preko IPv4.</translation>
+    </message>
+    <message>
+        <source>Could not resolve %1. Check the hostname and your network.</source>
+        <translation>Nije moguće razriješiti %1. Provjerite ime hosta i vašu mrežu.</translation>
+    </message>
 </context>
 <context>
     <name>dish::qml::AppViewModel</name>
@@ -6799,8 +6698,8 @@
         </translation>
     </message>
     <message>
-        <source>Open Connections to add one</source>
-        <translation>Otvorite Veze da dodate jednu</translation>
+        <source>Looking for PCs on your network…</source>
+        <translation>Traženje računara na vašoj mreži…</translation>
     </message>
     <message numerus="yes">
         <source>%1 of %n online</source>
@@ -6837,6 +6736,30 @@
     <message>
         <source>Open your desktop Bluetooth settings to turn Bluetooth on.</source>
         <translation>Otvorite podešavanja Bluetootha na radnoj površini da uključite Bluetooth.</translation>
+    </message>
+    <message>
+        <source>Satellite only accepts IPv4 addresses or hostnames.</source>
+        <translation>Satellite prihvata samo IPv4 adrese ili nazive hostova.</translation>
+    </message>
+    <message>
+        <source>No PCs yet</source>
+        <translation>Još nema računara</translation>
+    </message>
+    <message>
+        <source>That machine is reachable, but no Moonlight host is listening on port %1.</source>
+        <translation>Taj računar je dostupan, ali na portu %1 nijedan Moonlight host ne osluškuje.</translation>
+    </message>
+    <message>
+        <source>%1 did not answer in time on port %2. Check that it is awake and on the same network.</source>
+        <translation>%1 nije odgovorio na vrijeme na portu %2. Provjerite da je uključen i na istoj mreži.</translation>
+    </message>
+    <message>
+        <source>The host at %1:%2 did not answer as a Moonlight host.</source>
+        <translation>Host na adresi %1:%2 nije odgovorio kao Moonlight host.</translation>
+    </message>
+    <message>
+        <source>Could not reach %1:%2. Check the address and make sure Sunshine, Apollo, or Wolf is running.</source>
+        <translation>Nije moguće kontaktirati %1:%2. Provjerite adresu i da li su Sunshine, Apollo ili Wolf pokrenuti.</translation>
     </message>
 </context>
 <context>

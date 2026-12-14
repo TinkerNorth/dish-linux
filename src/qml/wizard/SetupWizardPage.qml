@@ -34,6 +34,8 @@ Kit.Page {
     // nothing.
     readonly property bool blocksLeave: wizard.step > 0
                                         || wizard.draft.desiredPath === "direct"
+    // Stage 2 (Destination) explicitly invites LAN sweeps even while streaming.
+    readonly property bool wantsDiscovery: wizard.step === 1
 
     readonly property string headerTitle: qsTr("Set up Dish")
     // "changed", not "written": page 3 really does talk to the host (it reads

@@ -27,29 +27,24 @@ ColumnLayout {
 
     // ── The wizard's step contract ──────────────────────────────────────────
     readonly property bool canAdvance: page.draft.hasDestination
-    readonly property string primaryLabel: page.selectedNeedsPairing ? qsTr("Pair…")
+    readonly property string primaryLabel: page.selectedNeedsPairing ? qsTr("Pair")
                                                                      : qsTr("Continue ›")
     readonly property string hint: page.hostCount > 0
                                    ? qsTr("Picking an unpaired host asks for its PIN.")
                                    : qsTr("The scan keeps running while you read.")
-    readonly property bool modalOpen: pairSheet.visible
+    readonly property bool modalOpen: pairSheet.visible || customDialog.visible
 
     function primaryActivated() {
         if (!page.selectedNeedsPairing)
             return true;
-        // The `…` means a dialog opens; the wizard does not step.
+        // Selecting an unpaired host opens the pairing sheet instead of advancing.
         page.pendingHostId = page.draft.hostId;
         pairSheet.openFor(page.draft.hostId, page.draft.hostName);
         return false;
     }
 
     function activated() {
-        if (!App.scanning)
-            App.startDiscovery();
-        // The Moonlight sweep is a separate one-shot, and trust is re-asked on
-        // entering rather than watched: a Moonlight host reports no liveness.
-        if (!App.moonlightScanning)
-            App.scanMoonlight();
+        App.rescanAll();
         for (let i = 0; i < page.moonlightRows.length; ++i)
             App.probeMoonlightHost(page.moonlightRows[i].uuid);
     }
@@ -59,6 +54,7 @@ ColumnLayout {
     readonly property int hostCount: App.connectionModel.count + App.discoveredServers.length
                                      + page.moonlightRows.length
     property bool selectedNeedsPairing: false
+    property bool waitingForCustomPair: false
     // The host THIS page asked the user to pair. Compared on pairingSucceeded.
     property string pendingHostId: ""
     // Bumped on every state move so the invokable-backed slot accounting in the
@@ -168,7 +164,19 @@ ColumnLayout {
     Connections {
         target: App
 
-        function onStateChanged() { page.accounting += 1; }
+        function onStateChanged() {
+            page.accounting += 1;
+            if (page.visible && page.waitingForCustomPair && App.pairingActive && !pairSheet.visible) {
+                page.waitingForCustomPair = false;
+                const name = App.pairingServerName;
+                const id = App.pairingServerId;
+                App.clearPairingTarget();
+                page.pendingHostId = id;
+                page.draft.chooseDestination(id, name, "satellite");
+                page.selectedNeedsPairing = true;
+                pairSheet.openFor(id, name);
+            }
+        }
 
         // Gate on THIS page's pending host: a background reconnect raises the
         // same signal, and following it would bind a host the user never saw.
@@ -194,7 +202,7 @@ ColumnLayout {
     }
     Label {
         text: page.hostCount > 0 ? qsTr("Pick the PC this controller should drive.")
-                                 : qsTr("Scanning your Wi-Fi for a Satellite host.")
+                                 : qsTr("Looking for PCs on your network…")
         color: Theme.muted
         font.pixelSize: Tokens.textSummary
         lineHeight: 1.5
@@ -203,7 +211,7 @@ ColumnLayout {
     }
 
     Kit.DishProgressBar {
-        visible: App.scanning
+        visible: App.discoveryActive || App.scanning || App.moonlightScanning
         indeterminate: true
         Layout.fillWidth: true
         Layout.topMargin: Tokens.s2
@@ -217,7 +225,7 @@ ColumnLayout {
 
         Kit.Eyebrow {
             mutedTone: true
-            text: qsTr("Scanning your Wi-Fi")
+            text: qsTr("Found on network")
             Layout.fillWidth: true
         }
         // Counts the rows the picker OFFERS (remembered ∪ found) — App.foundCount
@@ -365,14 +373,27 @@ ColumnLayout {
         }
     }
 
-    Label {
-        visible: page.moonlightRows.length === 0 && page.hostCount > 0
-        text: qsTr("A PC appears here once Sunshine, Apollo or Wolf is running on it and both machines are on the same network. You can also add one by address.")
-        color: Theme.mutedStrong
-        font.pixelSize: Tokens.textDetail
-        wrapMode: Text.WordWrap
+    RowLayout {
+        visible: page.hostCount > 0
         Layout.fillWidth: true
         Layout.topMargin: Tokens.s2
+        spacing: Tokens.s4
+
+        Label {
+            visible: page.moonlightRows.length === 0
+            text: qsTr("A PC appears here once Sunshine, Apollo or Wolf is running on it and both machines are on the same network, or use Custom connection.")
+            color: Theme.mutedStrong
+            font.pixelSize: Tokens.textDetail
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
+        }
+
+        Kit.DishButton {
+            text: qsTr("Custom connection")
+            variant: Kit.DishButton.Outline
+            size: Kit.DishButton.Small
+            onClicked: customDialog.open()
+        }
     }
 
     // Empty is a STATE, with the next step in it — never a bare spinner and
@@ -391,7 +412,7 @@ ColumnLayout {
         Layout.minimumHeight: Tokens.s5
     }
 
-    // ── Bottom-pinned: the two things that actually fix an empty scan ───────
+    // ── Bottom-pinned: the ways out of an empty scan ──────────────────────
     Kit.Callout {
         visible: page.hostCount === 0
         tone: Kit.Callout.Info
@@ -399,17 +420,23 @@ ColumnLayout {
         Layout.fillWidth: true
 
         Kit.DishButton {
-            text: qsTr("Get Satellite ↗")
+            text: qsTr("Custom connection")
+            variant: Kit.DishButton.Outline
+            size: Kit.DishButton.Small
+            onClicked: customDialog.open()
+        }
+        Kit.DishButton {
+            text: qsTr("Get Satellite")
             variant: Kit.DishButton.Outline
             size: Kit.DishButton.Small
             onClicked: App.openExternalUrl(page.satelliteUrl)
         }
         Kit.DishButton {
-            text: App.scanning ? qsTr("Scanning…") : qsTr("Rescan")
+            text: (App.scanning || App.moonlightScanning) ? qsTr("Scanning…") : qsTr("Rescan")
             variant: Kit.DishButton.Outline
             size: Kit.DishButton.Small
-            enabled: !App.scanning
-            onClicked: App.startDiscovery()
+            enabled: !(App.scanning || App.moonlightScanning)
+            onClicked: App.rescanAll()
         }
     }
 
@@ -422,6 +449,12 @@ ColumnLayout {
         Layout.fillWidth: true
     }
 
-    // The one shared sheet, two callers (here and Connections).
+    // Shared pairing and custom-connection sheets.
     Pages.PairingDialog { id: pairSheet }
+    Pages.CustomConnectionDialog {
+        id: customDialog
+        onSubmitted: function (transport, pairingStarted) {
+            page.waitingForCustomPair = (transport !== "moonlight" && pairingStarted);
+        }
+    }
 }

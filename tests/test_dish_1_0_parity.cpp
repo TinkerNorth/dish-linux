@@ -507,3 +507,130 @@ TEST_CASE("D-82: unified ControllerPage, floating token chrome, and scroll smoot
     CHECK(pageKit.contains(QStringLiteral("Flickable.StopAtBounds")));
     CHECK(pageKit.contains(QStringLiteral("nestedScrollableTakesWheel")));
 }
+
+TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA invariants",
+          "[dish10][d83]") {
+    const QString root = QStringLiteral(DISH_SOURCE_DIR);
+
+    // Dead MoonlightHostsPage is removed cleanly from disk and CMakeLists.txt.
+    CHECK_FALSE(QFileInfo::exists(root + QStringLiteral("/src/qml/pages/MoonlightHostsPage.qml")));
+    const QString cmake = readTextFile(root + QStringLiteral("/CMakeLists.txt"));
+    CHECK_FALSE(cmake.contains(QStringLiteral("MoonlightHostsPage.qml")));
+    CHECK(cmake.contains(QStringLiteral("CustomConnectionDialog.qml")));
+    CHECK(cmake.contains(QStringLiteral("MoonlightPairingDialog.qml")));
+    CHECK(cmake.contains(QStringLiteral("ForegroundDiscovery.h")));
+    CHECK(cmake.contains(QStringLiteral("CustomConnectionParse.h")));
+
+    // PcCard empty CTA uses "Add a connection" in the fixed 340 px box.
+    const QString pcCard = readTextFile(root + QStringLiteral("/src/qml/kit/PcCard.qml"));
+    CHECK(pcCard.contains(QStringLiteral("Add a connection")));
+    CHECK_FALSE(pcCard.contains(QStringLiteral("Add a PC")));
+
+    // HomePage surfaces live discovered Satellites + Moonlight hosts, indeterminate
+    // empty loader, "Manage connections", "Add a connection", and separate "Custom connection".
+    const QString homePage = readTextFile(root + QStringLiteral("/src/qml/pages/HomePage.qml"));
+    CHECK(homePage.contains(QStringLiteral("Manage connections")));
+    CHECK(homePage.contains(QStringLiteral("Add a connection")));
+    CHECK(homePage.contains(QStringLiteral("Custom connection")));
+    CHECK(homePage.contains(QStringLiteral("Looking for PCs on your network…")));
+    CHECK(homePage.contains(QStringLiteral("DishProgressBar")));
+    CHECK(homePage.contains(QStringLiteral("foundSatelliteModel")));
+    CHECK(homePage.contains(QStringLiteral("foundMoonlightModel")));
+    CHECK(homePage.contains(QStringLiteral("MoonlightPairingDialog")));
+    CHECK(homePage.contains(QStringLiteral("CustomConnectionDialog")));
+
+    // ConnectionsPage uses unified Custom connection + Scan again + steady empty/found loaders,
+    // splits paired Moonlight PCs from found unpaired hosts, and hides duplicate top controls.
+    const QString connPage =
+        readTextFile(root + QStringLiteral("/src/qml/pages/ConnectionsPage.qml"));
+    CHECK(connPage.contains(QStringLiteral("wantsDiscovery: true")));
+    CHECK(connPage.contains(QStringLiteral("Custom connection")));
+    CHECK(connPage.contains(QStringLiteral("Scan again")));
+    CHECK(connPage.contains(QStringLiteral("Looking for PCs on your network…")));
+    CHECK(connPage.contains(QStringLiteral("Searching…")));
+    CHECK(connPage.contains(QStringLiteral("Found on network")));
+    CHECK(connPage.contains(QStringLiteral("Get Satellite")));
+    CHECK(connPage.contains(QStringLiteral("App.discoveryActive || page.scanningAny")));
+    CHECK(connPage.contains(QStringLiteral("visible: !page.emptyEverywhere")));
+    CHECK(connPage.contains(QStringLiteral("App.rescanAll()")));
+    CHECK(connPage.contains(QStringLiteral("moonlightPcModel")));
+    CHECK(connPage.contains(QStringLiteral("foundMoonlightModel")));
+    CHECK(connPage.contains(QStringLiteral("foundSatelliteModel")));
+    CHECK(connPage.contains(QStringLiteral("savedCount")));
+    CHECK_FALSE(connPage.contains(QStringLiteral("Found on your network")));
+    CHECK_FALSE(connPage.contains(QStringLiteral("Get Satellite ↗")));
+    CHECK_FALSE(connPage.contains(QStringLiteral("Add a PC by address")));
+    CHECK_FALSE(connPage.contains(QStringLiteral("Pair…")));
+
+    // CustomConnectionDialog stays open while probing and surfaces inline status/errors.
+    const QString customDialog =
+        readTextFile(root + QStringLiteral("/src/qml/pages/CustomConnectionDialog.qml"));
+    CHECK(customDialog.contains(QStringLiteral("App.customConnectionBusy")));
+    CHECK(customDialog.contains(QStringLiteral("App.customConnectionError")));
+    CHECK(customDialog.contains(QStringLiteral("onCustomConnectionSucceeded")));
+    CHECK(customDialog.contains(QStringLiteral("Connecting…")));
+    CHECK(customDialog.contains(QStringLiteral("cancelCustomConnection()")));
+
+    // ControllerPage offers Manage connections + separate Custom connection when empty.
+    const QString ctrlPage =
+        readTextFile(root + QStringLiteral("/src/qml/pages/ControllerPage.qml"));
+    CHECK(ctrlPage.contains(QStringLiteral("Manage connections")));
+    CHECK(ctrlPage.contains(QStringLiteral("Custom connection")));
+    CHECK_FALSE(ctrlPage.contains(QStringLiteral("+ Add a PC")));
+
+    // PcDetailPage drops ellipsis from Pair CTA and routes Moonlight Pair through shared PIN dialog.
+    const QString detailPage =
+        readTextFile(root + QStringLiteral("/src/qml/pages/PcDetailPage.qml"));
+    CHECK_FALSE(detailPage.contains(QStringLiteral("Pair…")));
+    CHECK(detailPage.contains(QStringLiteral("MoonlightPairingDialog")));
+
+    // Wizard Stage 2 marks wantsDiscovery, offers Custom connection, steady loader, and Rescan.
+    const QString setupPage =
+        readTextFile(root + QStringLiteral("/src/qml/wizard/SetupWizardPage.qml"));
+    CHECK(setupPage.contains(QStringLiteral("wantsDiscovery: wizard.step === 1")));
+    const QString destPage =
+        readTextFile(root + QStringLiteral("/src/qml/wizard/WizardDestinationPage.qml"));
+    CHECK(destPage.contains(QStringLiteral("Custom connection")));
+    CHECK(destPage.contains(QStringLiteral("App.rescanAll()")));
+    CHECK(destPage.contains(
+        QStringLiteral("App.discoveryActive || App.scanning || App.moonlightScanning")));
+    CHECK(destPage.contains(QStringLiteral("Found on network")));
+    CHECK(destPage.contains(QStringLiteral("Looking for PCs on your network…")));
+    CHECK(destPage.contains(QStringLiteral("Get Satellite")));
+    CHECK_FALSE(destPage.contains(QStringLiteral("Scanning your Wi-Fi")));
+    CHECK_FALSE(destPage.contains(QStringLiteral("Get Satellite ↗")));
+    CHECK_FALSE(destPage.contains(QStringLiteral("Pair…")));
+
+    // Continuous discovery gate in AppModel + Main/AppShell + grace/diff + hostname resolution.
+    const QString mainQml = readTextFile(root + QStringLiteral("/src/qml/Main.qml"));
+    CHECK(mainQml.contains(QStringLiteral("Window.Minimized")));
+    CHECK(mainQml.contains(
+        QStringLiteral("Component.onCompleted: App.setWindowVisible(root.foregroundVisible)")));
+    const QString shellQml = readTextFile(root + QStringLiteral("/src/qml/AppShell.qml"));
+    CHECK(shellQml.contains(QStringLiteral("setDiscoverySurfaceActive")));
+    const QString appVmCpp = readTextFile(root + QStringLiteral("/src/qml/AppViewModel.cpp"));
+    CHECK_FALSE(appVmCpp.contains(QStringLiteral("Open Connections to add one")));
+    CHECK(appVmCpp.contains(QStringLiteral("Looking for PCs on your network…")));
+    CHECK(appVmCpp.contains(QStringLiteral("No PCs yet")));
+    const QString appModelCpp = readTextFile(root + QStringLiteral("/src/AppModel.cpp"));
+    CHECK(appModelCpp.contains(QStringLiteral("kForegroundDiscoveryIntervalMs")));
+    CHECK(appModelCpp.contains(QStringLiteral("stopDiscovery()")));
+    const QString fgHeader =
+        readTextFile(root + QStringLiteral("/src/core/reducer/ForegroundDiscovery.h"));
+    CHECK(fgHeader.contains(QStringLiteral("advanceDiscoveryGrace")));
+    CHECK(fgHeader.contains(
+        QStringLiteral("in.discoveryActive || in.satelliteScanning || in.moonlightScanning")));
+    const QString wifiCpp =
+        readTextFile(root + QStringLiteral("/src/Network/WifiConnectionManager.cpp"));
+    CHECK(wifiCpp.contains(QStringLiteral("discoveredHostListsEqual")));
+    CHECK(wifiCpp.contains(QStringLiteral("advanceDiscoveryGrace")));
+    CHECK(wifiCpp.contains(QStringLiteral("selectResolvedSatelliteIpv4")));
+    CHECK(wifiCpp.contains(QStringLiteral("QHostInfo::lookupHost")));
+    CHECK(wifiCpp.contains(
+        QStringLiteral("if (!discovered_.isEmpty() && (hostsChanged || movedServer))")));
+    const QString moonCpp =
+        readTextFile(root + QStringLiteral("/src/source/moonlight/MoonlightManager.cpp"));
+    CHECK(moonCpp.contains(QStringLiteral("discoveredHostListsEqual")));
+    CHECK(moonCpp.contains(QStringLiteral("advanceDiscoveryGrace")));
+    CHECK(moonCpp.contains(QStringLiteral("probeAndAddManualHost")));
+}

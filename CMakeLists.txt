@@ -195,6 +195,7 @@ set(DISH_CORE_SOURCES
     src/core/net/Tofu.cpp
     src/core/net/IpLiterals.h
     src/core/net/IpLiterals.cpp
+    src/core/net/CustomConnectionParse.h
     src/core/update/UpdateVersion.h
     src/core/update/UpdateVersion.cpp
     src/core/update/UpdateManifest.h
@@ -292,6 +293,7 @@ set(DISH_CORE_SOURCES
     src/core/reducer/BindingPresence.h
     src/core/reducer/PickerVisibility.h
     src/core/reducer/FoundVisibility.h
+    src/core/reducer/ForegroundDiscovery.h
     src/core/reducer/RumbleRouting.h
     src/core/reducer/BatteryRouting.h
     src/core/reducer/BatteryUi.h
@@ -836,7 +838,8 @@ qt_add_qml_module(Dish
         src/qml/pages/DiagnosticsPage.qml
         src/qml/pages/InputInspectorPage.qml
         src/qml/pages/ReportProblemPage.qml
-        src/qml/pages/MoonlightHostsPage.qml
+        src/qml/pages/CustomConnectionDialog.qml
+        src/qml/pages/MoonlightPairingDialog.qml
         src/qml/pages/PairingDialog.qml
         src/qml/onboarding/OnboardingFlow.qml
         src/qml/onboarding/WelcomeScreen.qml

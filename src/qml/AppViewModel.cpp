@@ -59,6 +59,7 @@
 #include "source/store/ControllerTypeStore.h"
 #include "source/store/ThemePreferenceStore.h"
 #include "source/store/TouchpadModeStore.h"
+#include "core/net/CustomConnectionParse.h"
 #include "core/net/IpLiterals.h"
 #include "core/diagnostics/ReportCapture.h"
 #include "core/diagnostics/UsbDescriptors.h"
@@ -391,15 +392,25 @@ AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
 
     QObject::connect(model_->wifi(), &net::WifiConnectionManager::discoveredChanged, this,
                      [this] { emit discoveredChanged(); });
-    QObject::connect(model_->wifi(), &net::WifiConnectionManager::scanningChanged, this,
-                     [this] { emit scanningChanged(); });
+    QObject::connect(model_->wifi(), &net::WifiConnectionManager::scanningChanged, this, [this] {
+        refreshEmptySummaryText();
+        emit scanningChanged();
+    });
+    QObject::connect(model_, &dish::AppModel::discoveryActiveChanged, this, [this] {
+        refreshEmptySummaryText();
+        emit discoveryActiveChanged();
+    });
 
-    // The Moonlight subsystem folds all of its changes (rows, scan state,
-    // pairing PIN/phase) into one moonlightChanged() the QML binds against.
+    // The Moonlight subsystem folds all of its changes (rows,
+    // pairing PIN/phase) into moonlightChanged(), while scanning toggles
+    // emit moonlightScanningChanged() to avoid unnecessary row teardown.
     QObject::connect(model_->moonlight(), &source::moon::MoonlightManager::rowsChanged, this,
                      [this] { emit moonlightChanged(); });
     QObject::connect(model_->moonlight(), &source::moon::MoonlightManager::scanningChanged, this,
-                     [this] { emit moonlightChanged(); });
+                     [this] {
+                         refreshEmptySummaryText();
+                         emit moonlightScanningChanged();
+                     });
     QObject::connect(model_->moonlight(), &source::moon::MoonlightManager::pairingChanged, this,
                      [this] { emit moonlightChanged(); });
     // No toast on a refusal: the binding flow and the pairing sheet both render
@@ -591,9 +602,21 @@ QString AppViewModel::statusTextFor(const ConnectionTally& tally) const {
 // The plural rides the TOTAL, matching Android's status_connected_of: "1 of 1 online" reads
 // singular, "2 of 5 online" plural.
 QString AppViewModel::summaryTextFor(const ConnectionTally& tally) const {
-    if (tally.live == 0 && tally.total == 0) { return tr("Open Connections to add one"); }
+    if (tally.live == 0 && tally.total == 0) {
+        const bool searching = model_->discoveryActive() || model_->wifi()->isScanning() ||
+                               model_->moonlight()->isScanning();
+        return searching ? tr("Looking for PCs on your network…") : tr("No PCs yet");
+    }
     if (tally.live == 0) { return tr("%n paired", "", tally.total); }
     return tr("%1 of %n online", "", tally.total).arg(tally.live);
+}
+
+void AppViewModel::refreshEmptySummaryText() {
+    if (connectionCount_ != 0) { return; }
+    const QString next = summaryTextFor(tallyConnections(model_->state().connections));
+    if (next == summaryText_) { return; }
+    summaryText_ = next;
+    emit stateChanged();
 }
 
 // The same pure composer::streamingSlotCount the wake controller keys the display on, fed from
@@ -1003,6 +1026,14 @@ void AppViewModel::startDiscovery() { model_->wifi()->startDiscovery(); }
 
 bool AppViewModel::isScanning() const { return model_->wifi()->isScanning(); }
 
+bool AppViewModel::discoveryActive() const { return model_->discoveryActive(); }
+
+void AppViewModel::setDiscoverySurfaceActive(bool active) {
+    model_->setDiscoverySurfaceActive(active);
+}
+
+void AppViewModel::rescanAll() { model_->rescanNow(); }
+
 namespace {
 
 QString moonlightLinkToken(source::moon::MoonlightLinkState link) {
@@ -1248,56 +1279,138 @@ void AppViewModel::forgetConnection(const QString& connectionId) {
 }
 
 void AppViewModel::addHostByAddress(const QString& rawAddress) {
-    const QString trimmed = rawAddress.trimmed();
-    if (trimmed.isEmpty()) { return; }
+    addCustomConnection(rawAddress, QStringLiteral("auto"), QString());
+}
 
-    QString host = trimmed;
-    int port = 0;
+QString AppViewModel::moonlightCustomError(const QString& host, int httpPort,
+                                             reducer::TransportFailure failure,
+                                             int httpStatus) const {
+    if (failure == reducer::TransportFailure::Refused) {
+        return tr("That machine is reachable, but no Moonlight host is listening on port %1.")
+            .arg(httpPort);
+    }
+    if (failure == reducer::TransportFailure::TimedOut) {
+        return tr("%1 did not answer in time on port %2. Check that it is awake and on the same "
+                  "network.")
+            .arg(host)
+            .arg(httpPort);
+    }
+    if (httpStatus != 0) {
+        return tr("The host at %1:%2 did not answer as a Moonlight host.")
+            .arg(host)
+            .arg(httpPort);
+    }
+    return tr("Could not reach %1:%2. Check the address and make sure Sunshine, Apollo, or Wolf "
+              "is running.")
+        .arg(host)
+        .arg(httpPort);
+}
 
-    if (trimmed.startsWith(QLatin1Char('['))) {
-        const qsizetype closeBracket = trimmed.indexOf(QLatin1Char(']'));
-        if (closeBracket <= 1) {
-            emit errorMessage(tr("Enter an IPv4 address or hostname, optionally with :port."));
-            return;
+void AppViewModel::cancelCustomConnection() {
+    ++customConnectionGen_;
+    model_->wifi()->cancelCustomAddress();
+    model_->moonlight()->cancelCustomProbe();
+    if (customConnectionBusy_ || !customConnectionError_.isEmpty()) {
+        customConnectionBusy_ = false;
+        customConnectionError_.clear();
+        emit customConnectionStateChanged();
+    }
+}
+
+void AppViewModel::clearCustomConnectionState() {
+    if (!customConnectionBusy_ && !customConnectionError_.isEmpty()) {
+        customConnectionError_.clear();
+        emit customConnectionStateChanged();
+    }
+}
+
+bool AppViewModel::addCustomConnection(const QString& rawAddress, const QString& transport,
+                                       const QString& name) {
+    net::CustomTransport requested = net::CustomTransport::Auto;
+    const QString lowerTransport = transport.trimmed().toLower();
+    if (lowerTransport == QLatin1String("satellite")) {
+        requested = net::CustomTransport::Satellite;
+    } else if (lowerTransport == QLatin1String("moonlight")) {
+        requested = net::CustomTransport::Moonlight;
+    }
+
+    const auto parsed = net::parseCustomConnection(rawAddress.toStdString(), requested);
+    if (!parsed.ok) {
+        customConnectionBusy_ = false;
+        switch (parsed.error) {
+        case net::CustomAddressError::Empty:
+            customConnectionError_.clear();
+            emit customConnectionStateChanged();
+            return false;
+        case net::CustomAddressError::MalformedBrackets:
+            customConnectionError_ =
+                tr("Enter an IPv4 address or hostname, optionally with :port.");
+            emit customConnectionStateChanged();
+            return false;
+        case net::CustomAddressError::InvalidPort:
+            customConnectionError_ = tr("Port must be between 1 and 65535.");
+            emit customConnectionStateChanged();
+            return false;
+        case net::CustomAddressError::BareIpv6:
+            customConnectionError_ = tr("Satellite only accepts IPv4 addresses. Wrap IPv6 hosts in "
+                                        "brackets for Moonlight.");
+            emit customConnectionStateChanged();
+            return false;
+        case net::CustomAddressError::SatelliteIpv6:
+            customConnectionError_ = tr("Satellite only accepts IPv4 addresses or hostnames.");
+            emit customConnectionStateChanged();
+            return false;
+        case net::CustomAddressError::None:
+            customConnectionError_.clear();
+            emit customConnectionStateChanged();
+            return false;
         }
-        host = trimmed.mid(1, closeBracket - 1);
-        if (closeBracket + 1 < trimmed.size()) {
-            if (trimmed.at(closeBracket + 1) != QLatin1Char(':')) {
-                emit errorMessage(tr("Enter an IPv4 address or hostname, optionally with :port."));
-                return;
+        return false;
+    }
+
+    const std::uint64_t gen = ++customConnectionGen_;
+    customConnectionBusy_ = true;
+    customConnectionError_.clear();
+    emit customConnectionStateChanged();
+
+    const QString host = QString::fromStdString(parsed.host);
+    if (parsed.transport == net::CustomTransport::Moonlight) {
+        const int httpPort = (parsed.port > 0 && parsed.port != 47984) ? parsed.port : 47989;
+        model_->moonlight()->probeAndAddManualHost(
+            host, name.trimmed(), httpPort, 47984,
+            [this, gen, host, httpPort](bool ok, reducer::TransportFailure failure,
+                                        int httpStatus) {
+                if (gen != customConnectionGen_) { return; }
+                customConnectionBusy_ = false;
+                if (ok) {
+                    customConnectionError_.clear();
+                    emit customConnectionStateChanged();
+                    emit customConnectionSucceeded(QStringLiteral("moonlight"), false);
+                } else {
+                    customConnectionError_ =
+                        moonlightCustomError(host, httpPort, failure, httpStatus);
+                    emit customConnectionStateChanged();
+                }
+            });
+        return true;
+    }
+
+    const int httpPort = parsed.port > 0 ? parsed.port : models::kDefaultHttpPort;
+    model_->wifi()->connectCustomAddress(
+        host, httpPort, models::kDefaultUdpPort,
+        [this, gen](const net::WifiConnectionManager::CustomConnectResult& res) {
+            if (gen != customConnectionGen_) { return; }
+            customConnectionBusy_ = false;
+            if (res.ok) {
+                customConnectionError_.clear();
+                emit customConnectionStateChanged();
+                emit customConnectionSucceeded(QStringLiteral("satellite"), res.pairingStarted);
+            } else {
+                customConnectionError_ = res.errorMessage;
+                emit customConnectionStateChanged();
             }
-            bool ok = false;
-            port = trimmed.mid(closeBracket + 2).toInt(&ok);
-            if (!ok || port < 1 || port > 65535) {
-                emit errorMessage(tr("Port must be between 1 and 65535."));
-                return;
-            }
-        }
-    } else if (trimmed.count(QLatin1Char(':')) == 1) {
-        const qsizetype colon = trimmed.indexOf(QLatin1Char(':'));
-        host = trimmed.left(colon);
-        bool ok = false;
-        port = trimmed.mid(colon + 1).toInt(&ok);
-        if (!ok || port < 1 || port > 65535) {
-            emit errorMessage(tr("Port must be between 1 and 65535."));
-            return;
-        }
-    } else if (trimmed.count(QLatin1Char(':')) > 1) {
-        // Bare IPv6 address: Satellite is IPv4-only; guard cleanly per D-68.
-        emit errorMessage(tr("Satellite only accepts IPv4 addresses. Wrap IPv6 hosts in brackets "
-                             "for Moonlight."));
-        return;
-    }
-
-    if (port == 47989 || port == 47984) {
-        addMoonlightHost(host);
-        return;
-    }
-    if (net::isIpv6Address(host.toStdString())) {
-        addMoonlightHost(host);
-        return;
-    }
-    model_->wifi()->connectToAddress(host, port > 0 ? port : models::kDefaultHttpPort);
+        });
+    return true;
 }
 
 QVariantMap AppViewModel::connectionDetail(const QString& connectionId) const {
@@ -1535,12 +1648,25 @@ void AppViewModel::reconnectAllDisconnected() {
     }
 }
 
+namespace {
+
+std::optional<models::DiscoveredServer> resolveSatelliteServer(dish::AppModel* model,
+                                                               const QString& serverId) {
+    for (const auto& s : model->wifi()->discoveredServers()) {
+        if (s.id() == serverId) { return s; }
+    }
+    if (const auto* conn = model->wifi()->get(serverId)) { return conn->server(); }
+    for (const auto& r : model->wifi()->remembered()) {
+        if (r.id == serverId) { return r.toDiscovered(); }
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
 void AppViewModel::pairByServerId(const QString& serverId, const QString& pin) {
-    for (const auto& s : model_->wifi()->discoveredServers()) {
-        if (s.id() == serverId) {
-            model_->wifi()->pairWithPin(s, pin);
-            return;
-        }
+    if (const auto s = resolveSatelliteServer(model_, serverId)) {
+        model_->wifi()->pairWithPin(*s, pin);
     }
 }
 
@@ -1563,11 +1689,8 @@ QString AppViewModel::reversePairingServerName() const {
 }
 
 void AppViewModel::requestReversePairing(const QString& serverId) {
-    for (const auto& s : model_->wifi()->discoveredServers()) {
-        if (s.id() == serverId) {
-            model_->wifi()->requestReversePairing(s);
-            return;
-        }
+    if (const auto s = resolveSatelliteServer(model_, serverId)) {
+        model_->wifi()->requestReversePairing(*s);
     }
 }
 

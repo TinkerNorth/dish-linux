@@ -150,13 +150,13 @@ Kit.Page {
                                     visible: !page.isMoonlight
                                              && (page.detail.chip === "needsPairing"
                                                  || page.detail.sessionFailure === "authRejected")
-                                    text: qsTr("Pair…")
+                                    text: qsTr("Pair")
                                     onClicked: pairDialog.openFor(page.connectionId, page.detail.label)
                                 }
                                 Kit.KitButton {
                                     visible: page.isMoonlight && !page.detail.paired
                                     text: qsTr("Pair")
-                                    onClicked: App.pairMoonlight(page.connectionId)
+                                    onClicked: moonPairDialog.openFor(page.connectionId, page.detail.label)
                                 }
                                 Kit.OutlineButton {
                                     visible: !page.isMoonlight && page.detail.live
@@ -477,6 +477,7 @@ Kit.Page {
     }
 
     PairingDialog { id: pairDialog }
+    MoonlightPairingDialog { id: moonPairDialog }
 
     function statusSummary() {
         if (page.isMoonlight) {

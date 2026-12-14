@@ -19,8 +19,13 @@
 #include <QString>
 
 #include <array>
+#include <atomic>
 #include <cstdint>
+#include <functional>
+#include <memory>
 #include <optional>
+#include <string>
+#include <unordered_map>
 #include <vector>
 
 class QTimer;
@@ -78,11 +83,31 @@ class WifiConnectionManager : public QObject {
     // Main thread only.
     bool isPairingInFlight(const QString& id) const { return pairingInFlight_.contains(id); }
 
-    void startDiscovery();
+    void startDiscovery(bool force = false);
+    void stopDiscovery();
     void connectTo(const models::DiscoveredServer& server,
                    ConnectIntent intent = ConnectIntent::UserInitiated);
     void connectToAddress(const QString& host, int httpPort = models::kDefaultHttpPort,
                           int udpPort = models::kDefaultUdpPort);
+
+    struct CustomConnectResult {
+        bool ok = false;
+        bool pairingStarted = false;
+        QString errorMessage;
+    };
+    using CustomConnectCallback = std::function<void(const CustomConnectResult&)>;
+    using HostLookupCallback =
+        std::function<void(const QStringList& addresses, const QString& error)>;
+    using HostLookupFn = std::function<void(const QString& host, HostLookupCallback done)>;
+
+    // Resolves DNS/mDNS hostnames off the GUI thread, validates private IPv4
+    // post-resolution, probes Satellite reachability / pairing, and reports the
+    // terminal outcome so CustomConnectionDialog stays open until settled.
+    void connectCustomAddress(const QString& host, int httpPort, int udpPort,
+                              CustomConnectCallback done);
+    void cancelCustomAddress();
+    void setHostLookupForTest(HostLookupFn fn) { hostLookupForTest_ = std::move(fn); }
+
     void pairWithPin(const models::DiscoveredServer& server, const QString& pin);
 
     // Posts a generated clientPin, then polls /api/pair/status until the operator
@@ -261,6 +286,17 @@ class WifiConnectionManager : public QObject {
     void onRetryDue(const QString& id, const models::DiscoveredServer& server,
                     std::uint64_t generation);
 
+    // Only when a CustomConnectionDialog attempt is waiting on `id`, consumes and
+    // notifies it so the dialog closes on success/pairing or stays open with an
+    // inline error on failure without firing a duplicate toast.
+    void startCustomSatelliteProbe(std::uint64_t generation, const QString& resolvedIp,
+                                   const QString& displayName, int httpPort, int udpPort,
+                                   CustomConnectCallback done);
+    bool finishCustomSuccess(const QString& id, bool pairingStarted);
+    bool finishCustomFailure(const QString& id, const QString& errorMessage);
+    models::DiscoveredServer customTargetFor(const QString& resolvedIp, const QString& displayName,
+                                             int httpPort, int udpPort) const;
+
     void emitErrorIfUserInitiated(ConnectIntent intent, const QString& message);
     // The addresses no request may go to: an IPv6 one, which the IPv4-only satellite can never
     // answer, and a public one. True when refused, with the error already raised.
@@ -323,7 +359,20 @@ class WifiConnectionManager : public QObject {
     std::shared_ptr<ClientReaper> reaper_ = std::make_shared<ClientReaper>();
     const source::PriorityRequester* const priority_;
     QList<models::DiscoveredServer> discovered_;
+    std::unordered_map<std::string, int> discoveredMisses_;
     bool scanning_ = false;
+    std::uint64_t discoveryGeneration_ = 0;
+    std::shared_ptr<std::atomic<bool>> discoveryCancel_;
+
+    struct CustomAttempt {
+        std::uint64_t generation = 0;
+        QString connectionId;
+        bool transientConnection = false;
+        CustomConnectCallback done;
+    };
+    std::uint64_t customAttemptGen_ = 0;
+    std::optional<CustomAttempt> customAttempt_;
+    HostLookupFn hostLookupForTest_;
     QSet<QString> pairingInFlight_;
     // Drives the backoff. Reset on a successful session or any user action.
     QHash<QString, int> retryAttempts_;

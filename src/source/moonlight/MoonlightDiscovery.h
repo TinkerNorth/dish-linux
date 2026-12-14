@@ -14,6 +14,7 @@
 #include <QList>
 #include <QString>
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -37,7 +38,8 @@ class MoonlightDiscovery {
 
     // Sends one PTR query for `_nvstream._tcp.local.` and collects the hosts
     // that answer within the window.
-    static QList<DiscoveredMoonlightHost> discover(int timeoutMs = kDefaultTimeoutMs);
+    static QList<DiscoveredMoonlightHost> discover(int timeoutMs = kDefaultTimeoutMs,
+                                                   const std::atomic<bool>* cancel = nullptr);
 };
 
 namespace detail {

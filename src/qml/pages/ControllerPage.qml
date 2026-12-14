@@ -328,7 +328,7 @@ Kit.Page {
         page.refresh();
     }
 
-    function openAddPc() {
+    function openManageConnections() {
         page.requestLeave(function () {
             if (page.shellApi)
                 page.shellApi.selectDestination(2);
@@ -346,7 +346,15 @@ Kit.Page {
 
     Connections {
         target: App
-        function onStateChanged() { page.refresh(); }
+        function onStateChanged() {
+            page.refresh();
+            if (page.visible && App.pairingActive && !pairDialog.visible) {
+                const name = App.pairingServerName;
+                const id = App.pairingServerId;
+                App.clearPairingTarget();
+                pairDialog.openFor(id, name);
+            }
+        }
         function onGlobalFeaturesChanged() { bindingDraft.sanitize(); }
         function onDeadzonesChanged() { page.refresh(); }
         function onEmulateStateChanged() {
@@ -585,8 +593,8 @@ Kit.Page {
 
                     Kit.OutlineButton {
                         size: Kit.DishButton.Small
-                        text: qsTr("+ Add a PC")
-                        onClicked: page.openAddPc()
+                        text: qsTr("Manage connections")
+                        onClicked: page.openManageConnections()
                     }
                 }
 
@@ -595,6 +603,12 @@ Kit.Page {
                     visible: App.connectionCount === 0 && App.moonlightHosts.length === 0
                     tone: Kit.Callout.Info
                     text: qsTr("No PCs saved yet. Add a Satellite or Moonlight PC to start binding.")
+
+                    Kit.OutlineButton {
+                        size: Kit.DishButton.Small
+                        text: qsTr("Custom connection")
+                        onClicked: customDialog.open()
+                    }
                 }
 
                 ColumnLayout {
@@ -1225,4 +1239,7 @@ Kit.Page {
             return qsTr("The controller disconnected during the Direct claim. Replug to retry.");
         return "";
     }
+
+    CustomConnectionDialog { id: customDialog }
+    PairingDialog { id: pairDialog }
 }

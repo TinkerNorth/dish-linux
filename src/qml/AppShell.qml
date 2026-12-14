@@ -88,7 +88,12 @@ Item {
     readonly property var _cur: contentStack.currentItem
     readonly property bool pageWantsTelemetry: Boolean(shell._cur && shell._cur.wantsTelemetry === true)
     onPageWantsTelemetryChanged: App.setTelemetryActive(shell.pageWantsTelemetry)
-    Component.onCompleted: App.setTelemetryActive(shell.pageWantsTelemetry)
+    readonly property bool pageWantsDiscovery: Boolean(shell._cur && shell._cur.wantsDiscovery === true)
+    onPageWantsDiscoveryChanged: App.setDiscoverySurfaceActive(shell.pageWantsDiscovery)
+    Component.onCompleted: {
+        App.setTelemetryActive(shell.pageWantsTelemetry);
+        App.setDiscoverySurfaceActive(shell.pageWantsDiscovery);
+    }
     readonly property string headerTitle: _cur && _cur.headerTitle !== undefined
                                           ? _cur.headerTitle : currentTitle
     readonly property string headerSub: _cur && _cur.headerSub !== undefined ? _cur.headerSub : ""

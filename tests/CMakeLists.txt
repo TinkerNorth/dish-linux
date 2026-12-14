@@ -301,6 +301,7 @@ set(DISH_TEST_SOURCES
     ../src/qml/chrome/TokensBridge.cpp
     test_slot_identity.cpp
     test_tokens_bridge.cpp
+    test_foreground_discovery.cpp
     test_dish_1_0_parity.cpp)
 
 add_executable(DishTests ${DISH_TEST_SOURCES})

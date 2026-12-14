@@ -23,6 +23,7 @@
 #include "core/moonlight/MoonlightPadSlots.h"
 #include "core/moonlight/MoonlightSessionUi.h"
 #include "core/moonlight/MoonlightXml.h"
+#include "core/reducer/RestOutcome.h"
 #include "repository/MoonlightHostRepository.h"
 #include "repository/MoonlightIdentityRepository.h"
 #include "source/moonlight/MoonlightDiscovery.h"
@@ -35,10 +36,13 @@
 #include <QObject>
 #include <QString>
 
+#include <atomic>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 class QThread;
@@ -69,6 +73,7 @@ struct MoonlightRow {
     QString lastAppId;
     QString lastAppName;
     int controllerType = repository::kMoonlightControllerTypeAuto;
+    int httpPort = 47989;
 };
 
 class MoonlightManager : public QObject {
@@ -92,12 +97,22 @@ class MoonlightManager : public QObject {
     QString serverAppVersion(const QString& uuid) const;
 
     // Kicks a background mDNS scan; merges results into the discovered set.
-    void startDiscovery();
+    void startDiscovery(bool force = false);
+    void stopDiscovery();
 
     // Adds (or refreshes) a host by address the user typed; it appears as an
     // unpaired discovered row so the user can start pairing.
     void addManualHost(const QString& address, const QString& name = QString(),
                        int httpPort = 47989, int httpsPort = 47984);
+
+    // Probes /serverinfo first and persists/lists the host ONLY once it answers
+    // as a reachable Moonlight host, so failed custom entries stay inline on
+    // CustomConnectionDialog without creating ghost rows.
+    using CustomProbeCallback =
+        std::function<void(bool ok, reducer::TransportFailure failure, int httpStatus)>;
+    void probeAndAddManualHost(const QString& address, const QString& name, int httpPort,
+                               int httpsPort, CustomProbeCallback done);
+    void cancelCustomProbe();
 
     // Begins PIN pairing. pairingPinChanged() then carries the PIN to show.
     void pair(const QString& uuid);
@@ -312,9 +327,13 @@ class MoonlightManager : public QObject {
     bool identityReady_ = false;
 
     bool scanning_ = false;
+    std::uint64_t discoveryGeneration_ = 0;
+    std::shared_ptr<std::atomic<bool>> discoveryCancel_;
     // Discovered-but-not-yet-remembered hosts, keyed by a synthetic uuid
     // ("addr:<address>") until serverinfo hands back the real one.
     QHash<QString, MoonlightRow> discovered_;
+    std::unordered_map<std::string, int> discoveredMisses_;
+    std::uint64_t customProbeGen_ = 0;
     QHash<QString, MoonlightSession*> sessions_;
     QHash<QString, HostProbe> probes_;
     QHash<QString, AppCache> appCache_;

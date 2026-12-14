@@ -41,9 +41,13 @@ bool bindBeaconPort(int sock, int port) {
 
     timeval rtv{};
     rtv.tv_sec = 0;
-    rtv.tv_usec = 300'000;
+    rtv.tv_usec = 100'000;
     ::setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &rtv, sizeof(rtv));
     return true;
+}
+
+bool isCancelled(const std::atomic<bool>* cancel) {
+    return cancel != nullptr && cancel->load(std::memory_order_relaxed);
 }
 
 // The sender's address as text, empty when it cannot be read. Taken from the
@@ -61,9 +65,11 @@ QString senderAddress(const sockaddr_in& from) {
 // Listens; it never asks. A satellite broadcasts on its own cadence, so the whole
 // timeout is waited out: unlike the mDNS scan there is no query to answer and
 // nothing says more are not coming.
-QList<models::DiscoveredServer> LANDiscovery::discover(int port, int timeoutMs) {
+QList<models::DiscoveredServer> LANDiscovery::discover(int port, int timeoutMs,
+                                                     const std::atomic<bool>* cancel) {
     using namespace std::chrono;
 
+    if (isCancelled(cancel)) { return {}; }
     const ScopedSocket sock;
     if (!sock.valid() || !bindBeaconPort(sock.get(), port)) { return {}; }
 
@@ -72,11 +78,12 @@ QList<models::DiscoveredServer> LANDiscovery::discover(int port, int timeoutMs) 
     QList<models::DiscoveredServer> result;
     std::uint8_t buf[1024];
 
-    while (steady_clock::now() < deadline) {
+    while (!isCancelled(cancel) && steady_clock::now() < deadline) {
         sockaddr_in from{};
         socklen_t fl = sizeof(from);
         const ssize_t n =
             ::recvfrom(sock.get(), buf, sizeof(buf), 0, reinterpret_cast<sockaddr*>(&from), &fl);
+        if (isCancelled(cancel)) { break; }
         if (n <= 0) { continue; }
         const QString ip = senderAddress(from);
         if (ip.isEmpty() || seen.contains(ip)) { continue; }

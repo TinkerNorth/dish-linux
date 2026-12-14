@@ -16,7 +16,7 @@ Item {
     property bool empty: false
     property string emptyTitle: qsTr("No PCs yet")
     property string emptyHint: qsTr("Install Satellite on a PC, or add a Moonlight host.")
-    property string emptyActionText: qsTr("Add a PC")
+    property string emptyActionText: qsTr("Add a connection")
 
     // Populated PC facts (all primitives, zero domain singleton reads per C3).
     property string name: ""

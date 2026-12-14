@@ -8,6 +8,7 @@
 #include <QList>
 #include <QString>
 
+#include <atomic>
 #include <optional>
 
 namespace dish::net {
@@ -21,7 +22,8 @@ class LANDiscovery {
     // Blocking; call from a background thread. Each recv has its own short
     // timeout so a quiet network can't hang the caller past `timeoutMs`.
     static QList<models::DiscoveredServer> discover(int port = kDefaultPort,
-                                                    int timeoutMs = kDefaultTimeoutMs);
+                                                    int timeoutMs = kDefaultTimeoutMs,
+                                                    const std::atomic<bool>* cancel = nullptr);
 
     // Public so tests can exercise the JSON path without opening a UDP socket.
     // nullopt for a malformed beacon, the wrong service, or an empty `name`.

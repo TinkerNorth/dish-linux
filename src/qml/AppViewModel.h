@@ -129,6 +129,12 @@ class AppViewModel : public QObject {
     // ── Connections discovery ────────────────────────────────────────────────
     Q_PROPERTY(QVariantList discoveredServers READ discoveredServers NOTIFY discoveredChanged)
     Q_PROPERTY(bool scanning READ isScanning NOTIFY scanningChanged)
+    Q_PROPERTY(bool discoveryActive READ discoveryActive NOTIFY discoveryActiveChanged)
+    Q_PROPERTY(
+        bool customConnectionBusy READ customConnectionBusy NOTIFY customConnectionStateChanged)
+    Q_PROPERTY(
+        QString customConnectionError READ customConnectionError NOTIFY
+            customConnectionStateChanged)
 
     // ── Moonlight hosts (Sunshine / Apollo / Wolf) ───────────────────────────
     // A sibling of the satellite pool: each entry has uuid, name, address,
@@ -141,7 +147,7 @@ class AppViewModel : public QObject {
     // so nothing here may be drawn as a pulsing dot: the words are what the
     // client remembers and what the last client-initiated probe confirmed.
     Q_PROPERTY(QVariantList moonlightHosts READ moonlightHosts NOTIFY moonlightChanged)
-    Q_PROPERTY(bool moonlightScanning READ moonlightScanning NOTIFY moonlightChanged)
+    Q_PROPERTY(bool moonlightScanning READ moonlightScanning NOTIFY moonlightScanningChanged)
     Q_PROPERTY(bool moonlightPairingActive READ moonlightPairingActive NOTIFY moonlightChanged)
     // The 4-digit PIN the user must type into the host's UI while pairing.
     Q_PROPERTY(QString moonlightPairingPin READ moonlightPairingPin NOTIFY moonlightChanged)
@@ -442,6 +448,9 @@ class AppViewModel : public QObject {
     // {name,ip,udpPort,pairPort,httpPort,machineId,source,id}.
     Q_INVOKABLE void startDiscovery();
     Q_INVOKABLE bool isScanning() const;
+    bool discoveryActive() const;
+    Q_INVOKABLE void setDiscoverySurfaceActive(bool active);
+    Q_INVOKABLE void rescanAll();
     Q_INVOKABLE QVariantList discoveredServers() const;
 
     QVariantList moonlightHosts() const;
@@ -463,8 +472,15 @@ class AppViewModel : public QObject {
     // Disconnects a live session without forgetting it: the row and the key stay.
     Q_INVOKABLE void disconnectConnection(const QString& connectionId);
 
-    // Unified Add by address (D-68): parses host[:port] with IPv6 bracket guard.
+    // Unified Custom connection (D-68, D-83.4): parses host[:port] with IPv6 bracket guard.
     Q_INVOKABLE void addHostByAddress(const QString& rawAddress);
+    Q_INVOKABLE bool addCustomConnection(const QString& rawAddress,
+                                         const QString& transport = QStringLiteral("auto"),
+                                         const QString& name = QString());
+    Q_INVOKABLE void cancelCustomConnection();
+    Q_INVOKABLE void clearCustomConnectionState();
+    bool customConnectionBusy() const { return customConnectionBusy_; }
+    QString customConnectionError() const { return customConnectionError_; }
     // Detail snapshots for PcDetailPage and ControllerPage (D-70).
     Q_INVOKABLE QVariantMap connectionDetail(const QString& connectionId) const;
     Q_INVOKABLE QVariantMap slotDetail(const QString& slotId) const;
@@ -788,10 +804,14 @@ class AppViewModel : public QObject {
     // so a pair landing or a forget has to re-read too.
     void discoveredChanged();
     void moonlightChanged();
+    void moonlightScanningChanged();
     // The /applist read for one host moved: in flight, arrived, or failed.
     void moonlightAppsChanged(const QString& uuid);
 
     void scanningChanged();
+    void discoveryActiveChanged();
+    void customConnectionStateChanged();
+    void customConnectionSucceeded(const QString& transport, bool pairingStarted);
     void reversePairingChanged();
     void emulateStateChanged();
     void deadzonesChanged();
@@ -862,6 +882,9 @@ class AppViewModel : public QObject {
     static ConnectionTally tallyConnections(const QList<models::ConnectionSummary>& conns);
     QString statusTextFor(const ConnectionTally& tally) const;
     QString summaryTextFor(const ConnectionTally& tally) const;
+    void refreshEmptySummaryText();
+    QString moonlightCustomError(const QString& host, int httpPort,
+                                 reducer::TransportFailure failure, int httpStatus) const;
     static int streamingSlotCountFor(const dish::MainUiState& st);
     void publishSlotCounts(const dish::MainUiState& st);
     void publishPairingTarget(const dish::MainUiState& st);
@@ -917,6 +940,9 @@ class AppViewModel : public QObject {
     bool pairingActive_ = false;
     QString pairingServerName_;
     QString pairingServerId_;
+    bool customConnectionBusy_ = false;
+    QString customConnectionError_;
+    std::uint64_t customConnectionGen_ = 0;
 
     // Empty when no capture is running. The rawJoystickInput relay filters to it
     // so only the capturing slot's page sees the event.

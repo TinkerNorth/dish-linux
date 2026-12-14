@@ -210,6 +210,7 @@ namespace {
 // A reply that never arrived is "connect failed" whatever the endpoint; one that did is read by the
 // endpoint's own parser and stamped with the transport status, which the body cannot carry.
 models::PairResponse pairResponseFrom(const QByteArray& body, int status, bool reachable,
+                                      reducer::TransportFailure failure,
                                       models::PairResponse (*parse)(const QJsonObject&)) {
     if (!reachable) {
         models::PairResponse r;
@@ -217,10 +218,12 @@ models::PairResponse pairResponseFrom(const QByteArray& body, int status, bool r
         r.error = QStringLiteral("connect failed");
         // No JSON body arrived, so httpStatus stays 0 as well.
         r.reachable = false;
+        r.failure = failure;
         return r;
     }
     auto r = parse(parseObject(body));
     r.httpStatus = status;
+    r.failure = failure;
     return r;
 }
 
@@ -236,7 +239,8 @@ void HTTPClient::pair(const QString& ip, int port, const QString& deviceId,
     };
     perform(url, "POST", QJsonDocument(obj).toJson(QJsonDocument::Compact), {}, {}, {}, {},
             [cb = std::move(cb)](const RawReply& r) {
-                cb(pairResponseFrom(r.body, r.status, r.reachable, &models::PairResponse::fromJson),
+                cb(pairResponseFrom(r.body, r.status, r.reachable, r.failure,
+                                    &models::PairResponse::fromJson),
                    r.pinMismatch);
             });
 }
@@ -247,7 +251,8 @@ void HTTPClient::pairStatus(const QString& ip, int port, const QString& deviceId
                             .arg(port)
                             .arg(QString::fromUtf8(QUrl::toPercentEncoding(deviceId)));
     perform(url, "GET", {}, {}, {}, {}, {}, [cb = std::move(cb)](const RawReply& r) {
-        cb(pairResponseFrom(r.body, r.status, r.reachable, &models::PairResponse::fromStatusJson),
+        cb(pairResponseFrom(r.body, r.status, r.reachable, r.failure,
+                            &models::PairResponse::fromStatusJson),
            r.pinMismatch);
     });
 }

@@ -37,8 +37,10 @@ SleepCoordinator::SleepCoordinator(source::SleepMonitor* monitor, EffectSink sin
 }
 
 void SleepCoordinator::onPreparingForSleep(bool starting) {
+    const auto prev = phase_;
     const auto reduction = reducer::reduceSleepCycle(phase_, starting);
     phase_ = reduction.next;
+    if (phase_ != prev) { emit sleepStateChanged(phase_ == reducer::SleepPhase::Suspending); }
     if (reduction.effect == reducer::SleepEffect::None) { return; }
     if (sink_) { sink_(reduction.effect); }
 }

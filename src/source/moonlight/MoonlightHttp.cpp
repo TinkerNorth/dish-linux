@@ -21,7 +21,7 @@ namespace {
 
 // Whatever answered is handed over with its status and body, a refusal as much as a success:
 // status 0 is kept for nothing having answered at all.
-void handOver(const QString& path, const MoonlightHttp::BodyCb& cb,
+void handOver(const QString& path, const MoonlightHttp::ResultCb& cb,
               const http::HttpResult& result) {
     const int status = result.response.status;
     if (status == 0) {
@@ -29,7 +29,7 @@ void handOver(const QString& path, const MoonlightHttp::BodyCb& cb,
     } else {
         qCDebug(lcMoon) << "http <-" << path << status << result.response.body.size() << "bytes";
     }
-    cb(status, QByteArray::fromStdString(result.response.body));
+    cb(status, result.failure, QByteArray::fromStdString(result.response.body));
 }
 
 } // namespace
@@ -47,6 +47,16 @@ void MoonlightHttp::setIdentity(const QString& certPem, const QString& privateKe
 
 void MoonlightHttp::getPlain(const QString& address, int port, const QString& path,
                              const QUrlQuery& query, BodyCb cb, int timeoutMs) {
+    getPlainResult(
+        address, port, path, query,
+        [cb = std::move(cb)](int status, reducer::TransportFailure, const QByteArray& body) {
+            cb(status, body);
+        },
+        timeoutMs);
+}
+
+void MoonlightHttp::getPlainResult(const QString& address, int port, const QString& path,
+                                   const QUrlQuery& query, ResultCb cb, int timeoutMs) {
     QUrl url;
     url.setScheme(QStringLiteral("http"));
     url.setHost(address);
@@ -65,7 +75,12 @@ void MoonlightHttp::getTls(const QString& address, int port, const QString& path
     url.setPort(port);
     url.setPath(path);
     url.setQuery(query);
-    perform(url, true, pinnedServerCertPem, std::move(cb), timeoutMs);
+    perform(
+        url, true, pinnedServerCertPem,
+        [cb = std::move(cb)](int status, reducer::TransportFailure, const QByteArray& body) {
+            cb(status, body);
+        },
+        timeoutMs);
 }
 
 QSslConfiguration MoonlightHttp::tlsConfiguration(const QString& certPem,
@@ -92,7 +107,7 @@ QSslConfiguration MoonlightHttp::tlsConfiguration(const QString& certPem,
 }
 
 void MoonlightHttp::perform(const QUrl& url, bool tls, const QString& pinnedServerCertPem,
-                            BodyCb cb, int timeoutMs) {
+                            ResultCb cb, int timeoutMs) {
     // Every GameStream request carries the client's uniqueid plus a per-call
     // uuid nonce; hosts key caches and pairing state on the former.
     QUrl full = url;
