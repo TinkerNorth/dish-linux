@@ -9,6 +9,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Effects
 import QtQuick.Layouts
 import Dish.Chrome
 import "kit" as Kit
@@ -105,6 +106,13 @@ Popup {
         color: Theme.surface
         border.width: 1
         border.color: Theme.highContrast ? Theme.outlineStrong : Theme.outline
+        layer.enabled: true
+        layer.effect: MultiEffect {
+            shadowEnabled: true
+            shadowBlur: Math.min(1.0, Math.max(0.0, Theme.shadowOverlayBlur / 32.0))
+            shadowVerticalOffset: Theme.shadowOverlayY
+            shadowColor: Theme.shadowOverlayColor
+        }
     }
 
     contentItem: ColumnLayout {

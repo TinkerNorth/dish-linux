@@ -24,6 +24,7 @@ class ThemeBridge : public QObject {
     Q_PROPERTY(QColor background READ background NOTIFY paletteChanged)
     Q_PROPERTY(QColor surface READ surface NOTIFY paletteChanged)
     Q_PROPERTY(QColor surfaceDim READ surfaceDim NOTIFY paletteChanged)
+    Q_PROPERTY(QColor surfaceFloating READ surfaceFloating NOTIFY paletteChanged)
     Q_PROPERTY(QColor controlFill READ controlFill NOTIFY paletteChanged)
     Q_PROPERTY(QColor primary READ primary NOTIFY paletteChanged)
     Q_PROPERTY(QColor primaryDark READ primaryDark NOTIFY paletteChanged)
@@ -76,6 +77,7 @@ class ThemeBridge : public QObject {
     QColor background() const;
     QColor surface() const;
     QColor surfaceDim() const;
+    QColor surfaceFloating() const;
     QColor controlFill() const;
     QColor primary() const;
     QColor primaryDark() const;

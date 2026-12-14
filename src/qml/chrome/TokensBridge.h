@@ -102,6 +102,7 @@ class TokensBridge : public QObject {
     Q_PROPERTY(int radiusTile READ radiusTile CONSTANT)
     Q_PROPERTY(int radiusBar READ radiusBar CONSTANT)
     Q_PROPERTY(int radiusDialog READ radiusDialog CONSTANT)
+    Q_PROPERTY(int radiusFloating READ radiusFloating CONSTANT)
     Q_PROPERTY(int radiusPill READ radiusPill CONSTANT)
 
     // Glyph sizes (px)
@@ -147,6 +148,7 @@ class TokensBridge : public QObject {
     Q_PROPERTY(int windowDefaultHeight READ windowDefaultHeight CONSTANT)
     Q_PROPERTY(int desktopCardWidth READ desktopCardWidth CONSTANT)
     Q_PROPERTY(int setupColumn READ setupColumn CONSTANT)
+    Q_PROPERTY(int floatingBarMaxWidth READ floatingBarMaxWidth CONSTANT)
     Q_PROPERTY(int narrowBreakpoint READ narrowBreakpoint CONSTANT)
     Q_PROPERTY(int stackBreakpoint READ stackBreakpoint CONSTANT)
     Q_PROPERTY(int wideBreakpoint READ wideBreakpoint CONSTANT)
@@ -221,6 +223,7 @@ class TokensBridge : public QObject {
     int radiusTile() const { return DishTokens::Radius::tile; }
     int radiusBar() const { return DishTokens::Radius::bar; }
     int radiusDialog() const { return DishTokens::Radius::dialog; }
+    int radiusFloating() const { return DishTokens::Radius::floating; }
     int radiusPill() const { return DishTokens::Radius::pill; }
 
     int glyphSm() const { return DishTokens::Size::glyphSm; }
@@ -264,6 +267,7 @@ class TokensBridge : public QObject {
     int windowDefaultHeight() const { return DishTokens::Layout::windowDefaultHeight; }
     int desktopCardWidth() const { return DishTokens::Layout::desktopCardWidth; }
     int setupColumn() const { return DishTokens::Layout::setupColumn; }
+    int floatingBarMaxWidth() const { return DishTokens::Layout::floatingBarMaxWidth; }
     int narrowBreakpoint() const { return 860; }
     int stackBreakpoint() const { return 760; }
     int wideBreakpoint() const { return 980; }

@@ -24,18 +24,23 @@ Item {
     property int durationMs: Tokens.durToast
     // DROP_OLDEST beyond this, so a flood of errors can't grow without bound.
     property int maxVisible: 4
+    // Extra vertical clearance above a page's pinned footer (for instance ControllerPage).
+    property real extraBottomMargin: 0
 
     // The host itself must stay hit-transparent: only the pills take clicks.
     anchors.fill: parent
 
     property int _nextId: 1
+    // Map of toastId -> optional action callback; stored outside ListModel because
+    // Qt's ListModel rejects function values.
+    property var _actions: ({})
 
-    // { toastId, message, severity }. A ListModel rather than createObject so
+    // { toastId, message, severity, actionLabel }. A ListModel rather than createObject so
     // each toast's lifetime is its row's lifetime.
     ListModel { id: toastModel }
 
     // `severity` defaults to "error" (the App.errorMessage channel).
-    function show(message, severity) {
+    function show(message, severity, actionLabel, actionCallback) {
         if (!message || message.length === 0)
             return;
         let sev = severity;
@@ -47,13 +52,25 @@ Item {
         }
         if (sev !== "warning" && sev !== "success")
             sev = "error";
-        while (toastModel.count >= host.maxVisible)
+        while (toastModel.count >= host.maxVisible) {
+            const staleId = toastModel.get(0).toastId;
+            delete host._actions[staleId];
             toastModel.remove(0);
-        toastModel.append({ toastId: host._nextId++, message: message, severity: sev });
+        }
+        const id = host._nextId++;
+        if (actionLabel && actionLabel.length > 0 && typeof actionCallback === "function")
+            host._actions[id] = actionCallback;
+        toastModel.append({
+            toastId: id,
+            message: message,
+            severity: sev,
+            actionLabel: actionLabel ? actionLabel : ""
+        });
     }
 
     // By id, not index: the index shifts as earlier toasts dismiss.
     function _dismiss(toastId) {
+        delete host._actions[toastId];
         for (let i = 0; i < toastModel.count; ++i) {
             if (toastModel.get(i).toastId === toastId) {
                 toastModel.remove(i);
@@ -62,11 +79,18 @@ Item {
         }
     }
 
+    function _triggerAction(toastId) {
+        const cb = host._actions[toastId];
+        host._dismiss(toastId);
+        if (typeof cb === "function")
+            cb();
+    }
+
     Column {
         id: stack
         anchors.bottom: parent.bottom
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottomMargin: Tokens.s8
+        anchors.bottomMargin: Tokens.s8 + host.extraBottomMargin
         spacing: Tokens.s4
 
         Repeater {
@@ -78,6 +102,7 @@ Item {
                 required property int toastId
                 required property string message
                 required property string severity
+                required property string actionLabel
 
                 implicitWidth: pill.implicitWidth
                 implicitHeight: pill.implicitHeight
@@ -95,33 +120,38 @@ Item {
                     id: pill
                     readonly property int maxPillWidth:
                         Math.max(240,
-                                 Math.min(Tokens.sheetMaxWidth,
+                                 Math.min(Tokens.floatingBarMaxWidth,
                                           Math.round(380 * Tokens.textScale),
                                           host.width > 0 ? host.width - 2 * Tokens.pagePadding : 380))
                     implicitWidth: Math.min(pillRow.implicitWidth + 28, pill.maxPillWidth)
                     implicitHeight: Math.max(pillRow.implicitHeight + 24, 40)
-                    radius: Tokens.radiusButton
-                    color: Theme.surface
+                    radius: Tokens.radiusFloating
+                    color: Theme.surfaceFloating
                     border.width: 1
-                    border.color: Theme.outline
+                    border.color: Theme.highContrast ? Theme.outlineStrong : Theme.outline
                     layer.enabled: true
                     layer.effect: MultiEffect {
                         shadowEnabled: true
-                        shadowBlur: 0.8
-                        shadowVerticalOffset: 8
-                        shadowColor: Qt.rgba(0, 0, 0, 0.45)
+                        shadowBlur: Math.min(1.0, Math.max(0.0, Theme.shadowFloatingBlur / 32.0))
+                        shadowVerticalOffset: Theme.shadowFloatingY
+                        shadowColor: Theme.shadowFloatingColor
                     }
 
                     Rectangle {
                         anchors.left: parent.left
+                        anchors.leftMargin: Tokens.s4
                         anchors.top: parent.top
+                        anchors.topMargin: Tokens.s3
                         anchors.bottom: parent.bottom
+                        anchors.bottomMargin: Tokens.s3
                         width: 3
+                        radius: Tokens.radiusBar
                         color: toast.accent
                     }
 
                     RowLayout {
                         id: pillRow
+                        z: 1
                         anchors.fill: parent
                         anchors.leftMargin: Tokens.s7
                         anchors.rightMargin: Tokens.s6
@@ -138,6 +168,34 @@ Item {
                             Layout.fillWidth: true
                             Layout.maximumWidth: Math.max(160, pill.maxPillWidth - 60)
                             Layout.alignment: Qt.AlignVCenter
+                        }
+
+                        // Action button (for instance Undo after idle unbind).
+                        // Sits above pillMouse (z: 1) so clicking Undo fires the action
+                        // rather than dismissing the toast without undoing.
+                        Item {
+                            visible: toast.actionLabel.length > 0
+                            z: 1
+                            implicitWidth: actionLabelItem.implicitWidth + Tokens.s4
+                            implicitHeight: Math.max(actionLabelItem.implicitHeight + Tokens.s2, 24)
+                            Layout.alignment: Qt.AlignVCenter
+
+                            Label {
+                                id: actionLabelItem
+                                anchors.centerIn: parent
+                                text: toast.actionLabel
+                                color: actionMouse.containsMouse ? Theme.primaryStrong : Theme.primary
+                                font.pixelSize: Tokens.textSummary
+                                font.weight: Font.DemiBold
+                            }
+
+                            MouseArea {
+                                id: actionMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: host._triggerAction(toast.toastId)
+                            }
                         }
 
                         // Drawn, not typed: ✕ has no reliable glyph across UI faces.

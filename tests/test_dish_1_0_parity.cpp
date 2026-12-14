@@ -429,3 +429,81 @@ TEST_CASE("Architecture invariants: zero Basic imports, retired tokens, suppress
         CHECK_FALSE(text.contains(QStringLiteral("clang-format off")));
     }
 }
+
+TEST_CASE("D-82: unified ControllerPage, floating token chrome, and scroll smoothness invariants",
+          "[dish10][d82]") {
+    const QString root = QStringLiteral(DISH_REPO_ROOT);
+
+    // Tokens parity with D-82.
+    CHECK(DishTokens::Radius::floating == 24);
+    CHECK(DishTokens::Layout::floatingBarMaxWidth == 520);
+    CHECK(DishTokens::kDark.surfaceFloating == 0xFF131A3Au);
+    CHECK(DishTokens::kLight.surfaceFloating == 0xFFFFFFFFu);
+
+    // Floating chrome reads surfaceFloating, radiusFloating, and shadow tokens (no hardcoded rgba).
+    const QString toastHost =
+        readTextFile(root + QStringLiteral("/src/qml/kit/NotificationToastHost.qml"));
+    CHECK(toastHost.contains(QStringLiteral("Theme.surfaceFloating")));
+    CHECK(toastHost.contains(QStringLiteral("Theme.shadowFloatingColor")));
+    CHECK(toastHost.contains(QStringLiteral("Tokens.radiusFloating")));
+    CHECK(toastHost.contains(QStringLiteral("extraBottomMargin")));
+    CHECK_FALSE(toastHost.contains(QStringLiteral("Qt.rgba(0, 0, 0, 0.45)")));
+
+    const QString appShell = readTextFile(root + QStringLiteral("/src/qml/AppShell.qml"));
+    CHECK(appShell.contains(QStringLiteral("extraBottomMargin")));
+    CHECK(appShell.contains(QStringLiteral("App.setTelemetryActive")));
+
+    const QString brandGlyph =
+        readTextFile(root + QStringLiteral("/src/qml/kit/BrandGlyph.qml"));
+    CHECK(brandGlyph.contains(QStringLiteral("image://brand/")));
+    CHECK_FALSE(brandGlyph.contains(QStringLiteral("#8fcfe3")));
+    CHECK_FALSE(brandGlyph.contains(QStringLiteral("MultiEffect")));
+
+    const QString sessionPopover =
+        readTextFile(root + QStringLiteral("/src/qml/SessionPopover.qml"));
+    CHECK(sessionPopover.contains(QStringLiteral("MultiEffect")));
+    CHECK(sessionPopover.contains(QStringLiteral("Theme.shadowOverlayColor")));
+
+    const QString updatePopover =
+        readTextFile(root + QStringLiteral("/src/qml/UpdatePopover.qml"));
+    CHECK(updatePopover.contains(QStringLiteral("MultiEffect")));
+    CHECK(updatePopover.contains(QStringLiteral("Theme.shadowOverlayColor")));
+
+    // Unified single-page ControllerPage: no unbound Bind diversion or dead split editors.
+    CHECK_FALSE(QFileInfo::exists(root + QStringLiteral("/src/qml/pages/BindingEditorPage.qml")));
+    CHECK_FALSE(
+        QFileInfo::exists(root + QStringLiteral("/src/qml/pages/ConfigureBindingPage.qml")));
+    const QString ctrlPage =
+        readTextFile(root + QStringLiteral("/src/qml/pages/ControllerPage.qml"));
+    CHECK(ctrlPage.contains(QStringLiteral("What reaches your game")));
+    CHECK(ctrlPage.contains(QStringLiteral("Nintendo")));
+
+    const QString homePage =
+        readTextFile(root + QStringLiteral("/src/qml/pages/HomePage.qml"));
+    CHECK_FALSE(homePage.contains(QStringLiteral("BindingEditorPage")));
+    CHECK_FALSE(homePage.contains(QStringLiteral("openSetupWizard(ctrlCell.slotId)")));
+    CHECK_FALSE(homePage.contains(QStringLiteral("openSetupWizard(page.menuSlotId)")));
+    CHECK(homePage.contains(QStringLiteral("moonlightPcModel")));
+    CHECK(homePage.contains(QStringLiteral("performContextUnbind")));
+
+    const QString controllersPage =
+        readTextFile(root + QStringLiteral("/src/qml/pages/ControllersPage.qml"));
+    CHECK_FALSE(controllersPage.contains(QStringLiteral("BindingEditorPage")));
+    CHECK_FALSE(controllersPage.contains(QStringLiteral("openSetupWizard(ctrlCell.slotId)")));
+
+    const QString appVm = readTextFile(root + QStringLiteral("/src/qml/AppViewModel.cpp"));
+    CHECK_FALSE(appVm.contains(QStringLiteral("ms-settings:bluetooth")));
+
+    // DiagnosticsPage updates live record facts in-place without page.revision teardown.
+    const QString diagPage =
+        readTextFile(root + QStringLiteral("/src/qml/pages/DiagnosticsPage.qml"));
+    CHECK(diagPage.contains(QStringLiteral("wantsTelemetry: true")));
+    CHECK_FALSE(diagPage.contains(QStringLiteral("page.revision")));
+    CHECK_FALSE(diagPage.contains(QStringLiteral("page.hosts")));
+
+    // Page scroller provides smooth wheel & trackpad velocity handling + nested scroll guard.
+    const QString pageKit = readTextFile(root + QStringLiteral("/src/qml/kit/Page.qml"));
+    CHECK(pageKit.contains(QStringLiteral("WheelHandler")));
+    CHECK(pageKit.contains(QStringLiteral("Flickable.StopAtBounds")));
+    CHECK(pageKit.contains(QStringLiteral("nestedScrollableTakesWheel")));
+}

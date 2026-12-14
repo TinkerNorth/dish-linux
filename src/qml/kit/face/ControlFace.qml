@@ -23,6 +23,7 @@ Item {
     property bool controlEnabled: true
     property bool visualFocus: false
     property bool activeFocusBorder: false
+    property real borderWidth: 1
     property bool reducedMotion: false
     property int transitionDuration: 120
 
@@ -58,7 +59,7 @@ Item {
         anchors.fill: parent
         radius: root.cornerRadius
         color: root.resolvedFill
-        border.width: 1
+        border.width: root.borderWidth
         border.color: root.resolvedBorder
 
         Behavior on color {

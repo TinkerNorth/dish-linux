@@ -270,7 +270,14 @@ Kit.Page {
                                 subtitle: padRow.modelData.emulateName.length > 0
                                           ? qsTr("Emulating %1").arg(padRow.modelData.emulateName)
                                           : qsTr("Bound to this PC")
-                                onClicked: if (page.shellApi) page.shellApi.selectDestination(1)
+                                onClicked: {
+                                    if (!page.shellApi)
+                                        return;
+                                    page.shellApi.pushDetail(Qt.resolvedUrl("ControllerPage.qml"),
+                                                             padRow.modelData.name,
+                                                             { slotId: padRow.modelData.slotId,
+                                                               slotName: padRow.modelData.name });
+                                }
                             }
                         }
                     }

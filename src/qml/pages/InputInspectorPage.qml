@@ -19,6 +19,8 @@ import "../kit" as Kit
 Kit.Page {
     id: page
 
+    readonly property bool wantsTelemetry: true
+
     // Set by the pusher before this page becomes visible.
     property string slotId: ""
     property string slotName: ""

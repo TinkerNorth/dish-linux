@@ -38,6 +38,9 @@ ThemeBridge::ThemeBridge(QObject* parent)
 QColor ThemeBridge::background() const { return QColor::fromRgba(dish::ui::Theme::background); }
 QColor ThemeBridge::surface() const { return QColor::fromRgba(dish::ui::Theme::surface); }
 QColor ThemeBridge::surfaceDim() const { return QColor::fromRgba(dish::ui::Theme::surfaceDim); }
+QColor ThemeBridge::surfaceFloating() const {
+    return QColor::fromRgba(dish::ui::Theme::surfaceFloating);
+}
 QColor ThemeBridge::controlFill() const { return QColor::fromRgba(dish::ui::Theme::controlFill); }
 QColor ThemeBridge::primary() const { return QColor::fromRgba(dish::ui::Theme::primary); }
 QColor ThemeBridge::primaryDark() const { return QColor::fromRgba(dish::ui::Theme::primaryDark); }

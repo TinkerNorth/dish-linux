@@ -154,14 +154,7 @@ Kit.Page {
                             showConfigureIcon: false
 
                             onCardActivated: page.openController(ctrlCell.slotId, ctrlCell.name)
-                            onPrimaryActionClicked: {
-                                if (ctrlCell.bound)
-                                    page.openBindingEditor(ctrlCell.slotId);
-                                else if (ctrlCell.bindable && page.shellApi)
-                                    page.shellApi.openSetupWizard(ctrlCell.slotId);
-                                else
-                                    page.openController(ctrlCell.slotId, ctrlCell.name);
-                            }
+                            onPrimaryActionClicked: page.openController(ctrlCell.slotId, ctrlCell.name)
                             onFixClicked: page.openController(ctrlCell.slotId, ctrlCell.name)
                         }
                     }
@@ -235,14 +228,6 @@ Kit.Page {
             return;
         page.shellApi.pushDetail(Qt.resolvedUrl("ControllerPage.qml"),
                                  name.length > 0 ? name : qsTr("Controller"),
-                                 { slotId: slotId });
-    }
-
-    function openBindingEditor(slotId) {
-        if (!page.shellApi)
-            return;
-        page.shellApi.pushDetail(Qt.resolvedUrl("BindingEditorPage.qml"),
-                                 qsTr("Configure binding"),
                                  { slotId: slotId });
     }
 

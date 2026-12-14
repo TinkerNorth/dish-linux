@@ -23,9 +23,15 @@ namespace {
 struct RowSpy {
     int inserts = 0;
     int removes = 0;
+    int moves = 0;
     int changes = 0;
     int firstRow = -1;
     int lastRow = -1;
+    int moveSource = -1;
+    int moveDest = -1;
+    int changedTop = -1;
+    int changedBottom = -1;
+    QList<int> changedRoles;
 
     explicit RowSpy(QAbstractItemModel* model) {
         QObject::connect(model, &QAbstractItemModel::rowsInserted,
@@ -40,9 +46,21 @@ struct RowSpy {
                              firstRow = first;
                              lastRow = last;
                          });
+        QObject::connect(model, &QAbstractItemModel::rowsMoved,
+                         [this](const QModelIndex&, int start, int, const QModelIndex&, int row) {
+                             ++moves;
+                             moveSource = start;
+                             moveDest = row;
+                         });
         QObject::connect(
             model, &QAbstractItemModel::dataChanged,
-            [this](const QModelIndex&, const QModelIndex&, const QList<int>&) { ++changes; });
+            [this](const QModelIndex& topLeft, const QModelIndex& bottomRight,
+                   const QList<int>& roles) {
+                ++changes;
+                changedTop = topLeft.row();
+                changedBottom = bottomRight.row();
+                changedRoles = roles;
+            });
     }
 };
 
@@ -243,4 +261,35 @@ TEST_CASE("ConnectionListModel: a compat move on the same rows is a dataChanged,
     CHECK(spy.removes == 0);
     CHECK(spy.changes == 1);
     CHECK(roleOf(model, 0, ConnectionListModel::CompatRole).toString() == "dishUpdateRequired");
+}
+
+TEST_CASE("ConnectionListModel: quiet re-push is silent and latency ticks target changed rows",
+          "[connmodel][signals][d82]") {
+    ConnectionListModel model;
+    auto row0 = connectedRow("conn-1");
+    auto row1 = connectedRow("conn-2");
+    model.setRows({row0, row1});
+
+    RowSpy spy(&model);
+    CHECK_FALSE(model.setRows({row0, row1}));
+    CHECK(spy.changes == 0);
+
+    row1.latencyOneWayMs = 8.5;
+    row1.latencySamples = 16;
+    CHECK(model.setRows({row0, row1}));
+    CHECK(spy.changes == 1);
+    CHECK(spy.changedTop == 1);
+    CHECK(spy.changedBottom == 1);
+    CHECK(spy.changedRoles == QList<int>{ConnectionListModel::LatencyTextRole,
+                                          ConnectionListModel::LatencySamplesRole});
+
+    // Removing front connection emits rowsRemoved(0, 0) cleanly with zero dataChanged.
+    RowSpy removeSpy(&model);
+    CHECK(model.setRows({row1}));
+    CHECK(removeSpy.removes == 1);
+    CHECK(removeSpy.inserts == 0);
+    CHECK(removeSpy.changes == 0);
+    CHECK(removeSpy.firstRow == 0);
+    CHECK(removeSpy.lastRow == 0);
+    CHECK(roleOf(model, 0, ConnectionListModel::IdRole).toString() == QStringLiteral("conn-2"));
 }

@@ -28,6 +28,7 @@ ThemePalette fromDishTokens(const DishTokens::Palette& p, const DishTokens::Comp
         p.background,
         p.surface,
         p.surfaceDim,
+        p.surfaceFloating,
         p.controlFill,
         p.primary,
         p.primaryStrong,
@@ -177,6 +178,7 @@ const ThemePalette& paletteFor(Appearance appearance, bool highContrast) {
 QRgb Theme::background = darkPalette().background;
 QRgb Theme::surface = darkPalette().surface;
 QRgb Theme::surfaceDim = darkPalette().surfaceDim;
+QRgb Theme::surfaceFloating = darkPalette().surfaceFloating;
 QRgb Theme::controlFill = darkPalette().controlFill;
 QRgb Theme::primary = darkPalette().primary;
 QRgb Theme::primaryDark = darkPalette().primaryDark;
@@ -216,6 +218,7 @@ void setActivePalette(const ThemePalette& palette) {
     Theme::background = palette.background;
     Theme::surface = palette.surface;
     Theme::surfaceDim = palette.surfaceDim;
+    Theme::surfaceFloating = palette.surfaceFloating;
     Theme::controlFill = palette.controlFill;
     Theme::primary = palette.primary;
     Theme::primaryDark = palette.primaryDark;

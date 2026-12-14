@@ -20,7 +20,7 @@ Rectangle {
     border.width: 1.5
     border.color: !mark.enabled ? Theme.disabledFg
                 : mark.selected ? Theme.primary
-                : Theme.outline
+                : Theme.outlineStrong
 
     Accessible.ignored: true
 

@@ -15,6 +15,7 @@ struct Palette {
     QRgb background;
     QRgb surface;
     QRgb surfaceDim;
+    QRgb surfaceFloating;
     QRgb controlFill;
     QRgb onSurface;
     QRgb muted;
@@ -51,6 +52,7 @@ inline constexpr Palette kDark{
     /*background*/ 0xFF060818u,
     /*surface*/ 0xFF0C1027u,
     /*surfaceDim*/ 0xFF131A3Au,
+    /*surfaceFloating*/ 0xFF131A3Au,
     /*controlFill*/ 0xFF33384Eu,
     /*onSurface*/ 0xFFE6ECFFu,
     /*muted*/ 0xFF93A0C8u,
@@ -87,6 +89,7 @@ inline constexpr Palette kLight{
     /*background*/ 0xFFF2F4F8u,
     /*surface*/ 0xFFFFFFFFu,
     /*surfaceDim*/ 0xFFE7ECF6u,
+    /*surfaceFloating*/ 0xFFFFFFFFu,
     /*controlFill*/ 0xFFE7ECF6u,
     /*onSurface*/ 0xFF0C1430u,
     /*muted*/ 0xFF5A6680u,
@@ -125,6 +128,7 @@ inline constexpr Palette kDarkHighContrast{
     /*background*/ 0xFF060818u,
     /*surface*/ 0xFF0C1027u,
     /*surfaceDim*/ 0xFF131A3Au,
+    /*surfaceFloating*/ 0xFF131A3Au,
     /*controlFill*/ 0xFF33384Eu,
     /*onSurface*/ 0xFFE6ECFFu,
     /*muted*/ 0xFFE6ECFFu,
@@ -161,6 +165,7 @@ inline constexpr Palette kLightHighContrast{
     /*background*/ 0xFFF2F4F8u,
     /*surface*/ 0xFFFFFFFFu,
     /*surfaceDim*/ 0xFFE7ECF6u,
+    /*surfaceFloating*/ 0xFFFFFFFFu,
     /*controlFill*/ 0xFFE7ECF6u,
     /*onSurface*/ 0xFF0C1430u,
     /*muted*/ 0xFF0C1430u,
@@ -203,6 +208,7 @@ constexpr Palette paletteFromWindowsSystemColors(QRgb window, QRgb windowText, Q
         /*background*/ window,
         /*surface*/ window,
         /*surfaceDim*/ buttonFace,
+        /*surfaceFloating*/ window,
         /*controlFill*/ buttonFace,
         /*onSurface*/ windowText,
         /*muted*/ windowText,
@@ -258,7 +264,7 @@ inline constexpr ComponentPalette kDarkComponents{
 inline constexpr ComponentPalette kLightComponents{
     /*sessionPillFill*/ 0x29197B39u,
     /*sessionPillText*/ 0xFF0C1430u,
-    /*micChipLive*/ 0xFFC0392Bu,
+    /*micChipLive*/ 0xFF9C271Bu,
 };
 
 struct Shadow {
@@ -341,6 +347,7 @@ inline constexpr int control = controlLinux;
 inline constexpr int card = 8;
 inline constexpr int tile = 10;
 inline constexpr int dialog = 10;
+inline constexpr int floating = 24;
 inline constexpr int pill = 999;
 inline constexpr int bar = 2;
 } // namespace Radius
@@ -402,6 +409,7 @@ inline constexpr int windowDefaultWidth = 1040;
 inline constexpr int windowDefaultHeight = 660;
 inline constexpr int desktopCardWidth = 340; // D-40
 inline constexpr int setupColumn = 600;
+inline constexpr int floatingBarMaxWidth = 520;
 } // namespace Layout
 
 } // namespace DishTokens

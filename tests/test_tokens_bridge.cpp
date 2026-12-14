@@ -5,6 +5,7 @@
 
 #include "UI/DishTokens.h"
 #include "UI/Theme.h"
+#include "qml/chrome/ThemeBridge.h"
 #include "qml/chrome/TokensBridge.h"
 
 #include <catch2/catch_approx.hpp>
@@ -20,6 +21,7 @@
 #include <array>
 
 using Catch::Approx;
+using dish::chrome::ThemeBridge;
 using dish::chrome::TokensBridge;
 
 TEST_CASE("TokensBridge declares all 13 text* properties with NOTIFY scaleChanged",
@@ -113,6 +115,37 @@ TEST_CASE("TokensBridge exposes all 16 DishTokens::Layout constants", "[chrome][
     CHECK(tokens.windowDefaultHeight() == 660);
     CHECK(tokens.desktopCardWidth() == 340);
     CHECK(tokens.setupColumn() == 600);
+    CHECK(tokens.floatingBarMaxWidth() == 520);
+    CHECK(tokens.radiusFloating() == 24);
+}
+
+TEST_CASE("ThemeBridge exposes D-82 floating surface, mic live chip, and shadow tokens",
+          "[chrome][theme][d82]") {
+    using namespace dish::ui;
+    const ThemePalette prev = paletteFor(activeAppearance(), activeHighContrast());
+    setActivePalette(darkPalette());
+
+    ThemeBridge bridge;
+    CHECK(bridge.surfaceFloating() == QColor::fromRgba(DishTokens::kDark.surfaceFloating));
+    CHECK(bridge.micChipLive() == QColor::fromRgba(DishTokens::kDarkComponents.micChipLive));
+    CHECK(bridge.shadowFloatingColor() ==
+          QColor::fromRgba(DishTokens::kDarkShadows.floating.color));
+    CHECK(bridge.shadowFloatingY() == 6);
+    CHECK(bridge.shadowFloatingBlur() == 16);
+    CHECK(bridge.shadowOverlayColor() ==
+          QColor::fromRgba(DishTokens::kDarkShadows.overlay.color));
+    CHECK(bridge.shadowOverlayY() == 12);
+    CHECK(bridge.shadowOverlayBlur() == 32);
+
+    setActivePalette(lightPalette());
+    CHECK(bridge.surfaceFloating() == QColor::fromRgba(DishTokens::kLight.surfaceFloating));
+    CHECK(bridge.micChipLive() == QColor::fromRgba(DishTokens::kLightComponents.micChipLive));
+    CHECK(bridge.shadowFloatingColor() ==
+          QColor::fromRgba(DishTokens::kLightShadows.floating.color));
+    CHECK(bridge.shadowOverlayColor() ==
+          QColor::fromRgba(DishTokens::kLightShadows.overlay.color));
+
+    setActivePalette(prev);
 }
 
 TEST_CASE("TokensBridge monotonic rail collapse never drops from 2 columns to 1 when widening",

@@ -7,6 +7,10 @@
 #include "core/reducer/LatencyWindow.h"
 #include "qml/RenderTokens.h"
 
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
 namespace dish::qml {
 
 namespace {
@@ -32,8 +36,10 @@ QVariant ConnectionListModel::data(const QModelIndex& index, int role) const {
     if (!index.isValid() || index.row() < 0 || index.row() >= static_cast<int>(rows_.size())) {
         return {};
     }
-    const auto& r = rows_.at(static_cast<std::size_t>(index.row()));
+    return rowValue(rows_.at(static_cast<std::size_t>(index.row())), role);
+}
 
+QVariant ConnectionListModel::rowValue(const composer::ConnectionRow& r, int role) {
     switch (role) {
     case IdRole:
         return QString::fromStdString(r.id);
@@ -125,26 +131,107 @@ QHash<int, QByteArray> ConnectionListModel::roleNames() const {
     };
 }
 
-void ConnectionListModel::setRows(const std::vector<composer::ConnectionRow>& rows) {
+const QList<int>& ConnectionListModel::allRoleIds() {
+    static const QList<int> kRoles{
+        IdRole,
+        LabelRole,
+        IpRole,
+        UdpPortRole,
+        LinkStateRole,
+        ChipRole,
+        DotColorRole,
+        GlyphRole,
+        BoundSlotIdRole,
+        LiveLinkRole,
+        LatencyTextRole,
+        LatencySamplesRole,
+        TierRole,
+        CompatRole,
+        MaxControllersRole,
+        YourSlotsRole,
+        OtherSlotsRole,
+        MouseControlStateRole,
+        PointerRefusedRole,
+        SessionFailureRole,
+        CloseReasonRole,
+        RetryCountdownSecRole,
+        SettledProtocolRole,
+        ServerVersionRole,
+        BackendIdRole,
+        HapticAudioAvailableRole,
+    };
+    return kRoles;
+}
+
+bool ConnectionListModel::setRows(const std::vector<composer::ConnectionRow>& rows) {
     const int oldCount = static_cast<int>(rows_.size());
     const int newCount = static_cast<int>(rows.size());
 
-    if (newCount > oldCount) {
-        beginInsertRows({}, oldCount, newCount - 1);
-        rows_ = rows;
-        endInsertRows();
-    } else if (newCount < oldCount) {
-        beginRemoveRows({}, newCount, oldCount - 1);
-        rows_ = rows;
-        endRemoveRows();
-    } else {
-        rows_ = rows;
+    std::unordered_set<std::string> targetIds;
+    targetIds.reserve(rows.size());
+    for (const auto& r : rows) { targetIds.insert(r.id); }
+
+    bool structureMoved = false;
+
+    // 1. Remove departed rows back-to-front by stable id so surviving delegates
+    // keep their instance and focus across middle or front removals.
+    for (int i = static_cast<int>(rows_.size()) - 1; i >= 0; --i) {
+        const auto idx = static_cast<std::size_t>(i);
+        if (targetIds.count(rows_[idx].id) == 0) {
+            beginRemoveRows({}, i, i);
+            rows_.erase(rows_.begin() + i);
+            endRemoveRows();
+            structureMoved = true;
+        }
     }
 
-    const int common = newCount < oldCount ? newCount : oldCount;
-    if (common > 0) { emit dataChanged(index(0), index(common - 1)); }
+    // 2. Align surviving rows and insert new rows at their exact target index.
+    std::vector<bool> freshlyInserted(rows.size(), false);
+    for (int i = 0; i < newCount; ++i) {
+        const auto targetIdx = static_cast<std::size_t>(i);
+        const std::string& wantedId = rows[targetIdx].id;
+        int foundAt = -1;
+        for (int j = i; j < static_cast<int>(rows_.size()); ++j) {
+            if (rows_[static_cast<std::size_t>(j)].id == wantedId) {
+                foundAt = j;
+                break;
+            }
+        }
+        if (foundAt == i) { continue; }
+        if (foundAt > i) {
+            beginMoveRows({}, foundAt, foundAt, {}, i);
+            composer::ConnectionRow moved = std::move(rows_[static_cast<std::size_t>(foundAt)]);
+            rows_.erase(rows_.begin() + foundAt);
+            rows_.insert(rows_.begin() + i, std::move(moved));
+            endMoveRows();
+            structureMoved = true;
+        } else {
+            beginInsertRows({}, i, i);
+            rows_.insert(rows_.begin() + i, rows[targetIdx]);
+            endInsertRows();
+            freshlyInserted[targetIdx] = true;
+            structureMoved = true;
+        }
+    }
+
+    // 3. Patch surviving rows with targeted role-level dataChanged.
+    bool roleUpdated = false;
+    for (int i = 0; i < newCount; ++i) {
+        const auto idx = static_cast<std::size_t>(i);
+        if (freshlyInserted[idx] || rows_[idx] == rows[idx]) { continue; }
+        QList<int> changed;
+        for (int role : allRoleIds()) {
+            if (rowValue(rows_[idx], role) != rowValue(rows[idx], role)) { changed.append(role); }
+        }
+        rows_[idx] = rows[idx];
+        if (!changed.isEmpty()) {
+            emit dataChanged(index(i), index(i), changed);
+            roleUpdated = true;
+        }
+    }
 
     if (oldCount != newCount) { emit countChanged(); }
+    return structureMoved || roleUpdated;
 }
 
 } // namespace dish::qml

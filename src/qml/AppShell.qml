@@ -81,11 +81,14 @@ Item {
             action();
     }
 
-    function toast(message, severity) {
-        toastHost.show(message, severity);
+    function toast(message, severity, actionLabel, actionCallback) {
+        toastHost.show(message, severity, actionLabel, actionCallback);
     }
 
     readonly property var _cur: contentStack.currentItem
+    readonly property bool pageWantsTelemetry: Boolean(shell._cur && shell._cur.wantsTelemetry === true)
+    onPageWantsTelemetryChanged: App.setTelemetryActive(shell.pageWantsTelemetry)
+    Component.onCompleted: App.setTelemetryActive(shell.pageWantsTelemetry)
     readonly property string headerTitle: _cur && _cur.headerTitle !== undefined
                                           ? _cur.headerTitle : currentTitle
     readonly property string headerSub: _cur && _cur.headerSub !== undefined ? _cur.headerSub : ""
@@ -790,6 +793,12 @@ Item {
     Kit.NotificationToastHost {
         id: toastHost
         anchors.fill: parent
+        extraBottomMargin: {
+            const cur = shell._cur;
+            const key = "footer";
+            const f = cur && cur[key] ? cur[key] : null;
+            return (f && f.visible) ? f.height : 0;
+        }
     }
     Connections {
         target: App

@@ -280,6 +280,7 @@ set(DISH_CORE_SOURCES
     src/core/reducer/UsbPathMachine.h
     src/core/reducer/UsbPathMachine.cpp
     src/core/reducer/DirectPadKey.h
+    src/core/reducer/SlotIdentity.h
     src/core/reducer/UsbTwinDedup.h
     src/core/reducer/SatelliteLinkState.h
     src/core/reducer/SleepCycle.h
@@ -827,13 +828,11 @@ qt_add_qml_module(Dish
         # module or the resolved URL maps to no registered component.
         src/qml/pages/PcDetailPage.qml
         src/qml/pages/ControllerPage.qml
-        src/qml/pages/BindingEditorPage.qml
         src/qml/pages/CrashReportPage.qml
         src/qml/pages/DeadzoneSettingsPage.qml
         src/qml/pages/DonatePage.qml
         src/qml/pages/LicensesPage.qml
         src/qml/pages/ControlsRemapPage.qml
-        src/qml/pages/ConfigureBindingPage.qml
         src/qml/pages/DiagnosticsPage.qml
         src/qml/pages/InputInspectorPage.qml
         src/qml/pages/ReportProblemPage.qml

@@ -295,8 +295,11 @@ set(DISH_TEST_SOURCES
     test_bench_surfaces.cpp
     test_bench_audio.cpp
     test_feedback_bench_coordinator.cpp
+    ../src/qml/chrome/ThemeBridge.h
+    ../src/qml/chrome/ThemeBridge.cpp
     ../src/qml/chrome/TokensBridge.h
     ../src/qml/chrome/TokensBridge.cpp
+    test_slot_identity.cpp
     test_tokens_bridge.cpp
     test_dish_1_0_parity.cpp)
 

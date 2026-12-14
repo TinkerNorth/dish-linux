@@ -132,6 +132,7 @@ ApplicationWindow {
 
     // Skip is a completion too, or the welcome loops forever.
     Component.onCompleted: {
+        App.setWindowVisible(root.visible);
         // Clamp default launch geometry to available screen minus 24 px, floored at D-80 minimums.
         if (Screen.desktopAvailableHeight > 0) {
             const maxH = Math.max(Tokens.minWindowHeight,

@@ -15,6 +15,7 @@
 #include "core/reducer/ApplyBindingMachine.h"
 #include "core/reducer/DiagnosticsLog.h"
 #include "core/reducer/ReversePairing.h"
+#include "core/reducer/SlotIdentity.h"
 #include "core/reducer/UpdateMachine.h"
 #include "qml/ConnectionListModel.h"
 #include "qml/SlotListModel.h"
@@ -45,6 +46,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <unordered_map>
 #include <vector>
 
 class QTimer;
@@ -78,6 +80,8 @@ class AppViewModel : public QObject {
     Q_PROPERTY(int eventsPerSec READ eventsPerSec NOTIFY telemetryChanged)
     Q_PROPERTY(int sendsPerSec READ sendsPerSec NOTIFY telemetryChanged)
     Q_PROPERTY(qulonglong totalSent READ totalSent NOTIFY telemetryChanged)
+    Q_PROPERTY(bool telemetryActive READ telemetryActive WRITE setTelemetryActive NOTIFY
+                   telemetryActiveChanged)
 
     // ── Pairing one-shot ─────────────────────────────────────────────────────
     Q_PROPERTY(bool pairingActive READ pairingActive NOTIFY stateChanged)
@@ -322,6 +326,8 @@ class AppViewModel : public QObject {
     // query: this is what spends the one-time "still running" notice.
     Q_INVOKABLE bool requestWindowClose();
     Q_INVOKABLE void setWindowVisible(bool visible);
+    bool telemetryActive() const { return telemetryActive_; }
+    Q_INVOKABLE void setTelemetryActive(bool active);
     QString appVersion() const;
     int protocolVersion() const { return proto::kProtocolVersion; }
     bool hasUdevRuleInstalled() const;
@@ -594,10 +600,17 @@ class AppViewModel : public QObject {
     Q_INVOKABLE QString displacedSlotName(const QString& connectionId) const;
 
     // ── Binding-draft helpers ───────────────────────────────────────────────
-    // Re-resolve by (vid, pid) immediately before binding: a Direct claim retires
-    // the framework slot id for a synthetic twin, so the id the wizard opened
+    // Re-resolve by (vid, pid, unit) immediately before binding: a Direct claim retires
+    // the framework slot id for a synthetic twin, so the id the page opened
     // with can already be stale. "" when the pad is genuinely gone.
     Q_INVOKABLE QString resolveSlotIdForBind(const QString& slotId) const;
+    // Resolves `slotId` to the currently live twin slot id (Standard <-> Direct
+    // or USB replug) while keeping non-bindable slots (such as wireless receivers)
+    // intact for detail display.
+    Q_INVOKABLE QString resolveCurrentSlotId(const QString& slotId) const;
+    // Smart single-ready-PC pre-selection for unbound controllers (D-82): returns
+    // { hasSelection, hostId, hostKind, type }.
+    Q_INVOKABLE QVariantMap smartBindingDefault(const QString& slotId) const;
     // Whether the raw-HID fast lane knows this model's report layout. Always
     // false over Bluetooth.
     Q_INVOKABLE bool isVerifiedModel(const QString& slotId) const;
@@ -676,8 +689,10 @@ class AppViewModel : public QObject {
     // ── Diagnostics ──────────────────────────────────────────────────────────
     // One card per remembered or live satellite, keyed and named by its
     // Connections row, with its session's own account of itself. Re-pull on
-    // telemetryChanged, which ticks once a second.
+    // stateChanged / connectionsChanged; use diagnosticsHost(connectionId) to
+    // refresh one host card in place without rebuilding the list.
     Q_INVOKABLE QVariantList diagnosticsHosts() const;
+    Q_INVOKABLE QVariantMap diagnosticsHost(const QString& connectionId) const;
     // The slot's binding: where it goes, its side of the wire, and the
     // capability rows its own stored settings produce. `bound` is false while
     // it goes nowhere.
@@ -754,6 +769,7 @@ class AppViewModel : public QObject {
     // Folds AppModel's stateChanged and the coordinator's connectionsChanged.
     void stateChanged();
     void telemetryChanged();
+    void telemetryActiveChanged();
     void errorMessage(const QString& message);
 
     void themeModeChanged();
@@ -821,6 +837,7 @@ class AppViewModel : public QObject {
     void updateNotice(const QString& token, const QString& version);
 
     void diagnosticsLogChanged();
+    void diagnosticsHostsChanged();
     void inputSnapshotChanged();
     void stickTestChanged();
     void controllerDbChanged();
@@ -853,6 +870,7 @@ class AppViewModel : public QObject {
     // preferences no longer ask for.
     void onWakeState(const composer::WakeState& wake);
     void onTelemetryTick();
+    void updateTelemetryTimer();
     void onRawJoystickInput(const QString& deviceId, int kind, int index, int value);
 
     // ── Apply sequencer internals ────────────────────────────────────────────
@@ -865,6 +883,9 @@ class AppViewModel : public QObject {
     void checkPathSettled();
     void checkBindReadback(const models::ControllerSlot& slot);
     const models::ControllerSlot* slotById(const QString& slotId) const;
+    std::vector<reducer::SlotIdentityInfo> currentSlotIdentities() const;
+    QString effectiveSlotId(const QString& slotId) const;
+    std::optional<std::pair<int, int>> resolveSlotVidPidFor(const QString& slotId) const;
     // moonlightSession's two derived parts: which app the binding shows, and its ordinal.
     void addMoonlightAppFields(QVariantMap& m, const QString& uuid) const;
     int moonlightControllerOrdinal(const QString& slotId, int otherControllers) const;
@@ -890,6 +911,8 @@ class AppViewModel : public QObject {
     int eventsPerSec_ = 0;
     int sendsPerSec_ = 0;
     qulonglong totalSent_ = 0;
+    bool telemetryActive_ = false;
+    bool windowVisible_ = true;
 
     bool pairingActive_ = false;
     QString pairingServerName_;
@@ -909,6 +932,11 @@ class AppViewModel : public QObject {
 
     // Edge detector, so onboardingNeededChanged fires only on a real transition.
     bool onboardingNeeded_ = false;
+
+    // Logical slot identity cache across Standard <-> Direct twin transitions.
+    std::unordered_map<std::string, reducer::SlotIdentityInfo> knownSlotIdentities_;
+    std::vector<reducer::SlotIdentityInfo> lastSlotIdentities_;
+    QHash<QString, bool> lastSlotBound_;
 
     // The probe enumerates SetupAPI, so it is sampled on demand rather than on
     // every binding read.

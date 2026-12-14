@@ -24,6 +24,7 @@
 namespace dish::reducer {
 
 struct CarriedPad {
+    QString slotId;
     QString name;
     QString emulateName; // "" when the catalog offers no name for the type
 };
@@ -37,7 +38,7 @@ inline QList<CarriedPad> carriedPads(const QList<models::ControllerSlot>& slotLi
     if (connectionId.isEmpty()) { return out; }
     for (const auto& slot : slotList) {
         if (slot.boundConnectionId.has_value() && *slot.boundConnectionId == connectionId) {
-            out.append(CarriedPad{slot.name, slot.emulateName});
+            out.append(CarriedPad{slot.id, slot.name, slot.emulateName});
         }
     }
     return out;

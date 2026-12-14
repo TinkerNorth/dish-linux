@@ -278,8 +278,8 @@
         <translation>Čeka se odredište.</translation>
     </message>
     <message>
-        <source>Couldn’t read the catalog from %1 — retry to resolve it.</source>
-        <translation>Nije moguće pročitati katalog sa %1 — pokušajte ponovo da se to razriješi.</translation>
+        <source>Couldn’t read the catalog from %1. Retry to resolve it.</source>
+        <translation>Nije moguće pročitati katalog s %1. Pokušajte ponovo.</translation>
     </message>
     <message>
         <source>Resolving from %1’s catalog…</source>
@@ -310,16 +310,16 @@
         <translation>Dish ne može koristiti dodirnu ploču kao miš.</translation>
     </message>
     <message>
-        <source>Direct mode can’t drive it — switch the connection to Standard.</source>
-        <translation>Brzi način ovo ne može pokrenuti — prebacite vezu na Standardni.</translation>
+        <source>Direct mode can’t drive it. Switch the connection to Standard.</source>
+        <translation>Direct način to ne može pokretati. Prebacite vezu na Standard.</translation>
     </message>
     <message>
         <source>The driver this controller is on can’t drive it.</source>
         <translation>Drajver na kojem je ovaj kontroler ovo ne može pokrenuti.</translation>
     </message>
     <message>
-        <source>Standard mode can’t drive it — switch the connection to Direct.</source>
-        <translation>Standardni način ovo ne može pokrenuti — prebacite vezu na Brzi.</translation>
+        <source>Standard mode can’t drive it. Switch the connection to Direct.</source>
+        <translation>Standard način to ne može pokretati. Prebacite vezu na Direct.</translation>
     </message>
     <message>
         <source>A %1 controller does not carry %2 over Moonlight.</source>
@@ -340,169 +340,6 @@
     <message>
         <source>%1 doesn’t advertise %2.</source>
         <translation>%1 ne oglašava podršku za %2.</translation>
-    </message>
-</context>
-<context>
-    <name>BindingEditorPage</name>
-    <message>
-        <source>Configure binding</source>
-        <translation>Podesi povezivanje</translation>
-    </message>
-    <message>
-        <source>Controller disconnected</source>
-        <translation>Kontroler je isključen</translation>
-    </message>
-    <message>
-        <source>Auto (Match controller)</source>
-        <translation>Automatski (prilagodi kontroleru)</translation>
-    </message>
-    <message>
-        <source>PlayStation if motion-capable, otherwise Xbox.</source>
-        <translation>PlayStation ako ima senzor pokreta, inače Xbox.</translation>
-    </message>
-    <message>
-        <source>Xbox</source>
-        <translation>Xbox</translation>
-    </message>
-    <message>
-        <source>Broadest Windows game compatibility.</source>
-        <translation>Najšira kompatibilnost s Windows igrama.</translation>
-    </message>
-    <message>
-        <source>PlayStation</source>
-        <translation>PlayStation</translation>
-    </message>
-    <message>
-        <source>Carries gyro and touchpad over Moonlight.</source>
-        <translation>Prenosi žiroskop i touchpad preko Moonlighta.</translation>
-    </message>
-    <message>
-        <source>The host’s virtual controller driver isn’t ready. Check Satellite on the PC and try again.</source>
-        <translation>Drajver virtuelnog kontrolera na domaćinu nije spreman. Provjerite Satellite na računaru i pokušajte ponovo.</translation>
-    </message>
-    <message>
-        <source>Couldn’t switch the USB controller cleanly. Replug the controller and try again.</source>
-        <translation>Nije moguće čisto prebaciti USB kontroler. Ponovo priključite kontroler i pokušajte ponovo.</translation>
-    </message>
-    <message>
-        <source>The PC is busy right now (all slots or capacity are in use). Try again in a moment.</source>
-        <translation>Računar je trenutno zauzet (sva mjesta ili kapacitet su popunjeni). Pokušajte ponovo za trenutak.</translation>
-    </message>
-    <message>
-        <source>Couldn’t reach %1. Make sure it’s online and try again.</source>
-        <translation>Nije moguće dosegnuti %1. Provjerite da li je na mreži i pokušajte ponovo.</translation>
-    </message>
-    <message>
-        <source>%1 rejected the binding request. Try again or pick another controller type.</source>
-        <translation>%1 je odbio zahtjev za povezivanje. Pokušajte ponovo ili odaberite drugi tip kontrolera.</translation>
-    </message>
-    <message>
-        <source>This controller was disconnected before the binding finished.</source>
-        <translation>Ovaj kontroler je isključen prije završetka povezivanja.</translation>
-    </message>
-    <message>
-        <source>Couldn’t apply the binding. Try again.</source>
-        <translation>Nije moguće primijeniti povezivanje. Pokušajte ponovo.</translation>
-    </message>
-    <message>
-        <source>Binding applied (using Standard USB mode)</source>
-        <translation>Povezivanje primijenjeno (koristi se Standard USB režim)</translation>
-    </message>
-    <message>
-        <source>Binding applied</source>
-        <translation>Povezivanje primijenjeno</translation>
-    </message>
-    <message>
-        <source>Reconnect the controller to configure its binding.</source>
-        <translation>Ponovo priključite kontroler da biste podesili njegovo povezivanje.</translation>
-    </message>
-    <message>
-        <source>Back</source>
-        <translation>Natrag</translation>
-    </message>
-    <message>
-        <source>Try again</source>
-        <translation>Pokušaj ponovo</translation>
-    </message>
-    <message>
-        <source>Destination PC</source>
-        <translation>Odredišni računar</translation>
-    </message>
-    <message>
-        <source>No PCs saved yet. Add a Satellite or Moonlight PC in Connections first.</source>
-        <translation>Još nema sačuvanih računara. Prvo dodajte Satellite ili Moonlight računar u Veze.</translation>
-    </message>
-    <message>
-        <source>Online</source>
-        <translation>Na vezi</translation>
-    </message>
-    <message>
-        <source>Offline</source>
-        <translation>Van veze</translation>
-    </message>
-    <message>
-        <source>Satellite · %1 · %2 · %3 of %4 slots</source>
-        <translation>Satellite · %1 · %2 · %3 od %4 mjesta</translation>
-    </message>
-    <message>
-        <source>Moonlight · %1 · %2 of 4 slots</source>
-        <translation>Moonlight · %1 · %2 od 4 mjesta</translation>
-    </message>
-    <message>
-        <source>%1 is at capacity (%2 slots). Applying will unbind %3.</source>
-        <translation>%1 je pun (%2 mjesta). Primjenom će se odvezati %3.</translation>
-    </message>
-    <message>
-        <source>Emulate as</source>
-        <translation>Emuliraj kao</translation>
-    </message>
-    <message>
-        <source>Last used on %1</source>
-        <translation>Zadnje korišteno na %1</translation>
-    </message>
-    <message>
-        <source>Retry</source>
-        <translation>Pokušaj ponovo</translation>
-    </message>
-    <message>
-        <source>What carries through</source>
-        <translation>Šta se prenosi</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>Otkaži</translation>
-    </message>
-    <message>
-        <source>Apply binding</source>
-        <translation>Primijeni povezivanje</translation>
-    </message>
-    <message>
-        <source>Controller connection</source>
-        <translation>Veza kontrolera</translation>
-    </message>
-    <message>
-        <source>Still waiting for the kernel to hand over the controller…</source>
-        <translation>Još se čeka da jezgro preda kontroler…</translation>
-    </message>
-    <message>
-        <source>Unsaved changes</source>
-        <translation>Nesačuvane promjene</translation>
-    </message>
-    <message>
-        <source>Discard binding edits?</source>
-        <translation>Odbaciti izmjene povezivanja?</translation>
-    </message>
-    <message>
-        <source>Your changes to Destination or Emulate as haven’t been applied yet.</source>
-        <translation>Vaše izmjene odredišta ili emulacije još nisu primijenjene.</translation>
-    </message>
-    <message>
-        <source>Discard</source>
-        <translation>Odbaci</translation>
-    </message>
-    <message>
-        <source>Keep editing</source>
-        <translation>Nastavi uređivanje</translation>
     </message>
 </context>
 <context>
@@ -632,457 +469,6 @@
     <message>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
-    </message>
-</context>
-<context>
-    <name>ConfigureBindingPage</name>
-    <message>
-        <source>Configure binding</source>
-        <translation>Podesi povezivanje</translation>
-    </message>
-    <message>
-        <source>Bind controller</source>
-        <translation>Poveži kontroler</translation>
-    </message>
-    <message>
-        <source>%1 · %2</source>
-        <translation>%1 · %2</translation>
-    </message>
-    <message>
-        <source>Streaming</source>
-        <translation>Striming</translation>
-    </message>
-    <message>
-        <source>Bound</source>
-        <translation>Povezan</translation>
-    </message>
-    <message>
-        <source>Not bound</source>
-        <translation>Nije povezano</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>Standardni</translation>
-    </message>
-    <message>
-        <source>Direct</source>
-        <translation>Brzi</translation>
-    </message>
-    <message>
-        <source>Direct access denied: hidraw needs a udev rule. This Flatpak carries it at /app/share/dish/70-dish-hidraw.rules. Copy it to /etc/udev/rules.d on the host, run udevadm control --reload-rules &amp;&amp; udevadm trigger, then replug the controller.</source>
-        <translation>Direktni pristup odbijen: hidraw treba udev pravilo. Ovaj Flatpak ga nosi u /app/share/dish/70-dish-hidraw.rules. Kopirajte ga u /etc/udev/rules.d na računaru, pokrenite udevadm control --reload-rules &amp;&amp; udevadm trigger, pa ponovo priključite kontroler.</translation>
-    </message>
-    <message>
-        <source>Direct access denied — hidraw needs a udev rule. Install packaging/udev/70-dish-hidraw.rules, run udevadm control --reload-rules &amp;&amp; udevadm trigger, then replug the controller.</source>
-        <translation>Pristup za Brzi način odbijen — hidraw zahtijeva udev pravilo. Instalirajte packaging/udev/70-dish-hidraw.rules, pokrenite udevadm control --reload-rules &amp;&amp; udevadm trigger, zatim ponovo priključite kontroler.</translation>
-    </message>
-    <message>
-        <source>Unplug and replug the controller to finish switching.</source>
-        <translation>Isključite i ponovo priključite kontroler da završite prebacivanje.</translation>
-    </message>
-    <message>
-        <source>The controller didn’t come back cleanly from Direct — replug it.</source>
-        <translation>Kontroler se nije uredno vratio iz Brzog načina — ponovo ga priključite.</translation>
-    </message>
-    <message>
-        <source>Claiming controller…</source>
-        <translation>Preuzimanje kontrolera…</translation>
-    </message>
-    <message>
-        <source>Paired</source>
-        <translation>Uparen</translation>
-    </message>
-    <message>
-        <source>Remembered</source>
-        <translation>Zapamćen</translation>
-    </message>
-    <message>
-        <source>Not paired</source>
-        <translation>Nije uparen</translation>
-    </message>
-    <message>
-        <source>slot %1</source>
-        <translation>utor %1</translation>
-    </message>
-    <message>
-        <source>unbound</source>
-        <translation>nije povezano</translation>
-    </message>
-    <message>
-        <source>type %1</source>
-        <translation>tip %1</translation>
-    </message>
-    <message>
-        <source>type —</source>
-        <translation>tip —</translation>
-    </message>
-    <message>
-        <source>Right stick</source>
-        <translation>Desna palica</translation>
-    </message>
-    <message>
-        <source>Touchpad</source>
-        <translation>Dodirna ploča</translation>
-    </message>
-    <message>
-        <source>Mouse</source>
-        <translation>Miš</translation>
-    </message>
-    <message>
-        <source>Off</source>
-        <translation>Isključeno</translation>
-    </message>
-    <message>
-        <source>Found</source>
-        <translation>Pronađen</translation>
-    </message>
-    <message>
-        <source>Needs pairing</source>
-        <translation>Potrebno uparivanje</translation>
-    </message>
-    <message>
-        <source>Offline</source>
-        <translation>Van veze</translation>
-    </message>
-    <message>
-        <source>Ready</source>
-        <translation>Spreman</translation>
-    </message>
-    <message>
-        <source>Connecting…</source>
-        <translation>Povezivanje…</translation>
-    </message>
-    <message>
-        <source>Online</source>
-        <translation>Na vezi</translation>
-    </message>
-    <message>
-        <source>Unsteady</source>
-        <translation>Nestabilan</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n slots free</source>
-        <translation>
-            <numerusform>%n slobodan utor</numerusform>
-            <numerusform>%n slobodna utora</numerusform>
-            <numerusform>%n slobodnih utora</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>0 slots free — %1 will be unbound</source>
-        <translation>0 slobodnih utora — %1 će biti odvezan</translation>
-    </message>
-    <message>
-        <source>0 slots free — one pad will be unbound</source>
-        <translation>0 slobodnih utora — jedan pad će biti odvezan</translation>
-    </message>
-    <message>
-        <source>Pick a destination to continue.</source>
-        <translation>Odaberite odredište za nastavak.</translation>
-    </message>
-    <message>
-        <source>Unbind a controller on %1 to make room.</source>
-        <translation>Odvežite jedan kontroler na %1 da napravite mjesta.</translation>
-    </message>
-    <message>
-        <source>Waiting on the controller catalog.</source>
-        <translation>Čeka se katalog kontrolera.</translation>
-    </message>
-    <message>
-        <source>Nothing is sent until you apply.</source>
-        <translation>Ništa se ne šalje dok ne primijenite.</translation>
-    </message>
-    <message>
-        <source>Connection</source>
-        <translation>Veza</translation>
-    </message>
-    <message>
-        <source>standard · kept</source>
-        <translation>standardni · zadržano</translation>
-    </message>
-    <message>
-        <source>claiming</source>
-        <translation>preuzimanje</translation>
-    </message>
-    <message>
-        <source>standard</source>
-        <translation>standardni</translation>
-    </message>
-    <message>
-        <source>Destination</source>
-        <translation>Odredište</translation>
-    </message>
-    <message>
-        <source>sending descriptor</source>
-        <translation>slanje deskriptora</translation>
-    </message>
-    <message>
-        <source>%1 is no longer available. Unplug and reconnect it, then try again.</source>
-        <translation>%1 više nije dostupan. Isključite ga i ponovo povežite, zatim pokušajte ponovo.</translation>
-    </message>
-    <message>
-        <source>Couldn’t reach %1. Make sure it’s on and on your network.</source>
-        <translation>Nije moguće dosegnuti %1. Provjerite je li uključen i na vašoj mreži.</translation>
-    </message>
-    <message>
-        <source>%1 refused the binding.</source>
-        <translation>%1 je odbio povezivanje.</translation>
-    </message>
-    <message>
-        <source>Apply cancelled. Nothing was changed.</source>
-        <translation>Primjena otkazana. Ništa nije promijenjeno.</translation>
-    </message>
-    <message>
-        <source>Couldn’t apply the binding.</source>
-        <translation>Nije moguće primijeniti povezivanje.</translation>
-    </message>
-    <message>
-        <source>Direct wasn’t available — bound on Standard instead.</source>
-        <translation>Brzi način nije bio dostupan — povezano je u Standardnom načinu.</translation>
-    </message>
-    <message>
-        <source>Controller bound — %1 is live on %2.</source>
-        <translation>Kontroler povezan — %1 je aktivan na %2.</translation>
-    </message>
-    <message>
-        <source>Binding removed — %1 is no longer driving a host.</source>
-        <translation>Povezivanje uklonjeno — %1 više ne upravlja hostom.</translation>
-    </message>
-    <message>
-        <source>Unsteady link</source>
-        <translation>Nestabilna veza</translation>
-    </message>
-    <message>
-        <source>Still routing, but packets are dropping. Move closer or switch to USB.</source>
-        <translation>I dalje prosljeđuje, ali paketi se gube. Približite se ili pređite na USB.</translation>
-    </message>
-    <message>
-        <source>Dismiss</source>
-        <translation>Odbaci</translation>
-    </message>
-    <message>
-        <source>Input</source>
-        <translation>Ulaz</translation>
-    </message>
-    <message>
-        <source>Bluetooth</source>
-        <translation>Bluetooth</translation>
-    </message>
-    <message>
-        <source>USB</source>
-        <translation>USB</translation>
-    </message>
-    <message>
-        <source>Layout guessed</source>
-        <translation>Raspored pogođen</translation>
-    </message>
-    <message>
-        <source>Not recognised. Direct mode guesses this controller’s layout, so some inputs may read wrong. You can switch back anytime.</source>
-        <translation>Nije prepoznato. Brzi način pogađa raspored ovog kontrolera, pa neki unosi mogu biti pogrešni. Možete se vratiti u svakom trenutku.</translation>
-    </message>
-    <message>
-        <source>Direct mode needs a USB connection. Over Bluetooth this pad runs on the Standard path.</source>
-        <translation>Brzi način zahtijeva USB vezu. Preko Bluetootha ovaj pad ide Standardnim putem.</translation>
-    </message>
-    <message>
-        <source>Functions</source>
-        <translation>Funkcije</translation>
-    </message>
-    <message>
-        <source>Rumble</source>
-        <translation>Vibracija</translation>
-    </message>
-    <message>
-        <source>No rumble</source>
-        <translation>Nema vibracije</translation>
-    </message>
-    <message>
-        <source>Gyro</source>
-        <translation>Žiro</translation>
-    </message>
-    <message>
-        <source>No gyro</source>
-        <translation>Nema žira</translation>
-    </message>
-    <message>
-        <source>No touchpad</source>
-        <translation>Nema dodirne ploče</translation>
-    </message>
-    <message>
-        <source>Lightbar</source>
-        <translation>Svjetlosna traka</translation>
-    </message>
-    <message>
-        <source>No hosts found</source>
-        <translation>Nema pronađenih hostova</translation>
-    </message>
-    <message>
-        <source>Scan your network for a Satellite host, or pair one over Bluetooth. Once a host appears, come back to bind %1.</source>
-        <translation>Skenirajte mrežu za Satelit host ili uparite jedan preko Bluetootha. Kada se host pojavi, vratite se da povežete %1.</translation>
-    </message>
-    <message>
-        <source>Scan your network for a Satellite host, or pair one over Bluetooth.</source>
-        <translation>Skenirajte mrežu za Satelit host ili uparite jedan preko Bluetootha.</translation>
-    </message>
-    <message>
-        <source>Manage destinations ›</source>
-        <translation>Upravljaj odredištima ›</translation>
-    </message>
-    <message>
-        <source>Moonlight hosts</source>
-        <translation>Moonlight hostovi</translation>
-    </message>
-    <message>
-        <source>Moonlight host · %1</source>
-        <translation>Moonlight host · %1</translation>
-    </message>
-    <message>
-        <source>This machine pairs as a Bluetooth gamepad. Gyro, touchpad and mouse need a Satellite host.</source>
-        <translation>Ovaj računar se uparuje kao Bluetooth kontroler. Žiro, dodirna ploča i miš trebaju Satelit host.</translation>
-    </message>
-    <message>
-        <source>Gets</source>
-        <translation>Prima</translation>
-    </message>
-    <message>
-        <source>Waiting on the type…</source>
-        <translation>Čeka se tip…</translation>
-    </message>
-    <message>
-        <source>Sends back</source>
-        <translation>Vraća</translation>
-    </message>
-    <message>
-        <source>No return channel</source>
-        <translation>Nema povratnog kanala</translation>
-    </message>
-    <message>
-        <source>Binding</source>
-        <translation>Povezivanje</translation>
-    </message>
-    <message>
-        <source>Emulate as</source>
-        <translation>Emuliraj kao</translation>
-    </message>
-    <message>
-        <source>Gamepad</source>
-        <translation>Gamepad</translation>
-    </message>
-    <message>
-        <source>Fixed by the Bluetooth HID profile.</source>
-        <translation>Određeno Bluetooth HID profilom.</translation>
-    </message>
-    <message>
-        <source>Reading the controller catalog from %1…</source>
-        <translation>Čitanje kataloga kontrolera sa %1…</translation>
-    </message>
-    <message>
-        <source>Couldn’t load types.</source>
-        <translation>Učitavanje tipova nije uspjelo.</translation>
-    </message>
-    <message>
-        <source>Auto sends %1 for this controller.</source>
-        <translation>Automatski šalje %1 za ovaj kontroler.</translation>
-    </message>
-    <message>
-        <source>Motion</source>
-        <translation>Pokret</translation>
-    </message>
-    <message>
-        <source>Tilt and gyro aiming on the host.</source>
-        <translation>Nagib i žiro nišanjenje na hostu.</translation>
-    </message>
-    <message>
-        <source>Trackpads</source>
-        <translation>Trackpadovi</translation>
-    </message>
-    <message>
-        <source>Feedback from the host drives the pad’s motors.</source>
-        <translation>Povratna informacija s hosta pokreće motore pada.</translation>
-    </message>
-    <message>
-        <source>Microphone</source>
-        <translation>Mikrofon</translation>
-    </message>
-    <message>
-        <source>The pad’s mic carries your voice to the host. Off sends nothing.</source>
-        <translation>Mikrofon pada prenosi vaš glas do hosta. Isključeno ne šalje ništa.</translation>
-    </message>
-    <message>
-        <source>Mic muted</source>
-        <translation>Mikrofon utišan</translation>
-    </message>
-    <message>
-        <source>Mic live</source>
-        <translation>Mikrofon aktivan</translation>
-    </message>
-    <message>
-        <source>Controller sound</source>
-        <translation>Zvuk kontrolera</translation>
-    </message>
-    <message>
-        <source>Audio from the host plays on the pad’s speaker or headset.</source>
-        <translation>Zvuk s hosta se reproducira na zvučniku ili slušalicama pada.</translation>
-    </message>
-    <message>
-        <source>Nothing to tune for this combination — see why on the right. The pad is ready to bind.</source>
-        <translation>Nema šta podesiti za ovu kombinaciju — razlog vidite desno. Pad je spreman za povezivanje.</translation>
-    </message>
-    <message>
-        <source>What carries</source>
-        <translation>Šta prenosi</translation>
-    </message>
-    <message>
-        <source>pending</source>
-        <translation>na čekanju</translation>
-    </message>
-    <message>
-        <source>%1/%2 live</source>
-        <translation>%1/%2 aktivno</translation>
-    </message>
-    <message>
-        <source>Unbind</source>
-        <translation>Odveži</translation>
-    </message>
-    <message>
-        <source>Unbind %1</source>
-        <translation>Odveži %1</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>Otkaži</translation>
-    </message>
-    <message>
-        <source>Close</source>
-        <translation>Zatvori</translation>
-    </message>
-    <message>
-        <source>Apply</source>
-        <translation>Primijeni</translation>
-    </message>
-    <message>
-        <source>Bind</source>
-        <translation>Poveži</translation>
-    </message>
-    <message>
-        <source>Leave without applying?</source>
-        <translation>Izaći bez primjene?</translation>
-    </message>
-    <message>
-        <source>Nothing has been sent yet. Your changes will be discarded.</source>
-        <translation>Ništa još nije poslano. Vaše promjene bit će odbačene.</translation>
-    </message>
-    <message>
-        <source>Discard</source>
-        <translation>Odbaci</translation>
-    </message>
-    <message>
-        <source>Keep editing</source>
-        <translation>Nastavi uređivanje</translation>
-    </message>
-    <message>
-        <source>Handing the device over can take a few seconds.</source>
-        <translation>Predaja uređaja može potrajati nekoliko sekundi.</translation>
     </message>
 </context>
 <context>
@@ -1440,6 +826,86 @@
         <translation>Provjeren model</translation>
     </message>
     <message>
+        <source>Auto (Match controller)</source>
+        <translation>Automatski (prilagodi kontroleru)</translation>
+    </message>
+    <message>
+        <source>PlayStation if motion-capable, otherwise Xbox.</source>
+        <translation>PlayStation ako ima senzor pokreta, inače Xbox.</translation>
+    </message>
+    <message>
+        <source>Xbox</source>
+        <translation>Xbox</translation>
+    </message>
+    <message>
+        <source>Broadest Windows game compatibility.</source>
+        <translation>Najšira kompatibilnost s Windows igrama.</translation>
+    </message>
+    <message>
+        <source>PlayStation</source>
+        <translation>PlayStation</translation>
+    </message>
+    <message>
+        <source>Carries gyro and touchpad over Moonlight.</source>
+        <translation>Prenosi žiroskop i touchpad preko Moonlighta.</translation>
+    </message>
+    <message>
+        <source>Nintendo</source>
+        <translation>Nintendo</translation>
+    </message>
+    <message>
+        <source>Nintendo Switch Pro layout.</source>
+        <translation>Nintendo Switch Pro raspored.</translation>
+    </message>
+    <message>
+        <source>The host’s virtual controller driver isn’t ready. Check Satellite on the PC and try again.</source>
+        <translation>Drajver virtuelnog kontrolera na domaćinu nije spreman. Provjerite Satellite na računaru i pokušajte ponovo.</translation>
+    </message>
+    <message>
+        <source>Couldn’t switch the USB controller cleanly. Replug the controller and try again.</source>
+        <translation>Nije moguće čisto prebaciti USB kontroler. Ponovo priključite kontroler i pokušajte ponovo.</translation>
+    </message>
+    <message>
+        <source>The PC is busy right now (all slots or capacity are in use). Try again in a moment.</source>
+        <translation>Računar je trenutno zauzet (sva mjesta ili kapacitet su popunjeni). Pokušajte ponovo za trenutak.</translation>
+    </message>
+    <message>
+        <source>Couldn’t reach %1. Make sure it’s online and try again.</source>
+        <translation>Nije moguće dosegnuti %1. Provjerite da li je na mreži i pokušajte ponovo.</translation>
+    </message>
+    <message>
+        <source>%1 rejected the binding request. Try again or pick another controller type.</source>
+        <translation>%1 je odbio zahtjev za povezivanje. Pokušajte ponovo ili odaberite drugi tip kontrolera.</translation>
+    </message>
+    <message>
+        <source>This controller was disconnected before the binding finished.</source>
+        <translation>Ovaj kontroler je isključen prije završetka povezivanja.</translation>
+    </message>
+    <message>
+        <source>Couldn’t apply the binding. Try again.</source>
+        <translation>Nije moguće primijeniti povezivanje. Pokušajte ponovo.</translation>
+    </message>
+    <message>
+        <source>Unbound from %1</source>
+        <translation>Odvezano od %1</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Poništi</translation>
+    </message>
+    <message>
+        <source>Binding removed</source>
+        <translation>Povezivanje uklonjeno</translation>
+    </message>
+    <message>
+        <source>Binding applied (using Standard USB mode)</source>
+        <translation>Povezivanje primijenjeno (koristi se Standard USB režim)</translation>
+    </message>
+    <message>
+        <source>Binding applied</source>
+        <translation>Povezivanje primijenjeno</translation>
+    </message>
+    <message>
         <source>This controller was unplugged or turned off.</source>
         <translation>Ovaj kontroler je isključen ili ugašen.</translation>
     </message>
@@ -1448,40 +914,28 @@
         <translation>Natrag</translation>
     </message>
     <message>
-        <source>Binding</source>
-        <translation>Povezivanje</translation>
+        <source>Try again</source>
+        <translation>Pokušaj ponovo</translation>
     </message>
     <message>
         <source>Sending to %1</source>
         <translation>Šalje na %1</translation>
     </message>
     <message>
-        <source>Not bound to any PC</source>
-        <translation>Nije povezan ni s jednim računarom</translation>
+        <source>Ready to bind</source>
+        <translation>Spremno za povezivanje</translation>
     </message>
     <message>
         <source>Emulate as %1</source>
         <translation>Emuliraj kao %1</translation>
     </message>
     <message>
-        <source>Choose a PC and controller type to start streaming.</source>
-        <translation>Odaberite računar i tip kontrolera za početak strimovanja.</translation>
-    </message>
-    <message>
-        <source>Configure binding</source>
-        <translation>Podesi povezivanje</translation>
-    </message>
-    <message>
-        <source>Bind</source>
-        <translation>Poveži</translation>
-    </message>
-    <message>
         <source>Open PC</source>
         <translation>Otvori računar</translation>
     </message>
     <message>
-        <source>Unbind</source>
-        <translation>Odveži</translation>
+        <source>motion %1</source>
+        <translation>pokret %1</translation>
     </message>
     <message>
         <source>Input path</source>
@@ -1492,12 +946,76 @@
         <translation>Način USB pristupa</translation>
     </message>
     <message>
+        <source>Layout guessed</source>
+        <translation>Raspored pogođen</translation>
+    </message>
+    <message>
         <source>Direct uses raw HID over USB for native polling, touchpad, gyro, and adaptive features. Standard uses SDL.</source>
         <translation>Direct koristi sirovi HID preko USB-a za izvorne brzine, touchpad, žiroskop i adaptivne funkcije. Standard koristi SDL.</translation>
     </message>
     <message>
-        <source>Features</source>
-        <translation>Funkcije</translation>
+        <source>Sends to</source>
+        <translation>Šalje na</translation>
+    </message>
+    <message>
+        <source>+ Add a PC</source>
+        <translation>+ Dodaj računar</translation>
+    </message>
+    <message>
+        <source>No PCs saved yet. Add a Satellite or Moonlight PC to start binding.</source>
+        <translation>Još nema sačuvanih računara. Dodajte Satellite ili Moonlight računar za početak povezivanja.</translation>
+    </message>
+    <message>
+        <source>Online</source>
+        <translation>Na vezi</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>Van veze</translation>
+    </message>
+    <message>
+        <source>Satellite · %1 · %2 of %3 slots</source>
+        <translation>Satellite · %1 · %2 od %3 mjesta</translation>
+    </message>
+    <message>
+        <source>Ready</source>
+        <translation>Spreman</translation>
+    </message>
+    <message>
+        <source>Pair needed</source>
+        <translation>Potrebno uparivanje</translation>
+    </message>
+    <message>
+        <source>Moonlight · %1 · %2 of 4 slots</source>
+        <translation>Moonlight · %1 · %2 od 4 mjesta</translation>
+    </message>
+    <message>
+        <source>%1 is at capacity (%2 slots). Applying will unbind %3.</source>
+        <translation>%1 je pun (%2 mjesta). Primjenom će se odvezati %3.</translation>
+    </message>
+    <message>
+        <source>Emulate as</source>
+        <translation>Emuliraj kao</translation>
+    </message>
+    <message>
+        <source>Last used on %1</source>
+        <translation>Zadnje korišteno na %1</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>Pokušaj ponovo</translation>
+    </message>
+    <message>
+        <source>What reaches your game</source>
+        <translation>Šta stiže do vaše igre</translation>
+    </message>
+    <message>
+        <source>This controller</source>
+        <translation>Ovaj kontroler</translation>
+    </message>
+    <message>
+        <source>Forwarded features</source>
+        <translation>Proslijeđene funkcije</translation>
     </message>
     <message>
         <source>Motion</source>
@@ -1584,10 +1102,6 @@
         <translation>Reprodukuj zvuk igre preko zvučnika ovog kontrolera.</translation>
     </message>
     <message>
-        <source>Tuning &amp; diagnostics</source>
-        <translation>Podešavanje i dijagnostika</translation>
-    </message>
-    <message>
         <source>Dead zones &amp; motion</source>
         <translation>Mrtve zone i pokret</translation>
     </message>
@@ -1604,6 +1118,18 @@
         <translation>Mapirajte sirove ose i tipke za ovaj kontroler.</translation>
     </message>
     <message>
+        <source>Check buttons &amp; sticks</source>
+        <translation>Provjeri dugmad i palice</translation>
+    </message>
+    <message>
+        <source>Inspect live axes, triggers, and buttons on this controller.</source>
+        <translation>Pregledaj ose, okidače i dugmad uživo na ovom kontroleru.</translation>
+    </message>
+    <message>
+        <source>Controller inspector</source>
+        <translation>Inspektor kontrolera</translation>
+    </message>
+    <message>
         <source>Diagnostics &amp; input test</source>
         <translation>Dijagnostika i test ulaza</translation>
     </message>
@@ -1614,6 +1140,34 @@
     <message>
         <source>Diagnostics</source>
         <translation>Dijagnostika</translation>
+    </message>
+    <message>
+        <source>Unbind</source>
+        <translation>Odveži</translation>
+    </message>
+    <message>
+        <source>Discard</source>
+        <translation>Odbaci</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>Primijeni</translation>
+    </message>
+    <message>
+        <source>Bind</source>
+        <translation>Poveži</translation>
+    </message>
+    <message>
+        <source>Controller connection</source>
+        <translation>Veza kontrolera</translation>
+    </message>
+    <message>
+        <source>Destination PC</source>
+        <translation>Odredišni računar</translation>
+    </message>
+    <message>
+        <source>Still waiting for the kernel to hand over the controller…</source>
+        <translation>Još se čeka da jezgro preda kontroler…</translation>
     </message>
     <message>
         <source>Unbind %1?</source>
@@ -1632,8 +1186,36 @@
         <translation>Otkaži</translation>
     </message>
     <message>
-        <source>Binding removed</source>
-        <translation>Povezivanje uklonjeno</translation>
+        <source>Unsaved changes</source>
+        <translation>Nesačuvane promjene</translation>
+    </message>
+    <message>
+        <source>Discard binding edits?</source>
+        <translation>Odbaciti izmjene povezivanja?</translation>
+    </message>
+    <message>
+        <source>Your changes to USB access mode, Destination, or Emulate as haven’t been applied yet.</source>
+        <translation>Vaše izmjene načina USB pristupa, odredišta ili emulacije još nisu primijenjene.</translation>
+    </message>
+    <message>
+        <source>Keep editing</source>
+        <translation>Nastavi uređivanje</translation>
+    </message>
+    <message>
+        <source>Battery: wired</source>
+        <translation>Baterija: napajanje kablom</translation>
+    </message>
+    <message>
+        <source>Battery: full</source>
+        <translation>Baterija: puna</translation>
+    </message>
+    <message>
+        <source>Battery: %1%, charging</source>
+        <translation>Baterija: %1 %, puni se</translation>
+    </message>
+    <message>
+        <source>Battery: %1%</source>
+        <translation>Baterija: %1 %</translation>
     </message>
     <message>
         <source>Right stick</source>
@@ -1648,16 +1230,16 @@
         <translation>Direct pristup odbijen: instalirajte packaging/udev/70-dish-hidraw.rules u /etc/udev/rules.d, pokrenite udevadm control --reload-rules &amp;&amp; udevadm trigger, zatim ponovo priključite.</translation>
     </message>
     <message>
-        <source>Direct claim is busy — another application holds the USB interface.</source>
-        <translation>Direct preuzimanje je zauzeto — druga aplikacija drži USB interfejs.</translation>
+        <source>Direct claim is busy. Another application holds the USB interface.</source>
+        <translation>Direct preuzimanje je zauzeto. Druga aplikacija drži USB interfejs.</translation>
     </message>
     <message>
         <source>Direct couldn’t read usable reports from this controller, so it stayed on Standard.</source>
         <translation>Direct nije mogao pročitati upotrebljive izvještaje s ovog kontrolera, pa je ostao na Standard.</translation>
     </message>
     <message>
-        <source>The controller disconnected during the Direct claim — replug to retry.</source>
-        <translation>Kontroler je prekinuo vezu tokom Direct preuzimanja — ponovo ga priključite za novi pokušaj.</translation>
+        <source>The controller disconnected during the Direct claim. Replug to retry.</source>
+        <translation>Kontroler je prekinuo vezu tokom Direct preuzimanja. Ponovo ga priključite za novi pokušaj.</translation>
     </message>
 </context>
 <context>
@@ -3090,6 +2672,18 @@
         <translation>Neaktivno</translation>
     </message>
     <message>
+        <source>Unbound from %1</source>
+        <translation>Odvezano od %1</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Poništi</translation>
+    </message>
+    <message>
+        <source>Binding removed</source>
+        <translation>Povezivanje uklonjeno</translation>
+    </message>
+    <message>
         <source>Controllers</source>
         <translation>Kontroleri</translation>
     </message>
@@ -3222,8 +2816,8 @@
         <translation>Odveži</translation>
     </message>
     <message>
-        <source>Binding removed</source>
-        <translation>Povezivanje uklonjeno</translation>
+        <source>its PC</source>
+        <translation>njegov računar</translation>
     </message>
     <message>
         <source>Configure controls…</source>
@@ -3232,6 +2826,18 @@
     <message>
         <source>Configure controls</source>
         <translation>Podesi kontrole</translation>
+    </message>
+    <message>
+        <source>Unbind %1?</source>
+        <translation>Odvezati %1?</translation>
+    </message>
+    <message>
+        <source>Streaming from this controller to %1 will stop immediately.</source>
+        <translation>Strimovanje s ovog kontrolera na %1 će odmah prestati.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Otkaži</translation>
     </message>
     <message>
         <source>events/s %1   sends/s %2</source>
@@ -7227,6 +6833,10 @@
     <message>
         <source>Satellite only accepts IPv4 addresses. Wrap IPv6 hosts in brackets for Moonlight.</source>
         <translation>Satellite prihvata samo IPv4 adrese. Za Moonlight stavite IPv6 adrese u uglaste zagrade.</translation>
+    </message>
+    <message>
+        <source>Open your desktop Bluetooth settings to turn Bluetooth on.</source>
+        <translation>Otvorite podešavanja Bluetootha na radnoj površini da uključite Bluetooth.</translation>
     </message>
 </context>
 <context>

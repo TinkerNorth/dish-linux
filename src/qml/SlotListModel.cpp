@@ -9,6 +9,11 @@
 #include "core/reducer/SlotPathFields.h"
 #include "qml/RenderTokens.h"
 
+#include <QSet>
+
+#include <utility>
+#include <vector>
+
 namespace dish::qml {
 
 namespace {
@@ -95,9 +100,10 @@ std::optional<QVariant> SlotListModel::rateChipFor(const models::ControllerSlot&
 }
 
 // The bound satellite's own row, or an empty answer when this slot has none.
-std::optional<QVariant> SlotListModel::satelliteFieldFor(const models::ControllerSlot& s,
-                                                         int role) const {
-    const composer::ConnectionRow* row = rowForSlot(s);
+std::optional<QVariant>
+SlotListModel::satelliteFieldFor(const models::ControllerSlot& s,
+                                 const std::vector<composer::ConnectionRow>& rows, int role) {
+    const composer::ConnectionRow* row = findRowForSlot(s, rows);
     switch (role) {
     case SatIpRole:
         return row != nullptr ? QString::fromStdString(row->ip) : QString();
@@ -222,13 +228,16 @@ std::optional<QVariant> SlotListModel::pathFieldFor(const models::ControllerSlot
 // test_slot_list_roles asserts can never happen for a role roleNames() vends.
 QVariant SlotListModel::data(const QModelIndex& index, int role) const {
     if (!index.isValid() || index.row() < 0 || index.row() >= slots_.size()) { return {}; }
-    const auto& s = slots_.at(index.row());
+    return roleValue(slots_.at(index.row()), connectionRows_, role);
+}
 
+QVariant SlotListModel::roleValue(const models::ControllerSlot& s,
+                                  const std::vector<composer::ConnectionRow>& rows, int role) {
     if (const auto v = identityFieldFor(s, role)) { return *v; }
     if (const auto v = capabilityFieldFor(s, role)) { return *v; }
     if (const auto v = rateChipFor(s, role)) { return *v; }
     if (const auto v = pathFieldFor(s, role)) { return *v; }
-    if (const auto v = satelliteFieldFor(s, role)) { return *v; }
+    if (const auto v = satelliteFieldFor(s, rows, role)) { return *v; }
     return {};
 }
 
@@ -284,47 +293,159 @@ QHash<int, QByteArray> SlotListModel::roleNames() const {
     };
 }
 
+const QList<int>& SlotListModel::joinRoleIds() {
+    static const QList<int> kJoinRoles{
+        SatIpRole,    SatLinkStateRole,   SatChipRole,          SatDotColorRole,
+        SatGlyphRole, SatLatencyTextRole, SatLatencySamplesRole,
+    };
+    return kJoinRoles;
+}
+
+const QList<int>& SlotListModel::allRoleIds() {
+    static const QList<int> kRoles{
+        IdRole,
+        NameRole,
+        BoundRole,
+        BoundConnectionIdRole,
+        BoundLabelRole,
+        LiveRole,
+        DotColorRole,
+        UsbDirectRole,
+        BluetoothRole,
+        RemappableRole,
+        EmulateNameRole,
+        RegisteringRole,
+        BindableRole,
+        HasMotionRole,
+        HasLightbarRole,
+        BatteryLevelRole,
+        BatteryStatusRole,
+        BatteryKnownRole,
+        BatteryLowRole,
+        GamepadHzRole,
+        GamepadHzLiveRole,
+        GamepadHzShownRole,
+        MotionHzRole,
+        MotionHzShownRole,
+        PollHzRole,
+        PollHzShownRole,
+        PathPhaseRole,
+        DesiredPathRole,
+        PathSupportedRole,
+        ClaimInProgressRole,
+        DirectFailureRole,
+        WaitingForControllerRole,
+        SatIpRole,
+        SatLinkStateRole,
+        SatChipRole,
+        SatDotColorRole,
+        SatGlyphRole,
+        SatLatencyTextRole,
+        SatLatencySamplesRole,
+        HasTouchpadRole,
+        HasRumbleRole,
+        VerifiedModelRole,
+        UsbIdRole,
+        MicArmedRole,
+        MicMutedRole,
+    };
+    return kRoles;
+}
+
 void SlotListModel::setState(const QList<models::ControllerSlot>& slotList) {
     const int oldCount = static_cast<int>(slots_.size());
     const int newCount = static_cast<int>(slotList.size());
 
-    // Row identity is POSITIONAL: this leans on AppModel emitting a
-    // stable-ordered list (virtual slot first, then attached pads), so only the
-    // tail delta is inserted/removed and survivors are patched in place.
-    if (newCount > oldCount) {
-        beginInsertRows({}, oldCount, newCount - 1);
-        slots_ = slotList;
-        endInsertRows();
-    } else if (newCount < oldCount) {
-        beginRemoveRows({}, newCount, oldCount - 1);
-        slots_ = slotList;
-        endRemoveRows();
-    } else {
-        slots_ = slotList;
+    QSet<QString> targetIds;
+    targetIds.reserve(newCount);
+    for (const auto& s : slotList) { targetIds.insert(s.id); }
+
+    // 1. Remove departed slots back-to-front by stable id so unplugging a front
+    // or middle pad preserves QML delegate identity and focus on survivors.
+    for (int i = static_cast<int>(slots_.size()) - 1; i >= 0; --i) {
+        if (!targetIds.contains(slots_.at(i).id)) {
+            beginRemoveRows({}, i, i);
+            slots_.removeAt(i);
+            endRemoveRows();
+        }
     }
 
-    const int common = newCount < oldCount ? newCount : oldCount;
-    if (common > 0) { emit dataChanged(index(0), index(common - 1)); }
+    // 2. Align surviving slots and insert newly arrived slots at exact index.
+    std::vector<bool> freshlyInserted(static_cast<std::size_t>(newCount), false);
+    for (int i = 0; i < newCount; ++i) {
+        const QString& wantedId = slotList.at(i).id;
+        int foundAt = -1;
+        for (int j = i; j < static_cast<int>(slots_.size()); ++j) {
+            if (slots_.at(j).id == wantedId) {
+                foundAt = j;
+                break;
+            }
+        }
+        if (foundAt == i) { continue; }
+        if (foundAt > i) {
+            beginMoveRows({}, foundAt, foundAt, {}, i);
+            slots_.move(foundAt, i);
+            endMoveRows();
+        } else {
+            beginInsertRows({}, i, i);
+            slots_.insert(i, slotList.at(i));
+            endInsertRows();
+            freshlyInserted[static_cast<std::size_t>(i)] = true;
+        }
+    }
+
+    // 3. Patch surviving rows in-place with targeted role-level dataChanged.
+    for (int i = 0; i < newCount; ++i) {
+        if (freshlyInserted[static_cast<std::size_t>(i)]) { continue; }
+        const models::ControllerSlot& oldSlot = slots_.at(i);
+        const models::ControllerSlot& newSlot = slotList.at(i);
+        QList<int> changed;
+        for (int role : allRoleIds()) {
+            if (roleValue(oldSlot, connectionRows_, role) !=
+                roleValue(newSlot, connectionRows_, role)) {
+                changed.append(role);
+            }
+        }
+        slots_[i] = newSlot;
+        if (!changed.isEmpty()) { emit dataChanged(index(i), index(i), changed); }
+    }
 
     if (oldCount != newCount) { emit countChanged(); }
 }
 
 void SlotListModel::setConnectionRows(const std::vector<composer::ConnectionRow>& rows) {
+    std::vector<std::pair<int, QList<int>>> updates;
+    updates.reserve(static_cast<std::size_t>(slots_.size()));
+    for (int i = 0; i < slots_.size(); ++i) {
+        const auto& s = slots_.at(i);
+        if (!s.boundConnectionId.has_value()) { continue; }
+        const composer::ConnectionRow* oldRow = findRowForSlot(s, connectionRows_);
+        const composer::ConnectionRow* newRow = findRowForSlot(s, rows);
+        if (oldRow == nullptr && newRow == nullptr) { continue; }
+        if (oldRow != nullptr && newRow != nullptr && *oldRow == *newRow) { continue; }
+        QList<int> changed;
+        for (int role : joinRoleIds()) {
+            if (satelliteFieldFor(s, connectionRows_, role) !=
+                satelliteFieldFor(s, rows, role)) {
+                changed.append(role);
+            }
+        }
+        if (!changed.isEmpty()) { updates.emplace_back(i, std::move(changed)); }
+    }
+
     connectionRows_ = rows;
-    // Scoped to the join roles so the ~1 Hz latency tick does not re-evaluate
-    // every slot-side binding.
-    if (!slots_.isEmpty()) {
-        static const QList<int> kJoinRoles{
-            SatIpRole,    SatLinkStateRole,   SatChipRole,          SatDotColorRole,
-            SatGlyphRole, SatLatencyTextRole, SatLatencySamplesRole};
-        emit dataChanged(index(0), index(static_cast<int>(slots_.size()) - 1), kJoinRoles);
+
+    for (const auto& [row, changed] : updates) {
+        emit dataChanged(index(row), index(row), changed);
     }
 }
 
-const composer::ConnectionRow* SlotListModel::rowForSlot(const models::ControllerSlot& slot) const {
+const composer::ConnectionRow*
+SlotListModel::findRowForSlot(const models::ControllerSlot& slot,
+                              const std::vector<composer::ConnectionRow>& rows) {
     if (!slot.boundConnectionId.has_value()) { return nullptr; }
     const std::string id = slot.boundConnectionId->toStdString();
-    for (const auto& row : connectionRows_) {
+    for (const auto& row : rows) {
         if (row.id == id) { return &row; }
     }
     return nullptr;

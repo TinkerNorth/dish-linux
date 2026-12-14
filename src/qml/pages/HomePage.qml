@@ -48,12 +48,111 @@ Kit.Page {
     property bool menuSlotRemappable: false
     property bool menuSlotBindable: true
 
+    property string pendingUnbindSlotId: ""
+    property string pendingUnbindName: ""
+    property string pendingUnbindHostLabel: ""
+
     Kit.LiveStat { id: rateFormat; visible: false }
+
+    // Moonlight PCs kept in an in-place synced ListModel (Satellites bind
+    // directly to App.connectionModel), so ticks never destroy/recreate PcCard delegates.
+    ListModel { id: moonlightPcModel }
+
+    function syncMoonlightPcs() {
+        const raw = App.moonlightHosts;
+        const nextIds = {};
+        const rows = [];
+        for (let i = 0; i < raw.length; ++i) {
+            const h = raw[i];
+            const id = String(h.uuid || "");
+            if (id.length === 0)
+                continue;
+            nextIds[id] = true;
+            rows.push({
+                pcUuid: id,
+                pcLabel: h.name && h.name.length > 0 ? String(h.name) : String(h.address || ""),
+                pcAddress: String(h.address || ""),
+                pcPaired: Boolean(h.paired),
+                pcLink: String(h.link || ""),
+                pcAppName: String(h.appName || ""),
+                pcBoundYours: App.hostBoundSlotCount(id)
+            });
+        }
+        for (let r = moonlightPcModel.count - 1; r >= 0; --r) {
+            if (!nextIds[moonlightPcModel.get(r).pcUuid])
+                moonlightPcModel.remove(r);
+        }
+        for (let i = 0; i < rows.length; ++i) {
+            const row = rows[i];
+            if (i >= moonlightPcModel.count || moonlightPcModel.get(i).pcUuid !== row.pcUuid) {
+                let existing = -1;
+                for (let j = i + 1; j < moonlightPcModel.count; ++j) {
+                    if (moonlightPcModel.get(j).pcUuid === row.pcUuid) {
+                        existing = j;
+                        break;
+                    }
+                }
+                if (existing >= 0) {
+                    moonlightPcModel.move(existing, i, 1);
+                } else {
+                    moonlightPcModel.insert(i, row);
+                    continue;
+                }
+            }
+            const cur = moonlightPcModel.get(i);
+            for (const k in row) {
+                if (cur[k] !== row[k])
+                    moonlightPcModel.setProperty(i, k, row[k]);
+            }
+        }
+    }
+
+    function performContextUnbind(slotId, allowUndo) {
+        const det = App.slotDetail(slotId);
+        const diag = App.bindingDiagnostics(slotId);
+        const wasHostId = App.moonlightBoundHost(slotId) || (det.boundConnectionId || "");
+        const wasHostLabel = det.boundLabel || wasHostId;
+        const snap = {
+            slotId: det.slotId || slotId,
+            hostId: wasHostId,
+            type: diag.solvedType !== undefined ? diag.solvedType : -1,
+            desiredPath: det.desiredPath || "standard",
+            motionOn: App.motionEnabledFor(slotId),
+            rumbleOn: App.rumbleEnabledFor(slotId),
+            touchpadMode: diag.touchpadPick !== undefined ? diag.touchpadPick : -1,
+            micOn: App.micEnabledFor(slotId),
+            speakerOn: App.speakerEnabledFor(slotId)
+        };
+        App.unbindSlot(slotId);
+        if (page.shellApi) {
+            if (allowUndo && snap.hostId.length > 0) {
+                page.shellApi.toast(qsTr("Unbound from %1").arg(wasHostLabel),
+                                    "success",
+                                    qsTr("Undo"),
+                                    function () {
+                                        App.applyBinding(snap.slotId,
+                                                         snap.hostId,
+                                                         snap.type,
+                                                         snap.desiredPath,
+                                                         snap.motionOn,
+                                                         snap.rumbleOn,
+                                                         snap.touchpadMode,
+                                                         snap.micOn,
+                                                         snap.speakerOn);
+                                    });
+            } else {
+                page.shellApi.toast(qsTr("Binding removed"), "success");
+            }
+        }
+    }
+
+    Component.onCompleted: page.syncMoonlightPcs()
 
     // Park-triggered pairing sheet (e.g. stale key on reconnect).
     Connections {
         target: App
         function onStateChanged() {
+            page.syncMoonlightPcs();
             if (App.pairingActive && !pairDialog.visible) {
                 const name = App.pairingServerName;
                 const id = App.pairingServerId;
@@ -61,6 +160,7 @@ Kit.Page {
                 pairDialog.openFor(id, name);
             }
         }
+        function onMoonlightChanged() { page.syncMoonlightPcs(); }
     }
 
     ColumnLayout {
@@ -184,14 +284,7 @@ Kit.Page {
                             showConfigureIcon: false
 
                             onCardActivated: page.openController(ctrlCell.slotId, ctrlCell.name)
-                            onPrimaryActionClicked: {
-                                if (ctrlCell.bound)
-                                    page.openBindingEditor(ctrlCell.slotId);
-                                else if (ctrlCell.bindable && page.shellApi)
-                                    page.shellApi.openSetupWizard(ctrlCell.slotId);
-                                else
-                                    page.openController(ctrlCell.slotId, ctrlCell.name);
-                            }
+                            onPrimaryActionClicked: page.openController(ctrlCell.slotId, ctrlCell.name)
                             onFixClicked: page.runControllerFix(ctrlCell)
                             onContextMenuRequested: {
                                 page.menuSlotId = ctrlCell.slotId;
@@ -318,50 +411,57 @@ Kit.Page {
                 }
 
                 Repeater {
-                    model: App.moonlightHosts
-                    delegate: Kit.PcCard {
-                        id: moonCard
-                        required property var modelData
+                    model: moonlightPcModel
+                    delegate: Item {
+                        id: moonCell
+                        required property string pcUuid
+                        required property string pcLabel
+                        required property string pcAddress
+                        required property bool pcPaired
+                        required property string pcLink
+                        required property string pcAppName
+                        required property int pcBoundYours
+
                         width: pcFlow.width > 0
                                ? Math.min(Tokens.cardWidth, pcFlow.width) : Tokens.cardWidth
-                        readonly property string hostLabel:
-                            moonCard.modelData.name && moonCard.modelData.name.length > 0
-                            ? moonCard.modelData.name : moonCard.modelData.address
-                        readonly property int boundYours:
-                            page.boundCountFor(moonCard.modelData.uuid, App.boundSlotCount)
+                        height: moonCard.height
 
-                        name: moonCard.hostLabel
-                        kindLabel: qsTr("Moonlight")
-                        address: moonCard.modelData.address || ""
-                        glyphName: "satellite"
-                        statusTone: moonCard.modelData.link === "live" ? "success"
-                                  : moonCard.modelData.link === "linking" ? "warning"
-                                  : moonCard.modelData.link === "failed" ? "error"
-                                  : !moonCard.modelData.paired ? "warning"
-                                  : "muted"
-                        statusText: moonCard.modelData.link === "live" ? qsTr("Streaming")
-                                  : moonCard.modelData.link === "linking" ? qsTr("Starting…")
-                                  : moonCard.modelData.link === "failed" ? qsTr("Couldn’t connect")
-                                  : !moonCard.modelData.paired ? qsTr("Not paired")
-                                  : qsTr("Paired")
-                        latencyText: ""
-                        updateReady: false
-                        actionText: !moonCard.modelData.paired ? qsTr("Pair") : qsTr("Open")
-                        actionFilled: !moonCard.modelData.paired
-                        maxSlots: 4
-                        yourSlots: moonCard.boundYours
-                        otherSlots: 0
-                        sessionText: moonCard.modelData.appName && moonCard.modelData.appName.length > 0
-                                     ? qsTr("%1 · %2 of 4").arg(moonCard.modelData.appName).arg(moonCard.boundYours)
-                                     : qsTr("%1 of 4 slots").arg(moonCard.boundYours)
-                        pointerText: qsTr("Mouse control not supported")
+                        Kit.PcCard {
+                            id: moonCard
+                            width: parent.width
+                            name: moonCell.pcLabel
+                            kindLabel: qsTr("Moonlight")
+                            address: moonCell.pcAddress
+                            glyphName: "satellite"
+                            statusTone: moonCell.pcLink === "live" ? "success"
+                                      : moonCell.pcLink === "linking" ? "warning"
+                                      : moonCell.pcLink === "failed" ? "error"
+                                      : !moonCell.pcPaired ? "warning"
+                                      : "muted"
+                            statusText: moonCell.pcLink === "live" ? qsTr("Streaming")
+                                      : moonCell.pcLink === "linking" ? qsTr("Starting…")
+                                      : moonCell.pcLink === "failed" ? qsTr("Couldn’t connect")
+                                      : !moonCell.pcPaired ? qsTr("Not paired")
+                                      : qsTr("Paired")
+                            latencyText: ""
+                            updateReady: false
+                            actionText: !moonCell.pcPaired ? qsTr("Pair") : qsTr("Open")
+                            actionFilled: !moonCell.pcPaired
+                            maxSlots: 4
+                            yourSlots: moonCell.pcBoundYours
+                            otherSlots: 0
+                            sessionText: moonCell.pcAppName.length > 0
+                                         ? qsTr("%1 · %2 of 4").arg(moonCell.pcAppName).arg(moonCell.pcBoundYours)
+                                         : qsTr("%1 of 4 slots").arg(moonCell.pcBoundYours)
+                            pointerText: qsTr("Mouse control not supported")
 
-                        onCardActivated: page.openPc(moonCard.modelData.uuid, moonCard.hostLabel)
-                        onActionClicked: {
-                            if (!moonCard.modelData.paired)
-                                App.pairMoonlight(moonCard.modelData.uuid);
-                            else
-                                page.openPc(moonCard.modelData.uuid, moonCard.hostLabel);
+                            onCardActivated: page.openPc(moonCell.pcUuid, moonCell.pcLabel)
+                            onActionClicked: {
+                                if (!moonCell.pcPaired)
+                                    App.pairMoonlight(moonCell.pcUuid);
+                                else
+                                    page.openPc(moonCell.pcUuid, moonCell.pcLabel);
+                            }
                         }
                     }
                 }
@@ -411,12 +511,7 @@ Kit.Page {
                 color: bindItem.highlighted ? Theme.primaryHover : "transparent"
                 radius: Tokens.radiusChip
             }
-            onTriggered: {
-                if (page.menuSlotBound)
-                    page.openBindingEditor(page.menuSlotId);
-                else if (page.shellApi)
-                    page.shellApi.openSetupWizard(page.menuSlotId);
-            }
+            onTriggered: page.openController(page.menuSlotId, page.menuSlotName)
         }
         MenuItem {
             id: unbindItem
@@ -434,9 +529,15 @@ Kit.Page {
                 radius: Tokens.radiusChip
             }
             onTriggered: {
-                App.unbindSlot(page.menuSlotId);
-                if (page.shellApi)
-                    page.shellApi.toast(qsTr("Binding removed"), "success");
+                const det = App.slotDetail(page.menuSlotId);
+                if (det.streaming === true) {
+                    page.pendingUnbindSlotId = page.menuSlotId;
+                    page.pendingUnbindName = det.name || page.menuSlotName;
+                    page.pendingUnbindHostLabel = det.boundLabel || qsTr("its PC");
+                    unbindConfirm.open();
+                } else {
+                    page.performContextUnbind(page.menuSlotId, true);
+                }
             }
         }
         MenuItem {
@@ -465,6 +566,22 @@ Kit.Page {
     }
 
     PairingDialog { id: pairDialog }
+
+    Kit.ConfirmDialog {
+        id: unbindConfirm
+        eyebrow: qsTr("Unbind")
+        heading: qsTr("Unbind %1?").arg(page.pendingUnbindName)
+        bodyText: qsTr("Streaming from this controller to %1 will stop immediately.")
+                  .arg(page.pendingUnbindHostLabel)
+        acceptText: qsTr("Unbind")
+        rejectText: qsTr("Cancel")
+        destructiveAccept: true
+        onAccepted: {
+            unbindConfirm.close();
+            page.performContextUnbind(page.pendingUnbindSlotId, false);
+            page.pendingUnbindSlotId = "";
+        }
+    }
 
     footer: Item {
         implicitHeight: telemetryRow.implicitHeight + Tokens.s8
@@ -506,14 +623,6 @@ Kit.Page {
         page.shellApi.pushDetail(Qt.resolvedUrl("PcDetailPage.qml"),
                                  label.length > 0 ? label : qsTr("PC"),
                                  { connectionId: connectionId });
-    }
-
-    function openBindingEditor(slotId) {
-        if (!page.shellApi)
-            return;
-        page.shellApi.pushDetail(Qt.resolvedUrl("BindingEditorPage.qml"),
-                                 qsTr("Configure binding"),
-                                 { slotId: slotId });
     }
 
     function controllerConnectionDetail(row) {

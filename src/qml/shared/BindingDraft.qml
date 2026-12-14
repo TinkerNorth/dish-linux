@@ -248,7 +248,7 @@ QtObject {
             // constant, so nothing here is ever pending on a fetch.
 
             if (draft.catalogFailed)
-                return qsTr("Couldn’t read the catalog from %1 — retry to resolve it.")
+                return qsTr("Couldn’t read the catalog from %1. Retry to resolve it.")
                           .arg(draft.hostName);
             return qsTr("Resolving from %1’s catalog…").arg(draft.hostName);
         }
@@ -283,10 +283,10 @@ QtObject {
             // pad with no Direct to switch to (Bluetooth) gets the reason
             // instead of a path it cannot take.
             if (draft.desiredPath === "direct")
-                return qsTr("Direct mode can’t drive it — switch the connection to Standard.");
+                return qsTr("Direct mode can’t drive it. Switch the connection to Standard.");
             if (!draft.padClaimable)
                 return qsTr("The driver this controller is on can’t drive it.");
-            return qsTr("Standard mode can’t drive it — switch the connection to Direct.");
+            return qsTr("Standard mode can’t drive it. Switch the connection to Direct.");
         case "type":
             if (draft.hostIsMoonlight)
                 return qsTr("A %1 controller does not carry %2 over Moonlight.")

@@ -19,6 +19,8 @@ AbstractButton {
     property string body: ""
     property string badgeText: ""
     property int badgeTone: CapabilityChip.Ok
+    property string dotToken: ""
+    property bool radioIndicator: true
 
     focusPolicy: Qt.StrongFocus
     hoverEnabled: true
@@ -76,6 +78,7 @@ AbstractButton {
         transitionDuration: Tokens.durFast
         surfaceColor: Theme.surface
         borderColor: Theme.outlineSubtle
+        borderWidth: control.selected ? 1.5 : 1
         selectedFillColor: Theme.primaryFill
         selectedBorderColor: Theme.primary
         disabledBorderColor: Theme.disabledFg
@@ -84,38 +87,56 @@ AbstractButton {
         focusRingColor: Theme.focusRing
     }
 
-    contentItem: ColumnLayout {
-        spacing: Tokens.s1
+    contentItem: RowLayout {
+        spacing: Tokens.s5
 
-        RowLayout {
-            spacing: Tokens.s4
-            Layout.fillWidth: true
-
-            Text {
-                text: control.title
-                color: !control.enabled ? Theme.disabledFg
-                     : control.selected ? Theme.primary : Theme.onSurface
-                font.pixelSize: Tokens.textSummary
-                font.weight: Font.DemiBold
-                elide: Text.ElideRight
-                Layout.fillWidth: true
-            }
-
-            CapabilityChip {
-                text: control.badgeText
-                tone: control.badgeTone
-                visible: control.badgeText.length > 0
-                Layout.alignment: Qt.AlignVCenter
-            }
+        RadioMark {
+            visible: control.radioIndicator
+            selected: control.selected
+            enabled: control.enabled
+            Layout.alignment: Qt.AlignVCenter
         }
 
-        Text {
-            text: control.body
-            visible: control.body.length > 0
-            color: Theme.mutedStrong
-            font.pixelSize: Tokens.textDetail
-            wrapMode: Text.WordWrap
+        ColumnLayout {
+            spacing: Tokens.s1
             Layout.fillWidth: true
+
+            RowLayout {
+                spacing: Tokens.s4
+                Layout.fillWidth: true
+
+                StatusDot {
+                    visible: control.dotToken.length > 0
+                    token: control.dotToken
+                    Layout.alignment: Qt.AlignVCenter
+                }
+
+                Text {
+                    text: control.title
+                    color: !control.enabled ? Theme.disabledFg
+                         : control.selected ? Theme.primary : Theme.onSurface
+                    font.pixelSize: Tokens.textSummary
+                    font.weight: Font.DemiBold
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+
+                CapabilityChip {
+                    text: control.badgeText
+                    tone: control.badgeTone
+                    visible: control.badgeText.length > 0
+                    Layout.alignment: Qt.AlignVCenter
+                }
+            }
+
+            Text {
+                text: control.body
+                visible: control.body.length > 0
+                color: Theme.mutedStrong
+                font.pixelSize: Tokens.textDetail
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
         }
     }
 }
