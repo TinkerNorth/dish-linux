@@ -11,6 +11,7 @@
 #include "Models/Models.h"
 #include "architecture/Observable.h"
 #include "composer/WakeStateComposer.h"
+#include "repository/MoonlightRepository.h"
 #include "core/input/StickHealth.h"
 #include "core/reducer/ApplyBindingMachine.h"
 #include "core/reducer/DiagnosticsLog.h"
@@ -118,7 +119,7 @@ class AppViewModel : public QObject {
     // CMake project VERSION, threaded in as DISH_VERSION.
     Q_PROPERTY(QString appVersion READ appVersion CONSTANT)
     Q_PROPERTY(int protocolVersion READ protocolVersion CONSTANT)
-    Q_PROPERTY(bool udevRuleInstalled READ hasUdevRuleInstalled CONSTANT)
+    Q_PROPERTY(bool udevRuleInstalled READ hasUdevRuleInstalled NOTIFY udevRuleInstalledChanged)
 
     // ── Settings: device & scale (D-72, D-65) ────────────────────────────────
     Q_PROPERTY(QString deviceName READ deviceName WRITE setDeviceName NOTIFY deviceNameChanged)
@@ -242,8 +243,7 @@ class AppViewModel : public QObject {
     Q_PROPERTY(QString applyDestinationState READ applyDestinationState NOTIFY applyChanged)
     // Milliseconds on the current step.
     Q_PROPERTY(int applyElapsedMs READ applyElapsedMs NOTIFY applyChanged)
-    // Only while the Connection step is active: aborting a claim falls back to
-    // Standard, but the REST round-trip cannot be cancelled at all.
+    // True throughout any in-flight apply phase (Connection or Binding, D-84.1).
     Q_PROPERTY(bool applyCancellable READ applyCancellable NOTIFY applyChanged)
 
     // ── Auto-updater ─────────────────────────────────────────────────────────
@@ -397,6 +397,9 @@ class AppViewModel : public QObject {
     // the new mode (true == dark). Unset in tests.
     using ThemeAppliedSink = std::function<void(bool dark)>;
     void setThemeAppliedSink(ThemeAppliedSink sink) { themeAppliedSink_ = std::move(sink); }
+
+    using UdevRuleProbe = std::function<bool()>;
+    void setUdevRuleProbeForTest(UdevRuleProbe probe) { udevRuleProbeForTest_ = std::move(probe); }
 
     // ── Commands, forwarded verbatim to the AppModel surface ────────────────
 
@@ -571,10 +574,11 @@ class AppViewModel : public QObject {
     Q_INVOKABLE void startInputCapture(const QString& slotId);
     Q_INVOKABLE void stopInputCapture();
 
-    // ── Bluetooth radio ──────────────────────────────────────────────────────
-    // Emits only on a real change.
+    // ── Bluetooth radio & udev rules ─────────────────────────────────────────
+    // Emit only on a real change.
     Q_INVOKABLE void refreshBluetoothState();
     Q_INVOKABLE void openBluetoothSettings();
+    Q_INVOKABLE void refreshUdevRuleState();
 
     // ── The capability surface ───────────────────────────────────────────────
     // One row per feature in fixed render order:
@@ -673,7 +677,7 @@ class AppViewModel : public QObject {
     Q_INVOKABLE void applyBinding(const QString& slotId, const QString& connectionId, int type,
                                   const QString& desiredPath, bool motionOn, bool rumbleOn,
                                   int touchpadMode, bool micOn, bool speakerOn);
-    // Accepted only while the Connection step is active.
+    // Accepted throughout any in-flight apply phase; rolls back bind/path writes.
     Q_INVOKABLE void cancelApply();
 
     // The same discovery-source label discoveredServers() vends, by id.
@@ -835,6 +839,7 @@ class AppViewModel : public QObject {
     void rawInputCaptured(const QString& slotId, int kind, int index, int value);
 
     void bluetoothChanged();
+    void udevRuleInstalledChanged();
     void applyChanged();
 
     // Fired exactly once per run. reasonToken is "" on success, else "slotGone" |
@@ -870,8 +875,12 @@ class AppViewModel : public QObject {
     void reportReadyChanged();
     void controllerCaptureChanged();
 
+  private slots:
+    void onBluezRadioEvent();
+
   private:
     void onStateChanged();
+    bool probeUdevRuleInstalled() const;
 
     // What the header strip reads off the connection list.
     struct ConnectionTally {
@@ -901,6 +910,7 @@ class AppViewModel : public QObject {
     // applyFinished once on reaching a terminal phase.
     void dispatchApply(const reducer::ApplyEvent& event);
     void beginApplyBind();
+    void restoreApplyBindSnapshot();
     void onApplyTick();
     // onApplyTick's two waits: for a claim to settle, and for the satellite to answer a bind.
     void checkPathSettled();
@@ -964,10 +974,30 @@ class AppViewModel : public QObject {
     std::vector<reducer::SlotIdentityInfo> lastSlotIdentities_;
     QHash<QString, bool> lastSlotBound_;
 
-    // The probe enumerates SetupAPI, so it is sampled on demand rather than on
-    // every binding read.
+    // The probe queries BlueZ D-Bus asynchronously, so overlapping calls coalesce.
     bool bluetoothPresent_ = false;
     bool bluetoothEnabled_ = false;
+    bool bluetoothProbeInFlight_ = false;
+    bool bluetoothProbePending_ = false;
+    bool udevRuleInstalled_ = false;
+
+    struct ApplyBindSnapshot {
+        bool active = false;
+        QString slotId;
+        QString effSlotId;
+        QString targetConnectionId;
+        bool hadPriorRememberedType = false;
+        int priorRememberedType = 0;
+        std::optional<std::string> priorTouchpadMode;
+        bool priorMotionOn = true;
+        bool priorRumbleOn = true;
+        bool priorMicOn = false;
+        bool priorSpeakerOn = true;
+        QString priorHubHostId;
+        QString priorDisplacedSlotId;
+        std::optional<repository::MoonlightBinding> priorMoonlightBinding;
+    };
+    ApplyBindSnapshot applyBindSnapshot_;
 
     // ── Apply sequencer state ────────────────────────────────────────────────
     // The run's parameters are held so the Connection step can hand off to the
@@ -993,6 +1023,7 @@ class AppViewModel : public QObject {
 
     ExternalOpenSink externalOpenSink_;
     ThemeAppliedSink themeAppliedSink_;
+    UdevRuleProbe udevRuleProbeForTest_;
 
     // Held for the model's lifetime: dropping a subscription stops the store-side
     // republish from reaching the Qt NOTIFYs.

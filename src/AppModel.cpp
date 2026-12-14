@@ -1864,6 +1864,12 @@ bool AppModel::hasRememberedTypeForConnection(const QString& connId, const QStri
     return typeStore_.typeFor(connId.toStdString(), slotId.toStdString()).has_value();
 }
 
+std::optional<int> AppModel::rememberedTypeForConnection(const QString& connId,
+                                                         const QString& slotId) const {
+    if (connId.isEmpty() || slotId.isEmpty()) { return std::nullopt; }
+    return typeStore_.typeFor(connId.toStdString(), slotId.toStdString());
+}
+
 void AppModel::rememberControllerType(const QString& connId, const QString& slotId, int type) {
     if (connId.isEmpty() || slotId.isEmpty()) { return; }
     typeStore_.setType(connId.toStdString(), slotId.toStdString(), type);
@@ -1871,6 +1877,17 @@ void AppModel::rememberControllerType(const QString& connId, const QString& slot
     s->beginGroup(QStringLiteral("controller_type_memory"));
     s->beginGroup(connId);
     s->setValue(slotId, type);
+    s->endGroup();
+    s->endGroup();
+}
+
+void AppModel::forgetRememberedTypeForConnection(const QString& connId, const QString& slotId) {
+    if (connId.isEmpty() || slotId.isEmpty()) { return; }
+    typeStore_.clear(connId.toStdString(), slotId.toStdString());
+    auto s = repository::makeSettings();
+    s->beginGroup(QStringLiteral("controller_type_memory"));
+    s->beginGroup(connId);
+    s->remove(slotId);
     s->endGroup();
     s->endGroup();
 }

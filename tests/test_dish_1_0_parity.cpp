@@ -510,7 +510,7 @@ TEST_CASE("D-82: unified ControllerPage, floating token chrome, and scroll smoot
 
 TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA invariants",
           "[dish10][d83]") {
-    const QString root = QStringLiteral(DISH_SOURCE_DIR);
+    const QString root = QStringLiteral(DISH_REPO_ROOT);
 
     // Dead MoonlightHostsPage is removed cleanly from disk and CMakeLists.txt.
     CHECK_FALSE(QFileInfo::exists(root + QStringLiteral("/src/qml/pages/MoonlightHostsPage.qml")));
@@ -551,12 +551,12 @@ TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA inv
     CHECK(connPage.contains(QStringLiteral("Found on network")));
     CHECK(connPage.contains(QStringLiteral("Get Satellite")));
     CHECK(connPage.contains(QStringLiteral("App.discoveryActive || page.scanningAny")));
-    CHECK(connPage.contains(QStringLiteral("visible: !page.emptyEverywhere")));
     CHECK(connPage.contains(QStringLiteral("App.rescanAll()")));
     CHECK(connPage.contains(QStringLiteral("moonlightPcModel")));
     CHECK(connPage.contains(QStringLiteral("foundMoonlightModel")));
     CHECK(connPage.contains(QStringLiteral("foundSatelliteModel")));
     CHECK(connPage.contains(QStringLiteral("savedCount")));
+    CHECK(connPage.count(QStringLiteral("visible: !page.emptyEverywhere")) == 1);
     CHECK_FALSE(connPage.contains(QStringLiteral("Found on your network")));
     CHECK_FALSE(connPage.contains(QStringLiteral("Get Satellite ↗")));
     CHECK_FALSE(connPage.contains(QStringLiteral("Add a PC by address")));
@@ -578,7 +578,7 @@ TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA inv
     CHECK(ctrlPage.contains(QStringLiteral("Custom connection")));
     CHECK_FALSE(ctrlPage.contains(QStringLiteral("+ Add a PC")));
 
-    // PcDetailPage drops ellipsis from Pair CTA and routes Moonlight Pair through shared PIN dialog.
+    // PcDetailPage drops ellipsis from Pair CTA and routes Moonlight Pair through PIN dialog.
     const QString detailPage =
         readTextFile(root + QStringLiteral("/src/qml/pages/PcDetailPage.qml"));
     CHECK_FALSE(detailPage.contains(QStringLiteral("Pair…")));
@@ -633,4 +633,147 @@ TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA inv
     CHECK(moonCpp.contains(QStringLiteral("discoveredHostListsEqual")));
     CHECK(moonCpp.contains(QStringLiteral("advanceDiscoveryGrace")));
     CHECK(moonCpp.contains(QStringLiteral("probeAndAddManualHost")));
+}
+
+TEST_CASE("D-84: Bluetooth, honest Flatpak, Cancel, Home and Connections IA invariants",
+          "[dish10][d84]") {
+    const QString root = QStringLiteral(DISH_REPO_ROOT);
+
+    // 1. Bluetooth refresh on activation + BlueZ PropertiesChanged + non-blocking probe.
+    const QString mainQml = readTextFile(root + QStringLiteral("/src/qml/Main.qml"));
+    CHECK(mainQml.contains(QStringLiteral("App.refreshBluetoothState();")));
+    CHECK(mainQml.contains(QStringLiteral("App.refreshUdevRuleState();")));
+
+    const QString probeCpp =
+        readTextFile(root + QStringLiteral("/src/source/system/BluetoothRadioProbe.cpp"));
+    CHECK(probeCpp.contains(QStringLiteral("QDBusMessage::createMethodCall")));
+    CHECK(probeCpp.contains(QStringLiteral("QDBusPendingCallWatcher")));
+    CHECK(probeCpp.contains(QStringLiteral("GetManagedObjects")));
+    CHECK_FALSE(probeCpp.contains(QStringLiteral("QDBusInterface")));
+    CHECK_FALSE(probeCpp.contains(QStringLiteral("QDBus::Block")));
+
+    const QString appVmH = readTextFile(root + QStringLiteral("/src/qml/AppViewModel.h"));
+    CHECK(appVmH.contains(
+        QStringLiteral("bool udevRuleInstalled READ hasUdevRuleInstalled NOTIFY "
+                       "udevRuleInstalledChanged)")));
+    CHECK_FALSE(appVmH.contains(
+        QStringLiteral("bool udevRuleInstalled READ hasUdevRuleInstalled CONSTANT)")));
+    CHECK(appVmH.contains(QStringLiteral("refreshUdevRuleState")));
+    CHECK(appVmH.contains(QStringLiteral("onBluezRadioEvent")));
+    CHECK(appVmH.contains(QStringLiteral("setUdevRuleProbeForTest")));
+
+    const QString appVmCpp = readTextFile(root + QStringLiteral("/src/qml/AppViewModel.cpp"));
+    CHECK(appVmCpp.contains(QStringLiteral("org.bluez.Adapter1")));
+    CHECK(appVmCpp.contains(QStringLiteral("InterfacesAdded")));
+    CHECK(appVmCpp.contains(QStringLiteral("shouldProbeHostUdevPaths")));
+    CHECK(appVmCpp.contains(QStringLiteral("resolveBluetoothSettingsRoute")));
+    CHECK(appVmCpp.contains(QStringLiteral("planApplyCancel")));
+    CHECK(appVmCpp.contains(QStringLiteral("restoreApplyBindSnapshot")));
+    CHECK(appVmCpp.contains(QStringLiteral("probeBluetoothRadioAsync")));
+    CHECK(appVmCpp.contains(QStringLiteral("disconnectHost")));
+
+    const QString applyH =
+        readTextFile(root + QStringLiteral("/src/core/reducer/ApplyBindingMachine.h"));
+    CHECK(applyH.contains(QStringLiteral("applyCancelRevertsToStandard")));
+    CHECK(applyH.contains(QStringLiteral("planApplyCancel")));
+
+    // 2. Honest Flatpak UX in SettingsPage & WizardInputPage.
+    const QString settingsQml =
+        readTextFile(root + QStringLiteral("/src/qml/pages/SettingsPage.qml"));
+    CHECK(settingsQml.contains(QStringLiteral("Host system")));
+    CHECK(settingsQml.contains(QStringLiteral("Copy command")));
+    CHECK(settingsQml.contains(QStringLiteral("Check again")));
+    CHECK(settingsQml.contains(
+        QStringLiteral("App.copyToClipboard(settingsPage.udevInstallCommand)")));
+    CHECK(settingsQml.contains(QStringLiteral("App.refreshUdevRuleState()")));
+
+    const QString wizardInputQml =
+        readTextFile(root + QStringLiteral("/src/qml/wizard/WizardInputPage.qml"));
+    CHECK(wizardInputQml.contains(QStringLiteral("visible: !App.runningInFlatpak")));
+    CHECK(wizardInputQml.contains(QStringLiteral("visible: App.runningInFlatpak")));
+    CHECK(wizardInputQml.contains(QStringLiteral("Check again")));
+    CHECK(wizardInputQml.contains(QStringLiteral("App.refreshBluetoothState()")));
+
+    // 3. Enabled Cancel on .connecting/.linking across Home, Connections, PcDetail,
+    //    SessionPopover; ControllerPage clears applyErrorMessage on user cancel.
+    const QString wifiCpp =
+        readTextFile(root + QStringLiteral("/src/Network/WifiConnectionManager.cpp"));
+    CHECK(wifiCpp.contains(QStringLiteral("conn->state() != SessionState::Linking")));
+
+    const QString moonCpp =
+        readTextFile(root + QStringLiteral("/src/source/moonlight/MoonlightManager.cpp"));
+    CHECK(moonCpp.contains(QStringLiteral("void MoonlightManager::disconnectHost")));
+
+    const QString detailQml =
+        readTextFile(root + QStringLiteral("/src/qml/pages/PcDetailPage.qml"));
+    CHECK(detailQml.contains(QStringLiteral("visible: page.detail.linkState === \"connecting\"")));
+    CHECK(detailQml.contains(QStringLiteral("qsTr(\"Cancel\")")));
+    CHECK_FALSE(
+        detailQml.contains(QStringLiteral("enabled: page.detail.linkState !== \"connecting\"")));
+
+    const QString popoverQml = readTextFile(root + QStringLiteral("/src/qml/SessionPopover.qml"));
+    CHECK(popoverQml.contains(QStringLiteral("row.modelData.linkState === \"connecting\"")));
+    CHECK(popoverQml.contains(QStringLiteral("qsTr(\"Cancel\")")));
+
+    const QString ctrlPageQml =
+        readTextFile(root + QStringLiteral("/src/qml/pages/ControllerPage.qml"));
+    CHECK(ctrlPageQml.contains(QStringLiteral("if (reasonToken === \"cancelled\")")));
+
+    // 4. D-84.2 Action button vs CapabilityChip separation + D-84.3 Home / ControllerCard IA.
+    const QString tokensH = readTextFile(root + QStringLiteral("/src/UI/DishTokens.h"));
+    CHECK(tokensH.contains(QStringLiteral("inline constexpr int chip = 6;")));
+    CHECK(tokensH.contains(QStringLiteral("inline constexpr int controlLinux = 6;")));
+
+    const QString dishBtn = readTextFile(root + QStringLiteral("/src/qml/kit/DishButton.qml"));
+    CHECK(dishBtn.contains(QStringLiteral("surfaceDimColor: Theme.surfaceDim")));
+    CHECK(dishBtn.contains(QStringLiteral("outlineStrongColor: Theme.outlineStrong")));
+
+    const QString btnFace =
+        readTextFile(root + QStringLiteral("/src/qml/kit/face/ButtonFace.qml"));
+    CHECK(btnFace.contains(QStringLiteral("border.width: 1")));
+
+    const QString chipQml = readTextFile(root + QStringLiteral("/src/qml/kit/CapabilityChip.qml"));
+    CHECK(chipQml.contains(QStringLiteral("chip.tone === CapabilityChip.Absent ? 1 : 0")));
+
+    const QString ctrlCardQml =
+        readTextFile(root + QStringLiteral("/src/qml/kit/ControllerCard.qml"));
+    CHECK(ctrlCardQml.contains(QStringLiteral("No controllers yet")));
+    CHECK(ctrlCardQml.contains(QStringLiteral("Wired or Bluetooth.")));
+    CHECK(ctrlCardQml.contains(QStringLiteral("Add a controller")));
+    CHECK_FALSE(ctrlCardQml.contains(QStringLiteral("No controllers connected")));
+    CHECK_FALSE(ctrlCardQml.contains(QStringLiteral("Set up a controller")));
+
+    const QString homeQml = readTextFile(root + QStringLiteral("/src/qml/pages/HomePage.qml"));
+    CHECK(homeQml.contains(QStringLiteral("visible: page.totalPcCount > 0")));
+    CHECK(homeQml.contains(QStringLiteral("Custom connection")));
+    CHECK(homeQml.contains(QStringLiteral("None paired")));
+    CHECK(homeQml.contains(QStringLiteral("%n paired")));
+    CHECK(homeQml.contains(QStringLiteral("Not available")));
+    CHECK_FALSE(homeQml.contains(QStringLiteral("None saved")));
+    CHECK_FALSE(homeQml.contains(QStringLiteral("%n saved")));
+    CHECK_FALSE(homeQml.contains(QStringLiteral("Pair to see capabilities")));
+    CHECK(homeQml.contains(QStringLiteral("action: qsTr(\"Cancel\")")));
+    CHECK(homeQml.contains(QStringLiteral("row.liveLink || row.linkState === \"connecting\"")));
+
+    // 5. D-84.4 Connections screen card boundaries: one top action bar, unboxed empty state,
+    //    "Paired" section, and 340 px PcCard grid for Found on network.
+    const QString connQml =
+        readTextFile(root + QStringLiteral("/src/qml/pages/ConnectionsPage.qml"));
+    CHECK(connQml.count(QStringLiteral("visible: !page.emptyEverywhere")) == 1);
+    CHECK(connQml.count(QStringLiteral("qsTr(\"Scan again\")")) == 1);
+    CHECK(connQml.contains(QStringLiteral("enabled: !page.scanningAny")));
+    CHECK(connQml.contains(QStringLiteral("Layout.maximumWidth: Tokens.contentMaxReading")));
+    CHECK(connQml.count(QStringLiteral("qsTr(\"Custom connection\")")) == 1);
+    CHECK(connQml.contains(QStringLiteral("label: qsTr(\"Paired\")")));
+    CHECK(connQml.contains(QStringLiteral("%n paired")));
+    CHECK(connQml.contains(QStringLiteral("qsTr(\"%n found\", \"\", page.foundCount)")));
+    CHECK(connQml.contains(QStringLiteral("qsTr(\"Not available\")")));
+    CHECK_FALSE(connQml.contains(QStringLiteral("nothing paired yet")));
+    CHECK_FALSE(connQml.contains(QStringLiteral("Pair to see capabilities")));
+    CHECK_FALSE(connQml.contains(QStringLiteral("Saved PCs")));
+    CHECK_FALSE(connQml.contains(QStringLiteral("%n saved")));
+    CHECK_FALSE(connQml.contains(QStringLiteral("LinkVocabulary")));
+    CHECK(connQml.contains(QStringLiteral("id: foundFlow")));
+    CHECK(connQml.contains(QStringLiteral("No new PCs found.")));
+    CHECK(connQml.contains(QStringLiteral("action: qsTr(\"Cancel\")")));
 }

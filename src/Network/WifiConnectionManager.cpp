@@ -729,6 +729,7 @@ void WifiConnectionManager::onPinPairReply(const QString& id,
     // a satellite the user removed, or key a newer attempt with an older answer.
     auto* conn = replyTarget(id, sentOn);
     if (conn == nullptr) { return; }
+    if (conn->state() != SessionState::Linking) { return; }
     std::visit(
         [&](auto&& arm) {
             using T = std::decay_t<decltype(arm)>;
@@ -1036,7 +1037,7 @@ void WifiConnectionManager::onConnectPairReply(const QString& id,
                                                const PairingOutcome::Arm& outcome) {
     endPairingRequest(id, sentOn);
     auto* conn = replyTarget(id, sentOn);
-    if (conn == nullptr) { return; }
+    if (conn == nullptr || conn->state() != SessionState::Linking) { return; }
     std::visit(
         [&](auto&& arm) {
             using T = std::decay_t<decltype(arm)>;

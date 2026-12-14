@@ -29,17 +29,15 @@ Kit.Page {
     readonly property string headerSub: page.savedCount === 0
         ? (page.emptyScanning
            ? qsTr("Looking for PCs on your network…")
-           : qsTr("%n found · nothing saved yet", "", page.foundCount))
+           : qsTr("%n found", "", page.foundCount))
         : qsTr("%n online", "", App.onlineCount) + " · "
-          + qsTr("%n saved", "", page.savedCount)
+          + qsTr("%n paired", "", page.savedCount)
     readonly property string headerDot: page.savedCount === 0 ? "muted"
                                         : App.onlineCount > 0 ? "success" : "warning"
 
     readonly property string satelliteUrl: "https://dish.tinkernorth.com/downloads/satellite"
     readonly property var shellView: StackView.view
     readonly property var shellApi: page.shellView ? page.shellView.shellApi : null
-
-    LinkVocabulary { id: linkVocab }
 
     // Keep paired Moonlight rows, discovered Satellites, and unpaired Moonlight
     // hosts in-place synced so periodic foreground sweeps never destroy and
@@ -98,7 +96,6 @@ Kit.Page {
                 pcDiscovered: Boolean(h.discovered),
                 pcLink: String(h.link || ""),
                 pcAppName: String(h.appName || ""),
-                pcTier: String(h.tier || ""),
                 pcBoundYours: App.hostBoundSlotCount(id)
             };
             if (entry.pcPaired)
@@ -124,8 +121,7 @@ Kit.Page {
                 pcId: id,
                 pcLabel: name.length > 0 ? name : ip,
                 pcIp: ip,
-                pcSource: String(s.source || ""),
-                pcTier: String(s.tier || "")
+                pcSource: String(s.source || "")
             });
         }
         page.syncModelByKey(foundSatelliteModel, "pcId", rows);
@@ -198,9 +194,8 @@ Kit.Page {
             }
         }
 
-        // ── Top controls (D-83.4) ────────────────────────────────────────────
+        // ── Top controls (D-84.4: single page action bar across all states) ──
         Flow {
-            visible: !page.emptyEverywhere
             Layout.fillWidth: true
             spacing: Tokens.s4
 
@@ -210,64 +205,56 @@ Kit.Page {
             }
             Kit.OutlineButton {
                 text: qsTr("Scan again")
+                enabled: !page.scanningAny
                 onClicked: App.rescanAll()
             }
         }
 
-        // ── Empty scanning / zero-PCs state (D-83.3, D-83.4) ─────────────────
-        Kit.Card {
+        // ── Unboxed empty scanning / zero-PCs state (D-84.4) ────────────────
+        ColumnLayout {
             visible: page.emptyEverywhere
             Layout.fillWidth: true
             Layout.maximumWidth: Tokens.contentMaxReading
-            contentItem: ColumnLayout {
-                spacing: Tokens.s4
+            spacing: Tokens.s4
 
-                Label {
-                    Layout.fillWidth: true
-                    text: page.emptyScanning
-                          ? qsTr("Looking for PCs on your network…")
-                          : qsTr("No PCs found yet")
-                    color: Theme.onSurface
-                    font.pixelSize: Tokens.textBase
-                    font.weight: Font.DemiBold
-                    wrapMode: Text.WordWrap
-                }
+            Kit.BrandGlyph {
+                glyph: "satellite"
+                Layout.preferredWidth: Tokens.glyphMd
+                Layout.preferredHeight: Tokens.glyphMd
+            }
 
-                Kit.DishProgressBar {
-                    visible: page.emptyScanning
-                    indeterminate: true
-                    Layout.fillWidth: true
-                }
+            Label {
+                Layout.fillWidth: true
+                text: page.emptyScanning
+                      ? qsTr("Looking for PCs on your network…")
+                      : qsTr("No PCs found yet")
+                color: Theme.onSurface
+                font.pixelSize: Tokens.textBase
+                font.weight: Font.DemiBold
+                wrapMode: Text.WordWrap
+            }
 
-                Label {
-                    Layout.fillWidth: true
-                    text: qsTr("Start Satellite, Sunshine, Apollo, or Wolf on a PC on the same network, or open Custom connection.")
-                    color: Theme.muted
-                    font.pixelSize: Tokens.textDetail
-                    wrapMode: Text.WordWrap
-                }
+            Kit.DishProgressBar {
+                visible: page.emptyScanning
+                indeterminate: true
+                Layout.fillWidth: true
+            }
 
-                Flow {
-                    Layout.fillWidth: true
-                    spacing: Tokens.s4
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Start Satellite, Sunshine, Apollo, or Wolf on a PC on the same network.")
+                color: Theme.muted
+                font.pixelSize: Tokens.textDetail
+                wrapMode: Text.WordWrap
+            }
 
-                    Kit.KitButton {
-                        text: qsTr("Custom connection")
-                        onClicked: customDialog.open()
-                    }
-                    Kit.OutlineButton {
-                        text: qsTr("Get Satellite")
-                        onClicked: App.openExternalUrl(page.satelliteUrl)
-                    }
-                    Kit.OutlineButton {
-                        text: qsTr("Scan again")
-                        onClicked: App.rescanAll()
-                    }
-                }
+            Kit.OutlineButton {
+                text: qsTr("Get Satellite")
+                onClicked: App.openExternalUrl(page.satelliteUrl)
             }
         }
 
-        // ── Saved PCs (unified Satellite + paired Moonlight) ─────────────────
+        // ── Paired PCs (unified Satellite + paired Moonlight) ────────────────
         ColumnLayout {
             visible: page.savedCount > 0
             Layout.fillWidth: true
@@ -281,11 +268,11 @@ Kit.Page {
 
                 Kit.SectionHeader {
                     glyph: "satellite"
-                    label: qsTr("Saved PCs")
+                    label: qsTr("Paired")
                     Layout.fillWidth: true
                 }
                 Kit.LiveStat {
-                    text: qsTr("%n saved", "", page.savedCount)
+                    text: qsTr("%n paired", "", page.savedCount)
                     Layout.alignment: bodyColumn.compactRows ? Qt.AlignLeft : Qt.AlignRight
                 }
             }
@@ -391,8 +378,9 @@ Kit.Page {
                                       : moonCell.pcLink === "failed" ? qsTr("Couldn’t connect")
                                       : !moonCell.pcPaired ? (moonCell.pcDiscovered ? qsTr("Found") : qsTr("Not paired"))
                                       : qsTr("Paired")
-                            actionText: !moonCell.pcPaired ? qsTr("Pair") : qsTr("Open")
-                            actionFilled: !moonCell.pcPaired
+                            actionText: moonCell.pcLink === "linking" ? qsTr("Cancel")
+                                      : !moonCell.pcPaired ? qsTr("Pair") : qsTr("Open")
+                            actionFilled: moonCell.pcLink !== "linking" && !moonCell.pcPaired
                             maxSlots: 4
                             yourSlots: moonCell.pcBoundYours
                             otherSlots: 0
@@ -403,7 +391,9 @@ Kit.Page {
 
                             onCardActivated: page.openPc(moonCell.pcUuid, moonCell.pcLabel)
                             onActionClicked: {
-                                if (!moonCell.pcPaired)
+                                if (moonCell.pcLink === "linking")
+                                    App.disconnectConnection(moonCell.pcUuid);
+                                else if (!moonCell.pcPaired)
                                     moonPairDialog.openFor(moonCell.pcUuid, moonCell.pcLabel);
                                 else
                                     page.openPc(moonCell.pcUuid, moonCell.pcLabel);
@@ -431,21 +421,12 @@ Kit.Page {
                     label: qsTr("Found on network")
                     Layout.fillWidth: true
                 }
-                Flow {
-                    spacing: Tokens.s4
-                    Layout.fillWidth: bodyColumn.compactRows
+                Kit.LiveStat {
+                    live: page.discoveryLive
+                    text: page.discoveryLive
+                          ? qsTr("Searching…")
+                          : qsTr("%n found", "", page.foundCount)
                     Layout.alignment: bodyColumn.compactRows ? Qt.AlignLeft : Qt.AlignRight
-
-                    Kit.LiveStat {
-                        live: page.discoveryLive
-                        text: page.discoveryLive
-                              ? qsTr("Searching…")
-                              : qsTr("%n found", "", page.foundCount)
-                    }
-                    Kit.OutlineButton {
-                        text: qsTr("Scan again")
-                        onClicked: App.rescanAll()
-                    }
                 }
             }
 
@@ -453,183 +434,124 @@ Kit.Page {
                 visible: page.discoveryLive
                 indeterminate: true
                 Layout.fillWidth: true
+                Layout.maximumWidth: Tokens.contentMaxReading
             }
 
-            Kit.Card {
+            GridLayout {
                 visible: page.foundCount === 0 && !page.discoveryLive
                 Layout.fillWidth: true
                 Layout.maximumWidth: Tokens.contentMaxReading
-                contentItem: GridLayout {
-                    columns: bodyColumn.compactRows ? 1 : 2
-                    columnSpacing: Tokens.s6
-                    rowSpacing: Tokens.s3
+                columns: bodyColumn.compactRows ? 1 : 2
+                columnSpacing: Tokens.s6
+                rowSpacing: Tokens.s3
 
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: Tokens.s1
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("No new PCs found. Start Satellite, Sunshine, Apollo, or Wolf on a PC on the same network.")
+                    color: Theme.muted
+                    font.pixelSize: Tokens.textDetail
+                    wrapMode: Text.WordWrap
+                }
 
-                        Label {
-                            Layout.fillWidth: true
-                            text: qsTr("No unpaired Satellites found")
-                            color: Theme.onSurface
-                            font.pixelSize: Tokens.textBase
-                            font.weight: Font.DemiBold
-                            wrapMode: Text.WordWrap
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            text: qsTr("Start the free Satellite app on your PC on the same network, or open Custom connection.")
-                            color: Theme.muted
-                            font.pixelSize: Tokens.textDetail
-                            wrapMode: Text.WordWrap
-                        }
-                    }
-
-                    Kit.OutlineButton {
-                        text: qsTr("Get Satellite")
-                        onClicked: App.openExternalUrl(page.satelliteUrl)
-                    }
+                Kit.OutlineButton {
+                    text: qsTr("Get Satellite")
+                    onClicked: App.openExternalUrl(page.satelliteUrl)
                 }
             }
 
-            Repeater {
-                model: foundSatelliteModel
-                delegate: Kit.Card {
-                    id: foundRow
-                    required property string pcId
-                    required property string pcLabel
-                    required property string pcIp
-                    required property string pcSource
-                    required property string pcTier
+            Flow {
+                id: foundFlow
+                visible: page.foundCount > 0
+                Layout.fillWidth: true
+                spacing: Tokens.cardGap
 
-                    filled: false
-                    dense: true
-                    Layout.fillWidth: true
+                Repeater {
+                    model: foundSatelliteModel
+                    delegate: Item {
+                        id: satFoundCell
+                        required property string pcId
+                        required property string pcLabel
+                        required property string pcIp
+                        required property string pcSource
 
-                    contentItem: GridLayout {
-                        columns: bodyColumn.compactRows ? 1 : 2
-                        columnSpacing: Tokens.s4
-                        rowSpacing: Tokens.s3
+                        width: foundFlow.width > 0
+                               ? Math.min(Tokens.cardWidth, foundFlow.width) : Tokens.cardWidth
+                        height: satFoundCard.height
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: Tokens.s4
+                        Kit.PcCard {
+                            id: satFoundCard
+                            width: parent.width
+                            name: satFoundCell.pcLabel
+                            kindLabel: qsTr("Satellite")
+                            address: satFoundCell.pcIp
+                            glyphName: "satellite"
+                            statusTone: "primary"
+                            statusText: qsTr("Found")
+                            latencyText: ""
+                            updateReady: false
+                            actionText: qsTr("Pair")
+                            actionFilled: true
+                            maxSlots: 16
+                            yourSlots: 0
+                            otherSlots: 0
+                            sessionText: satFoundCell.pcSource.length > 0
+                                         ? satFoundCell.pcSource : qsTr("Found on network")
+                            pointerText: qsTr("Not available")
 
-                            Kit.BrandGlyph {
-                                glyph: "satellite"
-                                Layout.preferredWidth: Tokens.glyphSm
-                                Layout.preferredHeight: Tokens.glyphSm
-                                Layout.alignment: Qt.AlignVCenter
-                            }
-                            Kit.StatusDot {
-                                token: "muted"
-                                Layout.alignment: Qt.AlignVCenter
-                            }
-                            Label {
-                                text: foundRow.pcLabel
-                                color: Theme.onSurface
-                                font.pixelSize: Tokens.textBase
-                                font.weight: Font.DemiBold
-                                elide: Text.ElideRight
-                                Layout.fillWidth: true
-                                Layout.minimumWidth: 0
-                            }
-                        }
-
-                        Flow {
-                            spacing: Tokens.s4
-                            Layout.fillWidth: bodyColumn.compactRows
-                            Layout.alignment: bodyColumn.compactRows ? Qt.AlignLeft : Qt.AlignRight
-
-                            Kit.LiveStat {
-                                text: foundRow.pcIp + " · " + foundRow.pcSource
-                                elide: Text.ElideRight
-                            }
-                            Kit.CapabilityChip {
-                                text: linkVocab.tierText(foundRow.pcTier)
-                                tone: linkVocab.tierTone(foundRow.pcTier)
-                            }
-                            Kit.KitButton {
-                                text: qsTr("Pair")
-                                onClicked: pairDialog.openFor(foundRow.pcId, foundRow.pcLabel)
-                            }
+                            onCardActivated: pairDialog.openFor(satFoundCell.pcId, satFoundCell.pcLabel)
+                            onActionClicked: pairDialog.openFor(satFoundCell.pcId, satFoundCell.pcLabel)
                         }
                     }
                 }
-            }
 
-            Repeater {
-                model: foundMoonlightModel
-                delegate: Kit.Card {
-                    id: foundMoonRow
-                    required property string pcUuid
-                    required property string pcLabel
-                    required property string pcAddress
-                    required property bool pcPaired
-                    required property bool pcDiscovered
-                    required property string pcLink
-                    required property string pcTier
+                Repeater {
+                    model: foundMoonlightModel
+                    delegate: Item {
+                        id: moonFoundCell
+                        required property string pcUuid
+                        required property string pcLabel
+                        required property string pcAddress
+                        required property bool pcPaired
+                        required property bool pcDiscovered
+                        required property string pcLink
+                        required property string pcAppName
+                        required property int pcBoundYours
 
-                    filled: false
-                    dense: true
-                    Layout.fillWidth: true
+                        width: foundFlow.width > 0
+                               ? Math.min(Tokens.cardWidth, foundFlow.width) : Tokens.cardWidth
+                        height: moonFoundCard.height
 
-                    contentItem: GridLayout {
-                        columns: bodyColumn.compactRows ? 1 : 2
-                        columnSpacing: Tokens.s4
-                        rowSpacing: Tokens.s3
+                        Kit.PcCard {
+                            id: moonFoundCard
+                            width: parent.width
+                            name: moonFoundCell.pcLabel
+                            kindLabel: qsTr("Moonlight")
+                            address: moonFoundCell.pcAddress
+                            glyphName: "satellite"
+                            statusTone: moonFoundCell.pcLink === "linking" ? "warning"
+                                      : moonFoundCell.pcLink === "failed" ? "error"
+                                      : moonFoundCell.pcDiscovered ? "primary" : "warning"
+                            statusText: moonFoundCell.pcLink === "linking" ? qsTr("Starting…")
+                                      : moonFoundCell.pcLink === "failed" ? qsTr("Couldn’t connect")
+                                      : moonFoundCell.pcDiscovered ? qsTr("Found") : qsTr("Not paired")
+                            latencyText: ""
+                            updateReady: false
+                            actionText: moonFoundCell.pcLink === "linking" ? qsTr("Cancel") : qsTr("Pair")
+                            actionFilled: moonFoundCell.pcLink !== "linking"
+                            maxSlots: 4
+                            yourSlots: moonFoundCell.pcBoundYours
+                            otherSlots: 0
+                            sessionText: moonFoundCell.pcAppName.length > 0
+                                         ? qsTr("%1 · %2 of 4").arg(moonFoundCell.pcAppName).arg(moonFoundCell.pcBoundYours)
+                                         : qsTr("%1 of 4 slots").arg(moonFoundCell.pcBoundYours)
+                            pointerText: qsTr("Mouse control not supported")
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: Tokens.s4
-
-                            Kit.BrandGlyph {
-                                glyph: "satellite"
-                                Layout.preferredWidth: Tokens.glyphSm
-                                Layout.preferredHeight: Tokens.glyphSm
-                                Layout.alignment: Qt.AlignVCenter
-                            }
-                            Kit.StatusDot {
-                                token: foundMoonRow.pcLink === "linking" ? "warning"
-                                     : foundMoonRow.pcLink === "failed" ? "error"
-                                     : foundMoonRow.pcDiscovered ? "primary" : "muted"
-                                Layout.alignment: Qt.AlignVCenter
-                            }
-                            Label {
-                                text: foundMoonRow.pcLabel
-                                color: Theme.onSurface
-                                font.pixelSize: Tokens.textBase
-                                font.weight: Font.DemiBold
-                                elide: Text.ElideRight
-                                Layout.fillWidth: true
-                                Layout.minimumWidth: 0
-                            }
-                        }
-
-                        Flow {
-                            spacing: Tokens.s4
-                            Layout.fillWidth: bodyColumn.compactRows
-                            Layout.alignment: bodyColumn.compactRows ? Qt.AlignLeft : Qt.AlignRight
-
-                            Kit.LiveStat {
-                                text: foundMoonRow.pcAddress.length > 0
-                                      ? foundMoonRow.pcAddress + " · " + qsTr("Moonlight")
-                                      : qsTr("Moonlight")
-                                elide: Text.ElideRight
-                            }
-                            Kit.CapabilityChip {
-                                visible: foundMoonRow.pcTier.length > 0
-                                text: linkVocab.tierText(foundMoonRow.pcTier)
-                                tone: linkVocab.tierTone(foundMoonRow.pcTier)
-                            }
-                            Kit.OutlineButton {
-                                text: qsTr("Open")
-                                onClicked: page.openPc(foundMoonRow.pcUuid, foundMoonRow.pcLabel)
-                            }
-                            Kit.KitButton {
-                                text: qsTr("Pair")
-                                onClicked: moonPairDialog.openFor(foundMoonRow.pcUuid,
-                                                                  foundMoonRow.pcLabel)
+                            onCardActivated: page.openPc(moonFoundCell.pcUuid, moonFoundCell.pcLabel)
+                            onActionClicked: {
+                                if (moonFoundCell.pcLink === "linking")
+                                    App.disconnectConnection(moonFoundCell.pcUuid);
+                                else
+                                    moonPairDialog.openFor(moonFoundCell.pcUuid, moonFoundCell.pcLabel);
                             }
                         }
                     }
@@ -655,7 +577,7 @@ Kit.Page {
                       + qsTr("%n binding(s)", "", App.boundSlotCount)
             }
             Kit.LiveStat {
-                text: qsTr("%n saved", "", page.savedCount)
+                text: qsTr("%n paired", "", page.savedCount)
             }
         }
     }
@@ -686,7 +608,7 @@ Kit.Page {
         if (row.chip === "needsPairing" || row.sessionFailure === "authRejected")
             return { tone: "warning", text: qsTr("Pairing required"), action: qsTr("Pair"), filled: true };
         if (row.linkState === "connecting")
-            return { tone: "warning", text: qsTr("Connecting…"), action: "", filled: false };
+            return { tone: "warning", text: qsTr("Connecting…"), action: qsTr("Cancel"), filled: false };
         if (row.linkState === "unstable")
             return { tone: "warning", text: qsTr("Unstable"), action: qsTr("Disconnect"), filled: false };
         if (row.liveLink)
@@ -707,7 +629,7 @@ Kit.Page {
             pairDialog.openFor(row.connectionId, row.label);
             return;
         }
-        if (row.liveLink) {
+        if (row.liveLink || row.linkState === "connecting") {
             App.disconnectConnection(row.connectionId);
             return;
         }

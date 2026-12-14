@@ -474,24 +474,10 @@
         <translation>Connexions</translation>
     </message>
     <message numerus="yes">
-        <source>%n found · nothing saved yet</source>
-        <translation>
-            <numerusform>%n trouvé · rien d’enregistré</numerusform>
-            <numerusform>%n trouvés · rien d’enregistré</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
         <source>%n online</source>
         <translation>
             <numerusform>%n en ligne</numerusform>
             <numerusform>%n en ligne</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n saved</source>
-        <translation>
-            <numerusform>%n enregistré</numerusform>
-            <numerusform>%n enregistrés</numerusform>
         </translation>
     </message>
     <message>
@@ -501,10 +487,6 @@
     <message>
         <source>Cancel</source>
         <translation>Annuler</translation>
-    </message>
-    <message>
-        <source>Saved PCs</source>
-        <translation>PC enregistrés</translation>
     </message>
     <message>
         <source>Satellite</source>
@@ -564,10 +546,6 @@
             <numerusform>%n trouvé</numerusform>
             <numerusform>%n trouvés</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>No unpaired Satellites found</source>
-        <translation>Aucun Satellite non jumelé trouvé</translation>
     </message>
     <message>
         <source>Get Satellite</source>
@@ -693,10 +671,6 @@
         <translation>Aucun PC trouvé pour l’instant</translation>
     </message>
     <message>
-        <source>Start Satellite, Sunshine, Apollo, or Wolf on a PC on the same network, or open Custom connection.</source>
-        <translation>Lancez Satellite, Sunshine, Apollo ou Wolf sur un PC du même réseau, ou ouvrez Connexion personnalisée.</translation>
-    </message>
-    <message>
         <source>Found</source>
         <translation>Trouvé</translation>
     </message>
@@ -704,9 +678,24 @@
         <source>Searching…</source>
         <translation>Recherche…</translation>
     </message>
+    <message numerus="yes">
+        <source>%n paired</source>
+        <translation>
+            <numerusform>%n associé</numerusform>
+            <numerusform>%n associés</numerusform>
+        </translation>
+    </message>
     <message>
-        <source>Start the free Satellite app on your PC on the same network, or open Custom connection.</source>
-        <translation>Lancez l’application gratuite Satellite sur votre PC sur le même réseau, ou ouvrez Connexion personnalisée.</translation>
+        <source>Start Satellite, Sunshine, Apollo, or Wolf on a PC on the same network.</source>
+        <translation>Lancez Satellite, Sunshine, Apollo ou Wolf sur un PC du même réseau.</translation>
+    </message>
+    <message>
+        <source>No new PCs found. Start Satellite, Sunshine, Apollo, or Wolf on a PC on the same network.</source>
+        <translation>Aucun nouveau PC trouvé. Lancez Satellite, Sunshine, Apollo ou Wolf sur un PC du même réseau.</translation>
+    </message>
+    <message>
+        <source>Not available</source>
+        <translation>Indisponible</translation>
     </message>
 </context>
 <context>
@@ -723,16 +712,8 @@
 <context>
     <name>ControllerCard</name>
     <message>
-        <source>No controllers connected</source>
-        <translation>Aucune manette connectée</translation>
-    </message>
-    <message>
         <source>Wired or Bluetooth.</source>
         <translation>Filaire ou Bluetooth.</translation>
-    </message>
-    <message>
-        <source>Set up a controller</source>
-        <translation>Configurer une manette</translation>
     </message>
     <message>
         <source>Sends to %1. Emulate as %2. Rates %3.</source>
@@ -753,6 +734,14 @@
     <message>
         <source>Configure binding</source>
         <translation>Configurer la liaison</translation>
+    </message>
+    <message>
+        <source>No controllers yet</source>
+        <translation>Aucune manette pour le moment</translation>
+    </message>
+    <message>
+        <source>Add a controller</source>
+        <translation>Ajouter une manette</translation>
     </message>
 </context>
 <context>
@@ -2774,15 +2763,15 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n saved</source>
+        <source>%n paired</source>
         <translation>
-            <numerusform>%n enregistré</numerusform>
-            <numerusform>%n enregistrés</numerusform>
+            <numerusform>%n associé</numerusform>
+            <numerusform>%n associés</numerusform>
         </translation>
     </message>
     <message>
-        <source>None saved</source>
-        <translation>Aucun enregistré</translation>
+        <source>None paired</source>
+        <translation>Aucun associé</translation>
     </message>
     <message>
         <source>Satellite</source>
@@ -3100,8 +3089,8 @@
         <translation>Trouvé sur le réseau</translation>
     </message>
     <message>
-        <source>Pair to see capabilities</source>
-        <translation>Appairez pour voir les capacités</translation>
+        <source>Not available</source>
+        <translation>Indisponible</translation>
     </message>
     <message>
         <source>Custom connection</source>
@@ -4912,6 +4901,10 @@
         <source>Power settings</source>
         <translation>Paramètres d’alimentation</translation>
     </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>
@@ -5172,16 +5165,8 @@
         <translation>Non détectée</translation>
     </message>
     <message>
-        <source>Direct USB access requires a host udev rule. Copy /app/share/dish/70-dish-hidraw.rules to /etc/udev/rules.d, run udevadm control --reload-rules &amp;&amp; udevadm trigger, then replug.</source>
-        <translation>L’accès USB Direct nécessite une règle udev sur l’hôte. Copiez /app/share/dish/70-dish-hidraw.rules dans /etc/udev/rules.d, exécutez udevadm control --reload-rules &amp;&amp; udevadm trigger, puis rebranchez.</translation>
-    </message>
-    <message>
         <source>70-dish-hidraw.rules is installed. Supported USB controllers can use Direct raw-HID mode.</source>
         <translation>70-dish-hidraw.rules est installée. Les manettes USB compatibles peuvent utiliser le mode Direct raw-HID.</translation>
-    </message>
-    <message>
-        <source>Install packaging/udev/70-dish-hidraw.rules into /etc/udev/rules.d and reload udev to enable Direct raw-HID mode over USB.</source>
-        <translation>Installez packaging/udev/70-dish-hidraw.rules dans /etc/udev/rules.d et rechargez udev pour activer le mode Direct raw-HID en USB.</translation>
     </message>
     <message>
         <source>Dead zones &amp; motion</source>
@@ -5334,6 +5319,30 @@
     <message>
         <source>Donate via GitHub Sponsors, Ko-fi, or Buy Me a Coffee.</source>
         <translation>Faites un don via GitHub Sponsors, Ko-fi ou Buy Me a Coffee.</translation>
+    </message>
+    <message>
+        <source>Host system</source>
+        <translation>Système hôte</translation>
+    </message>
+    <message>
+        <source>Install udev rules on the host system to enable Direct raw-HID mode over USB. Flatpak apps cannot verify or write host rules from inside the sandbox.</source>
+        <translation>Installez les règles udev sur le système hôte pour activer le mode Direct raw-HID via USB. Les applications Flatpak ne peuvent pas vérifier ni écrire les règles de l’hôte depuis le bac à sable.</translation>
+    </message>
+    <message>
+        <source>Install 70-dish-hidraw.rules into /etc/udev/rules.d on your system and reload udev to enable Direct raw-HID mode over USB.</source>
+        <translation>Installez 70-dish-hidraw.rules dans /etc/udev/rules.d sur votre système et rechargez udev pour activer le mode Direct raw-HID via USB.</translation>
+    </message>
+    <message>
+        <source>Copy command</source>
+        <translation>Copier la commande</translation>
+    </message>
+    <message>
+        <source>Command copied.</source>
+        <translation>Commande copiée.</translation>
+    </message>
+    <message>
+        <source>Check again</source>
+        <translation>Vérifier à nouveau</translation>
     </message>
 </context>
 <context>
@@ -6054,6 +6063,14 @@
         <source>No rumble</source>
         <translation>Sans vibration</translation>
     </message>
+    <message>
+        <source>Bluetooth is off on this machine. Flatpak apps cannot open system Bluetooth settings directly. Turn Bluetooth on in your desktop settings, or plug a controller in over USB.</source>
+        <translation>Le Bluetooth est désactivé sur cette machine. Les applications Flatpak ne peuvent pas ouvrir directement les paramètres Bluetooth du système. Activez le Bluetooth dans les paramètres de votre bureau ou branchez une manette en USB.</translation>
+    </message>
+    <message>
+        <source>Check again</source>
+        <translation>Vérifier à nouveau</translation>
+    </message>
 </context>
 <context>
     <name>WizardReviewPage</name>
@@ -6730,6 +6747,10 @@
     <message>
         <source>Could not reach %1:%2. Check the address and make sure Sunshine, Apollo, or Wolf is running.</source>
         <translation>Impossible de joindre %1:%2. Vérifiez l&apos;adresse et assurez-vous que Sunshine, Apollo ou Wolf est en cours d&apos;exécution.</translation>
+    </message>
+    <message>
+        <source>Flatpak apps cannot open system Bluetooth settings directly. Open your desktop Bluetooth settings to turn Bluetooth on.</source>
+        <translation>Les applications Flatpak ne peuvent pas ouvrir directement les paramètres Bluetooth du système. Ouvrez les paramètres Bluetooth de votre bureau pour activer le Bluetooth.</translation>
     </message>
 </context>
 <context>

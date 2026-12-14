@@ -294,6 +294,7 @@ set(DISH_CORE_SOURCES
     src/core/reducer/PickerVisibility.h
     src/core/reducer/FoundVisibility.h
     src/core/reducer/ForegroundDiscovery.h
+    src/core/reducer/LinuxPlatformPolicy.h
     src/core/reducer/RumbleRouting.h
     src/core/reducer/BatteryRouting.h
     src/core/reducer/BatteryUi.h
@@ -487,6 +488,7 @@ set(DISH_CORE_SOURCES
     src/source/inputrate/InputRateStore.cpp
     src/source/system/BluetoothRadioProbe.h
     src/source/system/BluetoothRadioProbe.cpp
+    src/core/reducer/BluetoothRadioState.h
     src/source/system/BluetoothLinkReader.h
     src/source/system/BluetoothLinkReader.cpp
     src/source/system/SecretServiceStore.h

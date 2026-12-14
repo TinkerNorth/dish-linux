@@ -82,6 +82,8 @@ ApplicationWindow {
         if (root.active) {
             Tokens.refreshDesktopPreferences();
             Theme.refreshDesktopPreferences();
+            App.refreshBluetoothState();
+            App.refreshUdevRuleState();
         }
     }
 

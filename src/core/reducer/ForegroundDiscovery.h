@@ -147,4 +147,26 @@ inline bool showConnectionsFoundSearching(const DiscoveryUiStateInput& in) {
            (in.discoveryActive || in.satelliteScanning || in.moonlightScanning);
 }
 
+// Home screen Single-Route Rule (D-84.3): hide Manage connections while empty,
+// and keep Custom connection beside/below the empty PcCard.
+inline bool showHomeManageConnections(int totalPcCount) { return totalPcCount > 0; }
+
+inline bool showHomeCustomConnection(int totalPcCount) { return totalPcCount == 0; }
+
+// Connections screen card boundary rules (D-84.4): single top page action bar
+// across all states, unboxed zero-state canvas when empty, and quiet unboxed note
+// when populated with zero new PCs and scanning is idle.
+inline bool showConnectionsTopActionBar() { return true; }
+
+inline bool showConnectionsEmptyCanvas(int savedCount, int foundCount) {
+    return savedCount == 0 && foundCount == 0;
+}
+
+inline bool showConnectionsEmptyFoundNote(int savedCount, int foundCount, bool discoveryLive) {
+    return savedCount > 0 && foundCount == 0 && !discoveryLive;
+}
+
+// Connecting destinations always expose an enabled Cancel CTA (D-84.1).
+inline bool canCancelConnectingPc(bool connecting) { return connecting; }
+
 } // namespace dish::reducer

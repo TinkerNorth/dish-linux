@@ -478,27 +478,11 @@
         <translation>Veze</translation>
     </message>
     <message numerus="yes">
-        <source>%n found · nothing saved yet</source>
-        <translation>
-            <numerusform>%n pronađen · ništa još nije sačuvano</numerusform>
-            <numerusform>%n pronađena · ništa još nije sačuvano</numerusform>
-            <numerusform>%n pronađenih · ništa još nije sačuvano</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
         <source>%n online</source>
         <translation>
             <numerusform>%n na vezi</numerusform>
             <numerusform>%n na vezi</numerusform>
             <numerusform>%n na vezi</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n saved</source>
-        <translation>
-            <numerusform>%n sačuvan</numerusform>
-            <numerusform>%n sačuvana</numerusform>
-            <numerusform>%n sačuvanih</numerusform>
         </translation>
     </message>
     <message>
@@ -508,10 +492,6 @@
     <message>
         <source>Cancel</source>
         <translation>Otkaži</translation>
-    </message>
-    <message>
-        <source>Saved PCs</source>
-        <translation>Sačuvani računari</translation>
     </message>
     <message>
         <source>Satellite</source>
@@ -572,10 +552,6 @@
             <numerusform>%n pronađena</numerusform>
             <numerusform>%n pronađenih</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>No unpaired Satellites found</source>
-        <translation>Nisu pronađeni neupareni Satellite domaćini</translation>
     </message>
     <message>
         <source>Get Satellite</source>
@@ -702,10 +678,6 @@
         <translation>Još nema pronađenih PC-a</translation>
     </message>
     <message>
-        <source>Start Satellite, Sunshine, Apollo, or Wolf on a PC on the same network, or open Custom connection.</source>
-        <translation>Pokrenite Satellite, Sunshine, Apollo ili Wolf na računaru na istoj mreži, ili otvorite Prilagođena veza.</translation>
-    </message>
-    <message>
         <source>Found</source>
         <translation>Pronađen</translation>
     </message>
@@ -713,9 +685,25 @@
         <source>Searching…</source>
         <translation>Pretraživanje…</translation>
     </message>
+    <message numerus="yes">
+        <source>%n paired</source>
+        <translation>
+            <numerusform>%n uparen</numerusform>
+            <numerusform>%n uparena</numerusform>
+            <numerusform>%n uparenih</numerusform>
+        </translation>
+    </message>
     <message>
-        <source>Start the free Satellite app on your PC on the same network, or open Custom connection.</source>
-        <translation>Pokrenite besplatnu aplikaciju Satellite na računaru na istoj mreži ili otvorite Prilagođena veza.</translation>
+        <source>Start Satellite, Sunshine, Apollo, or Wolf on a PC on the same network.</source>
+        <translation>Pokrenite Satellite, Sunshine, Apollo ili Wolf na računaru na istoj mreži.</translation>
+    </message>
+    <message>
+        <source>No new PCs found. Start Satellite, Sunshine, Apollo, or Wolf on a PC on the same network.</source>
+        <translation>Nema novih pronađenih računara. Pokrenite Satellite, Sunshine, Apollo ili Wolf na računaru na istoj mreži.</translation>
+    </message>
+    <message>
+        <source>Not available</source>
+        <translation>Nije dostupan</translation>
     </message>
 </context>
 <context>
@@ -732,16 +720,8 @@
 <context>
     <name>ControllerCard</name>
     <message>
-        <source>No controllers connected</source>
-        <translation>Nema povezanih kontrolera</translation>
-    </message>
-    <message>
         <source>Wired or Bluetooth.</source>
         <translation>Kablom ili putem Bluetootha.</translation>
-    </message>
-    <message>
-        <source>Set up a controller</source>
-        <translation>Postavi kontroler</translation>
     </message>
     <message>
         <source>Sends to %1. Emulate as %2. Rates %3.</source>
@@ -762,6 +742,14 @@
     <message>
         <source>Configure binding</source>
         <translation>Podesi povezivanje</translation>
+    </message>
+    <message>
+        <source>No controllers yet</source>
+        <translation>Još nema kontrolera</translation>
+    </message>
+    <message>
+        <source>Add a controller</source>
+        <translation>Dodaj kontroler</translation>
     </message>
 </context>
 <context>
@@ -2791,16 +2779,16 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n saved</source>
+        <source>%n paired</source>
         <translation>
-            <numerusform>%n sačuvan</numerusform>
-            <numerusform>%n sačuvana</numerusform>
-            <numerusform>%n sačuvanih</numerusform>
+            <numerusform>%n uparen</numerusform>
+            <numerusform>%n uparena</numerusform>
+            <numerusform>%n uparenih</numerusform>
         </translation>
     </message>
     <message>
-        <source>None saved</source>
-        <translation>Nijedan nije sačuvan</translation>
+        <source>None paired</source>
+        <translation>Nijedan nije uparen</translation>
     </message>
     <message>
         <source>Satellite</source>
@@ -3119,8 +3107,8 @@
         <translation>Pronađeno na mreži</translation>
     </message>
     <message>
-        <source>Pair to see capabilities</source>
-        <translation>Uparite da vidite mogućnosti</translation>
+        <source>Not available</source>
+        <translation>Nije dostupan</translation>
     </message>
     <message>
         <source>Custom connection</source>
@@ -4935,6 +4923,10 @@
         <source>Power settings</source>
         <translation>Postavke napajanja</translation>
     </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Otkaži</translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>
@@ -5195,16 +5187,8 @@
         <translation>Nije otkriveno</translation>
     </message>
     <message>
-        <source>Direct USB access requires a host udev rule. Copy /app/share/dish/70-dish-hidraw.rules to /etc/udev/rules.d, run udevadm control --reload-rules &amp;&amp; udevadm trigger, then replug.</source>
-        <translation>Direct USB pristup zahtijeva udev pravilo na domaćinu. Kopirajte /app/share/dish/70-dish-hidraw.rules u /etc/udev/rules.d, pokrenite udevadm control --reload-rules &amp;&amp; udevadm trigger, zatim ponovo priključite.</translation>
-    </message>
-    <message>
         <source>70-dish-hidraw.rules is installed. Supported USB controllers can use Direct raw-HID mode.</source>
         <translation>70-dish-hidraw.rules je instalirano. Podržani USB kontroleri mogu koristiti Direct raw-HID režim.</translation>
-    </message>
-    <message>
-        <source>Install packaging/udev/70-dish-hidraw.rules into /etc/udev/rules.d and reload udev to enable Direct raw-HID mode over USB.</source>
-        <translation>Instalirajte packaging/udev/70-dish-hidraw.rules u /etc/udev/rules.d i ponovo učitajte udev da omogućite Direct raw-HID režim preko USB-a.</translation>
     </message>
     <message>
         <source>Dead zones &amp; motion</source>
@@ -5357,6 +5341,30 @@
     <message>
         <source>Donate via GitHub Sponsors, Ko-fi, or Buy Me a Coffee.</source>
         <translation>Donirajte preko GitHub Sponsors, Ko-fija ili Buy Me a Coffeeja.</translation>
+    </message>
+    <message>
+        <source>Host system</source>
+        <translation>Sistem domaćin</translation>
+    </message>
+    <message>
+        <source>Install udev rules on the host system to enable Direct raw-HID mode over USB. Flatpak apps cannot verify or write host rules from inside the sandbox.</source>
+        <translation>Instalirajte udev pravila na sistem domaćina da omogućite Direct raw-HID režim preko USB-a. Flatpak aplikacije ne mogu provjeravati niti upisivati pravila domaćina iz sandbox okruženja.</translation>
+    </message>
+    <message>
+        <source>Install 70-dish-hidraw.rules into /etc/udev/rules.d on your system and reload udev to enable Direct raw-HID mode over USB.</source>
+        <translation>Instalirajte 70-dish-hidraw.rules u /etc/udev/rules.d na vašem sistemu i ponovo učitajte udev da omogućite Direct raw-HID režim preko USB-a.</translation>
+    </message>
+    <message>
+        <source>Copy command</source>
+        <translation>Kopiraj naredbu</translation>
+    </message>
+    <message>
+        <source>Command copied.</source>
+        <translation>Naredba kopirana.</translation>
+    </message>
+    <message>
+        <source>Check again</source>
+        <translation>Provjeri ponovo</translation>
     </message>
 </context>
 <context>
@@ -6081,6 +6089,14 @@
         <source>No rumble</source>
         <translation>Nema vibracije</translation>
     </message>
+    <message>
+        <source>Bluetooth is off on this machine. Flatpak apps cannot open system Bluetooth settings directly. Turn Bluetooth on in your desktop settings, or plug a controller in over USB.</source>
+        <translation>Bluetooth je isključen na ovom računaru. Flatpak aplikacije ne mogu direktno otvoriti podešavanja Bluetootha sistema. Uključite Bluetooth u podešavanjima radne površine ili priključite kontroler preko USB-a.</translation>
+    </message>
+    <message>
+        <source>Check again</source>
+        <translation>Provjeri ponovo</translation>
+    </message>
 </context>
 <context>
     <name>WizardReviewPage</name>
@@ -6760,6 +6776,10 @@
     <message>
         <source>Could not reach %1:%2. Check the address and make sure Sunshine, Apollo, or Wolf is running.</source>
         <translation>Nije moguće kontaktirati %1:%2. Provjerite adresu i da li su Sunshine, Apollo ili Wolf pokrenuti.</translation>
+    </message>
+    <message>
+        <source>Flatpak apps cannot open system Bluetooth settings directly. Open your desktop Bluetooth settings to turn Bluetooth on.</source>
+        <translation>Flatpak aplikacije ne mogu direktno otvoriti podešavanja Bluetootha sistema. Otvorite podešavanja Bluetootha na radnoj površini da uključite Bluetooth.</translation>
     </message>
 </context>
 <context>

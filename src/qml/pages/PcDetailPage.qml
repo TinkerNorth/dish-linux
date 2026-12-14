@@ -164,15 +164,18 @@ Kit.Page {
                                     onClicked: App.disconnectConnection(page.connectionId)
                                 }
                                 Kit.OutlineButton {
+                                    visible: page.detail.linkState === "connecting"
+                                    text: qsTr("Cancel")
+                                    onClicked: App.disconnectConnection(page.connectionId)
+                                }
+                                Kit.OutlineButton {
                                     visible: !page.isMoonlight && !page.detail.live
+                                             && page.detail.linkState !== "connecting"
                                              && page.detail.chip !== "needsPairing"
                                              && page.detail.sessionFailure !== "authRejected"
                                     text: page.detail.sessionFailure === "busy"
                                           ? qsTr("Try again")
-                                          : page.detail.linkState === "connecting"
-                                            ? qsTr("Connecting…")
-                                            : qsTr("Connect")
-                                    enabled: page.detail.linkState !== "connecting"
+                                          : qsTr("Connect")
                                     onClicked: App.reconnectConnection(page.connectionId)
                                 }
                             }

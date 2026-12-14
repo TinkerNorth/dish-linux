@@ -310,14 +310,25 @@ ColumnLayout {
         visible: page.waiting && App.bluetoothPresent && !App.bluetoothEnabled
         tone: Kit.Callout.Warning
         glyph: "bluetooth-off"
-        text: qsTr("Bluetooth is off on this machine. Turn it on in your system settings to use a wireless pad, or plug one in over USB.")
+        text: App.runningInFlatpak
+              ? qsTr("Bluetooth is off on this machine. Flatpak apps cannot open system Bluetooth settings directly. Turn Bluetooth on in your desktop settings, or plug a controller in over USB.")
+              : qsTr("Bluetooth is off on this machine. Turn it on in your system settings to use a wireless pad, or plug one in over USB.")
         Layout.fillWidth: true
 
         Kit.DishButton {
+            visible: !App.runningInFlatpak
             text: qsTr("Open Bluetooth settings ↗")
             variant: Kit.DishButton.Outline
             size: Kit.DishButton.Small
             onClicked: App.openBluetoothSettings()
+        }
+
+        Kit.DishButton {
+            visible: App.runningInFlatpak
+            text: qsTr("Check again")
+            variant: Kit.DishButton.Outline
+            size: Kit.DishButton.Small
+            onClicked: App.refreshBluetoothState()
         }
     }
     Kit.Callout {

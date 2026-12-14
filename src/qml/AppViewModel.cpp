@@ -81,6 +81,7 @@
 #include <QGuiApplication>
 #include <QHostInfo>
 #include <QLocale>
+#include <QPointer>
 #include <QProcess>
 #include <QSet>
 #include <QStandardPaths>
@@ -102,7 +103,10 @@
 #include <utility>
 #include <vector>
 
+#include "core/reducer/LinuxPlatformPolicy.h"
 #include "source/system/BluetoothRadioProbe.h"
+
+#include <QDBusConnection>
 
 #ifndef DISH_VERSION
 #define DISH_VERSION "0.0.0"
@@ -532,9 +536,24 @@ AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
     applyTickTimer_->setInterval(kApplyTickMs);
     QObject::connect(applyTickTimer_, &QTimer::timeout, this, &AppViewModel::onApplyTick);
 
-    const auto radio = source::probeBluetoothRadio();
-    bluetoothPresent_ = radio.present;
-    bluetoothEnabled_ = radio.enabled;
+    bluetoothPresent_ = source::bluetoothSysfsPresent();
+    refreshBluetoothState();
+    udevRuleInstalled_ = probeUdevRuleInstalled();
+
+    QDBusConnection systemBus = QDBusConnection::systemBus();
+    if (systemBus.isConnected()) {
+        systemBus.connect(QStringLiteral("org.bluez"), QString(),
+                          QStringLiteral("org.freedesktop.DBus.Properties"),
+                          QStringLiteral("PropertiesChanged"),
+                          QStringList{QStringLiteral("org.bluez.Adapter1")}, QString(), this,
+                          SLOT(onBluezRadioEvent()));
+        systemBus.connect(QStringLiteral("org.bluez"), QStringLiteral("/"),
+                          QStringLiteral("org.freedesktop.DBus.ObjectManager"),
+                          QStringLiteral("InterfacesAdded"), this, SLOT(onBluezRadioEvent()));
+        systemBus.connect(QStringLiteral("org.bluez"), QStringLiteral("/"),
+                          QStringLiteral("org.freedesktop.DBus.ObjectManager"),
+                          QStringLiteral("InterfacesRemoved"), this, SLOT(onBluezRadioEvent()));
+    }
 
     telemetryTimer_ = new QTimer(this);
     telemetryTimer_->setInterval(1'000);
@@ -813,10 +832,21 @@ void AppViewModel::setGlobalTouchpadEnabled(bool enabled) {
     model_->featureSettings()->setTouchpadEnabled(enabled);
 }
 
-bool AppViewModel::hasUdevRuleInstalled() const {
+bool AppViewModel::probeUdevRuleInstalled() const {
+    if (!reducer::shouldProbeHostUdevPaths(runningInFlatpak())) { return false; }
+    if (udevRuleProbeForTest_) { return udevRuleProbeForTest_(); }
     return QFile::exists(QStringLiteral("/etc/udev/rules.d/70-dish-hidraw.rules")) ||
            QFile::exists(QStringLiteral("/usr/lib/udev/rules.d/70-dish-hidraw.rules")) ||
            QFile::exists(QStringLiteral("/lib/udev/rules.d/70-dish-hidraw.rules"));
+}
+
+bool AppViewModel::hasUdevRuleInstalled() const { return udevRuleInstalled_; }
+
+void AppViewModel::refreshUdevRuleState() {
+    const bool installed = probeUdevRuleInstalled();
+    if (installed == udevRuleInstalled_) { return; }
+    udevRuleInstalled_ = installed;
+    emit udevRuleInstalledChanged();
 }
 
 QString AppViewModel::defaultDeviceName() const {
@@ -1270,6 +1300,10 @@ void AppViewModel::reconnectConnection(const QString& connectionId) {
 }
 
 void AppViewModel::disconnectConnection(const QString& connectionId) {
+    if (model_->moonlight()->knows(connectionId)) {
+        model_->moonlight()->disconnectHost(connectionId);
+        return;
+    }
     model_->connections()->disconnectConnection(connectionId);
 }
 
@@ -1945,15 +1979,37 @@ void AppViewModel::onRawJoystickInput(const QString& deviceId, int kind, int ind
 
 // ── Bluetooth radio ─────────────────────────────────────────────────────────
 
+void AppViewModel::onBluezRadioEvent() { refreshBluetoothState(); }
+
 void AppViewModel::refreshBluetoothState() {
-    const auto radio = source::probeBluetoothRadio();
-    if (radio.present == bluetoothPresent_ && radio.enabled == bluetoothEnabled_) { return; }
-    bluetoothPresent_ = radio.present;
-    bluetoothEnabled_ = radio.enabled;
-    emit bluetoothChanged();
+    if (bluetoothProbeInFlight_) {
+        bluetoothProbePending_ = true;
+        return;
+    }
+    bluetoothProbeInFlight_ = true;
+    const QPointer<AppViewModel> self(this);
+    source::probeBluetoothRadioAsync(this, [self](const source::BluetoothRadioState radio) {
+        if (!self) { return; }
+        self->bluetoothProbeInFlight_ = false;
+        if (radio.present != self->bluetoothPresent_ || radio.enabled != self->bluetoothEnabled_) {
+            self->bluetoothPresent_ = radio.present;
+            self->bluetoothEnabled_ = radio.enabled;
+            emit self->bluetoothChanged();
+        }
+        if (self->bluetoothProbePending_) {
+            self->bluetoothProbePending_ = false;
+            self->refreshBluetoothState();
+        }
+    });
 }
 
 void AppViewModel::openBluetoothSettings() {
+    if (reducer::resolveBluetoothSettingsRoute(runningInFlatpak()) ==
+        reducer::BluetoothSettingsRoute::FlatpakManualGuidance) {
+        emit errorMessage(tr("Flatpak apps cannot open system Bluetooth settings directly. "
+                             "Open your desktop Bluetooth settings to turn Bluetooth on."));
+        return;
+    }
     // Try desktop-appropriate Bluetooth control panels first rather than a
     // Windows settings URI; fall back to an inline instruction toast when none is
     // installed (or blocked inside a strict sandbox).
@@ -2556,6 +2612,7 @@ void AppViewModel::applyBinding(const QString& slotId, const QString& connection
     applyTouchpadMode_ = touchpadMode;
     applyMicOn_ = micOn;
     applySpeakerOn_ = speakerOn;
+    applyBindSnapshot_ = ApplyBindSnapshot{};
 
     // Only a claimable wired pad has a path at all, and only a genuine change is
     // worth a 20 s budget.
@@ -2579,6 +2636,35 @@ void AppViewModel::applyBinding(const QString& slotId, const QString& connection
 }
 
 void AppViewModel::beginApplyBind() {
+    if (!applyIsMoonlight_) {
+        applyBindSnapshot_ = ApplyBindSnapshot{};
+        const QString eff = effectiveSlotId(applySlotId_);
+        applyBindSnapshot_.active = true;
+        applyBindSnapshot_.slotId = applySlotId_;
+        applyBindSnapshot_.effSlotId = eff;
+        applyBindSnapshot_.targetConnectionId = applyConnectionId_;
+        if (const auto priorType =
+                model_->rememberedTypeForConnection(applyConnectionId_, applySlotId_)) {
+            applyBindSnapshot_.hadPriorRememberedType = true;
+            applyBindSnapshot_.priorRememberedType = *priorType;
+        }
+        applyBindSnapshot_.priorTouchpadMode =
+            model_->touchpadModeStore()->modeFor(applyConnectionId_.toStdString());
+        applyBindSnapshot_.priorMotionOn = motionEnabledFor(applySlotId_);
+        applyBindSnapshot_.priorRumbleOn = rumbleEnabledFor(applySlotId_);
+        applyBindSnapshot_.priorMicOn = micEnabledFor(applySlotId_);
+        applyBindSnapshot_.priorSpeakerOn = speakerEnabledFor(applySlotId_);
+        const auto currentBindings = model_->hub()->bindings();
+        applyBindSnapshot_.priorHubHostId = currentBindings.value(eff);
+        for (auto it = currentBindings.begin(); it != currentBindings.end(); ++it) {
+            if (it.value() == applyConnectionId_ && it.key() != eff) {
+                applyBindSnapshot_.priorDisplacedSlotId = it.key();
+                break;
+            }
+        }
+        applyBindSnapshot_.priorMoonlightBinding = model_->moonlight()->standingBinding(eff);
+    }
+
     // Every setting is written BEFORE the binding, because ConnectionHub::bind
     // resolves the type, the motion grant and the touchpad mode while it builds
     // the descriptor. One PUT then carries the whole draft; writing them after
@@ -2614,7 +2700,77 @@ void AppViewModel::beginApplyBind() {
     applyBindTimer_->start();
 }
 
-void AppViewModel::cancelApply() { dispatchApply(reducer::apply_event::Cancel{}); }
+void AppViewModel::restoreApplyBindSnapshot() {
+    if (!applyBindSnapshot_.active) { return; }
+    const ApplyBindSnapshot snap = std::move(applyBindSnapshot_);
+    applyBindSnapshot_ = ApplyBindSnapshot{};
+
+    const QString resolvedEff = effectiveSlotId(snap.slotId);
+    const auto bindings = model_->hub()->bindings();
+    if (bindings.value(resolvedEff) == snap.targetConnectionId) {
+        model_->hub()->unbind(resolvedEff);
+    } else if (!snap.effSlotId.isEmpty() && bindings.value(snap.effSlotId) == snap.targetConnectionId) {
+        model_->hub()->unbind(snap.effSlotId);
+    }
+
+    if (snap.hadPriorRememberedType) {
+        model_->rememberControllerType(snap.targetConnectionId, snap.slotId,
+                                       snap.priorRememberedType);
+    } else {
+        model_->forgetRememberedTypeForConnection(snap.targetConnectionId, snap.slotId);
+    }
+    setMotionEnabled(snap.slotId, snap.priorMotionOn);
+    if (snap.priorTouchpadMode.has_value()) {
+        model_->touchpadModeStore()->setMode(snap.targetConnectionId.toStdString(),
+                                             *snap.priorTouchpadMode);
+    } else {
+        model_->touchpadModeStore()->clearMode(snap.targetConnectionId.toStdString());
+    }
+    setRumbleEnabled(snap.slotId, snap.priorRumbleOn);
+    setMicEnabled(snap.slotId, snap.priorMicOn);
+    setSpeakerEnabled(snap.slotId, snap.priorSpeakerOn);
+
+    if (snap.priorMoonlightBinding.has_value()) {
+        repository::MoonlightBinding restored = *snap.priorMoonlightBinding;
+        restored.slotId = resolvedEff;
+        model_->moonlight()->rememberBinding(restored);
+        model_->bindMoonlightSlot(resolvedEff, restored.hostUuid);
+    } else if (!snap.priorHubHostId.isEmpty()) {
+        model_->hub()->bind(resolvedEff, snap.priorHubHostId);
+    }
+
+    if (!snap.priorDisplacedSlotId.isEmpty()) {
+        const QString displacedEff = effectiveSlotId(snap.priorDisplacedSlotId);
+        if (!displacedEff.isEmpty() && slotById(displacedEff) != nullptr &&
+            model_->hub()->bindings().value(displacedEff).isEmpty()) {
+            model_->hub()->bind(displacedEff, snap.targetConnectionId);
+        }
+    }
+}
+
+void AppViewModel::cancelApply() {
+    const reducer::ApplyState before = apply_;
+    const auto plan = reducer::planApplyCancel(before, applyBindSnapshot_.active);
+    if (!plan.acceptCancel) { return; }
+
+    const QString slotId = applySlotId_;
+    apply_ = reducer::reduceApply(before, reducer::apply_event::Cancel{});
+    applyPathTimer_->stop();
+    applyBindTimer_->stop();
+    applyTickTimer_->stop();
+
+    if (plan.undoBinding) { restoreApplyBindSnapshot(); }
+    if (plan.revertDirectToStandard && !slotId.isEmpty()) {
+        const QString resolvedId = resolveSlotIdForBind(slotId);
+        setSlotPath(resolvedId.isEmpty() ? slotId : resolvedId, QStringLiteral("standard"));
+    }
+
+    emit applyChanged();
+    emit applyFinished(false,
+                       apply_.failure.has_value() ? applyFailureToken(*apply_.failure)
+                                                  : QStringLiteral("cancelled"),
+                       apply_.directFellBack);
+}
 
 void AppViewModel::dispatchApply(const reducer::ApplyEvent& event) {
     const reducer::ApplyState before = apply_;
@@ -2636,6 +2792,7 @@ void AppViewModel::dispatchApply(const reducer::ApplyEvent& event) {
         applyPathTimer_->stop();
         applyBindTimer_->stop();
         applyTickTimer_->stop();
+        applyBindSnapshot_ = ApplyBindSnapshot{};
     }
 
     emit applyChanged();

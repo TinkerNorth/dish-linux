@@ -369,19 +369,20 @@ Kit.Page {
                         text: {
                             if (page.savedPcCount > 0 && page.foundPcCount > 0) {
                                 return qsTr("%n online", "", App.onlineCount) + " · "
-                                       + qsTr("%n saved", "", page.savedPcCount) + " · "
+                                       + qsTr("%n paired", "", page.savedPcCount) + " · "
                                        + qsTr("%n found", "", page.foundPcCount);
                             }
                             if (page.savedPcCount > 0) {
                                 return qsTr("%n online", "", App.onlineCount) + " · "
-                                       + qsTr("%n saved", "", page.savedPcCount);
+                                       + qsTr("%n paired", "", page.savedPcCount);
                             }
                             if (page.foundPcCount > 0)
                                 return qsTr("%n found", "", page.foundPcCount);
-                            return qsTr("None saved");
+                            return qsTr("None paired");
                         }
                     }
                     Kit.OutlineButton {
+                        visible: page.totalPcCount > 0
                         size: Kit.DishButton.Small
                         text: qsTr("Manage connections")
                         onClicked: if (page.shellApi) page.shellApi.selectDestination(2)
@@ -520,8 +521,9 @@ Kit.Page {
                                       : qsTr("Paired")
                             latencyText: ""
                             updateReady: false
-                            actionText: !moonCell.pcPaired ? qsTr("Pair") : qsTr("Open")
-                            actionFilled: !moonCell.pcPaired
+                            actionText: moonCell.pcLink === "linking" ? qsTr("Cancel")
+                                      : !moonCell.pcPaired ? qsTr("Pair") : qsTr("Open")
+                            actionFilled: moonCell.pcLink !== "linking" && !moonCell.pcPaired
                             maxSlots: 4
                             yourSlots: moonCell.pcBoundYours
                             otherSlots: 0
@@ -532,7 +534,9 @@ Kit.Page {
 
                             onCardActivated: page.openPc(moonCell.pcUuid, moonCell.pcLabel)
                             onActionClicked: {
-                                if (!moonCell.pcPaired)
+                                if (moonCell.pcLink === "linking")
+                                    App.disconnectConnection(moonCell.pcUuid);
+                                else if (!moonCell.pcPaired)
                                     moonPairDialog.openFor(moonCell.pcUuid, moonCell.pcLabel);
                                 else
                                     page.openPc(moonCell.pcUuid, moonCell.pcLabel);
@@ -572,7 +576,7 @@ Kit.Page {
                             otherSlots: 0
                             sessionText: satFoundCell.pcSource.length > 0
                                          ? satFoundCell.pcSource : qsTr("Found on network")
-                            pointerText: qsTr("Pair to see capabilities")
+                            pointerText: qsTr("Not available")
 
                             onCardActivated: pairDialog.openFor(satFoundCell.pcId, satFoundCell.pcLabel)
                             onActionClicked: pairDialog.openFor(satFoundCell.pcId, satFoundCell.pcLabel)
@@ -612,8 +616,8 @@ Kit.Page {
                                       : moonFoundCell.pcDiscovered ? qsTr("Found") : qsTr("Not paired")
                             latencyText: ""
                             updateReady: false
-                            actionText: qsTr("Pair")
-                            actionFilled: true
+                            actionText: moonFoundCell.pcLink === "linking" ? qsTr("Cancel") : qsTr("Pair")
+                            actionFilled: moonFoundCell.pcLink !== "linking"
                             maxSlots: 4
                             yourSlots: moonFoundCell.pcBoundYours
                             otherSlots: 0
@@ -623,7 +627,12 @@ Kit.Page {
                             pointerText: qsTr("Mouse control not supported")
 
                             onCardActivated: page.openPc(moonFoundCell.pcUuid, moonFoundCell.pcLabel)
-                            onActionClicked: moonPairDialog.openFor(moonFoundCell.pcUuid, moonFoundCell.pcLabel)
+                            onActionClicked: {
+                                if (moonFoundCell.pcLink === "linking")
+                                    App.disconnectConnection(moonFoundCell.pcUuid);
+                                else
+                                    moonPairDialog.openFor(moonFoundCell.pcUuid, moonFoundCell.pcLabel);
+                            }
                         }
                     }
                 }
@@ -896,7 +905,7 @@ Kit.Page {
         if (row.chip === "needsPairing" || row.sessionFailure === "authRejected")
             return { tone: "warning", text: qsTr("Pairing required"), action: qsTr("Pair"), filled: true };
         if (row.linkState === "connecting")
-            return { tone: "warning", text: qsTr("Connecting…"), action: "", filled: false };
+            return { tone: "warning", text: qsTr("Connecting…"), action: qsTr("Cancel"), filled: false };
         if (row.linkState === "unstable")
             return { tone: "warning", text: qsTr("Unstable"), action: qsTr("Disconnect"), filled: false };
         if (row.liveLink)
@@ -917,7 +926,7 @@ Kit.Page {
             pairDialog.openFor(row.connectionId, row.label);
             return;
         }
-        if (row.liveLink) {
+        if (row.liveLink || row.linkState === "connecting") {
             App.disconnectConnection(row.connectionId);
             return;
         }

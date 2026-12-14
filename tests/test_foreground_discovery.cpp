@@ -7,7 +7,9 @@
 
 #include "core/net/CustomConnectionParse.h"
 #include "core/net/IpLiterals.h"
+#include "core/reducer/ApplyBindingMachine.h"
 #include "core/reducer/ForegroundDiscovery.h"
+#include "core/reducer/LinuxPlatformPolicy.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -382,4 +384,74 @@ TEST_CASE("Custom connection parser handles Auto, Satellite, Moonlight, ports, a
     CHECK(parseCustomConnection("[").error == CustomAddressError::MalformedBrackets);
     CHECK(parseCustomConnection("[]").error == CustomAddressError::MalformedBrackets);
     CHECK(parseCustomConnection("[fd00::1]foo").error == CustomAddressError::MalformedBrackets);
+}
+
+TEST_CASE("Linux platform policy separates Flatpak sandbox from native udev and BT settings",
+          "[platform][flatpak][d84]") {
+    using dish::reducer::BluetoothSettingsRoute;
+    using dish::reducer::UdevRuleStatus;
+    using dish::reducer::resolveBluetoothSettingsRoute;
+    using dish::reducer::resolveUdevRuleStatus;
+    using dish::reducer::shouldProbeHostUdevPaths;
+
+    // Flatpak never probes container /etc/udev/rules.d or claims "Not detected".
+    CHECK_FALSE(shouldProbeHostUdevPaths(/*runningInFlatpak=*/true));
+    CHECK(resolveUdevRuleStatus(/*runningInFlatpak=*/true, /*hostRuleExists=*/false) ==
+          UdevRuleStatus::FlatpakHostManaged);
+    CHECK(resolveUdevRuleStatus(/*runningInFlatpak=*/true, /*hostRuleExists=*/true) ==
+          UdevRuleStatus::FlatpakHostManaged);
+    CHECK(resolveBluetoothSettingsRoute(/*runningInFlatpak=*/true) ==
+          BluetoothSettingsRoute::FlatpakManualGuidance);
+
+    // Native installs probe host paths dynamically and launch desktop Bluetooth panels.
+    CHECK(shouldProbeHostUdevPaths(/*runningInFlatpak=*/false));
+    CHECK(resolveUdevRuleStatus(/*runningInFlatpak=*/false, /*hostRuleExists=*/false) ==
+          UdevRuleStatus::NotDetected);
+    CHECK(resolveUdevRuleStatus(/*runningInFlatpak=*/false, /*hostRuleExists=*/true) ==
+          UdevRuleStatus::Installed);
+    CHECK(resolveBluetoothSettingsRoute(/*runningInFlatpak=*/false) ==
+          BluetoothSettingsRoute::NativeDesktopSettings);
+}
+
+TEST_CASE("D-84 Home and Connections CTA visibility and connecting Cancel policy",
+          "[ui][connections][home][d84]") {
+    using dish::reducer::applyCancelRevertsToStandard;
+    using dish::reducer::apply_event::Start;
+    using dish::reducer::canCancelConnectingPc;
+    using dish::reducer::reduceApply;
+    using dish::reducer::showConnectionsEmptyCanvas;
+    using dish::reducer::showConnectionsEmptyFoundNote;
+    using dish::reducer::showConnectionsTopActionBar;
+    using dish::reducer::showHomeCustomConnection;
+    using dish::reducer::showHomeManageConnections;
+
+    // Home Single-Route Rule: hide Manage connections while empty, keep Custom connection.
+    CHECK_FALSE(showHomeManageConnections(0));
+    CHECK(showHomeManageConnections(1));
+    CHECK(showHomeCustomConnection(0));
+    CHECK_FALSE(showHomeCustomConnection(1));
+
+    // Connections page owns Custom connection + Scan again in one persistent top bar.
+    CHECK(showConnectionsTopActionBar());
+    CHECK(showConnectionsEmptyCanvas(/*savedCount=*/0, /*foundCount=*/0));
+    CHECK_FALSE(showConnectionsEmptyCanvas(/*savedCount=*/1, /*foundCount=*/0));
+    CHECK_FALSE(showConnectionsEmptyCanvas(/*savedCount=*/0, /*foundCount=*/1));
+
+    CHECK(showConnectionsEmptyFoundNote(/*savedCount=*/1, /*foundCount=*/0,
+                                        /*discoveryLive=*/false));
+    CHECK_FALSE(
+        showConnectionsEmptyFoundNote(/*savedCount=*/1, /*foundCount=*/0, /*discoveryLive=*/true));
+    CHECK_FALSE(
+        showConnectionsEmptyFoundNote(/*savedCount=*/0, /*foundCount=*/0, /*discoveryLive=*/false));
+    CHECK_FALSE(
+        showConnectionsEmptyFoundNote(/*savedCount=*/1, /*foundCount=*/1, /*discoveryLive=*/false));
+
+    // Connecting PCs always expose Cancel.
+    CHECK(canCancelConnectingPc(true));
+    CHECK_FALSE(canCancelConnectingPc(false));
+
+    // Cancelling during Direct claim reverts to Standard.
+    const auto activeDirect = reduceApply(
+        dish::reducer::ApplyState{}, Start{/*needsPathSwitch=*/true, /*wantsDirect=*/true});
+    CHECK(applyCancelRevertsToStandard(activeDirect));
 }

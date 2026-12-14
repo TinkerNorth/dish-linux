@@ -14,9 +14,9 @@ Item {
 
     // Empty-state variant (C0) in the exact same 340 x 242 box.
     property bool empty: false
-    property string emptyTitle: qsTr("No controllers connected")
+    property string emptyTitle: qsTr("No controllers yet")
     property string emptyHint: qsTr("Wired or Bluetooth.")
-    property string emptyActionText: qsTr("Set up a controller")
+    property string emptyActionText: qsTr("Add a controller")
 
     // Populated controller facts (all primitives, zero domain singleton reads per C3).
     property string name: ""

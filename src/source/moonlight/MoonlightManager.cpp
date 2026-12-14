@@ -955,6 +955,17 @@ moonlight::SessionUiInputs MoonlightManager::uiInputs(const QString& uuid,
     return in;
 }
 
+void MoonlightManager::disconnectHost(const QString& uuid) {
+    if (uuid.isEmpty()) { return; }
+    cancelPairingWith(uuid);
+    if (auto* session = sessions_.value(uuid, nullptr)) {
+        const MoonlightLinkState link = session->linkState();
+        if (link == MoonlightLinkState::Linking || link == MoonlightLinkState::Live) {
+            session->stop(/*handBackApp=*/true);
+        }
+    }
+}
+
 void MoonlightManager::quitHostApp(const QString& uuid) {
     ensureIdentityLoaded();
     const auto host = hostRepo_.get(uuid);

@@ -238,6 +238,13 @@ Popup {
                                 }
 
                                 Kit.OutlineButton {
+                                    visible: row.modelData.linkState === "connecting"
+                                    size: Kit.DishButton.Small
+                                    text: qsTr("Cancel")
+                                    onClicked: App.disconnectConnection(row.modelData.connectionId)
+                                }
+
+                                Kit.OutlineButton {
                                     visible: row.modelData.kind === "satellite" && row.modelData.live
                                     size: Kit.DishButton.Small
                                     text: qsTr("Disconnect")

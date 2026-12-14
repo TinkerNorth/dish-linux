@@ -86,6 +86,11 @@ Kit.Page {
 
     readonly property var shellView: StackView.view
     readonly property var shellApi: settingsPage.shellView ? settingsPage.shellView.shellApi : null
+    readonly property string udevInstallCommand: App.runningInFlatpak
+        ? "flatpak run --command=cat com.tinkernorth.Dish /app/share/dish/70-dish-hidraw.rules | sudo tee /etc/udev/rules.d/70-dish-hidraw.rules >/dev/null && sudo udevadm control --reload-rules && sudo udevadm trigger"
+        : "sudo install -m 644 packaging/udev/70-dish-hidraw.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules && sudo udevadm trigger"
+
+    Component.onCompleted: App.refreshUdevRuleState()
     readonly property bool twoColumn:
         settingsPage.availableWidth >= Math.round(Tokens.windowDefaultWidth * Tokens.textScale)
     readonly property bool compactRows:
@@ -516,22 +521,74 @@ Kit.Page {
                             }
 
                             Kit.CapabilityChip {
-                                text: App.udevRuleInstalled ? qsTr("Installed") : qsTr("Not detected")
-                                tone: App.udevRuleInstalled ? Kit.CapabilityChip.Ok
-                                                            : Kit.CapabilityChip.Warn
+                                text: App.runningInFlatpak
+                                      ? qsTr("Host system")
+                                      : (App.udevRuleInstalled ? qsTr("Installed") : qsTr("Not detected"))
+                                tone: App.runningInFlatpak
+                                      ? Kit.CapabilityChip.Neutral
+                                      : (App.udevRuleInstalled ? Kit.CapabilityChip.Ok
+                                                               : Kit.CapabilityChip.Warn)
                             }
                         }
 
                         Label {
                             Layout.fillWidth: true
                             text: App.runningInFlatpak
-                                  ? qsTr("Direct USB access requires a host udev rule. Copy /app/share/dish/70-dish-hidraw.rules to /etc/udev/rules.d, run udevadm control --reload-rules && udevadm trigger, then replug.")
+                                  ? qsTr("Install udev rules on the host system to enable Direct raw-HID mode over USB. Flatpak apps cannot verify or write host rules from inside the sandbox.")
                                   : App.udevRuleInstalled
                                     ? qsTr("70-dish-hidraw.rules is installed. Supported USB controllers can use Direct raw-HID mode.")
-                                    : qsTr("Install packaging/udev/70-dish-hidraw.rules into /etc/udev/rules.d and reload udev to enable Direct raw-HID mode over USB.")
+                                    : qsTr("Install 70-dish-hidraw.rules into /etc/udev/rules.d on your system and reload udev to enable Direct raw-HID mode over USB.")
                             color: Theme.muted
                             font.pixelSize: Tokens.textDetail
                             wrapMode: Text.WordWrap
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            visible: App.runningInFlatpak || !App.udevRuleInstalled
+                            radius: Tokens.radiusButton
+                            color: Theme.surfaceDim
+                            border.width: 1
+                            border.color: Theme.outline
+                            implicitHeight: udevCommandText.implicitHeight + 2 * Tokens.s3
+
+                            Label {
+                                id: udevCommandText
+                                anchors {
+                                    left: parent.left
+                                    right: parent.right
+                                    verticalCenter: parent.verticalCenter
+                                    margins: Tokens.s3
+                                }
+                                text: settingsPage.udevInstallCommand
+                                color: Theme.onSurface
+                                font.family: Tokens.monoFamily
+                                font.pixelSize: Tokens.textDetail
+                                wrapMode: Text.WrapAnywhere
+                            }
+                        }
+
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: Tokens.s3
+
+                            Kit.OutlineButton {
+                                visible: App.runningInFlatpak || !App.udevRuleInstalled
+                                size: Kit.DishButton.Small
+                                text: qsTr("Copy command")
+                                onClicked: {
+                                    App.copyToClipboard(settingsPage.udevInstallCommand);
+                                    if (settingsPage.shellApi)
+                                        settingsPage.shellApi.toast(qsTr("Command copied."), "success");
+                                }
+                            }
+
+                            Kit.OutlineButton {
+                                visible: !App.runningInFlatpak
+                                size: Kit.DishButton.Small
+                                text: qsTr("Check again")
+                                onClicked: App.refreshUdevRuleState()
+                            }
                         }
                     }
                 }

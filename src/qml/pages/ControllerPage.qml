@@ -265,6 +265,8 @@ Kit.Page {
     }
 
     function failureMessage(reasonToken) {
+        if (reasonToken === "cancelled")
+            return "";
         if (reasonToken === "backendUnavailable")
             return qsTr("The host’s virtual controller driver isn’t ready. Check Satellite on the PC and try again.");
         if (reasonToken === "replugFailed")

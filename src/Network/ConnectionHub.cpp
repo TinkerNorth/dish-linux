@@ -146,6 +146,10 @@ void ConnectionHub::bind(const QString& slotId, const QString& connectionId) {
         current.remove(priorSlot);
         if (auto* prior = wifi_->get(connectionId)) { prior->detachSlot(); }
     }
+    const QString previousConnectionId = current.value(slotId);
+    if (!previousConnectionId.isEmpty() && previousConnectionId != connectionId) {
+        if (auto* prevConn = wifi_->get(previousConnectionId)) { prevConn->detachSlot(); }
+    }
     current.insert(slotId, connectionId);
     publishBindings(std::move(current));
     rebuild();

@@ -234,7 +234,10 @@ class AppModel : public QObject {
     int currentTypeForConnection(const QString& connId, const QString& slotId) const;
     // True when a previous Emulate-as choice is remembered for this (PC, controller) pair (D-5).
     bool hasRememberedTypeForConnection(const QString& connId, const QString& slotId) const;
+    std::optional<int> rememberedTypeForConnection(const QString& connId,
+                                                   const QString& slotId) const;
     void rememberControllerType(const QString& connId, const QString& slotId, int type);
+    void forgetRememberedTypeForConnection(const QString& connId, const QString& slotId);
     void forgetRememberedTypesForConnection(const QString& connId);
 
     void setSlotControllerType(const QString& slotId, int type);

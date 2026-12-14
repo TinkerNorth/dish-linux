@@ -151,6 +151,7 @@ class MoonlightManager : public QObject {
     // hand that session over. /cancel answers 200 either way, so this re-probes
     // after.
     void quitHostApp(const QString& uuid);
+    void disconnectHost(const QString& uuid);
 
     void setLastApp(const QString& uuid, const QString& appId, const QString& appName);
     void setControllerType(const QString& uuid, int type);
