@@ -8,8 +8,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-using dish::reducer::applyCancellable;
 using dish::reducer::ApplyCancelEffects;
+using dish::reducer::applyCancellable;
 using dish::reducer::applyCancelRevertsToStandard;
 using dish::reducer::ApplyFailure;
 using dish::reducer::applyInFlight;
@@ -282,8 +282,7 @@ TEST_CASE("apply machine: cancel rollback plan handles SwitchingPath and Binding
            ApplyCancelEffects{true, false, false}));
 
     // Binding after this apply switched Standard->Direct must undo the binding AND revert Direct.
-    const auto directBinding =
-        reduceApply(directSwitching, ev::PathSettled{/*direct=*/true});
+    const auto directBinding = reduceApply(directSwitching, ev::PathSettled{/*direct=*/true});
     CHECK(applyCancellable(directBinding));
     CHECK(applyCancelRevertsToStandard(directBinding));
     CHECK((planApplyCancel(directBinding, /*bindingWritten=*/true) ==
@@ -299,8 +298,7 @@ TEST_CASE("apply machine: cancel rollback plan handles SwitchingPath and Binding
            ApplyCancelEffects{true, true, false}));
 
     // Binding after Direct fell back to Standard undoes only the binding.
-    const auto fellBackBinding =
-        reduceApply(directSwitching, ev::PathSettled{/*direct=*/false});
+    const auto fellBackBinding = reduceApply(directSwitching, ev::PathSettled{/*direct=*/false});
     CHECK(fellBackBinding.directFellBack);
     CHECK(applyCancellable(fellBackBinding));
     CHECK_FALSE(applyCancelRevertsToStandard(fellBackBinding));

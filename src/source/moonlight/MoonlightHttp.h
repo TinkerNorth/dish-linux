@@ -40,8 +40,8 @@ class MoonlightHttp : public QObject {
     // status 0 = the transport never produced a response (includes a TLS pin
     // mismatch); the body is then empty.
     using BodyCb = std::function<void(int status, const QByteArray& body)>;
-    using ResultCb = std::function<void(int status, reducer::TransportFailure failure,
-                                        const QByteArray& body)>;
+    using ResultCb =
+        std::function<void(int status, reducer::TransportFailure failure, const QByteArray& body)>;
 
     // GET http://address:port/path?uniqueid=...&uuid=...&<query>.
     // `timeoutMs` exists because pairing phase 1 legitimately blocks until the

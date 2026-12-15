@@ -112,22 +112,22 @@ void probeBluetoothRadioAsync(QObject* context, BluetoothRadioCallback done) {
     }
 
     QDBusMessage call = QDBusMessage::createMethodCall(
-        QLatin1String(kBluezService), QStringLiteral("/"),
-        QLatin1String(kObjectManagerInterface), QStringLiteral("GetManagedObjects"));
+        QLatin1String(kBluezService), QStringLiteral("/"), QLatin1String(kObjectManagerInterface),
+        QStringLiteral("GetManagedObjects"));
     QDBusPendingCall pending = bus.asyncCall(call, kBluezTimeoutMs);
     auto* watcher = new QDBusPendingCallWatcher(pending, context);
     QPointer<QObject> guard(context);
-    QObject::connect(watcher, &QDBusPendingCallWatcher::finished, watcher,
-                     [watcher, guard, context, callback = std::move(done)]() {
-                         const QDBusMessage reply = watcher->reply();
-                         watcher->deleteLater();
-                         if (context != nullptr && guard.isNull()) { return; }
-                         const bool dbusOk = reply.type() == QDBusMessage::ReplyMessage;
-                         const auto adapters = dbusOk ? parseAdaptersFromReply(reply)
-                                                      : std::vector<reducer::BluezAdapterProps>{};
-                         callback(reducer::classifyBluetoothRadio(dbusOk, adapters,
-                                                                  bluetoothSysfsPresent()));
-                     });
+    QObject::connect(
+        watcher, &QDBusPendingCallWatcher::finished, watcher,
+        [watcher, guard, context, callback = std::move(done)]() {
+            const QDBusMessage reply = watcher->reply();
+            watcher->deleteLater();
+            if (context != nullptr && guard.isNull()) { return; }
+            const bool dbusOk = reply.type() == QDBusMessage::ReplyMessage;
+            const auto adapters =
+                dbusOk ? parseAdaptersFromReply(reply) : std::vector<reducer::BluezAdapterProps>{};
+            callback(reducer::classifyBluetoothRadio(dbusOk, adapters, bluetoothSysfsPresent()));
+        });
 }
 
 } // namespace dish::source

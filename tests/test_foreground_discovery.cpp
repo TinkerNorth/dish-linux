@@ -20,16 +20,16 @@
 
 using dish::net::CustomAddressError;
 using dish::net::CustomTransport;
-using dish::net::ResolvedAddressVerdict;
 using dish::net::isIpv4Literal;
 using dish::net::parseCustomConnection;
+using dish::net::ResolvedAddressVerdict;
 using dish::net::selectResolvedSatelliteIpv4;
+using dish::reducer::advanceDiscoveryGrace;
+using dish::reducer::discoveredHostListsEqual;
 using dish::reducer::DiscoveredHostSignature;
 using dish::reducer::DiscoveryPolicyInput;
 using dish::reducer::DiscoveryTransition;
 using dish::reducer::DiscoveryUiStateInput;
-using dish::reducer::advanceDiscoveryGrace;
-using dish::reducer::discoveredHostListsEqual;
 using dish::reducer::kDiscoveryPruneMissLimit;
 using dish::reducer::kForegroundDiscoveryIntervalMs;
 using dish::reducer::reduceDiscoveryGate;
@@ -177,8 +177,7 @@ TEST_CASE("Discovery sweep diff ignores unchanged or reordered hosts and flags r
     CHECK_FALSE(discoveredHostListsEqual({satA}, {satA, moonB}));
 }
 
-TEST_CASE("Home and Connections loader visibility rules match D-83.3",
-          "[reducer][loaders][d83]") {
+TEST_CASE("Home and Connections loader visibility rules match D-83.3", "[reducer][loaders][d83]") {
     // 0 PCs on Home with foreground discovery active -> loader stays visible between sweeps.
     DiscoveryUiStateInput emptySteady{0, 0, true, false, false, true};
     CHECK(showHomeEmptyLoader(emptySteady));
@@ -389,10 +388,10 @@ TEST_CASE("Custom connection parser handles Auto, Satellite, Moonlight, ports, a
 TEST_CASE("Linux platform policy separates Flatpak sandbox from native udev and BT settings",
           "[platform][flatpak][d84]") {
     using dish::reducer::BluetoothSettingsRoute;
-    using dish::reducer::UdevRuleStatus;
     using dish::reducer::resolveBluetoothSettingsRoute;
     using dish::reducer::resolveUdevRuleStatus;
     using dish::reducer::shouldProbeHostUdevPaths;
+    using dish::reducer::UdevRuleStatus;
 
     // Flatpak never probes container /etc/udev/rules.d or claims "Not detected".
     CHECK_FALSE(shouldProbeHostUdevPaths(/*runningInFlatpak=*/true));
@@ -416,7 +415,6 @@ TEST_CASE("Linux platform policy separates Flatpak sandbox from native udev and 
 TEST_CASE("D-84 Home and Connections CTA visibility and connecting Cancel policy",
           "[ui][connections][home][d84]") {
     using dish::reducer::applyCancelRevertsToStandard;
-    using dish::reducer::apply_event::Start;
     using dish::reducer::canCancelConnectingPc;
     using dish::reducer::reduceApply;
     using dish::reducer::showConnectionsEmptyCanvas;
@@ -424,6 +422,7 @@ TEST_CASE("D-84 Home and Connections CTA visibility and connecting Cancel policy
     using dish::reducer::showConnectionsTopActionBar;
     using dish::reducer::showHomeCustomConnection;
     using dish::reducer::showHomeManageConnections;
+    using dish::reducer::apply_event::Start;
 
     // Home Single-Route Rule: hide Manage connections while empty, keep Custom connection.
     CHECK_FALSE(showHomeManageConnections(0));
@@ -451,7 +450,7 @@ TEST_CASE("D-84 Home and Connections CTA visibility and connecting Cancel policy
     CHECK_FALSE(canCancelConnectingPc(false));
 
     // Cancelling during Direct claim reverts to Standard.
-    const auto activeDirect = reduceApply(
-        dish::reducer::ApplyState{}, Start{/*needsPathSwitch=*/true, /*wantsDirect=*/true});
+    const auto activeDirect = reduceApply(dish::reducer::ApplyState{},
+                                          Start{/*needsPathSwitch=*/true, /*wantsDirect=*/true});
     CHECK(applyCancelRevertsToStandard(activeDirect));
 }

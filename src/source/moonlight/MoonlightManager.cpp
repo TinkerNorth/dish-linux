@@ -40,8 +40,7 @@ QList<MoonlightApp> appsFromXml(const std::string& xml) {
     return apps;
 }
 
-std::vector<reducer::DiscoveredHostSignature>
-moonlightSignatures(const QList<MoonlightRow>& rows) {
+std::vector<reducer::DiscoveredHostSignature> moonlightSignatures(const QList<MoonlightRow>& rows) {
     std::vector<reducer::DiscoveredHostSignature> out;
     out.reserve(static_cast<std::size_t>(rows.size()));
     for (const auto& r : rows) {
@@ -344,13 +343,13 @@ void MoonlightManager::probeAndAddManualHost(const QString& address, const QStri
                 return;
             }
 
-            const QString effectiveName =
-                !trimmedName.isEmpty() ? trimmedName
-                : !info->hostname.empty() ? QString::fromStdString(info->hostname)
-                                          : trimmedAddress;
-            const int resolvedHttpsPort =
-                (effectiveHttpsPort == 47984 && info->httpsPort > 0) ? info->httpsPort
-                                                                     : effectiveHttpsPort;
+            const QString effectiveName = !trimmedName.isEmpty() ? trimmedName
+                                          : !info->hostname.empty()
+                                              ? QString::fromStdString(info->hostname)
+                                              : trimmedAddress;
+            const int resolvedHttpsPort = (effectiveHttpsPort == 47984 && info->httpsPort > 0)
+                                              ? info->httpsPort
+                                              : effectiveHttpsPort;
 
             const QString key = synthUuidForAddress(trimmedAddress);
             MoonlightRow row;

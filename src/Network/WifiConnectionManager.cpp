@@ -333,8 +333,7 @@ void WifiConnectionManager::startDiscovery(bool force) {
             !reverseServer_.id().isEmpty()) {
             pinnedIds.insert(reverseServer_.id().toStdString());
         }
-        const auto pruned =
-            reducer::advanceDiscoveryGrace(discoveredMisses_, seenIds, pinnedIds);
+        const auto pruned = reducer::advanceDiscoveryGrace(discoveredMisses_, seenIds, pinnedIds);
         for (const auto& pid : pruned) { mergedById.remove(QString::fromStdString(pid)); }
         QList<models::DiscoveredServer> nextDiscovered = mergedById.values();
         std::sort(nextDiscovered.begin(), nextDiscovered.end(),
@@ -342,9 +341,9 @@ void WifiConnectionManager::startDiscovery(bool force) {
                       return a.id() < b.id();
                   });
 
-        const bool hostsChanged = !reducer::discoveredHostListsEqual(
-            satelliteSignatures(discovered_, *store_),
-            satelliteSignatures(nextDiscovered, *store_));
+        const bool hostsChanged =
+            !reducer::discoveredHostListsEqual(satelliteSignatures(discovered_, *store_),
+                                               satelliteSignatures(nextDiscovered, *store_));
         discovered_ = std::move(nextDiscovered);
         bool movedServer = false;
         for (const auto& server : discovered_) {
@@ -533,9 +532,9 @@ bool WifiConnectionManager::finishCustomFailure(const QString& id, const QString
     auto cb = std::move(customAttempt_->done);
     customAttempt_.reset();
     if (dropTransient && !store_->sharedKey(id).has_value()) {
-        if (auto* conn = connections_.value(id, nullptr);
-            conn != nullptr && conn->state() != SessionState::Live &&
-            !conn->boundSlotId().has_value()) {
+        if (auto* conn = connections_.value(id, nullptr); conn != nullptr &&
+                                                          conn->state() != SessionState::Live &&
+                                                          !conn->boundSlotId().has_value()) {
             if (auto* taken = connections_.take(id)) {
                 taken->deleteLater();
                 emit poolChanged();
@@ -556,9 +555,9 @@ void WifiConnectionManager::cancelCustomAddress() {
     const bool dropTransient = customAttempt_->transientConnection;
     customAttempt_.reset();
     if (dropTransient && !store_->sharedKey(id).has_value()) {
-        if (auto* conn = connections_.value(id, nullptr);
-            conn != nullptr && conn->state() != SessionState::Live &&
-            !conn->boundSlotId().has_value()) {
+        if (auto* conn = connections_.value(id, nullptr); conn != nullptr &&
+                                                          conn->state() != SessionState::Live &&
+                                                          !conn->boundSlotId().has_value()) {
             if (auto* taken = connections_.take(id)) {
                 taken->deleteLater();
                 emit poolChanged();
@@ -644,19 +643,18 @@ void WifiConnectionManager::connectCustomAddress(const QString& host, int httpPo
         return;
     }
 
-    QHostInfo::lookupHost(trimmed, this,
-                          [cb = std::move(onLookup)](const QHostInfo& info) mutable {
-                              QStringList addrs;
-                              if (info.error() == QHostInfo::NoError) {
-                                  for (const QHostAddress& a : info.addresses()) {
-                                      if (a.protocol() == QAbstractSocket::IPv4Protocol ||
-                                          a.protocol() == QAbstractSocket::IPv6Protocol) {
-                                          addrs.append(a.toString());
-                                      }
-                                  }
-                              }
-                              cb(addrs, info.errorString());
-                          });
+    QHostInfo::lookupHost(trimmed, this, [cb = std::move(onLookup)](const QHostInfo& info) mutable {
+        QStringList addrs;
+        if (info.error() == QHostInfo::NoError) {
+            for (const QHostAddress& a : info.addresses()) {
+                if (a.protocol() == QAbstractSocket::IPv4Protocol ||
+                    a.protocol() == QAbstractSocket::IPv6Protocol) {
+                    addrs.append(a.toString());
+                }
+            }
+        }
+        cb(addrs, info.errorString());
+    });
 }
 
 void WifiConnectionManager::connectTo(const models::DiscoveredServer& server,

@@ -453,8 +453,7 @@ TEST_CASE("D-82: unified ControllerPage, floating token chrome, and scroll smoot
     CHECK(appShell.contains(QStringLiteral("extraBottomMargin")));
     CHECK(appShell.contains(QStringLiteral("App.setTelemetryActive")));
 
-    const QString brandGlyph =
-        readTextFile(root + QStringLiteral("/src/qml/kit/BrandGlyph.qml"));
+    const QString brandGlyph = readTextFile(root + QStringLiteral("/src/qml/kit/BrandGlyph.qml"));
     CHECK(brandGlyph.contains(QStringLiteral("image://brand/")));
     CHECK_FALSE(brandGlyph.contains(QStringLiteral("#8fcfe3")));
     CHECK_FALSE(brandGlyph.contains(QStringLiteral("MultiEffect")));
@@ -464,8 +463,7 @@ TEST_CASE("D-82: unified ControllerPage, floating token chrome, and scroll smoot
     CHECK(sessionPopover.contains(QStringLiteral("MultiEffect")));
     CHECK(sessionPopover.contains(QStringLiteral("Theme.shadowOverlayColor")));
 
-    const QString updatePopover =
-        readTextFile(root + QStringLiteral("/src/qml/UpdatePopover.qml"));
+    const QString updatePopover = readTextFile(root + QStringLiteral("/src/qml/UpdatePopover.qml"));
     CHECK(updatePopover.contains(QStringLiteral("MultiEffect")));
     CHECK(updatePopover.contains(QStringLiteral("Theme.shadowOverlayColor")));
 
@@ -478,8 +476,7 @@ TEST_CASE("D-82: unified ControllerPage, floating token chrome, and scroll smoot
     CHECK(ctrlPage.contains(QStringLiteral("What reaches your game")));
     CHECK(ctrlPage.contains(QStringLiteral("Nintendo")));
 
-    const QString homePage =
-        readTextFile(root + QStringLiteral("/src/qml/pages/HomePage.qml"));
+    const QString homePage = readTextFile(root + QStringLiteral("/src/qml/pages/HomePage.qml"));
     CHECK_FALSE(homePage.contains(QStringLiteral("BindingEditorPage")));
     CHECK_FALSE(homePage.contains(QStringLiteral("openSetupWizard(ctrlCell.slotId)")));
     CHECK_FALSE(homePage.contains(QStringLiteral("openSetupWizard(page.menuSlotId)")));
@@ -653,9 +650,8 @@ TEST_CASE("D-84: Bluetooth, honest Flatpak, Cancel, Home and Connections IA inva
     CHECK_FALSE(probeCpp.contains(QStringLiteral("QDBus::Block")));
 
     const QString appVmH = readTextFile(root + QStringLiteral("/src/qml/AppViewModel.h"));
-    CHECK(appVmH.contains(
-        QStringLiteral("bool udevRuleInstalled READ hasUdevRuleInstalled NOTIFY "
-                       "udevRuleInstalledChanged)")));
+    CHECK(appVmH.contains(QStringLiteral("bool udevRuleInstalled READ hasUdevRuleInstalled NOTIFY "
+                                         "udevRuleInstalledChanged)")));
     CHECK_FALSE(appVmH.contains(
         QStringLiteral("bool udevRuleInstalled READ hasUdevRuleInstalled CONSTANT)")));
     CHECK(appVmH.contains(QStringLiteral("refreshUdevRuleState")));
@@ -728,8 +724,7 @@ TEST_CASE("D-84: Bluetooth, honest Flatpak, Cancel, Home and Connections IA inva
     CHECK(dishBtn.contains(QStringLiteral("surfaceDimColor: Theme.surfaceDim")));
     CHECK(dishBtn.contains(QStringLiteral("outlineStrongColor: Theme.outlineStrong")));
 
-    const QString btnFace =
-        readTextFile(root + QStringLiteral("/src/qml/kit/face/ButtonFace.qml"));
+    const QString btnFace = readTextFile(root + QStringLiteral("/src/qml/kit/face/ButtonFace.qml"));
     CHECK(btnFace.contains(QStringLiteral("border.width: 1")));
 
     const QString chipQml = readTextFile(root + QStringLiteral("/src/qml/kit/CapabilityChip.qml"));

@@ -54,15 +54,14 @@ struct RowSpy {
                              moveSource = start;
                              moveDest = row;
                          });
-        QObject::connect(
-            model, &QAbstractItemModel::dataChanged,
-            [this](const QModelIndex& topLeft, const QModelIndex& bottomRight,
-                   const QList<int>& roles) {
-                ++changes;
-                changedTop = topLeft.row();
-                changedBottom = bottomRight.row();
-                changedRoles = roles;
-            });
+        QObject::connect(model, &QAbstractItemModel::dataChanged,
+                         [this](const QModelIndex& topLeft, const QModelIndex& bottomRight,
+                                const QList<int>& roles) {
+                             ++changes;
+                             changedTop = topLeft.row();
+                             changedBottom = bottomRight.row();
+                             changedRoles = roles;
+                         });
     }
 };
 

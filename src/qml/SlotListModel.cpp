@@ -295,7 +295,7 @@ QHash<int, QByteArray> SlotListModel::roleNames() const {
 
 const QList<int>& SlotListModel::joinRoleIds() {
     static const QList<int> kJoinRoles{
-        SatIpRole,    SatLinkStateRole,   SatChipRole,          SatDotColorRole,
+        SatIpRole,    SatLinkStateRole,   SatChipRole,           SatDotColorRole,
         SatGlyphRole, SatLatencyTextRole, SatLatencySamplesRole,
     };
     return kJoinRoles;
@@ -425,8 +425,7 @@ void SlotListModel::setConnectionRows(const std::vector<composer::ConnectionRow>
         if (oldRow != nullptr && newRow != nullptr && *oldRow == *newRow) { continue; }
         QList<int> changed;
         for (int role : joinRoleIds()) {
-            if (satelliteFieldFor(s, connectionRows_, role) !=
-                satelliteFieldFor(s, rows, role)) {
+            if (satelliteFieldFor(s, connectionRows_, role) != satelliteFieldFor(s, rows, role)) {
                 changed.append(role);
             }
         }

@@ -52,15 +52,14 @@ struct RowSpy {
                              moveSource = start;
                              moveDest = row;
                          });
-        QObject::connect(
-            model, &QAbstractItemModel::dataChanged,
-            [this](const QModelIndex& topLeft, const QModelIndex& bottomRight,
-                   const QList<int>& roles) {
-                ++changes;
-                changedTop = topLeft.row();
-                changedBottom = bottomRight.row();
-                changedRoles = roles;
-            });
+        QObject::connect(model, &QAbstractItemModel::dataChanged,
+                         [this](const QModelIndex& topLeft, const QModelIndex& bottomRight,
+                                const QList<int>& roles) {
+                             ++changes;
+                             changedTop = topLeft.row();
+                             changedBottom = bottomRight.row();
+                             changedRoles = roles;
+                         });
     }
 };
 
@@ -281,7 +280,7 @@ TEST_CASE("ConnectionListModel: quiet re-push is silent and latency ticks target
     CHECK(spy.changedTop == 1);
     CHECK(spy.changedBottom == 1);
     CHECK(spy.changedRoles == QList<int>{ConnectionListModel::LatencyTextRole,
-                                          ConnectionListModel::LatencySamplesRole});
+                                         ConnectionListModel::LatencySamplesRole});
 
     // Removing front connection emits rowsRemoved(0, 0) cleanly with zero dataChanged.
     RowSpy removeSpy(&model);

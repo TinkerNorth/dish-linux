@@ -133,9 +133,8 @@ class AppViewModel : public QObject {
     Q_PROPERTY(bool discoveryActive READ discoveryActive NOTIFY discoveryActiveChanged)
     Q_PROPERTY(
         bool customConnectionBusy READ customConnectionBusy NOTIFY customConnectionStateChanged)
-    Q_PROPERTY(
-        QString customConnectionError READ customConnectionError NOTIFY
-            customConnectionStateChanged)
+    Q_PROPERTY(QString customConnectionError READ customConnectionError NOTIFY
+                   customConnectionStateChanged)
 
     // ── Moonlight hosts (Sunshine / Apollo / Wolf) ───────────────────────────
     // A sibling of the satellite pool: each entry has uuid, name, address,

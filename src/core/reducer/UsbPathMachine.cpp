@@ -181,9 +181,9 @@ static Reduction claimingSettledOnStandard(const UsbController& c, const event::
     if (c.claimCancelled) {
         n.failure.reset();
         n.claimCancelled = false;
-        return Reduction{std::move(n),
-                         {effect::EndHold{}, effect::SetPref{PathChoice::Standard},
-                          effect::ClearFailure{}}};
+        return Reduction{
+            std::move(n),
+            {effect::EndHold{}, effect::SetPref{PathChoice::Standard}, effect::ClearFailure{}}};
     }
     n.failure = f.reason;
     n.claimCancelled = false;

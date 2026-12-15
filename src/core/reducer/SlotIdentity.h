@@ -48,9 +48,9 @@ struct SlotIdentityInfo {
 // device unit from Direct slot ids, preserving existing units across sibling
 // unplugs via `previousKnown`, and assigning non-overlapping 0-based unit
 // indices to newly attached wired SDL framework twins).
-inline std::vector<SlotIdentityInfo> buildSlotIdentities(
-    const std::vector<SlotIdentityInput>& inputs,
-    const std::unordered_map<std::string, SlotIdentityInfo>& previousKnown) {
+inline std::vector<SlotIdentityInfo>
+buildSlotIdentities(const std::vector<SlotIdentityInput>& inputs,
+                    const std::unordered_map<std::string, SlotIdentityInfo>& previousKnown) {
     std::map<std::pair<int, int>, std::unordered_set<int>> reservedUnits;
     for (const auto& in : inputs) {
         if (const auto direct = parseDirectSlotId(in.id)) {

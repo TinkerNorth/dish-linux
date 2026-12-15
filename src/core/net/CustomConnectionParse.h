@@ -111,23 +111,23 @@ parseCustomConnection(const std::string& rawAddress,
             return ParsedCustomConnection{
                 false, CustomTransport::Satellite, {}, 0, CustomAddressError::SatelliteIpv6};
         }
-        return ParsedCustomConnection{
-            true, CustomTransport::Satellite, host, port, CustomAddressError::None};
+        return ParsedCustomConnection{true, CustomTransport::Satellite, host, port,
+                                      CustomAddressError::None};
     }
 
     if (requested == CustomTransport::Moonlight) {
-        return ParsedCustomConnection{
-            true, CustomTransport::Moonlight, host, port, CustomAddressError::None};
+        return ParsedCustomConnection{true, CustomTransport::Moonlight, host, port,
+                                      CustomAddressError::None};
     }
 
     // Auto transport detection: standard Moonlight ports or IPv6 go to Moonlight;
     // everything else defaults to Satellite.
     if (port == 47989 || port == 47984 || ipv6) {
-        return ParsedCustomConnection{
-            true, CustomTransport::Moonlight, host, port, CustomAddressError::None};
+        return ParsedCustomConnection{true, CustomTransport::Moonlight, host, port,
+                                      CustomAddressError::None};
     }
-    return ParsedCustomConnection{
-        true, CustomTransport::Satellite, host, port, CustomAddressError::None};
+    return ParsedCustomConnection{true, CustomTransport::Satellite, host, port,
+                                  CustomAddressError::None};
 }
 
 } // namespace dish::net

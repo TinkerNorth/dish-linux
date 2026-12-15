@@ -132,8 +132,7 @@ TEST_CASE("ThemeBridge exposes D-82 floating surface, mic live chip, and shadow 
           QColor::fromRgba(DishTokens::kDarkShadows.floating.color));
     CHECK(bridge.shadowFloatingY() == 6);
     CHECK(bridge.shadowFloatingBlur() == 16);
-    CHECK(bridge.shadowOverlayColor() ==
-          QColor::fromRgba(DishTokens::kDarkShadows.overlay.color));
+    CHECK(bridge.shadowOverlayColor() == QColor::fromRgba(DishTokens::kDarkShadows.overlay.color));
     CHECK(bridge.shadowOverlayY() == 12);
     CHECK(bridge.shadowOverlayBlur() == 32);
 
@@ -142,8 +141,7 @@ TEST_CASE("ThemeBridge exposes D-82 floating surface, mic live chip, and shadow 
     CHECK(bridge.micChipLive() == QColor::fromRgba(DishTokens::kLightComponents.micChipLive));
     CHECK(bridge.shadowFloatingColor() ==
           QColor::fromRgba(DishTokens::kLightShadows.floating.color));
-    CHECK(bridge.shadowOverlayColor() ==
-          QColor::fromRgba(DishTokens::kLightShadows.overlay.color));
+    CHECK(bridge.shadowOverlayColor() == QColor::fromRgba(DishTokens::kLightShadows.overlay.color));
 
     setActivePalette(prev);
 }

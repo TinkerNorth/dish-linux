@@ -66,7 +66,7 @@ QString senderAddress(const sockaddr_in& from) {
 // timeout is waited out: unlike the mDNS scan there is no query to answer and
 // nothing says more are not coming.
 QList<models::DiscoveredServer> LANDiscovery::discover(int port, int timeoutMs,
-                                                     const std::atomic<bool>* cancel) {
+                                                       const std::atomic<bool>* cancel) {
     using namespace std::chrono;
 
     if (isCancelled(cancel)) { return {}; }

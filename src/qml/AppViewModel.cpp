@@ -715,8 +715,8 @@ void AppViewModel::onStateChanged() {
     for (const auto& prev : lastSlotIdentities_) {
         const QString prevId = QString::fromStdString(prev.id);
         if (currentIdSet.contains(prevId)) { continue; }
-        const std::string migrated = reducer::resolveSlotIdentity(
-            prev.id, knownSlotIdentities_, currentIdentities, false, false);
+        const std::string migrated = reducer::resolveSlotIdentity(prev.id, knownSlotIdentities_,
+                                                                  currentIdentities, false, false);
         if (migrated.empty() || migrated == prev.id) { continue; }
         const QString toId = QString::fromStdString(migrated);
         bool wasAlreadyPresent = false;
@@ -729,15 +729,17 @@ void AppViewModel::onStateChanged() {
         if (wasAlreadyPresent) { continue; }
 
         if (!lastSlotBound_.value(prevId, false) && !nextBound.value(toId, false)) {
-            source::SlotSwitchStores stores{*model_->motionEnabledStore(),
-                                            *model_->rumbleEnabledStore(),
-                                            *model_->micEnabledStore(),
-                                            *model_->speakerEnabledStore()};
+            source::SlotSwitchStores stores{
+                *model_->motionEnabledStore(), *model_->rumbleEnabledStore(),
+                *model_->micEnabledStore(), *model_->speakerEnabledStore()};
             source::carrySlotSwitches(stores, prev.id, migrated);
         }
-        const std::string prevPick = model_->trackpadPickStore()->pickFor(prev.id);
-        if (!prevPick.empty() && model_->trackpadPickStore()->pickFor(migrated).empty()) {
-            model_->setSlotTrackpadPick(toId, prevPick);
+        const std::optional<std::string> prevPick = model_->trackpadPickStore()->pickFor(prev.id);
+        const std::optional<std::string> migratedPick =
+            model_->trackpadPickStore()->pickFor(migrated);
+        if (prevPick.has_value() && !prevPick->empty() &&
+            (!migratedPick.has_value() || migratedPick->empty())) {
+            model_->setSlotTrackpadPick(toId, *prevPick);
         }
     }
     lastSlotIdentities_ = currentIdentities;
@@ -1317,8 +1319,8 @@ void AppViewModel::addHostByAddress(const QString& rawAddress) {
 }
 
 QString AppViewModel::moonlightCustomError(const QString& host, int httpPort,
-                                             reducer::TransportFailure failure,
-                                             int httpStatus) const {
+                                           reducer::TransportFailure failure,
+                                           int httpStatus) const {
     if (failure == reducer::TransportFailure::Refused) {
         return tr("That machine is reachable, but no Moonlight host is listening on port %1.")
             .arg(httpPort);
@@ -1330,9 +1332,7 @@ QString AppViewModel::moonlightCustomError(const QString& host, int httpPort,
             .arg(httpPort);
     }
     if (httpStatus != 0) {
-        return tr("The host at %1:%2 did not answer as a Moonlight host.")
-            .arg(host)
-            .arg(httpPort);
+        return tr("The host at %1:%2 did not answer as a Moonlight host.").arg(host).arg(httpPort);
     }
     return tr("Could not reach %1:%2. Check the address and make sure Sunshine, Apollo, or Wolf "
               "is running.")
@@ -1539,8 +1539,7 @@ QVariantMap AppViewModel::slotDetail(const QString& slotId) const {
     const QString moonlightHost = model_->moonlightBoundHostFor(resolvedId);
     if (!moonlightHost.isEmpty()) {
         for (const auto& row : model_->moonlight()->rows()) {
-            if (row.uuid == moonlightHost &&
-                row.link == source::moon::MoonlightLinkState::Live) {
+            if (row.uuid == moonlightHost && row.link == source::moon::MoonlightLinkState::Live) {
                 streaming = true;
                 break;
             }
@@ -2397,8 +2396,7 @@ QString AppViewModel::effectiveSlotId(const QString& slotId) const {
     return resolved.isEmpty() ? slotId : resolved;
 }
 
-std::optional<std::pair<int, int>>
-AppViewModel::resolveSlotVidPidFor(const QString& slotId) const {
+std::optional<std::pair<int, int>> AppViewModel::resolveSlotVidPidFor(const QString& slotId) const {
     const QString eff = effectiveSlotId(slotId);
     if (const auto vidPid = resolveSlotVidPid(model_, eff)) { return vidPid; }
     if (const auto it = knownSlotIdentities_.find(slotId.toStdString());

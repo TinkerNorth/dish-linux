@@ -93,11 +93,9 @@ inline constexpr int kDiscoveryPruneMissLimit = 2;
 // Any host present in `seenIds` or `pinnedIds` resets its miss counter to 0;
 // missing unpinned hosts increment their miss counter and are erased + returned
 // once they reach `missLimit` consecutive missed sweeps.
-inline std::vector<std::string>
-advanceDiscoveryGrace(std::unordered_map<std::string, int>& missesById,
-                      const std::vector<std::string>& seenIds,
-                      const std::unordered_set<std::string>& pinnedIds,
-                      int missLimit = kDiscoveryPruneMissLimit) {
+inline std::vector<std::string> advanceDiscoveryGrace(
+    std::unordered_map<std::string, int>& missesById, const std::vector<std::string>& seenIds,
+    const std::unordered_set<std::string>& pinnedIds, int missLimit = kDiscoveryPruneMissLimit) {
     std::unordered_set<std::string> seen(seenIds.begin(), seenIds.end());
     std::vector<std::string> pruned;
     for (auto it = missesById.begin(); it != missesById.end();) {

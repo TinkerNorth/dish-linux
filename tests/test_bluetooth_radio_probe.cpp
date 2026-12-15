@@ -26,8 +26,7 @@ TEST_CASE("bluetooth probe: BlueZ unpowered adapter reports present but disabled
 TEST_CASE("bluetooth probe: multiple BlueZ adapters count as enabled if any is powered",
           "[bluetooth][probe]") {
     const auto state =
-        classifyBluetoothRadio(/*dbusOk=*/true,
-                               {BluezAdapterProps{false}, BluezAdapterProps{true}},
+        classifyBluetoothRadio(/*dbusOk=*/true, {BluezAdapterProps{false}, BluezAdapterProps{true}},
                                /*sysfsPresent=*/false);
     CHECK((state == BluetoothRadioState{true, true}));
 }

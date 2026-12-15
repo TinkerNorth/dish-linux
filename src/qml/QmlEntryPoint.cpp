@@ -49,9 +49,8 @@ class BrandGlyphImageProvider final : public QQuickImageProvider {
         QSvgRenderer renderer(QStringLiteral(":/brand/") + asset + QStringLiteral(".svg"));
         if (!renderer.isValid()) { return {}; }
 
-        QSize target = requestedSize.isValid() && !requestedSize.isEmpty()
-                           ? requestedSize
-                           : renderer.defaultSize();
+        QSize target = requestedSize.isValid() && !requestedSize.isEmpty() ? requestedSize
+                                                                           : renderer.defaultSize();
         if (target.isEmpty()) { target = QSize(32, 32); }
         if (size != nullptr) { *size = target; }
 

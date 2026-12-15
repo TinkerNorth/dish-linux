@@ -66,8 +66,8 @@ struct UsbController {
                phase == o.phase && usbPresent == o.usbPresent && frameworkId == o.frameworkId &&
                syntheticId == o.syntheticId && hasPermission == o.hasPermission &&
                desired == o.desired && userInitiated == o.userInitiated && connId == o.connId &&
-               type == o.type && failure == o.failure &&
-               frameworkExpected == o.frameworkExpected && claimCancelled == o.claimCancelled;
+               type == o.type && failure == o.failure && frameworkExpected == o.frameworkExpected &&
+               claimCancelled == o.claimCancelled;
     }
     bool operator!=(const UsbController& o) const { return !(*this == o); }
 };

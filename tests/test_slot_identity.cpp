@@ -134,8 +134,7 @@ TEST_CASE("resolveSlotIdentity never hijacks a surviving sibling pad when one tw
     // Scenario A: Pad 1 (sdl:4) unplugs while Pad 0 (sdl:3) stays attached.
     // Pad 1's screen must disconnect ("") rather than hijacking onto Pad 0.
     const auto onlyPad0 = buildSlotIdentities(
-        {makeInput("sdl:3", 0x054C, 0x0CE6, /*direct=*/false, /*bt=*/false, true, "usb-0")},
-        known);
+        {makeInput("sdl:3", 0x054C, 0x0CE6, /*direct=*/false, /*bt=*/false, true, "usb-0")}, known);
     CHECK(resolveSlotIdentity("sdl:4", known, onlyPad0, false, false).empty());
     CHECK(resolveSlotIdentity("sdl:4", known, onlyPad0, true, true).empty());
     CHECK(resolveSlotIdentity("sdl:3", known, onlyPad0, false, false) == "sdl:3");
@@ -144,8 +143,7 @@ TEST_CASE("resolveSlotIdentity never hijacks a surviving sibling pad when one tw
     // Surviving Pad 1 retains unit=1 (no renumbering to unit 0), and unplugged
     // Pad 0 never hijacks onto Pad 1 even if Pad 1 later switches to Direct.
     const auto onlyPad1 = buildSlotIdentities(
-        {makeInput("sdl:4", 0x054C, 0x0CE6, /*direct=*/false, /*bt=*/false, true, "usb-1")},
-        known);
+        {makeInput("sdl:4", 0x054C, 0x0CE6, /*direct=*/false, /*bt=*/false, true, "usb-1")}, known);
     REQUIRE(onlyPad1.size() == 1);
     CHECK(onlyPad1[0].unit == 1);
     CHECK(resolveSlotIdentity("sdl:3", known, onlyPad1, false, false).empty());
