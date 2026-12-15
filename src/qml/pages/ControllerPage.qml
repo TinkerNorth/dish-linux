@@ -798,7 +798,6 @@ Kit.Page {
                     Kit.Card {
                         Layout.fillWidth: true
                         contentItem: Kit.CapabilityTable {
-                            Layout.fillWidth: true
                             rows: bindingDraft.annotate(page.canonicalRows, true)
                         }
                     }

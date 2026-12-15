@@ -93,6 +93,7 @@ Item {
     Component.onCompleted: {
         App.setTelemetryActive(shell.pageWantsTelemetry);
         App.setDiscoverySurfaceActive(shell.pageWantsDiscovery);
+        shell.refreshSessions();
     }
     readonly property string headerTitle: _cur && _cur.headerTitle !== undefined
                                           ? _cur.headerTitle : currentTitle
@@ -166,8 +167,6 @@ Item {
                                         || railControllers.activeFocus
                                         || railConnections.activeFocus || railAdd.activeFocus
                                         || railSettings.activeFocus
-
-    Component.onCompleted: shell.refreshSessions()
 
     Connections {
         target: App

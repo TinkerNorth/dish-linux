@@ -601,8 +601,7 @@ TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA inv
     // Continuous discovery gate in AppModel + Main/AppShell + grace/diff + hostname resolution.
     const QString mainQml = readTextFile(root + QStringLiteral("/src/qml/Main.qml"));
     CHECK(mainQml.contains(QStringLiteral("Window.Minimized")));
-    CHECK(mainQml.contains(
-        QStringLiteral("Component.onCompleted: App.setWindowVisible(root.foregroundVisible)")));
+    CHECK(mainQml.contains(QStringLiteral("App.setWindowVisible(root.foregroundVisible)")));
     const QString shellQml = readTextFile(root + QStringLiteral("/src/qml/AppShell.qml"));
     CHECK(shellQml.contains(QStringLiteral("setDiscoverySurfaceActive")));
     const QString appVmCpp = readTextFile(root + QStringLiteral("/src/qml/AppViewModel.cpp"));

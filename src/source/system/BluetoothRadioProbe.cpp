@@ -62,8 +62,9 @@ void skipMap(const QDBusArgument& arg) {
 
 std::vector<reducer::BluezAdapterProps> parseAdaptersFromReply(const QDBusMessage& reply) {
     std::vector<reducer::BluezAdapterProps> adapters;
-    if (reply.arguments().isEmpty()) { return adapters; }
-    const QVariant& first = reply.arguments().constFirst();
+    const QList<QVariant> args = reply.arguments();
+    if (args.isEmpty()) { return adapters; }
+    const QVariant& first = args.constFirst();
     if (!first.canConvert<QDBusArgument>()) { return adapters; }
     const auto root = first.value<QDBusArgument>();
     if (root.currentType() != QDBusArgument::MapType) { return adapters; }

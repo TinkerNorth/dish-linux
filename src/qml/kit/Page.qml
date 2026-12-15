@@ -68,18 +68,25 @@ Page {
             }
 
             function nestedScrollableTakesWheel(posX, posY, deltaY) {
+                const kContentY = "contentY";
+                const kContentHeight = "contentHeight";
+                const kInteractive = "interactive";
                 let cur = body;
                 let mapped = view.mapToItem(body, posX, posY);
                 while (cur) {
-                    if (cur !== view && cur !== body && cur.visible && cur.enabled
-                            && cur.contentY !== undefined && cur.contentHeight !== undefined
-                            && cur.height !== undefined && cur.interactive !== false
-                            && cur.contentHeight > cur.height + 1) {
-                        const atTop = cur.contentY <= 0.5 && deltaY > 0;
-                        const atBottom = cur.contentY >= cur.contentHeight - cur.height - 0.5
-                                         && deltaY < 0;
-                        if (!atTop && !atBottom)
-                            return true;
+                    if (cur !== view && cur !== body && cur.visible && cur.enabled) {
+                        const contentY = cur[kContentY];
+                        const contentHeight = cur[kContentHeight];
+                        const interactive = cur[kInteractive];
+                        if (contentY !== undefined && contentHeight !== undefined
+                                && cur.height !== undefined && interactive !== false
+                                && contentHeight > cur.height + 1) {
+                            const atTop = contentY <= 0.5 && deltaY > 0;
+                            const atBottom = contentY >= contentHeight - cur.height - 0.5
+                                             && deltaY < 0;
+                            if (!atTop && !atBottom)
+                                return true;
+                        }
                     }
                     const next = cur.childAt(mapped.x, mapped.y);
                     if (!next || next === cur)

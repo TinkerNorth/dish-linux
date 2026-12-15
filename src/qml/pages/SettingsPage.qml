@@ -691,7 +691,6 @@ Kit.Page {
                     Layout.fillWidth: true
                     visible: !App.runningInFlatpak
                     contentItem: Kit.LabeledSwitch {
-                        Layout.fillWidth: true
                         label: qsTr("Check for updates automatically")
                         description: qsTr("Dish asks GitHub for the newest release at startup and every few hours. Only a standard web request is sent.")
                         checked: App.updateChecksEnabled

@@ -57,7 +57,6 @@ ApplicationWindow {
     readonly property bool foregroundVisible: root.visible
                                             && root.visibility !== Window.Minimized
     onForegroundVisibleChanged: App.setWindowVisible(root.foregroundVisible)
-    Component.onCompleted: App.setWindowVisible(root.foregroundVisible)
 
     Connections {
         target: App
@@ -142,6 +141,7 @@ ApplicationWindow {
 
     // Skip is a completion too, or the welcome loops forever.
     Component.onCompleted: {
+        App.setWindowVisible(root.foregroundVisible);
         // Clamp default launch geometry to available screen minus 24 px, floored at D-80 minimums.
         if (Screen.desktopAvailableHeight > 0) {
             const maxH = Math.max(Tokens.minWindowHeight,
