@@ -14,6 +14,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QVariant>
+#include <vector>
 
 namespace dish::source {
 
@@ -45,8 +46,7 @@ bool readAdapterPowered(const QDBusArgument& arg) {
 
 void skipMap(const QDBusArgument& arg) {
     if (arg.currentType() != QDBusArgument::MapType) {
-        QVariant ignored;
-        arg >> ignored;
+        static_cast<void>(arg.asVariant());
         return;
     }
     arg.beginMap();
@@ -88,8 +88,7 @@ std::vector<reducer::BluezAdapterProps> parseAdaptersFromReply(const QDBusMessag
             }
             root.endMap();
         } else {
-            QVariant ignored;
-            root >> ignored;
+            static_cast<void>(root.asVariant());
         }
         root.endMapEntry();
     }

@@ -11,7 +11,7 @@
 #include "Models/Models.h"
 #include "architecture/Observable.h"
 #include "composer/WakeStateComposer.h"
-#include "repository/MoonlightRepository.h"
+#include "repository/MoonlightHostRepository.h"
 #include "core/input/StickHealth.h"
 #include "core/reducer/ApplyBindingMachine.h"
 #include "core/reducer/DiagnosticsLog.h"

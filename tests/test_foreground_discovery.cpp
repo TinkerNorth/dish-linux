@@ -138,7 +138,7 @@ TEST_CASE("Foreground discovery lifecycle: start, tray hide, sleep, active strea
 
 TEST_CASE("Discovery sweep diff ignores unchanged or reordered hosts and flags real deltas",
           "[reducer][discovery][d82][d83]") {
-    const DiscoveredHostSignature satA{"mid:pc-a", "Living Room", "192.168.1.10", 9443, true, false, 1};
+    const DiscoveredHostSignature satA{"mid:pc-a", "PC A", "192.168.1.10", 9443, true, false, 1};
     const DiscoveredHostSignature moonB{"uuid-b", "Desk PC", "192.168.1.20", 47989, true, true, 2};
 
     CHECK(discoveredHostListsEqual({}, {}));
@@ -179,7 +179,7 @@ TEST_CASE("Discovery sweep diff ignores unchanged or reordered hosts and flags r
 
 TEST_CASE("Home and Connections loader visibility rules match D-83.3",
           "[reducer][loaders][d83]") {
-    // 0 PCs on Home while continuous foreground discovery is active -> loader visible even between sweeps.
+    // 0 PCs on Home with foreground discovery active -> loader stays visible between sweeps.
     DiscoveryUiStateInput emptySteady{0, 0, true, false, false, true};
     CHECK(showHomeEmptyLoader(emptySteady));
     CHECK(showConnectionsEmptyLoader(emptySteady));
@@ -221,7 +221,7 @@ TEST_CASE("Home and Connections loader visibility rules match D-83.3",
     foundMoonScanning.moonlightScanning = true;
     CHECK(showConnectionsFoundSearching(foundMoonScanning));
 
-    // Discovered Satellite PC resolves Home empty state cleanly while keeping Connections searching.
+    // Discovered Satellite PC resolves Home empty state while keeping Connections searching.
     DiscoveryUiStateInput homeFoundSat{0, 1, true, true, false, true};
     CHECK_FALSE(showHomeEmptyLoader(homeFoundSat));
     CHECK_FALSE(showConnectionsEmptyLoader(homeFoundSat));

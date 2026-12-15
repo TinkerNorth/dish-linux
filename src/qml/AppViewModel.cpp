@@ -2709,7 +2709,8 @@ void AppViewModel::restoreApplyBindSnapshot() {
     const auto bindings = model_->hub()->bindings();
     if (bindings.value(resolvedEff) == snap.targetConnectionId) {
         model_->hub()->unbind(resolvedEff);
-    } else if (!snap.effSlotId.isEmpty() && bindings.value(snap.effSlotId) == snap.targetConnectionId) {
+    } else if (!snap.effSlotId.isEmpty() &&
+               bindings.value(snap.effSlotId) == snap.targetConnectionId) {
         model_->hub()->unbind(snap.effSlotId);
     }
 

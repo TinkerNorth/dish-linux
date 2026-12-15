@@ -505,9 +505,7 @@ void WifiConnectionManager::startCustomSatelliteProbe(std::uint64_t generation,
         if (done) { done({true, false, {}}); }
         return;
     }
-    if (existing != nullptr && existing->state() == SessionState::Linking) {
-        disconnect(targetId);
-    }
+    if (existing != nullptr && existing->state() == SessionState::Linking) { disconnect(targetId); }
     bool existedBefore = connections_.contains(targetId) || store_->sharedKey(targetId).has_value();
     if (!existedBefore) {
         for (const auto& r : store_->remembered()) {

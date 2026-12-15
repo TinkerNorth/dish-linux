@@ -58,8 +58,9 @@ inline bool parseTcpPort(const std::string& text, int& outPort) {
     return true;
 }
 
-inline ParsedCustomConnection parseCustomConnection(const std::string& rawAddress,
-                                                    CustomTransport requested = CustomTransport::Auto) {
+inline ParsedCustomConnection
+parseCustomConnection(const std::string& rawAddress,
+                      CustomTransport requested = CustomTransport::Auto) {
     const std::string trimmed = trimAscii(rawAddress);
     if (trimmed.empty()) {
         return ParsedCustomConnection{false, requested, {}, 0, CustomAddressError::Empty};
