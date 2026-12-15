@@ -69,3 +69,36 @@ TEST_CASE("TrayPresentation: a differing window visibility compares unequal", "[
     const TrayPresentation b{TrayActivity::Streaming, 2, false};
     REQUIRE(a != b);
 }
+
+TEST_CASE("deriveTrayPresentation: carries online, trouble, and scanning with negative clamping",
+          "[tray]") {
+    const auto p = deriveTrayPresentation(false, 2, 3, 1, true);
+    REQUIRE(p.activity == TrayActivity::Streaming);
+    REQUIRE(p.streamingSlots == 2);
+    REQUIRE_FALSE(p.windowVisible);
+    REQUIRE(p.onlinePcs == 3);
+    REQUIRE(p.troublePcs == 1);
+    REQUIRE(p.scanning);
+
+    const auto clamped = deriveTrayPresentation(true, -1, -5, -3, false);
+    REQUIRE(clamped.streamingSlots == 0);
+    REQUIRE(clamped.onlinePcs == 0);
+    REQUIRE(clamped.troublePcs == 0);
+    REQUIRE_FALSE(clamped.scanning);
+}
+
+TEST_CASE("TrayPresentation: online, trouble, and scanning participate in equality", "[tray]") {
+    const TrayPresentation base{TrayActivity::Idle, 0, true, 2, 1, false};
+
+    TrayPresentation diffOnline = base;
+    diffOnline.onlinePcs = 3;
+    REQUIRE(base != diffOnline);
+
+    TrayPresentation diffTrouble = base;
+    diffTrouble.troublePcs = 0;
+    REQUIRE(base != diffTrouble);
+
+    TrayPresentation diffScan = base;
+    diffScan.scanning = true;
+    REQUIRE(base != diffScan);
+}

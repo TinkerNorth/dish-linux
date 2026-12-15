@@ -95,6 +95,7 @@ class StatusNotifierTrayIcon final : public TrayIcon {
     void show() override;
     void hide() override;
     bool isAvailable() const override;
+    bool isWatcherPresent() const override;
     void setPresentation(const reducer::TrayPresentation& presentation) override;
 
     // Read back by the two adaptors, which are private to the .cpp.
@@ -108,11 +109,18 @@ class StatusNotifierTrayIcon final : public TrayIcon {
                                   const QStringList& propertyNames) const;
     DbusMenuItemPropertiesList menuGroupProperties(const QList<int>& ids,
                                                    const QStringList& propertyNames) const;
+    void provideXdgActivationToken(const QString& token);
     void handleMenuEvent(int id, const QString& eventId);
     void requestShowWindow();
+    void requestOpenDiagnostics();
+    void requestStopStreaming();
+    void requestScanAgain();
     void requestQuit();
 
   private:
+    QString menuStatusLabel() const;
+    QList<int> menuChildIds() const;
+    QString takeActivationToken();
     void ensureExported();
     void teardown();
     void registerItem();
@@ -120,6 +128,7 @@ class StatusNotifierTrayIcon final : public TrayIcon {
     void updateIcon();
     void handleWatcherOwner(const QString& newOwner);
     void emitItemSignal(const char* name);
+    void emitMenuLayoutUpdated();
 
     QDBusConnection connection_{QString()};
     QDBusServiceWatcher* watcher_ = nullptr;
@@ -127,7 +136,10 @@ class StatusNotifierTrayIcon final : public TrayIcon {
     QObject* menuHost_ = nullptr;
     reducer::TrayPresentation presentation_;
     SniIconPixmapList iconPixmap_;
-    bool themeHasIcon_ = false;
+    QString pendingActivationToken_;
+    uint menuRevision_ = 1;
+    bool themeHasSymbolicIcon_ = false;
+    bool themeHasBrandIcon_ = false;
     bool shown_ = false;
     bool exported_ = false;
     bool registered_ = false;

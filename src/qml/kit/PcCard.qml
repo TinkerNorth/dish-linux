@@ -40,7 +40,7 @@ Item {
 
     signal cardActivated()
     signal actionClicked()
-    signal contextMenuRequested()
+    signal contextMenuRequested(real menuX, real menuY, bool fromKeyboard)
 
     readonly property bool tintedBand: card.statusTone === "warning" || card.statusTone === "error"
     readonly property color bandFill: card.statusTone === "error" ? Theme.errorFill
@@ -118,7 +118,9 @@ Item {
         accessibleDescription: qsTr("Session %1. Pointer %2.")
                                .arg(card.sessionText).arg(card.pointerText)
         onActivated: card.cardActivated()
-        onContextMenuRequested: card.contextMenuRequested()
+        onContextMenuRequested: function (menuX, menuY, fromKeyboard) {
+            card.contextMenuRequested(menuX, menuY, fromKeyboard);
+        }
 
         ColumnLayout {
             anchors.fill: parent

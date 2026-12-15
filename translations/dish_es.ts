@@ -128,6 +128,18 @@
         <source>This version of Dish is no longer supported. Please update.</source>
         <translation>Esta versión de Dish ya no tiene soporte. Actualiza.</translation>
     </message>
+    <message>
+        <source>Controller</source>
+        <translation>Mando</translation>
+    </message>
+    <message>
+        <source>PC</source>
+        <translation>PC</translation>
+    </message>
+    <message>
+        <source>Diagnostics</source>
+        <translation>Diagnóstico</translation>
+    </message>
 </context>
 <context>
     <name>ApplyOverlay</name>
@@ -742,6 +754,65 @@
     <message>
         <source>Add a controller</source>
         <translation>Añadir un mando</translation>
+    </message>
+</context>
+<context>
+    <name>ControllerContextMenu</name>
+    <message>
+        <source>Controller</source>
+        <translation>Mando</translation>
+    </message>
+    <message>
+        <source>Unbound from %1</source>
+        <translation>Desvinculado de %1</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Deshacer</translation>
+    </message>
+    <message>
+        <source>Binding removed</source>
+        <translation>Vínculo eliminado</translation>
+    </message>
+    <message>
+        <source>Open controller</source>
+        <translation>Abrir mando</translation>
+    </message>
+    <message>
+        <source>Configure binding…</source>
+        <translation>Configurar el vínculo…</translation>
+    </message>
+    <message>
+        <source>Bind…</source>
+        <translation>Vincular…</translation>
+    </message>
+    <message>
+        <source>Configure controls…</source>
+        <translation>Configurar los controles…</translation>
+    </message>
+    <message>
+        <source>Configure controls</source>
+        <translation>Configurar controles</translation>
+    </message>
+    <message>
+        <source>Unbind</source>
+        <translation>Desenlazar</translation>
+    </message>
+    <message>
+        <source>its PC</source>
+        <translation>su PC</translation>
+    </message>
+    <message>
+        <source>Unbind %1?</source>
+        <translation>¿Desvincular %1?</translation>
+    </message>
+    <message>
+        <source>Streaming from this controller to %1 will stop immediately.</source>
+        <translation>La transmisión de este mando a %1 se detendrá inmediatamente.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
     </message>
 </context>
 <context>
@@ -2701,18 +2772,6 @@
         <translation>Inactivo</translation>
     </message>
     <message>
-        <source>Unbound from %1</source>
-        <translation>Desvinculado de %1</translation>
-    </message>
-    <message>
-        <source>Undo</source>
-        <translation>Deshacer</translation>
-    </message>
-    <message>
-        <source>Binding removed</source>
-        <translation>Vínculo eliminado</translation>
-    </message>
-    <message>
         <source>Controllers</source>
         <translation>Mandos</translation>
     </message>
@@ -2820,42 +2879,6 @@
     <message>
         <source>Mouse control not supported</source>
         <translation>Control de ratón no compatible</translation>
-    </message>
-    <message>
-        <source>Open controller</source>
-        <translation>Abrir mando</translation>
-    </message>
-    <message>
-        <source>Configure binding…</source>
-        <translation>Configurar el vínculo…</translation>
-    </message>
-    <message>
-        <source>Bind…</source>
-        <translation>Vincular…</translation>
-    </message>
-    <message>
-        <source>Unbind</source>
-        <translation>Desenlazar</translation>
-    </message>
-    <message>
-        <source>its PC</source>
-        <translation>su PC</translation>
-    </message>
-    <message>
-        <source>Configure controls…</source>
-        <translation>Configurar los controles…</translation>
-    </message>
-    <message>
-        <source>Configure controls</source>
-        <translation>Configurar controles</translation>
-    </message>
-    <message>
-        <source>Unbind %1?</source>
-        <translation>¿Desvincular %1?</translation>
-    </message>
-    <message>
-        <source>Streaming from this controller to %1 will stop immediately.</source>
-        <translation>La transmisión de este mando a %1 se detendrá inmediatamente.</translation>
     </message>
     <message>
         <source>Cancel</source>
@@ -4409,6 +4432,68 @@
     </message>
 </context>
 <context>
+    <name>PcContextMenu</name>
+    <message>
+        <source>Open PC</source>
+        <translation>Abrir PC</translation>
+    </message>
+    <message>
+        <source>PC</source>
+        <translation>PC</translation>
+    </message>
+    <message>
+        <source>Pair</source>
+        <translation>Emparejar</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Disconnect</source>
+        <translation>Desconectar</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>Conectar</translation>
+    </message>
+    <message>
+        <source>Copy address</source>
+        <translation>Copiar dirección</translation>
+    </message>
+    <message>
+        <source>Address copied.</source>
+        <translation>Dirección copiada.</translation>
+    </message>
+    <message>
+        <source>Forget PC…</source>
+        <translation>Olvidar PC…</translation>
+    </message>
+    <message>
+        <source>Forget PC</source>
+        <translation>Olvidar PC</translation>
+    </message>
+    <message>
+        <source>Forget %1?</source>
+        <translation>¿Olvidar %1?</translation>
+    </message>
+    <message>
+        <source>Its pairing key will be deleted, and you’ll need to pair again.</source>
+        <translation>Su clave de emparejamiento se borrará y tendrás que volver a emparejarlo.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n binding(s) ride on this PC and will be removed:</source>
+        <translation>
+            <numerusform>%n vinculación usa este PC y se eliminará:</numerusform>
+            <numerusform>%n vinculaciones usan este PC y se eliminarán:</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Forget</source>
+        <translation>Olvidar</translation>
+    </message>
+</context>
+<context>
     <name>PcDetailPage</name>
     <message>
         <source>PC</source>
@@ -5249,10 +5334,6 @@
         <translation>Atajos de teclado</translation>
     </message>
     <message>
-        <source>Ctrl+1 Home · Ctrl+2 Controllers · Ctrl+3 Connections · Ctrl+4 or Ctrl+, Settings · Ctrl+N Set up · Ctrl+Q Quit · Alt+Left Back · F6 Switch pane</source>
-        <translation>Ctrl+1 Inicio · Ctrl+2 Mandos · Ctrl+3 Conexiones · Ctrl+4 o Ctrl+, Ajustes · Ctrl+N Configurar · Ctrl+Q Salir · Alt+Izquierda Atrás · F6 Cambiar panel</translation>
-    </message>
-    <message>
         <source>Diagnostics and support</source>
         <translation>Diagnóstico y soporte</translation>
     </message>
@@ -5343,6 +5424,22 @@
     <message>
         <source>Check again</source>
         <translation>Comprobar de nuevo</translation>
+    </message>
+    <message>
+        <source>Start Dish at login</source>
+        <translation>Iniciar Dish al iniciar sesión</translation>
+    </message>
+    <message>
+        <source>Launch Dish in the background when you sign in.</source>
+        <translation>Abre Dish en segundo plano al iniciar sesión.</translation>
+    </message>
+    <message>
+        <source>Launch Dish automatically when you sign in.</source>
+        <translation>Abre Dish automáticamente al iniciar sesión.</translation>
+    </message>
+    <message>
+        <source>Ctrl+1 Home · Ctrl+2 Controllers · Ctrl+3 Connections · Ctrl+4 or Ctrl+, Settings · Ctrl+N Set up · F5 or Ctrl+R Scan · Ctrl+Q Quit · Alt+Left or Backspace Back · F6 / Shift+F6 Switch pane</source>
+        <translation>Ctrl+1 Inicio · Ctrl+2 Mandos · Ctrl+3 Conexiones · Ctrl+4 o Ctrl+, Ajustes · Ctrl+N Configurar · F5 o Ctrl+R Buscar · Ctrl+Q Salir · Alt+Izquierda o Retroceso Atrás · F6 / Mayús+F6 Cambiar panel</translation>
     </message>
 </context>
 <context>
@@ -6566,6 +6663,28 @@
         <source>Controllers keep streaming. Quit from the tray icon.</source>
         <translation>Los mandos siguen transmitiendo. Sal desde el icono de la bandeja.</translation>
     </message>
+    <message>
+        <source>Start Dish in the background when you sign in so controllers can stream without opening the window.</source>
+        <translation>Inicia Dish en segundo plano al iniciar sesión para que los mandos transmitan sin abrir la ventana.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Streaming · %n controller(s)</source>
+        <translation>
+            <numerusform>Transmitiendo · %n mando</numerusform>
+            <numerusform>Transmitiendo · %n mandos</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n PC(s) online</source>
+        <translation>
+            <numerusform>%n PC en línea</numerusform>
+            <numerusform>%n PCs en línea</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Running in background</source>
+        <translation>En ejecución en segundo plano</translation>
+    </message>
 </context>
 <context>
     <name>dish::net::PairingOutcome</name>
@@ -6754,6 +6873,13 @@
     </message>
 </context>
 <context>
+    <name>dish::source::FreedesktopNotifier</name>
+    <message>
+        <source>Show Dish</source>
+        <translation>Mostrar Dish</translation>
+    </message>
+</context>
+<context>
     <name>dish::source::StatusNotifierTrayIcon</name>
     <message>
         <source>Idle</source>
@@ -6773,6 +6899,43 @@
     <message>
         <source>Quit</source>
         <translation>Salir</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n PC(s) need attention</source>
+        <translation>
+            <numerusform>%n PC requiere atención</numerusform>
+            <numerusform>%n PCs requieren atención</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n PC(s) online</source>
+        <translation>
+            <numerusform>%n PC en línea</numerusform>
+            <numerusform>%n PCs en línea</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Streaming · %n controller(s)</source>
+        <translation>
+            <numerusform>Transmitiendo · %n mando</numerusform>
+            <numerusform>Transmitiendo · %n mandos</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Stop streaming</source>
+        <translation>Detener transmisión</translation>
+    </message>
+    <message>
+        <source>Scanning…</source>
+        <translation>Buscando…</translation>
+    </message>
+    <message>
+        <source>Scan again</source>
+        <translation>Buscar de nuevo</translation>
+    </message>
+    <message>
+        <source>Diagnostics</source>
+        <translation>Diagnóstico</translation>
     </message>
 </context>
 <context>

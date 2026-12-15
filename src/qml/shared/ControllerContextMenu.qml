@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 Dish contributors.
+//
+// Shared desktop context menu for ControllerCards across Home and Controllers.
+// Honors D-49 ownership and D-71 active-stream Unbind confirmation.
+
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import "../kit" as Kit
+import Dish.Chrome
+
+Item {
+    id: root
+    width: Tokens.s0
+    height: Tokens.s0
+
+    property var shellApi: null
+
+    property string menuSlotId: ""
+    property string menuSlotName: ""
+    property bool menuSlotBound: false
+    property bool menuSlotRemappable: false
+    property bool menuSlotBindable: true
+
+    property string pendingUnbindSlotId: ""
+    property string pendingUnbindName: ""
+    property string pendingUnbindHostLabel: ""
+
+    function openFor(cardItem, menuX, menuY, slotData) {
+        if (!slotData)
+            return;
+        root.menuSlotId = String(slotData.slotId || "");
+        root.menuSlotName = String(slotData.name || "");
+        root.menuSlotBound = Boolean(slotData.bound);
+        root.menuSlotRemappable = Boolean(slotData.remappable);
+        root.menuSlotBindable = slotData.bindable !== undefined ? Boolean(slotData.bindable) : true;
+        menu.popupAt(cardItem, menuX, menuY);
+    }
+
+    function openControllerPage(slotId, name) {
+        if (!root.shellApi)
+            return;
+        root.shellApi.pushDetail("pages/ControllerPage.qml",
+                                 name.length > 0 ? name : qsTr("Controller"),
+                                 { slotId: slotId });
+    }
+
+    function performUnbind(slotId, allowUndo) {
+        const det = App.slotDetail(slotId);
+        const diag = App.bindingDiagnostics(slotId);
+        const wasHostId = App.moonlightBoundHost(slotId) || (det.boundConnectionId || "");
+        const wasHostLabel = det.boundLabel || wasHostId;
+        const snap = {
+            slotId: det.slotId || slotId,
+            hostId: wasHostId,
+            type: diag.solvedType !== undefined ? diag.solvedType : -1,
+            desiredPath: det.desiredPath || "standard",
+            motionOn: App.motionEnabledFor(slotId),
+            rumbleOn: App.rumbleEnabledFor(slotId),
+            touchpadMode: diag.touchpadPick !== undefined ? diag.touchpadPick : -1,
+            micOn: App.micEnabledFor(slotId),
+            speakerOn: App.speakerEnabledFor(slotId)
+        };
+        App.unbindSlot(slotId);
+        if (root.shellApi) {
+            if (allowUndo && snap.hostId.length > 0) {
+                root.shellApi.toast(qsTr("Unbound from %1").arg(wasHostLabel),
+                                    "success",
+                                    qsTr("Undo"),
+                                    function () {
+                                        App.applyBinding(snap.slotId,
+                                                         snap.hostId,
+                                                         snap.type,
+                                                         snap.desiredPath,
+                                                         snap.motionOn,
+                                                         snap.rumbleOn,
+                                                         snap.touchpadMode,
+                                                         snap.micOn,
+                                                         snap.speakerOn);
+                                    });
+            } else {
+                root.shellApi.toast(qsTr("Binding removed"), "success");
+            }
+        }
+    }
+
+    Kit.ContextMenu {
+        id: menu
+
+        MenuItem {
+            id: openItem
+            text: qsTr("Open controller")
+            contentItem: Label {
+                text: openItem.text
+                font.pixelSize: Tokens.textDetail
+                color: Theme.onSurface
+                verticalAlignment: Text.AlignVCenter
+            }
+            background: Rectangle {
+                color: openItem.highlighted ? Theme.primaryHover : "transparent"
+                radius: Tokens.radiusChip
+            }
+            onTriggered: root.openControllerPage(root.menuSlotId, root.menuSlotName)
+        }
+
+        MenuItem {
+            id: bindItem
+            visible: root.menuSlotBound || root.menuSlotBindable
+            height: visible ? implicitHeight : Tokens.s0
+            text: root.menuSlotBound ? qsTr("Configure binding…") : qsTr("Bind…")
+            contentItem: Label {
+                text: bindItem.text
+                font.pixelSize: Tokens.textDetail
+                color: Theme.onSurface
+                verticalAlignment: Text.AlignVCenter
+            }
+            background: Rectangle {
+                color: bindItem.highlighted ? Theme.primaryHover : "transparent"
+                radius: Tokens.radiusChip
+            }
+            onTriggered: root.openControllerPage(root.menuSlotId, root.menuSlotName)
+        }
+
+        MenuItem {
+            id: remapItem
+            visible: root.menuSlotRemappable
+            height: visible ? implicitHeight : Tokens.s0
+            text: qsTr("Configure controls…")
+            contentItem: Label {
+                text: remapItem.text
+                font.pixelSize: Tokens.textDetail
+                color: Theme.onSurface
+                verticalAlignment: Text.AlignVCenter
+            }
+            background: Rectangle {
+                color: remapItem.highlighted ? Theme.primaryHover : "transparent"
+                radius: Tokens.radiusChip
+            }
+            onTriggered: {
+                if (root.shellApi)
+                    root.shellApi.pushDetail("pages/ControlsRemapPage.qml",
+                                             qsTr("Configure controls"),
+                                             { slotId: root.menuSlotId,
+                                               slotName: root.menuSlotName });
+            }
+        }
+
+        MenuSeparator {
+            id: unbindSep
+            visible: root.menuSlotBound
+            height: visible ? implicitHeight : Tokens.s0
+            topPadding: visible ? Tokens.s2 : Tokens.s0
+            bottomPadding: visible ? Tokens.s2 : Tokens.s0
+            contentItem: Rectangle {
+                implicitWidth: Tokens.menuMinWidth
+                implicitHeight: unbindSep.visible ? 1 : Tokens.s0
+                color: Theme.outlineSubtle
+            }
+        }
+
+        MenuItem {
+            id: unbindItem
+            visible: root.menuSlotBound
+            height: visible ? implicitHeight : Tokens.s0
+            text: qsTr("Unbind")
+            contentItem: Label {
+                text: unbindItem.text
+                font.pixelSize: Tokens.textDetail
+                color: Theme.error
+                verticalAlignment: Text.AlignVCenter
+            }
+            background: Rectangle {
+                color: unbindItem.highlighted ? Theme.primaryHover : "transparent"
+                radius: Tokens.radiusChip
+            }
+            onTriggered: {
+                const det = App.slotDetail(root.menuSlotId);
+                if (det.streaming === true) {
+                    root.pendingUnbindSlotId = root.menuSlotId;
+                    root.pendingUnbindName = det.name || root.menuSlotName;
+                    root.pendingUnbindHostLabel = det.boundLabel || qsTr("its PC");
+                    unbindConfirm.open();
+                } else {
+                    root.performUnbind(root.menuSlotId, true);
+                }
+            }
+        }
+    }
+
+    Kit.ConfirmDialog {
+        id: unbindConfirm
+        eyebrow: qsTr("Unbind")
+        heading: qsTr("Unbind %1?").arg(root.pendingUnbindName)
+        bodyText: qsTr("Streaming from this controller to %1 will stop immediately.")
+                  .arg(root.pendingUnbindHostLabel)
+        acceptText: qsTr("Unbind")
+        rejectText: qsTr("Cancel")
+        destructiveAccept: true
+        onAccepted: {
+            unbindConfirm.close();
+            root.performUnbind(root.pendingUnbindSlotId, false);
+            root.pendingUnbindSlotId = "";
+        }
+    }
+}

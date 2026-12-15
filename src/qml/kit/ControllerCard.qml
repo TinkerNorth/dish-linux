@@ -41,7 +41,7 @@ Item {
     signal fixClicked()
     signal primaryActionClicked()
     signal configureClicked()
-    signal contextMenuRequested()
+    signal contextMenuRequested(real menuX, real menuY, bool fromKeyboard)
 
     readonly property bool tintedBand: card.statusTone === "warning" || card.statusTone === "error"
     readonly property color bandFill: card.statusTone === "error" ? Theme.errorFill
@@ -119,7 +119,9 @@ Item {
         accessibleDescription: qsTr("Sends to %1. Emulate as %2. Rates %3.")
                                .arg(card.sendsToText).arg(card.emulateAsText).arg(card.ratesText)
         onActivated: card.cardActivated()
-        onContextMenuRequested: card.contextMenuRequested()
+        onContextMenuRequested: function (menuX, menuY, fromKeyboard) {
+            card.contextMenuRequested(menuX, menuY, fromKeyboard);
+        }
 
         ColumnLayout {
             anchors.fill: parent

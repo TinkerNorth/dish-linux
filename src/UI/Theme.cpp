@@ -260,14 +260,7 @@ Appearance detectSystemAppearance() {
     // High Contrast is on (QTBUG-139358), while the portal keeps the user's colour scheme.
     const QVariant portalScheme = readPortalSetting(QStringLiteral("org.freedesktop.appearance"),
                                                     QStringLiteral("color-scheme"));
-    if (portalScheme.isValid()) {
-        bool ok = false;
-        const uint val = portalScheme.toUInt(&ok);
-        if (ok) {
-            if (val == 1u) { return Appearance::Dark; }
-            if (val == 2u) { return Appearance::Light; }
-        }
-    }
+    if (const auto parsed = parsePortalColorScheme(portalScheme)) { return *parsed; }
     if (auto* hints = QGuiApplication::styleHints()) {
         if (hints->colorScheme() == Qt::ColorScheme::Light) { return Appearance::Light; }
         if (hints->colorScheme() == Qt::ColorScheme::Dark) { return Appearance::Dark; }
@@ -296,11 +289,11 @@ bool detectSystemHighContrast() {
     return false;
 }
 
-std::optional<QRgb> detectSystemAccentColor() {
-    const QVariant raw = readPortalSetting(QStringLiteral("org.freedesktop.appearance"),
-                                           QStringLiteral("accent-color"));
-    if (raw.canConvert<QDBusArgument>()) {
-        const auto arg = raw.value<QDBusArgument>();
+std::optional<QRgb> parsePortalAccentColor(const QVariant& raw) {
+    const QVariant value =
+        raw.canConvert<QDBusVariant>() ? raw.value<QDBusVariant>().variant() : raw;
+    if (value.canConvert<QDBusArgument>()) {
+        const auto arg = value.value<QDBusArgument>();
         if (arg.currentType() == QDBusArgument::StructureType) {
             double r = -1.0;
             double g = -1.0;
@@ -310,9 +303,13 @@ std::optional<QRgb> detectSystemAccentColor() {
             if (!arg.atEnd()) { arg >> g; }
             if (!arg.atEnd()) { arg >> b; }
             arg.endStructure();
-            if (const auto accent = accentFromUnitRgb(r, g, b)) { return accent; }
+            return accentFromUnitRgb(r, g, b);
         }
     }
+    return std::nullopt;
+}
+
+std::optional<QRgb> detectKdePaletteAccent() {
     if (QGuiApplication::instance() != nullptr &&
         qEnvironmentVariable("XDG_CURRENT_DESKTOP")
             .contains(QStringLiteral("KDE"), Qt::CaseInsensitive)) {
@@ -325,14 +322,21 @@ std::optional<QRgb> detectSystemAccentColor() {
     return std::nullopt;
 }
 
+std::optional<QRgb> detectSystemAccentColor() {
+    const QVariant raw = readPortalSetting(QStringLiteral("org.freedesktop.appearance"),
+                                           QStringLiteral("accent-color"));
+    if (const auto accent = parsePortalAccentColor(raw)) { return accent; }
+    return detectKdePaletteAccent();
+}
+
 double detectSystemTextScale() {
     const QVariant portalScale = readPortalSetting(QStringLiteral("org.gnome.desktop.interface"),
                                                    QStringLiteral("text-scaling-factor"));
-    if (portalScale.isValid()) {
-        bool ok = false;
-        const double factor = portalScale.toDouble(&ok);
-        if (ok && factor > 0.0) { return clampTextScale(factor); }
-    }
+    const QVariant kdePortalFont =
+        portalScale.isValid() ? QVariant()
+                              : readPortalSetting(QStringLiteral("org.kde.kdeglobals.General"),
+                                                  QStringLiteral("font"));
+    if (const auto parsed = parsePortalTextScale(portalScale, kdePortalFont)) { return *parsed; }
     const QString config =
         QStandardPaths::locate(QStandardPaths::GenericConfigLocation, QStringLiteral("kdeglobals"));
     if (!config.isEmpty()) {

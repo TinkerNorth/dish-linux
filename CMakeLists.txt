@@ -271,6 +271,7 @@ set(DISH_CORE_SOURCES
     src/core/reducer/RestOutcome.h
     src/core/reducer/Backoff.h
     src/core/reducer/BackgroundMode.h
+    src/core/reducer/DeepLink.h
     src/core/reducer/KeepAwake.h
     src/core/reducer/Reconcile.h
     src/core/reducer/CloseNotify.h
@@ -486,14 +487,20 @@ set(DISH_CORE_SOURCES
     src/source/input/ControllerActivitySource.h
     src/source/inputrate/InputRateStore.h
     src/source/inputrate/InputRateStore.cpp
+    src/source/system/BackgroundPortal.h
+    src/source/system/BackgroundPortal.cpp
     src/source/system/BluetoothRadioProbe.h
     src/source/system/BluetoothRadioProbe.cpp
     src/core/reducer/BluetoothRadioState.h
     src/source/system/BluetoothLinkReader.h
     src/source/system/BluetoothLinkReader.cpp
     src/source/system/SecretServiceStore.h
+    src/source/system/SingleInstance.h
+    src/source/system/SingleInstance.cpp
     src/source/system/SleepMonitor.h
     src/source/system/WakeInhibitor.h
+    src/source/system/WindowActivator.h
+    src/source/system/WindowActivator.cpp
     src/source/system/SecretServiceStore.cpp
     src/source/system/SleepMonitor.cpp
     src/source/system/WakeInhibitor.cpp
@@ -824,6 +831,8 @@ qt_add_qml_module(Dish
         src/qml/shared/BindingDraft.qml
         src/qml/shared/LinkVocabulary.qml
         src/qml/shared/ControllerDbVocabulary.qml
+        src/qml/shared/ControllerContextMenu.qml
+        src/qml/shared/PcContextMenu.qml
         src/qml/pages/HomePage.qml
         src/qml/pages/ControllersPage.qml
         src/qml/pages/ConnectionsPage.qml
@@ -936,6 +945,9 @@ install(FILES packaging/com.tinkernorth.Dish.metainfo.xml
 install(FILES packaging/dish.svg
         DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
         RENAME com.tinkernorth.Dish.svg
+        COMPONENT Runtime)
+install(FILES packaging/com.tinkernorth.Dish-symbolic.svg
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
         COMPONENT Runtime)
 install(FILES packaging/dish.png
         DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/512x512/apps

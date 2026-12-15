@@ -6,10 +6,14 @@
 
 #pragma once
 
+#include "UI/Theme.h"
+
 #include <QColor>
 #include <QDBusVariant>
+#include <QEvent>
 #include <QObject>
 #include <QString>
+#include <QVariant>
 #include <QtQml/qqmlregistration.h>
 
 #include <optional>
@@ -70,9 +74,11 @@ class ThemeBridge : public QObject {
     Q_PROPERTY(int shadowOverlayY READ shadowOverlayY NOTIFY paletteChanged)
     Q_PROPERTY(int shadowOverlayBlur READ shadowOverlayBlur NOTIFY paletteChanged)
     Q_PROPERTY(bool highContrast READ highContrast NOTIFY paletteChanged)
+    Q_PROPERTY(bool portalSubscribed READ portalSubscribed CONSTANT)
 
   public:
     explicit ThemeBridge(QObject* parent = nullptr);
+    ~ThemeBridge() override;
 
     QColor background() const;
     QColor surface() const;
@@ -123,6 +129,17 @@ class ThemeBridge : public QObject {
     int shadowOverlayY() const;
     int shadowOverlayBlur() const;
     bool highContrast() const;
+    bool portalSubscribed() const { return portalSubscribed_; }
+
+    // Last pushed system appearance from portal/Qt hints so QmlEntryPoint
+    // can apply it without a redundant blocking portal Read.
+    std::optional<dish::ui::Appearance> lastSystemAppearance() const {
+        return lastSystemAppearance_;
+    }
+
+    // Applies a single Settings portal SettingChanged payload directly without
+    // issuing a blocking Read. Exposed for unit testing.
+    void applyPortalSetting(const QString& ns, const QString& key, const QVariant& value);
 
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void refreshDesktopPreferences();
@@ -132,10 +149,21 @@ class ThemeBridge : public QObject {
     void paletteChanged();
     void systemAppearanceChanged();
 
+  protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
   private slots:
     void onPortalSettingChanged(const QString& ns, const QString& key, const QDBusVariant& value);
 
   private:
+    void updateEffectiveHighContrast();
+
+    bool portalSubscribed_ = false;
+    std::optional<dish::ui::Appearance> lastSystemAppearance_;
+    std::optional<bool> portalContrast_;
+    std::optional<bool> gnomeHighContrast_;
+    std::optional<bool> qtHighContrast_;
+    std::optional<QRgb> portalAccent_;
     std::optional<QRgb> desktopAccent_;
 };
 

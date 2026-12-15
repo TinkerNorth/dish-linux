@@ -21,6 +21,7 @@
 #include <QStringLiteral>
 
 #include <mutex>
+#include <utility>
 
 namespace dish::source {
 
@@ -32,14 +33,22 @@ constexpr auto kWatcherService = "org.kde.StatusNotifierWatcher";
 constexpr auto kWatcherPath = "/StatusNotifierWatcher";
 constexpr auto kItemInterface = "org.kde.StatusNotifierItem";
 constexpr auto kItemPath = "/StatusNotifierItem";
+constexpr auto kMenuInterface = "com.canonical.dbusmenu";
 constexpr auto kMenuPath = "/MenuBar";
 constexpr auto kNewIconSignal = "NewIcon";
 constexpr auto kNewToolTipSignal = "NewToolTip";
+constexpr auto kLayoutUpdatedSignal = "LayoutUpdated";
 
 constexpr int kRegisterTimeoutMs = 2000;
 constexpr int kRootItemId = 0;
-constexpr int kShowItemId = 1;
-constexpr int kQuitItemId = 2;
+constexpr int kStatusItemId = 1;
+constexpr int kStatusSeparatorId = 2;
+constexpr int kShowItemId = 3;
+constexpr int kStopStreamingItemId = 4;
+constexpr int kScanAgainItemId = 5;
+constexpr int kDiagnosticsItemId = 6;
+constexpr int kQuitSeparatorId = 7;
+constexpr int kQuitItemId = 8;
 constexpr uint kMenuVersion = 3;
 
 // Once per process: Qt's type registry is process-wide by definition, so this is
@@ -204,6 +213,9 @@ class StatusNotifierItemAdaptor final : public QDBusAbstractAdaptor {
     void SecondaryActivate(int, int) { owner_->requestShowWindow(); }
     void ContextMenu(int, int) {}
     void Scroll(int, const QString&) {}
+    void ProvideXdgActivationToken(const QString& token) {
+        owner_->provideXdgActivationToken(token);
+    }
 
   signals:
     void NewTitle();
@@ -263,7 +275,8 @@ class DbusMenuAdaptor final : public QDBusAbstractAdaptor {
     StatusNotifierTrayIcon* owner_;
 };
 
-StatusNotifierTrayIcon::StatusNotifierTrayIcon(QObject* parent) : TrayIcon(parent) {
+StatusNotifierTrayIcon::StatusNotifierTrayIcon(QObject* parent)
+    : TrayIcon(parent), iconPixmap_(sniTrayPixmaps(reducer::TrayActivity::Idle)) {
     registerDbusTypes();
 }
 
@@ -271,22 +284,33 @@ StatusNotifierTrayIcon::~StatusNotifierTrayIcon() { teardown(); }
 
 bool StatusNotifierTrayIcon::isAvailable() const { return available_; }
 
-QString StatusNotifierTrayIcon::iconName() const { return sniIconName(themeHasIcon_); }
+bool StatusNotifierTrayIcon::isWatcherPresent() const { return watcherPresent_; }
+
+QString StatusNotifierTrayIcon::iconName() const {
+    return sniIconNameForActivity(themeHasSymbolicIcon_, themeHasBrandIcon_,
+                                  presentation_.activity);
+}
 
 SniIconPixmapList StatusNotifierTrayIcon::iconPixmap() const { return iconPixmap_; }
 
 QString StatusNotifierTrayIcon::menuObjectPath() const { return QLatin1String(kMenuPath); }
 
-uint StatusNotifierTrayIcon::menuRevision() const { return 1; }
+uint StatusNotifierTrayIcon::menuRevision() const { return menuRevision_; }
 
 SniToolTip StatusNotifierTrayIcon::toolTip() const {
     SniToolTip tip;
-    tip.iconName = sniIconName(themeHasIcon_);
+    tip.iconName = iconName();
     tip.iconPixmap = iconPixmap_;
     tip.title = QStringLiteral("Dish");
     switch (presentation_.activity) {
     case reducer::TrayActivity::Idle:
-        tip.description = tr("Idle");
+        if (presentation_.troublePcs > 0) {
+            tip.description = tr("%n PC(s) need attention", "", presentation_.troublePcs);
+        } else if (presentation_.onlinePcs > 0) {
+            tip.description = tr("%n PC(s) online", "", presentation_.onlinePcs);
+        } else {
+            tip.description = tr("Idle");
+        }
         return tip;
     case reducer::TrayActivity::Streaming:
         tip.description = tr("Streaming to %n controller(s)", "", presentation_.streamingSlots);
@@ -295,17 +319,73 @@ SniToolTip StatusNotifierTrayIcon::toolTip() const {
     return tip;
 }
 
+QString StatusNotifierTrayIcon::menuStatusLabel() const {
+    if (presentation_.activity == reducer::TrayActivity::Streaming) {
+        return tr("Streaming · %n controller(s)", "", presentation_.streamingSlots);
+    }
+    if (presentation_.onlinePcs > 0) {
+        return tr("%n PC(s) online", "", presentation_.onlinePcs);
+    }
+    return tr("Idle");
+}
+
+QList<int> StatusNotifierTrayIcon::menuChildIds() const {
+    QList<int> ids;
+    ids.reserve(8);
+    ids << kStatusItemId << kStatusSeparatorId << kShowItemId;
+    if (presentation_.activity == reducer::TrayActivity::Streaming) {
+        ids << kStopStreamingItemId;
+    }
+    ids << kScanAgainItemId << kDiagnosticsItemId << kQuitSeparatorId << kQuitItemId;
+    return ids;
+}
+
 QVariantMap StatusNotifierTrayIcon::menuItemProperties(int id) const {
     QVariantMap properties;
-    if (id == kRootItemId) {
+    switch (id) {
+    case kRootItemId:
         properties.insert(QStringLiteral("children-display"), QStringLiteral("submenu"));
         return properties;
+    case kStatusItemId:
+        properties.insert(QStringLiteral("label"), menuStatusLabel());
+        properties.insert(QStringLiteral("enabled"), false);
+        properties.insert(QStringLiteral("visible"), true);
+        return properties;
+    case kStatusSeparatorId:
+    case kQuitSeparatorId:
+        properties.insert(QStringLiteral("type"), QStringLiteral("separator"));
+        properties.insert(QStringLiteral("visible"), true);
+        return properties;
+    case kShowItemId:
+        properties.insert(QStringLiteral("label"), tr("Show Dish"));
+        properties.insert(QStringLiteral("enabled"), true);
+        properties.insert(QStringLiteral("visible"), true);
+        return properties;
+    case kStopStreamingItemId:
+        properties.insert(QStringLiteral("label"), tr("Stop streaming"));
+        properties.insert(QStringLiteral("enabled"), true);
+        properties.insert(QStringLiteral("visible"),
+                          presentation_.activity == reducer::TrayActivity::Streaming);
+        return properties;
+    case kScanAgainItemId:
+        properties.insert(QStringLiteral("label"),
+                          presentation_.scanning ? tr("Scanning…") : tr("Scan again"));
+        properties.insert(QStringLiteral("enabled"), !presentation_.scanning);
+        properties.insert(QStringLiteral("visible"), true);
+        return properties;
+    case kDiagnosticsItemId:
+        properties.insert(QStringLiteral("label"), tr("Diagnostics"));
+        properties.insert(QStringLiteral("enabled"), true);
+        properties.insert(QStringLiteral("visible"), true);
+        return properties;
+    case kQuitItemId:
+        properties.insert(QStringLiteral("label"), tr("Quit"));
+        properties.insert(QStringLiteral("enabled"), true);
+        properties.insert(QStringLiteral("visible"), true);
+        return properties;
+    default:
+        return properties;
     }
-    if (id != kShowItemId && id != kQuitItemId) { return properties; }
-    properties.insert(QStringLiteral("label"), id == kShowItemId ? tr("Show Dish") : tr("Quit"));
-    properties.insert(QStringLiteral("enabled"), true);
-    properties.insert(QStringLiteral("visible"), true);
-    return properties;
 }
 
 DbusMenuLayoutItem StatusNotifierTrayIcon::menuLayout(int parentId, int recursionDepth,
@@ -314,7 +394,7 @@ DbusMenuLayoutItem StatusNotifierTrayIcon::menuLayout(int parentId, int recursio
     item.id = parentId;
     item.properties = filterProperties(menuItemProperties(parentId), propertyNames);
     if (parentId != kRootItemId || recursionDepth == 0) { return item; }
-    for (const int childId : {kShowItemId, kQuitItemId}) {
+    for (const int childId : menuChildIds()) {
         DbusMenuLayoutItem child;
         child.id = childId;
         child.properties = filterProperties(menuItemProperties(childId), propertyNames);
@@ -326,8 +406,11 @@ DbusMenuLayoutItem StatusNotifierTrayIcon::menuLayout(int parentId, int recursio
 DbusMenuItemPropertiesList
 StatusNotifierTrayIcon::menuGroupProperties(const QList<int>& ids,
                                             const QStringList& propertyNames) const {
-    const QList<int> wanted =
-        ids.isEmpty() ? QList<int>{kRootItemId, kShowItemId, kQuitItemId} : ids;
+    QList<int> wanted = ids;
+    if (wanted.isEmpty()) {
+        wanted.append(kRootItemId);
+        wanted.append(menuChildIds());
+    }
     DbusMenuItemPropertiesList entries;
     entries.reserve(wanted.size());
     for (const int id : wanted) {
@@ -339,27 +422,71 @@ StatusNotifierTrayIcon::menuGroupProperties(const QList<int>& ids,
     return entries;
 }
 
+void StatusNotifierTrayIcon::provideXdgActivationToken(const QString& token) {
+    pendingActivationToken_ = token;
+}
+
+QString StatusNotifierTrayIcon::takeActivationToken() {
+    return std::exchange(pendingActivationToken_, QString{});
+}
+
 void StatusNotifierTrayIcon::handleMenuEvent(int id, const QString& eventId) {
     if (eventId != QLatin1String("clicked")) { return; }
-    if (id == kShowItemId) {
+    switch (id) {
+    case kShowItemId:
         requestShowWindow();
         return;
+    case kStopStreamingItemId:
+        requestStopStreaming();
+        return;
+    case kScanAgainItemId:
+        requestScanAgain();
+        return;
+    case kDiagnosticsItemId:
+        requestOpenDiagnostics();
+        return;
+    case kQuitItemId:
+        requestQuit();
+        return;
+    default:
+        return;
     }
-    if (id == kQuitItemId) { requestQuit(); }
 }
 
 void StatusNotifierTrayIcon::requestShowWindow() {
-    QMetaObject::invokeMethod(this, [this] { emit showWindowRequested(); }, Qt::QueuedConnection);
+    const QString token = takeActivationToken();
+    QMetaObject::invokeMethod(
+        this, [this, token] { emit showWindowRequested(token); }, Qt::QueuedConnection);
+}
+
+void StatusNotifierTrayIcon::requestOpenDiagnostics() {
+    const QString token = takeActivationToken();
+    QMetaObject::invokeMethod(
+        this, [this, token] { emit openDiagnosticsRequested(token); }, Qt::QueuedConnection);
+}
+
+void StatusNotifierTrayIcon::requestStopStreaming() {
+    static_cast<void>(takeActivationToken());
+    QMetaObject::invokeMethod(
+        this, [this] { emit stopStreamingRequested(); }, Qt::QueuedConnection);
+}
+
+void StatusNotifierTrayIcon::requestScanAgain() {
+    static_cast<void>(takeActivationToken());
+    QMetaObject::invokeMethod(this, [this] { emit scanAgainRequested(); }, Qt::QueuedConnection);
 }
 
 void StatusNotifierTrayIcon::requestQuit() {
-    QMetaObject::invokeMethod(this, [this] { emit quitRequested(); }, Qt::QueuedConnection);
+    const QString token = takeActivationToken();
+    QMetaObject::invokeMethod(
+        this, [this, token] { emit quitRequested(token); }, Qt::QueuedConnection);
 }
 
 void StatusNotifierTrayIcon::show() {
     if (shown_) { return; }
     if (!QDBusConnection::sessionBus().isConnected()) {
         qCDebug(lcDishTray) << "no session bus; tray item disabled";
+        emit registrationCompleted(false);
         return;
     }
     shown_ = true;
@@ -430,7 +557,10 @@ void StatusNotifierTrayIcon::teardown() {
 // Async with a short cap: this runs on the startup path and the default 25s
 // blocking timeout would stall it behind an unresponsive shell.
 void StatusNotifierTrayIcon::registerItem() {
-    if (!exported_ || !connection_.isConnected()) { return; }
+    if (!exported_ || !connection_.isConnected()) {
+        emit registrationCompleted(false);
+        return;
+    }
     QDBusMessage message = QDBusMessage::createMethodCall(
         QLatin1String(kWatcherService), QLatin1String(kWatcherPath), QLatin1String(kWatcherService),
         QStringLiteral("RegisterStatusNotifierItem"));
@@ -446,6 +576,7 @@ void StatusNotifierTrayIcon::registerItem() {
                         << "RegisterStatusNotifierItem failed:" << reply.error().message();
                 }
                 refreshAvailability();
+                emit registrationCompleted(available_);
                 call->deleteLater();
             });
 }
@@ -472,25 +603,55 @@ void StatusNotifierTrayIcon::refreshAvailability() {
 // Theme lookup misses entirely under Flatpak, Snap and AppImage, so IconPixmap
 // always ships alongside IconName instead of only when the theme fails.
 void StatusNotifierTrayIcon::updateIcon() {
-    themeHasIcon_ = QIcon::hasThemeIcon(QLatin1String(kSniIconName));
-    SniIconPixmapList pixmaps = sniTrayPixmaps();
-    if (pixmaps == iconPixmap_) { return; }
-    iconPixmap_ = pixmaps;
+    const QString prevName = iconName();
+    themeHasSymbolicIcon_ = QIcon::hasThemeIcon(QLatin1String(kSniSymbolicIconName));
+    themeHasBrandIcon_ = QIcon::hasThemeIcon(QLatin1String(kSniIconName));
+    SniIconPixmapList pixmaps = sniTrayPixmaps(presentation_.activity);
+    const bool changed = (pixmaps != iconPixmap_) || (iconName() != prevName);
+    if (!changed) { return; }
+    iconPixmap_ = std::move(pixmaps);
     if (exported_) { emitItemSignal(kNewIconSignal); }
 }
 
 void StatusNotifierTrayIcon::setPresentation(const reducer::TrayPresentation& presentation) {
     if (presentation_ == presentation) { return; }
+    const auto previous = presentation_;
+    const QString previousStatus = menuStatusLabel();
+    const bool activityChanged = previous.activity != presentation.activity;
+    const bool tooltipChanged =
+        activityChanged || previous.streamingSlots != presentation.streamingSlots ||
+        previous.onlinePcs != presentation.onlinePcs ||
+        previous.troublePcs != presentation.troublePcs;
+
     presentation_ = presentation;
-    // The icon is activity-independent, so only the tooltip has actually
-    // changed and NewIcon would be pure churn for the host.
-    if (exported_) { emitItemSignal(kNewToolTipSignal); }
+    const bool menuChanged = activityChanged || previous.scanning != presentation.scanning ||
+                             previousStatus != menuStatusLabel();
+
+    // Emit NewIcon strictly on Idle <-> Streaming transitions.
+    if (activityChanged) {
+        iconPixmap_ = sniTrayPixmaps(presentation_.activity);
+        if (exported_) { emitItemSignal(kNewIconSignal); }
+    }
+    if (tooltipChanged && exported_) { emitItemSignal(kNewToolTipSignal); }
+    if (menuChanged) {
+        ++menuRevision_;
+        if (exported_) { emitMenuLayoutUpdated(); }
+    }
 }
 
 void StatusNotifierTrayIcon::emitItemSignal(const char* name) {
     if (!connection_.isConnected()) { return; }
     const QDBusMessage signal = QDBusMessage::createSignal(
         QLatin1String(kItemPath), QLatin1String(kItemInterface), QLatin1String(name));
+    connection_.send(signal);
+}
+
+void StatusNotifierTrayIcon::emitMenuLayoutUpdated() {
+    if (!connection_.isConnected()) { return; }
+    QDBusMessage signal = QDBusMessage::createSignal(QLatin1String(kMenuPath),
+                                                     QLatin1String(kMenuInterface),
+                                                     QLatin1String(kLayoutUpdatedSignal));
+    signal << menuRevision_ << kRootItemId;
     connection_.send(signal);
 }
 

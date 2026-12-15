@@ -12,12 +12,15 @@
 
 namespace dish::composer {
 
-class TrayComposer : public arch::Composer<reducer::TrayPresentation, bool, int> {
+class TrayComposer : public arch::Composer<reducer::TrayPresentation, bool, int, int, int, bool> {
   public:
     TrayComposer(const arch::Observable<bool>& windowVisible,
-                 const arch::Observable<int>& streamingSlotCount)
-        : arch::Composer<reducer::TrayPresentation, bool, int>(windowVisible, streamingSlotCount,
-                                                               reducer::deriveTrayPresentation) {}
+                 const arch::Observable<int>& streamingSlotCount,
+                 const arch::Observable<int>& onlinePcs, const arch::Observable<int>& troublePcs,
+                 const arch::Observable<bool>& scanning)
+        : arch::Composer<reducer::TrayPresentation, bool, int, int, int, bool>(
+              windowVisible, streamingSlotCount, onlinePcs, troublePcs, scanning,
+              reducer::deriveTrayPresentation) {}
 };
 
 } // namespace dish::composer

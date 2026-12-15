@@ -23,18 +23,27 @@ TEST_CASE("TrayComposer: eager initial reflects the current inputs", "[tray]") {
     // thing until the first upstream change.
     Observable<bool> windowVisible(false);
     Observable<int> slotCount(2);
-    TrayComposer composer(windowVisible, slotCount);
+    Observable<int> onlinePcs(1);
+    Observable<int> troublePcs(0);
+    Observable<bool> scanning(false);
+    TrayComposer composer(windowVisible, slotCount, onlinePcs, troublePcs, scanning);
 
     const auto initial = composer.state().value();
     REQUIRE(initial.activity == TrayActivity::Streaming);
     REQUIRE(initial.streamingSlots == 2);
     REQUIRE_FALSE(initial.windowVisible);
+    REQUIRE(initial.onlinePcs == 1);
+    REQUIRE(initial.troublePcs == 0);
+    REQUIRE_FALSE(initial.scanning);
 }
 
 TEST_CASE("TrayComposer: a window-visibility change recomputes", "[tray]") {
     Observable<bool> windowVisible(true);
     Observable<int> slotCount(0);
-    TrayComposer composer(windowVisible, slotCount);
+    Observable<int> onlinePcs(0);
+    Observable<int> troublePcs(0);
+    Observable<bool> scanning(false);
+    TrayComposer composer(windowVisible, slotCount, onlinePcs, troublePcs, scanning);
     ComposerProbe<TrayPresentation> probe(composer.state());
 
     windowVisible.set(false);
@@ -46,7 +55,10 @@ TEST_CASE("TrayComposer: a window-visibility change recomputes", "[tray]") {
 TEST_CASE("TrayComposer: a streaming-count change recomputes", "[tray]") {
     Observable<bool> windowVisible(true);
     Observable<int> slotCount(0);
-    TrayComposer composer(windowVisible, slotCount);
+    Observable<int> onlinePcs(0);
+    Observable<int> troublePcs(0);
+    Observable<bool> scanning(false);
+    TrayComposer composer(windowVisible, slotCount, onlinePcs, troublePcs, scanning);
     ComposerProbe<TrayPresentation> probe(composer.state());
 
     slotCount.set(1);
@@ -58,16 +70,41 @@ TEST_CASE("TrayComposer: a streaming-count change recomputes", "[tray]") {
     REQUIRE(probe.count() == 3); // initial(0) + ->1 + ->0
 }
 
+TEST_CASE("TrayComposer: online, trouble, and scanning changes recompute", "[tray]") {
+    Observable<bool> windowVisible(true);
+    Observable<int> slotCount(0);
+    Observable<int> onlinePcs(0);
+    Observable<int> troublePcs(0);
+    Observable<bool> scanning(false);
+    TrayComposer composer(windowVisible, slotCount, onlinePcs, troublePcs, scanning);
+    ComposerProbe<TrayPresentation> probe(composer.state());
+
+    onlinePcs.set(2);
+    REQUIRE(composer.state().value().onlinePcs == 2);
+    troublePcs.set(1);
+    REQUIRE(composer.state().value().troublePcs == 1);
+    scanning.set(true);
+    REQUIRE(composer.state().value().scanning);
+    REQUIRE(probe.count() == 4);
+}
+
 TEST_CASE("TrayComposer: distinct-until-changed suppresses a same-value push", "[tray]") {
     Observable<bool> windowVisible(true);
     Observable<int> slotCount(1);
-    TrayComposer composer(windowVisible, slotCount);
+    Observable<int> onlinePcs(0);
+    Observable<int> troublePcs(0);
+    Observable<bool> scanning(false);
+    TrayComposer composer(windowVisible, slotCount, onlinePcs, troublePcs, scanning);
     ComposerProbe<TrayPresentation> probe(composer.state());
     REQUIRE(probe.count() == 1);
 
     slotCount.set(1);
     REQUIRE(probe.count() == 1);
     windowVisible.set(true);
+    REQUIRE(probe.count() == 1);
+    onlinePcs.set(0);
+    REQUIRE(probe.count() == 1);
+    scanning.set(false);
     REQUIRE(probe.count() == 1);
 
     // A real change still lands.
@@ -82,11 +119,16 @@ TEST_CASE("TrayComposer: an upstream change that derives the same value does not
     // on the inputs, and the panel is not asked to redraw the same item.
     Observable<bool> windowVisible(true);
     Observable<int> slotCount(0);
-    TrayComposer composer(windowVisible, slotCount);
+    Observable<int> onlinePcs(0);
+    Observable<int> troublePcs(0);
+    Observable<bool> scanning(false);
+    TrayComposer composer(windowVisible, slotCount, onlinePcs, troublePcs, scanning);
     ComposerProbe<TrayPresentation> probe(composer.state());
 
     slotCount.set(-1);
     slotCount.set(-2);
+    onlinePcs.set(-3);
+    troublePcs.set(-4);
     REQUIRE(probe.count() == 1);
     REQUIRE(composer.state().value().activity == TrayActivity::Idle);
 }

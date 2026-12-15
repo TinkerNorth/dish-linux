@@ -11,8 +11,15 @@ _dish_wire_hidraw() {
     fi
 }
 
+_dish_update_desktop_db() {
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database -q /usr/share/applications || true
+    fi
+}
+
 post_install() {
     _dish_wire_hidraw
+    _dish_update_desktop_db
     cat <<'EOF'
 
 Dish: the shipped udev rule tags supported pads with `uaccess`, which grants
@@ -32,10 +39,12 @@ EOF
 
 post_upgrade() {
     _dish_wire_hidraw
+    _dish_update_desktop_db
 }
 
 post_remove() {
     if command -v udevadm >/dev/null 2>&1; then
         udevadm control --reload-rules || true
     fi
+    _dish_update_desktop_db
 }

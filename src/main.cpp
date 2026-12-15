@@ -4,22 +4,27 @@
 #include "AppModel.h"
 #include "UI/CrashHandler.h"
 #include "UI/DishTokens.h"
-#include "core/thread/TrackedMutex.h"
 #include "Util/Localization.h"
 #include "Util/UnixSignalWatcher.h"
+#include "core/reducer/DeepLink.h"
+#include "core/thread/TrackedMutex.h"
 #include "qml/QmlEntryPoint.h"
+#include "source/system/SingleInstance.h"
 
 #include <QFont>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QLocale>
+#include <QString>
 #include <QTranslator>
 
 #include <sodium.h>
 
 #include <csignal>
 #include <iostream>
+#include <string>
+#include <vector>
 
 namespace {
 
@@ -59,6 +64,12 @@ void applyUiAppearance(QGuiApplication& app) {
     app.setFont(uiFont);
 }
 
+QString readActivationToken() {
+    QString token = qEnvironmentVariable("XDG_ACTIVATION_TOKEN");
+    if (token.isEmpty()) { token = qEnvironmentVariable("DESKTOP_STARTUP_ID"); }
+    return token;
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -72,10 +83,28 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
+    // Parse CLI and read Wayland/X11 activation token before any threads exist.
+    std::vector<std::string> rawArgs;
+    rawArgs.reserve(argc > 0 ? static_cast<std::size_t>(argc) : 0u);
+    for (int i = 0; i < argc; ++i) {
+        rawArgs.emplace_back(argv[i] != nullptr ? argv[i] : "");
+    }
+    const dish::reducer::LaunchOptions launch = dish::reducer::parseLaunchArgs(rawArgs);
+    const QString activationToken = readActivationToken();
+
     // QGuiApplication, not QApplication: no QWidget is ever constructed, so the widgets module
     // stays out of the process.
     QGuiApplication app(argc, argv);
     applyApplicationIdentity();
+
+    // Single-instance check BEFORE AppModel construction/start so a secondary
+    // launch forwards activation or dish:// URI and exits cleanly while still
+    // single-threaded (no SDL/hidraw/ENet workers spawned).
+    dish::source::SingleInstance singleInstance;
+    const auto role = singleInstance.acquireOrForward(QString::fromStdString(launch.rawUri),
+                                                      activationToken);
+    if (role == dish::source::SingleInstanceRole::ForwardedToPrimary) { return 0; }
+
     installUiTranslator();
     applyUiAppearance(app);
 
@@ -92,5 +121,9 @@ int main(int argc, char* argv[]) {
     // runQmlApp owns the engine and exposes the model to QML as the `App` singleton.
     dish::AppModel model;
     model.start();
-    return dish::qml::runQmlApp(model);
+    dish::qml::QmlLaunchOptions qmlLaunch;
+    qmlLaunch.startInBackground = launch.startInBackground;
+    qmlLaunch.initialDeepLink = launch.deepLink;
+    qmlLaunch.singleInstance = &singleInstance;
+    return dish::qml::runQmlApp(model, qmlLaunch);
 }

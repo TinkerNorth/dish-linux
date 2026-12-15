@@ -131,6 +131,18 @@
         <source>This version of Dish is no longer supported. Please update.</source>
         <translation>Ova verzija Disha više nije podržana. Ažurirajte je.</translation>
     </message>
+    <message>
+        <source>Controller</source>
+        <translation>Kontroler</translation>
+    </message>
+    <message>
+        <source>PC</source>
+        <translation>Računar</translation>
+    </message>
+    <message>
+        <source>Diagnostics</source>
+        <translation>Dijagnostika</translation>
+    </message>
 </context>
 <context>
     <name>ApplyOverlay</name>
@@ -750,6 +762,65 @@
     <message>
         <source>Add a controller</source>
         <translation>Dodaj kontroler</translation>
+    </message>
+</context>
+<context>
+    <name>ControllerContextMenu</name>
+    <message>
+        <source>Controller</source>
+        <translation>Kontroler</translation>
+    </message>
+    <message>
+        <source>Unbound from %1</source>
+        <translation>Odvezano od %1</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Poništi</translation>
+    </message>
+    <message>
+        <source>Binding removed</source>
+        <translation>Povezivanje uklonjeno</translation>
+    </message>
+    <message>
+        <source>Open controller</source>
+        <translation>Otvori kontroler</translation>
+    </message>
+    <message>
+        <source>Configure binding…</source>
+        <translation>Podesi povezivanje…</translation>
+    </message>
+    <message>
+        <source>Bind…</source>
+        <translation>Poveži…</translation>
+    </message>
+    <message>
+        <source>Configure controls…</source>
+        <translation>Podesi kontrole…</translation>
+    </message>
+    <message>
+        <source>Configure controls</source>
+        <translation>Podesi kontrole</translation>
+    </message>
+    <message>
+        <source>Unbind</source>
+        <translation>Odveži</translation>
+    </message>
+    <message>
+        <source>its PC</source>
+        <translation>njegov računar</translation>
+    </message>
+    <message>
+        <source>Unbind %1?</source>
+        <translation>Odvezati %1?</translation>
+    </message>
+    <message>
+        <source>Streaming from this controller to %1 will stop immediately.</source>
+        <translation>Strimovanje s ovog kontrolera na %1 će odmah prestati.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Otkaži</translation>
     </message>
 </context>
 <context>
@@ -2715,18 +2786,6 @@
         <translation>Neaktivno</translation>
     </message>
     <message>
-        <source>Unbound from %1</source>
-        <translation>Odvezano od %1</translation>
-    </message>
-    <message>
-        <source>Undo</source>
-        <translation>Poništi</translation>
-    </message>
-    <message>
-        <source>Binding removed</source>
-        <translation>Povezivanje uklonjeno</translation>
-    </message>
-    <message>
         <source>Controllers</source>
         <translation>Kontroleri</translation>
     </message>
@@ -2837,42 +2896,6 @@
     <message>
         <source>Mouse control not supported</source>
         <translation>Kontrola miša nije podržana</translation>
-    </message>
-    <message>
-        <source>Open controller</source>
-        <translation>Otvori kontroler</translation>
-    </message>
-    <message>
-        <source>Configure binding…</source>
-        <translation>Podesi povezivanje…</translation>
-    </message>
-    <message>
-        <source>Bind…</source>
-        <translation>Poveži…</translation>
-    </message>
-    <message>
-        <source>Unbind</source>
-        <translation>Odveži</translation>
-    </message>
-    <message>
-        <source>its PC</source>
-        <translation>njegov računar</translation>
-    </message>
-    <message>
-        <source>Configure controls…</source>
-        <translation>Podesi kontrole…</translation>
-    </message>
-    <message>
-        <source>Configure controls</source>
-        <translation>Podesi kontrole</translation>
-    </message>
-    <message>
-        <source>Unbind %1?</source>
-        <translation>Odvezati %1?</translation>
-    </message>
-    <message>
-        <source>Streaming from this controller to %1 will stop immediately.</source>
-        <translation>Strimovanje s ovog kontrolera na %1 će odmah prestati.</translation>
     </message>
     <message>
         <source>Cancel</source>
@@ -4428,6 +4451,69 @@
     </message>
 </context>
 <context>
+    <name>PcContextMenu</name>
+    <message>
+        <source>Open PC</source>
+        <translation>Otvori računar</translation>
+    </message>
+    <message>
+        <source>PC</source>
+        <translation>Računar</translation>
+    </message>
+    <message>
+        <source>Pair</source>
+        <translation>Upari</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Otkaži</translation>
+    </message>
+    <message>
+        <source>Disconnect</source>
+        <translation>Prekini vezu</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>Poveži se</translation>
+    </message>
+    <message>
+        <source>Copy address</source>
+        <translation>Kopiraj adresu</translation>
+    </message>
+    <message>
+        <source>Address copied.</source>
+        <translation>Adresa kopirana.</translation>
+    </message>
+    <message>
+        <source>Forget PC…</source>
+        <translation>Zaboravi računar…</translation>
+    </message>
+    <message>
+        <source>Forget PC</source>
+        <translation>Zaboravi računar</translation>
+    </message>
+    <message>
+        <source>Forget %1?</source>
+        <translation>Zaboraviti %1?</translation>
+    </message>
+    <message>
+        <source>Its pairing key will be deleted, and you’ll need to pair again.</source>
+        <translation>Ključ za uparivanje biće obrisan i moraćete se ponovo upariti.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n binding(s) ride on this PC and will be removed:</source>
+        <translation>
+            <numerusform>%n povezivanje koristi ovaj računar i biće uklonjeno:</numerusform>
+            <numerusform>%n povezivanja koriste ovaj računar i biće uklonjena:</numerusform>
+            <numerusform>%n povezivanja koristi ovaj računar i biće uklonjeno:</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Forget</source>
+        <translation>Zaboravi</translation>
+    </message>
+</context>
+<context>
     <name>PcDetailPage</name>
     <message>
         <source>PC</source>
@@ -5271,10 +5357,6 @@
         <translation>Prečice na tastaturi</translation>
     </message>
     <message>
-        <source>Ctrl+1 Home · Ctrl+2 Controllers · Ctrl+3 Connections · Ctrl+4 or Ctrl+, Settings · Ctrl+N Set up · Ctrl+Q Quit · Alt+Left Back · F6 Switch pane</source>
-        <translation>Ctrl+1 Početna · Ctrl+2 Kontroleri · Ctrl+3 Veze · Ctrl+4 ili Ctrl+, Postavke · Ctrl+N Podešavanje · Ctrl+Q Izlaz · Alt+Lijevo Nazad · F6 Promijeni okno</translation>
-    </message>
-    <message>
         <source>Diagnostics and support</source>
         <translation>Dijagnostika i podrška</translation>
     </message>
@@ -5365,6 +5447,22 @@
     <message>
         <source>Check again</source>
         <translation>Provjeri ponovo</translation>
+    </message>
+    <message>
+        <source>Start Dish at login</source>
+        <translation>Pokreni Dish pri prijavi</translation>
+    </message>
+    <message>
+        <source>Launch Dish in the background when you sign in.</source>
+        <translation>Pokreni Dish u pozadini kada se prijaviš.</translation>
+    </message>
+    <message>
+        <source>Launch Dish automatically when you sign in.</source>
+        <translation>Pokreni Dish automatski kada se prijaviš.</translation>
+    </message>
+    <message>
+        <source>Ctrl+1 Home · Ctrl+2 Controllers · Ctrl+3 Connections · Ctrl+4 or Ctrl+, Settings · Ctrl+N Set up · F5 or Ctrl+R Scan · Ctrl+Q Quit · Alt+Left or Backspace Back · F6 / Shift+F6 Switch pane</source>
+        <translation>Ctrl+1 Početna · Ctrl+2 Kontroleri · Ctrl+3 Veze · Ctrl+4 ili Ctrl+, Postavke · Ctrl+N Podešavanje · F5 ili Ctrl+R Skeniraj · Ctrl+Q Izlaz · Alt+Lijevo ili Backspace Nazad · F6 / Shift+F6 Promijeni okno</translation>
     </message>
 </context>
 <context>
@@ -6592,6 +6690,30 @@
         <source>Controllers keep streaming. Quit from the tray icon.</source>
         <translation>Kontroleri nastavljaju strimati. Izađite preko ikone u traci.</translation>
     </message>
+    <message>
+        <source>Start Dish in the background when you sign in so controllers can stream without opening the window.</source>
+        <translation>Pokreni Dish u pozadini pri prijavi kako bi kontroleri mogli strimati bez otvaranja prozora.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Streaming · %n controller(s)</source>
+        <translation>
+            <numerusform>Striming · %n kontroler</numerusform>
+            <numerusform>Striming · %n kontrolera</numerusform>
+            <numerusform>Striming · %n kontrolera</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n PC(s) online</source>
+        <translation>
+            <numerusform>%n računar na mreži</numerusform>
+            <numerusform>%n računara na mreži</numerusform>
+            <numerusform>%n računara na mreži</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Running in background</source>
+        <translation>Radi u pozadini</translation>
+    </message>
 </context>
 <context>
     <name>dish::net::PairingOutcome</name>
@@ -6783,6 +6905,13 @@
     </message>
 </context>
 <context>
+    <name>dish::source::FreedesktopNotifier</name>
+    <message>
+        <source>Show Dish</source>
+        <translation>Prikaži Dish</translation>
+    </message>
+</context>
+<context>
     <name>dish::source::StatusNotifierTrayIcon</name>
     <message>
         <source>Idle</source>
@@ -6803,6 +6932,46 @@
     <message>
         <source>Quit</source>
         <translation>Izađi</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n PC(s) need attention</source>
+        <translation>
+            <numerusform>%n računar zahtijeva pažnju</numerusform>
+            <numerusform>%n računara zahtijevaju pažnju</numerusform>
+            <numerusform>%n računara zahtijeva pažnju</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n PC(s) online</source>
+        <translation>
+            <numerusform>%n računar na mreži</numerusform>
+            <numerusform>%n računara na mreži</numerusform>
+            <numerusform>%n računara na mreži</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Streaming · %n controller(s)</source>
+        <translation>
+            <numerusform>Striming · %n kontroler</numerusform>
+            <numerusform>Striming · %n kontrolera</numerusform>
+            <numerusform>Striming · %n kontrolera</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Stop streaming</source>
+        <translation>Zaustavi striming</translation>
+    </message>
+    <message>
+        <source>Scanning…</source>
+        <translation>Skeniranje…</translation>
+    </message>
+    <message>
+        <source>Scan again</source>
+        <translation>Skeniraj ponovo</translation>
+    </message>
+    <message>
+        <source>Diagnostics</source>
+        <translation>Dijagnostika</translation>
     </message>
 </context>
 <context>

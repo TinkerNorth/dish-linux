@@ -10,6 +10,7 @@
 #include "qml/chrome/ForeignTypes.h"
 #include "qml/chrome/ThemeBridge.h"
 #include "qml/chrome/TokensBridge.h"
+#include "source/system/SingleInstance.h"
 #include "UI/common/ExternalLink.h"
 
 #include "UI/Theme.h"
@@ -135,29 +136,37 @@ void wireThemeRefresh(QQmlApplicationEngine& engine, dish::AppModel& model,
                       dish::qml::AppViewModel& appVm, dish::chrome::ThemeBridge* themeBridge) {
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreated, qApp,
-        [themeBridge](QObject* obj, const QUrl&) {
+        [&appVm, themeBridge](QObject* obj, const QUrl&) {
             auto* window = qobject_cast<QQuickWindow*>(obj);
             if (window == nullptr) { return; }
             QScreen* screen = window->screen();
             if (screen == nullptr) { screen = QGuiApplication::primaryScreen(); }
             if (screen != nullptr) {
                 const QRect avail = screen->availableGeometry();
-                const dish::ui::WindowSize launch =
-                    dish::ui::clampedLaunchWindowSize(avail.width(), avail.height());
-                if (window->width() > launch.width) { window->setWidth(launch.width); }
-                if (window->height() > launch.height) { window->setHeight(launch.height); }
+                const dish::ui::WindowSize launch = dish::ui::clampedRestoredWindowSize(
+                    appVm.windowWidth(), appVm.windowHeight(), avail.width(), avail.height());
+                window->setWidth(launch.width);
+                window->setHeight(launch.height);
             }
-            if (themeBridge) { themeBridge->refresh(); }
+            if (appVm.windowMaximized() && window->isVisible()) {
+                window->setVisibility(QWindow::Maximized);
+            }
+            if (themeBridge != nullptr) { themeBridge->refresh(); }
         },
         Qt::DirectConnection);
     appVm.setThemeAppliedSink([themeBridge](bool) {
-        if (themeBridge) { themeBridge->refresh(); }
+        if (themeBridge != nullptr) { themeBridge->refresh(); }
     });
-    if (themeBridge) {
+    if (themeBridge != nullptr) {
         QObject::connect(themeBridge, &dish::chrome::ThemeBridge::systemAppearanceChanged, qApp,
                          [&model, themeBridge]() {
                              if (model.themeStore()->mode() == dish::source::ThemeMode::System) {
-                                 resolveStartupAppearance(model);
+                                 if (const auto pushed = themeBridge->lastSystemAppearance()) {
+                                     dish::ui::setActiveAppearance(*pushed,
+                                                                   dish::ui::activeHighContrast());
+                                 } else {
+                                     resolveStartupAppearance(model);
+                                 }
                                  themeBridge->refresh();
                              }
                          });
@@ -166,7 +175,7 @@ void wireThemeRefresh(QQmlApplicationEngine& engine, dish::AppModel& model,
 
 } // namespace
 
-int runQmlApp(dish::AppModel& model) {
+int runQmlApp(dish::AppModel& model, const QmlLaunchOptions& options) {
     // Every kit control is custom-painted from Theme tokens, so the platform styles would only
     // fight them.
     QQuickStyle::setStyle(QStringLiteral("Basic"));
@@ -179,6 +188,17 @@ int runQmlApp(dish::AppModel& model) {
 
     // Declared before the engine so it outlives it.
     dish::qml::AppViewModel appVm(&model);
+    appVm.setStartInBackground(options.startInBackground);
+    if (options.initialDeepLink.has_value()) { appVm.setInitialDeepLink(*options.initialDeepLink); }
+    if (options.singleInstance != nullptr) {
+        QObject::connect(options.singleInstance, &dish::source::SingleInstance::activateRequested,
+                         &appVm, &dish::qml::AppViewModel::dispatchActivate);
+        QObject::connect(options.singleInstance, &dish::source::SingleInstance::openUriRequested,
+                         &appVm, &dish::qml::AppViewModel::dispatchDeepLinkUri);
+        QObject::connect(options.singleInstance,
+                         &dish::source::SingleInstance::activateActionRequested, &appVm,
+                         &dish::qml::AppViewModel::dispatchDesktopAction);
+    }
 
     resolveStartupAppearance(model);
     auto bridges = registerChromeSingletons();

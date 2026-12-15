@@ -170,11 +170,13 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
       themeController_(themeStore_.state()), crashController_(crashStore_.state(), &crashBackend_),
       tray_(source::makeSystemTrayIcon()),
       notifier_(std::make_unique<source::FreedesktopNotifier>()),
+      backgroundPortal_(std::make_unique<source::BackgroundPortal>()),
       sleepMonitor_(std::make_unique<source::LogindSleepMonitor>()),
-      backgroundCoordinator_(new composer::BackgroundCoordinator(&backgroundStore_, tray_.get(),
-                                                                 notifier_.get(), this)),
+      backgroundCoordinator_(new composer::BackgroundCoordinator(
+          &backgroundStore_, tray_.get(), notifier_.get(), this, backgroundPortal_.get())),
       sleepCoordinator_(new composer::SleepCoordinator(sleepMonitor_.get(), connections_, this)),
-      trayComposer_(backgroundCoordinator_->windowVisible(), streamingSlotCount_),
+      trayComposer_(backgroundCoordinator_->windowVisible(), streamingSlotCount_, onlinePcsCount_,
+                    troublePcsCount_, scanningActive_),
       trayController_(trayComposer_.state(), tray_.get()), updateChecker_(&updatePrefs_, this),
       catalogHttp_(new net::HTTPClient(this)), catalogRepo_(catalogHttp_),
       motionEnabledStore_(&motionPrefRepo_), joystickRemapStore_(&joystickRemapRepo_),
@@ -225,9 +227,24 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
     // states reach the UI through the same stateChanged() the satellite pool
     // uses. The manager already coalesces on the Qt main thread.
     QObject::connect(moonlight_, &source::moon::MoonlightManager::rowsChanged, this, [this] {
+        republishTrayMetrics();
         evaluateDiscovery();
         emit stateChanged();
     });
+    QObject::connect(wifi_, &net::WifiConnectionManager::scanningChanged, this,
+                     &AppModel::republishTrayMetrics);
+    QObject::connect(moonlight_, &source::moon::MoonlightManager::scanningChanged, this,
+                     &AppModel::republishTrayMetrics);
+    QObject::connect(backgroundCoordinator_,
+                     &composer::BackgroundCoordinator::stopStreamingRequested, this,
+                     &AppModel::stopAllStreaming);
+    QObject::connect(backgroundCoordinator_, &composer::BackgroundCoordinator::scanAgainRequested,
+                     this, &AppModel::rescanNow);
+    backgroundStatusSub_ = trayComposer_.state().subscribe(
+        [this](const reducer::TrayPresentation& presentation) {
+            backgroundCoordinator_->updateBackgroundStatus(presentation);
+        },
+        /*emitCurrent=*/false);
 
     foregroundDiscoveryTimer_->setInterval(reducer::kForegroundDiscoveryIntervalMs);
     QObject::connect(foregroundDiscoveryTimer_, &QTimer::timeout, this, [this] {
@@ -506,6 +523,7 @@ AppModel::~AppModel() {
     // Unregister the tray item and drop the suspend delay lock explicitly: a
     // panel that outlives us must not keep drawing a dead item, and a leaked
     // delay lock makes the next suspend wait out logind's timeout.
+    backgroundStatusSub_ = arch::Observable<reducer::TrayPresentation>::Subscription{};
     trayController_.stop();
     sleepMonitor_->stop();
     // Drop each subscription before its store, so no late emission races
@@ -1281,6 +1299,7 @@ void AppModel::rebuild() {
     state_.busy = anySessionLinking();
     republishRouting();
     republishStreamingCount(hub_->bindings());
+    republishTrayMetrics();
     dropMuteForDepartedSlots();
     scheduleMoonlightReattach();
 
@@ -2076,6 +2095,50 @@ void AppModel::setDiscoverySurfaceActive(bool active) {
     if (onDiscoverySurface_ == active) { return; }
     onDiscoverySurface_ = active;
     evaluateDiscovery();
+}
+
+void AppModel::republishTrayMetrics() {
+    int online = 0;
+    int trouble = 0;
+    for (const auto& summary : state_.connections) {
+        if (summary.live == models::LinkState::Connected ||
+            summary.live == models::LinkState::Unstable) {
+            ++online;
+        }
+        if (summary.live == models::LinkState::Stale ||
+            summary.live == models::LinkState::Unstable) {
+            ++trouble;
+        }
+    }
+    if (moonlight_ != nullptr) {
+        for (const auto& row : moonlight_->rows()) {
+            if (row.link == source::moon::MoonlightLinkState::Live) { ++online; }
+            if (row.link == source::moon::MoonlightLinkState::Failed) { ++trouble; }
+        }
+    }
+    const bool scanning = (wifi_ != nullptr && wifi_->isScanning()) ||
+                          (moonlight_ != nullptr && moonlight_->isScanning());
+    onlinePcsCount_.set(online);
+    troublePcsCount_.set(trouble);
+    scanningActive_.set(scanning);
+}
+
+void AppModel::stopAllStreaming() {
+    for (const auto& summary : state_.connections) {
+        if (summary.live == models::LinkState::Connected ||
+            summary.live == models::LinkState::Unstable ||
+            summary.live == models::LinkState::Connecting) {
+            connections_->disconnectConnection(summary.id);
+        }
+    }
+    if (moonlight_ != nullptr) {
+        for (const auto& row : moonlight_->rows()) {
+            if (row.link == source::moon::MoonlightLinkState::Live ||
+                row.link == source::moon::MoonlightLinkState::Linking) {
+                moonlight_->disconnectHost(row.uuid);
+            }
+        }
+    }
 }
 
 void AppModel::rescanNow() {
