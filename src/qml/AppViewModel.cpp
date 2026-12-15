@@ -1988,16 +1988,18 @@ void AppViewModel::refreshBluetoothState() {
     bluetoothProbeInFlight_ = true;
     const QPointer<AppViewModel> self(this);
     source::probeBluetoothRadioAsync(this, [self](const source::BluetoothRadioState radio) {
-        if (!self) { return; }
-        self->bluetoothProbeInFlight_ = false;
-        if (radio.present != self->bluetoothPresent_ || radio.enabled != self->bluetoothEnabled_) {
-            self->bluetoothPresent_ = radio.present;
-            self->bluetoothEnabled_ = radio.enabled;
-            emit self->bluetoothChanged();
+        AppViewModel* const vm = self.data();
+        if (vm == nullptr) { return; }
+        vm->bluetoothProbeInFlight_ = false;
+        if (radio.present != vm->bluetoothPresent_ || radio.enabled != vm->bluetoothEnabled_) {
+            vm->bluetoothPresent_ = radio.present;
+            vm->bluetoothEnabled_ = radio.enabled;
+            emit vm->bluetoothChanged();
         }
-        if (self->bluetoothProbePending_) {
-            self->bluetoothProbePending_ = false;
-            self->refreshBluetoothState();
+        AppViewModel* const current = self.data();
+        if (current != nullptr && current->bluetoothProbePending_) {
+            current->bluetoothProbePending_ = false;
+            current->refreshBluetoothState();
         }
     });
 }

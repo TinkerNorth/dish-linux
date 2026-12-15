@@ -78,9 +78,12 @@ void HttpControllerDbGateway::get(const QString& path, const QByteArray& ifNoneM
 
 // Cut off at the cap rather than buffered and refused afterwards.
 void HttpControllerDbGateway::onProgress(qint64 received, qint64 /*total*/) {
-    if (received > cap_ && !reply_.isNull()) {
-        tooLarge_ = true;
-        reply_->abort();
+    if (received > cap_) {
+        QNetworkReply* const reply = reply_.data();
+        if (reply != nullptr) {
+            tooLarge_ = true;
+            reply->abort();
+        }
     }
 }
 

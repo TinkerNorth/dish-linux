@@ -272,7 +272,7 @@
     </message>
     <message>
         <source>Waiting on a destination.</source>
-        <translation>En attente d'une destination.</translation>
+        <translation>En attente d&apos;une destination.</translation>
     </message>
     <message>
         <source>Couldn’t read the catalog from %1. Retry to resolve it.</source>
@@ -300,7 +300,7 @@
     </message>
     <message>
         <source>%1 has no %2.</source>
-        <translation>%1 n'a pas de %2.</translation>
+        <translation>%1 n&apos;a pas de %2.</translation>
     </message>
     <message>
         <source>Dish can’t use the touchpad as a mouse.</source>
@@ -328,7 +328,7 @@
     </message>
     <message>
         <source>A Bluetooth host has no channel for it. Bind to a Satellite host.</source>
-        <translation>Un hôte Bluetooth n'a aucun canal pour cela. Liez la manette à un hôte Satellite.</translation>
+        <translation>Un hôte Bluetooth n&apos;a aucun canal pour cela. Liez la manette à un hôte Satellite.</translation>
     </message>
     <message>
         <source>%1 doesn’t advertise mouse control.</source>

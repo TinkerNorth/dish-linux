@@ -80,18 +80,25 @@ export APPIMAGE_EXTRACT_AND_RUN=1
 # is compiled into the binary by qt_add_qml_module, so without this the AppImage
 # builds clean and dies at startup on `module "QtQuick" is not installed`.
 export QML_SOURCES_PATHS="${repo_root}/src/qml"
-# Every page imports Dish.Chrome, the app's own module, compiled into the binary
-# under qrc:/qt/qml/Dish/Chrome. The scanner only searches Qt's qml directory,
-# so it reported the module missing. Hand it the module's qmldir and qmltypes
-# (and nothing else) as an import path: the scanner then resolves it, follows
-# its dependencies, and deploys just those two files, whose generated qmldir
-# says `prefer :/qt/qml/Dish/Chrome/`, so the engine still loads the compiled
-# module from the binary.
-chrome_module="${build_dir}/cmake/Dish/Chrome"
+# Every page imports Dish.Chrome and the kit controls import Dish.Kit.Face,
+# both compiled into the binary under qrc:/qt/qml/Dish/... The scanner only
+# searches Qt's qml directory, so it reported them missing. Hand it each
+# module's qmldir and qmltypes (and nothing else) as an import path: the scanner
+# then resolves them, follows their dependencies, and deploys just those files,
+# whose generated qmldir says `prefer :/qt/qml/Dish/.../`, so the engine still
+# loads the compiled modules from the binary.
 scan_imports="${build_dir}/qml-imports"
-mkdir -p "${scan_imports}/Dish/Chrome"
-cp "${chrome_module}/qmldir" "${scan_imports}/Dish/Chrome/"
-cp "${chrome_module}"/*.qmltypes "${scan_imports}/Dish/Chrome/"
+stage_compiled_qml_module() {
+    local src_dir="$1"
+    local uri_path="$2"
+    mkdir -p "${scan_imports}/${uri_path}"
+    cp "${src_dir}/qmldir" "${scan_imports}/${uri_path}/"
+    if compgen -G "${src_dir}"/*.qmltypes >/dev/null; then
+        cp "${src_dir}"/*.qmltypes "${scan_imports}/${uri_path}/"
+    fi
+}
+stage_compiled_qml_module "${build_dir}/cmake/Dish/Chrome" "Dish/Chrome"
+stage_compiled_qml_module "${build_dir}/cmake/qml/Dish/Kit/Face" "Dish/Kit/Face"
 export QML_MODULES_PATHS="${scan_imports}"
 # Qt6::Svg is linked, but the image-format plugin that renders the window icon
 # is loaded at run time and has no DT_NEEDED to be found by.
@@ -152,10 +159,12 @@ if grep -E '(^|\] )ERROR:' "${deploy_log}"; then
     echo "::error::linuxdeploy reported an error while building the AppDir (above)" >&2
     exit 1
 fi
-if ! grep -q 'prefer :/qt/qml/Dish/Chrome/' "${appdir}/usr/qml/Dish/Chrome/qmldir" 2>/dev/null; then
-    echo "::error::the AppDir's Dish/Chrome/qmldir does not defer to the compiled module" >&2
-    exit 1
-fi
+for uri_path in "Dish/Chrome" "Dish/Kit/Face"; do
+    if ! grep -q "prefer :/qt/qml/${uri_path}/" "${appdir}/usr/qml/${uri_path}/qmldir" 2>/dev/null; then
+        echo "::error::the AppDir's ${uri_path}/qmldir does not defer to the compiled module" >&2
+        exit 1
+    fi
+done
 must_have=(
     "platforms/libqxcb.so"
     "platforms/libqoffscreen.so"
