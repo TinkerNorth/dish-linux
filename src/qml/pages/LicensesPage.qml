@@ -9,7 +9,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import "../kit" as Kit
 import Dish.Chrome
@@ -23,8 +23,6 @@ Kit.Page {
 
     // Read once: the manifest is a static resource, so there is nothing to notify on.
     readonly property var entries: App.licenses()
-
-    readonly property int bodyWidth: 640
 
     // `·` is the app's one separator outside the contract's "<ip> • UDP <port>".
     function metaLine(entry) {
@@ -42,7 +40,7 @@ Kit.Page {
     }
 
     ColumnLayout {
-        width: Math.min(licensesPage.bodyWidth, parent ? parent.width : 0)
+        width: Math.min(Tokens.contentMaxReading, parent ? parent.width : 0)
         spacing: Tokens.s5
 
         // Every list carries an empty state, even one that is never empty in practice.
@@ -74,7 +72,7 @@ Kit.Page {
             text: qsTr("Dish %1 · TinkerNorth · LGPL-3.0").arg(App.appVersion)
             color: Theme.muted
             font.family: Tokens.monoFamily
-            font.pixelSize: Tokens.textMeta
+            font.pixelSize: Tokens.textDetail
             wrapMode: Text.WordWrap
         }
     }

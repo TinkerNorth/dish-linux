@@ -179,6 +179,8 @@ bool isPrivateIpv6(const std::array<std::uint8_t, 16>& b) {
 
 } // namespace
 
+bool isIpv4Literal(const std::string& host) { return parseIpv4(host).has_value(); }
+
 bool isPrivateHostLiteral(const std::string& host) {
     // Strip the IPv6 URL-authority brackets, e.g. "[fe80::1]".
     std::string h = host;
@@ -189,5 +191,36 @@ bool isPrivateHostLiteral(const std::string& host) {
 }
 
 bool isIpv6Address(const std::string& host) { return host.find(':') != std::string::npos; }
+
+ResolvedHostPolicyResult
+selectResolvedSatelliteIpv4(const std::vector<std::string>& resolvedAddresses) {
+    bool sawIpv6 = false;
+    bool sawPublicIpv4 = false;
+    std::string firstPrivateIpv4;
+
+    for (const auto& addr : resolvedAddresses) {
+        if (isIpv6Address(addr)) {
+            sawIpv6 = true;
+            continue;
+        }
+        const auto v4 = parseIpv4(addr);
+        if (!v4.has_value()) { continue; }
+        if (isPrivateIpv4(*v4)) {
+            if (firstPrivateIpv4.empty()) { firstPrivateIpv4 = addr; }
+        } else {
+            sawPublicIpv4 = true;
+        }
+    }
+
+    if (sawPublicIpv4) {
+        return ResolvedHostPolicyResult{ResolvedAddressVerdict::RefusedNonLocalIpv4, {}};
+    }
+    if (!firstPrivateIpv4.empty()) {
+        return ResolvedHostPolicyResult{ResolvedAddressVerdict::AcceptedPrivateIpv4,
+                                        firstPrivateIpv4};
+    }
+    if (sawIpv6) { return ResolvedHostPolicyResult{ResolvedAddressVerdict::RefusedIpv6Only, {}}; }
+    return ResolvedHostPolicyResult{ResolvedAddressVerdict::Unresolved, {}};
+}
 
 } // namespace dish::net

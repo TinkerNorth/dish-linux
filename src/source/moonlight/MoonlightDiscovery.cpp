@@ -117,18 +117,22 @@ std::optional<DiscoveredMoonlightHost> parseMoonlightResponse(const std::uint8_t
 
 } // namespace detail
 
-QList<DiscoveredMoonlightHost> MoonlightDiscovery::discover(int timeoutMs) {
+QList<DiscoveredMoonlightHost> MoonlightDiscovery::discover(int timeoutMs,
+                                                            const std::atomic<bool>* cancel) {
     QList<DiscoveredMoonlightHost> result;
     QSet<QString> seen;
     // Keyed on the address alone: a Moonlight host serves one session, whatever ports it names.
-    net::mdnsScan(buildQuery(), timeoutMs, [&](const std::uint8_t* p, std::size_t n) {
-        const auto host = detail::parseMoonlightResponse(p, n);
-        if (!host) { return false; }
-        if (seen.contains(host->address)) { return false; }
-        seen.insert(host->address);
-        result.append(*host);
-        return true;
-    });
+    net::mdnsScan(
+        buildQuery(), timeoutMs,
+        [&](const std::uint8_t* p, std::size_t n) {
+            const auto host = detail::parseMoonlightResponse(p, n);
+            if (!host) { return false; }
+            if (seen.contains(host->address)) { return false; }
+            seen.insert(host->address);
+            result.append(*host);
+            return true;
+        },
+        cancel);
     return result;
 }
 

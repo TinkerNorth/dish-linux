@@ -9,7 +9,7 @@
 // its surface open, so the caller decides.
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
 
@@ -35,7 +35,17 @@ Popup {
     modal: true
     dim: true
     anchors.centerIn: Overlay.overlay
-    width: Math.min(preferredWidth, (parent ? parent.width : preferredWidth) - 48)
+    readonly property real maxDialogWidth:
+        Overlay.overlay
+        ? Math.max(240, Math.min(Tokens.sheetMaxWidth, Overlay.overlay.width - 32))
+        : Tokens.sheetMaxWidth
+    readonly property real maxDialogHeight:
+        Overlay.overlay && Overlay.overlay.height > 48 ? Overlay.overlay.height - 48 : 0
+
+    width: Math.min(Math.round(dialog.preferredWidth * Tokens.textScale), dialog.maxDialogWidth)
+    implicitHeight: dialog.maxDialogHeight > 0
+                    ? Math.min(dialogLayout.implicitHeight, dialog.maxDialogHeight)
+                    : dialogLayout.implicitHeight
     padding: 0
     closePolicy: Popup.CloseOnEscape
 
@@ -52,6 +62,7 @@ Popup {
     }
 
     contentItem: ColumnLayout {
+        id: dialogLayout
         spacing: Tokens.s6
 
         Eyebrow {
@@ -77,17 +88,32 @@ Popup {
             Layout.rightMargin: Tokens.s9
         }
 
-        ColumnLayout {
-            id: bodyColumn
-            spacing: Tokens.s6
+        ScrollView {
+            id: bodyScroll
+            clip: true
+            focusPolicy: Qt.NoFocus
+            activeFocusOnTab: false
+            contentWidth: availableWidth
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            Layout.preferredHeight: bodyColumn.implicitHeight
+            Layout.maximumHeight: bodyColumn.implicitHeight
             Layout.leftMargin: Tokens.s9
             Layout.rightMargin: Tokens.s9
+
+            ColumnLayout {
+                id: bodyColumn
+                width: bodyScroll.availableWidth
+                spacing: Tokens.s6
+            }
         }
 
-        RowLayout {
+        Flow {
             spacing: Tokens.s4
             Layout.alignment: Qt.AlignRight
+            Layout.maximumWidth: Math.max(0, dialog.width - 2 * Tokens.s9)
             Layout.bottomMargin: Tokens.s9
             Layout.leftMargin: Tokens.s9
             Layout.rightMargin: Tokens.s9

@@ -16,6 +16,8 @@
 #include <QList>
 #include <QString>
 
+#include <atomic>
+
 namespace dish::net {
 
 class DiscoveryGateway {
@@ -32,7 +34,7 @@ class DiscoveryGateway {
 
     // Run both discovery paths and return the merged, source-tagged list.
     // Blocking; call from a background thread.
-    static QList<models::DiscoveredServer> discover();
+    static QList<models::DiscoveredServer> discover(const std::atomic<bool>* cancel = nullptr);
 };
 
 } // namespace dish::net

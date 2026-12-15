@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// The one button type. States (hover, press, focus, disabled) are never
-// variants — `enabled: false` is what UI Automation and Narrator report.
+// The one button type. Routed through Dish.Kit.Face.ButtonFace (D-26, D-76).
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import Dish.Chrome
+import Dish.Kit.Face as Face
 
 Button {
     id: control
@@ -16,87 +16,122 @@ Button {
 
     property int variant: DishButton.Outline
     property int size: DishButton.Normal
+    property bool onTint: false
+    property string iconGlyph: ""
+    property bool iconOnly: false
 
     readonly property bool compact: control.size === DishButton.Small
-    // The installer's verb: one per face, fill-width at the use site.
     readonly property bool large: control.size === DishButton.Large
 
-    // The label colour, and for the outlined variants the border colour too.
     readonly property color foreground: !control.enabled ? Theme.disabledFg
                                       : control.variant === DishButton.Primary ? Theme.onPrimary
                                       : control.variant === DishButton.Destructive ? Theme.error
-                                      : Theme.primary
+                                      : Theme.onSurface
 
     focusPolicy: Qt.StrongFocus
     hoverEnabled: true
 
-    font.pixelSize: control.large ? 15 : control.compact ? Tokens.textMeta : Tokens.textBase
-    font.weight: control.large ? Font.DemiBold : Font.Medium
-    implicitHeight: control.large ? 46 : control.compact ? 24 : 30
-    leftPadding: control.compact ? Tokens.s5 : Tokens.s6
-    rightPadding: control.compact ? Tokens.s5 : Tokens.s6
+    font.pixelSize: control.large ? Tokens.textHeading
+                  : control.compact ? Tokens.textDetail
+                  : Tokens.textBase
+    font.weight: control.large ? Font.DemiBold : buttonFace.labelWeight
+    implicitHeight: control.large
+                    ? Math.max(Tokens.cardControlHeight + Tokens.s7,
+                               control.implicitContentHeight + Tokens.s8)
+                    : Math.max(Tokens.cardControlHeight,
+                               control.implicitContentHeight + Tokens.s4)
+    implicitWidth: control.iconOnly
+                   ? control.implicitHeight
+                   : Math.max(control.implicitContentWidth + control.leftPadding + control.rightPadding,
+                              control.implicitHeight)
+    leftPadding: control.iconOnly
+                 ? 0
+                 : Math.round((control.compact ? Tokens.s5 : Tokens.s6)
+                              * Math.min(Tokens.textScale, 1.5))
+    rightPadding: control.iconOnly
+                  ? 0
+                  : Math.round((control.compact ? Tokens.s5 : Tokens.s6)
+                               * Math.min(Tokens.textScale, 1.5))
 
-    // The corner tracks the height: the 46px verb rounds like a card, not
-    // like a chip.
-    readonly property int cornerRadius: control.large ? Tokens.radiusCard : Tokens.radiusButton
+    readonly property int cornerRadius: control.large ? Tokens.radiusCard : buttonFace.defaultRadius
 
     opacity: control.enabled ? 1.0 : Tokens.disabledOpacity
 
     Accessible.role: Accessible.Button
     Accessible.name: control.text
 
-    // Enter activates a focused button (desktop convention; the Basic style
-    // only wires Space). clicked() is emitted directly — there is no
-    // transient press state to animate for a key activation.
     Keys.onReturnPressed: control.clicked()
     Keys.onEnterPressed: control.clicked()
 
-    contentItem: Text {
-        text: control.text
-        font: control.font
-        color: control.foreground
-        horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
-        elide: Text.ElideRight
-    }
+    contentItem: Item {
+        id: contentRoot
+        implicitWidth: control.iconOnly
+                       ? Tokens.glyphSm
+                       : (glyphIcon.visible ? glyphIcon.width + contentRow.spacing : 0)
+                         + buttonLabel.implicitWidth
+        implicitHeight: control.iconOnly
+                        ? Tokens.glyphSm
+                        : Math.max(glyphIcon.visible ? glyphIcon.height : 0,
+                                   buttonLabel.implicitHeight)
 
-    background: Item {
-        Rectangle {
-            anchors.fill: parent
-            radius: control.cornerRadius
-            // The outlined pair wash over a transparent ground so the body still
-            // reads through a button placed on bare chrome.
-            color: control.variant === DishButton.Primary
-                     ? (!control.enabled ? Theme.surfaceDim
-                        : control.down || control.hovered ? Theme.primaryDark
-                        : Theme.primary)
-                 : control.variant === DishButton.Destructive
-                     ? (control.down ? Theme.alpha(Theme.error, 0.18)
-                        : control.hovered ? Theme.alpha(Theme.error, 0.12)
-                        : "transparent")
-                     : (control.down ? Theme.primaryPress
-                        : control.hovered ? Theme.primaryHover
-                        : "transparent")
-            border.width: control.variant === DishButton.Primary
-                          ? (control.visualFocus ? 1 : 0) : 1
-            border.color: control.variant === DishButton.Primary
-                          ? Theme.primary : control.foreground
+        Row {
+            id: contentRow
+            anchors.centerIn: parent
+            spacing: Tokens.s4
 
-            Behavior on color {
-                enabled: !Tokens.reducedMotion
-                ColorAnimation { duration: Tokens.durFast }
+            BrandGlyph {
+                id: glyphIcon
+                visible: control.iconGlyph.length > 0
+                         && (control.iconOnly || buttonFace.glyphWithWords)
+                width: Tokens.glyphSm
+                height: Tokens.glyphSm
+                glyph: control.iconGlyph.length > 0 ? control.iconGlyph : "gear"
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Text {
+                id: buttonLabel
+                visible: !control.iconOnly
+                width: contentRoot.width > 0
+                       ? Math.min(buttonLabel.implicitWidth,
+                                  Math.max(0, contentRoot.width
+                                              - (glyphIcon.visible
+                                                 ? glyphIcon.width + contentRow.spacing : 0)))
+                       : buttonLabel.implicitWidth
+                text: control.text
+                font: control.font
+                color: control.foreground
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+                anchors.verticalCenter: parent.verticalCenter
             }
         }
+    }
 
-        // visualFocus, not focus: a mouse press must never ring.
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -2
-            radius: control.cornerRadius + 2
-            visible: control.visualFocus
-            color: "transparent"
-            border.width: 2
-            border.color: Theme.focusRing
-        }
+    background: Face.ButtonFace {
+        id: buttonFace
+        cornerRadius: control.cornerRadius
+        filled: control.variant === DishButton.Primary
+        destructive: control.variant === DishButton.Destructive
+        onTint: control.onTint
+        controlEnabled: control.enabled
+        hovered: control.hovered
+        pressed: control.down
+        visualFocus: control.visualFocus
+        reducedMotion: Tokens.reducedMotion
+        transitionDuration: Tokens.durFast
+
+        surfaceDimColor: Theme.surfaceDim
+        primaryColor: Theme.primary
+        primaryStrongColor: Theme.primaryStrong
+        outlineStrongColor: Theme.outlineStrong
+        mutedStrongColor: Theme.mutedStrong
+        disabledColor: Theme.disabledFg
+        errorColor: Theme.error
+        errorFillColor: Theme.errorFill
+        hoverWashColor: Theme.hoverWash
+        pressWashColor: Theme.pressWash
+        focusRingColor: Theme.focusRing
     }
 }

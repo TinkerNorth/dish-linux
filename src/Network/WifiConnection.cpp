@@ -5,8 +5,11 @@
 
 #include "core/reducer/Reconcile.h"
 
+#include <QDateTime>
 #include <QSignalBlocker>
 
+#include <algorithm>
+#include <bit>
 #include <cmath>
 
 namespace dish::net {
@@ -107,6 +110,11 @@ void WifiConnection::teardownClient() {
     connectionId_.reset();
     lastAppliedEpoch_ = -1;
     mouseControlGranted_ = false;
+    mouseControlDenyReason_.clear();
+    totalActiveControllers_ = 0;
+    activeBitmap_ = 0;
+    otherSlots_ = 0;
+    pointerRefused_ = false;
     // Session-scoped, so a reconnect must not show the old figure. Every teardown
     // path emits changed() right after, so no telemetryChanged is needed.
     latencyTenthsMs_ = 0;
@@ -210,11 +218,138 @@ void WifiConnection::maybeRequestRekey(const SatelliteClient& c) {
     onRekey_();
 }
 
+void WifiConnection::setMaxControllers(int maxControllers) {
+    const int clamped = std::clamp(maxControllers, 1, 16);
+    if (maxControllers_ == clamped) { return; }
+    maxControllers_ = clamped;
+    emit telemetryChanged();
+}
+
+void WifiConnection::setMouseControlGrant(bool granted, const QString& denyReason) {
+    if (mouseControlGranted_ == granted && mouseControlDenyReason_ == denyReason) { return; }
+    mouseControlGranted_ = granted;
+    mouseControlDenyReason_ = denyReason;
+    emit telemetryChanged();
+}
+
+void WifiConnection::setLastCapabilities(const models::CapabilitiesDto& caps) {
+    lastCapabilities_ = caps;
+    if (caps.maxControllers > 0) { setMaxControllers(caps.maxControllers); }
+}
+
+QString WifiConnection::mouseControlStateToken() const {
+    if (mouseControlGranted_) { return QStringLiteral("granted"); }
+    if (mouseControlDenyReason_ ==
+        QLatin1String(proto::kHostDenyDisabledByHost.data(),
+                      static_cast<qsizetype>(proto::kHostDenyDisabledByHost.size()))) {
+        return QStringLiteral("disabledByHost");
+    }
+    if (mouseControlDenyReason_ ==
+        QLatin1String(proto::kHostDenyNotSupported.data(),
+                      static_cast<qsizetype>(proto::kHostDenyNotSupported.size()))) {
+        return QStringLiteral("notSupported");
+    }
+    if (lastCapabilities_.has_value() && lastCapabilities_->hasHostBlock &&
+        !lastCapabilities_->hostMouseControl.supported) {
+        return QStringLiteral("notSupported");
+    }
+    return {};
+}
+
+int WifiConnection::yourSlots() const {
+    if (state_ == SessionState::Live || state_ == SessionState::Faltering) {
+        const int ackYours = static_cast<int>(std::popcount(activeBitmap_));
+        if (ackYours > 0) { return ackYours; }
+    }
+    int registered = 0;
+    for (const auto& [slotId, b] : slots_) {
+        if (b.registered) { ++registered; }
+    }
+    return registered;
+}
+
+void WifiConnection::applySessionEvent(const reducer::SessionEvent& event) {
+    const auto reduced = reducer::reduce(sessionModel_, event);
+    const reducer::SessionModel next = reduced.next.value_or(reducer::SessionModel{});
+    if (next == sessionModel_) { return; }
+    sessionModel_ = next;
+    if (sessionModel_.phase == reducer::SessionPhase::Live) {
+        retryDeadlineMs_ = 0;
+        lastCloseReason_.clear();
+    }
+    emit telemetryChanged();
+}
+
+void WifiConnection::setRetryDeadlineMs(qint64 deadlineMs) {
+    if (retryDeadlineMs_ == deadlineMs) { return; }
+    retryDeadlineMs_ = deadlineMs;
+    emit telemetryChanged();
+}
+
+int WifiConnection::retryCountdownSec() const {
+    if (retryDeadlineMs_ <= 0) { return 0; }
+    const qint64 remainingMs = retryDeadlineMs_ - QDateTime::currentMSecsSinceEpoch();
+    if (remainingMs <= 0) { return 0; }
+    return static_cast<int>((remainingMs + 999) / 1000);
+}
+
+QString WifiConnection::sessionFailureToken() const {
+    if (!sessionModel_.failure.has_value()) { return {}; }
+    switch (*sessionModel_.failure) {
+    case reducer::SessionFailure::ServerShuttingDown:
+        return QStringLiteral("busy");
+    case reducer::SessionFailure::IdentityChanged:
+        return QStringLiteral("identityChanged");
+    case reducer::SessionFailure::AuthRejected:
+        return QStringLiteral("authRejected");
+    case reducer::SessionFailure::VersionMismatch:
+        return QStringLiteral("versionMismatch");
+    case reducer::SessionFailure::Declined:
+        return QStringLiteral("declined");
+    case reducer::SessionFailure::ServerError:
+    case reducer::SessionFailure::Unreachable:
+        return QStringLiteral("unreachable");
+    }
+    return {};
+}
+
+void WifiConnection::setLastCloseReason(const QString& reason) {
+    if (lastCloseReason_ == reason) { return; }
+    lastCloseReason_ = reason;
+    emit telemetryChanged();
+}
+
+void WifiConnection::applyPairingEvent(const reducer::PairEvent& event) {
+    const auto next = reducer::reducePairing(pairingState_, event);
+    if (next == pairingState_) { return; }
+    pairingState_ = next;
+    emit telemetryChanged();
+}
+
+void WifiConnection::publishAckTelemetry(const SatelliteClient& c) {
+    const int totalActive = std::max(0, static_cast<int>(c.activeControllerCount()));
+    const std::int32_t rawBitmap = c.serverBitmap();
+    const std::uint16_t bitmap =
+        rawBitmap >= 0 ? static_cast<std::uint16_t>(rawBitmap) : registeredBitmap();
+    const int nextOther = proto::computeOtherSlots(totalActive, bitmap);
+    const bool nextRefused = c.pointerRefused();
+    if (totalActive == totalActiveControllers_ && bitmap == activeBitmap_ &&
+        nextOther == otherSlots_ && nextRefused == pointerRefused_) {
+        return;
+    }
+    totalActiveControllers_ = totalActive;
+    activeBitmap_ = bitmap;
+    otherSlots_ = nextOther;
+    pointerRefused_ = nextRefused;
+    emit telemetryChanged();
+}
+
 void WifiConnection::onAliveTick() {
     const auto c = clientRef_.get();
     if (!c) { return; }
 
     publishLatency(*c);
+    publishAckTelemetry(*c);
     if (reportedGone(*c)) { return; }
     applySteadyState(*c);
     // A nudge only: the manager does the GET-then-rePUT solely when epoch or bitmap actually

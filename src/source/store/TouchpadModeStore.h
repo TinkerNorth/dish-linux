@@ -57,6 +57,18 @@ class TouchpadModeStore : public arch::StateSource<TouchpadModeMap> {
         });
     }
 
+    // Remove the persisted pick for a satellite if one existed (used when
+    // rolling back a newly written bind on cancel).
+    void clearMode(const std::string& satelliteId) {
+        if (repo_ != nullptr) { repo_->remove(QString::fromStdString(satelliteId)); }
+        setState([&](const TouchpadModeMap& current) {
+            if (current.find(satelliteId) == current.end()) { return current; }
+            TouchpadModeMap next = current;
+            next.erase(satelliteId);
+            return next;
+        });
+    }
+
   private:
     static TouchpadModeMap hydrate(repository::TouchpadModeRepository* repo) {
         TouchpadModeMap out;

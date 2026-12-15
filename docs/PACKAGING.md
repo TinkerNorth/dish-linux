@@ -15,14 +15,14 @@ udev rule**.
 | `${datadir}/icons/hicolor/{16,24,32,48,64,128,256,512}x…/apps/com.tinkernorth.Dish.png` | raster ladder | menus that do not read the scalable dir. Sizes below 512 are rendered from the SVG at build time and need `rsvg-convert`; without it only the scalable and 512 icons install |
 | `${prefix}/lib/udev/rules.d/70-dish-hidraw.rules` | hidraw access | without it every USB-direct claim fails `PermissionDenied` |
 | `${mandir}/man1/dish.1.gz` | man page | |
-| `${datadir}/doc/dish/{LICENSE,COPYING.GPL3,THIRD_PARTY.md,Inter-LICENSE.txt,copyright,changelog.gz}` | licence texts | LGPL-3.0 §4(b) covers Qt, OFL-1.1 §2 covers the four Inter faces compiled in as resources, and Debian Policy 12.5 wants `copyright` under that name. Without these the package is not redistributable |
+| `${datadir}/doc/dish/{LICENSE,COPYING.GPL3,THIRD_PARTY.md,copyright,changelog.gz}` | licence texts | LGPL-3.0 §4(b) covers Qt, and Debian Policy 12.5 wants `copyright` under that name. Without these the package is not redistributable |
 
 The reverse-DNS names are load-bearing, not style: Wayland matches a window to
 its launcher by desktop-file id, which `main()` sets with
 `QGuiApplication::setDesktopFileName`, and Flatpak requires the app id for the
 entry, the icon and the AppStream file alike.
 
-Everything else (the brand glyphs, Inter, the license manifest, the compiled
+Everything else (the brand glyphs, the license manifest, the compiled
 translation catalogues) is inside the binary as Qt resources, so there is no
 runtime data directory to get out of sync with the executable.
 

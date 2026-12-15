@@ -8,12 +8,15 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+using dish::reducer::ApplyCancelEffects;
 using dish::reducer::applyCancellable;
+using dish::reducer::applyCancelRevertsToStandard;
 using dish::reducer::ApplyFailure;
 using dish::reducer::applyInFlight;
 using dish::reducer::ApplyPhase;
 using dish::reducer::ApplyState;
 using dish::reducer::ApplyStepState;
+using dish::reducer::planApplyCancel;
 using dish::reducer::reduceApply;
 namespace ev = dish::reducer::apply_event;
 
@@ -49,7 +52,7 @@ TEST_CASE("apply machine: Start without a path switch skips the Connection step"
     REQUIRE(s.connection == ApplyStepState::Skipped);
     REQUIRE(s.destination == ApplyStepState::Active);
     REQUIRE(applyInFlight(s));
-    REQUIRE_FALSE(applyCancellable(s));
+    REQUIRE(applyCancellable(s));
 }
 
 TEST_CASE("apply machine: Start with a path switch activates the Connection step",
@@ -124,8 +127,8 @@ TEST_CASE("apply machine: an unreachable host is distinct from a refusal", "[app
     REQUIRE(timedOut.failure == ApplyFailure::HostUnreachable);
 }
 
-TEST_CASE("apply machine: Cancel is accepted only while the claim is in flight",
-          "[apply][machine]") {
+TEST_CASE("apply machine: Cancel is accepted during every in-flight phase and refused when settled",
+          "[apply][machine][d84]") {
     SECTION("during the Connection step") {
         const auto s = reduceApply(switching(), ev::Cancel{});
         REQUIRE(s.phase == ApplyPhase::Cancelled);
@@ -133,11 +136,21 @@ TEST_CASE("apply machine: Cancel is accepted only while the claim is in flight",
         REQUIRE(s.destination == ApplyStepState::Pending);
         REQUIRE(s.failure == ApplyFailure::Cancelled);
     }
-    SECTION("during the Destination step it is refused") {
-        const auto before = binding();
-        const auto after = reduceApply(before, ev::Cancel{});
-        REQUIRE(after.phase == ApplyPhase::Binding);
-        REQUIRE_FALSE(after.failure.has_value());
+    SECTION("during the Destination step after a skipped path switch") {
+        const auto s = reduceApply(binding(), ev::Cancel{});
+        REQUIRE(s.phase == ApplyPhase::Cancelled);
+        REQUIRE(s.connection == ApplyStepState::Skipped);
+        REQUIRE(s.destination == ApplyStepState::Failed);
+        REQUIRE(s.failure == ApplyFailure::Cancelled);
+    }
+    SECTION("during the Destination step after switching to Direct") {
+        const auto directBinding =
+            reduceApply(switching(/*wantsDirect=*/true), ev::PathSettled{/*direct=*/true});
+        const auto s = reduceApply(directBinding, ev::Cancel{});
+        REQUIRE(s.phase == ApplyPhase::Cancelled);
+        REQUIRE(s.connection == ApplyStepState::Done);
+        REQUIRE(s.destination == ApplyStepState::Failed);
+        REQUIRE(s.failure == ApplyFailure::Cancelled);
     }
     SECTION("from Idle it is refused") {
         const auto after = reduceApply(ApplyState{}, ev::Cancel{});
@@ -238,10 +251,59 @@ TEST_CASE("apply machine: the full happy path with a claim runs Connection then 
     s = reduceApply(s, ev::PathSettled{/*direct=*/true});
     REQUIRE(s.connection == ApplyStepState::Done);
     REQUIRE(s.destination == ApplyStepState::Active);
-    REQUIRE_FALSE(applyCancellable(s));
+    REQUIRE(applyCancellable(s));
     s = reduceApply(s, ev::BindAccepted{});
     REQUIRE(s.phase == ApplyPhase::Succeeded);
     REQUIRE(s.connection == ApplyStepState::Done);
     REQUIRE(s.destination == ApplyStepState::Done);
     REQUIRE_FALSE(s.directFellBack);
+    REQUIRE_FALSE(applyCancellable(s));
+}
+
+TEST_CASE("apply machine: cancel rollback plan handles SwitchingPath and Binding cleanly (D-84.1)",
+          "[apply][machine][d84]") {
+    const auto directSwitching = switching(/*wantsDirect=*/true);
+    CHECK(applyCancellable(directSwitching));
+    CHECK(applyCancelRevertsToStandard(directSwitching));
+    CHECK((planApplyCancel(directSwitching, /*bindingWritten=*/false) ==
+           ApplyCancelEffects{true, false, true}));
+
+    const auto cancelled = reduceApply(directSwitching, ev::Cancel{});
+    CHECK(cancelled.phase == ApplyPhase::Cancelled);
+    CHECK_FALSE(applyCancelRevertsToStandard(cancelled));
+    CHECK((planApplyCancel(cancelled, /*bindingWritten=*/true) ==
+           ApplyCancelEffects{false, false, false}));
+
+    // Standard->Standard switch must not switch to Direct on cancel.
+    const auto standardSwitching = switching(/*wantsDirect=*/false);
+    CHECK(applyCancellable(standardSwitching));
+    CHECK_FALSE(applyCancelRevertsToStandard(standardSwitching));
+    CHECK((planApplyCancel(standardSwitching, /*bindingWritten=*/false) ==
+           ApplyCancelEffects{true, false, false}));
+
+    // Binding after this apply switched Standard->Direct must undo the binding AND revert Direct.
+    const auto directBinding = reduceApply(directSwitching, ev::PathSettled{/*direct=*/true});
+    CHECK(applyCancellable(directBinding));
+    CHECK(applyCancelRevertsToStandard(directBinding));
+    CHECK((planApplyCancel(directBinding, /*bindingWritten=*/true) ==
+           ApplyCancelEffects{true, true, true}));
+
+    // Binding when already on Direct before apply (connection Skipped) undoes only the binding.
+    const auto preExistingDirectBinding =
+        reduceApply(ApplyState{}, ev::Start{/*needsPathSwitch=*/false, /*wantsDirect=*/true});
+    CHECK(preExistingDirectBinding.connection == ApplyStepState::Skipped);
+    CHECK(applyCancellable(preExistingDirectBinding));
+    CHECK_FALSE(applyCancelRevertsToStandard(preExistingDirectBinding));
+    CHECK((planApplyCancel(preExistingDirectBinding, /*bindingWritten=*/true) ==
+           ApplyCancelEffects{true, true, false}));
+
+    // Binding after Direct fell back to Standard undoes only the binding.
+    const auto fellBackBinding = reduceApply(directSwitching, ev::PathSettled{/*direct=*/false});
+    CHECK(fellBackBinding.directFellBack);
+    CHECK(applyCancellable(fellBackBinding));
+    CHECK_FALSE(applyCancelRevertsToStandard(fellBackBinding));
+    CHECK((planApplyCancel(fellBackBinding, /*bindingWritten=*/true) ==
+           ApplyCancelEffects{true, true, false}));
+
+    CHECK_FALSE(applyCancelRevertsToStandard(ApplyState{}));
 }

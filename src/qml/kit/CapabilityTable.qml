@@ -22,15 +22,18 @@ Item {
     property bool showHeader: true
     property bool compact: false
 
-    readonly property int layerColumnWidth: 40
-    readonly property int verdictColumnWidth: 66
-    // A 292px panel cannot carry the name, four 40px layer columns and the
-    // verdict on one line — the names elide to three letters. So the full form
-    // stacks the layers under the name; only the compact table, where the
-    // shared header is the point, keeps aligned columns.
+    readonly property int layerColumnWidth: Math.round(40 * Tokens.textScale)
+    readonly property int verdictColumnWidth: Math.round(66 * Tokens.textScale)
+    // A narrow panel (or scaled 2.25x type) cannot carry the name, four layer
+    // columns and the verdict on one line — stack the layers under the name.
     readonly property bool stacked: !table.compact
+                                    || (table.width > 0
+                                        && table.width < Math.round(60 * Tokens.textScale)
+                                                         + 4 * table.layerColumnWidth
+                                                         + table.verdictColumnWidth)
 
-    implicitWidth: 60 + 4 * table.layerColumnWidth + table.verdictColumnWidth
+    implicitWidth: Math.round(60 * Tokens.textScale) + 4 * table.layerColumnWidth
+                   + table.verdictColumnWidth
     implicitHeight: column.implicitHeight
 
     // "Off" means the user turned it off and nothing else — a pad with no gyro
@@ -225,7 +228,7 @@ Item {
 
                                     width: table.layerColumnWidth
                                     horizontalAlignment: Text.AlignHCenter
-                                    font.pixelSize: Tokens.textMeta
+                                    font.pixelSize: Tokens.textDetail
                                     font.weight: cell.modelData.heavy && !capRow.pending
                                                ? Font.DemiBold : Font.Normal
                                     text: capRow.markText(cell.modelData.ok)
@@ -244,12 +247,13 @@ Item {
                             text: table.verdictText(capRow.verdict)
                             color: table.verdictColor(capRow.verdict)
                             font.family: Tokens.monoFamily
-                            font.pixelSize: Tokens.textChip
+                            font.pixelSize: Tokens.textCaption
                         }
                     }
 
-                    Row {
+                    Flow {
                         id: stackedCells
+                        width: parent.width
                         visible: table.stacked
                         spacing: Tokens.s5
 
@@ -265,14 +269,14 @@ Item {
                                 Text {
                                     text: layerChip.modelData.label
                                     font.family: Tokens.monoFamily
-                                    font.pixelSize: Tokens.textChip
+                                    font.pixelSize: Tokens.textCaption
                                     font.letterSpacing: Tokens.sectionLetterSpacing
                                     font.capitalization: Font.AllUppercase
                                     color: Theme.mutedStrong
                                 }
                                 Text {
                                     text: capRow.markText(layerChip.modelData.ok)
-                                    font.pixelSize: Tokens.textChip
+                                    font.pixelSize: Tokens.textCaption
                                     font.weight: layerChip.modelData.heavy && !capRow.pending
                                                ? Font.DemiBold : Font.Normal
                                     color: capRow.markColor(layerChip.modelData.ok)
@@ -287,7 +291,7 @@ Item {
                         width: parent.width
                         text: capRow.why
                         wrapMode: Text.WordWrap
-                        font.pixelSize: Tokens.textMeta
+                        font.pixelSize: Tokens.textDetail
                         color: Theme.mutedStrong
                     }
                 }

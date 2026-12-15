@@ -4,6 +4,7 @@
 #pragma once
 
 #include "Models/Models.h"
+#include "core/reducer/RestOutcome.h"
 
 #include <QString>
 
@@ -32,6 +33,7 @@ struct PairingOutcome {
     struct IdentityChanged {}; // TOFU pin mismatch - terminal, forget and pair again
     struct Unreachable {
         QString message;
+        reducer::TransportFailure failure = reducer::TransportFailure::None;
     };
     using Arm =
         std::variant<Success, Pending, AuthRequired, VersionMismatch, Unreachable, IdentityChanged>;

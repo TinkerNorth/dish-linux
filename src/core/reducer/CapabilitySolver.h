@@ -2,42 +2,21 @@
 // Copyright (C) 2026 Dish contributors.
 //
 // The single owner of the capability vocabulary shared by the wizard's type table
-// and Configure binding's WHAT CARRIES matrix, so the two surfaces cannot drift.
+// and BindingEditor's capability matrix:
 //
-//     available = input n link n type n host
-//
-//   Input  what the pad itself reports
-//   Link   the path. Standard (SDL) carries everything the pad's driver
-//          exposes — the input layer's per-pad probe is what constrains it —
-//          and the adaptive triggers and player LEDs only where SDL's own
-//          HIDAPI driver has the pad, since SDL_GameControllerSendEffect is
-//          the one call that reaches them and no other SDL backend implements
-//          it (`linkStandardEffects`). Direct reads everything the pad sends
-//          AND writes its OUT reports, so it carries every actuator its
-//          family has. Neither path carries the mouse while this client does
-//          not route the touchpad as one. Mirrors dish-android's per-path
-//          rule: a capability shows only where it fires.
-//   Type   the catalog type's features: an Xbox 360 type carries no gyro however
-//          good the pad is
-//   Host   the satellite's hostFeatures. A Bluetooth host is the system gamepad
-//          layer and carries only the gamepad, its triggers and rumble
-//
-// Off means every layer carries it and the user switched it off, which is why it
-// is distinct from Unavailable. Pending means the host or catalog has not
-// resolved; an unread layer never refuses, so a cross is never drawn from a
-// guess. Returns tokens only; localized copy lives in QML.
+//     available = input n link n type n host (gated by global AND own switches)
 
 #pragma once
 
-#include <vector>
 #include <cstdint>
+#include <vector>
 
 namespace dish::reducer {
 
 enum class CapLayer : std::uint8_t { Input, Link, Type, Host };
 enum class CapVerdict : std::uint8_t { Available, Unavailable, Pending, Off };
 
-// Declaration order is the render order both surfaces use.
+// Declaration order for the 11-row legacy table and the 12-row Dish 1.0 canonical table (D-70).
 enum class CapFeature : std::uint8_t {
     Gamepad,
     Triggers,
@@ -49,63 +28,57 @@ enum class CapFeature : std::uint8_t {
     TriggerEffects,
     PlayerLeds,
     Mic,
-    Speaker
+    Speaker,
+    TriggerRumble,
+    ExtendedButtons,
+    MicLed,
+    HapticAudio,
 };
 
 struct CapabilityInputs {
     bool padMotion = false;
     bool padTouchpad = false;
-    // The pad's motors (the SDL probe for a framework slot, the parser family
-    // for a synthetic). Defaults true so an unknown slot doesn't refuse at the
-    // input layer; the link layer still gates the path.
     bool padRumble = true;
     bool padLightbar = false;
-    // Protocol-2 actuators. Default false: unlike rumble these are rare enough
-    // that an unknown pad claiming them would be the surprising answer.
     bool padTriggerEffects = false;
     bool padPlayerLeds = false;
-    // Controller audio: does the pad have a usable audio route on this machine
-    // (core/reducer/FeedbackRouting.h answers it). Default false for the same
-    // reason as the two above.
     bool padMic = false;
     bool padSpeaker = false;
+    bool padTriggerRumble = false;
+    bool padExtendedButtons = false;
+    bool padMicLed = false;
+    bool padHapticAudio = false;
 
-    bool linkDirect = false;   // usb && directCapable && the draft wants Direct
-    bool linkUsb = false;      // false means Bluetooth transport
-    bool padClaimable = false; // pathSupported
-    // The SDL layer takes this pad's raw effect body (FeedbackRouting's
-    // standardEffects): the Standard path's route to the adaptive triggers
-    // and player LEDs. Irrelevant under linkDirect.
+    bool linkDirect = false;
+    bool linkUsb = false;
+    bool padClaimable = false;
     bool linkStandardEffects = false;
-    // This client routes a touchpad as the host's mouse
-    // (reducer::kClientRoutesTouchpadAsMouse). Without it neither path carries
-    // the mouse, Direct included.
     bool linkRoutesMouse = false;
 
-    bool typeResolved = false; // false means the type layer refuses nothing
+    bool typeResolved = false;
     bool typeMotion = false, typeTouchpad = false, typeRumble = false, typeLightbar = false;
     bool typeTriggerEffects = false, typePlayerLeds = false;
-    // From the catalog's mic/speaker feature slugs: true only for the types
-    // whose materializer can build a pad with audio endpoints (the two Sony
-    // types via composite personas).
     bool typeMic = false, typeSpeaker = false;
+    bool typeTriggerRumble = false, typeExtendedButtons = false;
+    bool typeMicLed = false, typeHapticAudio = false;
 
-    bool hostResolved = false; // false means Pending
+    bool hostResolved = false;
     bool hostIsBluetooth = false;
     bool hostMouseControl = false;
     bool hostRumble = false;
-    // The controller-audio probe's per-direction verdict (reducer/
-    // HostAudioVerdict.h), NOT the catalog: the catalog says what the host
-    // could build, this says what it will carry right now, and it can flip
-    // between sessions. Unlike the two layers above, an unprobed host reads
-    // FALSE rather than Pending — audio is opt-in by design, so the honest
-    // answer before a probe is "not carried".
     bool hostMic = false, hostSpeaker = false;
+    bool hostHapticAudio = false;
+    bool hostExtendedButtons = true;
 
-    // User gates drive Off, never Unavailable.
+    // Global forwarded-feature switches (D-4): default true so existing tests keep working
+    // unchanged; AppViewModel binds the live FeatureSettings values.
+    bool globalMotionOn = true;
+    bool globalRumbleOn = true;
+    bool globalTouchpadOn = true;
+    bool globalLightbarOn = true;
+
+    // Per-controller switches drive Off, never Unavailable.
     bool userMotionOn = true, userRumbleOn = true;
-    // The audio defaults mirror the stores': mic off until asked (privacy),
-    // speaker on.
     bool userMicOn = false, userSpeakerOn = true;
     int userTouchpadMode = 0; // 0=off 1=pad 2=mouse
 };
@@ -120,8 +93,6 @@ struct CapabilityRow {
 
 namespace detail {
 
-// `linkUsb` and `padClaimable` never change the carried set, only `linkDirect`
-// does; they are carried so the caller can pick the right reason to show.
 inline bool inputCarries(const CapabilityInputs& in, CapFeature f) {
     switch (f) {
     case CapFeature::Gamepad:
@@ -129,52 +100,47 @@ inline bool inputCarries(const CapabilityInputs& in, CapFeature f) {
         return true;
     case CapFeature::Motion:
         return in.padMotion;
-    // Touchpad and Mouse deliberately share one answer: Mouse is a routing OF
-    // the touchpad, so the pad needs one to drive it. One arm here; every
-    // other layer still treats them as distinct features.
     case CapFeature::Touchpad:
     case CapFeature::Mouse:
         return in.padTouchpad;
     case CapFeature::Rumble:
         return in.padRumble;
+    case CapFeature::TriggerRumble:
+        return in.padTriggerRumble;
     case CapFeature::Lightbar:
         return in.padLightbar;
     case CapFeature::TriggerEffects:
         return in.padTriggerEffects;
     case CapFeature::PlayerLeds:
         return in.padPlayerLeds;
+    case CapFeature::ExtendedButtons:
+        return in.padExtendedButtons;
+    case CapFeature::MicLed:
+        return in.padMicLed;
     case CapFeature::Mic:
         return in.padMic;
     case CapFeature::Speaker:
         return in.padSpeaker;
+    case CapFeature::HapticAudio:
+        return in.padHapticAudio;
     }
     return false;
 }
 
 inline bool linkCarries(const CapabilityInputs& in, CapFeature f) {
     if (f == CapFeature::Mouse) { return in.linkRoutesMouse; }
-    if (in.linkDirect) {
-        // A raw-HID claim both reads the pad's IN reports and writes its OUT
-        // ones, so every actuator the family has is reachable.
-        return true;
+    if (f == CapFeature::TriggerRumble) {
+        // SDL drives trigger motors; no Direct family writer drives Xbox impulse triggers.
+        return !in.linkDirect;
     }
-    // Standard (SDL) forwards motion, touch, rumble and the lightbar wherever
-    // the pad's driver exposes them; the input layer's probe constrains it. The
-    // adaptive triggers and the player LEDs have no typed SDL call: they ride
-    // SDL_GameControllerSendEffect, which only SDL's HIDAPI driver answers, so
-    // they are the one thing the Standard path carries conditionally. Audio is
-    // NOT with them: the streams ride the pad's own USB-audio endpoints, a
-    // separate interface reachable from either HID path, so the link layer
-    // never refuses it — the input layer's route facts are what constrain it.
-    if (f == CapFeature::TriggerEffects || f == CapFeature::PlayerLeds) {
+    if (in.linkDirect) { return true; }
+    if (f == CapFeature::TriggerEffects || f == CapFeature::PlayerLeds || f == CapFeature::MicLed) {
         return in.linkStandardEffects;
     }
     return true;
 }
 
 inline bool typeCarries(const CapabilityInputs& in, CapFeature f) {
-    // An unread catalog refuses nothing: a guessed "unsupported" is worse than no
-    // table, and the Pending verdict is what says we do not know yet.
     if (!in.typeResolved) { return true; }
     switch (f) {
     case CapFeature::Gamepad:
@@ -184,29 +150,35 @@ inline bool typeCarries(const CapabilityInputs& in, CapFeature f) {
         return in.typeMotion;
     case CapFeature::Touchpad:
         return in.typeTouchpad;
-    case CapFeature::Mouse: // a routing, not a catalog type feature
+    case CapFeature::Mouse:
         return true;
     case CapFeature::Rumble:
         return in.typeRumble;
+    case CapFeature::TriggerRumble:
+        return in.typeTriggerRumble;
     case CapFeature::Lightbar:
         return in.typeLightbar;
     case CapFeature::TriggerEffects:
         return in.typeTriggerEffects;
     case CapFeature::PlayerLeds:
         return in.typePlayerLeds;
+    case CapFeature::ExtendedButtons:
+        return in.typeExtendedButtons;
+    case CapFeature::MicLed:
+        return in.typeMicLed;
     case CapFeature::Mic:
         return in.typeMic;
     case CapFeature::Speaker:
         return in.typeSpeaker;
+    case CapFeature::HapticAudio:
+        return in.typeHapticAudio;
     }
     return false;
 }
 
 inline bool hostCarries(const CapabilityInputs& in, CapFeature f) {
-    if (!in.hostResolved) { return true; } // same rule as the type layer
+    if (!in.hostResolved) { return true; }
     if (in.hostIsBluetooth) {
-        // The system gamepad layer has no motion, touch, lightbar, trigger
-        // effect, player-LED or controller-audio channel.
         return f == CapFeature::Gamepad || f == CapFeature::Triggers || f == CapFeature::Rumble;
     }
     switch (f) {
@@ -218,77 +190,70 @@ inline bool hostCarries(const CapabilityInputs& in, CapFeature f) {
     case CapFeature::TriggerEffects:
     case CapFeature::PlayerLeds:
         return true;
+    case CapFeature::TriggerRumble:
+        return in.hostRumble;
+    case CapFeature::ExtendedButtons:
+        return in.hostExtendedButtons;
+    case CapFeature::MicLed:
+        return in.hostMic;
     case CapFeature::Mouse:
         return in.hostMouseControl;
     case CapFeature::Rumble:
         return in.hostRumble;
-    // The probe's live verdict, conservative-false until it lands: an
-    // unprobed host is Unavailable-at-host here rather than Pending, because
-    // no other layer can promise the host will carry the stream.
     case CapFeature::Mic:
         return in.hostMic;
     case CapFeature::Speaker:
         return in.hostSpeaker;
+    case CapFeature::HapticAudio:
+        return in.hostHapticAudio;
     }
     return false;
 }
 
-// Only reached once all four layers carry the feature, so a user switch can never
-// masquerade as unsupported.
 inline bool userEnabled(const CapabilityInputs& in, CapFeature f) {
     switch (f) {
     case CapFeature::Motion:
-        return in.userMotionOn;
+        return in.globalMotionOn && in.userMotionOn;
     case CapFeature::Rumble:
-        return in.userRumbleOn;
+    case CapFeature::TriggerRumble:
+        return in.globalRumbleOn && in.userRumbleOn;
+    case CapFeature::Lightbar:
+        return in.globalLightbarOn;
     case CapFeature::Touchpad:
-        return in.userTouchpadMode == 1;
+        return in.globalTouchpadOn && in.userTouchpadMode == 1;
     case CapFeature::Mouse:
-        return in.userTouchpadMode == 2;
+        return in.globalTouchpadOn && in.userTouchpadMode == 2;
     case CapFeature::Mic:
+    case CapFeature::MicLed:
         return in.userMicOn;
     case CapFeature::Speaker:
+    case CapFeature::HapticAudio:
         return in.userSpeakerOn;
     default:
         return true;
     }
 }
 
-} // namespace detail
-
-// A Bluetooth host is not a satellite and offers no types, so only a satellite
-// host waits on a catalog.
-inline bool capabilitiesPending(const CapabilityInputs& in) {
-    return !in.hostResolved || (!in.hostIsBluetooth && !in.typeResolved);
-}
-
-inline std::vector<CapabilityRow> solveCapabilities(const CapabilityInputs& in) {
-    static constexpr CapFeature kOrder[] = {
-        CapFeature::Gamepad,  CapFeature::Triggers,       CapFeature::Motion,
-        CapFeature::Touchpad, CapFeature::Mouse,          CapFeature::Rumble,
-        CapFeature::Lightbar, CapFeature::TriggerEffects, CapFeature::PlayerLeds,
-        CapFeature::Mic,      CapFeature::Speaker};
-    const bool pending = capabilitiesPending(in);
-
+template <std::size_t N>
+inline std::vector<CapabilityRow> solveFeatureList(const CapabilityInputs& in,
+                                                   const CapFeature (&order)[N], bool pending) {
     std::vector<CapabilityRow> rows;
-    rows.reserve(sizeof(kOrder) / sizeof(kOrder[0]));
-    for (const CapFeature f : kOrder) {
+    rows.reserve(N);
+    for (const CapFeature f : order) {
         CapabilityRow row;
         row.feature = f;
-        row.inOk = detail::inputCarries(in, f);
-        row.linkOk = detail::linkCarries(in, f);
-        row.typeOk = detail::typeCarries(in, f);
-        row.hostOk = detail::hostCarries(in, f);
+        row.inOk = inputCarries(in, f);
+        row.linkOk = linkCarries(in, f);
+        row.typeOk = typeCarries(in, f);
+        row.hostOk = hostCarries(in, f);
 
         if (pending) {
             row.verdict = CapVerdict::Pending;
         } else if (row.inOk && row.linkOk && row.typeOk && row.hostOk) {
-            row.verdict = detail::userEnabled(in, f) ? CapVerdict::Available : CapVerdict::Off;
+            row.verdict = userEnabled(in, f) ? CapVerdict::Available : CapVerdict::Off;
         } else {
             row.verdict = CapVerdict::Unavailable;
             row.hasFailingLayer = true;
-            // The first failing layer in Input, Link, Type, Host order: the one
-            // whose fix the user can actually act on.
             row.failingLayer = !row.inOk     ? CapLayer::Input
                                : !row.linkOk ? CapLayer::Link
                                : !row.typeOk ? CapLayer::Type
@@ -297,6 +262,32 @@ inline std::vector<CapabilityRow> solveCapabilities(const CapabilityInputs& in) 
         rows.push_back(row);
     }
     return rows;
+}
+
+} // namespace detail
+
+inline bool capabilitiesPending(const CapabilityInputs& in) {
+    return !in.hostResolved || (!in.hostIsBluetooth && !in.typeResolved);
+}
+
+// The 11-row feature set kept for wizard/existing solver callers.
+inline std::vector<CapabilityRow> solveCapabilities(const CapabilityInputs& in) {
+    static constexpr CapFeature kOrder[] = {
+        CapFeature::Gamepad,  CapFeature::Triggers,       CapFeature::Motion,
+        CapFeature::Touchpad, CapFeature::Mouse,          CapFeature::Rumble,
+        CapFeature::Lightbar, CapFeature::TriggerEffects, CapFeature::PlayerLeds,
+        CapFeature::Mic,      CapFeature::Speaker};
+    return detail::solveFeatureList(in, kOrder, capabilitiesPending(in));
+}
+
+// The 12 canonical Dish 1.0 features in exact D-70 / model.py order for BindingEditor.
+inline std::vector<CapabilityRow> solveCanonicalCapabilities(const CapabilityInputs& in) {
+    static constexpr CapFeature kCanonicalOrder[] = {
+        CapFeature::Motion,        CapFeature::Touchpad,        CapFeature::Rumble,
+        CapFeature::TriggerRumble, CapFeature::TriggerEffects,  CapFeature::Lightbar,
+        CapFeature::PlayerLeds,    CapFeature::ExtendedButtons, CapFeature::MicLed,
+        CapFeature::Mic,           CapFeature::Speaker,         CapFeature::HapticAudio};
+    return detail::solveFeatureList(in, kCanonicalOrder, capabilitiesPending(in));
 }
 
 } // namespace dish::reducer

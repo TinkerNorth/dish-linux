@@ -3,6 +3,7 @@
 
 #include "AppModel.h"
 
+#include "repository/AppSettings.h"
 #include "core/Bits.h"
 #include "Util/HostBattery.h"
 #include "core/reducer/BatteryRouting.h"
@@ -180,7 +181,8 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
       catalogSnapshot_(composer::CatalogSnapshot{}), catalogComposer_(catalogSnapshot_),
       usbPathStore_(&usbPathRepo_), usbObserver_(this), usbScanTimer_(new QTimer(this)),
       inputRateTimer_(new QTimer(this)),
-      moonlight_(new source::moon::MoonlightManager(nullptr, this)) {
+      moonlight_(new source::moon::MoonlightManager(nullptr, this)),
+      foregroundDiscoveryTimer_(new QTimer(this)) {
     QObject::connect(hub_, &net::ConnectionHub::changed, this, &AppModel::onHubChanged);
     QObject::connect(bridge_, &input::SDLGamepadBridge::devicesChanged, this,
                      &AppModel::onBridgeDevicesChanged);
@@ -222,8 +224,28 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
     // A rebuild whenever the Moonlight subsystem changes, so its rows and link
     // states reach the UI through the same stateChanged() the satellite pool
     // uses. The manager already coalesces on the Qt main thread.
-    QObject::connect(moonlight_, &source::moon::MoonlightManager::rowsChanged, this,
-                     &AppModel::stateChanged);
+    QObject::connect(moonlight_, &source::moon::MoonlightManager::rowsChanged, this, [this] {
+        evaluateDiscovery();
+        emit stateChanged();
+    });
+
+    foregroundDiscoveryTimer_->setInterval(reducer::kForegroundDiscoveryIntervalMs);
+    QObject::connect(foregroundDiscoveryTimer_, &QTimer::timeout, this, [this] {
+        if (!discoveryActive_) {
+            foregroundDiscoveryTimer_->stop();
+            return;
+        }
+        triggerDiscoverySweep(/*force=*/false);
+    });
+    QObject::connect(sleepCoordinator_, &composer::SleepCoordinator::sleepStateChanged, this,
+                     [this](bool sleeping) {
+                         sleeping_ = sleeping;
+                         evaluateDiscovery();
+                     });
+    windowVisibleSub_ = backgroundCoordinator_->windowVisible().subscribe(
+        [this](bool) { evaluateDiscovery(); }, /*emitCurrent=*/false);
+    streamingDiscoverySub_ =
+        streamingSlotCount_.subscribe([this](int) { evaluateDiscovery(); }, /*emitCurrent=*/false);
     // A binding is durable intent: one made against a host that was not paired
     // yet is recorded and waits. This is what stops the wait. Re-binding the
     // slot is a restart, not a second pad, and it is the same call the binding
@@ -356,6 +378,33 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
     // The rumble switch rides the published routes, so a flip republishes them.
     rumbleSwitchSub_ = rumbleEnabledStore_.state().subscribe(
         [this](const source::RumbleEnabledMap&) { republishRouting(); }, /*emitCurrent=*/false);
+    // Global forwarded-feature switches (D-4): republish lock-free routes, halt active motors
+    // immediately if global rumble goes off, and re-fold touchpad descriptors on bound slots.
+    QObject::connect(featureSettings_, &FeatureSettings::changed, this, [this] {
+        republishRouting();
+        const auto bindings = hub_->bindings();
+        for (auto it = bindings.cbegin(); it != bindings.cend(); ++it) {
+            if (!featureSettings_->rumbleEnabled()) { stopMotors(it.key()); }
+            republishSlotCaps(it.key());
+        }
+    });
+    // Hydrate persisted per-PC Emulate-as memory (D-5).
+    {
+        auto s = repository::makeSettings();
+        s->beginGroup(QStringLiteral("controller_type_memory"));
+        for (const QString& connKey : s->childGroups()) {
+            s->beginGroup(connKey);
+            for (const QString& slotKey : s->childKeys()) {
+                bool ok = false;
+                const int val = s->value(slotKey).toInt(&ok);
+                if (ok) {
+                    typeStore_.setTypeIfAbsent(connKey.toStdString(), slotKey.toStdString(), val);
+                }
+            }
+            s->endGroup();
+        }
+        s->endGroup();
+    }
     // A trackpad pick moves the pad's decoder and the slot's declared touchpadMode.
     trackpadPickSub_ = trackpadPickStore_.state().subscribe(
         [this](const source::TrackpadPickMap&) { syncTrackpadPicks(); }, /*emitCurrent=*/false);
@@ -445,6 +494,11 @@ AppModel::~AppModel() {
     // through router_, which goes with the members after this body; they end here, with nothing
     // left to tell this object.
     QObject::disconnect(moonlight_, nullptr, this, nullptr);
+    if (foregroundDiscoveryTimer_ != nullptr) { foregroundDiscoveryTimer_->stop(); }
+    windowVisibleSub_ = arch::Observable<bool>::Subscription{};
+    streamingDiscoverySub_ = arch::Observable<int>::Subscription{};
+    wifi_->stopDiscovery();
+    moonlight_->stopDiscovery();
     moonlight_->stopSessions();
     wifi_->closeSessions();
     usbScanTimer_->stop();
@@ -580,6 +634,7 @@ void AppModel::forgetMoonlightHost(const QString& hostUuid) {
     // here IS the host. Left behind, they would seed a later re-pairing of the
     // same box with picks made for a trust relationship that no longer exists.
     typeStore_.clearConnection(hostUuid.toStdString());
+    forgetRememberedTypesForConnection(hostUuid);
     moonlight_->forget(hostUuid);
     rebuild();
 }
@@ -628,9 +683,10 @@ void AppModel::start() {
     updateChecker_.start();
     // Ten seconds out, then every six hours; nothing at all while its switch is off.
     controllerDbCoordinator_->start();
-    // A one-shot Moonlight scan beside the satellite discovery, so any
-    // GameStream host on the LAN shows up in the connections list.
-    moonlight_->startDiscovery();
+    // Continuous foreground LAN discovery for both Satellite and Moonlight starts
+    // immediately on cold launch when the window is visible (D-83.1).
+    appStarted_ = true;
+    evaluateDiscovery();
 }
 
 void AppModel::clearPairingTarget() {
@@ -1297,6 +1353,7 @@ bool AppModel::slotCarriesHapticSink(const QString& slotId) const {
 }
 
 std::uint8_t AppModel::declaredTouchpadMode(const QString& slotId) const {
+    if (!featureSettings_->touchpadEnabled()) { return proto::kTouchpadModeOff; }
     const QString connId = hub_->bindings().value(slotId);
     const auto catalog = connId.isEmpty() ? std::nullopt : catalogRepo_.cached(connId);
     const input::usbparse::SteamTrackpads steam = steamTrackpadsFor(slotId);
@@ -1802,10 +1859,52 @@ QList<composer::PickableType> AppModel::pickableTypesForConnection(const QString
     return catalogComposer_.state().value();
 }
 
+bool AppModel::hasRememberedTypeForConnection(const QString& connId, const QString& slotId) const {
+    if (connId.isEmpty() || slotId.isEmpty()) { return false; }
+    return typeStore_.typeFor(connId.toStdString(), slotId.toStdString()).has_value();
+}
+
+std::optional<int> AppModel::rememberedTypeForConnection(const QString& connId,
+                                                         const QString& slotId) const {
+    if (connId.isEmpty() || slotId.isEmpty()) { return std::nullopt; }
+    return typeStore_.typeFor(connId.toStdString(), slotId.toStdString());
+}
+
+void AppModel::rememberControllerType(const QString& connId, const QString& slotId, int type) {
+    if (connId.isEmpty() || slotId.isEmpty()) { return; }
+    typeStore_.setType(connId.toStdString(), slotId.toStdString(), type);
+    auto s = repository::makeSettings();
+    s->beginGroup(QStringLiteral("controller_type_memory"));
+    s->beginGroup(connId);
+    s->setValue(slotId, type);
+    s->endGroup();
+    s->endGroup();
+}
+
+void AppModel::forgetRememberedTypeForConnection(const QString& connId, const QString& slotId) {
+    if (connId.isEmpty() || slotId.isEmpty()) { return; }
+    typeStore_.clear(connId.toStdString(), slotId.toStdString());
+    auto s = repository::makeSettings();
+    s->beginGroup(QStringLiteral("controller_type_memory"));
+    s->beginGroup(connId);
+    s->remove(slotId);
+    s->endGroup();
+    s->endGroup();
+}
+
+void AppModel::forgetRememberedTypesForConnection(const QString& connId) {
+    if (connId.isEmpty()) { return; }
+    typeStore_.clearConnection(connId.toStdString());
+    auto s = repository::makeSettings();
+    s->beginGroup(QStringLiteral("controller_type_memory"));
+    s->remove(connId);
+    s->endGroup();
+}
+
 void AppModel::setSlotControllerType(const QString& slotId, int type) {
     const QString connId = hub_->bindings().value(slotId);
     if (connId.isEmpty()) { return; } // unbound: nothing to emulate
-    typeStore_.setType(connId.toStdString(), slotId.toStdString(), type);
+    rememberControllerType(connId, slotId, type);
     // The pick travels into the standing binding, so a restart sends the type last chosen.
     if (auto standing = moonlight_->standingBinding(slotId);
         standing && standing->hostUuid == connId) {
@@ -1971,6 +2070,56 @@ std::optional<diagnostics::WriteVerdict> AppModel::lastDirectWrite(const QString
         reducer::parseDirectSlotId(slotId.toStdString());
     if (!pad.has_value() || usbManager_ == nullptr) { return std::nullopt; }
     return usbManager_->lastWrite(*pad);
+}
+
+void AppModel::setDiscoverySurfaceActive(bool active) {
+    if (onDiscoverySurface_ == active) { return; }
+    onDiscoverySurface_ = active;
+    evaluateDiscovery();
+}
+
+void AppModel::rescanNow() {
+    if (sleeping_) { return; }
+    triggerDiscoverySweep(/*force=*/true);
+    if (discoveryActive_ && foregroundDiscoveryTimer_ != nullptr) {
+        foregroundDiscoveryTimer_->start();
+    }
+}
+
+bool AppModel::isStreamingActive() const {
+    if (streamingSlotCount_.value() > 0) { return true; }
+    for (const auto& row : moonlight_->rows()) {
+        if (row.link == source::moon::MoonlightLinkState::Live) { return true; }
+    }
+    return false;
+}
+
+void AppModel::evaluateDiscovery() {
+    const reducer::DiscoveryPolicyInput input{
+        appStarted_,
+        backgroundCoordinator_->windowVisible().value(),
+        sleeping_,
+        isStreamingActive(),
+        onDiscoverySurface_,
+        /*localNetworkPermitted=*/true,
+    };
+    const auto reduction = reducer::reduceDiscoveryGate(discoveryActive_, input);
+    if (reduction.transition == reducer::DiscoveryTransition::NoOp) { return; }
+    discoveryActive_ = reduction.nextActive;
+    emit discoveryActiveChanged();
+    if (reduction.transition == reducer::DiscoveryTransition::StartOrResume) {
+        if (foregroundDiscoveryTimer_ != nullptr) { foregroundDiscoveryTimer_->start(); }
+        triggerDiscoverySweep(/*force=*/false);
+    } else {
+        if (foregroundDiscoveryTimer_ != nullptr) { foregroundDiscoveryTimer_->stop(); }
+        wifi_->stopDiscovery();
+        moonlight_->stopDiscovery();
+    }
+}
+
+void AppModel::triggerDiscoverySweep(bool force) {
+    wifi_->startDiscovery(force);
+    moonlight_->startDiscovery(force);
 }
 
 } // namespace dish

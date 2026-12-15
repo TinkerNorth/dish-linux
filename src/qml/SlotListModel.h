@@ -114,7 +114,9 @@ class SlotListModel : public QAbstractListModel {
   private:
     // nullptr when unbound or the bound id has no row. Linear scan; both lists
     // are a handful of entries.
-    const composer::ConnectionRow* rowForSlot(const models::ControllerSlot& slot) const;
+    static const composer::ConnectionRow*
+    findRowForSlot(const models::ControllerSlot& slot,
+                   const std::vector<composer::ConnectionRow>& rows);
 
     // data()'s two computed role groups. Null means "not one of mine", which is how data() walks
     // its groups in turn before falling through to the flat field reads.
@@ -124,7 +126,13 @@ class SlotListModel : public QAbstractListModel {
     static std::optional<QVariant> capabilityFieldFor(const models::ControllerSlot& s, int role);
     static std::optional<QVariant> rateChipFor(const models::ControllerSlot& s, int role);
     static std::optional<QVariant> pathFieldFor(const models::ControllerSlot& s, int role);
-    std::optional<QVariant> satelliteFieldFor(const models::ControllerSlot& s, int role) const;
+    static std::optional<QVariant>
+    satelliteFieldFor(const models::ControllerSlot& s,
+                      const std::vector<composer::ConnectionRow>& rows, int role);
+    static QVariant roleValue(const models::ControllerSlot& s,
+                              const std::vector<composer::ConnectionRow>& rows, int role);
+    static const QList<int>& allRoleIds();
+    static const QList<int>& joinRoleIds();
 
     QList<models::ControllerSlot> slots_;
     std::vector<composer::ConnectionRow> connectionRows_;

@@ -8,14 +8,14 @@
 // with no updater at all.
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import Dish.Chrome
 import "kit" as Kit
 
 AbstractButton {
     id: pill
 
-    visible: App.updatePhase === "available"
+    visible: !App.runningInFlatpak && App.updatePhase === "available"
 
     // Canvas 2D parses a stringified colour as #RRGGBBAA, so only an OPAQUE
     // Theme role may be handed to it this way — muted and primary are opaque by

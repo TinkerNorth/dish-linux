@@ -6,8 +6,9 @@
 // dead control and so never dims.
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import Dish.Chrome
+import Dish.Kit.Face as Face
 
 AbstractButton {
     id: card
@@ -37,14 +38,10 @@ AbstractButton {
     }
 
     background: Item {
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -2
-            radius: Tokens.radiusCard + 2
-            visible: card.visualFocus && !card.placeholder
-            color: "transparent"
-            border.width: 2
-            border.color: Theme.focusRing
+        Face.FocusFace {
+            active: card.visualFocus && !card.placeholder
+            cornerRadius: Tokens.radiusCard
+            ringColor: Theme.focusRing
         }
 
         Rectangle {
@@ -122,7 +119,7 @@ AbstractButton {
                 visible: card.subtitle.length > 0
                 text: card.subtitle
                 color: Theme.muted
-                font.pixelSize: Tokens.textMeta
+                font.pixelSize: Tokens.textDetail
                 elide: Text.ElideRight
                 width: Math.min(implicitWidth,
                                 card.availableWidth

@@ -5,7 +5,7 @@
 // never a bare "none". Goes inside a Card, so it reads against a surface.
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
 

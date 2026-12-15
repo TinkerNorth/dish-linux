@@ -97,8 +97,9 @@ void HttpManifestGateway::fetch(Callback done) {
     // off at the cap rather than buffering it just to reject it later.
     QObject::connect(reply, &QNetworkReply::downloadProgress, replyContext_.get(),
                      [this](qint64 receivedBytes, qint64) {
-                         if (receivedBytes > kManifestMaxBytes && !reply_.isNull()) {
-                             reply_->abort();
+                         if (receivedBytes > kManifestMaxBytes) {
+                             QNetworkReply* const current = reply_.data();
+                             if (current != nullptr) { current->abort(); }
                          }
                      });
     QObject::connect(reply, &QNetworkReply::finished, replyContext_.get(), [this, reply] {

@@ -56,13 +56,18 @@ struct UsbController {
     // framework device to wait for, so the FSM settles straight back to Routed
     // instead of timing out into a false RestoreStuck.
     bool frameworkExpected = true;
+    // True when Standard was chosen while a Direct claim was still in flight, so
+    // a late ClaimSucceeded rolls back immediately and a late ClaimFailed settles
+    // cleanly on Standard without surfacing a spurious switch failure.
+    bool claimCancelled = false;
 
     bool operator==(const UsbController& o) const {
         return vendorId == o.vendorId && productId == o.productId && name == o.name &&
                phase == o.phase && usbPresent == o.usbPresent && frameworkId == o.frameworkId &&
                syntheticId == o.syntheticId && hasPermission == o.hasPermission &&
                desired == o.desired && userInitiated == o.userInitiated && connId == o.connId &&
-               type == o.type && failure == o.failure && frameworkExpected == o.frameworkExpected;
+               type == o.type && failure == o.failure && frameworkExpected == o.frameworkExpected &&
+               claimCancelled == o.claimCancelled;
     }
     bool operator!=(const UsbController& o) const { return !(*this == o); }
 };

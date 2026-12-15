@@ -265,19 +265,23 @@ std::optional<models::DiscoveredServer> mdnsServiceToServer(const QString& servi
     return s;
 }
 
-QList<models::DiscoveredServer> MdnsDiscovery::discover(int timeoutMs) {
+QList<models::DiscoveredServer> MdnsDiscovery::discover(int timeoutMs,
+                                                        const std::atomic<bool>* cancel) {
     QList<models::DiscoveredServer> result;
     QSet<QString> seen;
     // A satellite answers for one ip+port pair; the same box on two interfaces is two servers.
-    mdnsScan(buildQuery(), timeoutMs, [&](const std::uint8_t* p, std::size_t n) {
-        const auto server = detail::parseResponse(p, n);
-        if (!server) { return false; }
-        const QString key = server->ip + QStringLiteral(":") + QString::number(server->udpPort);
-        if (seen.contains(key)) { return false; }
-        seen.insert(key);
-        result.append(*server);
-        return true;
-    });
+    mdnsScan(
+        buildQuery(), timeoutMs,
+        [&](const std::uint8_t* p, std::size_t n) {
+            const auto server = detail::parseResponse(p, n);
+            if (!server) { return false; }
+            const QString key = server->ip + QStringLiteral(":") + QString::number(server->udpPort);
+            if (seen.contains(key)) { return false; }
+            seen.insert(key);
+            result.append(*server);
+            return true;
+        },
+        cancel);
     return result;
 }
 

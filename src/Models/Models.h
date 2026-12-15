@@ -98,6 +98,7 @@ struct PairResponse {
     // version mismatch without re-reading the body.
     int httpStatus = 0;
     bool reachable = false;
+    reducer::TransportFailure failure = reducer::TransportFailure::None;
 
     static PairResponse fromJson(const QJsonObject& obj);
     static PairResponse fromStatusJson(const QJsonObject& obj);

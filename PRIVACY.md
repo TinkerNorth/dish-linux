@@ -24,15 +24,15 @@ do not read one as describing the other.
   Controller input goes from your machine, over your own network, to the
   host you paired with. It does not stream to any TinkerNorth-operated
   server. TinkerNorth does not operate a server for Dish at all.
-- **Three things can leave your machine on their own**, and you can turn
-  each one off: an update check against GitHub, on by default except in the
-  Flatpak, where it starts off, described in section 2.4; a
-  check for a newer list of the controllers Dish recognises, against
-  `dish.tinkernorth.com`, described in section 2.5; and, when the app
-  crashes, one crash report to Sentry, described in section 3. There is no
-  analytics SDK, no telemetry, no advertising identifier, no usage reporting
-  and no account. Both checks ask for files and send no identifier with the
-  request.
+- **Two checks leave your machine by default** (one in the Flatpak), and you
+  can turn each off: an update check against GitHub on non-Flatpak builds
+  (disabled in the Flatpak, where Flathub manages updates), described in
+  section 2.4; and a check for a newer list of the controllers Dish
+  recognises, against `dish.tinkernorth.com`, described in section 2.5.
+  Optional crash reporting to Sentry (section 3) is **off by default**
+  (opt-in). There is no analytics SDK, no telemetry, no advertising
+  identifier, no usage reporting and no account. Both checks ask for files
+  and send no identifier with the request.
 - **Report a problem** (section 2.6) happens only when you click *Report a
   problem* or *Ask a question*: Dish saves a file, opens your own mail app
   addressed to `support@tinkernorth.com` with the file attached where the mail
@@ -40,10 +40,10 @@ do not read one as describing the other.
   until you click Send in your mail app.
 - Crash diagnostics are always written to your own disk, at
   `$XDG_STATE_HOME/dish/crash.log` (`~/.local/state/dish/crash.log` by
-  default). With *Share crash reports* on (the default), an official build
-  also sends one report per crash to Sentry: a stack trace and the app and
-  system versions. Never your controller input, pairings or keys. Section 3
-  has the full list.
+  default). Crash reporting to Sentry is **off by default** (opt-in). If you
+  turn *Share crash reports* on in Settings, an official build also sends one
+  report per crash to Sentry: a stack trace and the app and system versions.
+  Never your controller input, pairings or keys. Section 3 has the full list.
 - Settings, remembered servers, and pairing keys live in your own home
   directory under `~/.config/`. Nothing is synced to a cloud account by the
   app.
@@ -78,7 +78,7 @@ clients are written through the app's default organisation name and land in
 | `feature_lightbar_mode` | `followGame` or `off` | Light-bar behaviour |
 | `theme_mode` | `system`, `light`, or `dark` | Appearance |
 | `onboarding_welcome_completed`, `onboarding_dashboard_hint_dismissed` | Booleans | Not showing first-run screens again |
-| `crashlytics_collection_enabled` | Boolean, default `true` | The *Share crash reports* switch; section 3. The key name is inherited from the Android client for schema continuity; this client reports to Sentry, not Crashlytics. |
+| `crashlytics_collection_enabled` | Boolean, default `false` | The *Share crash reports* switch (opt-in); section 3. The key name is inherited from the Android client for schema continuity; this client reports to Sentry, not Crashlytics. |
 | `ui_rail_collapsed` | Boolean | Navigation-rail width |
 
 Legacy values `wifi_list` and `wifi_shared_key/<id>` from older builds are
@@ -228,18 +228,18 @@ network. That affects your LAN only.
 ### 2.3 Sent to TinkerNorth or a third party
 
 There is no TinkerNorth server for this app to talk to. The one thing that
-reaches us is a crash report, through Sentry, and only if you leave *Share
-crash reports* on.
+reaches us is a crash report, through Sentry, and only if you opt in by
+turning *Share crash reports* on (off by default).
 
-Three things leave your network by default, two in the Flatpak, where the
-update check starts off; you can turn each one off.
-The update check described in **section 2.4** goes to GitHub: a plain HTTPS
-request for a file on the public releases page, with no identifier. The
-controller database check described in **section 2.5** goes to
-`dish.tinkernorth.com`, the same way. A crash report, described in
-**section 3**, goes to Sentry, which processes it for us, and only when the
-app has actually crashed. A fourth, the support report in **section 2.6**,
-never leaves on its own: you send it from your own mail app.
+Two checks leave your network by default — one in the Flatpak, where Flathub
+manages app updates — and you can turn each one off.
+The update check described in **section 2.4** goes to GitHub (on non-Flatpak
+builds): a plain HTTPS request for a file on the public releases page, with
+no identifier. The controller database check described in **section 2.5**
+goes to `dish.tinkernorth.com`, the same way. A crash report, described in
+**section 3**, goes to Sentry only if you opt in and only when the app has
+actually crashed. A fourth, the support report in **section 2.6**, never
+leaves on its own: you send it from your own mail app.
 
 Beyond those there is no analytics library, no error tracking beyond the
 crash report, and no advertising identifier. Apart from the updater, the
@@ -294,9 +294,9 @@ shows a pill linking to the release page and stops. That one `GET` for
 
 **Turning it off.** *Check for updates automatically* is the master switch. Off
 means the app makes no update-related network request of any kind, arms no
-timer, and creates no network stack for it. In the Flatpak the switch starts
-off, because Flathub delivers the app's updates itself; turned on there, it
-works as described above.
+timer, and creates no network stack for it. In the Flatpak, the update
+checker is completely disabled and hidden, because Flathub delivers the app's
+updates itself.
 
 The settings behind that switch are in section 2.1.
 
@@ -484,11 +484,12 @@ crashes again. In the Flatpak the same file lives under the app's own home,
 `~/.var/app/com.tinkernorth.Dish/.local/state/dish/crash.log`.
 
 **What is uploaded, and when.** Settings has a *Share crash reports* switch,
-on by default. With it on, an official release build that crashes sends one
-report to [Sentry](https://sentry.io), a crash-reporting service operated by
-Functional Software, Inc. (San Francisco, USA), which processes it on our
-behalf. The report is produced by the Sentry native SDK, running in-process
-and armed only after reading your preference, and contains:
+**off by default (opt-in)**. If you turn it on, an official release build
+that crashes sends one report to [Sentry](https://sentry.io), a
+crash-reporting service operated by Functional Software, Inc. (San
+Francisco, USA), which processes it on our behalf. The report is produced by
+the Sentry native SDK, running in-process and armed only after reading your
+preference, and contains:
 
 - the stack of the crashing thread and the list of loaded modules with their
   versions, so we can see where it failed. There is no minidump and no
@@ -505,10 +506,11 @@ crash data for 90 days, then deletes it. We use Sentry's US region, so the
 data is stored in the United States. See Sentry's
 [privacy policy](https://sentry.io/privacy/) for its role as a processor.
 
-**Opting out.** Turn *Share crash reports* off. The switch disarms the SDK
-immediately, so it stops the very next report, not just later ones, and the
-choice persists in your config. Opting out never costs you the local log
-above, and the redacted report card in Settings works either way.
+**Opting in and turning it off.** *Share crash reports* starts off. Turning
+it on arms the SDK; turning it off disarms the SDK immediately, so it stops
+the very next report, not just later ones, and the choice persists in your
+config. Leaving it off never costs you the local log above, and the redacted
+crash-report page in Settings works either way.
 
 **Where the SDK keeps its state.** With the switch on, the crash reporter
 keeps its run state and any report it has not yet sent under

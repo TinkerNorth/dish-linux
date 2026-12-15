@@ -6,9 +6,10 @@
 // reach it and Narrator announces it.
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
+import Dish.Kit.Face as Face
 
 AbstractButton {
     id: control
@@ -36,32 +37,21 @@ AbstractButton {
 
     HoverHandler { cursorShape: Qt.PointingHandCursor }
 
-    background: Item {
-        Rectangle {
-            anchors.fill: parent
-            radius: Tokens.radiusCard
-            // A filled surface takes its wash as a tint, not an overlay.
-            color: control.down ? Qt.tint(Theme.surface, Theme.primaryPress)
-                 : control.hovered ? Qt.tint(Theme.surface, Theme.primaryHover)
-                 : Theme.surface
-            border.width: 1
-            border.color: control.enabled ? Theme.outline : Theme.disabledFg
-
-            Behavior on color {
-                enabled: !Tokens.reducedMotion
-                ColorAnimation { duration: Tokens.durFast }
-            }
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -2
-            radius: Tokens.radiusCard + 2
-            visible: control.visualFocus
-            color: "transparent"
-            border.width: 2
-            border.color: Theme.focusRing
-        }
+    background: Face.ControlFace {
+        cornerRadius: Tokens.radiusCard
+        interactive: true
+        hovered: control.hovered
+        pressed: control.down
+        controlEnabled: control.enabled
+        visualFocus: control.visualFocus
+        reducedMotion: Tokens.reducedMotion
+        transitionDuration: Tokens.durFast
+        surfaceColor: Theme.surface
+        borderColor: Theme.outlineSubtle
+        disabledBorderColor: Theme.disabledFg
+        hoverWashColor: Theme.hoverWash
+        pressWashColor: Theme.pressWash
+        focusRingColor: Theme.focusRing
     }
 
     contentItem: RowLayout {
@@ -83,7 +73,7 @@ AbstractButton {
             Text {
                 text: control.subtitle
                 visible: control.subtitle.length > 0
-                font.pixelSize: Tokens.textMeta
+                font.pixelSize: Tokens.textDetail
                 color: Theme.muted
                 wrapMode: Text.WordWrap
                 Layout.fillWidth: true

@@ -42,6 +42,18 @@ class ConnectionListModel : public QAbstractListModel {
         LatencySamplesRole,
         TierRole,
         CompatRole,
+        MaxControllersRole,
+        YourSlotsRole,
+        OtherSlotsRole,
+        MouseControlStateRole,
+        PointerRefusedRole,
+        SessionFailureRole,
+        CloseReasonRole,
+        RetryCountdownSecRole,
+        SettledProtocolRole,
+        ServerVersionRole,
+        BackendIdRole,
+        HapticAudioAvailableRole,
     };
     Q_ENUM(Roles)
 
@@ -52,14 +64,18 @@ class ConnectionListModel : public QAbstractListModel {
     QVariant data(const QModelIndex& index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
-    // Diffs the tail count and patches survivors with one dataChanged, so a
-    // re-push on a quiet ~1 Hz latency tick never resets the ListView.
-    void setRows(const std::vector<composer::ConnectionRow>& rows);
+    // Diffs the tail count and patches survivors with targeted dataChanged, so a
+    // re-push on a quiet ~1 Hz latency tick never resets the ListView. Returns
+    // true if any row was inserted, removed, or changed.
+    bool setRows(const std::vector<composer::ConnectionRow>& rows);
 
   signals:
     void countChanged();
 
   private:
+    static QVariant rowValue(const composer::ConnectionRow& r, int role);
+    static const QList<int>& allRoleIds();
+
     std::vector<composer::ConnectionRow> rows_;
 };
 

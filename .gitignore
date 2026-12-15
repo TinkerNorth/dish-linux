@@ -59,6 +59,7 @@ lcov.info
 # Local logs / scratch
 *.log
 .scratch/
+.claude/
 
 # Python bytecode from the script tests
 __pycache__/

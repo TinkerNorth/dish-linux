@@ -40,6 +40,7 @@
 #include "composer/FeedbackBenchCoordinator.h"
 #include "core/reducer/BenchItems.h"
 #include "core/reducer/FeedbackRouting.h"
+#include "core/reducer/ForegroundDiscovery.h"
 #include "core/reducer/HostAudioVerdict.h"
 #include "core/reducer/MicIndicatorState.h"
 #include "core/reducer/PollRateSampler.h"
@@ -231,6 +232,13 @@ class AppModel : public QObject {
 
     // The type a slot WOULD start on against a connection it is not bound to.
     int currentTypeForConnection(const QString& connId, const QString& slotId) const;
+    // True when a previous Emulate-as choice is remembered for this (PC, controller) pair (D-5).
+    bool hasRememberedTypeForConnection(const QString& connId, const QString& slotId) const;
+    std::optional<int> rememberedTypeForConnection(const QString& connId,
+                                                   const QString& slotId) const;
+    void rememberControllerType(const QString& connId, const QString& slotId, int type);
+    void forgetRememberedTypeForConnection(const QString& connId, const QString& slotId);
+    void forgetRememberedTypesForConnection(const QString& connId);
 
     void setSlotControllerType(const QString& slotId, int type);
 
@@ -377,9 +385,14 @@ class AppModel : public QObject {
     // same reason: the routes have to go before the session they point at.
     void forgetMoonlightHost(const QString& hostUuid);
 
+    bool discoveryActive() const { return discoveryActive_; }
+    void setDiscoverySurfaceActive(bool active);
+    void rescanNow();
+
   signals:
     // Emitted after any field of state() changes.
     void stateChanged();
+    void discoveryActiveChanged();
 
     // Transient one-shot: errors are events, not state.
     void errorMessage(const QString& msg);
@@ -402,6 +415,10 @@ class AppModel : public QObject {
     static MoonlightRoutes moonlightRoutesFor(source::moon::MoonlightSession* session,
                                               const QString& hostUuid, std::uint8_t pad);
     void installMoonlightRoutes(const QString& slotId, MoonlightRoutes routes);
+
+    bool isStreamingActive() const;
+    void evaluateDiscovery();
+    void triggerDiscoverySweep(bool force);
 
     void rebuild();
 
@@ -881,6 +898,14 @@ class AppModel : public QObject {
     // still there.
     std::unique_ptr<composer::QtBenchClock> benchClock_;
     std::unique_ptr<composer::FeedbackBenchCoordinator> bench_;
+
+    QTimer* foregroundDiscoveryTimer_ = nullptr;
+    arch::Observable<bool>::Subscription windowVisibleSub_;
+    arch::Observable<int>::Subscription streamingDiscoverySub_;
+    bool appStarted_ = false;
+    bool sleeping_ = false;
+    bool onDiscoverySurface_ = false;
+    bool discoveryActive_ = false;
 };
 
 } // namespace dish

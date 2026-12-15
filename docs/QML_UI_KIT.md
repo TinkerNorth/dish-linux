@@ -11,9 +11,7 @@ what `test_theme_contrast` computes WCAG ratios over.
 
 ## Conventions
 
-**Style.** `QtQuick.Controls.Basic`, imported in every file that uses Controls.
-Every kit control is custom-painted from `Theme` tokens. Do not import Material,
-Universal or any platform style.
+**Style.** `QtQuick.Controls` (configured to `Basic` via `QQuickStyle::setStyle("Basic")` at startup), with OS chrome routed through the 3-file `Dish.Kit.Face` QML module (`ButtonFace.qml`, `ControlFace.qml`, `FocusFace.qml` in `src/qml/kit/face/`). Never import bare `QtQuick.Controls.Basic`, Material, Universal, or any platform style in QML files.
 
 **Imports.** Kit components live in `src/qml/kit/`. From a page in
 `src/qml/pages/`:
@@ -36,8 +34,8 @@ comment.
 that one directory and nothing else. The kit is the layer that turns tokens into
 pixels, and a token defined in terms of itself is not a token.
 
-**qmllint.** The module declares `DEPENDENCIES QtQuick`, so `Theme`'s `QColor`
-properties resolve statically and `unresolved-type` is a real error again. Keep
+**qmllint.** The module declares `DEPENDENCIES QtQuick Dish.Kit.Face`, so `Theme`'s `QColor`
+properties and `Face.*` components resolve statically and `unresolved-type` is a real error again. Keep
 QML warning-clean: every category gates CI at its default level, nothing is
 downgraded, so `missing-property`, `unused-imports`, `unresolved-type` and
 `unqualified` are all errors. A file that reads `App`, `Theme` or `Tokens` has
@@ -117,7 +115,12 @@ meaning anything.
 | `EmptyState` | `ColumnLayout` | `title`, `body`, `glyph`, `showAction`, `actionText`, `actionRequested()`. Every list has one. |
 | `ErrorBanner` | `Rectangle` | `text`, `detail`, `tone ∈ Error \| Warning`, `showRetry`, `retryText`, `retryRequested()`. An error is a diagnosis **and** a next step, which is what `detail` is for. |
 | `NotificationToastHost` | `Item` | `show(message, severity)`, tones `error \| warning \| success` only. A stray `"info"` maps to `success` and warns. The only elevated surface in the app. |
-| `DishToolTip` | `ToolTip` | The only tooltip. **Declare it, never attach it**: the attached `ToolTip.text` property resolves its delegate through `QtQuick.Controls`, the style-selecting module, which the pages do not import, so it logs `Component is not ready` and no tip appears. A bare `ToolTip` would paint Basic's `palette.toolTipBase`, an unthemed white slab in both appearances. |
+| `ActivatableCard` | `FocusScope` | Desktop keyboard-activatable card with outer focus ring, Return/Space activation, and right-click/Menu context signal. |
+| `SlotMeter` | `Item` | Adaptive occupancy meter: discrete 6 px rounded segments for `maxSlots <= 4`, proportional bar for `5..16`. |
+| `ControllerCard` | `Item` | Dish 1.0 fixed-box (`340 × 242` at 1.0x, scaling via `Tokens.cardWidth` / `controllerCardHeight`) desktop controller card (`C0`–`C32`). |
+| `PcCard` | `Item` | Dish 1.0 fixed-box (`340 × 174` at 1.0x, scaling via `Tokens.cardWidth` / `pcCardHeight`) unified Satellite/Moonlight PC card (`P0`–`P29`). |
+| `DirectOfferCard` | `Card` | Quiet Direct USB upgrade offer and hidraw udev/Flatpak recovery callout card for `ControllersPage`. |
+| `DishToolTip` | `ToolTip` | The only tooltip. **Declare it, never attach it**. |
 | `SelectRow` | `AbstractButton` | `selected`, `title`, `subtitle`, `glyph`, `dotToken`, `chipText`, `chipTone`, `picked()`. The one selectable radio row: pad picker, host picker, type card, bind destination. Selected is a 1 px `Theme.primary` border plus `Theme.primaryFill`. |
 | `OptionCard` | `AbstractButton` | `selected`, `title`, `body`, `badgeText`, `badgeTone`. The two-up choice card (Standard against Direct). |
 

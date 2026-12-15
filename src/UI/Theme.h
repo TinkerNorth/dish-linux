@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// Colour tokens, lifted verbatim from dish-android's colors.xml so every client
-// renders identically side-by-side. Both palettes MUST stay in lockstep with the
-// android `values/` and `values-night/` resources; DESIGN.md carries the token
-// <-> hex mapping and the cross-client schema the names come from.
+// Colour tokens and desktop accessibility metrics sourced from DishTokens.h.
 
 #pragma once
 
+#include "UI/DishTokens.h"
+
 #include <QColor>
+#include <QMetaType>
 #include <QString>
+#include <QStringList>
+#include <QVariant>
+
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <optional>
 
 namespace dish::ui {
 
@@ -18,69 +24,250 @@ struct ThemePalette {
     QRgb background;
     QRgb surface;
     QRgb surfaceDim;
+    QRgb surfaceFloating;
+    QRgb controlFill;
     QRgb primary;
     QRgb primaryDark;
+    QRgb primaryStrong;
     QRgb onPrimary;
+    QRgb primaryFill;
+    QRgb onPrimaryFill;
     QRgb onSurface;
     QRgb muted;
     QRgb outline;
+    QRgb outlineStrong;
+    QRgb outlineSubtle;
     QRgb success;
+    QRgb successFill;
     QRgb error;
+    QRgb errorFill;
     QRgb warning;
-    // The donation accent — the one hue Dish uses beyond cyan, reserved for the
-    // Support Dish surface and its rail entry.
+    QRgb warningFill;
     QRgb pulse;
-    // The shipped SVGs bake a light-cyan that computes to 1.7:1 on a white card,
-    // so BrandGlyph re-tints by palette (never by state).
+    QRgb pulseFill;
     QRgb glyph;
-    // Disabled-control foreground, >= 3:1 on `surface` in both palettes. Never
-    // multiplied by an opacity on top of an already-muted colour.
     QRgb disabledFg;
-    // Drawn-but-unavailable INFORMATION, >= 4.5:1. Distinct from `disabledFg`,
-    // which is for controls.
+    QRgb disabledFill;
     QRgb mutedStrong;
+    QRgb scrim;
+    QRgb hoverWash;
+    QRgb pressWash;
+    QRgb dimBackground;
+    QRgb dimText;
+    QRgb dimCard;
+    QRgb sessionPillFill;
+    QRgb sessionPillText;
+    QRgb micChipLive;
+    DishTokens::Shadows shadows;
 };
 
-// The resolved half of android's ThemeMode: System is resolved to one of these
-// before a palette is selected.
 enum class Appearance : std::uint8_t { Dark, Light };
+
+struct BoxMetrics {
+    double scale;
+    int width;
+    int controllerHeight;
+    int pcHeight;
+    int controlHeight;
+    int bandHeight;
+    int rowHeight;
+    int headerHeight;
+    int lineHeightName;
+    int lineHeightBody;
+    int lineHeightDetail;
+    int pxName;
+    int pxBody;
+    int pxDetail;
+    int labelWidth;
+    int batteryWidth;
+    int rateWidth;
+};
+
+inline double clampTextScale(double scale) noexcept {
+    if (!std::isfinite(scale)) { return 1.0; }
+    return std::clamp(scale, 1.0, 2.25);
+}
+
+inline int scaleTextPx(int basePx, double rawScale) noexcept {
+    const double s = std::isfinite(rawScale) && rawScale > 0.0 ? rawScale : 1.0;
+    return std::max(12, static_cast<int>(std::llround(static_cast<double>(basePx) * s)));
+}
+
+struct WindowSize {
+    int width;
+    int height;
+};
+
+// Launch size clamped to available screen geometry minus 24 px, floored at D-80 minimums (640 x
+// 560) so compact laptops (e.g. 1366 x 768 at 125%) open without clipping.
+inline WindowSize clampedLaunchWindowSize(int availableWidth, int availableHeight,
+                                          int margin = DishTokens::Space::pageInset) noexcept {
+    int w = DishTokens::Layout::windowDefaultWidth;
+    int h = DishTokens::Layout::windowDefaultHeight;
+    if (availableWidth > 0) {
+        w = std::max(DishTokens::Layout::windowMinWidth, std::min(w, availableWidth - margin));
+    }
+    if (availableHeight > 0) {
+        h = std::max(DishTokens::Layout::windowMinHeight, std::min(h, availableHeight - margin));
+    }
+    return WindowSize{w, h};
+}
+
+inline BoxMetrics computeBoxMetrics(double rawScale) noexcept {
+    const double s = std::isfinite(rawScale) && rawScale > 0.0 ? rawScale : 1.0;
+    const auto line = [s](int lh) noexcept {
+        return 2 * static_cast<int>(std::ceil(static_cast<double>(lh) * s / 2.0 - 1e-9));
+    };
+    constexpr int kBorder = 1;
+    constexpr int kPad = DishTokens::Space::cardInset;
+    constexpr int kLabelW = 80;
+    constexpr int kBattW = 64;
+    constexpr int kRateW = 82;
+
+    const int lhName = line(DishTokens::Text::heading.lineHeight);
+    const int lhBody = line(DishTokens::Text::body.lineHeight);
+    const int lhDetail = line(DishTokens::Text::detail.lineHeight);
+    const int control = std::max(DishTokens::Size::targetPointer, lhBody + 12);
+    const int band = control + 8;
+    const int row = lhBody + 4;
+    const int head = lhName + 2 + lhDetail;
+    const int controller =
+        kBorder + kPad + head + 8 + band + 4 + 3 * row + 12 + control + kPad + kBorder;
+    const int pc = kBorder + kPad + head + 8 + band + 4 + 2 * row + kPad + kBorder;
+    const int width =
+        4 * static_cast<int>(std::ceil(
+                static_cast<double>(DishTokens::Layout::desktopCardWidth) * s / 4.0 - 1e-9));
+    return BoxMetrics{
+        s,
+        width,
+        controller,
+        pc,
+        control,
+        band,
+        row,
+        head,
+        lhName,
+        lhBody,
+        lhDetail,
+        scaleTextPx(DishTokens::Text::heading.size, s),
+        scaleTextPx(DishTokens::Text::body.size, s),
+        scaleTextPx(DishTokens::Text::detail.size, s),
+        static_cast<int>(std::llround(static_cast<double>(kLabelW) * s)),
+        static_cast<int>(std::llround(static_cast<double>(kBattW) * s)),
+        static_cast<int>(std::llround(static_cast<double>(kRateW) * s)),
+    };
+}
+
+// Monotonic reactive rail auto-collapse formula (D-80 Law 1, amending D-65): collapses the 236 px
+// rail to 48 px whenever available content width beside the expanded rail drops below max(2 *
+// cardWidth(s) + cardGap, 640), keeping >= 2 full cards continuously at and above 993 px at 1.0x.
+inline bool shouldCollapseRail(int windowWidth, double textScale,
+                               int pagePad = DishTokens::Space::pageInset,
+                               int scrollbar = 16) noexcept {
+    const int cardW = computeBoxMetrics(clampTextScale(textScale)).width;
+    const int floorW = std::max(2 * cardW + DishTokens::Space::cardGap, 640);
+    const int available =
+        windowWidth - DishTokens::Size::railExpanded - 1 - 2 * pagePad - scrollbar;
+    return available < floorW;
+}
+
+inline std::optional<bool> parsePortalHighContrast(const QVariant& appearanceContrast,
+                                                   const QVariant& gnomeHighContrast) {
+    if (appearanceContrast.isValid()) {
+        bool ok = false;
+        const uint val = appearanceContrast.toUInt(&ok);
+        if (ok) { return val == 1u; }
+    }
+    if (gnomeHighContrast.isValid() && gnomeHighContrast.metaType().id() == QMetaType::Bool) {
+        return gnomeHighContrast.toBool();
+    }
+    return std::nullopt;
+}
+
+inline std::optional<QRgb> accentFromUnitRgb(double r, double g, double b) noexcept {
+    if (!std::isfinite(r) || !std::isfinite(g) || !std::isfinite(b)) { return std::nullopt; }
+    if (r < 0.0 || r > 1.0 || g < 0.0 || g > 1.0 || b < 0.0 || b > 1.0) { return std::nullopt; }
+    const int r8 = static_cast<int>(std::llround(r * 255.0));
+    const int g8 = static_cast<int>(std::llround(g * 255.0));
+    const int b8 = static_cast<int>(std::llround(b * 255.0));
+    return qRgb(r8, g8, b8);
+}
+
+inline std::optional<double> parseKdeFontScale(const QString& kdeFontEntry) {
+    const QStringList fields = kdeFontEntry.split(QLatin1Char(','));
+    if (fields.size() < 2) { return std::nullopt; }
+    bool ok = false;
+    const double pt = fields.at(1).toDouble(&ok);
+    if (!ok || pt <= 0.0) { return std::nullopt; }
+    return clampTextScale(pt / 10.0);
+}
+
+double wcagContrastRatio(QRgb a, QRgb b) noexcept;
+
+// Lifts the desktop accent toward onSurface until WCAG contrast is >= 3.0 on both surface and
+// background (D-26, qtkit.py focus_ring). Falls back to primary when desktopAccent is absent.
+QRgb liftFocusRingColor(std::optional<QRgb> desktopAccent, QRgb primary, QRgb surface,
+                        QRgb background, QRgb onSurface) noexcept;
 
 const ThemePalette& darkPalette();
 const ThemePalette& lightPalette();
-const ThemePalette& paletteFor(Appearance appearance);
+const ThemePalette& darkHighContrastPalette();
+const ThemePalette& lightHighContrastPalette();
+const ThemePalette& paletteFor(Appearance appearance, bool highContrast = false);
 
 struct Theme {
-    // Non-const statics aliasing the ACTIVE palette's fields, so call sites
-    // resolve to the currently-applied appearance. setActivePalette() rewrites
-    // them; they start on dark so a build that never calls it still renders.
     static QRgb background;
     static QRgb surface;
     static QRgb surfaceDim;
+    static QRgb surfaceFloating;
+    static QRgb controlFill;
     static QRgb primary;
     static QRgb primaryDark;
+    static QRgb primaryStrong;
     static QRgb onPrimary;
+    static QRgb primaryFill;
+    static QRgb onPrimaryFill;
     static QRgb onSurface;
     static QRgb muted;
     static QRgb outline;
+    static QRgb outlineStrong;
+    static QRgb outlineSubtle;
     static QRgb success;
+    static QRgb successFill;
     static QRgb error;
+    static QRgb errorFill;
     static QRgb warning;
+    static QRgb warningFill;
     static QRgb pulse;
+    static QRgb pulseFill;
     static QRgb glyph;
     static QRgb disabledFg;
+    static QRgb disabledFill;
     static QRgb mutedStrong;
+    static QRgb scrim;
+    static QRgb hoverWash;
+    static QRgb pressWash;
+    static QRgb dimBackground;
+    static QRgb dimText;
+    static QRgb dimCard;
+    static QRgb sessionPillFill;
+    static QRgb sessionPillText;
+    static QRgb micChipLive;
+    static DishTokens::Shadows shadows;
 };
 
-// Swaps the Theme::* tokens. Callers must re-read them: the QML ThemeBridge
-// does so on refresh(), and the native chrome flips its immersive-dark attribute.
 void setActivePalette(const ThemePalette& palette);
 
 Appearance activeAppearance();
+bool activeHighContrast();
 void setActiveAppearance(Appearance appearance);
+void setActiveAppearance(Appearance appearance, bool highContrast);
+void setActiveHighContrast(bool highContrast);
 
-// The OS appearance-preference seam. Injected as a std::function in tests so
-// System resolution can be driven without touching the real registry.
 Appearance detectSystemAppearance();
+bool detectSystemHighContrast();
+std::optional<QRgb> detectSystemAccentColor();
+double detectSystemTextScale();
 
 QString hex(QRgb c);
 

@@ -25,9 +25,15 @@ namespace {
 struct RowSpy {
     int inserts = 0;
     int removes = 0;
+    int moves = 0;
     int changes = 0;
     int firstRow = -1;
     int lastRow = -1;
+    int moveSource = -1;
+    int moveDest = -1;
+    int changedTop = -1;
+    int changedBottom = -1;
+    QList<int> changedRoles;
 
     explicit RowSpy(QAbstractItemModel* model) {
         QObject::connect(model, &QAbstractItemModel::rowsInserted,
@@ -42,9 +48,20 @@ struct RowSpy {
                              firstRow = first;
                              lastRow = last;
                          });
-        QObject::connect(
-            model, &QAbstractItemModel::dataChanged,
-            [this](const QModelIndex&, const QModelIndex&, const QList<int>&) { ++changes; });
+        QObject::connect(model, &QAbstractItemModel::rowsMoved,
+                         [this](const QModelIndex&, int start, int, const QModelIndex&, int row) {
+                             ++moves;
+                             moveSource = start;
+                             moveDest = row;
+                         });
+        QObject::connect(model, &QAbstractItemModel::dataChanged,
+                         [this](const QModelIndex& topLeft, const QModelIndex& bottomRight,
+                                const QList<int>& roles) {
+                             ++changes;
+                             changedTop = topLeft.row();
+                             changedBottom = bottomRight.row();
+                             changedRoles = roles;
+                         });
     }
 };
 
@@ -565,4 +582,76 @@ TEST_CASE("SlotListModel: usbId names the pad's USB identity, or nothing", "[slo
 
     REQUIRE(roleOf(model, 0, SlotListModel::UsbIdRole).toString() == QStringLiteral("054c:0ce6"));
     REQUIRE(roleOf(model, 1, SlotListModel::UsbIdRole).toString().isEmpty());
+}
+
+TEST_CASE("SlotListModel: unchanged re-push emits zero dataChanged and targeted row/role diff",
+          "[slotmodel][signals][d82]") {
+    SlotListModel model;
+    auto slotA = richSlot();
+    auto slotB = plainSlot(QStringLiteral("slot-b"));
+    model.setState({slotA, slotB});
+    model.setConnectionRows({connectedRow()});
+
+    RowSpy spy(&model);
+    // Identical state & connection row re-pushes must stay completely silent.
+    model.setState({slotA, slotB});
+    model.setConnectionRows({connectedRow()});
+    REQUIRE(spy.changes == 0);
+
+    // Changing only slotA's gamepadHz emits dataChanged strictly for row 0 and GamepadHzRole.
+    auto updatedA = slotA;
+    updatedA.liveRates.gamepadHz = 500;
+    model.setState({updatedA, slotB});
+    REQUIRE(spy.changes == 1);
+    REQUIRE(spy.changedTop == 0);
+    REQUIRE(spy.changedBottom == 0);
+    REQUIRE(spy.changedRoles.contains(SlotListModel::GamepadHzRole));
+    REQUIRE_FALSE(spy.changedRoles.contains(SlotListModel::NameRole));
+
+    // Unbound slotB never emits join-role updates when satellite rows tick.
+    auto updatedRow = connectedRow();
+    updatedRow.latencyOneWayMs = 7.4;
+    model.setConnectionRows({updatedRow});
+    REQUIRE(spy.changes == 2);
+    REQUIRE(spy.changedTop == 0);
+    REQUIRE(spy.changedBottom == 0);
+    REQUIRE(spy.changedRoles == QList<int>{SlotListModel::SatLatencyTextRole});
+}
+
+TEST_CASE("SlotListModel: removing front slot by id preserves surviving delegate identity",
+          "[slotmodel][signals][d82]") {
+    SlotListModel model;
+    auto slotA = plainSlot(QStringLiteral("slot-a"));
+    auto slotB = plainSlot(QStringLiteral("slot-b"));
+    model.setState({slotA, slotB});
+
+    RowSpy spy(&model);
+    model.setState({slotB});
+
+    REQUIRE(spy.removes == 1);
+    REQUIRE(spy.inserts == 0);
+    REQUIRE(spy.changes == 0);
+    REQUIRE(spy.firstRow == 0);
+    REQUIRE(spy.lastRow == 0);
+    REQUIRE(model.rowCount() == 1);
+    REQUIRE(roleOf(model, 0, SlotListModel::IdRole).toString() == QStringLiteral("slot-b"));
+
+    // Prepending slotA back inserts at index 0 cleanly without overwriting slotB.
+    RowSpy prependSpy(&model);
+    model.setState({slotA, slotB});
+    REQUIRE(prependSpy.inserts == 1);
+    REQUIRE(prependSpy.removes == 0);
+    REQUIRE(prependSpy.changes == 0);
+    REQUIRE(prependSpy.firstRow == 0);
+    REQUIRE(prependSpy.lastRow == 0);
+
+    // Reordering moves row 1 -> 0 with zero destroy/create or dataChanged.
+    RowSpy moveSpy(&model);
+    model.setState({slotB, slotA});
+    REQUIRE(moveSpy.moves == 1);
+    REQUIRE(moveSpy.inserts == 0);
+    REQUIRE(moveSpy.removes == 0);
+    REQUIRE(moveSpy.changes == 0);
+    REQUIRE(moveSpy.moveSource == 1);
+    REQUIRE(moveSpy.moveDest == 0);
 }

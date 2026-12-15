@@ -5,9 +5,10 @@
 // switch, because the description is the text explaining why it is dead.
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
+import Dish.Kit.Face as Face
 
 RowLayout {
     id: row
@@ -34,7 +35,7 @@ RowLayout {
             text: row.description
             visible: row.description.length > 0
             color: Theme.mutedStrong
-            font.pixelSize: Tokens.textMeta
+            font.pixelSize: Tokens.textDetail
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
         }
@@ -103,14 +104,11 @@ RowLayout {
                 }
             }
 
-            Rectangle {
+            Face.FocusFace {
                 anchors.fill: track
-                anchors.margins: -2
-                radius: (track.height + 4) / 2
-                visible: sw.visualFocus
-                color: "transparent"
-                border.width: 2
-                border.color: Theme.focusRing
+                active: sw.visualFocus
+                cornerRadius: Math.round(track.height / 2)
+                ringColor: Theme.focusRing
             }
         }
 

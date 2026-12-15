@@ -33,11 +33,17 @@ TEST_CASE("the protocol-2 opcodes extend the range contiguously", "[udp][opcodes
     REQUIRE(SatelliteClient::kMsgSpeakerAudio == 0x0013);
     REQUIRE(SatelliteClient::kMsgMicLed == 0x0014);
     REQUIRE(SatelliteClient::kMsgHapticAudio == 0x0015); // protocol 3
+    REQUIRE(SatelliteClient::kMsgPointer == 0x0016);     // protocol 5
+    REQUIRE(SatelliteClient::kMsgPointerRefused == 0x0017);
     // The MIC_LED state vocabulary is satellite MIC_LED_STATE_*, verbatim.
     REQUIRE(proto::kMicLedStateOff == 0);
     REQUIRE(proto::kMicLedStateOn == 1);
     REQUIRE(proto::kMicLedStatePulse == 2);
     REQUIRE(proto::kMicLedStateCount == 3);
+    REQUIRE(proto::kPointerRefusedCleared == 0);
+    REQUIRE(proto::kPointerRefusedBlocked == 1);
+    REQUIRE(proto::kHostDenyDisabledByHost == "disabledByHost");
+    REQUIRE(proto::kHostDenyNotSupported == "notSupported");
 }
 
 // 0x0004..0x0008 and 0x000E were the topology opcodes, now removed. A test
@@ -132,4 +138,55 @@ TEST_CASE("parseLightbarMessage decodes ctrlIdx + rgb", "[udp][lightbar]") {
     REQUIRE(lm->r == 0xFF);
     REQUIRE(lm->g == 0x80);
     REQUIRE(lm->b == 0x00);
+}
+
+TEST_CASE("protocol-5 session pointer payload is exact 18-byte TouchpadReportV2 with no ctrlIdx",
+          "[udp][pointer][v5]") {
+    reducer::TouchpadForward f;
+    f.finger0Active = true;
+    f.finger0Id = 7;
+    f.finger0X = 1234;
+    f.finger0Y = -4321;
+    f.finger1Active = true;
+    f.finger1Id = 9;
+    f.finger1X = -100;
+    f.finger1Y = 200;
+    f.buttonPressed = true;
+    f.rightPressed = true;
+    f.eventTimeMs = 0x11223344u;
+    f.scrollV = -120;
+
+    const auto sessionPayload = SatelliteClient::encodeSessionPointerPayload(f);
+    const auto padPayload = SatelliteClient::encodePointerPayload(/*controllerIndex=*/3, f);
+    REQUIRE(sessionPayload.size() == 18U);
+    REQUIRE(padPayload.size() == 19U);
+    REQUIRE(padPayload[0] == 3U);
+    for (std::size_t i = 0; i < sessionPayload.size(); ++i) {
+        REQUIRE(sessionPayload[i] == padPayload[i + 1]);
+    }
+}
+
+TEST_CASE("parsePointerRefusedMessage decodes 1-byte UIPI edge and rejects unknown values",
+          "[udp][pointer][v5]") {
+    const std::uint8_t blocked[1] = {proto::kPointerRefusedBlocked};
+    const auto m1 = SatelliteClient::parsePointerRefusedMessage(blocked, sizeof(blocked));
+    REQUIRE(m1.has_value());
+    REQUIRE(m1->refused);
+
+    const std::uint8_t cleared[1] = {proto::kPointerRefusedCleared};
+    const auto m0 = SatelliteClient::parsePointerRefusedMessage(cleared, sizeof(cleared));
+    REQUIRE(m0.has_value());
+    REQUIRE_FALSE(m0->refused);
+
+    const std::uint8_t bogus[1] = {2};
+    REQUIRE_FALSE(SatelliteClient::parsePointerRefusedMessage(bogus, sizeof(bogus)));
+    REQUIRE_FALSE(SatelliteClient::parsePointerRefusedMessage(nullptr, 0));
+}
+
+TEST_CASE("computeOtherSlots isolates peer occupancy from HEARTBEAT_ACK without peer names",
+          "[udp][heartbeat][v5]") {
+    REQUIRE(proto::computeOtherSlots(3, 0x0001u) == 2); // 1 yours, 2 elsewhere
+    REQUIRE(proto::computeOtherSlots(2, 0x0005u) == 0); // 2 yours, 0 elsewhere
+    REQUIRE(proto::computeOtherSlots(1, 0x0007u) == 0); // clamped at 0
+    REQUIRE(proto::computeOtherSlots(16, 0x0003u) == 14);
 }

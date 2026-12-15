@@ -207,7 +207,8 @@ SlotRouter::FeedbackRoute SlotRouter::liveRoute(const QString& slotId) const {
         }
     }
     route.padIndex = deps_.processor->find(slotId.toStdString());
-    route.rumbleOn = deps_.rumbleEnabled->isEnabled(slotId);
+    const bool globalRumble = deps_.features == nullptr || deps_.features->rumbleEnabled();
+    route.rumbleOn = globalRumble && deps_.rumbleEnabled->isEnabled(slotId);
     route.counters = countersFor(slotId);
     route.ledger = ledgerFor(slotId);
     return route;
@@ -260,9 +261,12 @@ std::unique_ptr<const SlotRouter::RouteTable> SlotRouter::build(const QStringLis
         InputRoute& route = table->inputs[*index];
         route.client = std::move(target->client);
         route.controllerIndex = target->controllerIndex;
-        // The switch gates the motion stream itself, not only CAP_MOTION in the descriptor: a
-        // satellite accepts MSG_MOTION without the cap.
-        route.motion = deps_.motionEnabled->isEnabled(id);
+        // Global AND per-controller gates (D-4), pre-folded on the GUI thread so hot input
+        // threads never touch QObject or QSettings.
+        const bool globalMotion = deps_.features == nullptr || deps_.features->motionEnabled();
+        const bool globalTouchpad = deps_.features == nullptr || deps_.features->touchpadEnabled();
+        route.motion = globalMotion && deps_.motionEnabled->isEnabled(id);
+        route.touchpad = globalTouchpad;
     }
     for (auto it = bindings.cbegin(); it != bindings.cend(); ++it) {
         FeedbackRoute route = liveRoute(it.key());
@@ -394,6 +398,7 @@ void SlotRouter::motion(DeviceIndex index, const DeviceId& id, const MotionSampl
             }
         }
     }
+    if (deps_.features != nullptr && !deps_.features->motionEnabled()) { return; }
     if (const auto send = moonlightSender(id, &MoonlightRoutes::motion)) { send(sample); }
 }
 
@@ -418,6 +423,7 @@ void SlotRouter::touchpad(DeviceIndex index, const DeviceId& id, const TouchpadS
         if (const RouteTable* table = table_.load(std::memory_order_seq_cst)) {
             const InputRoute& route = table->inputs[index];
             if (route.client) {
+                if (!route.touchpad) { return; }
                 // Mouse-mode timing scales by the delta between uptime-ms stamps, so a frame keeps
                 // the stamp its source gave it (a heal repeats one) and an unstamped one gets now.
                 const std::uint32_t eventTimeMs =
@@ -438,6 +444,7 @@ void SlotRouter::touchpad(DeviceIndex index, const DeviceId& id, const TouchpadS
             }
         }
     }
+    if (deps_.features != nullptr && !deps_.features->touchpadEnabled()) { return; }
     // A Moonlight-bound slot takes the SAME full-state frame; its sender diffs it into
     // CONTROLLER_TOUCH events on the way out.
     if (const auto send = moonlightSender(id, &MoonlightRoutes::touch)) { send(s); }

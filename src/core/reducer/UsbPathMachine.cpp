@@ -17,6 +17,7 @@ Reduction stay(UsbController c) { return Reduction{std::move(c), {}}; }
 Reduction startClaim(UsbController c) {
     c.phase = UsbPhase::Claiming;
     c.failure.reset();
+    c.claimCancelled = false;
     return Reduction{std::move(c), {effect::ClearFailure{}, effect::BeginHold{}, effect::Claim{}}};
 }
 
@@ -43,6 +44,7 @@ static Reduction bindReturnedFramework(const UsbController& c, int frameworkId,
     n.syntheticId.reset();
     n.desired = PathChoice::Standard;
     n.failure.reset();
+    n.claimCancelled = false;
     return Reduction{std::move(n), std::move(fx)};
 }
 
@@ -114,22 +116,57 @@ Reduction reduceRouted(const UsbController& c, const UsbEvent& event) {
     return stay(c);
 }
 
+// The user cancelled back to Standard while the Direct claim was running: release
+// the newly opened claim back to Standard rather than entering Direct.
+static Reduction claimingCancelledSucceeded(const UsbController& c,
+                                            const event::ClaimSucceeded& ok) {
+    UsbController n = c;
+    n.desired = PathChoice::Standard;
+    n.frameworkId.reset();
+    n.failure.reset();
+    n.claimCancelled = false;
+    if (!c.frameworkExpected) {
+        n.phase = UsbPhase::Routed;
+        n.syntheticId.reset();
+        return Reduction{std::move(n),
+                         {effect::EndHold{}, effect::RemoveSynthetic{ok.syntheticId},
+                          effect::SetPref{PathChoice::Standard}, effect::ClearFailure{}}};
+    }
+    n.phase = UsbPhase::AwaitingFramework;
+    n.syntheticId = ok.syntheticId;
+    return Reduction{std::move(n),
+                     {effect::EndHold{}, effect::Release{}, effect::SetPref{PathChoice::Standard},
+                      effect::ClearFailure{}, effect::StartTimeout{}}};
+}
+
 static Reduction claimingSucceeded(const UsbController& c, const event::ClaimSucceeded& ok) {
+    if (c.desired == PathChoice::Standard || c.claimCancelled) {
+        return claimingCancelledSucceeded(c, ok);
+    }
     UsbController n = c;
     n.phase = UsbPhase::Direct;
     n.syntheticId = ok.syntheticId;
     n.frameworkId.reset();
     n.failure.reset();
+    n.claimCancelled = false;
     return Reduction{std::move(n), {effect::EndHold{}, effect::ClearFailure{}}};
 }
 
 // The claim detached the kernel HID driver, so the framework device has to come back before
-// anything settles on Standard.
+// anything settles on Standard. If the user already cancelled mid-claim, settle cleanly without
+// recording a switch failure.
 static Reduction claimingLostTheFramework(const UsbController& c, const event::ClaimFailed& f) {
     UsbController n = c;
     n.phase = UsbPhase::AwaitingFramework;
     n.syntheticId.reset();
+    if (c.claimCancelled) {
+        n.desired = PathChoice::Standard;
+        n.failure.reset();
+        n.claimCancelled = false;
+        return Reduction{std::move(n), {effect::ClearFailure{}, effect::StartTimeout{}}};
+    }
     n.failure = f.reason;
+    n.claimCancelled = false;
     return Reduction{std::move(n), {effect::StartTimeout{}}};
 }
 
@@ -141,7 +178,15 @@ static Reduction claimingSettledOnStandard(const UsbController& c, const event::
     n.phase = UsbPhase::Routed;
     n.desired = PathChoice::Standard;
     n.syntheticId.reset();
+    if (c.claimCancelled) {
+        n.failure.reset();
+        n.claimCancelled = false;
+        return Reduction{
+            std::move(n),
+            {effect::EndHold{}, effect::SetPref{PathChoice::Standard}, effect::ClearFailure{}}};
+    }
     n.failure = f.reason;
+    n.claimCancelled = false;
     std::vector<UsbEffect> fx;
     fx.push_back(effect::EndHold{});
     fx.push_back(effect::SetPref{PathChoice::Standard});
@@ -150,12 +195,27 @@ static Reduction claimingSettledOnStandard(const UsbController& c, const event::
     return Reduction{std::move(n), std::move(fx)};
 }
 
+static Reduction claimingChoose(const UsbController& c, const event::Choose& ch) {
+    UsbController n = c;
+    n.desired = ch.choice;
+    n.userInitiated = ch.userInitiated;
+    if (ch.choice == PathChoice::Standard) {
+        n.claimCancelled = true;
+        n.failure.reset();
+        return Reduction{std::move(n),
+                         {effect::SetPref{PathChoice::Standard}, effect::ClearFailure{}}};
+    }
+    n.claimCancelled = false;
+    return stay(std::move(n));
+}
+
 Reduction reduceClaiming(const UsbController& c, const UsbEvent& event) {
     if (const auto* ok = as<event::ClaimSucceeded>(event)) { return claimingSucceeded(c, *ok); }
     if (const auto* f = as<event::ClaimFailed>(event)) {
         if (f->frameworkStolen && c.frameworkExpected) { return claimingLostTheFramework(c, *f); }
         return claimingSettledOnStandard(c, *f);
     }
+    if (const auto* ch = as<event::Choose>(event)) { return claimingChoose(c, *ch); }
     if (const auto* up = as<event::FrameworkUp>(event)) { return adoptFrameworkId(c, up->id); }
     if (as<event::PermissionGranted>(event) != nullptr) { return markPermissionGranted(c); }
     return stay(c);
@@ -268,6 +328,7 @@ static Reduction awaitingTimedOutWithNothing(const UsbController& c) {
     n.phase = UsbPhase::NeedsReplug;
     n.desired = PathChoice::Standard;
     n.failure = DirectClaimFailure::Dropped;
+    n.claimCancelled = false;
     return Reduction{std::move(n),
                      {effect::MarkNeedsReplug{}, effect::MarkFailure{DirectClaimFailure::Dropped},
                       effect::SetPref{PathChoice::Standard},

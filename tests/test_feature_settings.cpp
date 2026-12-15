@@ -152,3 +152,38 @@ TEST_CASE("a pump period that is not a number is the default", "[featuresettings
     }
     CHECK(makeSettings(dir)->pumpPolicy().period == dish::input::pump::kDefaultPeriod);
 }
+
+TEST_CASE("global feature switches default on, mirror atomically, and persist across relaunch",
+          "[featuresettings][global-switches]") {
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    {
+        auto settings = makeSettings(dir);
+        REQUIRE(settings->motionEnabled());
+        REQUIRE(settings->rumbleEnabled());
+        REQUIRE(settings->touchpadEnabled());
+        REQUIRE(settings->lightbarFollowGame());
+
+        int changes = 0;
+        QObject::connect(settings.get(), &FeatureSettings::changed, [&] { ++changes; });
+
+        settings->setMotionEnabled(true); // no-op
+        settings->setRumbleEnabled(true);
+        settings->setTouchpadEnabled(true);
+        REQUIRE(changes == 0);
+
+        settings->setMotionEnabled(false);
+        settings->setRumbleEnabled(false);
+        settings->setTouchpadEnabled(false);
+        REQUIRE(changes == 3);
+        REQUIRE_FALSE(settings->motionEnabled());
+        REQUIRE_FALSE(settings->rumbleEnabled());
+        REQUIRE_FALSE(settings->touchpadEnabled());
+    }
+    {
+        auto reloaded = makeSettings(dir);
+        REQUIRE_FALSE(reloaded->motionEnabled());
+        REQUIRE_FALSE(reloaded->rumbleEnabled());
+        REQUIRE_FALSE(reloaded->touchpadEnabled());
+    }
+}

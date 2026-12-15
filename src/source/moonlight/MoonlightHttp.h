@@ -14,6 +14,8 @@
 
 #pragma once
 
+#include "core/reducer/RestOutcome.h"
+
 #include <QByteArray>
 #include <QObject>
 #include <QSslConfiguration>
@@ -38,12 +40,16 @@ class MoonlightHttp : public QObject {
     // status 0 = the transport never produced a response (includes a TLS pin
     // mismatch); the body is then empty.
     using BodyCb = std::function<void(int status, const QByteArray& body)>;
+    using ResultCb =
+        std::function<void(int status, reducer::TransportFailure failure, const QByteArray& body)>;
 
     // GET http://address:port/path?uniqueid=...&uuid=...&<query>.
     // `timeoutMs` exists because pairing phase 1 legitimately blocks until the
     // user types the PIN into the host.
     void getPlain(const QString& address, int port, const QString& path, const QUrlQuery& query,
                   BodyCb cb, int timeoutMs = kDefaultTimeoutMs);
+    void getPlainResult(const QString& address, int port, const QString& path,
+                        const QUrlQuery& query, ResultCb cb, int timeoutMs = kDefaultTimeoutMs);
 
     // GET https://... with the client cert; the reply is accepted only when
     // the presented server certificate matches `pinnedServerCertPem`.
@@ -64,7 +70,7 @@ class MoonlightHttp : public QObject {
     static constexpr int kPairingTimeoutMs = 120000;
 
   private:
-    void perform(const QUrl& url, bool tls, const QString& pinnedServerCertPem, BodyCb cb,
+    void perform(const QUrl& url, bool tls, const QString& pinnedServerCertPem, ResultCb cb,
                  int timeoutMs);
 
     QString certPem_;
