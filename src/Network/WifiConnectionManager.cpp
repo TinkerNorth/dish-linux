@@ -1057,8 +1057,8 @@ void WifiConnectionManager::onConnectPairReply(const QString& id,
                 }
             } else if constexpr (std::is_same_v<T, PairingOutcome::IdentityChanged>) {
                 conn->markDisconnected();
-                if (!(intent == ConnectIntent::UserInitiated &&
-                      finishCustomFailure(id, identityChangedMsg()))) {
+                if (intent != ConnectIntent::UserInitiated ||
+                    !finishCustomFailure(id, identityChangedMsg())) {
                     emitErrorIfUserInitiated(intent, identityChangedMsg());
                 }
             } else {
@@ -1162,7 +1162,7 @@ void WifiConnectionManager::onGrantUnusable(WifiConnection* conn,
     const QString id = conn->id();
     conn->markDisconnected();
     releaseSession(id, server, connectionId);
-    if (!(intent == ConnectIntent::UserInitiated && finishCustomFailure(id, linkFailedMsg()))) {
+    if (intent != ConnectIntent::UserInitiated || !finishCustomFailure(id, linkFailedMsg())) {
         emitErrorIfUserInitiated(intent, linkFailedMsg());
     }
 }
@@ -1190,8 +1190,8 @@ void WifiConnectionManager::onSessionRefused(WifiConnection* conn,
             conn->markDisconnected();
             retryAttempts_.remove(id);
             lastFailure_.remove(id);
-            if (!(intent == ConnectIntent::UserInitiated &&
-                  finishCustomFailure(id, identityChangedMsg()))) {
+            if (intent != ConnectIntent::UserInitiated ||
+                !finishCustomFailure(id, identityChangedMsg())) {
                 emitErrorIfUserInitiated(intent, identityChangedMsg());
             }
         }
@@ -1245,7 +1245,7 @@ bool WifiConnectionManager::lowerOfferOrFail(WifiConnection* conn, ConnectIntent
     conn->setProtocolCompat(reducer::compatForOutcome(negotiated));
     conn->markDisconnected();
     const QString msg = versionMsgFor(negotiated.verdict);
-    if (!(intent == ConnectIntent::UserInitiated && finishCustomFailure(id, msg))) {
+    if (intent != ConnectIntent::UserInitiated || !finishCustomFailure(id, msg)) {
         emitErrorIfUserInitiated(intent, msg);
     }
     return false;
@@ -1591,7 +1591,7 @@ void WifiConnectionManager::onTerminalAuthFailure(WifiConnection* conn, const QS
     store_->forgetKey(id);
     retryAttempts_.remove(id);
     lastFailure_.remove(id);
-    if (!(intent == ConnectIntent::UserInitiated && finishCustomFailure(id, rePairMsg()))) {
+    if (intent != ConnectIntent::UserInitiated || !finishCustomFailure(id, rePairMsg())) {
         emitErrorIfUserInitiated(intent, rePairMsg());
     }
 }
