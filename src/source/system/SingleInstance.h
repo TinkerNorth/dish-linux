@@ -22,8 +22,10 @@
 #include <QVariantMap>
 
 #include <cstdint>
+#include <memory>
 
 class QLocalServer;
+class QLockFile;
 
 namespace dish::source {
 
@@ -73,6 +75,7 @@ class SingleInstance final : public QObject {
     SingleInstanceOptions options_;
     QObject* dbusHost_ = nullptr;
     QLocalServer* localServer_ = nullptr;
+    std::unique_ptr<QLockFile> lockFile_;
     bool dbusRegistered_ = false;
 };
 

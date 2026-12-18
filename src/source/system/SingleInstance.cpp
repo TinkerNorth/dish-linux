@@ -14,13 +14,16 @@
 #include <QJsonObject>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QLockFile>
 #include <QLoggingCategory>
 #include <QStandardPaths>
 
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <chrono>
 #include <memory>
+#include <thread>
 #include <utility>
 
 namespace dish::source {
@@ -31,6 +34,8 @@ Q_LOGGING_CATEGORY(lcDishInstance, "dish.instance")
 
 constexpr auto kFdoAppInterface = "org.freedesktop.Application";
 constexpr int kForwardTimeoutMs = 1500;
+constexpr int kLockRetryAttempts = 12;
+constexpr int kLockRetryStepMs = 25;
 constexpr qint64 kMaxSocketMessageBytes = 8192;
 
 QString extractToken(const QVariantMap& platformData) {
@@ -100,6 +105,10 @@ SingleInstance::~SingleInstance() {
         localServer_->close();
         delete localServer_;
         localServer_ = nullptr;
+    }
+    if (lockFile_ != nullptr) {
+        lockFile_->unlock();
+        lockFile_.reset();
     }
 }
 
@@ -177,40 +186,46 @@ SingleInstanceRole SingleInstance::acquireOrForwardSocket(const QString& uri,
     const QFileInfo info(path);
     if (!info.dir().exists()) { static_cast<void>(info.dir().mkpath(QStringLiteral("."))); }
 
-    auto* server = new QLocalServer(this);
-    server->setSocketOptions(QLocalServer::UserAccessOption);
-
-    auto startListening = [&]() -> bool {
-        if (!server->listen(path)) { return false; }
-        const QByteArray encoded = QFile::encodeName(path);
-        if (::chmod(encoded.constData(), static_cast<mode_t>(0600)) != 0) {
-            qCWarning(lcDishInstance) << "chmod 0600 failed on" << path;
-        }
-        return true;
-    };
-
-    if (!startListening()) {
-        if (server->serverError() == QAbstractSocket::AddressInUseError) {
-            if (tryForwardOverSocket(path, uri, activationToken)) {
-                delete server;
-                return SingleInstanceRole::ForwardedToPrimary;
-            }
-            // Stale socket left by a crashed process: clean up and retry once.
-            QLocalServer::removeServer(path);
-            if (!startListening()) {
-                qCWarning(lcDishInstance) << "single-instance socket listen failed after cleanup:"
-                                          << server->errorString();
-                delete server;
-                return SingleInstanceRole::Unavailable;
-            }
-        } else {
-            qCWarning(lcDishInstance)
-                << "single-instance socket listen failed:" << server->errorString();
-            delete server;
-            return SingleInstanceRole::Unavailable;
-        }
+    // Fast path: if a live primary is already listening on `path`, forward directly
+    // without touching the socket file. (With QLocalServer::UserAccessOption on
+    // Unix, QLocalServer::listen() renames a temporary socket over `path`, which
+    // would overwrite a live socket rather than failing with EADDRINUSE.)
+    if (QFileInfo::exists(path) && tryForwardOverSocket(path, uri, activationToken)) {
+        return SingleInstanceRole::ForwardedToPrimary;
     }
 
+    auto lock = std::make_unique<QLockFile>(path + QStringLiteral(".lock"));
+    lock->setStaleLockTime(std::chrono::milliseconds::zero());
+    if (!lock->tryLock(std::chrono::milliseconds::zero())) {
+        // Another live primary holds the lock (or is mid-startup creating the socket).
+        for (int attempt = 0; attempt < kLockRetryAttempts; ++attempt) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(kLockRetryStepMs));
+            if (tryForwardOverSocket(path, uri, activationToken)) {
+                return SingleInstanceRole::ForwardedToPrimary;
+            }
+        }
+        qCWarning(lcDishInstance) << "single-instance lock held but socket unreachable:" << path;
+        return SingleInstanceRole::Unavailable;
+    }
+
+    // We hold the exclusive primary lock, so any existing file at `path` is stale.
+    QLocalServer::removeServer(path);
+
+    auto* server = new QLocalServer(this);
+    server->setSocketOptions(QLocalServer::UserAccessOption);
+    if (!server->listen(path)) {
+        qCWarning(lcDishInstance) << "single-instance socket listen failed:"
+                                  << server->errorString();
+        delete server;
+        lock->unlock();
+        return SingleInstanceRole::Unavailable;
+    }
+    const QByteArray encoded = QFile::encodeName(path);
+    if (::chmod(encoded.constData(), static_cast<mode_t>(0600)) != 0) {
+        qCWarning(lcDishInstance) << "chmod 0600 failed on" << path;
+    }
+
+    lockFile_ = std::move(lock);
     localServer_ = server;
     connect(localServer_, &QLocalServer::newConnection, this, &SingleInstance::onLocalConnection);
     return SingleInstanceRole::Primary;
