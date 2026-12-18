@@ -86,9 +86,7 @@ int main(int argc, char* argv[]) {
     // Parse CLI and read Wayland/X11 activation token before any threads exist.
     std::vector<std::string> rawArgs;
     rawArgs.reserve(argc > 0 ? static_cast<std::size_t>(argc) : 0u);
-    for (int i = 0; i < argc; ++i) {
-        rawArgs.emplace_back(argv[i] != nullptr ? argv[i] : "");
-    }
+    for (int i = 0; i < argc; ++i) { rawArgs.emplace_back(argv[i] != nullptr ? argv[i] : ""); }
     const dish::reducer::LaunchOptions launch = dish::reducer::parseLaunchArgs(rawArgs);
     const QString activationToken = readActivationToken();
 
@@ -101,8 +99,8 @@ int main(int argc, char* argv[]) {
     // launch forwards activation or dish:// URI and exits cleanly while still
     // single-threaded (no SDL/hidraw/ENet workers spawned).
     dish::source::SingleInstance singleInstance;
-    const auto role = singleInstance.acquireOrForward(QString::fromStdString(launch.rawUri),
-                                                      activationToken);
+    const auto role =
+        singleInstance.acquireOrForward(QString::fromStdString(launch.rawUri), activationToken);
     if (role == dish::source::SingleInstanceRole::ForwardedToPrimary) { return 0; }
 
     installUiTranslator();

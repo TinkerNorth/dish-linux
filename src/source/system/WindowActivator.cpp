@@ -4,6 +4,7 @@
 #include "source/system/WindowActivator.h"
 
 #include <QByteArray>
+#include <QCoreApplication>
 #include <QGuiApplication>
 #include <QLoggingCategory>
 #include <QWindow>
@@ -105,8 +106,9 @@ void onRegistryGlobal(void* data, void* /*registry*/, std::uint32_t name, const 
 void onRegistryGlobalRemove(void* /*data*/, void* /*registry*/, std::uint32_t /*name*/) {}
 
 bool dispatchWaylandActivation(QWindow* window, const QString& activationToken) {
-    if (QGuiApplication::instance() == nullptr) { return false; }
-    auto* waylandApp = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
+    auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance());
+    if (app == nullptr) { return false; }
+    auto* waylandApp = app->nativeInterface<QNativeInterface::QWaylandApplication>();
     if (waylandApp == nullptr) { return false; }
     void* display = waylandApp->display();
     if (display == nullptr) { return false; }

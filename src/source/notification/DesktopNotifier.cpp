@@ -143,9 +143,9 @@ void FreedesktopNotifier::notifyViaFreedesktop(const QString& summary, const QSt
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (!bus.isConnected()) { return; }
 
-    QDBusMessage call = QDBusMessage::createMethodCall(
-        QLatin1String(kFdoService), QLatin1String(kFdoPath), QLatin1String(kFdoInterface),
-        QStringLiteral("Notify"));
+    QDBusMessage call =
+        QDBusMessage::createMethodCall(QLatin1String(kFdoService), QLatin1String(kFdoPath),
+                                       QLatin1String(kFdoInterface), QStringLiteral("Notify"));
     const QString showLabel = tr("Show Dish");
     const QStringList actions{QLatin1String(kDefaultAction), showLabel, QLatin1String(kShowAction),
                               showLabel};

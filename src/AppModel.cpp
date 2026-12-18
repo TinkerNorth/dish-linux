@@ -235,9 +235,8 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
                      &AppModel::republishTrayMetrics);
     QObject::connect(moonlight_, &source::moon::MoonlightManager::scanningChanged, this,
                      &AppModel::republishTrayMetrics);
-    QObject::connect(backgroundCoordinator_,
-                     &composer::BackgroundCoordinator::toggleMicRequested, this,
-                     &AppModel::toggleAllMics);
+    QObject::connect(backgroundCoordinator_, &composer::BackgroundCoordinator::toggleMicRequested,
+                     this, &AppModel::toggleAllMics);
     QObject::connect(backgroundCoordinator_,
                      &composer::BackgroundCoordinator::stopStreamingRequested, this,
                      &AppModel::stopAllStreaming);

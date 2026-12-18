@@ -152,8 +152,7 @@ void BackgroundPortal::requestAutostart(bool enabled, const QString& reason) {
         QStringLiteral("/org/freedesktop/portal/desktop/request/%1/%2").arg(sender, handleToken);
 
     bus.connect(QLatin1String(kPortalService), activeRequestPath_, QLatin1String(kRequestInterface),
-                QStringLiteral("Response"), this,
-                SLOT(onPortalRequestResponse(uint, QVariantMap)));
+                QStringLiteral("Response"), this, SLOT(onPortalRequestResponse(uint, QVariantMap)));
 
     QVariantMap options;
     options.insert(QStringLiteral("handle_token"), handleToken);

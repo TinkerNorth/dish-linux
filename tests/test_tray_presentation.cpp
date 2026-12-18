@@ -93,7 +93,7 @@ TEST_CASE("deriveTrayPresentation: carries online, trouble, scanning, and mic wi
 TEST_CASE("TrayPresentation: online, trouble, scanning, and mic participate in equality",
           "[tray]") {
     using dish::reducer::MicIndicatorState;
-    const TrayPresentation base{TrayActivity::Idle, 0, true, 2, 1, false,
+    const TrayPresentation base{TrayActivity::Idle,       0, true, 2, 1, false,
                                 MicIndicatorState::Hidden};
 
     TrayPresentation diffOnline = base;

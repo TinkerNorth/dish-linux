@@ -153,9 +153,9 @@ bool SingleInstance::tryForwardOverDbus(const QString& uri, const QString& activ
     const QVariantMap platformData = makePlatformData(activationToken);
     QDBusMessage call;
     if (!uri.isEmpty()) {
-        call = QDBusMessage::createMethodCall(options_.dbusServiceName, options_.dbusObjectPath,
-                                              QLatin1String(kFdoAppInterface),
-                                              QStringLiteral("Open"));
+        call =
+            QDBusMessage::createMethodCall(options_.dbusServiceName, options_.dbusObjectPath,
+                                           QLatin1String(kFdoAppInterface), QStringLiteral("Open"));
         call << QStringList{uri} << platformData;
     } else {
         call = QDBusMessage::createMethodCall(options_.dbusServiceName, options_.dbusObjectPath,
@@ -198,9 +198,8 @@ SingleInstanceRole SingleInstance::acquireOrForwardSocket(const QString& uri,
             // Stale socket left by a crashed process: clean up and retry once.
             QLocalServer::removeServer(path);
             if (!startListening()) {
-                qCWarning(lcDishInstance)
-                    << "single-instance socket listen failed after cleanup:"
-                    << server->errorString();
+                qCWarning(lcDishInstance) << "single-instance socket listen failed after cleanup:"
+                                          << server->errorString();
                 delete server;
                 return SingleInstanceRole::Unavailable;
             }
@@ -220,11 +219,14 @@ SingleInstanceRole SingleInstance::acquireOrForwardSocket(const QString& uri,
 bool SingleInstance::tryForwardOverSocket(const QString& path, const QString& uri,
                                           const QString& activationToken) const {
     QLocalSocket socket;
-    socket.connectToServer(path, QIODevice::WriteOnly);
+    socket.connectToServer(path);
     if (!socket.waitForConnected(kForwardTimeoutMs)) { return false; }
     const QByteArray payload = encodeSocketPayload(uri, activationToken);
     if (socket.write(payload) != payload.size()) { return false; }
-    if (!socket.waitForBytesWritten(kForwardTimeoutMs)) { return false; }
+    socket.flush();
+    while (socket.bytesToWrite() > 0) {
+        if (!socket.waitForBytesWritten(kForwardTimeoutMs)) { return false; }
+    }
     socket.disconnectFromServer();
     return true;
 }
@@ -234,25 +236,32 @@ void SingleInstance::onLocalConnection() {
         QLocalSocket* client = localServer_->nextPendingConnection();
         if (client == nullptr) { continue; }
         auto buffer = std::make_shared<QByteArray>();
-        connect(client, &QLocalSocket::readyRead, this, [this, client, buffer]() {
-            if (buffer->size() < kMaxSocketMessageBytes) {
+        auto handled = std::make_shared<bool>(false);
+        auto drainClient = [this, client, buffer, handled](bool flushPartial) {
+            if (*handled) { return; }
+            if (buffer->size() < kMaxSocketMessageBytes && client->bytesAvailable() > 0) {
                 const qint64 remaining = kMaxSocketMessageBytes - buffer->size();
                 buffer->append(client->read(remaining));
             }
             const qsizetype newline = buffer->indexOf('\n');
             if (newline >= 0) {
+                *handled = true;
                 handleSocketMessage(buffer->left(newline));
                 buffer->clear();
                 client->disconnectFromServer();
-            }
-        });
-        connect(client, &QLocalSocket::disconnected, this, [this, client, buffer]() {
-            if (!buffer->isEmpty()) {
+            } else if (flushPartial && !buffer->isEmpty()) {
+                *handled = true;
                 handleSocketMessage(*buffer);
                 buffer->clear();
             }
+        };
+        connect(client, &QLocalSocket::readyRead, this,
+                [drainClient]() { drainClient(/*flushPartial=*/false); });
+        connect(client, &QLocalSocket::disconnected, this, [client, drainClient]() {
+            drainClient(/*flushPartial=*/true);
             client->deleteLater();
         });
+        if (client->bytesAvailable() > 0) { drainClient(/*flushPartial=*/false); }
     }
 }
 

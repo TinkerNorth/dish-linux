@@ -73,7 +73,7 @@ Item {
             id: openItem
             visible: root.showOpen
             enabled: openItem.visible
-            height: visible ? implicitHeight : Tokens.s0
+            height: openItem.visible ? openItem.implicitHeight : Tokens.s0
             text: qsTr("Open")
             contentItem: Label {
                 text: openItem.text
@@ -96,9 +96,9 @@ Item {
         MenuSeparator {
             id: actionSep
             visible: root.showOpen && root.showGroup2
-            height: visible ? implicitHeight : Tokens.s0
-            topPadding: visible ? Tokens.s2 : Tokens.s0
-            bottomPadding: visible ? Tokens.s2 : Tokens.s0
+            height: actionSep.visible ? actionSep.implicitHeight : Tokens.s0
+            topPadding: actionSep.visible ? Tokens.s2 : Tokens.s0
+            bottomPadding: actionSep.visible ? Tokens.s2 : Tokens.s0
             contentItem: Rectangle {
                 implicitWidth: Tokens.menuMinWidth
                 implicitHeight: actionSep.visible ? 1 : Tokens.s0
@@ -110,7 +110,7 @@ Item {
             id: pairItem
             visible: root.showPair
             enabled: pairItem.visible
-            height: visible ? implicitHeight : Tokens.s0
+            height: pairItem.visible ? pairItem.implicitHeight : Tokens.s0
             text: qsTr("Pair")
             contentItem: Label {
                 text: pairItem.text
@@ -134,7 +134,7 @@ Item {
             id: cancelItem
             visible: root.showCancel
             enabled: cancelItem.visible
-            height: visible ? implicitHeight : Tokens.s0
+            height: cancelItem.visible ? cancelItem.implicitHeight : Tokens.s0
             text: qsTr("Cancel")
             contentItem: Label {
                 text: cancelItem.text
@@ -153,7 +153,7 @@ Item {
             id: disconnectItem
             visible: root.showDisconnect
             enabled: disconnectItem.visible
-            height: visible ? implicitHeight : Tokens.s0
+            height: disconnectItem.visible ? disconnectItem.implicitHeight : Tokens.s0
             text: qsTr("Disconnect")
             contentItem: Label {
                 text: disconnectItem.text
@@ -172,7 +172,7 @@ Item {
             id: connectItem
             visible: root.showConnect
             enabled: connectItem.visible
-            height: visible ? implicitHeight : Tokens.s0
+            height: connectItem.visible ? connectItem.implicitHeight : Tokens.s0
             text: qsTr("Connect")
             contentItem: Label {
                 text: connectItem.text
@@ -191,7 +191,7 @@ Item {
             id: copyAddressItem
             visible: root.showCopyAddress
             enabled: copyAddressItem.visible
-            height: visible ? implicitHeight : Tokens.s0
+            height: copyAddressItem.visible ? copyAddressItem.implicitHeight : Tokens.s0
             text: qsTr("Copy address")
             contentItem: Label {
                 text: copyAddressItem.text
@@ -213,9 +213,9 @@ Item {
         MenuSeparator {
             id: forgetSep
             visible: root.showForget
-            height: visible ? implicitHeight : Tokens.s0
-            topPadding: visible ? Tokens.s2 : Tokens.s0
-            bottomPadding: visible ? Tokens.s2 : Tokens.s0
+            height: forgetSep.visible ? forgetSep.implicitHeight : Tokens.s0
+            topPadding: forgetSep.visible ? Tokens.s2 : Tokens.s0
+            bottomPadding: forgetSep.visible ? Tokens.s2 : Tokens.s0
             contentItem: Rectangle {
                 implicitWidth: Tokens.menuMinWidth
                 implicitHeight: forgetSep.visible ? 1 : Tokens.s0
@@ -227,7 +227,7 @@ Item {
             id: forgetItem
             visible: root.showForget
             enabled: forgetItem.visible
-            height: visible ? implicitHeight : Tokens.s0
+            height: forgetItem.visible ? forgetItem.implicitHeight : Tokens.s0
             text: qsTr("Forget PC…")
             contentItem: Label {
                 text: forgetItem.text

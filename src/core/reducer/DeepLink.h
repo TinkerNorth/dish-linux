@@ -234,8 +234,8 @@ inline std::optional<DeepLink> parseDeepLink(std::string_view rawUri) {
         }
         const auto decoded = detail::percentDecode(cleanPath, /*plusAsSpace=*/false);
         if (!decoded.has_value() || !detail::isSafeObjectId(*decoded)) { return std::nullopt; }
-        const DeepLinkTarget target = route == "controller" ? DeepLinkTarget::ControllerDetail
-                                                            : DeepLinkTarget::PcDetail;
+        const DeepLinkTarget target =
+            route == "controller" ? DeepLinkTarget::ControllerDetail : DeepLinkTarget::PcDetail;
         return DeepLink{target, *decoded, {}, "auto", {}};
     }
     if (route == "custom-connection") {

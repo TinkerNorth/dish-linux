@@ -111,9 +111,9 @@ Item {
         MenuSeparator {
             id: actionSep
             visible: root.showGroup2
-            height: visible ? implicitHeight : Tokens.s0
-            topPadding: visible ? Tokens.s2 : Tokens.s0
-            bottomPadding: visible ? Tokens.s2 : Tokens.s0
+            height: actionSep.visible ? actionSep.implicitHeight : Tokens.s0
+            topPadding: actionSep.visible ? Tokens.s2 : Tokens.s0
+            bottomPadding: actionSep.visible ? Tokens.s2 : Tokens.s0
             contentItem: Rectangle {
                 implicitWidth: Tokens.menuMinWidth
                 implicitHeight: actionSep.visible ? 1 : Tokens.s0
@@ -125,7 +125,7 @@ Item {
             id: bindItem
             visible: root.menuSlotBound || root.menuSlotBindable
             enabled: bindItem.visible
-            height: visible ? implicitHeight : Tokens.s0
+            height: bindItem.visible ? bindItem.implicitHeight : Tokens.s0
             text: root.menuSlotBound ? qsTr("Configure binding…") : qsTr("Bind…")
             contentItem: Label {
                 text: bindItem.text
@@ -144,7 +144,7 @@ Item {
             id: remapItem
             visible: root.menuSlotRemappable
             enabled: remapItem.visible
-            height: visible ? implicitHeight : Tokens.s0
+            height: remapItem.visible ? remapItem.implicitHeight : Tokens.s0
             text: qsTr("Configure controls…")
             contentItem: Label {
                 text: remapItem.text
@@ -168,9 +168,9 @@ Item {
         MenuSeparator {
             id: unbindSep
             visible: root.menuSlotBound
-            height: visible ? implicitHeight : Tokens.s0
-            topPadding: visible ? Tokens.s2 : Tokens.s0
-            bottomPadding: visible ? Tokens.s2 : Tokens.s0
+            height: unbindSep.visible ? unbindSep.implicitHeight : Tokens.s0
+            topPadding: unbindSep.visible ? Tokens.s2 : Tokens.s0
+            bottomPadding: unbindSep.visible ? Tokens.s2 : Tokens.s0
             contentItem: Rectangle {
                 implicitWidth: Tokens.menuMinWidth
                 implicitHeight: unbindSep.visible ? 1 : Tokens.s0
@@ -182,7 +182,7 @@ Item {
             id: unbindItem
             visible: root.menuSlotBound
             enabled: unbindItem.visible
-            height: visible ? implicitHeight : Tokens.s0
+            height: unbindItem.visible ? unbindItem.implicitHeight : Tokens.s0
             text: qsTr("Unbind")
             contentItem: Label {
                 text: unbindItem.text

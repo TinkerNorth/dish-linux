@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <QCoreApplication>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QString>
@@ -33,6 +34,9 @@ inline QStringList monoCandidates() {
 }
 
 inline QString preferredMonoFamily() {
+    if (qobject_cast<QGuiApplication*>(QCoreApplication::instance()) == nullptr) {
+        return QStringLiteral("monospace");
+    }
     return pickFamily(monoCandidates(), QFontDatabase::families(),
                       QFontDatabase::systemFont(QFontDatabase::FixedFont).family());
 }
@@ -40,6 +44,9 @@ inline QString preferredMonoFamily() {
 // Always follow the desktop's configured UI font (Adwaita Sans, Cantarell, Noto Sans, Ubuntu,
 // DejaVu Sans, etc.).
 inline QString preferredSansFamily() {
+    if (qobject_cast<QGuiApplication*>(QCoreApplication::instance()) == nullptr) {
+        return QStringLiteral("sans-serif");
+    }
     const QString systemUi = QFontDatabase::systemFont(QFontDatabase::GeneralFont).family();
     if (!systemUi.isEmpty()) { return systemUi; }
     return QGuiApplication::font().family();

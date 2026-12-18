@@ -325,9 +325,7 @@ QString StatusNotifierTrayIcon::menuStatusLabel() const {
     if (presentation_.activity == reducer::TrayActivity::Streaming) {
         return tr("Streaming · %n controller(s)", "", presentation_.streamingSlots);
     }
-    if (presentation_.onlinePcs > 0) {
-        return tr("%n PC(s) online", "", presentation_.onlinePcs);
-    }
+    if (presentation_.onlinePcs > 0) { return tr("%n PC(s) online", "", presentation_.onlinePcs); }
     return tr("Idle");
 }
 
@@ -651,10 +649,10 @@ void StatusNotifierTrayIcon::setPresentation(const reducer::TrayPresentation& pr
     const auto previous = presentation_;
     const QString previousStatus = menuStatusLabel();
     const bool activityChanged = previous.activity != presentation.activity;
-    const bool tooltipChanged =
-        activityChanged || previous.streamingSlots != presentation.streamingSlots ||
-        previous.onlinePcs != presentation.onlinePcs ||
-        previous.troublePcs != presentation.troublePcs;
+    const bool tooltipChanged = activityChanged ||
+                                previous.streamingSlots != presentation.streamingSlots ||
+                                previous.onlinePcs != presentation.onlinePcs ||
+                                previous.troublePcs != presentation.troublePcs;
 
     presentation_ = presentation;
     const bool menuChanged = activityChanged || previous.scanning != presentation.scanning ||
@@ -682,9 +680,9 @@ void StatusNotifierTrayIcon::emitItemSignal(const char* name) {
 
 void StatusNotifierTrayIcon::emitMenuLayoutUpdated() {
     if (!connection_.isConnected()) { return; }
-    QDBusMessage signal = QDBusMessage::createSignal(QLatin1String(kMenuPath),
-                                                     QLatin1String(kMenuInterface),
-                                                     QLatin1String(kLayoutUpdatedSignal));
+    QDBusMessage signal =
+        QDBusMessage::createSignal(QLatin1String(kMenuPath), QLatin1String(kMenuInterface),
+                                   QLatin1String(kLayoutUpdatedSignal));
     signal << menuRevision_ << kRootItemId;
     connection_.send(signal);
 }

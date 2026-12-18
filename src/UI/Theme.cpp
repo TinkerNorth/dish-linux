@@ -6,6 +6,7 @@
 #if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
 #include <QAccessibilityHints>
 #endif
+#include <QCoreApplication>
 #include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -74,7 +75,7 @@ QVariant readPortalSetting(const QString& ns, const QString& key) {
 
 void applyQtColorScheme(Appearance appearance) {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
-    if (QGuiApplication::instance() != nullptr) {
+    if (qobject_cast<QGuiApplication*>(QCoreApplication::instance()) != nullptr) {
         if (auto* hints = QGuiApplication::styleHints()) {
             hints->setColorScheme(appearance == Appearance::Light ? Qt::ColorScheme::Light
                                                                   : Qt::ColorScheme::Dark);
@@ -310,7 +311,7 @@ std::optional<QRgb> parsePortalAccentColor(const QVariant& raw) {
 }
 
 std::optional<QRgb> detectKdePaletteAccent() {
-    if (QGuiApplication::instance() != nullptr &&
+    if (qobject_cast<QGuiApplication*>(QCoreApplication::instance()) != nullptr &&
         qEnvironmentVariable("XDG_CURRENT_DESKTOP")
             .contains(QStringLiteral("KDE"), Qt::CaseInsensitive)) {
         const QPalette pal = QGuiApplication::palette();

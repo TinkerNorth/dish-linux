@@ -486,13 +486,12 @@ AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
         false);
     QObject::connect(model_->background(), &composer::BackgroundCoordinator::showWindowRequested,
                      this, &AppViewModel::showWindowRequested);
-    QObject::connect(model_->background(),
-                     &composer::BackgroundCoordinator::openDiagnosticsRequested, this,
-                     [this](const QString& activationToken) {
-                         const reducer::DeepLink link{
-                             reducer::DeepLinkTarget::Diagnostics, {}, {}, "auto", {}};
-                         emit deepLinkRequested(deepLinkToVariantMap(link), activationToken);
-                     });
+    QObject::connect(
+        model_->background(), &composer::BackgroundCoordinator::openDiagnosticsRequested, this,
+        [this](const QString& activationToken) {
+            const reducer::DeepLink link{reducer::DeepLinkTarget::Diagnostics, {}, {}, "auto", {}};
+            emit deepLinkRequested(deepLinkToVariantMap(link), activationToken);
+        });
     QObject::connect(model_->background(), &composer::BackgroundCoordinator::openSettingsRequested,
                      this, [this](const QString& activationToken) {
                          const reducer::DeepLink link{
@@ -1876,9 +1875,7 @@ bool AppViewModel::trayWatcherPresent() const { return model_->background()->tra
 
 bool AppViewModel::startAtLogin() const { return model_->background()->startAtLogin(); }
 
-void AppViewModel::setStartAtLogin(bool enabled) {
-    model_->background()->setStartAtLogin(enabled);
-}
+void AppViewModel::setStartAtLogin(bool enabled) { model_->background()->setStartAtLogin(enabled); }
 
 void AppViewModel::saveWindowGeometry(int width, int height, bool maximized) {
     uiPrefs_.setWindowGeometry(width, height, maximized);

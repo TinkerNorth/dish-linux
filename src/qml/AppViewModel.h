@@ -112,8 +112,7 @@ class AppViewModel : public QObject {
     // ── Settings: window ──────────────────────────────────────────────────────
     Q_PROPERTY(bool runInBackground READ runInBackground WRITE setRunInBackground NOTIFY
                    runInBackgroundChanged)
-    Q_PROPERTY(
-        bool startAtLogin READ startAtLogin WRITE setStartAtLogin NOTIFY startAtLoginChanged)
+    Q_PROPERTY(bool startAtLogin READ startAtLogin WRITE setStartAtLogin NOTIFY startAtLoginChanged)
     // False means no StatusNotifier host is there to draw the item, so the
     // preference above cannot take effect and the row says so.
     Q_PROPERTY(bool trayAvailable READ trayAvailable NOTIFY trayAvailableChanged)
@@ -343,8 +342,7 @@ class AppViewModel : public QObject {
     int windowHeight() const { return uiPrefs_.windowHeight(); }
     bool windowMaximized() const { return uiPrefs_.windowMaximized(); }
     Q_INVOKABLE void saveWindowGeometry(int width, int height, bool maximized);
-    Q_INVOKABLE void activateWindow(QObject* windowObj,
-                                    const QString& activationToken = QString());
+    Q_INVOKABLE void activateWindow(QObject* windowObj, const QString& activationToken = QString());
     Q_INVOKABLE QVariantMap takeInitialDeepLink();
     void setStartInBackground(bool startInBackground) { startInBackground_ = startInBackground; }
     void setInitialDeepLink(const reducer::DeepLink& link);

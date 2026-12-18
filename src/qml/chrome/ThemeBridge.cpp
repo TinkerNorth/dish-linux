@@ -8,6 +8,7 @@
 #if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
 #include <QAccessibilityHints>
 #endif
+#include <QCoreApplication>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QGuiApplication>
@@ -54,31 +55,35 @@ ThemeBridge::ThemeBridge(QObject* parent)
         portalSubscribed_ = connected && portalServiceRegistered(bus);
     }
 
-    if (auto* app = QGuiApplication::instance()) { app->installEventFilter(this); }
-    if (auto* hints = QGuiApplication::styleHints()) {
-        connect(hints, &QStyleHints::colorSchemeChanged, this, [this](Qt::ColorScheme scheme) {
-            if (scheme == Qt::ColorScheme::Light) {
-                lastSystemAppearance_ = dish::ui::Appearance::Light;
-                emit systemAppearanceChanged();
-            } else if (scheme == Qt::ColorScheme::Dark) {
-                lastSystemAppearance_ = dish::ui::Appearance::Dark;
-                emit systemAppearanceChanged();
-            }
-        });
+    if (auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
+        app->installEventFilter(this);
+        if (auto* hints = QGuiApplication::styleHints()) {
+            connect(hints, &QStyleHints::colorSchemeChanged, this, [this](Qt::ColorScheme scheme) {
+                if (scheme == Qt::ColorScheme::Light) {
+                    lastSystemAppearance_ = dish::ui::Appearance::Light;
+                    emit systemAppearanceChanged();
+                } else if (scheme == Qt::ColorScheme::Dark) {
+                    lastSystemAppearance_ = dish::ui::Appearance::Dark;
+                    emit systemAppearanceChanged();
+                }
+            });
 #if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
-        if (auto* a11y = hints->accessibility()) {
-            connect(a11y, &QAccessibilityHints::contrastPreferenceChanged, this,
-                    [this](Qt::ContrastPreference pref) {
-                        qtHighContrast_ = (pref == Qt::ContrastPreference::HighContrast);
-                        updateEffectiveHighContrast();
-                    });
-        }
+            if (auto* a11y = hints->accessibility()) {
+                connect(a11y, &QAccessibilityHints::contrastPreferenceChanged, this,
+                        [this](Qt::ContrastPreference pref) {
+                            qtHighContrast_ = (pref == Qt::ContrastPreference::HighContrast);
+                            updateEffectiveHighContrast();
+                        });
+            }
 #endif
+        }
     }
 }
 
 ThemeBridge::~ThemeBridge() {
-    if (auto* app = QGuiApplication::instance()) { app->removeEventFilter(this); }
+    if (auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
+        app->removeEventFilter(this);
+    }
 }
 
 QColor ThemeBridge::background() const { return QColor::fromRgba(dish::ui::Theme::background); }

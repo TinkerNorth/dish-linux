@@ -5,6 +5,7 @@
 
 #include "UI/FontStacks.h"
 
+#include <QCoreApplication>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
@@ -92,11 +93,15 @@ TokensBridge::TokensBridge(QObject* parent)
             this, SLOT(onPortalSettingChanged(QString, QString, QDBusVariant)));
         portalSubscribed_ = connected && portalServiceRegistered(bus);
     }
-    if (auto* app = QGuiApplication::instance()) { app->installEventFilter(this); }
+    if (auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
+        app->installEventFilter(this);
+    }
 }
 
 TokensBridge::~TokensBridge() {
-    if (auto* app = QGuiApplication::instance()) { app->removeEventFilter(this); }
+    if (auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
+        app->removeEventFilter(this);
+    }
 }
 
 bool TokensBridge::shouldCollapseRail(int windowWidth) const {
