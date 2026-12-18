@@ -52,9 +52,12 @@ BackgroundPortal::~BackgroundPortal() { disconnectPendingRequest(); }
 
 QString BackgroundPortal::autostartDesktopPath(const QString& xdgConfigHome,
                                                const QString& homeDir) {
-    const QString configBase = xdgConfigHome.trimmed().isEmpty()
-                                   ? QDir(homeDir).filePath(QStringLiteral(".config"))
-                                   : xdgConfigHome.trimmed();
+    const QString trimmedConfig = xdgConfigHome.trimmed();
+    const QString trimmedHome = homeDir.trimmed();
+    if (trimmedConfig.isEmpty() && trimmedHome.isEmpty()) { return {}; }
+    const QString configBase = trimmedConfig.isEmpty()
+                                   ? QDir(trimmedHome).filePath(QStringLiteral(".config"))
+                                   : trimmedConfig;
     return QDir(configBase).filePath(QStringLiteral("autostart/com.tinkernorth.Dish.desktop"));
 }
 

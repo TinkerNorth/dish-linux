@@ -266,7 +266,7 @@ void SingleInstance::handleSocketMessage(const QByteArray& raw) {
     if (kind == QLatin1String("open")) {
         QStringList uris;
         const QJsonArray arr = obj.value(QStringLiteral("uris")).toArray();
-        for (const QJsonValue& v : arr) {
+        for (const auto& v : arr) {
             if (v.isString()) { uris.append(v.toString()); }
         }
         handleOpen(uris, platformData);

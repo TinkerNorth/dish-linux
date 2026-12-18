@@ -113,6 +113,8 @@ class StatusNotifierTrayIcon final : public TrayIcon {
     void handleMenuEvent(int id, const QString& eventId);
     void requestShowWindow();
     void requestOpenDiagnostics();
+    void requestOpenSettings();
+    void requestToggleMic();
     void requestStopStreaming();
     void requestScanAgain();
     void requestQuit();

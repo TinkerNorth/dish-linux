@@ -32,6 +32,8 @@ class TrayIcon : public QObject {
   signals:
     void showWindowRequested(const QString& activationToken = QString());
     void openDiagnosticsRequested(const QString& activationToken = QString());
+    void openSettingsRequested(const QString& activationToken = QString());
+    void toggleMicRequested();
     void stopStreamingRequested();
     void scanAgainRequested();
     void quitRequested(const QString& activationToken = QString());

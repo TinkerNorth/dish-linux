@@ -493,6 +493,12 @@ AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
                              reducer::DeepLinkTarget::Diagnostics, {}, {}, "auto", {}};
                          emit deepLinkRequested(deepLinkToVariantMap(link), activationToken);
                      });
+    QObject::connect(model_->background(), &composer::BackgroundCoordinator::openSettingsRequested,
+                     this, [this](const QString& activationToken) {
+                         const reducer::DeepLink link{
+                             reducer::DeepLinkTarget::Settings, {}, {}, "auto", {}};
+                         emit deepLinkRequested(deepLinkToVariantMap(link), activationToken);
+                     });
     QObject::connect(model_->background(), &composer::BackgroundCoordinator::quitRequested, this,
                      &AppViewModel::quitRequested);
     QObject::connect(model_->background(),

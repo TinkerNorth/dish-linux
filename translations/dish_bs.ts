@@ -136,8 +136,16 @@
         <translation>Kontroler</translation>
     </message>
     <message>
+        <source>That controller isn’t connected.</source>
+        <translation>Taj kontroler nije povezan.</translation>
+    </message>
+    <message>
         <source>PC</source>
         <translation>Računar</translation>
+    </message>
+    <message>
+        <source>That PC wasn’t found.</source>
+        <translation>Taj računar nije pronađen.</translation>
     </message>
     <message>
         <source>Diagnostics</source>
@@ -783,8 +791,8 @@
         <translation>Povezivanje uklonjeno</translation>
     </message>
     <message>
-        <source>Open controller</source>
-        <translation>Otvori kontroler</translation>
+        <source>Open</source>
+        <translation>Otvori</translation>
     </message>
     <message>
         <source>Configure binding…</source>
@@ -4453,8 +4461,8 @@
 <context>
     <name>PcContextMenu</name>
     <message>
-        <source>Open PC</source>
-        <translation>Otvori računar</translation>
+        <source>Open</source>
+        <translation>Otvori</translation>
     </message>
     <message>
         <source>PC</source>
@@ -6958,6 +6966,14 @@
         </translation>
     </message>
     <message>
+        <source>Unmute microphone</source>
+        <translation>Uključi mikrofon</translation>
+    </message>
+    <message>
+        <source>Mute microphone</source>
+        <translation>Utišaj mikrofon</translation>
+    </message>
+    <message>
         <source>Stop streaming</source>
         <translation>Zaustavi striming</translation>
     </message>
@@ -6972,6 +6988,10 @@
     <message>
         <source>Diagnostics</source>
         <translation>Dijagnostika</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Podešavanja</translation>
     </message>
 </context>
 <context>

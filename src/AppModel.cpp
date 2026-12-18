@@ -176,7 +176,7 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
           &backgroundStore_, tray_.get(), notifier_.get(), this, backgroundPortal_.get())),
       sleepCoordinator_(new composer::SleepCoordinator(sleepMonitor_.get(), connections_, this)),
       trayComposer_(backgroundCoordinator_->windowVisible(), streamingSlotCount_, onlinePcsCount_,
-                    troublePcsCount_, scanningActive_),
+                    troublePcsCount_, scanningActive_, micIndicatorObs_),
       trayController_(trayComposer_.state(), tray_.get()), updateChecker_(&updatePrefs_, this),
       catalogHttp_(new net::HTTPClient(this)), catalogRepo_(catalogHttp_),
       motionEnabledStore_(&motionPrefRepo_), joystickRemapStore_(&joystickRemapRepo_),
@@ -235,6 +235,9 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
                      &AppModel::republishTrayMetrics);
     QObject::connect(moonlight_, &source::moon::MoonlightManager::scanningChanged, this,
                      &AppModel::republishTrayMetrics);
+    QObject::connect(backgroundCoordinator_,
+                     &composer::BackgroundCoordinator::toggleMicRequested, this,
+                     &AppModel::toggleAllMics);
     QObject::connect(backgroundCoordinator_,
                      &composer::BackgroundCoordinator::stopStreamingRequested, this,
                      &AppModel::stopAllStreaming);
@@ -1734,6 +1737,7 @@ void AppModel::reconcileAudioEngines() {
     capturingMicSlots_ = out.capturingMicSlots;
     micIndicator_ =
         reducer::micIndicatorFor(static_cast<int>(armedMicSlotIds_.size()), capturingMicSlots_);
+    micIndicatorObs_.set(micIndicator_);
 }
 
 // Stays long because its steps are one guarded sequence: the notices are read before the detach
@@ -2124,20 +2128,31 @@ void AppModel::republishTrayMetrics() {
 }
 
 void AppModel::stopAllStreaming() {
+    // Snapshot IDs before disconnecting: disconnectConnection() synchronously
+    // triggers onHubChanged(), which reassigns state_.connections.
+    QStringList satelliteIds;
+    satelliteIds.reserve(state_.connections.size());
     for (const auto& summary : state_.connections) {
         if (summary.live == models::LinkState::Connected ||
             summary.live == models::LinkState::Unstable ||
             summary.live == models::LinkState::Connecting) {
-            connections_->disconnectConnection(summary.id);
+            satelliteIds.append(summary.id);
         }
     }
+    QStringList moonlightUuids;
     if (moonlight_ != nullptr) {
-        for (const auto& row : moonlight_->rows()) {
+        const auto rows = moonlight_->rows();
+        moonlightUuids.reserve(static_cast<qsizetype>(rows.size()));
+        for (const auto& row : rows) {
             if (row.link == source::moon::MoonlightLinkState::Live ||
                 row.link == source::moon::MoonlightLinkState::Linking) {
-                moonlight_->disconnectHost(row.uuid);
+                moonlightUuids.append(row.uuid);
             }
         }
+    }
+    for (const QString& id : satelliteIds) { connections_->disconnectConnection(id); }
+    if (moonlight_ != nullptr) {
+        for (const QString& uuid : moonlightUuids) { moonlight_->disconnectHost(uuid); }
     }
 }
 

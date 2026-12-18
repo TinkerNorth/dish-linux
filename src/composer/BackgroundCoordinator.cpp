@@ -20,6 +20,10 @@ BackgroundCoordinator::BackgroundCoordinator(source::BackgroundPreferenceStore* 
                          &BackgroundCoordinator::showWindowRequested);
         QObject::connect(tray_, &source::TrayIcon::openDiagnosticsRequested, this,
                          &BackgroundCoordinator::openDiagnosticsRequested);
+        QObject::connect(tray_, &source::TrayIcon::openSettingsRequested, this,
+                         &BackgroundCoordinator::openSettingsRequested);
+        QObject::connect(tray_, &source::TrayIcon::toggleMicRequested, this,
+                         &BackgroundCoordinator::toggleMicRequested);
         QObject::connect(tray_, &source::TrayIcon::stopStreamingRequested, this,
                          &BackgroundCoordinator::stopStreamingRequested);
         QObject::connect(tray_, &source::TrayIcon::scanAgainRequested, this,

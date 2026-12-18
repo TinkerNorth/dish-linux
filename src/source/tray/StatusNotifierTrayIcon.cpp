@@ -44,11 +44,13 @@ constexpr int kRootItemId = 0;
 constexpr int kStatusItemId = 1;
 constexpr int kStatusSeparatorId = 2;
 constexpr int kShowItemId = 3;
-constexpr int kStopStreamingItemId = 4;
-constexpr int kScanAgainItemId = 5;
-constexpr int kDiagnosticsItemId = 6;
-constexpr int kQuitSeparatorId = 7;
-constexpr int kQuitItemId = 8;
+constexpr int kToggleMicItemId = 4;
+constexpr int kStopStreamingItemId = 5;
+constexpr int kScanAgainItemId = 6;
+constexpr int kDiagnosticsItemId = 7;
+constexpr int kSettingsItemId = 8;
+constexpr int kQuitSeparatorId = 9;
+constexpr int kQuitItemId = 10;
 constexpr uint kMenuVersion = 3;
 
 // Once per process: Qt's type registry is process-wide by definition, so this is
@@ -331,12 +333,12 @@ QString StatusNotifierTrayIcon::menuStatusLabel() const {
 
 QList<int> StatusNotifierTrayIcon::menuChildIds() const {
     QList<int> ids;
-    ids.reserve(8);
+    ids.reserve(10);
     ids << kStatusItemId << kStatusSeparatorId << kShowItemId;
-    if (presentation_.activity == reducer::TrayActivity::Streaming) {
-        ids << kStopStreamingItemId;
-    }
-    ids << kScanAgainItemId << kDiagnosticsItemId << kQuitSeparatorId << kQuitItemId;
+    if (presentation_.micState != reducer::MicIndicatorState::Hidden) { ids << kToggleMicItemId; }
+    if (presentation_.activity == reducer::TrayActivity::Streaming) { ids << kStopStreamingItemId; }
+    ids << kScanAgainItemId << kDiagnosticsItemId << kSettingsItemId << kQuitSeparatorId
+        << kQuitItemId;
     return ids;
 }
 
@@ -361,6 +363,15 @@ QVariantMap StatusNotifierTrayIcon::menuItemProperties(int id) const {
         properties.insert(QStringLiteral("enabled"), true);
         properties.insert(QStringLiteral("visible"), true);
         return properties;
+    case kToggleMicItemId: {
+        const bool muted = presentation_.micState == reducer::MicIndicatorState::Muted;
+        const bool armed = presentation_.micState != reducer::MicIndicatorState::Hidden;
+        properties.insert(QStringLiteral("label"),
+                          muted ? tr("Unmute microphone") : tr("Mute microphone"));
+        properties.insert(QStringLiteral("enabled"), armed);
+        properties.insert(QStringLiteral("visible"), armed);
+        return properties;
+    }
     case kStopStreamingItemId:
         properties.insert(QStringLiteral("label"), tr("Stop streaming"));
         properties.insert(QStringLiteral("enabled"), true);
@@ -375,6 +386,11 @@ QVariantMap StatusNotifierTrayIcon::menuItemProperties(int id) const {
         return properties;
     case kDiagnosticsItemId:
         properties.insert(QStringLiteral("label"), tr("Diagnostics"));
+        properties.insert(QStringLiteral("enabled"), true);
+        properties.insert(QStringLiteral("visible"), true);
+        return properties;
+    case kSettingsItemId:
+        properties.insert(QStringLiteral("label"), tr("Settings"));
         properties.insert(QStringLiteral("enabled"), true);
         properties.insert(QStringLiteral("visible"), true);
         return properties;
@@ -436,6 +452,9 @@ void StatusNotifierTrayIcon::handleMenuEvent(int id, const QString& eventId) {
     case kShowItemId:
         requestShowWindow();
         return;
+    case kToggleMicItemId:
+        requestToggleMic();
+        return;
     case kStopStreamingItemId:
         requestStopStreaming();
         return;
@@ -444,6 +463,9 @@ void StatusNotifierTrayIcon::handleMenuEvent(int id, const QString& eventId) {
         return;
     case kDiagnosticsItemId:
         requestOpenDiagnostics();
+        return;
+    case kSettingsItemId:
+        requestOpenSettings();
         return;
     case kQuitItemId:
         requestQuit();
@@ -463,6 +485,17 @@ void StatusNotifierTrayIcon::requestOpenDiagnostics() {
     const QString token = takeActivationToken();
     QMetaObject::invokeMethod(
         this, [this, token] { emit openDiagnosticsRequested(token); }, Qt::QueuedConnection);
+}
+
+void StatusNotifierTrayIcon::requestOpenSettings() {
+    const QString token = takeActivationToken();
+    QMetaObject::invokeMethod(
+        this, [this, token] { emit openSettingsRequested(token); }, Qt::QueuedConnection);
+}
+
+void StatusNotifierTrayIcon::requestToggleMic() {
+    static_cast<void>(takeActivationToken());
+    QMetaObject::invokeMethod(this, [this] { emit toggleMicRequested(); }, Qt::QueuedConnection);
 }
 
 void StatusNotifierTrayIcon::requestStopStreaming() {
@@ -625,6 +658,7 @@ void StatusNotifierTrayIcon::setPresentation(const reducer::TrayPresentation& pr
 
     presentation_ = presentation;
     const bool menuChanged = activityChanged || previous.scanning != presentation.scanning ||
+                             previous.micState != presentation.micState ||
                              previousStatus != menuStatusLabel();
 
     // Emit NewIcon strictly on Idle <-> Streaming transitions.

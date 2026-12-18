@@ -148,8 +148,12 @@ inline std::string_view trimTrailingSlashes(std::string_view sv) noexcept {
 
 inline std::optional<DeepLink> parseDesktopAction(std::string_view actionName) {
     const std::string lower = detail::toAsciiLower(actionName);
-    if (lower == "connections") { return DeepLink{DeepLinkTarget::Connections, {}, {}, "auto", {}}; }
-    if (lower == "controllers") { return DeepLink{DeepLinkTarget::Controllers, {}, {}, "auto", {}}; }
+    if (lower == "connections") {
+        return DeepLink{DeepLinkTarget::Connections, {}, {}, "auto", {}};
+    }
+    if (lower == "controllers") {
+        return DeepLink{DeepLinkTarget::Controllers, {}, {}, "auto", {}};
+    }
     if (lower == "settings") { return DeepLink{DeepLinkTarget::Settings, {}, {}, "auto", {}}; }
     if (lower == "scan") { return DeepLink{DeepLinkTarget::Scan, {}, {}, "auto", {}}; }
     return std::nullopt;
@@ -195,12 +199,18 @@ inline std::optional<DeepLink> parseDeepLink(std::string_view rawUri) {
         return DeepLink{DeepLinkTarget::Home, {}, {}, "auto", {}};
     }
     if (route == "controllers") {
-        if (!cleanPath.empty()) { return std::nullopt; }
-        return DeepLink{DeepLinkTarget::Controllers, {}, {}, "auto", {}};
+        if (cleanPath.empty()) { return DeepLink{DeepLinkTarget::Controllers, {}, {}, "auto", {}}; }
+        if (cleanPath.find('/') != std::string_view::npos) { return std::nullopt; }
+        const auto decoded = detail::percentDecode(cleanPath, /*plusAsSpace=*/false);
+        if (!decoded.has_value() || !detail::isSafeObjectId(*decoded)) { return std::nullopt; }
+        return DeepLink{DeepLinkTarget::ControllerDetail, *decoded, {}, "auto", {}};
     }
     if (route == "connections") {
-        if (!cleanPath.empty()) { return std::nullopt; }
-        return DeepLink{DeepLinkTarget::Connections, {}, {}, "auto", {}};
+        if (cleanPath.empty()) { return DeepLink{DeepLinkTarget::Connections, {}, {}, "auto", {}}; }
+        if (cleanPath.find('/') != std::string_view::npos) { return std::nullopt; }
+        const auto decoded = detail::percentDecode(cleanPath, /*plusAsSpace=*/false);
+        if (!decoded.has_value() || !detail::isSafeObjectId(*decoded)) { return std::nullopt; }
+        return DeepLink{DeepLinkTarget::PcDetail, *decoded, {}, "auto", {}};
     }
     if (route == "settings") {
         if (!cleanPath.empty()) { return std::nullopt; }
@@ -245,9 +255,9 @@ inline std::optional<DeepLink> parseDeepLink(std::string_view rawUri) {
             const std::string key = detail::toAsciiLower(pair.substr(0, eq));
             const auto val = detail::percentDecode(pair.substr(eq + 1), /*plusAsSpace=*/true);
             if (!val.has_value()) { return std::nullopt; }
-            if (key == "address") {
+            if (key == "address" || key == "host") {
                 if (val->size() <= kMaxDeepLinkAddressLength) { link.address = *val; }
-            } else if (key == "transport") {
+            } else if (key == "transport" || key == "protocol") {
                 const std::string t = detail::toAsciiLower(*val);
                 if (t == "auto" || t == "satellite" || t == "moonlight") { link.transport = t; }
             } else if (key == "name") {

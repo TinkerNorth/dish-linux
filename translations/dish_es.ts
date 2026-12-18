@@ -133,8 +133,16 @@
         <translation>Mando</translation>
     </message>
     <message>
+        <source>That controller isn’t connected.</source>
+        <translation>Ese mando no está conectado.</translation>
+    </message>
+    <message>
         <source>PC</source>
         <translation>PC</translation>
+    </message>
+    <message>
+        <source>That PC wasn’t found.</source>
+        <translation>No se encontró ese PC.</translation>
     </message>
     <message>
         <source>Diagnostics</source>
@@ -775,8 +783,8 @@
         <translation>Vínculo eliminado</translation>
     </message>
     <message>
-        <source>Open controller</source>
-        <translation>Abrir mando</translation>
+        <source>Open</source>
+        <translation>Abrir</translation>
     </message>
     <message>
         <source>Configure binding…</source>
@@ -4434,8 +4442,8 @@
 <context>
     <name>PcContextMenu</name>
     <message>
-        <source>Open PC</source>
-        <translation>Abrir PC</translation>
+        <source>Open</source>
+        <translation>Abrir</translation>
     </message>
     <message>
         <source>PC</source>
@@ -6922,6 +6930,14 @@
         </translation>
     </message>
     <message>
+        <source>Unmute microphone</source>
+        <translation>Reactivar micrófono</translation>
+    </message>
+    <message>
+        <source>Mute microphone</source>
+        <translation>Silenciar micrófono</translation>
+    </message>
+    <message>
         <source>Stop streaming</source>
         <translation>Detener transmisión</translation>
     </message>
@@ -6936,6 +6952,10 @@
     <message>
         <source>Diagnostics</source>
         <translation>Diagnóstico</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Ajustes</translation>
     </message>
 </context>
 <context>

@@ -133,8 +133,16 @@
         <translation>Controller</translation>
     </message>
     <message>
+        <source>That controller isn’t connected.</source>
+        <translation>Dieser Controller ist nicht verbunden.</translation>
+    </message>
+    <message>
         <source>PC</source>
         <translation>PC</translation>
+    </message>
+    <message>
+        <source>That PC wasn’t found.</source>
+        <translation>Dieser PC wurde nicht gefunden.</translation>
     </message>
     <message>
         <source>Diagnostics</source>
@@ -775,8 +783,8 @@
         <translation>Zuordnung entfernt</translation>
     </message>
     <message>
-        <source>Open controller</source>
-        <translation>Controller öffnen</translation>
+        <source>Open</source>
+        <translation>Öffnen</translation>
     </message>
     <message>
         <source>Configure binding…</source>
@@ -4434,8 +4442,8 @@
 <context>
     <name>PcContextMenu</name>
     <message>
-        <source>Open PC</source>
-        <translation>PC öffnen</translation>
+        <source>Open</source>
+        <translation>Öffnen</translation>
     </message>
     <message>
         <source>PC</source>
@@ -6922,6 +6930,14 @@
         </translation>
     </message>
     <message>
+        <source>Unmute microphone</source>
+        <translation>Mikrofon aktivieren</translation>
+    </message>
+    <message>
+        <source>Mute microphone</source>
+        <translation>Mikrofon stummschalten</translation>
+    </message>
+    <message>
         <source>Stop streaming</source>
         <translation>Streaming beenden</translation>
     </message>
@@ -6936,6 +6952,10 @@
     <message>
         <source>Diagnostics</source>
         <translation>Diagnose</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Einstellungen</translation>
     </message>
 </context>
 <context>

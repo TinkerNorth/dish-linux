@@ -32,10 +32,11 @@ FocusScope {
 
     function notifyGridFocused() {
         const kGrid = "isCardGrid";
+        const kNotify = "noteCardFocused";
         let cur = scope.parent;
         while (cur) {
-            if (cur[kGrid] === true && typeof cur.noteCardFocused === "function") {
-                cur.noteCardFocused(scope);
+            if (cur[kGrid] === true && typeof cur[kNotify] === "function") {
+                cur[kNotify](scope);
                 return;
             }
             cur = cur.parent;

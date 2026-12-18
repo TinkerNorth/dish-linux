@@ -47,6 +47,8 @@ Item {
                                         && !root.menuPcConnecting && !root.menuPcLive
                                         && !root.menuPcNeedsPairing
     readonly property bool showCopyAddress: root.menuPcAddress.length > 0
+    readonly property bool showGroup2: root.showPair || root.showCancel || root.showDisconnect
+                                       || root.showConnect || root.showCopyAddress
     readonly property bool showForget: root.menuPcSaved
 
     function openFor(cardItem, menuX, menuY, pcData) {
@@ -70,8 +72,9 @@ Item {
         MenuItem {
             id: openItem
             visible: root.showOpen
+            enabled: openItem.visible
             height: visible ? implicitHeight : Tokens.s0
-            text: qsTr("Open PC")
+            text: qsTr("Open")
             contentItem: Label {
                 text: openItem.text
                 font.pixelSize: Tokens.textDetail
@@ -90,9 +93,23 @@ Item {
             }
         }
 
+        MenuSeparator {
+            id: actionSep
+            visible: root.showOpen && root.showGroup2
+            height: visible ? implicitHeight : Tokens.s0
+            topPadding: visible ? Tokens.s2 : Tokens.s0
+            bottomPadding: visible ? Tokens.s2 : Tokens.s0
+            contentItem: Rectangle {
+                implicitWidth: Tokens.menuMinWidth
+                implicitHeight: actionSep.visible ? 1 : Tokens.s0
+                color: Theme.outlineSubtle
+            }
+        }
+
         MenuItem {
             id: pairItem
             visible: root.showPair
+            enabled: pairItem.visible
             height: visible ? implicitHeight : Tokens.s0
             text: qsTr("Pair")
             contentItem: Label {
@@ -116,6 +133,7 @@ Item {
         MenuItem {
             id: cancelItem
             visible: root.showCancel
+            enabled: cancelItem.visible
             height: visible ? implicitHeight : Tokens.s0
             text: qsTr("Cancel")
             contentItem: Label {
@@ -134,6 +152,7 @@ Item {
         MenuItem {
             id: disconnectItem
             visible: root.showDisconnect
+            enabled: disconnectItem.visible
             height: visible ? implicitHeight : Tokens.s0
             text: qsTr("Disconnect")
             contentItem: Label {
@@ -152,6 +171,7 @@ Item {
         MenuItem {
             id: connectItem
             visible: root.showConnect
+            enabled: connectItem.visible
             height: visible ? implicitHeight : Tokens.s0
             text: qsTr("Connect")
             contentItem: Label {
@@ -170,6 +190,7 @@ Item {
         MenuItem {
             id: copyAddressItem
             visible: root.showCopyAddress
+            enabled: copyAddressItem.visible
             height: visible ? implicitHeight : Tokens.s0
             text: qsTr("Copy address")
             contentItem: Label {
@@ -205,6 +226,7 @@ Item {
         MenuItem {
             id: forgetItem
             visible: root.showForget
+            enabled: forgetItem.visible
             height: visible ? implicitHeight : Tokens.s0
             text: qsTr("Forget PC…")
             contentItem: Label {

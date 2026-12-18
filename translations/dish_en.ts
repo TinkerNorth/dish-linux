@@ -133,8 +133,16 @@
         <translation>Controller</translation>
     </message>
     <message>
+        <source>That controller isn’t connected.</source>
+        <translation>That controller isn’t connected.</translation>
+    </message>
+    <message>
         <source>PC</source>
         <translation>PC</translation>
+    </message>
+    <message>
+        <source>That PC wasn’t found.</source>
+        <translation>That PC wasn’t found.</translation>
     </message>
     <message>
         <source>Diagnostics</source>
@@ -775,8 +783,8 @@
         <translation>Binding removed</translation>
     </message>
     <message>
-        <source>Open controller</source>
-        <translation>Open controller</translation>
+        <source>Open</source>
+        <translation>Open</translation>
     </message>
     <message>
         <source>Configure binding…</source>
@@ -4434,8 +4442,8 @@
 <context>
     <name>PcContextMenu</name>
     <message>
-        <source>Open PC</source>
-        <translation>Open PC</translation>
+        <source>Open</source>
+        <translation>Open</translation>
     </message>
     <message>
         <source>PC</source>
@@ -6922,6 +6930,14 @@
         </translation>
     </message>
     <message>
+        <source>Unmute microphone</source>
+        <translation>Unmute microphone</translation>
+    </message>
+    <message>
+        <source>Mute microphone</source>
+        <translation>Mute microphone</translation>
+    </message>
+    <message>
         <source>Stop streaming</source>
         <translation>Stop streaming</translation>
     </message>
@@ -6936,6 +6952,10 @@
     <message>
         <source>Diagnostics</source>
         <translation>Diagnostics</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Settings</translation>
     </message>
 </context>
 <context>

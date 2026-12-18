@@ -108,6 +108,8 @@ Item {
                         ? String(det.name) : qsTr("Controller");
                     shell.pushDetail("pages/ControllerPage.qml", label,
                                      { slotId: String(det.slotId) });
+                } else {
+                    shell.toast(qsTr("That controller isn’t connected."), "warning");
                 }
             } else if (target === "connections") {
                 shell.selectDestination(2);
@@ -120,6 +122,8 @@ Item {
                         ? String(det.label) : qsTr("PC");
                     shell.pushDetail("pages/PcDetailPage.qml", label,
                                      { connectionId: String(det.connectionId) });
+                } else {
+                    shell.toast(qsTr("That PC wasn’t found."), "warning");
                 }
             } else if (target === "settings") {
                 shell.selectDestination(3);

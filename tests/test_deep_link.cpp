@@ -38,27 +38,49 @@ TEST_CASE("parseDeepLink: accepts all allowlisted static destinations", "[deepli
     CHECK(parseDeepLink("dish://scan")->target == DeepLinkTarget::Scan);
 }
 
-TEST_CASE("parseDeepLink: decodes controller/<id> and pc/<id> safely", "[deeplink]") {
+TEST_CASE("parseDeepLink: decodes controller(s)/<id> and pc/connections/<id> safely",
+          "[deeplink]") {
     const auto ctrl = parseDeepLink("dish://controller/sdl%3A0-dualsense");
     REQUIRE(ctrl.has_value());
     CHECK(ctrl->target == DeepLinkTarget::ControllerDetail);
     CHECK(ctrl->id == "sdl:0-dualsense");
 
+    // Canonical plural alias D-86.1: dish://controllers/<id>.
+    const auto ctrlPlural = parseDeepLink("dish://controllers/sdl%3A0-dualsense/");
+    REQUIRE(ctrlPlural.has_value());
+    CHECK(ctrlPlural->target == DeepLinkTarget::ControllerDetail);
+    CHECK(ctrlPlural->id == "sdl:0-dualsense");
+
     const auto pc = parseDeepLink("dish://pc/host-uuid-1234/");
     REQUIRE(pc.has_value());
     CHECK(pc->target == DeepLinkTarget::PcDetail);
     CHECK(pc->id == "host-uuid-1234");
+
+    // Canonical plural alias D-86.1: dish://connections/<id>.
+    const auto connPlural = parseDeepLink("dish://connections/host-uuid-1234");
+    REQUIRE(connPlural.has_value());
+    CHECK(connPlural->target == DeepLinkTarget::PcDetail);
+    CHECK(connPlural->id == "host-uuid-1234");
 }
 
-TEST_CASE("parseDeepLink: custom-connection prefills sanitized address, transport, and name",
+TEST_CASE("parseDeepLink: custom-connection prefills address/host, transport/protocol, and name",
           "[deeplink]") {
-    const auto link = parseDeepLink(
-        "dish://custom-connection?address=192.168.1.50%3A9443&transport=Satellite&name=Living+Room");
+    const auto link = parseDeepLink("dish://custom-connection?address=192.168.1.50%3A9443"
+                                    "&transport=Satellite&name=Living+Room");
     REQUIRE(link.has_value());
     CHECK(link->target == DeepLinkTarget::CustomConnection);
     CHECK(link->address == "192.168.1.50:9443");
     CHECK(link->transport == "satellite");
     CHECK(link->name == "Living Room");
+
+    // Canonical D-86.1 parameter aliases: host and protocol.
+    const auto aliasLink =
+        parseDeepLink("dish://custom-connection?host=10.0.0.5&protocol=moonlight&name=Desk");
+    REQUIRE(aliasLink.has_value());
+    CHECK(aliasLink->target == DeepLinkTarget::CustomConnection);
+    CHECK(aliasLink->address == "10.0.0.5");
+    CHECK(aliasLink->transport == "moonlight");
+    CHECK(aliasLink->name == "Desk");
 
     // Unknown transport values fall back cleanly to "auto".
     const auto fallback =
@@ -90,8 +112,11 @@ TEST_CASE("parseDeepLink: rejects unknown, mutating, malformed, or unsafe URIs",
     CHECK_FALSE(parseDeepLink("dish://controller").has_value());
     CHECK_FALSE(parseDeepLink("dish://controller/").has_value());
     CHECK_FALSE(parseDeepLink("dish://controller/..").has_value());
+    CHECK_FALSE(parseDeepLink("dish://controllers/..").has_value());
     CHECK_FALSE(parseDeepLink("dish://controller/.").has_value());
     CHECK_FALSE(parseDeepLink("dish://controller/a/b").has_value());
+    CHECK_FALSE(parseDeepLink("dish://controllers/a/b").has_value());
+    CHECK_FALSE(parseDeepLink("dish://connections/a/b").has_value());
     CHECK_FALSE(parseDeepLink("dish://controller/a%2Fb").has_value());
     CHECK_FALSE(parseDeepLink("dish://pc/a%5Cb").has_value());
 

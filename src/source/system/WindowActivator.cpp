@@ -51,7 +51,7 @@ template <typename FnPtr> bool loadSymbol(void* handle, const char* name, FnPtr&
     void* raw = ::dlsym(handle, name);
     if (raw == nullptr) { return false; }
     static_assert(sizeof(FnPtr) == sizeof(void*));
-    std::memcpy(&out, &raw, sizeof(FnPtr));
+    std::memcpy(static_cast<void*>(&out), static_cast<const void*>(&raw), sizeof(FnPtr));
     return true;
 }
 
@@ -130,8 +130,10 @@ bool dispatchWaylandActivation(QWindow* window, const QString& activationToken) 
     const GlobalRemoveFn removeFn = &onRegistryGlobalRemove;
     static_assert(sizeof(VoidFn) == sizeof(GlobalFn));
     static_assert(sizeof(VoidFn) == sizeof(GlobalRemoveFn));
-    std::memcpy(&listener[0], &globalFn, sizeof(VoidFn));
-    std::memcpy(&listener[1], &removeFn, sizeof(VoidFn));
+    std::memcpy(static_cast<void*>(&listener[0]), static_cast<const void*>(&globalFn),
+                sizeof(VoidFn));
+    std::memcpy(static_cast<void*>(&listener[1]), static_cast<const void*>(&removeFn),
+                sizeof(VoidFn));
     if (api.addListener(registry, listener, &search) != 0) {
         api.proxyDestroy(registry);
         return false;

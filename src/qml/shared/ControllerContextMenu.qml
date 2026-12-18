@@ -28,6 +28,9 @@ Item {
     property string pendingUnbindName: ""
     property string pendingUnbindHostLabel: ""
 
+    readonly property bool showGroup2: root.menuSlotBound || root.menuSlotBindable
+                                       || root.menuSlotRemappable
+
     function openFor(cardItem, menuX, menuY, slotData) {
         if (!slotData)
             return;
@@ -51,7 +54,7 @@ Item {
         const det = App.slotDetail(slotId);
         const diag = App.bindingDiagnostics(slotId);
         const wasHostId = App.moonlightBoundHost(slotId) || (det.boundConnectionId || "");
-        const wasHostLabel = det.boundLabel || wasHostId;
+        const wasHostLabel = det.boundLabel || diag.hostLabel || wasHostId;
         const snap = {
             slotId: det.slotId || slotId,
             hostId: wasHostId,
@@ -91,7 +94,7 @@ Item {
 
         MenuItem {
             id: openItem
-            text: qsTr("Open controller")
+            text: qsTr("Open")
             contentItem: Label {
                 text: openItem.text
                 font.pixelSize: Tokens.textDetail
@@ -105,9 +108,23 @@ Item {
             onTriggered: root.openControllerPage(root.menuSlotId, root.menuSlotName)
         }
 
+        MenuSeparator {
+            id: actionSep
+            visible: root.showGroup2
+            height: visible ? implicitHeight : Tokens.s0
+            topPadding: visible ? Tokens.s2 : Tokens.s0
+            bottomPadding: visible ? Tokens.s2 : Tokens.s0
+            contentItem: Rectangle {
+                implicitWidth: Tokens.menuMinWidth
+                implicitHeight: actionSep.visible ? 1 : Tokens.s0
+                color: Theme.outlineSubtle
+            }
+        }
+
         MenuItem {
             id: bindItem
             visible: root.menuSlotBound || root.menuSlotBindable
+            enabled: bindItem.visible
             height: visible ? implicitHeight : Tokens.s0
             text: root.menuSlotBound ? qsTr("Configure binding…") : qsTr("Bind…")
             contentItem: Label {
@@ -126,6 +143,7 @@ Item {
         MenuItem {
             id: remapItem
             visible: root.menuSlotRemappable
+            enabled: remapItem.visible
             height: visible ? implicitHeight : Tokens.s0
             text: qsTr("Configure controls…")
             contentItem: Label {
@@ -163,6 +181,7 @@ Item {
         MenuItem {
             id: unbindItem
             visible: root.menuSlotBound
+            enabled: unbindItem.visible
             height: visible ? implicitHeight : Tokens.s0
             text: qsTr("Unbind")
             contentItem: Label {

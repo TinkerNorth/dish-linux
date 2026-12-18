@@ -53,6 +53,10 @@ class FakeTrayIcon : public dish::source::TrayIcon {
     void emitOpenDiagnosticsRequested(const QString& token = QString()) {
         emit openDiagnosticsRequested(token);
     }
+    void emitOpenSettingsRequested(const QString& token = QString()) {
+        emit openSettingsRequested(token);
+    }
+    void emitToggleMicRequested() { emit toggleMicRequested(); }
     void emitStopStreamingRequested() { emit stopStreamingRequested(); }
     void emitScanAgainRequested() { emit scanAgainRequested(); }
     void emitQuitRequested(const QString& token = QString()) { emit quitRequested(token); }
@@ -134,6 +138,8 @@ class FakeBackgroundPortal final : public dish::source::BackgroundPortal {
 struct CommandSpy {
     int showWindows = 0;
     int diagnostics = 0;
+    int settings = 0;
+    int micToggles = 0;
     int stopStreams = 0;
     int scans = 0;
     int quits = 0;
@@ -141,6 +147,7 @@ struct CommandSpy {
     bool lastAvailable = false;
     QString lastShowToken;
     QString lastDiagToken;
+    QString lastSettingsToken;
     QString lastQuitToken;
 
     explicit CommandSpy(BackgroundCoordinator* coordinator) {
@@ -154,6 +161,13 @@ struct CommandSpy {
                              ++diagnostics;
                              lastDiagToken = token;
                          });
+        QObject::connect(coordinator, &BackgroundCoordinator::openSettingsRequested,
+                         [this](const QString& token) {
+                             ++settings;
+                             lastSettingsToken = token;
+                         });
+        QObject::connect(coordinator, &BackgroundCoordinator::toggleMicRequested,
+                         [this]() { ++micToggles; });
         QObject::connect(coordinator, &BackgroundCoordinator::stopStreamingRequested,
                          [this]() { ++stopStreams; });
         QObject::connect(coordinator, &BackgroundCoordinator::scanAgainRequested,
@@ -458,6 +472,13 @@ TEST_CASE("BackgroundCoordinator: forwards expanded tray and notifier actions wi
     tray.emitOpenDiagnosticsRequested(QStringLiteral("tok-diag"));
     REQUIRE(spy.diagnostics == 1);
     REQUIRE(spy.lastDiagToken == QStringLiteral("tok-diag"));
+
+    tray.emitOpenSettingsRequested(QStringLiteral("tok-settings"));
+    REQUIRE(spy.settings == 1);
+    REQUIRE(spy.lastSettingsToken == QStringLiteral("tok-settings"));
+
+    tray.emitToggleMicRequested();
+    REQUIRE(spy.micToggles == 1);
 
     tray.emitStopStreamingRequested();
     REQUIRE(spy.stopStreams == 1);

@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include "core/reducer/MicIndicatorState.h"
+
 #include <cstdint>
 
 namespace dish::reducer {
@@ -21,18 +23,20 @@ struct TrayPresentation {
     int onlinePcs = 0;
     int troublePcs = 0;
     bool scanning = false;
+    MicIndicatorState micState = MicIndicatorState::Hidden;
 
     bool operator==(const TrayPresentation& o) const {
         return activity == o.activity && streamingSlots == o.streamingSlots &&
                windowVisible == o.windowVisible && onlinePcs == o.onlinePcs &&
-               troublePcs == o.troublePcs && scanning == o.scanning;
+               troublePcs == o.troublePcs && scanning == o.scanning && micState == o.micState;
     }
     bool operator!=(const TrayPresentation& o) const { return !(*this == o); }
 };
 
-inline TrayPresentation deriveTrayPresentation(bool windowVisible, int streamingSlots,
-                                               int onlinePcs = 0, int troublePcs = 0,
-                                               bool scanning = false) {
+inline TrayPresentation
+deriveTrayPresentation(bool windowVisible, int streamingSlots, int onlinePcs = 0,
+                       int troublePcs = 0, bool scanning = false,
+                       MicIndicatorState micState = MicIndicatorState::Hidden) {
     const int active = streamingSlots > 0 ? streamingSlots : 0;
     const int online = onlinePcs > 0 ? onlinePcs : 0;
     const int trouble = troublePcs > 0 ? troublePcs : 0;
@@ -41,7 +45,8 @@ inline TrayPresentation deriveTrayPresentation(bool windowVisible, int streaming
                             windowVisible,
                             online,
                             trouble,
-                            scanning};
+                            scanning,
+                            micState};
 }
 
 } // namespace dish::reducer

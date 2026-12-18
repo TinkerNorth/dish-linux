@@ -708,6 +708,8 @@ class AppModel : public QObject {
     arch::Observable<int> onlinePcsCount_{0};
     arch::Observable<int> troublePcsCount_{0};
     arch::Observable<bool> scanningActive_{false};
+    arch::Observable<reducer::MicIndicatorState> micIndicatorObs_{
+        reducer::MicIndicatorState::Hidden};
     composer::TrayComposer trayComposer_;
     composer::TrayController trayController_;
     arch::Observable<reducer::TrayPresentation>::Subscription backgroundStatusSub_;

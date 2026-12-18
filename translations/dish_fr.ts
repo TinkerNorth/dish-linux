@@ -133,8 +133,16 @@
         <translation>Manette</translation>
     </message>
     <message>
+        <source>That controller isn’t connected.</source>
+        <translation>Cette manette n’est pas connectée.</translation>
+    </message>
+    <message>
         <source>PC</source>
         <translation>PC</translation>
+    </message>
+    <message>
+        <source>That PC wasn’t found.</source>
+        <translation>Ce PC est introuvable.</translation>
     </message>
     <message>
         <source>Diagnostics</source>
@@ -775,8 +783,8 @@
         <translation>Liaison supprimée</translation>
     </message>
     <message>
-        <source>Open controller</source>
-        <translation>Ouvrir la manette</translation>
+        <source>Open</source>
+        <translation>Ouvrir</translation>
     </message>
     <message>
         <source>Configure binding…</source>
@@ -4434,8 +4442,8 @@
 <context>
     <name>PcContextMenu</name>
     <message>
-        <source>Open PC</source>
-        <translation>Ouvrir le PC</translation>
+        <source>Open</source>
+        <translation>Ouvrir</translation>
     </message>
     <message>
         <source>PC</source>
@@ -6922,6 +6930,14 @@
         </translation>
     </message>
     <message>
+        <source>Unmute microphone</source>
+        <translation>Rétablir le micro</translation>
+    </message>
+    <message>
+        <source>Mute microphone</source>
+        <translation>Couper le micro</translation>
+    </message>
+    <message>
         <source>Stop streaming</source>
         <translation>Arrêter la diffusion</translation>
     </message>
@@ -6936,6 +6952,10 @@
     <message>
         <source>Diagnostics</source>
         <translation>Diagnostics</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Paramètres</translation>
     </message>
 </context>
 <context>

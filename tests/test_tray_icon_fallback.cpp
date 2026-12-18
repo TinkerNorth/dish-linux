@@ -6,6 +6,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <QCoreApplication>
 #include <QImage>
 #include <QLatin1String>
 #include <QObject>
@@ -107,33 +108,51 @@ TEST_CASE("StatusNotifierTrayIcon: the tooltip mirrors the item's icon fields", 
 
 TEST_CASE("StatusNotifierTrayIcon: menu layout reflects state and bumps revision only on changes",
           "[tray]") {
+    using dish::reducer::MicIndicatorState;
     StatusNotifierTrayIcon icon;
     const uint initialRev = icon.menuRevision();
 
     // Idle menu: status header (disabled), separator, Show Dish, Scan again, Diagnostics,
-    // separator, Quit (7 entries — Stop streaming is hidden when idle).
+    // Settings, separator, Quit (8 entries — mic and Stop streaming hidden when idle/unarmed).
     const auto idleLayout = icon.menuLayout(0, 1, {});
-    REQUIRE(idleLayout.children.size() == 7);
+    REQUIRE(idleLayout.children.size() == 8);
     REQUIRE_FALSE(idleLayout.children.at(0).properties.value(QStringLiteral("enabled")).toBool());
 
     // Repeating an identical presentation leaves menuRevision unchanged.
-    icon.setPresentation(TrayPresentation{TrayActivity::Idle, 0, true, 0, 0, false});
+    icon.setPresentation(
+        TrayPresentation{TrayActivity::Idle, 0, true, 0, 0, false, MicIndicatorState::Hidden});
     REQUIRE(icon.menuRevision() == initialRev);
 
-    // Transitioning to Streaming adds Stop streaming (8 entries) and bumps revision once.
-    icon.setPresentation(TrayPresentation{TrayActivity::Streaming, 1, false, 1, 0, false});
+    // Transitioning to Streaming adds Stop streaming (9 entries) and bumps revision once.
+    icon.setPresentation(TrayPresentation{TrayActivity::Streaming, 1, false, 1, 0, false,
+                                          MicIndicatorState::Hidden});
     REQUIRE(icon.menuRevision() == initialRev + 1);
     const auto streamingLayout = icon.menuLayout(0, 1, {});
-    REQUIRE(streamingLayout.children.size() == 8);
+    REQUIRE(streamingLayout.children.size() == 9);
 
     // Changing only windowVisible does not alter menu text or items, so revision stays flat.
     const uint streamingRev = icon.menuRevision();
-    icon.setPresentation(TrayPresentation{TrayActivity::Streaming, 1, true, 1, 0, false});
+    icon.setPresentation(
+        TrayPresentation{TrayActivity::Streaming, 1, true, 1, 0, false, MicIndicatorState::Hidden});
     REQUIRE(icon.menuRevision() == streamingRev);
 
-    // Toggling scanning changes the Scan item enabled state and bumps revision.
-    icon.setPresentation(TrayPresentation{TrayActivity::Streaming, 1, true, 1, 0, true});
+    // Arming the microphone adds Mute/Unmute microphone (10 entries) and bumps revision.
+    icon.setPresentation(
+        TrayPresentation{TrayActivity::Streaming, 1, true, 1, 0, false, MicIndicatorState::Live});
     REQUIRE(icon.menuRevision() == streamingRev + 1);
+    REQUIRE(icon.menuLayout(0, 1, {}).children.size() == 10);
+
+    // Flipping mic state Live -> Muted updates label and bumps revision.
+    const uint micLiveRev = icon.menuRevision();
+    icon.setPresentation(
+        TrayPresentation{TrayActivity::Streaming, 1, true, 1, 0, false, MicIndicatorState::Muted});
+    REQUIRE(icon.menuRevision() == micLiveRev + 1);
+
+    // Toggling scanning changes the Scan item enabled state and bumps revision.
+    const uint micMutedRev = icon.menuRevision();
+    icon.setPresentation(
+        TrayPresentation{TrayActivity::Streaming, 1, true, 1, 0, true, MicIndicatorState::Muted});
+    REQUIRE(icon.menuRevision() == micMutedRev + 1);
 }
 
 TEST_CASE("StatusNotifierTrayIcon: ProvideXdgActivationToken forwards one-shot token to actions",
@@ -141,37 +160,54 @@ TEST_CASE("StatusNotifierTrayIcon: ProvideXdgActivationToken forwards one-shot t
     StatusNotifierTrayIcon icon;
     QString lastShowToken;
     QString lastDiagToken;
+    QString lastSettingsToken;
     QString lastQuitToken;
+    int micClicks = 0;
     int stopClicks = 0;
     int scanClicks = 0;
     QObject::connect(&icon, &StatusNotifierTrayIcon::showWindowRequested,
                      [&](const QString& token) { lastShowToken = token; });
     QObject::connect(&icon, &StatusNotifierTrayIcon::openDiagnosticsRequested,
                      [&](const QString& token) { lastDiagToken = token; });
-    QObject::connect(&icon, &StatusNotifierTrayIcon::quitRequested,
-                     [&](const QString& token) { lastQuitToken = token; });
+    QObject::connect(&icon, &StatusNotifierTrayIcon::openSettingsRequested,
+                     [&](const QString& token) { lastSettingsToken = token; });
+    QObject::connect(&icon, &StatusNotifierTrayIcon::toggleMicRequested, [&]() { ++micClicks; });
     QObject::connect(&icon, &StatusNotifierTrayIcon::stopStreamingRequested,
                      [&]() { ++stopClicks; });
     QObject::connect(&icon, &StatusNotifierTrayIcon::scanAgainRequested, [&]() { ++scanClicks; });
+    QObject::connect(&icon, &StatusNotifierTrayIcon::quitRequested,
+                     [&](const QString& token) { lastQuitToken = token; });
 
     icon.provideXdgActivationToken(QStringLiteral("xdg-tok-1"));
     icon.requestShowWindow();
+    QCoreApplication::processEvents();
     REQUIRE(lastShowToken == QStringLiteral("xdg-tok-1"));
 
     // Token is one-shot: a second request without a fresh token carries empty.
     icon.requestShowWindow();
+    QCoreApplication::processEvents();
     REQUIRE(lastShowToken.isEmpty());
 
     icon.provideXdgActivationToken(QStringLiteral("xdg-tok-2"));
     icon.requestOpenDiagnostics();
+    QCoreApplication::processEvents();
     REQUIRE(lastDiagToken == QStringLiteral("xdg-tok-2"));
 
     icon.provideXdgActivationToken(QStringLiteral("xdg-tok-3"));
-    icon.requestQuit();
-    REQUIRE(lastQuitToken == QStringLiteral("xdg-tok-3"));
+    icon.requestOpenSettings();
+    QCoreApplication::processEvents();
+    REQUIRE(lastSettingsToken == QStringLiteral("xdg-tok-3"));
 
+    icon.provideXdgActivationToken(QStringLiteral("xdg-tok-4"));
+    icon.requestQuit();
+    QCoreApplication::processEvents();
+    REQUIRE(lastQuitToken == QStringLiteral("xdg-tok-4"));
+
+    icon.requestToggleMic();
     icon.requestStopStreaming();
     icon.requestScanAgain();
+    QCoreApplication::processEvents();
+    REQUIRE(micClicks == 1);
     REQUIRE(stopClicks == 1);
     REQUIRE(scanClicks == 1);
 }

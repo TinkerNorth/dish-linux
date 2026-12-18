@@ -25,7 +25,7 @@ Menu {
 
     background: Rectangle {
         implicitWidth: Tokens.menuMinWidth
-        color: Theme.surface
+        color: Theme.surfaceFloating
         border.width: 1
         border.color: Theme.highContrast ? Theme.outlineStrong : Theme.outline
         radius: Tokens.radiusButton
