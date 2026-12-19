@@ -39,7 +39,7 @@ constexpr int kLockRetryStepMs = 25;
 constexpr qint64 kMaxSocketMessageBytes = 8192;
 
 QString extractToken(const QVariantMap& platformData) {
-    const QString activation = platformData.value(QStringLiteral("activation-token")).toString();
+    QString activation = platformData.value(QStringLiteral("activation-token")).toString();
     if (!activation.isEmpty()) { return activation; }
     return platformData.value(QStringLiteral("desktop-startup-id")).toString();
 }
@@ -316,7 +316,7 @@ void SingleInstance::handleOpen(const QStringList& uris, const QVariantMap& plat
         handleActivate(platformData);
         return;
     }
-    const QString firstUri = uris.first();
+    const QString& firstUri = uris.first();
     QMetaObject::invokeMethod(
         this, [this, firstUri, token]() { emit openUriRequested(firstUri, token); },
         Qt::QueuedConnection);

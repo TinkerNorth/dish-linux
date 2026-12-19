@@ -117,7 +117,8 @@ inline std::optional<std::string> percentDecode(std::string_view input, bool plu
             const auto hi = hexNibble(input[i + 1]);
             const auto lo = hexNibble(input[i + 2]);
             if (!hi.has_value() || !lo.has_value()) { return std::nullopt; }
-            const auto byte = static_cast<std::uint8_t>((*hi << 4u) | *lo);
+            const auto byte = static_cast<std::uint8_t>((static_cast<unsigned int>(*hi) << 4u) |
+                                                        static_cast<unsigned int>(*lo));
             if (byte < 0x20u || byte == 0x7Fu) { return std::nullopt; }
             out.push_back(static_cast<char>(byte));
             i += 2;
