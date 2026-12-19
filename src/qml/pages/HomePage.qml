@@ -44,17 +44,6 @@ Kit.Page {
     readonly property var shellStack: StackView.view
     readonly property var shellApi: page.shellStack ? page.shellStack.shellApi : null
 
-    // Mirrored context-menu state for right-clicked controller card.
-    property string menuSlotId: ""
-    property string menuSlotName: ""
-    property bool menuSlotBound: false
-    property bool menuSlotRemappable: false
-    property bool menuSlotBindable: true
-
-    property string pendingUnbindSlotId: ""
-    property string pendingUnbindName: ""
-    property string pendingUnbindHostLabel: ""
-
     Kit.LiveStat { id: rateFormat; visible: false }
 
     // Paired Moonlight PCs, discovered unpaired Satellites, and unpaired Moonlight
@@ -151,42 +140,7 @@ Kit.Page {
     }
 
     function performContextUnbind(slotId, allowUndo) {
-        const det = App.slotDetail(slotId);
-        const diag = App.bindingDiagnostics(slotId);
-        const wasHostId = App.moonlightBoundHost(slotId) || (det.boundConnectionId || "");
-        const wasHostLabel = det.boundLabel || wasHostId;
-        const snap = {
-            slotId: det.slotId || slotId,
-            hostId: wasHostId,
-            type: diag.solvedType !== undefined ? diag.solvedType : -1,
-            desiredPath: det.desiredPath || "standard",
-            motionOn: App.motionEnabledFor(slotId),
-            rumbleOn: App.rumbleEnabledFor(slotId),
-            touchpadMode: diag.touchpadPick !== undefined ? diag.touchpadPick : -1,
-            micOn: App.micEnabledFor(slotId),
-            speakerOn: App.speakerEnabledFor(slotId)
-        };
-        App.unbindSlot(slotId);
-        if (page.shellApi) {
-            if (allowUndo && snap.hostId.length > 0) {
-                page.shellApi.toast(qsTr("Unbound from %1").arg(wasHostLabel),
-                                    "success",
-                                    qsTr("Undo"),
-                                    function () {
-                                        App.applyBinding(snap.slotId,
-                                                         snap.hostId,
-                                                         snap.type,
-                                                         snap.desiredPath,
-                                                         snap.motionOn,
-                                                         snap.rumbleOn,
-                                                         snap.touchpadMode,
-                                                         snap.micOn,
-                                                         snap.speakerOn);
-                                    });
-            } else {
-                page.shellApi.toast(qsTr("Binding removed"), "success");
-            }
-        }
+        ctrlContextMenu.performUnbind(slotId, allowUndo);
     }
 
     Component.onCompleted: page.syncPcLists()
@@ -249,10 +203,9 @@ Kit.Page {
                 }
             }
 
-            Flow {
+            Kit.CardGrid {
                 id: ctrlFlow
                 Layout.fillWidth: true
-                spacing: Tokens.cardGap
 
                 Kit.ControllerCard {
                     visible: App.slotCount === 0
@@ -330,13 +283,14 @@ Kit.Page {
                             onCardActivated: page.openController(ctrlCell.slotId, ctrlCell.name)
                             onPrimaryActionClicked: page.openController(ctrlCell.slotId, ctrlCell.name)
                             onFixClicked: page.runControllerFix(ctrlCell)
-                            onContextMenuRequested: {
-                                page.menuSlotId = ctrlCell.slotId;
-                                page.menuSlotName = ctrlCell.name;
-                                page.menuSlotBound = ctrlCell.bound;
-                                page.menuSlotRemappable = ctrlCell.remappable;
-                                page.menuSlotBindable = ctrlCell.bindable;
-                                ctrlMenu.popup();
+                            onContextMenuRequested: function (menuX, menuY) {
+                                ctrlContextMenu.openFor(ctrlCard, menuX, menuY, {
+                                    slotId: ctrlCell.slotId,
+                                    name: ctrlCell.name,
+                                    bound: ctrlCell.bound,
+                                    remappable: ctrlCell.remappable,
+                                    bindable: ctrlCell.bindable
+                                });
                             }
                         }
                     }
@@ -410,10 +364,9 @@ Kit.Page {
                 }
             }
 
-            Flow {
+            Kit.CardGrid {
                 id: pcFlow
                 Layout.fillWidth: true
-                spacing: Tokens.cardGap
 
                 Kit.PcCard {
                     visible: page.totalPcCount === 0
@@ -482,6 +435,20 @@ Kit.Page {
 
                             onCardActivated: page.openPc(satCell.connectionId, satCell.label)
                             onActionClicked: page.runSatelliteAction(satCell)
+                            onContextMenuRequested: function (menuX, menuY) {
+                                pcContextMenu.openFor(satCard, menuX, menuY, {
+                                    id: satCell.connectionId,
+                                    label: satCell.label,
+                                    address: satCell.ip,
+                                    kind: "satellite",
+                                    saved: true,
+                                    paired: true,
+                                    live: satCell.liveLink,
+                                    connecting: satCell.linkState === "connecting",
+                                    needsPairing: satCell.chip === "needsPairing"
+                                                  || satCell.sessionFailure === "authRejected"
+                                });
+                            }
                         }
                     }
                 }
@@ -541,6 +508,19 @@ Kit.Page {
                                 else
                                     page.openPc(moonCell.pcUuid, moonCell.pcLabel);
                             }
+                            onContextMenuRequested: function (menuX, menuY) {
+                                pcContextMenu.openFor(moonCard, menuX, menuY, {
+                                    id: moonCell.pcUuid,
+                                    label: moonCell.pcLabel,
+                                    address: moonCell.pcAddress,
+                                    kind: "moonlight",
+                                    saved: true,
+                                    paired: moonCell.pcPaired,
+                                    live: moonCell.pcLink === "live",
+                                    connecting: moonCell.pcLink === "linking",
+                                    needsPairing: !moonCell.pcPaired
+                                });
+                            }
                         }
                     }
                 }
@@ -580,6 +560,19 @@ Kit.Page {
 
                             onCardActivated: pairDialog.openFor(satFoundCell.pcId, satFoundCell.pcLabel)
                             onActionClicked: pairDialog.openFor(satFoundCell.pcId, satFoundCell.pcLabel)
+                            onContextMenuRequested: function (menuX, menuY) {
+                                pcContextMenu.openFor(satFoundCard, menuX, menuY, {
+                                    id: satFoundCell.pcId,
+                                    label: satFoundCell.pcLabel,
+                                    address: satFoundCell.pcIp,
+                                    kind: "satellite",
+                                    saved: false,
+                                    paired: false,
+                                    live: false,
+                                    connecting: false,
+                                    needsPairing: true
+                                });
+                            }
                         }
                     }
                 }
@@ -633,6 +626,19 @@ Kit.Page {
                                 else
                                     moonPairDialog.openFor(moonFoundCell.pcUuid, moonFoundCell.pcLabel);
                             }
+                            onContextMenuRequested: function (menuX, menuY) {
+                                pcContextMenu.openFor(moonFoundCard, menuX, menuY, {
+                                    id: moonFoundCell.pcUuid,
+                                    label: moonFoundCell.pcLabel,
+                                    address: moonFoundCell.pcAddress,
+                                    kind: "moonlight",
+                                    saved: false,
+                                    paired: moonFoundCell.pcPaired,
+                                    live: moonFoundCell.pcLink === "live",
+                                    connecting: moonFoundCell.pcLink === "linking",
+                                    needsPairing: !moonFoundCell.pcPaired
+                                });
+                            }
                         }
                     }
                 }
@@ -650,121 +656,25 @@ Kit.Page {
         }
     }
 
-    // Context menu for right-clicked controller card
-    Menu {
-        id: ctrlMenu
+    ControllerContextMenu {
+        id: ctrlContextMenu
+        shellApi: page.shellApi
+    }
 
-        background: Rectangle {
-            implicitWidth: Tokens.menuMinWidth
-            color: Theme.surface
-            border.width: 1
-            border.color: Theme.outline
-            radius: Tokens.radiusButton
+    PcContextMenu {
+        id: pcContextMenu
+        shellApi: page.shellApi
+        onPairSatelliteRequested: function (serverId, label) {
+            pairDialog.openFor(serverId, label);
         }
-
-        MenuItem {
-            id: openItem
-            text: qsTr("Open controller")
-            contentItem: Label {
-                text: openItem.text
-                font.pixelSize: Tokens.textDetail
-                color: Theme.onSurface
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: openItem.highlighted ? Theme.primaryHover : "transparent"
-                radius: Tokens.radiusChip
-            }
-            onTriggered: page.openController(page.menuSlotId, page.menuSlotName)
-        }
-        MenuItem {
-            id: bindItem
-            visible: page.menuSlotBound || page.menuSlotBindable
-            height: visible ? implicitHeight : 0
-            text: page.menuSlotBound ? qsTr("Configure binding…") : qsTr("Bind…")
-            contentItem: Label {
-                text: bindItem.text
-                font.pixelSize: Tokens.textDetail
-                color: Theme.onSurface
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: bindItem.highlighted ? Theme.primaryHover : "transparent"
-                radius: Tokens.radiusChip
-            }
-            onTriggered: page.openController(page.menuSlotId, page.menuSlotName)
-        }
-        MenuItem {
-            id: unbindItem
-            visible: page.menuSlotBound
-            height: visible ? implicitHeight : 0
-            text: qsTr("Unbind")
-            contentItem: Label {
-                text: unbindItem.text
-                font.pixelSize: Tokens.textDetail
-                color: Theme.error
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: unbindItem.highlighted ? Theme.primaryHover : "transparent"
-                radius: Tokens.radiusChip
-            }
-            onTriggered: {
-                const det = App.slotDetail(page.menuSlotId);
-                if (det.streaming === true) {
-                    page.pendingUnbindSlotId = page.menuSlotId;
-                    page.pendingUnbindName = det.name || page.menuSlotName;
-                    page.pendingUnbindHostLabel = det.boundLabel || qsTr("its PC");
-                    unbindConfirm.open();
-                } else {
-                    page.performContextUnbind(page.menuSlotId, true);
-                }
-            }
-        }
-        MenuItem {
-            id: remapItem
-            visible: page.menuSlotRemappable
-            height: visible ? implicitHeight : 0
-            text: qsTr("Configure controls…")
-            contentItem: Label {
-                text: remapItem.text
-                font.pixelSize: Tokens.textDetail
-                color: Theme.onSurface
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: remapItem.highlighted ? Theme.primaryHover : "transparent"
-                radius: Tokens.radiusChip
-            }
-            onTriggered: {
-                if (page.shellApi)
-                    page.shellApi.pushDetail(Qt.resolvedUrl("ControlsRemapPage.qml"),
-                                             qsTr("Configure controls"),
-                                             { slotId: page.menuSlotId,
-                                               slotName: page.menuSlotName });
-            }
+        onPairMoonlightRequested: function (uuid, label) {
+            moonPairDialog.openFor(uuid, label);
         }
     }
 
     PairingDialog { id: pairDialog }
     MoonlightPairingDialog { id: moonPairDialog }
     CustomConnectionDialog { id: customDialog }
-
-    Kit.ConfirmDialog {
-        id: unbindConfirm
-        eyebrow: qsTr("Unbind")
-        heading: qsTr("Unbind %1?").arg(page.pendingUnbindName)
-        bodyText: qsTr("Streaming from this controller to %1 will stop immediately.")
-                  .arg(page.pendingUnbindHostLabel)
-        acceptText: qsTr("Unbind")
-        rejectText: qsTr("Cancel")
-        destructiveAccept: true
-        onAccepted: {
-            unbindConfirm.close();
-            page.performContextUnbind(page.pendingUnbindSlotId, false);
-            page.pendingUnbindSlotId = "";
-        }
-    }
 
     footer: Item {
         implicitHeight: telemetryRow.implicitHeight + Tokens.s8

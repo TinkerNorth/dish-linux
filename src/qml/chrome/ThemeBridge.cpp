@@ -5,7 +5,14 @@
 
 #include "UI/Theme.h"
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+#include <QAccessibilityHints>
+#endif
+#include <QCoreApplication>
 #include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QGuiApplication>
+#include <QStyleHints>
 
 namespace dish::chrome {
 
@@ -19,6 +26,19 @@ QColor withAlpha(QRgb base, int alpha) {
 
 bool lightActive() { return dish::ui::activeAppearance() == dish::ui::Appearance::Light; }
 
+QVariant unwrapVariant(const QDBusVariant& raw) {
+    const QVariant outer = raw.variant();
+    if (outer.canConvert<QDBusVariant>()) { return outer.value<QDBusVariant>().variant(); }
+    return outer;
+}
+
+bool portalServiceRegistered(const QDBusConnection& bus) {
+    if (!bus.isConnected()) { return false; }
+    QDBusConnectionInterface* iface = bus.interface();
+    if (iface == nullptr) { return false; }
+    return iface->isServiceRegistered(QStringLiteral("org.freedesktop.portal.Desktop")).value();
+}
+
 } // namespace
 
 ThemeBridge::ThemeBridge(QObject* parent)
@@ -27,11 +47,42 @@ ThemeBridge::ThemeBridge(QObject* parent)
 
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (bus.isConnected()) {
-        bus.connect(QStringLiteral("org.freedesktop.portal.Desktop"),
-                    QStringLiteral("/org/freedesktop/portal/desktop"),
-                    QStringLiteral("org.freedesktop.portal.Settings"),
-                    QStringLiteral("SettingChanged"), this,
-                    SLOT(onPortalSettingChanged(QString, QString, QDBusVariant)));
+        const bool connected = bus.connect(
+            QStringLiteral("org.freedesktop.portal.Desktop"),
+            QStringLiteral("/org/freedesktop/portal/desktop"),
+            QStringLiteral("org.freedesktop.portal.Settings"), QStringLiteral("SettingChanged"),
+            this, SLOT(onPortalSettingChanged(QString, QString, QDBusVariant)));
+        portalSubscribed_ = connected && portalServiceRegistered(bus);
+    }
+
+    if (auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
+        app->installEventFilter(this);
+        if (auto* hints = QGuiApplication::styleHints()) {
+            connect(hints, &QStyleHints::colorSchemeChanged, this, [this](Qt::ColorScheme scheme) {
+                if (scheme == Qt::ColorScheme::Light) {
+                    lastSystemAppearance_ = dish::ui::Appearance::Light;
+                    emit systemAppearanceChanged();
+                } else if (scheme == Qt::ColorScheme::Dark) {
+                    lastSystemAppearance_ = dish::ui::Appearance::Dark;
+                    emit systemAppearanceChanged();
+                }
+            });
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+            if (auto* a11y = hints->accessibility()) {
+                connect(a11y, &QAccessibilityHints::contrastPreferenceChanged, this,
+                        [this](Qt::ContrastPreference pref) {
+                            qtHighContrast_ = (pref == Qt::ContrastPreference::HighContrast);
+                            updateEffectiveHighContrast();
+                        });
+            }
+#endif
+        }
+    }
+}
+
+ThemeBridge::~ThemeBridge() {
+    if (auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
+        app->removeEventFilter(this);
     }
 }
 
@@ -141,19 +192,68 @@ QColor ThemeBridge::alpha(const QColor& c, qreal a) const {
     return out;
 }
 
+bool ThemeBridge::eventFilter(QObject* watched, QEvent* event) {
+    if (event != nullptr && event->type() == QEvent::ApplicationPaletteChange &&
+        !portalAccent_.has_value()) {
+        const auto kdeAccent = dish::ui::detectKdePaletteAccent();
+        if (kdeAccent != desktopAccent_) {
+            desktopAccent_ = kdeAccent;
+            emit paletteChanged();
+        }
+    }
+    return QObject::eventFilter(watched, event);
+}
+
+void ThemeBridge::applyPortalSetting(const QString& ns, const QString& key, const QVariant& value) {
+    if (ns == QStringLiteral("org.freedesktop.appearance")) {
+        if (key == QStringLiteral("color-scheme")) {
+            if (const auto parsed = dish::ui::parsePortalColorScheme(value)) {
+                lastSystemAppearance_ = *parsed;
+                emit systemAppearanceChanged();
+            }
+            return;
+        }
+        if (key == QStringLiteral("contrast")) {
+            if (const auto parsed = dish::ui::parsePortalHighContrast(value, QVariant())) {
+                portalContrast_ = *parsed;
+                updateEffectiveHighContrast();
+            }
+            return;
+        }
+        if (key == QStringLiteral("accent-color")) {
+            const auto parsed = dish::ui::parsePortalAccentColor(value);
+            portalAccent_ = parsed;
+            const auto nextAccent =
+                parsed.has_value() ? parsed : dish::ui::detectKdePaletteAccent();
+            if (nextAccent != desktopAccent_) {
+                desktopAccent_ = nextAccent;
+                emit paletteChanged();
+            }
+            return;
+        }
+    }
+    if (ns == QStringLiteral("org.gnome.desktop.a11y.interface") &&
+        key == QStringLiteral("high-contrast")) {
+        if (const auto parsed = dish::ui::parsePortalHighContrast(QVariant(), value)) {
+            gnomeHighContrast_ = *parsed;
+            updateEffectiveHighContrast();
+        }
+    }
+}
+
 void ThemeBridge::onPortalSettingChanged(const QString& ns, const QString& key,
-                                         const QDBusVariant&) {
-    if (ns == QStringLiteral("org.freedesktop.appearance") &&
-        key == QStringLiteral("color-scheme")) {
-        emit systemAppearanceChanged();
-        return;
-    }
-    if ((ns == QStringLiteral("org.freedesktop.appearance") &&
-         (key == QStringLiteral("contrast") || key == QStringLiteral("accent-color"))) ||
-        (ns == QStringLiteral("org.gnome.desktop.a11y.interface") &&
-         key == QStringLiteral("high-contrast"))) {
-        refreshDesktopPreferences();
-    }
+                                         const QDBusVariant& value) {
+    applyPortalSetting(ns, key, unwrapVariant(value));
+}
+
+void ThemeBridge::updateEffectiveHighContrast() {
+    const bool next = portalContrast_.has_value()      ? *portalContrast_
+                      : gnomeHighContrast_.has_value() ? *gnomeHighContrast_
+                      : qtHighContrast_.has_value()    ? *qtHighContrast_
+                                                       : dish::ui::activeHighContrast();
+    if (next == dish::ui::activeHighContrast()) { return; }
+    dish::ui::setActiveHighContrast(next);
+    emit paletteChanged();
 }
 
 } // namespace dish::chrome

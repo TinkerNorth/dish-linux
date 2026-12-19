@@ -49,6 +49,8 @@ set(DISH_KIT_QML_FILES
     src/qml/kit/OptionCard.qml
     src/qml/kit/ActionCard.qml
     src/qml/kit/ActivatableCard.qml
+    src/qml/kit/CardGrid.qml
+    src/qml/kit/ContextMenu.qml
     src/qml/kit/SlotMeter.qml
     src/qml/kit/ControllerCard.qml
     src/qml/kit/PcCard.qml

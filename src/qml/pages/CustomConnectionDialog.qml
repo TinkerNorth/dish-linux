@@ -39,6 +39,16 @@ Kit.ContentDialog {
         return qsTr("Auto");
     }
 
+    function openPrefilled(address, transport, name) {
+        const t = String(transport || "auto").toLowerCase();
+        dialog.selectedTransport = (t === "satellite" || t === "moonlight") ? t : "auto";
+        if (!dialog.opened)
+            dialog.open();
+        addressField.text = String(address || "");
+        nameField.text = String(name || "");
+        addressField.forceActiveFocus();
+    }
+
     function submitConnection() {
         if (dialog.probing)
             return;

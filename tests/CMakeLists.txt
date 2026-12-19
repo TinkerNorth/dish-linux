@@ -303,6 +303,9 @@ set(DISH_TEST_SOURCES
     test_tokens_bridge.cpp
     test_foreground_discovery.cpp
     test_bluetooth_radio_probe.cpp
+    test_deep_link.cpp
+    test_single_instance.cpp
+    test_background_portal.cpp
     test_dish_1_0_parity.cpp)
 
 add_executable(DishTests ${DISH_TEST_SOURCES})

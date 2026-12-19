@@ -48,8 +48,6 @@ finish-args:
   # for com.canonical.dbusmenu: that is an interface exported on our own
   # connection, which the host reaches through the unique name it already has.
   - --talk-name=org.kde.StatusNotifierWatcher
-  # "Dish is still running" has to reach a user whose window just vanished.
-  - --talk-name=org.freedesktop.Notifications
   # The satellite pairing keys go to the Secret Service where there is one, as
   # on a host install; without this grant the sandbox never sees it and every
   # key lands in the 0600 file instead.

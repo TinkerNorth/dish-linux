@@ -112,3 +112,38 @@ TEST_CASE("Linux focus ring lifts low-contrast desktop accents to >= 3:1 on surf
         }
     }
 }
+
+TEST_CASE("Settings portal parsers handle color-scheme, reduced-motion, and text-scale",
+          "[theme][portal]") {
+    using dish::ui::Appearance;
+    using dish::ui::parsePortalColorScheme;
+    using dish::ui::parsePortalReducedMotion;
+    using dish::ui::parsePortalTextScale;
+
+    CHECK(parsePortalColorScheme(QVariant(1u)) == Appearance::Dark);
+    CHECK(parsePortalColorScheme(QVariant(2u)) == Appearance::Light);
+    CHECK_FALSE(parsePortalColorScheme(QVariant(0u)).has_value());
+    CHECK_FALSE(parsePortalColorScheme(QVariant()).has_value());
+
+    CHECK(parsePortalReducedMotion(QVariant(1u)) == true);
+    CHECK(parsePortalReducedMotion(QVariant(0u)) == false);
+    CHECK_FALSE(parsePortalReducedMotion(QVariant(2u)).has_value());
+    CHECK_FALSE(parsePortalReducedMotion(QVariant()).has_value());
+
+    // GNOME text-scaling-factor wins over KDE font; KDE font falls back when GNOME absent.
+    const auto gnomeScale =
+        parsePortalTextScale(QVariant(1.5), QVariant(QStringLiteral("Noto Sans,12,-1,5,400,0,0")));
+    REQUIRE(gnomeScale.has_value());
+    CHECK(*gnomeScale == 1.5);
+
+    const auto kdeScale =
+        parsePortalTextScale(QVariant(), QVariant(QStringLiteral("Noto Sans,12.5,-1,5,400,0,0")));
+    REQUIRE(kdeScale.has_value());
+    CHECK(*kdeScale == 1.25);
+
+    // Clamps out-of-range factors into [1.0 .. 2.25].
+    const auto highScale = parsePortalTextScale(QVariant(4.0), QVariant());
+    REQUIRE(highScale.has_value());
+    CHECK(*highScale == 2.25);
+    CHECK_FALSE(parsePortalTextScale(QVariant(), QVariant()).has_value());
+}

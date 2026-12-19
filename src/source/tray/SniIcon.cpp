@@ -24,11 +24,25 @@ QString sniIconName(bool themeHasIcon) {
     return themeHasIcon ? QLatin1String(kSniIconName) : QLatin1String("");
 }
 
-SniIconPixmapList sniTrayPixmaps() {
+QString sniIconNameForActivity(bool themeHasSymbolicIcon, bool themeHasBrandIcon,
+                               reducer::TrayActivity activity) {
+    // While streaming, leave IconName empty so SNI hosts render the live-state
+    // IconPixmap (active indicator badge) instead of masking it with a static
+    // theme icon.
+    if (activity == reducer::TrayActivity::Streaming) { return QLatin1String(""); }
+    if (themeHasSymbolicIcon) { return QLatin1String(kSniSymbolicIconName); }
+    if (themeHasBrandIcon) { return QLatin1String(kSniIconName); }
+    return QLatin1String("");
+}
+
+SniIconPixmapList sniTrayPixmaps(reducer::TrayActivity activity) {
     initTrayResource();
+    const QLatin1String variant = activity == reducer::TrayActivity::Streaming
+                                      ? QLatin1String("streaming")
+                                      : QLatin1String("symbolic");
     SniIconPixmapList pixmaps;
     for (const int size : {22, 48}) {
-        const QImage image(QStringLiteral(":/tray/dish-%1.png").arg(size));
+        const QImage image(QStringLiteral(":/tray/dish-%1-%2.png").arg(variant).arg(size));
         if (image.isNull()) { continue; }
         pixmaps.append(toSniPixmap(image));
     }

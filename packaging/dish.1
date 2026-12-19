@@ -1,18 +1,62 @@
 .\" SPDX-License-Identifier: LGPL-3.0-or-later
 .\" Copyright (C) 2026 Dish contributors.
-.TH DISH 1 "2026-08-20" "dish" "User Commands"
+.TH DISH 1 "2026-12-15" "dish" "User Commands"
 .SH NAME
-dish \- wireless gamepad client for the Satellite server
+dish \- wireless gamepad client for Satellite and Moonlight hosts
 .SH SYNOPSIS
 .B dish
+.RB [ \-\-background ]
+.RI [ dish://route ]
 .SH DESCRIPTION
 .B Dish
-streams a local gamepad to a Satellite server on the same network over an
-encrypted UDP channel. Sticks, buttons, motion and touchpad travel out; rumble
-and battery level come back. Servers are found over LAN broadcast and mDNS, or
-entered by address, and pairing pins the server's key on first use.
+streams local gamepads to Satellite or Moonlight hosts on the same network over
+an encrypted channel. Sticks, buttons, motion, touchpad and controller audio
+travel out; rumble, light bar, adaptive triggers and battery level come back.
+Servers are found over LAN broadcast and mDNS, or entered by address, and
+pairing pins the host's key on first use.
 .PP
-Dish takes no command-line options. Everything is configured in the UI.
+Launching
+.B dish
+while another instance is already running raises the existing window and
+forwards any
+.I dish://
+URI to it over
+.B org.freedesktop.Application
+(with a user-private local socket fallback).
+.SH OPTIONS
+.TP
+.B \-\-background
+Start hidden in the system tray when background running is enabled and a
+StatusNotifier tray host is available. If either condition is absent, Dish
+opens its window normally.
+.TP
+.I dish://route
+Navigate to a read-only destination in Dish:
+.BR dish://home ,
+.BR dish://controllers ,
+.BI dish://controllers/ id
+(or
+.BI dish://controller/ id ),
+.BR dish://connections ,
+.BI dish://connections/ id
+(or
+.BI dish://pc/ id ),
+.BR dish://settings ,
+.BR dish://diagnostics ,
+.BR dish://setup ,
+.BR dish://scan ,
+or
+.B dish://custom-connection
+(with optional
+.IR host
+/
+.IR address ,
+.IR protocol
+/
+.IR transport ,
+and
+.I name
+query parameters that prefill the dialog without connecting automatically).
 .SH USB\-DIRECT
 Supported controllers can be claimed directly through
 .IR /dev/hidraw* ,

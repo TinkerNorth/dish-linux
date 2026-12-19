@@ -13,6 +13,10 @@ import Dish.Kit.Face as Face
 FocusScope {
     id: scope
 
+    readonly property bool rovingCard: true
+    readonly property bool surfaceFocused: surfaceButton.activeFocus
+    property int cardFocusPolicy: Qt.StrongFocus
+
     property string accessibleName: ""
     property string accessibleDescription: ""
     property bool cardEnabled: true
@@ -20,7 +24,24 @@ FocusScope {
     default property alias content: bodySlot.data
 
     signal activated()
-    signal contextMenuRequested()
+    signal contextMenuRequested(real menuX, real menuY, bool fromKeyboard)
+
+    function focusCardSurface(reason) {
+        surfaceButton.forceActiveFocus(reason);
+    }
+
+    function notifyGridFocused() {
+        const kGrid = "isCardGrid";
+        const kNotify = "noteCardFocused";
+        let cur = scope.parent;
+        while (cur) {
+            if (cur[kGrid] === true && typeof cur[kNotify] === "function") {
+                cur[kNotify](scope);
+                return;
+            }
+            cur = cur.parent;
+        }
+    }
 
     implicitWidth: Tokens.cardWidth
     implicitHeight: bodySlot.implicitHeight + 2 * scope.cardPadding + 2
@@ -30,25 +51,34 @@ FocusScope {
         anchors.fill: parent
         enabled: scope.cardEnabled
         focus: true
-        focusPolicy: Qt.StrongFocus
+        focusPolicy: scope.cardFocusPolicy
         hoverEnabled: true
 
         Accessible.role: Accessible.ListItem
         Accessible.name: scope.accessibleName
         Accessible.description: scope.accessibleDescription
 
+        onActiveFocusChanged: {
+            if (surfaceButton.activeFocus)
+                scope.notifyGridFocused();
+        }
         onClicked: scope.activated()
         TapHandler {
             acceptedButtons: Qt.RightButton
-            onTapped: scope.contextMenuRequested()
+            onTapped: function (eventPoint) {
+                scope.contextMenuRequested(eventPoint.position.x, eventPoint.position.y, false);
+            }
         }
         Keys.onReturnPressed: scope.activated()
         Keys.onEnterPressed: scope.activated()
-        Keys.onMenuPressed: scope.contextMenuRequested()
+        Keys.onMenuPressed: function (event) {
+            event.accepted = true;
+            scope.contextMenuRequested(Math.round(scope.width / 2), Math.round(scope.height / 2), true);
+        }
         Keys.onPressed: function (event) {
             if (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier)) {
                 event.accepted = true;
-                scope.contextMenuRequested();
+                scope.contextMenuRequested(Math.round(scope.width / 2), Math.round(scope.height / 2), true);
             }
         }
 

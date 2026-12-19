@@ -3,10 +3,48 @@ Type=Application
 Name=Dish
 GenericName=Wireless Gamepad Client
 Comment=Stream a gamepad to a Satellite server over the LAN
-Exec=dish
+Exec=dish %u
 Icon=com.tinkernorth.Dish
 Terminal=false
 Categories=Game;Utility;
-Keywords=gamepad;controller;satellite;remote;streaming;
+Keywords=gamepad;controller;satellite;moonlight;remote;streaming;
+MimeType=x-scheme-handler/dish;
 StartupNotify=true
 StartupWMClass=com.tinkernorth.Dish
+Actions=connections;controllers;settings;scan;
+
+[Desktop Action connections]
+Name=Connections
+Name[bs]=Veze
+Name[de]=Verbindungen
+Name[es]=Conexiones
+Name[fr]=Connexions
+Name[pt_BR]=Conexões
+Exec=dish dish://connections
+
+[Desktop Action controllers]
+Name=Controllers
+Name[bs]=Kontroleri
+Name[de]=Controller
+Name[es]=Mandos
+Name[fr]=Manettes
+Name[pt_BR]=Controles
+Exec=dish dish://controllers
+
+[Desktop Action settings]
+Name=Settings
+Name[bs]=Podešavanja
+Name[de]=Einstellungen
+Name[es]=Ajustes
+Name[fr]=Paramètres
+Name[pt_BR]=Configurações
+Exec=dish dish://settings
+
+[Desktop Action scan]
+Name=Scan again
+Name[bs]=Skeniraj ponovo
+Name[de]=Erneut suchen
+Name[es]=Buscar de nuevo
+Name[fr]=Relancer la recherche
+Name[pt_BR]=Buscar de novo
+Exec=dish dish://scan

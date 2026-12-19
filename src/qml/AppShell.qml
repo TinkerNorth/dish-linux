@@ -81,11 +81,75 @@ Item {
             action();
     }
 
+    function navigateBack() {
+        if (contentStack.depth > 1)
+            contentStack.pop();
+    }
+
+    // Route dish:// URIs and .desktop quicklist actions (N-12) through
+    // requestNavigation (N-14) so leave guards are never bypassed.
+    function handleDeepLink(route) {
+        if (!route || !route.target)
+            return;
+        const target = String(route.target);
+        if (target.length === 0)
+            return;
+        shell.requestNavigation(function () {
+            if (target === "home") {
+                shell.selectDestination(0);
+            } else if (target === "controllers") {
+                shell.selectDestination(1);
+            } else if (target === "controller") {
+                const rawId = String(route.id || "");
+                const det = rawId.length > 0 ? App.slotDetail(rawId) : ({ exists: false });
+                shell.selectDestination(1);
+                if (det.exists === true && det.slotId) {
+                    const label = det.name && String(det.name).length > 0
+                        ? String(det.name) : qsTr("Controller");
+                    shell.pushDetail("pages/ControllerPage.qml", label,
+                                     { slotId: String(det.slotId) });
+                } else {
+                    shell.toast(qsTr("That controller isn’t connected."), "warning");
+                }
+            } else if (target === "connections") {
+                shell.selectDestination(2);
+            } else if (target === "pc") {
+                const pcId = String(route.id || "");
+                const det = pcId.length > 0 ? App.connectionDetail(pcId) : ({ exists: false });
+                shell.selectDestination(2);
+                if (det.exists === true && det.connectionId) {
+                    const label = det.label && String(det.label).length > 0
+                        ? String(det.label) : qsTr("PC");
+                    shell.pushDetail("pages/PcDetailPage.qml", label,
+                                     { connectionId: String(det.connectionId) });
+                } else {
+                    shell.toast(qsTr("That PC wasn’t found."), "warning");
+                }
+            } else if (target === "settings") {
+                shell.selectDestination(3);
+            } else if (target === "diagnostics") {
+                shell.selectDestination(3);
+                shell.pushDetail("pages/DiagnosticsPage.qml", qsTr("Diagnostics"));
+            } else if (target === "setup") {
+                shell.openSetupWizard(String(route.id || ""));
+            } else if (target === "scan") {
+                shell.selectDestination(2);
+                App.rescanAll();
+            } else if (target === "customConnection") {
+                shell.selectDestination(2);
+                deepLinkCustomDialog.openPrefilled(String(route.address || ""),
+                                                   String(route.transport || "auto"),
+                                                   String(route.name || ""));
+            }
+        });
+    }
+
     function toast(message, severity, actionLabel, actionCallback) {
         toastHost.show(message, severity, actionLabel, actionCallback);
     }
 
     readonly property var _cur: contentStack.currentItem
+    readonly property bool currentPageBlocksLeave: Boolean(shell._cur && shell._cur.blocksLeave === true)
     readonly property bool pageWantsTelemetry: Boolean(shell._cur && shell._cur.wantsTelemetry === true)
     onPageWantsTelemetryChanged: App.setTelemetryActive(shell.pageWantsTelemetry)
     readonly property bool pageWantsDiscovery: Boolean(shell._cur && shell._cur.wantsDiscovery === true)
@@ -167,6 +231,67 @@ Item {
                                         || railControllers.activeFocus
                                         || railConnections.activeFocus || railAdd.activeFocus
                                         || railSettings.activeFocus
+    readonly property bool headerFocused: backChevron.activeFocus || sessionPill.activeFocus
+                                          || micChip.activeFocus || updatePill.activeFocus
+    readonly property var activeFocusTarget: shell.Window.activeFocusItem
+    readonly property bool textInputFocused: {
+        const item = shell.activeFocusTarget;
+        if (!item)
+            return false;
+        const kCursor = "cursorPosition";
+        const kReadOnly = "readOnly";
+        return item[kCursor] !== undefined && item[kReadOnly] !== true;
+    }
+    readonly property bool focusInShell: {
+        const item = shell.activeFocusTarget;
+        if (!item)
+            return true;
+        let cur = item;
+        while (cur) {
+            if (cur === shell)
+                return true;
+            cur = cur.parent;
+        }
+        return false;
+    }
+
+    function railFirstFocusTarget() {
+        return railToggle.enabled ? railToggle : railHome;
+    }
+
+    function headerFirstFocusTarget() {
+        if (backChevron.visible && backChevron.enabled)
+            return backChevron;
+        if (sessionPill.visible && sessionPill.enabled)
+            return sessionPill;
+        if (micChip.visible && micChip.enabled)
+            return micChip;
+        if (updatePill.visible && updatePill.enabled)
+            return updatePill;
+        return null;
+    }
+
+    function cyclePane(direction) {
+        const panes = [shell.railFirstFocusTarget()];
+        const headerTarget = shell.headerFirstFocusTarget();
+        const headerIdx = headerTarget ? panes.length : -1;
+        if (headerTarget)
+            panes.push(headerTarget);
+        const contentIdx = contentStack.currentItem ? panes.length : -1;
+        if (contentStack.currentItem)
+            panes.push(contentStack.currentItem);
+        if (panes.length === 0)
+            return;
+
+        let curIdx = contentIdx >= 0 ? contentIdx : 0;
+        if (shell.railFocused)
+            curIdx = 0;
+        else if (shell.headerFocused && headerIdx >= 0)
+            curIdx = headerIdx;
+
+        const nextIdx = (curIdx + direction + panes.length) % panes.length;
+        panes[nextIdx].forceActiveFocus(Qt.TabFocusReason);
+    }
 
     Connections {
         target: App
@@ -176,14 +301,13 @@ Item {
 
     Shortcut {
         sequence: "F6"
-        onActivated: {
-            if (shell.railFocused) {
-                if (contentStack.currentItem)
-                    contentStack.currentItem.forceActiveFocus(Qt.TabFocusReason);
-            } else {
-                railToggle.forceActiveFocus(Qt.TabFocusReason);
-            }
-        }
+        enabled: shell.focusInShell
+        onActivated: shell.cyclePane(1)
+    }
+    Shortcut {
+        sequence: "Shift+F6"
+        enabled: shell.focusInShell
+        onActivated: shell.cyclePane(-1)
     }
     Shortcut {
         sequence: "Ctrl+1"
@@ -210,9 +334,24 @@ Item {
         onActivated: shell.requestNavigation(function () { shell.openSetupWizard(""); })
     }
     Shortcut {
+        sequence: "F5"
+        enabled: shell.focusInShell
+        onActivated: App.rescanAll()
+    }
+    Shortcut {
+        sequence: "Ctrl+R"
+        enabled: shell.focusInShell
+        onActivated: App.rescanAll()
+    }
+    Shortcut {
         sequence: "Alt+Left"
-        enabled: shell.backVisible
-        onActivated: shell.requestNavigation(function () { contentStack.pop(); })
+        enabled: shell.backVisible && shell.focusInShell
+        onActivated: shell.requestNavigation(function () { shell.navigateBack(); })
+    }
+    Shortcut {
+        sequence: "Backspace"
+        enabled: shell.backVisible && !shell.textInputFocused && shell.focusInShell
+        onActivated: shell.requestNavigation(function () { shell.navigateBack(); })
     }
 
     RowLayout {
@@ -754,6 +893,7 @@ Item {
                     }
 
                     UpdatePill {
+                        id: updatePill
                         Layout.preferredWidth: Tokens.minTouch
                         Layout.preferredHeight: Tokens.minTouch
                         Layout.alignment: Qt.AlignTop
@@ -785,14 +925,73 @@ Item {
                 background: null
                 readonly property var shellApi: shell
                 clip: true
+
+                pushEnter: Transition {
+                    NumberAnimation {
+                        property: "opacity"
+                        from: 0
+                        to: 1
+                        duration: Tokens.reducedMotion ? 0 : Tokens.durFast
+                        easing.type: Easing.OutCubic
+                    }
+                }
+                pushExit: Transition {
+                    NumberAnimation {
+                        property: "opacity"
+                        from: 1
+                        to: 0
+                        duration: Tokens.reducedMotion ? 0 : Tokens.durFast
+                        easing.type: Easing.OutCubic
+                    }
+                }
+                popEnter: Transition {
+                    NumberAnimation {
+                        property: "opacity"
+                        from: 0
+                        to: 1
+                        duration: Tokens.reducedMotion ? 0 : Tokens.durFast
+                        easing.type: Easing.OutCubic
+                    }
+                }
+                popExit: Transition {
+                    NumberAnimation {
+                        property: "opacity"
+                        from: 1
+                        to: 0
+                        duration: Tokens.reducedMotion ? 0 : Tokens.durFast
+                        easing.type: Easing.OutCubic
+                    }
+                }
+                replaceEnter: Transition {
+                    NumberAnimation {
+                        property: "opacity"
+                        from: 0
+                        to: 1
+                        duration: Tokens.reducedMotion ? 0 : Tokens.durFast
+                        easing.type: Easing.OutCubic
+                    }
+                }
+                replaceExit: Transition {
+                    NumberAnimation {
+                        property: "opacity"
+                        from: 1
+                        to: 0
+                        duration: Tokens.reducedMotion ? 0 : Tokens.durFast
+                        easing.type: Easing.OutCubic
+                    }
+                }
+
                 onDepthChanged: {
                     if (contentStack.depth <= 1)
                         shell.currentTitle = shell.destinations[shell.currentIndex].label;
                 }
-                Component.onCompleted: contentStack.push(Qt.resolvedUrl(shell.destinations[0].source))
+                Component.onCompleted: contentStack.push(
+                    Qt.resolvedUrl(shell.destinations[0].source), {}, StackView.Immediate)
             }
         }
     }
+
+    CustomConnectionDialog { id: deepLinkCustomDialog }
 
     Kit.NotificationToastHost {
         id: toastHost

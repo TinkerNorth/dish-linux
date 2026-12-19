@@ -277,10 +277,9 @@ Kit.Page {
                 }
             }
 
-            Flow {
+            Kit.CardGrid {
                 id: savedFlow
                 Layout.fillWidth: true
-                spacing: Tokens.cardGap
 
                 Repeater {
                     model: App.connectionModel
@@ -340,6 +339,20 @@ Kit.Page {
 
                             onCardActivated: page.openPc(satCell.connectionId, satCell.label)
                             onActionClicked: page.runSatelliteAction(satCell)
+                            onContextMenuRequested: function (menuX, menuY) {
+                                pcContextMenu.openFor(satCard, menuX, menuY, {
+                                    id: satCell.connectionId,
+                                    label: satCell.label,
+                                    address: satCell.ip,
+                                    kind: "satellite",
+                                    saved: true,
+                                    paired: true,
+                                    live: satCell.liveLink,
+                                    connecting: satCell.linkState === "connecting",
+                                    needsPairing: satCell.chip === "needsPairing"
+                                                  || satCell.sessionFailure === "authRejected"
+                                });
+                            }
                         }
                     }
                 }
@@ -397,6 +410,19 @@ Kit.Page {
                                     moonPairDialog.openFor(moonCell.pcUuid, moonCell.pcLabel);
                                 else
                                     page.openPc(moonCell.pcUuid, moonCell.pcLabel);
+                            }
+                            onContextMenuRequested: function (menuX, menuY) {
+                                pcContextMenu.openFor(moonCard, menuX, menuY, {
+                                    id: moonCell.pcUuid,
+                                    label: moonCell.pcLabel,
+                                    address: moonCell.pcAddress,
+                                    kind: "moonlight",
+                                    saved: true,
+                                    paired: moonCell.pcPaired,
+                                    live: moonCell.pcLink === "live",
+                                    connecting: moonCell.pcLink === "linking",
+                                    needsPairing: !moonCell.pcPaired
+                                });
                             }
                         }
                     }
@@ -459,11 +485,10 @@ Kit.Page {
                 }
             }
 
-            Flow {
+            Kit.CardGrid {
                 id: foundFlow
                 visible: page.foundCount > 0
                 Layout.fillWidth: true
-                spacing: Tokens.cardGap
 
                 Repeater {
                     model: foundSatelliteModel
@@ -500,6 +525,19 @@ Kit.Page {
 
                             onCardActivated: pairDialog.openFor(satFoundCell.pcId, satFoundCell.pcLabel)
                             onActionClicked: pairDialog.openFor(satFoundCell.pcId, satFoundCell.pcLabel)
+                            onContextMenuRequested: function (menuX, menuY) {
+                                pcContextMenu.openFor(satFoundCard, menuX, menuY, {
+                                    id: satFoundCell.pcId,
+                                    label: satFoundCell.pcLabel,
+                                    address: satFoundCell.pcIp,
+                                    kind: "satellite",
+                                    saved: false,
+                                    paired: false,
+                                    live: false,
+                                    connecting: false,
+                                    needsPairing: true
+                                });
+                            }
                         }
                     }
                 }
@@ -553,6 +591,19 @@ Kit.Page {
                                 else
                                     moonPairDialog.openFor(moonFoundCell.pcUuid, moonFoundCell.pcLabel);
                             }
+                            onContextMenuRequested: function (menuX, menuY) {
+                                pcContextMenu.openFor(moonFoundCard, menuX, menuY, {
+                                    id: moonFoundCell.pcUuid,
+                                    label: moonFoundCell.pcLabel,
+                                    address: moonFoundCell.pcAddress,
+                                    kind: "moonlight",
+                                    saved: false,
+                                    paired: moonFoundCell.pcPaired,
+                                    live: moonFoundCell.pcLink === "live",
+                                    connecting: moonFoundCell.pcLink === "linking",
+                                    needsPairing: !moonFoundCell.pcPaired
+                                });
+                            }
                         }
                     }
                 }
@@ -579,6 +630,17 @@ Kit.Page {
             Kit.LiveStat {
                 text: qsTr("%n paired", "", page.savedCount)
             }
+        }
+    }
+
+    PcContextMenu {
+        id: pcContextMenu
+        shellApi: page.shellApi
+        onPairSatelliteRequested: function (serverId, label) {
+            pairDialog.openFor(serverId, label);
+        }
+        onPairMoonlightRequested: function (uuid, label) {
+            moonPairDialog.openFor(uuid, label);
         }
     }
 

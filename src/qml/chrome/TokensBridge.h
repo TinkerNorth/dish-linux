@@ -9,6 +9,7 @@
 #include "UI/Theme.h"
 
 #include <QDBusVariant>
+#include <QEvent>
 #include <QObject>
 #include <QString>
 #include <QVariant>
@@ -30,6 +31,23 @@ template <typename PortalProbe, typename KdeProbe>
 bool reducedMotionFrom(PortalProbe&& portal, KdeProbe&& kde) {
     if (const std::optional<bool> animations = portal()) { return !*animations; }
     if (const std::optional<bool> animations = kde()) { return !*animations; }
+    return false;
+}
+
+// Complete 4-step cross-DE & Flatpak-safe reduced-motion ladder:
+//   1. org.freedesktop.appearance reduced-motion (1u = reduced, 0u = normal)
+//   2. org.gnome.desktop.interface enable-animations (bool)
+//   3. portal org.kde.kdeglobals.KDE AnimationDurationFactor
+//   4. disk kdeglobals KDE/AnimationDurationFactor fallback
+template <typename AppearanceProbe, typename GnomeProbe, typename KdePortalProbe,
+          typename KdeDiskProbe>
+bool reducedMotionFromLadder(AppearanceProbe&& appearanceReduced, GnomeProbe&& gnomeAnimations,
+                             KdePortalProbe&& kdePortalAnimations,
+                             KdeDiskProbe&& kdeDiskAnimations) {
+    if (const std::optional<bool> reduced = appearanceReduced()) { return *reduced; }
+    if (const std::optional<bool> animations = gnomeAnimations()) { return !*animations; }
+    if (const std::optional<bool> animations = kdePortalAnimations()) { return !*animations; }
+    if (const std::optional<bool> animations = kdeDiskAnimations()) { return !*animations; }
     return false;
 }
 
@@ -70,8 +88,8 @@ class TokensBridge : public QObject {
     Q_PROPERTY(int textMonoDetail READ textMonoDetail NOTIFY scaleChanged)
     Q_PROPERTY(int textNumeric READ textNumeric NOTIFY scaleChanged)
     Q_PROPERTY(qreal sectionLetterSpacing READ sectionLetterSpacing CONSTANT)
-    Q_PROPERTY(QString monoFamily READ monoFamily CONSTANT)
-    Q_PROPERTY(QString sansFamily READ sansFamily CONSTANT)
+    Q_PROPERTY(QString monoFamily READ monoFamily NOTIFY fontFamilyChanged)
+    Q_PROPERTY(QString sansFamily READ sansFamily NOTIFY fontFamilyChanged)
 
     // Spacing scale (px)
     Q_PROPERTY(int s0 READ s0 CONSTANT)
@@ -173,9 +191,11 @@ class TokensBridge : public QObject {
     Q_PROPERTY(int cardRateWidth READ cardRateWidth NOTIFY scaleChanged)
 
     Q_PROPERTY(bool reducedMotion READ reducedMotion NOTIFY reducedMotionChanged)
+    Q_PROPERTY(bool portalSubscribed READ portalSubscribed CONSTANT)
 
   public:
     explicit TokensBridge(QObject* parent = nullptr);
+    ~TokensBridge() override;
 
     int scaled(int basePx) const noexcept { return ui::scaleTextPx(basePx, box_.scale); }
 
@@ -193,8 +213,8 @@ class TokensBridge : public QObject {
     int textMonoDetail() const { return scaled(DishTokens::Text::monoDetail.size); }
     int textNumeric() const { return scaled(DishTokens::Text::numeric.size); }
     qreal sectionLetterSpacing() const { return DishTokens::Text::eyebrowTracking; }
-    QString monoFamily() const;
-    QString sansFamily() const;
+    QString monoFamily() const { return monoFamily_; }
+    QString sansFamily() const { return sansFamily_; }
 
     int s0() const { return DishTokens::Space::s0; }
     int s1() const { return DishTokens::Space::s1; }
@@ -291,6 +311,11 @@ class TokensBridge : public QObject {
     int cardRateWidth() const { return box_.rateWidth; }
 
     bool reducedMotion() const { return motion_.reduced(); }
+    bool portalSubscribed() const { return portalSubscribed_; }
+
+    // Applies a single Settings portal SettingChanged payload directly without
+    // issuing a blocking Read. Exposed for unit testing.
+    void applyPortalSetting(const QString& ns, const QString& key, const QVariant& value);
 
     Q_INVOKABLE bool shouldCollapseRail(int windowWidth) const;
     Q_INVOKABLE void refreshMotionPreference();
@@ -300,16 +325,31 @@ class TokensBridge : public QObject {
   signals:
     void reducedMotionChanged();
     void scaleChanged();
+    void fontFamilyChanged();
+
+  protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
   private slots:
     void onPortalSettingChanged(const QString& ns, const QString& key, const QDBusVariant& value);
 
   private:
+    void applyReducedMotionFromCache();
+    void applyTextScaleFromCache();
+    void refreshFontFamilies();
     void recomputeBox();
 
+    bool portalSubscribed_ = false;
     MotionPreference motion_;
+    std::optional<bool> portalReducedMotion_;
+    std::optional<bool> gnomeAnimationsEnabled_;
+    std::optional<bool> kdePortalAnimationsEnabled_;
+    std::optional<double> gnomeTextScale_;
+    std::optional<double> kdePortalTextScale_;
     double systemTextScale_ = 1.0;
     double uiScaleOverride_ = 0.0;
+    QString sansFamily_;
+    QString monoFamily_;
     ui::BoxMetrics box_;
 };
 
