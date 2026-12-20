@@ -707,7 +707,7 @@ TEST_CASE("D-84: Bluetooth, honest Flatpak, Cancel, Home and Connections IA inva
         detailQml.contains(QStringLiteral("enabled: page.detail.linkState !== \"connecting\"")));
 
     const QString popoverQml = readTextFile(root + QStringLiteral("/src/qml/SessionPopover.qml"));
-    CHECK(popoverQml.contains(QStringLiteral("row.modelData.linkState === \"connecting\"")));
+    CHECK(popoverQml.contains(QStringLiteral("row.linkState === \"connecting\"")));
     CHECK(popoverQml.contains(QStringLiteral("qsTr(\"Cancel\")")));
 
     const QString ctrlPageQml =
@@ -770,4 +770,47 @@ TEST_CASE("D-84: Bluetooth, honest Flatpak, Cancel, Home and Connections IA inva
     CHECK(connQml.contains(QStringLiteral("id: foundFlow")));
     CHECK(connQml.contains(QStringLiteral("No new PCs found.")));
     CHECK(connQml.contains(QStringLiteral("action: qsTr(\"Cancel\")")));
+}
+
+TEST_CASE("Performance and architecture guardrails stay intact", "[dish10][perf]") {
+    const QString root = QStringLiteral(DISH_REPO_ROOT);
+
+    // Zero blocking QDBusInterface (25 s Introspect) in system D-Bus sources.
+    for (const char* rel :
+         {"/src/source/system/SleepMonitor.cpp", "/src/source/system/WakeInhibitor.cpp",
+          "/src/source/system/SecretServiceStore.cpp"}) {
+        const QString text = readTextFile(root + QString::fromLatin1(rel));
+        INFO(rel);
+        CHECK_FALSE(containsNonCommentToken(text, QStringLiteral("QDBusInterface")));
+    }
+
+    // Zero hot-path Moonlight locks in SlotRouter and MoonlightControlStream.
+    for (const char* rel : {"/src/SlotRouter.h", "/src/SlotRouter.cpp"}) {
+        const QString text = readTextFile(root + QString::fromLatin1(rel));
+        INFO(rel);
+        CHECK_FALSE(containsNonCommentToken(text, QStringLiteral("moonlightMtx_")));
+    }
+    for (const char* rel : {"/src/source/moonlight/MoonlightControlStream.h",
+                            "/src/source/moonlight/MoonlightControlStream.cpp"}) {
+        const QString text = readTextFile(root + QString::fromLatin1(rel));
+        INFO(rel);
+        CHECK_FALSE(containsNonCommentToken(text, QStringLiteral("linkMtx_")));
+    }
+
+    // WireLine uses GPU SceneGraph geometry rather than software Canvas repaints.
+    const QString wireQml = readTextFile(root + QStringLiteral("/src/qml/kit/WireLine.qml"));
+    CHECK_FALSE(containsNonCommentToken(wireQml, QStringLiteral("Canvas")));
+
+    // ControllerPage deduplicates host probes/catalog fetches and ignores deadzonesChanged.
+    const QString ctrlQml =
+        readTextFile(root + QStringLiteral("/src/qml/pages/ControllerPage.qml"));
+    CHECK(ctrlQml.contains(QStringLiteral("probedMoonlightHostId")));
+    CHECK(ctrlQml.contains(QStringLiteral("fetchedCatalogHostId")));
+    CHECK_FALSE(ctrlQml.contains(QStringLiteral("onDeadzonesChanged")));
+
+    // InputInspectorPage uses static stick/trigger items rather than 30 Hz Repeaters.
+    const QString inspectorQml =
+        readTextFile(root + QStringLiteral("/src/qml/pages/InputInspectorPage.qml"));
+    CHECK_FALSE(inspectorQml.contains(QStringLiteral("model: page.sticks")));
+    CHECK_FALSE(inspectorQml.contains(QStringLiteral("model: page.triggers")));
 }

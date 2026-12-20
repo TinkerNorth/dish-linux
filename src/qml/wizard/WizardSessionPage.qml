@@ -81,14 +81,27 @@ ColumnLayout {
     readonly property string pairingReason: page.session.pairingReason !== undefined
                                             ? page.session.pairingReason : ""
 
+    function appRowsEqual(a, b) {
+        if (!a || !b || a.length !== b.length)
+            return false;
+        for (let i = 0; i < a.length; ++i) {
+            if (a[i].id !== b[i].id || a[i].title !== b[i].title)
+                return false;
+        }
+        return true;
+    }
+
     function refresh() {
         if (!page.draft.hasDestination || !page.draft.hostIsMoonlight) {
             page.session = ({});
-            page.appRows = [];
+            if (page.appRows.length > 0)
+                page.appRows = [];
             return;
         }
         page.session = App.moonlightSession(page.draft.hostId, page.draft.slotId);
-        page.appRows = App.moonlightApps(page.draft.hostId);
+        const nextApps = App.moonlightApps(page.draft.hostId);
+        if (!page.appRowsEqual(page.appRows, nextApps))
+            page.appRows = nextApps;
     }
 
     spacing: Tokens.s6

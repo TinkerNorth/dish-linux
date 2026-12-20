@@ -16,7 +16,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <optional>
+
+class QObject;
 
 namespace dish::ui {
 
@@ -98,12 +101,15 @@ struct WindowSize {
     int height;
 };
 
-// Launch size clamped to available screen geometry minus 24 px, floored at D-80 minimums (640 x
-// 560) so compact laptops (e.g. 1366 x 768 at 125%) open without clipping.
-inline WindowSize clampedLaunchWindowSize(int availableWidth, int availableHeight,
-                                          int margin = DishTokens::Space::pageInset) noexcept {
-    int w = DishTokens::Layout::windowDefaultWidth;
-    int h = DishTokens::Layout::windowDefaultHeight;
+// Restored or default launch size clamped to [minWindow .. available - margin]
+// (D-65, D-80) so compact laptops and screen changes never clip the window.
+inline WindowSize clampedRestoredWindowSize(int savedWidth, int savedHeight, int availableWidth,
+                                            int availableHeight,
+                                            int margin = DishTokens::Space::pageInset) noexcept {
+    int w = savedWidth > 0 ? std::max(DishTokens::Layout::windowMinWidth, savedWidth)
+                           : DishTokens::Layout::windowDefaultWidth;
+    int h = savedHeight > 0 ? std::max(DishTokens::Layout::windowMinHeight, savedHeight)
+                            : DishTokens::Layout::windowDefaultHeight;
     if (availableWidth > 0) {
         w = std::max(DishTokens::Layout::windowMinWidth, std::min(w, availableWidth - margin));
     }
@@ -111,6 +117,13 @@ inline WindowSize clampedLaunchWindowSize(int availableWidth, int availableHeigh
         h = std::max(DishTokens::Layout::windowMinHeight, std::min(h, availableHeight - margin));
     }
     return WindowSize{w, h};
+}
+
+// Launch size clamped to available screen geometry minus 24 px, floored at D-80 minimums (640 x
+// 560) so compact laptops (e.g. 1366 x 768 at 125%) open without clipping.
+inline WindowSize clampedLaunchWindowSize(int availableWidth, int availableHeight,
+                                          int margin = DishTokens::Space::pageInset) noexcept {
+    return clampedRestoredWindowSize(0, 0, availableWidth, availableHeight, margin);
 }
 
 inline BoxMetrics computeBoxMetrics(double rawScale) noexcept {
@@ -171,6 +184,26 @@ inline bool shouldCollapseRail(int windowWidth, double textScale,
     return available < floorW;
 }
 
+inline std::optional<Appearance> parsePortalColorScheme(const QVariant& value) {
+    if (!value.isValid()) { return std::nullopt; }
+    bool ok = false;
+    const uint val = value.toUInt(&ok);
+    if (!ok) { return std::nullopt; }
+    if (val == 1u) { return Appearance::Dark; }
+    if (val == 2u) { return Appearance::Light; }
+    return std::nullopt;
+}
+
+inline std::optional<bool> parsePortalReducedMotion(const QVariant& value) {
+    if (!value.isValid()) { return std::nullopt; }
+    bool ok = false;
+    const uint val = value.toUInt(&ok);
+    if (!ok) { return std::nullopt; }
+    if (val == 1u) { return true; }
+    if (val == 0u) { return false; }
+    return std::nullopt;
+}
+
 inline std::optional<bool> parsePortalHighContrast(const QVariant& appearanceContrast,
                                                    const QVariant& gnomeHighContrast) {
     if (appearanceContrast.isValid()) {
@@ -201,6 +234,22 @@ inline std::optional<double> parseKdeFontScale(const QString& kdeFontEntry) {
     if (!ok || pt <= 0.0) { return std::nullopt; }
     return clampTextScale(pt / 10.0);
 }
+
+inline std::optional<double> parsePortalTextScale(const QVariant& gnomeScale,
+                                                  const QVariant& kdePortalFont) {
+    if (gnomeScale.isValid()) {
+        bool ok = false;
+        const double factor = gnomeScale.toDouble(&ok);
+        if (ok && factor > 0.0) { return clampTextScale(factor); }
+    }
+    if (kdePortalFont.isValid()) {
+        if (const auto kdeScale = parseKdeFontScale(kdePortalFont.toString())) { return kdeScale; }
+    }
+    return std::nullopt;
+}
+
+std::optional<QRgb> parsePortalAccentColor(const QVariant& raw);
+std::optional<QRgb> detectKdePaletteAccent();
 
 double wcagContrastRatio(QRgb a, QRgb b) noexcept;
 
@@ -268,6 +317,15 @@ Appearance detectSystemAppearance();
 bool detectSystemHighContrast();
 std::optional<QRgb> detectSystemAccentColor();
 double detectSystemTextScale();
+
+// Consolidated XDG Settings portal cache: one `ReadAll` snapshot per session,
+// negative-cached when `org.freedesktop.portal.Desktop` is not on the bus so
+// startup and Alt-Tab never fire blocking per-key `Read` storms.
+QVariant cachedPortalSetting(const QString& ns, const QString& key);
+bool portalDesktopAvailable();
+void updateCachedPortalSetting(const QString& ns, const QString& key, const QVariant& value);
+void refreshPortalSettingsAsync(QObject* context, std::function<void()> onDone);
+void invalidatePortalSettingsCache();
 
 QString hex(QRgb c);
 

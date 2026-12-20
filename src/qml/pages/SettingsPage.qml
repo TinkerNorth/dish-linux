@@ -483,6 +483,18 @@ Kit.Page {
                         onToggled: function (checked) { App.setRunInBackground(checked); }
                     }
                 }
+
+                Kit.Card {
+                    Layout.fillWidth: true
+                    contentItem: Kit.LabeledSwitch {
+                        label: qsTr("Start Dish at login")
+                        description: App.trayAvailable
+                            ? qsTr("Launch Dish in the background when you sign in.")
+                            : qsTr("Launch Dish automatically when you sign in.")
+                        checked: App.startAtLogin
+                        onToggled: function (checked) { App.setStartAtLogin(checked); }
+                    }
+                }
             }
         }
 
@@ -771,7 +783,7 @@ Kit.Page {
                         }
                         Label {
                             Layout.fillWidth: true
-                            text: qsTr("Ctrl+1 Home · Ctrl+2 Controllers · Ctrl+3 Connections · Ctrl+4 or Ctrl+, Settings · Ctrl+N Set up · Ctrl+Q Quit · Alt+Left Back · F6 Switch pane")
+                            text: qsTr("Ctrl+1 Home · Ctrl+2 Controllers · Ctrl+3 Connections · Ctrl+4 or Ctrl+, Settings · Ctrl+N Set up · F5 or Ctrl+R Scan · Ctrl+Q Quit · Alt+Left or Backspace Back · F6 / Shift+F6 Switch pane")
                             color: Theme.muted
                             font.family: Tokens.monoFamily
                             font.pixelSize: Tokens.textDetail

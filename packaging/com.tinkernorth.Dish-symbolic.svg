@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <g fill="#bebebe">
+    <rect x="14" y="54" width="36" height="5" rx="1.5"/>
+    <rect x="29.5" y="40" width="5" height="15"/>
+    <g transform="rotate(28 32 28)">
+      <path d="M 8 28 A 24 9 0 1 0 56 28 A 24 9 0 1 0 8 28 Z M 15 28 A 17 4.2 0 1 1 49 28 A 17 4.2 0 1 1 15 28 Z" fill-rule="evenodd"/>
+      <circle cx="32" cy="28" r="3.5"/>
+      <rect x="29.75" y="13" width="4.5" height="15" rx="1"/>
+      <path d="M 27.5 11 L 36.5 11 L 34.5 16 L 29.5 16 Z"/>
+    </g>
+  </g>
+  <g fill="none" stroke="#bebebe" stroke-width="3.2" stroke-linecap="round">
+    <path d="M 40.5 15.2 A 9 9 0 0 1 48.2 19.6"/>
+    <path d="M 43.2 8.2 A 16.5 16.5 0 0 1 56.5 15.8"/>
+  </g>
+</svg>

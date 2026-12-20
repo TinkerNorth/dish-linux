@@ -10,7 +10,7 @@
   <id>com.tinkernorth.Dish</id>
 
   <name>Dish</name>
-  <summary>Stream a gamepad to a Satellite server over your LAN</summary>
+  <summary>Stream gamepads to Satellite and Moonlight hosts over your LAN</summary>
 
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>LGPL-3.0-or-later</project_license>
@@ -21,23 +21,25 @@
 
   <description>
     <p>
-      Dish turns this machine into a wireless gamepad for a Satellite server on
-      the same network. Pair once, pick a controller, and the pad's sticks,
-      buttons, motion and rumble travel over an encrypted UDP channel.
+      Dish turns this machine into a wireless gamepad client for Satellite and
+      Moonlight (Sunshine, Apollo, Wolf) hosts on the same network. Pair once,
+      pick a controller, and the pad's sticks, buttons, motion, touchpad,
+      controller audio and rumble travel over an encrypted channel.
     </p>
     <p>Dish can:</p>
     <ul>
-      <li>Find Satellite servers on the LAN automatically, or connect by address</li>
-      <li>Pair with trust-on-first-use key pinning, so a swapped server is caught</li>
-      <li>Stream up to four pads at once, each mapped to its own remote slot</li>
-      <li>Carry rumble, battery level, motion and touchpad input both ways</li>
+      <li>Find Satellite and Moonlight hosts on the LAN automatically, or connect by address</li>
+      <li>Pair with trust-on-first-use key pinning, so a swapped host is caught</li>
+      <li>Stream up to 16 dynamic controller slots to Satellite hosts, and up to 4 slots to Moonlight hosts</li>
+      <li>Carry rumble, light bar, adaptive triggers, battery level, motion, touchpad and controller audio</li>
       <li>Remap buttons, tune deadzones, and save a layout per controller</li>
       <li>Claim supported pads directly over USB, for a higher polling rate</li>
     </ul>
     <p>
-      Dish never installs its own updates. It can check for a new release and link
-      out to it, and your package manager owns the binary. In the Flatpak that
-      check starts off, because Flathub delivers the updates.
+      Dish never installs its own updates. On native packages it can check for a
+      new release and link out to it, while your package manager owns the binary.
+      In the Flatpak build, updates are delivered through Flathub and the built-in
+      update checker is disabled.
     </p>
     <p>
       Dish also checks dish.tinkernorth.com for a newer list of the controllers it
@@ -46,10 +48,16 @@
     </p>
   </description>
 
+  <branding>
+    <color type="primary" scheme_preference="light">#CBEFF8</color>
+    <color type="primary" scheme_preference="dark">#0C1027</color>
+  </branding>
+
   <launchable type="desktop-id">com.tinkernorth.Dish.desktop</launchable>
 
   <provides>
     <binary>dish</binary>
+    <mediatype>x-scheme-handler/dish</mediatype>
     <!-- Same device set as packaging/udev/70-dish-hidraw.rules, so a software
          centre can offer Dish when a supported pad is plugged in. -->
     <modalias>usb:v054Cp*d*</modalias>
@@ -107,6 +115,7 @@
   <url type="help">https://github.com/TinkerNorth/dish-linux/blob/main/README.md</url>
   <url type="vcs-browser">https://github.com/TinkerNorth/dish-linux</url>
   <url type="contribute">https://github.com/TinkerNorth/dish-linux/blob/main/CONTRIBUTING.md</url>
+  <url type="donation">https://github.com/sponsors/TinkerNorth</url>
 
   <!-- Kept in step with project(Dish VERSION ...); version-consistency.yml
        fails the PR that moves one without the other. -->
@@ -215,14 +224,18 @@
 
   <content_rating type="oars-1.1" />
 
-  <supports>
+  <recommends>
     <control>pointing</control>
     <control>keyboard</control>
+  </recommends>
+
+  <supports>
     <control>gamepad</control>
+    <control>touch</control>
   </supports>
 
   <requires>
-    <display_length compare="ge">768</display_length>
+    <display_length compare="ge">640</display_length>
   </requires>
 
   <update_contact>security_AT_tinkernorth.com</update_contact>

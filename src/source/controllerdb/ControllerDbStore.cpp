@@ -4,6 +4,7 @@
 #include "source/controllerdb/ControllerDbStore.h"
 
 #include "core/controllerdb/DbFetch.h"
+#include "core/controllerdb/DirectModel.h"
 #include "source/controllerdb/ControllerDbJson.h"
 
 #include <QCryptographicHash>
@@ -13,6 +14,7 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 
+#include <algorithm>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -96,6 +98,16 @@ std::optional<std::map<std::string, cdb::StringsTable>> stringsOf(const cdb::DbM
     return out;
 }
 
+// docs/controller-db.md sections 4.1 and 4.2: a cached row that is inert or
+// Verification::Flagged falls back to a live bundled row for the same id.
+bool catalogNeedsBundledFallback(const cdb::ControllerCatalog& catalog) {
+    return std::any_of(catalog.db().records.begin(), catalog.db().records.end(),
+                       [](const cdb::ControllerRecord& record) {
+                           return cdb::isInert(record) ||
+                                  record.verification == cdb::Verification::Flagged;
+                       });
+}
+
 } // namespace
 
 QString controllerDbCacheRoot() {
@@ -136,31 +148,88 @@ ControllerDbStore::ControllerDbStore(source::ControllerDbPreferenceStore* prefs,
     : arch::StateSource<ControllerDbStatus>(ControllerDbStatus{}), prefs_(prefs),
       bundledDir_(std::move(bundledDir)), cacheRoot_(std::move(cacheRoot)) {}
 
-void ControllerDbStore::load() {
+std::optional<int> ControllerDbStore::readManifestVersion(const QString& dir) {
+    if (dir.isEmpty()) { return std::nullopt; }
+    const QByteArray bytes = readWhole(dir + QLatin1Char('/') + pathOf(cdb::kManifestPath));
+    if (bytes.isEmpty()) { return std::nullopt; }
+    const auto parsed = parseDbManifest(bytes);
+    const auto* manifest = std::get_if<cdb::DbManifest>(&parsed);
+    if (manifest == nullptr || !cdb::manifestIsUsable(*manifest)) { return std::nullopt; }
+    return manifest->dbVersion;
+}
+
+QString ControllerDbStore::cacheFolderPath() const {
+    if (cacheRoot_.isEmpty()) { return {}; }
+    const QByteArray current =
+        readWhole(cacheRoot_ + QLatin1Char('/') + QLatin1String(kCurrentFile)).trimmed();
+    if (current.isEmpty()) { return {}; }
+    return cacheRoot_ + QLatin1Char('/') + QString::fromLatin1(current);
+}
+
+cdb::CatalogPtr ControllerDbStore::loadBundled() const {
+    if (bundledLoadAttempted_) { return bundled_; }
     initBundledDbResource();
+    bundledLoadAttempted_ = true;
+    ++parseCount_;
     bundled_ = catalogFromFiles(readDbFolder(bundledDir_), cdb::DbSource::Bundled);
     if (bundled_ == nullptr) {
         qCWarning(lcDishControllerDb) << "the bundled controller database did not verify";
     }
-    active_ = cdb::chooseActive(bundled_, loadCache());
+    return bundled_;
+}
+
+cdb::CatalogPtr ControllerDbStore::bundled() const {
+    if (bundled_ != nullptr || bundledLoadAttempted_) { return bundled_; }
+    return loadBundled();
+}
+
+void ControllerDbStore::load() {
+    initBundledDbResource();
+    bundled_.reset();
+    bundledLoadAttempted_ = false;
+    active_.reset();
+    parseCount_ = 0;
+
+    // Inspect the tiny manifest.json files first so we only verify, SHA-256
+    // hash, and parse the 360 KB controllers.json ONCE on startup.
+    bundledVersion_ = readManifestVersion(bundledDir_).value_or(0);
+    const QString cacheFolder = cacheFolderPath();
+    const std::optional<int> cacheVersion =
+        cacheFolder.isEmpty() ? std::nullopt : readManifestVersion(cacheFolder);
+
+    if (cacheVersion.has_value() && *cacheVersion > bundledVersion_) {
+        active_ = loadCache(cacheFolder);
+        if (active_ != nullptr && catalogNeedsBundledFallback(*active_)) {
+            loadBundled();
+            if (bundled_ != nullptr) { bundledVersion_ = bundled_->dbVersion(); }
+        }
+    }
+    if (active_ == nullptr) {
+        active_ = loadBundled();
+        bundledVersion_ = bundled_ != nullptr ? bundled_->dbVersion() : 0;
+    }
+
     publish();
     // Once at start, so a package whose binary lost the compiled-in resource (bundled version 0)
     // fails its install-and-launch check instead of shipping.
-    const int bundledVersion = bundled_ != nullptr ? bundled_->dbVersion() : 0;
-    const qsizetype bundledRecords =
-        bundled_ != nullptr ? static_cast<qsizetype>(bundled_->db().records.size()) : 0;
     const int activeVersion = active_ != nullptr ? active_->dbVersion() : 0;
-    qCInfo(lcDishControllerDb).nospace()
-        << "controller database: bundled dbVersion " << bundledVersion << " with " << bundledRecords
-        << " records; in force dbVersion " << activeVersion;
+    const auto activeRecords =
+        active_ != nullptr ? static_cast<qsizetype>(active_->db().records.size()) : qsizetype{0};
+    if (bundled_ != nullptr) {
+        const auto bundledRecords = static_cast<qsizetype>(bundled_->db().records.size());
+        qCInfo(lcDishControllerDb).nospace()
+            << "controller database: bundled dbVersion " << bundledVersion_ << " with "
+            << bundledRecords << " records; in force dbVersion " << activeVersion;
+    } else {
+        qCInfo(lcDishControllerDb).nospace()
+            << "controller database: cached dbVersion " << activeVersion << " with "
+            << activeRecords << " records (bundled dbVersion " << bundledVersion_ << " deferred)";
+    }
 }
 
-cdb::CatalogPtr ControllerDbStore::loadCache() const {
-    if (cacheRoot_.isEmpty()) { return nullptr; }
-    const QByteArray current =
-        readWhole(cacheRoot_ + QLatin1Char('/') + QLatin1String(kCurrentFile)).trimmed();
-    if (current.isEmpty()) { return nullptr; }
-    const QString folder = cacheRoot_ + QLatin1Char('/') + QString::fromLatin1(current);
+cdb::CatalogPtr ControllerDbStore::loadCache(const QString& folder) const {
+    if (folder.isEmpty()) { return nullptr; }
+    ++parseCount_;
     return catalogFromFiles(readDbFolder(folder), cdb::DbSource::Cache);
 }
 
@@ -186,6 +255,10 @@ bool ControllerDbStore::commit(const DbFiles& files, const cdb::CatalogPtr& cata
     for (const QString& name : root.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
         if (name != version) { QDir(root.filePath(name)).removeRecursively(); }
     }
+    if (bundled_ == nullptr && catalogNeedsBundledFallback(*catalog)) {
+        loadBundled();
+        if (bundled_ != nullptr) { bundledVersion_ = bundled_->dbVersion(); }
+    }
     active_ = catalog;
     publish();
     return true;
@@ -204,7 +277,7 @@ void ControllerDbStore::recordCheck(std::int64_t atMs, cdb::CheckResult result) 
 
 void ControllerDbStore::publish() {
     ControllerDbStatus next = state().value();
-    next.bundledVersion = bundled_ != nullptr ? bundled_->dbVersion() : 0;
+    next.bundledVersion = bundled_ != nullptr ? bundled_->dbVersion() : bundledVersion_;
     next.activeVersion = active_ != nullptr ? active_->dbVersion() : 0;
     next.source = active_ != nullptr ? active_->source() : cdb::DbSource::Bundled;
     const ControllerDbLastCheck last = prefs_->lastCheck();

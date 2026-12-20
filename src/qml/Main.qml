@@ -18,7 +18,7 @@ ApplicationWindow {
     height: Tokens.windowDefaultHeight
     minimumWidth: Tokens.minWindowWidth
     minimumHeight: Tokens.minWindowHeight
-    visible: true
+    visible: !App.startInBackground
     title: qsTr("Dish")
 
     // The themed solid. Tiling and compositing WMs both get a window that is
@@ -28,8 +28,41 @@ ApplicationWindow {
     // Set once both guards have cleared, so the re-entrant close() the guard
     // callback issues passes straight through.
     property bool closeApproved: false
+    property var pendingDeepLink: null
+    property int lastNormalWidth: Tokens.windowDefaultWidth
+    property int lastNormalHeight: Tokens.windowDefaultHeight
+    property bool geometryReady: false
+    property bool restoreMaximizedOnFirstShow: App.windowMaximized
+
+    function persistWindowGeometry() {
+        if (!root.geometryReady)
+            return;
+        const maxState = root.visibility === Window.Maximized;
+        App.saveWindowGeometry(root.lastNormalWidth, root.lastNormalHeight, maxState);
+    }
+
+    function presentWindow(activationToken) {
+        backgroundRescueTimer.stop();
+        if (root.restoreMaximizedOnFirstShow && !root.visible) {
+            root.restoreMaximizedOnFirstShow = false;
+            root.showMaximized();
+        }
+        App.activateWindow(root, activationToken || "");
+    }
+
+    function routeDeepLink(route, activationToken) {
+        if (!route || !route.target || String(route.target).length === 0)
+            return;
+        root.presentWindow(activationToken);
+        if (appRoot.depth > 1)
+            root.pendingDeepLink = route;
+        else
+            shell.handleDeepLink(route);
+    }
 
     function approveClose() {
+        geometrySaveTimer.stop();
+        root.persistWindowGeometry();
         root.closeApproved = true;
         // Qt.quit(), not close(): quitOnLastWindowClosed is false so the process
         // outlives its window, and closing one would only hide it.
@@ -43,6 +76,48 @@ ApplicationWindow {
             else
                 root.approveClose();
         });
+    }
+
+    Timer {
+        id: geometrySaveTimer
+        interval: 400
+        repeat: false
+        onTriggered: root.persistWindowGeometry()
+    }
+
+    Timer {
+        id: backgroundRescueTimer
+        interval: 2500
+        repeat: false
+        onTriggered: {
+            if (!App.trayAvailable && !root.visible)
+                root.presentWindow("");
+        }
+    }
+
+    onWidthChanged: {
+        if (!root.geometryReady)
+            return;
+        if (root.visibility === Window.Windowed) {
+            root.lastNormalWidth = Math.round(root.width);
+            geometrySaveTimer.restart();
+        }
+    }
+
+    onHeightChanged: {
+        if (!root.geometryReady)
+            return;
+        if (root.visibility === Window.Windowed) {
+            root.lastNormalHeight = Math.round(root.height);
+            geometrySaveTimer.restart();
+        }
+    }
+
+    onVisibilityChanged: {
+        if (!root.geometryReady)
+            return;
+        if (root.visibility === Window.Windowed || root.visibility === Window.Maximized)
+            geometrySaveTimer.restart();
     }
 
     Shortcut {
@@ -61,26 +136,33 @@ ApplicationWindow {
     Connections {
         target: App
 
-        function onShowWindowRequested() {
-            if (root.visibility === Window.Minimized)
-                root.showNormal();
-            else
-                root.show();
-            root.raise();
-            root.requestActivate();
+        function onShowWindowRequested(activationToken) {
+            root.presentWindow(activationToken);
         }
 
-        function onQuitRequested() {
-            root.approveClose();
+        function onQuitRequested(activationToken) {
+            if (App.streamingSlotCount > 0 || shell.currentPageBlocksLeave) {
+                root.presentWindow(activationToken);
+                root.requestQuit();
+            } else {
+                root.approveClose();
+            }
+        }
+
+        function onDeepLinkRequested(route, activationToken) {
+            root.routeDeepLink(route, activationToken);
         }
     }
 
     // Re-sample desktop reduced-motion, contrast, accent, and text-scale
-    // preferences whenever Dish regains focus in case a setting changed.
+    // preferences whenever Dish regains focus when portal push subscriptions
+    // are not live; always refresh Bluetooth and udev rule state.
     onActiveChanged: {
         if (root.active) {
-            Tokens.refreshDesktopPreferences();
-            Theme.refreshDesktopPreferences();
+            if (!Tokens.portalSubscribed)
+                Tokens.refreshDesktopPreferences();
+            if (!Theme.portalSubscribed)
+                Theme.refreshDesktopPreferences();
             App.refreshBluetoothState();
             App.refreshUdevRuleState();
         }
@@ -95,6 +177,8 @@ ApplicationWindow {
         // A hide discards nothing, so it skips the leave guard and the
         // keep-awake confirm: the stream is meant to survive it.
         if (App.requestWindowClose()) {
+            geometrySaveTimer.stop();
+            root.persistWindowGeometry();
             root.hide();
             return;
         }
@@ -107,6 +191,67 @@ ApplicationWindow {
         id: appRoot
         anchors.fill: parent
         background: null
+
+        pushEnter: Transition {
+            NumberAnimation {
+                property: "opacity"
+                from: 0
+                to: 1
+                duration: Tokens.reducedMotion ? 0 : Tokens.durFast
+                easing.type: Easing.OutCubic
+            }
+        }
+        pushExit: Transition {
+            NumberAnimation {
+                property: "opacity"
+                from: 1
+                to: 0
+                duration: Tokens.reducedMotion ? 0 : Tokens.durFast
+                easing.type: Easing.OutCubic
+            }
+        }
+        popEnter: Transition {
+            NumberAnimation {
+                property: "opacity"
+                from: 0
+                to: 1
+                duration: Tokens.reducedMotion ? 0 : Tokens.durFast
+                easing.type: Easing.OutCubic
+            }
+        }
+        popExit: Transition {
+            NumberAnimation {
+                property: "opacity"
+                from: 1
+                to: 0
+                duration: Tokens.reducedMotion ? 0 : Tokens.durFast
+                easing.type: Easing.OutCubic
+            }
+        }
+        replaceEnter: Transition {
+            NumberAnimation {
+                property: "opacity"
+                from: 0
+                to: 1
+                duration: Tokens.reducedMotion ? 0 : Tokens.durFast
+                easing.type: Easing.OutCubic
+            }
+        }
+        replaceExit: Transition {
+            NumberAnimation {
+                property: "opacity"
+                from: 1
+                to: 0
+                duration: Tokens.reducedMotion ? 0 : Tokens.durFast
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        TapHandler {
+            acceptedButtons: Qt.BackButton
+            enabled: appRoot.depth === 1 && shell.backVisible && shell.focusInShell
+            onTapped: shell.requestNavigation(function () { shell.navigateBack(); })
+        }
 
         initialItem: AppShell { id: shell }
     }
@@ -141,28 +286,61 @@ ApplicationWindow {
 
     // Skip is a completion too, or the welcome loops forever.
     Component.onCompleted: {
-        App.setWindowVisible(root.foregroundVisible);
-        // Clamp default launch geometry to available screen minus 24 px, floored at D-80 minimums.
-        if (Screen.desktopAvailableHeight > 0) {
-            const maxH = Math.max(Tokens.minWindowHeight,
-                                  Screen.desktopAvailableHeight - Tokens.pagePadding);
-            if (root.height > maxH)
-                root.height = maxH;
-        }
+        // Restore and clamp launch size (never window position on Wayland) to
+        // available screen minus 24 px, floored at D-80 minimums.
+        const savedW = App.windowWidth > 0 ? App.windowWidth : Tokens.windowDefaultWidth;
+        const savedH = App.windowHeight > 0 ? App.windowHeight : Tokens.windowDefaultHeight;
+        let targetW = Math.max(Tokens.minWindowWidth, savedW);
+        let targetH = Math.max(Tokens.minWindowHeight, savedH);
         if (Screen.desktopAvailableWidth > 0) {
             const maxW = Math.max(Tokens.minWindowWidth,
                                   Screen.desktopAvailableWidth - Tokens.pagePadding);
-            if (root.width > maxW)
-                root.width = maxW;
+            if (targetW > maxW)
+                targetW = maxW;
         }
+        if (Screen.desktopAvailableHeight > 0) {
+            const maxH = Math.max(Tokens.minWindowHeight,
+                                  Screen.desktopAvailableHeight - Tokens.pagePadding);
+            if (targetH > maxH)
+                targetH = maxH;
+        }
+        root.width = targetW;
+        root.height = targetH;
+        root.lastNormalWidth = targetW;
+        root.lastNormalHeight = targetH;
+
+        if (App.startInBackground) {
+            const keepHidden = App.runInBackground && !App.onboardingNeeded
+                               && (App.trayAvailable || App.trayWatcherPresent);
+            if (!keepHidden)
+                root.presentWindow("");
+            else if (!App.trayAvailable)
+                backgroundRescueTimer.start();
+        } else if (App.windowMaximized) {
+            root.restoreMaximizedOnFirstShow = false;
+            root.showMaximized();
+        }
+        root.geometryReady = true;
+        App.setWindowVisible(root.foregroundVisible);
+
+        const initialRoute = App.takeInitialDeepLink();
         if (App.onboardingNeeded) {
+            if (initialRoute && initialRoute.target && String(initialRoute.target).length > 0)
+                root.pendingDeepLink = initialRoute;
             const flow = appRoot.push(Qt.resolvedUrl("onboarding/OnboardingFlow.qml"));
             flow.completed.connect(function (runSetup) {
                 appRoot.pop();
                 App.markOnboardingComplete();
-                if (runSetup)
+                if (root.pendingDeepLink) {
+                    const queued = root.pendingDeepLink;
+                    root.pendingDeepLink = null;
+                    shell.handleDeepLink(queued);
+                } else if (runSetup) {
                     shell.openSetupWizard("");
+                }
             });
+        } else if (initialRoute && initialRoute.target && String(initialRoute.target).length > 0) {
+            Qt.callLater(function () { root.routeDeepLink(initialRoute, ""); });
         }
     }
 }

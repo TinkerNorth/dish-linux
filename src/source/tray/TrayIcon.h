@@ -13,6 +13,7 @@
 #include "core/reducer/TrayPresentation.h"
 
 #include <QObject>
+#include <QString>
 
 namespace dish::source {
 
@@ -25,12 +26,19 @@ class TrayIcon : public QObject {
     virtual void show() = 0;
     virtual void hide() = 0;
     virtual bool isAvailable() const = 0;
+    virtual bool isWatcherPresent() const { return isAvailable(); }
     virtual void setPresentation(const reducer::TrayPresentation& presentation) = 0;
 
   signals:
-    void showWindowRequested();
-    void quitRequested();
+    void showWindowRequested(const QString& activationToken = QString());
+    void openDiagnosticsRequested(const QString& activationToken = QString());
+    void openSettingsRequested(const QString& activationToken = QString());
+    void toggleMicRequested();
+    void stopStreamingRequested();
+    void scanAgainRequested();
+    void quitRequested(const QString& activationToken = QString());
     void availabilityChanged(bool available);
+    void registrationCompleted(bool available);
 };
 
 } // namespace dish::source

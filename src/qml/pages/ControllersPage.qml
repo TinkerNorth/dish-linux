@@ -74,10 +74,9 @@ Kit.Page {
                 }
             }
 
-            Flow {
+            Kit.CardGrid {
                 id: ctrlFlow
                 Layout.fillWidth: true
-                spacing: Tokens.cardGap
 
                 Kit.ControllerCard {
                     visible: App.slotCount === 0
@@ -100,6 +99,7 @@ Kit.Page {
                         required property bool registering
                         required property bool bindable
                         required property bool bluetooth
+                        required property bool remappable
                         required property string emulateName
                         required property int batteryLevel
                         required property int batteryStatus
@@ -156,6 +156,15 @@ Kit.Page {
                             onCardActivated: page.openController(ctrlCell.slotId, ctrlCell.name)
                             onPrimaryActionClicked: page.openController(ctrlCell.slotId, ctrlCell.name)
                             onFixClicked: page.openController(ctrlCell.slotId, ctrlCell.name)
+                            onContextMenuRequested: function (menuX, menuY) {
+                                ctrlContextMenu.openFor(ctrlCard, menuX, menuY, {
+                                    slotId: ctrlCell.slotId,
+                                    name: ctrlCell.name,
+                                    bound: ctrlCell.bound,
+                                    remappable: ctrlCell.remappable,
+                                    bindable: ctrlCell.bindable
+                                });
+                            }
                         }
                     }
                 }
@@ -195,6 +204,11 @@ Kit.Page {
             }
             onSecondaryActionClicked: page.openController(page.directOfferSlotId, page.directOfferName)
         }
+    }
+
+    ControllerContextMenu {
+        id: ctrlContextMenu
+        shellApi: page.shellApi
     }
 
     footer: Item {

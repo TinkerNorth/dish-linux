@@ -34,6 +34,7 @@
 #include <QHash>
 #include <QList>
 #include <QObject>
+#include <QSet>
 #include <QString>
 
 #include <atomic>
@@ -46,6 +47,10 @@
 #include <vector>
 
 class QThread;
+
+namespace dish::source {
+class PriorityRequester;
+}
 
 namespace dish::source::moon {
 
@@ -83,7 +88,8 @@ class MoonlightManager : public QObject {
     // Taken by const reference, not by value as the repositories take it: this
     // shares the pointer with three collaborators rather than sinking it.
     explicit MoonlightManager(const std::shared_ptr<QSettings>& settings = nullptr,
-                              QObject* parent = nullptr);
+                              QObject* parent = nullptr,
+                              const PriorityRequester* priority = nullptr);
     ~MoonlightManager() override;
 
     QList<MoonlightRow> rows() const;
@@ -338,6 +344,11 @@ class MoonlightManager : public QObject {
     QHash<QString, MoonlightSession*> sessions_;
     QHash<QString, HostProbe> probes_;
     QHash<QString, AppCache> appCache_;
+    // Re-entrancy guards: a synchronous signal (such as probeFinished on an unknown host or
+    // appsChanged on an unpaired host) must never let a connected slot recurse back into the
+    // same call and blow the stack.
+    QSet<QString> probingGuard_;
+    QSet<QString> refreshingAppsGuard_;
     // The host whose last pairing attempt was refused, cleared when another
     // one starts or the row is forgotten, and the token that says why.
     QString pairingRefusedUuid_;
@@ -354,6 +365,7 @@ class MoonlightManager : public QObject {
     LedSink ledSink_;
     MotionSwitch motionSwitch_;
     TouchpadPick touchpadPick_;
+    const PriorityRequester* const priority_ = nullptr;
 };
 
 } // namespace dish::source::moon

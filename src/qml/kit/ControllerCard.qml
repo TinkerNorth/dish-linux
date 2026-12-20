@@ -4,6 +4,8 @@
 // Dish 1.0 Desktop Controller Card (D-15, D-17, D-19, D-20, D-23, D-24, D-28, D-40, D-75).
 // Fixed deterministic box: 340 x 242 px at 1.00x, scaling via Tokens.cardWidth / controllerCardHeight.
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -41,7 +43,7 @@ Item {
     signal fixClicked()
     signal primaryActionClicked()
     signal configureClicked()
-    signal contextMenuRequested()
+    signal contextMenuRequested(real menuX, real menuY, bool fromKeyboard)
 
     readonly property bool tintedBand: card.statusTone === "warning" || card.statusTone === "error"
     readonly property color bandFill: card.statusTone === "error" ? Theme.errorFill
@@ -51,12 +53,19 @@ Item {
     implicitWidth: Tokens.cardWidth
     implicitHeight: Tokens.controllerCardHeight
 
-    // ── Empty C0 card in exact controller box ───────────────────────────────
-    Card {
-        visible: card.empty
+    // Instantiate ONLY the active variant (empty C0 vs populated) so cards never
+    // carry a hidden duplicate QQuickItem subtree.
+    Loader {
         anchors.fill: parent
+        sourceComponent: card.empty ? emptyCardComponent : populatedCardComponent
+    }
 
-        contentItem: ColumnLayout {
+    // ── Empty C0 card in exact controller box ───────────────────────────────
+    Component {
+        id: emptyCardComponent
+
+        Card {
+            contentItem: ColumnLayout {
             spacing: Tokens.s8
 
             Item { Layout.fillHeight: true }
@@ -100,28 +109,32 @@ Item {
 
             Item { Layout.fillHeight: true }
 
-            DishButton {
-                Layout.fillWidth: true
-                variant: DishButton.Primary
-                text: card.emptyActionText
-                onClicked: card.primaryActionClicked()
+                DishButton {
+                    Layout.fillWidth: true
+                    variant: DishButton.Primary
+                    text: card.emptyActionText
+                    onClicked: card.primaryActionClicked()
+                }
             }
         }
     }
 
     // ── Populated controller card ───────────────────────────────────────────
-    ActivatableCard {
-        visible: !card.empty
-        anchors.fill: parent
-        cardEnabled: card.cardEnabled
-        accessibleName: [card.name, card.batteryText, card.connectionDetail, card.statusText]
-                        .filter(function (part) { return part.length > 0; }).join(", ")
-        accessibleDescription: qsTr("Sends to %1. Emulate as %2. Rates %3.")
-                               .arg(card.sendsToText).arg(card.emulateAsText).arg(card.ratesText)
-        onActivated: card.cardActivated()
-        onContextMenuRequested: card.contextMenuRequested()
+    Component {
+        id: populatedCardComponent
 
-        ColumnLayout {
+        ActivatableCard {
+            cardEnabled: card.cardEnabled
+            accessibleName: [card.name, card.batteryText, card.connectionDetail, card.statusText]
+                            .filter(function (part) { return part.length > 0; }).join(", ")
+            accessibleDescription: qsTr("Sends to %1. Emulate as %2. Rates %3.")
+                                   .arg(card.sendsToText).arg(card.emulateAsText).arg(card.ratesText)
+            onActivated: card.cardActivated()
+            onContextMenuRequested: function (menuX, menuY, fromKeyboard) {
+                card.contextMenuRequested(menuX, menuY, fromKeyboard);
+            }
+
+            ColumnLayout {
             anchors.fill: parent
             spacing: Tokens.s0
 
@@ -376,5 +389,6 @@ Item {
                 }
             }
         }
+    }
     }
 }

@@ -17,6 +17,7 @@
 using dish::chrome::kdeAnimationsEnabledFor;
 using dish::chrome::MotionPreference;
 using dish::chrome::reducedMotionFrom;
+using dish::chrome::reducedMotionFromLadder;
 
 namespace {
 
@@ -113,4 +114,54 @@ TEST_CASE("the motion preference reports a change only when the value moves",
 
     REQUIRE(motion.update(false));
     CHECK_FALSE(motion.reduced());
+}
+
+TEST_CASE("4-step reduced-motion ladder follows appearance -> GNOME -> KDE portal -> KDE disk",
+          "[chrome][reduced-motion]") {
+    // Step 1: org.freedesktop.appearance reduced-motion short-circuits everything below.
+    {
+        Probe appearance{true};
+        Probe gnome{true};
+        Probe kdePortal{true};
+        Probe kdeDisk{true};
+        REQUIRE(reducedMotionFromLadder(appearance, gnome, kdePortal, kdeDisk));
+        CHECK(appearance.calls() == 1);
+        CHECK(gnome.calls() == 0);
+        CHECK(kdePortal.calls() == 0);
+        CHECK(kdeDisk.calls() == 0);
+    }
+
+    // Step 2: GNOME enable-animations=false wins when appearance is absent.
+    {
+        Probe appearance{std::nullopt};
+        Probe gnome{false};
+        Probe kdePortal{true};
+        Probe kdeDisk{true};
+        REQUIRE(reducedMotionFromLadder(appearance, gnome, kdePortal, kdeDisk));
+        CHECK(appearance.calls() == 1);
+        CHECK(gnome.calls() == 1);
+        CHECK(kdePortal.calls() == 0);
+        CHECK(kdeDisk.calls() == 0);
+    }
+
+    // Step 3: KDE portal AnimationDurationFactor wins when appearance & GNOME are absent.
+    {
+        Probe appearance{std::nullopt};
+        Probe gnome{std::nullopt};
+        Probe kdePortal{false};
+        Probe kdeDisk{true};
+        REQUIRE(reducedMotionFromLadder(appearance, gnome, kdePortal, kdeDisk));
+        CHECK(kdePortal.calls() == 1);
+        CHECK(kdeDisk.calls() == 0);
+    }
+
+    // Step 4: Disk kdeglobals fallback answers when all portal layers are absent.
+    {
+        Probe appearance{std::nullopt};
+        Probe gnome{std::nullopt};
+        Probe kdePortal{std::nullopt};
+        Probe kdeDisk{false};
+        REQUIRE(reducedMotionFromLadder(appearance, gnome, kdePortal, kdeDisk));
+        CHECK(kdeDisk.calls() == 1);
+    }
 }

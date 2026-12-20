@@ -14,6 +14,7 @@
 #include "repository/MoonlightHostRepository.h"
 #include "core/input/StickHealth.h"
 #include "core/reducer/ApplyBindingMachine.h"
+#include "core/reducer/DeepLink.h"
 #include "core/reducer/DiagnosticsLog.h"
 #include "core/reducer/ReversePairing.h"
 #include "core/reducer/SlotIdentity.h"
@@ -111,9 +112,15 @@ class AppViewModel : public QObject {
     // ── Settings: window ──────────────────────────────────────────────────────
     Q_PROPERTY(bool runInBackground READ runInBackground WRITE setRunInBackground NOTIFY
                    runInBackgroundChanged)
+    Q_PROPERTY(bool startAtLogin READ startAtLogin WRITE setStartAtLogin NOTIFY startAtLoginChanged)
     // False means no StatusNotifier host is there to draw the item, so the
     // preference above cannot take effect and the row says so.
     Q_PROPERTY(bool trayAvailable READ trayAvailable NOTIFY trayAvailableChanged)
+    Q_PROPERTY(bool trayWatcherPresent READ trayWatcherPresent NOTIFY trayAvailableChanged)
+    Q_PROPERTY(bool startInBackground READ startInBackground CONSTANT)
+    Q_PROPERTY(int windowWidth READ windowWidth CONSTANT)
+    Q_PROPERTY(int windowHeight READ windowHeight CONSTANT)
+    Q_PROPERTY(bool windowMaximized READ windowMaximized CONSTANT)
 
     // ── About ─────────────────────────────────────────────────────────────────
     // CMake project VERSION, threaded in as DISH_VERSION.
@@ -326,7 +333,22 @@ class AppViewModel : public QObject {
     Q_INVOKABLE void discardCrashReport();
     bool runInBackground() const;
     Q_INVOKABLE void setRunInBackground(bool enabled);
+    bool startAtLogin() const;
+    Q_INVOKABLE void setStartAtLogin(bool enabled);
     bool trayAvailable() const;
+    bool trayWatcherPresent() const;
+    bool startInBackground() const { return startInBackground_; }
+    int windowWidth() const { return uiPrefs_.windowWidth(); }
+    int windowHeight() const { return uiPrefs_.windowHeight(); }
+    bool windowMaximized() const { return uiPrefs_.windowMaximized(); }
+    Q_INVOKABLE void saveWindowGeometry(int width, int height, bool maximized);
+    Q_INVOKABLE void activateWindow(QObject* windowObj, const QString& activationToken = QString());
+    Q_INVOKABLE QVariantMap takeInitialDeepLink();
+    void setStartInBackground(bool startInBackground) { startInBackground_ = startInBackground; }
+    void setInitialDeepLink(const reducer::DeepLink& link);
+    void dispatchActivate(const QString& activationToken);
+    void dispatchDeepLinkUri(const QString& uri, const QString& activationToken);
+    void dispatchDesktopAction(const QString& actionName, const QString& activationToken);
     // True when the shell should hide the window instead of quitting. Not a
     // query: this is what spends the one-time "still running" notice.
     Q_INVOKABLE bool requestWindowClose();
@@ -435,7 +457,7 @@ class AppViewModel : public QObject {
     // The same three keyed on the destination rather than an existing binding:
     // the wizard picks a type for a pad that is not bound yet, which the
     // slot-keyed reads above vend nothing for.
-    Q_INVOKABLE void refreshEmulateForHost(const QString& connectionId);
+    Q_INVOKABLE void refreshEmulateForHost(const QString& connectionId, bool force = false);
     Q_INVOKABLE QVariantList emulateTypesForHost(const QString& connectionId) const;
     Q_INVOKABLE int emulateCurrentTypeForHost(const QString& connectionId,
                                               const QString& slotId) const;
@@ -787,6 +809,8 @@ class AppViewModel : public QObject {
   signals:
     // Folds AppModel's stateChanged and the coordinator's connectionsChanged.
     void stateChanged();
+    // Lightweight 1 Hz signal when only per-slot live Hz numbers moved.
+    void slotRatesChanged();
     void telemetryChanged();
     void telemetryActiveChanged();
     void errorMessage(const QString& message);
@@ -796,11 +820,12 @@ class AppViewModel : public QObject {
     void crashReportChanged();
     void onboardingNeededChanged();
     void runInBackgroundChanged();
+    void startAtLoginChanged();
     void trayAvailableChanged();
-    // Raised by the tray item's menu, which is the only way back to a hidden
-    // window and the only way out of the process.
-    void showWindowRequested();
-    void quitRequested();
+    // Raised by the tray item's menu, notifications, or single-instance IPC.
+    void showWindowRequested(const QString& activationToken = QString());
+    void quitRequested(const QString& activationToken = QString());
+    void deepLinkRequested(const QVariantMap& route, const QString& activationToken = QString());
 
     // Folds the manager's discoveredChanged AND a connection-row id-set move:
     // the FOUND list excludes ids that already have a row (the one-spot rule),
@@ -879,6 +904,8 @@ class AppViewModel : public QObject {
 
   private:
     void onStateChanged();
+    void onSlotRatesChanged();
+    void emitDeadzonesIfChanged();
     bool probeUdevRuleInstalled() const;
 
     // What the header strip reads off the connection list.
@@ -945,6 +972,8 @@ class AppViewModel : public QObject {
     qulonglong totalSent_ = 0;
     bool telemetryActive_ = false;
     bool windowVisible_ = true;
+    bool startInBackground_ = false;
+    std::optional<reducer::DeepLink> initialDeepLink_;
 
     bool pairingActive_ = false;
     QString pairingServerName_;
@@ -972,6 +1001,9 @@ class AppViewModel : public QObject {
     std::unordered_map<std::string, reducer::SlotIdentityInfo> knownSlotIdentities_;
     std::vector<reducer::SlotIdentityInfo> lastSlotIdentities_;
     QHash<QString, bool> lastSlotBound_;
+    // Last emitted deadzone rows, so unrelated stateChanged passes do not
+    // spam deadzonesChanged() or disturb active slider drags.
+    QVariantList lastDeadzoneDevices_;
 
     // The probe queries BlueZ D-Bus asynchronously, so overlapping calls coalesce.
     bool bluetoothPresent_ = false;

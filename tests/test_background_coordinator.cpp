@@ -9,6 +9,7 @@
 #include "core/reducer/BackgroundMode.h"
 #include "source/notification/DesktopNotifier.h"
 #include "source/store/BackgroundPreferenceStore.h"
+#include "source/system/BackgroundPortal.h"
 #include "source/tray/TrayIcon.h"
 
 #include "StateSourceProbe.h"
@@ -45,10 +46,22 @@ class FakeTrayIcon : public dish::source::TrayIcon {
 
     void setAvailable(bool available) { available_ = available; }
 
-    // The three things a real tray host can ask for.
-    void emitShowWindowRequested() { emit showWindowRequested(); }
-    void emitQuitRequested() { emit quitRequested(); }
+    // Tray actions and lifecycle signals a real tray host can deliver.
+    void emitShowWindowRequested(const QString& token = QString()) {
+        emit showWindowRequested(token);
+    }
+    void emitOpenDiagnosticsRequested(const QString& token = QString()) {
+        emit openDiagnosticsRequested(token);
+    }
+    void emitOpenSettingsRequested(const QString& token = QString()) {
+        emit openSettingsRequested(token);
+    }
+    void emitToggleMicRequested() { emit toggleMicRequested(); }
+    void emitStopStreamingRequested() { emit stopStreamingRequested(); }
+    void emitScanAgainRequested() { emit scanAgainRequested(); }
+    void emitQuitRequested(const QString& token = QString()) { emit quitRequested(token); }
     void emitAvailabilityChanged(bool available) { emit availabilityChanged(available); }
+    void emitRegistrationCompleted(bool available) { emit registrationCompleted(available); }
 
     int shows() const { return shows_; }
     int hides() const { return hides_; }
@@ -76,6 +89,10 @@ class FakeNotifier : public dish::source::DesktopNotifier {
         notices_.push_back(Notice{summary, body});
     }
 
+    void emitShowWindowRequested(const QString& token = QString()) {
+        emit showWindowRequested(token);
+    }
+
     const std::vector<Notice>& notices() const { return notices_; }
     std::size_t count() const { return notices_.size(); }
 
@@ -83,17 +100,83 @@ class FakeNotifier : public dish::source::DesktopNotifier {
     std::vector<Notice> notices_;
 };
 
+class FakeBackgroundPortal final : public dish::source::BackgroundPortal {
+  public:
+    void setStatus(const QString& message) override {
+        ++statusCalls_;
+        lastStatus_ = message;
+    }
+    void clearStatus() override {
+        ++clearCalls_;
+        lastStatus_.clear();
+    }
+    void requestAutostart(bool enabled, const QString& reason) override {
+        ++autostartCalls_;
+        lastAutostart_ = enabled;
+        lastReason_ = reason;
+    }
+
+    void emitAutostartResolved(bool enabled) { emit autostartResolved(enabled); }
+
+    int statusCalls() const { return statusCalls_; }
+    int clearCalls() const { return clearCalls_; }
+    int autostartCalls() const { return autostartCalls_; }
+    bool lastAutostart() const { return lastAutostart_; }
+    const QString& lastStatus() const { return lastStatus_; }
+    const QString& lastReason() const { return lastReason_; }
+
+  private:
+    int statusCalls_ = 0;
+    int clearCalls_ = 0;
+    int autostartCalls_ = 0;
+    bool lastAutostart_ = false;
+    QString lastStatus_;
+    QString lastReason_;
+};
+
 // QSignalSpy stand-in: DishTests links Catch2, not Qt6::Test.
 struct CommandSpy {
     int showWindows = 0;
+    int diagnostics = 0;
+    int settings = 0;
+    int micToggles = 0;
+    int stopStreams = 0;
+    int scans = 0;
     int quits = 0;
     int availabilities = 0;
     bool lastAvailable = false;
+    QString lastShowToken;
+    QString lastDiagToken;
+    QString lastSettingsToken;
+    QString lastQuitToken;
 
     explicit CommandSpy(BackgroundCoordinator* coordinator) {
         QObject::connect(coordinator, &BackgroundCoordinator::showWindowRequested,
-                         [this]() { ++showWindows; });
-        QObject::connect(coordinator, &BackgroundCoordinator::quitRequested, [this]() { ++quits; });
+                         [this](const QString& token) {
+                             ++showWindows;
+                             lastShowToken = token;
+                         });
+        QObject::connect(coordinator, &BackgroundCoordinator::openDiagnosticsRequested,
+                         [this](const QString& token) {
+                             ++diagnostics;
+                             lastDiagToken = token;
+                         });
+        QObject::connect(coordinator, &BackgroundCoordinator::openSettingsRequested,
+                         [this](const QString& token) {
+                             ++settings;
+                             lastSettingsToken = token;
+                         });
+        QObject::connect(coordinator, &BackgroundCoordinator::toggleMicRequested,
+                         [this]() { ++micToggles; });
+        QObject::connect(coordinator, &BackgroundCoordinator::stopStreamingRequested,
+                         [this]() { ++stopStreams; });
+        QObject::connect(coordinator, &BackgroundCoordinator::scanAgainRequested,
+                         [this]() { ++scans; });
+        QObject::connect(coordinator, &BackgroundCoordinator::quitRequested,
+                         [this](const QString& token) {
+                             ++quits;
+                             lastQuitToken = token;
+                         });
         QObject::connect(coordinator, &BackgroundCoordinator::trayAvailabilityChanged,
                          [this](bool available) {
                              ++availabilities;
@@ -370,4 +453,98 @@ TEST_CASE("BackgroundCoordinator: tolerates a null store", "[background]") {
     REQUIRE(c.trayAvailable());
     REQUIRE(c.closeRequested() == WindowCloseAction::Quit);
     REQUIRE(notifier.count() == 0);
+}
+
+TEST_CASE("BackgroundCoordinator: forwards expanded tray and notifier actions with tokens",
+          "[background]") {
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const auto store = makeStore(dir.filePath(QStringLiteral("background.ini")));
+    FakeTrayIcon tray;
+    FakeNotifier notifier;
+    BackgroundCoordinator c(store.get(), &tray, &notifier);
+    CommandSpy spy(&c);
+
+    tray.emitShowWindowRequested(QStringLiteral("tok-show"));
+    REQUIRE(spy.showWindows == 1);
+    REQUIRE(spy.lastShowToken == QStringLiteral("tok-show"));
+
+    tray.emitOpenDiagnosticsRequested(QStringLiteral("tok-diag"));
+    REQUIRE(spy.diagnostics == 1);
+    REQUIRE(spy.lastDiagToken == QStringLiteral("tok-diag"));
+
+    tray.emitOpenSettingsRequested(QStringLiteral("tok-settings"));
+    REQUIRE(spy.settings == 1);
+    REQUIRE(spy.lastSettingsToken == QStringLiteral("tok-settings"));
+
+    tray.emitToggleMicRequested();
+    REQUIRE(spy.micToggles == 1);
+
+    tray.emitStopStreamingRequested();
+    REQUIRE(spy.stopStreams == 1);
+
+    tray.emitScanAgainRequested();
+    REQUIRE(spy.scans == 1);
+
+    tray.emitQuitRequested(QStringLiteral("tok-quit"));
+    REQUIRE(spy.quits == 1);
+    REQUIRE(spy.lastQuitToken == QStringLiteral("tok-quit"));
+
+    notifier.emitShowWindowRequested(QStringLiteral("tok-notif"));
+    REQUIRE(spy.showWindows == 2);
+    REQUIRE(spy.lastShowToken == QStringLiteral("tok-notif"));
+}
+
+TEST_CASE("BackgroundCoordinator: failed tray registration while hidden rescues the window",
+          "[background]") {
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const auto store = makeStore(dir.filePath(QStringLiteral("background.ini")));
+    FakeTrayIcon tray;
+    FakeNotifier notifier;
+    BackgroundCoordinator c(store.get(), &tray, &notifier);
+    c.setWindowVisible(false);
+    CommandSpy spy(&c);
+
+    tray.emitRegistrationCompleted(true);
+    REQUIRE(spy.showWindows == 0);
+
+    tray.emitRegistrationCompleted(false);
+    REQUIRE(spy.showWindows == 1);
+}
+
+TEST_CASE("BackgroundCoordinator: drives BackgroundPortal status and startAtLogin preference",
+          "[background]") {
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const auto store = makeStore(dir.filePath(QStringLiteral("background.ini")));
+    FakeTrayIcon tray;
+    FakeNotifier notifier;
+    FakeBackgroundPortal portal;
+    BackgroundCoordinator c(store.get(), &tray, &notifier, nullptr, &portal);
+
+    REQUIRE_FALSE(c.startAtLogin());
+    c.setStartAtLogin(true);
+    REQUIRE(c.startAtLogin());
+    REQUIRE(store->startAtLogin());
+    REQUIRE(portal.autostartCalls() == 1);
+    REQUIRE(portal.lastAutostart());
+    REQUIRE_FALSE(portal.lastReason().isEmpty());
+
+    // Portal denial reconciles the preference back to false.
+    portal.emitAutostartResolved(false);
+    REQUIRE_FALSE(c.startAtLogin());
+    REQUIRE_FALSE(store->startAtLogin());
+
+    // While hidden, updateBackgroundStatus reports non-empty status capped <= 96 UTF-8 bytes.
+    TrayPresentation hiddenStreaming{dish::reducer::TrayActivity::Streaming, 2, false, 1, 0, false};
+    c.updateBackgroundStatus(hiddenStreaming);
+    REQUIRE(portal.statusCalls() == 1);
+    REQUIRE_FALSE(portal.lastStatus().isEmpty());
+    REQUIRE(portal.lastStatus().toUtf8().size() <= 96);
+
+    // When visible again, portal status clears.
+    TrayPresentation visibleIdle{dish::reducer::TrayActivity::Idle, 0, true, 0, 0, false};
+    c.updateBackgroundStatus(visibleIdle);
+    REQUIRE(portal.clearCalls() == 1);
 }

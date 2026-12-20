@@ -228,6 +228,7 @@ Republished at the inspector's 33 ms poll while an inspection is armed (see
 | Signal | Args | Meaning |
 |---|---|---|
 | `stateChanged` | | Header, slot, connection or pairing state moved. |
+| `slotRatesChanged` | | 1 Hz live input rates (`gamepadHz`/`motionHz`/`directPollHz`) moved without structural slot/connection changes. |
 | `telemetryChanged` | | Telemetry numbers moved (about 1 Hz). |
 | `errorMessage` | `string message` | Transient one-shot failure. The shell's toast host listens; pages do not need to. |
 | `discoveredChanged` | | The FOUND list moved: a scan landed, or the connection-row id set changed so the one-spot exclusion has to be re-read. |
@@ -291,7 +292,7 @@ because the slot-keyed reads vend nothing before a binding exists.
 | `refreshEmulate(slotId)` | `string` | Kick a best-effort catalog refresh for the slot's bound satellite. |
 | `emulateTypes(slotId)` | `string` → `list` | Offerable types as `{ type:int, slug, name, shortName, description, known:bool }`. Empty when the slot is unbound or no catalog is cached. |
 | `emulateCurrentType(slotId)` | `string` → `int` | The wire type id to pre-select: user override, else hardware class, else Xbox. |
-| `refreshEmulateForHost(connectionId)` | `string` | The destination-keyed refresh. |
+| `refreshEmulateForHost(connectionId, force)` | `string, bool = false` | The destination-keyed refresh. Serves directly from the 30 s fresh cache unless `force` is true (e.g. an explicit Retry click). |
 | `emulateTypesForHost(connectionId)` | `string` → `list` | The destination-keyed type list, same shape. |
 | `emulateCurrentTypeForHost(connectionId, slotId)` | `string, string` → `int` | The destination-keyed pre-selection. |
 | `setControllerType(slotId, type)` | `string, int` | Apply the choice and re-attach the slot so the new descriptor is sent. |

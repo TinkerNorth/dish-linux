@@ -31,10 +31,10 @@ qint64 systemClockMs() { return QDateTime::currentMSecsSinceEpoch(); }
 
 UpdateChecker::UpdateChecker(source::UpdatePreferenceStore* prefs, QObject* parent)
     : UpdateChecker(prefs, std::make_unique<HttpManifestGateway>(), parent) {
-    // Production only. The gateway-injecting constructor is the test seam, and
-    // loading the backend there would start NetworkManager's D-Bus thread in
-    // every test that builds a checker.
-    hookConnectivity();
+    // Production only. Connectivity hooks defer to start() so constructing
+    // AppModel in tests never loads libgio/NetworkManager prematurely and
+    // Flatpak builds skip it altogether.
+    productionConnectivity_ = true;
 }
 
 UpdateChecker::UpdateChecker(source::UpdatePreferenceStore* prefs,
@@ -129,7 +129,9 @@ void UpdateChecker::setCurrentVersion(const QString& version) {
 void UpdateChecker::start() {
     if (started_) { return; }
     started_ = true;
-    if (flatpakManaged_ || !status_.value().checksEnabled) { return; }
+    if (flatpakManaged_) { return; }
+    if (productionConnectivity_) { hookConnectivity(); }
+    if (!status_.value().checksEnabled) { return; }
 
     // The gap is measured from the last COMPLETED check so a relaunch loop
     // cannot hammer the permalink. A stored time in the future is a clock that

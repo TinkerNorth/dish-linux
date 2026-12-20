@@ -477,6 +477,9 @@ class SatelliteClient {
     // under way, the AEAD refused, a full send buffer, or the payload is over the
     // datagram ceiling (the one-time logged refusal — see the guard in the definition).
     bool sendEncrypted(std::uint16_t msgType, const std::uint8_t* payload, std::size_t len);
+    bool sendEncryptedParts(std::uint16_t msgType, const std::uint8_t* prefix,
+                            std::size_t prefixLen, const std::uint8_t* payload,
+                            std::size_t payloadLen);
     void heartbeatLoop();
     void receiveLoop();
     // Copies the datagram to the stack and opens it there; the receive loop opens its own buffer

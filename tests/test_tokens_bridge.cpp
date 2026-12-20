@@ -16,6 +16,8 @@
 #include <QMetaObject>
 #include <QMetaProperty>
 #include <QObject>
+#include <QString>
+#include <QVariant>
 
 #include <algorithm>
 #include <array>
@@ -177,4 +179,89 @@ TEST_CASE("TokensBridge monotonic rail collapse never drops from 2 columns to 1 
             prevCols = cols;
         }
     }
+}
+
+TEST_CASE("TokensBridge declares dynamic sansFamily/monoFamily NOTIFY fontFamilyChanged",
+          "[chrome][tokens][portal]") {
+    const QMetaObject& mo = TokensBridge::staticMetaObject;
+    for (const char* name : {"sansFamily", "monoFamily"}) {
+        const int idx = mo.indexOfProperty(name);
+        REQUIRE(idx >= 0);
+        const QMetaProperty prop = mo.property(idx);
+        CHECK_FALSE(prop.isConstant());
+        REQUIRE(prop.hasNotifySignal());
+        CHECK(prop.notifySignal().name() == QByteArrayLiteral("fontFamilyChanged"));
+    }
+    CHECK(mo.indexOfProperty("portalSubscribed") >= 0);
+    CHECK(ThemeBridge::staticMetaObject.indexOfProperty("portalSubscribed") >= 0);
+}
+
+TEST_CASE("TokensBridge applies pushed Settings portal values live without blocking Read",
+          "[chrome][tokens][portal]") {
+    TokensBridge tokens;
+    tokens.setUiScaleOverride(0.0);
+
+    int motionChanges = 0;
+    int scaleChanges = 0;
+    QObject::connect(&tokens, &TokensBridge::reducedMotionChanged, [&] { ++motionChanges; });
+    QObject::connect(&tokens, &TokensBridge::scaleChanged, [&] { ++scaleChanges; });
+
+    // 1. org.freedesktop.appearance reduced-motion wins over GNOME/KDE keys.
+    tokens.applyPortalSetting(QStringLiteral("org.freedesktop.appearance"),
+                              QStringLiteral("reduced-motion"), QVariant(1u));
+    CHECK(tokens.reducedMotion());
+
+    tokens.applyPortalSetting(QStringLiteral("org.gnome.desktop.interface"),
+                              QStringLiteral("enable-animations"), QVariant(true));
+    CHECK(tokens.reducedMotion());
+
+    tokens.applyPortalSetting(QStringLiteral("org.freedesktop.appearance"),
+                              QStringLiteral("reduced-motion"), QVariant(0u));
+    CHECK_FALSE(tokens.reducedMotion());
+
+    // 2. KDE portal font updates textScale live, and GNOME text-scaling-factor takes precedence.
+    tokens.applyPortalSetting(QStringLiteral("org.kde.kdeglobals.General"), QStringLiteral("font"),
+                              QVariant(QStringLiteral("Noto Sans,12.5,-1,5,400,0,0")));
+    CHECK(tokens.textScale() == Approx(1.25));
+    CHECK(scaleChanges >= 1);
+
+    tokens.applyPortalSetting(QStringLiteral("org.gnome.desktop.interface"),
+                              QStringLiteral("text-scaling-factor"), QVariant(1.5));
+    CHECK(tokens.textScale() == Approx(1.5));
+    CHECK(motionChanges >= 1);
+}
+
+TEST_CASE("ThemeBridge applies pushed Settings portal values live without blocking Read",
+          "[chrome][theme][portal]") {
+    using namespace dish::ui;
+    const Appearance prevAppearance = activeAppearance();
+    const bool prevHc = activeHighContrast();
+    setActiveHighContrast(false);
+
+    ThemeBridge bridge;
+    int paletteSignals = 0;
+    int appearanceSignals = 0;
+    QObject::connect(&bridge, &ThemeBridge::paletteChanged, [&] { ++paletteSignals; });
+    QObject::connect(&bridge, &ThemeBridge::systemAppearanceChanged, [&] { ++appearanceSignals; });
+
+    bridge.applyPortalSetting(QStringLiteral("org.freedesktop.appearance"),
+                              QStringLiteral("color-scheme"), QVariant(1u));
+    REQUIRE(bridge.lastSystemAppearance().has_value());
+    CHECK(*bridge.lastSystemAppearance() == Appearance::Dark);
+    CHECK(appearanceSignals == 1);
+
+    bridge.applyPortalSetting(QStringLiteral("org.freedesktop.appearance"),
+                              QStringLiteral("color-scheme"), QVariant(2u));
+    REQUIRE(bridge.lastSystemAppearance().has_value());
+    CHECK(*bridge.lastSystemAppearance() == Appearance::Light);
+    CHECK(appearanceSignals == 2);
+
+    bridge.applyPortalSetting(QStringLiteral("org.freedesktop.appearance"),
+                              QStringLiteral("contrast"), QVariant(0u));
+    bridge.applyPortalSetting(QStringLiteral("org.freedesktop.appearance"),
+                              QStringLiteral("contrast"), QVariant(1u));
+    CHECK(bridge.highContrast());
+    CHECK(paletteSignals >= 1);
+
+    setActiveAppearance(prevAppearance, prevHc);
 }

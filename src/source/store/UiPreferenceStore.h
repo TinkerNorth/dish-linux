@@ -2,16 +2,19 @@
 // Copyright (C) 2026 Dish contributors.
 //
 // UiPreferenceStore — small persisted UI-shell preferences (navigation rail
-// collapsed state, user UI scale override, and editable device display name),
+// collapsed state, user UI scale override, editable device display name, and
+// Wayland-safe window size/maximized state — never (x, y) position),
 // republished reactively so the shell and network layer re-read on a flip.
 
 #pragma once
 
+#include "UI/DishTokens.h"
 #include "architecture/StateSource.h"
 
 #include <QSettings>
 #include <QString>
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 
@@ -24,10 +27,15 @@ struct UiPreferences {
     double uiScale = 0.0;
     // Empty means fall back to the local host name.
     QString deviceName;
+    // 0 means no saved override (use clamped default launch size). Never (x, y).
+    int windowWidth = 0;
+    int windowHeight = 0;
+    bool windowMaximized = false;
 
     bool operator==(const UiPreferences& o) const {
         return railCollapsed == o.railCollapsed && std::abs(uiScale - o.uiScale) <= 1e-4 &&
-               deviceName == o.deviceName;
+               deviceName == o.deviceName && windowWidth == o.windowWidth &&
+               windowHeight == o.windowHeight && windowMaximized == o.windowMaximized;
     }
     bool operator!=(const UiPreferences& o) const { return !(*this == o); }
 };
@@ -37,6 +45,10 @@ class UiPreferenceStore : public arch::StateSource<UiPreferences> {
     static constexpr const char* kKeyRailCollapsed = "ui_rail_collapsed";
     static constexpr const char* kKeyUiScale = "ui_scale";
     static constexpr const char* kKeyDeviceName = "ui_device_name";
+    static constexpr const char* kKeyWindowWidth = "ui_window_width";
+    static constexpr const char* kKeyWindowHeight = "ui_window_height";
+    static constexpr const char* kKeyWindowMaximized = "ui_window_maximized";
+    static constexpr int kMaxSavedWindowDimension = 16384;
 
     UiPreferenceStore() : UiPreferenceStore(std::make_unique<QSettings>()) {}
 
@@ -47,6 +59,9 @@ class UiPreferenceStore : public arch::StateSource<UiPreferences> {
     bool railCollapsed() const { return state().value().railCollapsed; }
     double uiScale() const { return state().value().uiScale; }
     QString deviceName() const { return state().value().deviceName; }
+    int windowWidth() const { return state().value().windowWidth; }
+    int windowHeight() const { return state().value().windowHeight; }
+    bool windowMaximized() const { return state().value().windowMaximized; }
 
     // Persist + republish; idempotent (a repeat set does not re-emit).
     void setRailCollapsed(bool collapsed) {
@@ -79,7 +94,32 @@ class UiPreferenceStore : public arch::StateSource<UiPreferences> {
         setState(next);
     }
 
+    // Persists only size and maximized state (never screen coordinates, which
+    // Wayland forbids clients from controlling).
+    void setWindowGeometry(int width, int height, bool maximized) {
+        const int normW = normalizeDimension(width, DishTokens::Layout::windowMinWidth);
+        const int normH = normalizeDimension(height, DishTokens::Layout::windowMinHeight);
+        UiPreferences next = state().value();
+        if (next.windowWidth == normW && next.windowHeight == normH &&
+            next.windowMaximized == maximized) {
+            return;
+        }
+        next.windowWidth = normW;
+        next.windowHeight = normH;
+        next.windowMaximized = maximized;
+        settings_->setValue(QLatin1String(kKeyWindowWidth), normW);
+        settings_->setValue(QLatin1String(kKeyWindowHeight), normH);
+        settings_->setValue(QLatin1String(kKeyWindowMaximized), maximized);
+        settings_->sync();
+        setState(next);
+    }
+
   private:
+    static int normalizeDimension(int value, int minValue) {
+        if (value <= 0) { return 0; }
+        return std::clamp(value, minValue, kMaxSavedWindowDimension);
+    }
+
     static UiPreferences readInitial(QSettings& settings) {
         UiPreferences initial;
         initial.railCollapsed = settings.value(QLatin1String(kKeyRailCollapsed), false).toBool();
@@ -89,6 +129,16 @@ class UiPreferenceStore : public arch::StateSource<UiPreferences> {
             (ok && std::isfinite(rawScale) && rawScale >= 1.0) ? std::min(rawScale, 2.25) : 0.0;
         initial.deviceName =
             settings.value(QLatin1String(kKeyDeviceName), QString()).toString().trimmed();
+        bool okW = false;
+        const int rawW = settings.value(QLatin1String(kKeyWindowWidth), 0).toInt(&okW);
+        initial.windowWidth =
+            okW ? normalizeDimension(rawW, DishTokens::Layout::windowMinWidth) : 0;
+        bool okH = false;
+        const int rawH = settings.value(QLatin1String(kKeyWindowHeight), 0).toInt(&okH);
+        initial.windowHeight =
+            okH ? normalizeDimension(rawH, DishTokens::Layout::windowMinHeight) : 0;
+        initial.windowMaximized =
+            settings.value(QLatin1String(kKeyWindowMaximized), false).toBool();
         return initial;
     }
 

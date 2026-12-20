@@ -10,7 +10,10 @@
 
 #include <linux/hidraw.h>
 #include <linux/input.h>
+#include <linux/netlink.h>
+#include <sys/eventfd.h>
 #include <sys/ioctl.h>
+#include <sys/socket.h>
 
 #include <dirent.h>
 #include <fcntl.h>
@@ -28,6 +31,7 @@
 #include <iterator>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace dish::source::usb {
@@ -42,13 +46,62 @@ constexpr std::uint32_t kBusUsb = BUS_USB;
 // publish a gamepad collection is never fought over.
 constexpr int kVidMicrosoft = 0x045E;
 
-// Long enough that an idle pad costs almost nothing, short enough that a
-// release observes running=false promptly.
-constexpr int kReadPollTimeoutMs = 100;
+// Fallback poll timeout if eventfd creation ever fails; with a wake eventfd the read
+// loop wakes immediately on releaseClaim() and uses a coarse 1 s safety ceiling.
+constexpr int kReadPollFallbackTimeoutMs = 100;
+constexpr int kReadPollWakeTimeoutMs = 1000;
+// Coalesce window for bursts of kernel uevents when a multi-interface USB pad attaches.
+constexpr int kUeventCoalesceMs = 50;
+// Slow fallback scan interval on the worker thread if AF_NETLINK is unavailable (e.g. a
+// tightly restricted container). Never runs on the GUI thread.
+constexpr int kNetlinkFallbackPollMs = 5000;
 // The poll results that end the read loop: the node errored, hung up or went away.
 constexpr std::uint32_t kPollGone = static_cast<std::uint32_t>(POLLERR) |
                                     static_cast<std::uint32_t>(POLLHUP) |
                                     static_cast<std::uint32_t>(POLLNVAL);
+
+void wakeEventFd(int fd) {
+    if (fd < 0) { return; }
+    const std::uint64_t one = 1;
+    ssize_t n = ::write(fd, &one, sizeof(one));
+    while (n < 0 && errno == EINTR) { n = ::write(fd, &one, sizeof(one)); }
+}
+
+void drainEventFd(int fd) {
+    if (fd < 0) { return; }
+    std::uint64_t value = 0;
+    ssize_t n = ::read(fd, &value, sizeof(value));
+    while (n > 0 || (n < 0 && errno == EINTR)) { n = ::read(fd, &value, sizeof(value)); }
+}
+
+bool isRelevantUsbHidUevent(const char* buf, std::size_t len) {
+    std::size_t pos = 0;
+    while (pos < len) {
+        const char* start = buf + pos;
+        const void* nul = std::memchr(start, '\0', len - pos);
+        const std::size_t tokLen =
+            nul != nullptr ? static_cast<std::size_t>(static_cast<const char*>(nul) - start)
+                           : (len - pos);
+        const std::string_view tok(start, tokLen);
+        if (tok == "SUBSYSTEM=hidraw" || tok == "SUBSYSTEM=usb") { return true; }
+        pos += tokLen + 1;
+    }
+    return false;
+}
+
+int openNetlinkUeventSocket() {
+    const int fd =
+        ::socket(AF_NETLINK, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, NETLINK_KOBJECT_UEVENT);
+    if (fd < 0) { return -1; }
+    sockaddr_nl addr{};
+    addr.nl_family = AF_NETLINK;
+    addr.nl_groups = 1;
+    if (::bind(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) != 0) {
+        ::close(fd);
+        return -1;
+    }
+    return fd;
+}
 
 std::string readSysfsLine(const std::string& path) {
     std::ifstream in(path);
@@ -95,13 +148,22 @@ constexpr std::size_t kMaxReportDescriptor = 4096;
 bool readReportDescriptor(const std::string& path, std::vector<std::uint8_t>& out) {
     std::ifstream in(path, std::ios::binary);
     if (!in) { return false; }
-    out.clear();
-    char byte = 0;
-    while (in.get(byte)) {
-        if (out.size() == kMaxReportDescriptor) { return false; }
-        out.push_back(static_cast<std::uint8_t>(byte));
+    std::array<char, kMaxReportDescriptor + 1> buf{};
+    std::size_t total = 0;
+    while (total < buf.size()) {
+        in.read(buf.data() + total, static_cast<std::streamsize>(buf.size() - total));
+        const std::streamsize got = in.gcount();
+        if (got <= 0) { break; }
+        total += static_cast<std::size_t>(got);
+        if (!in) { break; }
     }
-    return !out.empty();
+    if (total == 0 || total > kMaxReportDescriptor) {
+        out.clear();
+        return false;
+    }
+    out.resize(total);
+    std::memcpy(out.data(), buf.data(), total);
+    return true;
 }
 
 // The USB interface directory backing a hidraw node, e.g.
@@ -279,16 +341,26 @@ std::optional<ProbedNode> probe(const std::string& hidrawName) {
 // a zero-length read: none is an error and none carries a report. Stop is a device that has gone.
 enum class ReadOutcome : std::uint8_t { Report, Idle, Stop };
 
-ReadOutcome readOneReport(pollfd& pfd, std::array<std::uint8_t, 128>& buf, std::size_t& got) {
+ReadOutcome readOneReport(std::array<pollfd, 2>& pfds, nfds_t nfds, int timeoutMs,
+                          std::array<std::uint8_t, 128>& buf, std::size_t& got) {
     got = 0;
-    const int ready = ::poll(&pfd, 1, kReadPollTimeoutMs);
+    const int ready = ::poll(pfds.data(), nfds, timeoutMs);
     if (ready < 0) { return errno == EINTR ? ReadOutcome::Idle : ReadOutcome::Stop; }
     if (ready == 0) { return ReadOutcome::Idle; }
-    if (bits::anySet(bits::u32(static_cast<std::uint16_t>(pfd.revents)), kPollGone)) {
+    if (nfds > 1 && bits::anySet(bits::u32(static_cast<std::uint16_t>(pfds[1].revents)),
+                                 static_cast<std::uint32_t>(POLLIN))) {
+        drainEventFd(pfds[1].fd);
+        return ReadOutcome::Idle;
+    }
+    if (bits::anySet(bits::u32(static_cast<std::uint16_t>(pfds[0].revents)), kPollGone)) {
         return ReadOutcome::Stop;
     }
+    if (!bits::anySet(bits::u32(static_cast<std::uint16_t>(pfds[0].revents)),
+                      static_cast<std::uint32_t>(POLLIN))) {
+        return ReadOutcome::Idle;
+    }
 
-    const ssize_t n = ::read(pfd.fd, buf.data(), buf.size());
+    const ssize_t n = ::read(pfds[0].fd, buf.data(), buf.size());
     if (n < 0) {
         return (errno == EINTR || errno == EAGAIN) ? ReadOutcome::Idle : ReadOutcome::Stop;
     }
@@ -338,13 +410,19 @@ UsbReport toUsbReport(const input::usbparse::ParsedReport& parsed, const bool mi
 
 } // namespace
 
-HidrawGateway::Claimed::~Claimed() = default;
+HidrawGateway::Claimed::~Claimed() {
+    if (wakeFd >= 0) {
+        ::close(wakeFd);
+        wakeFd = -1;
+    }
+}
 
 HidrawGateway::HidrawGateway(const PriorityRequester* priority,
                              const dish::controllerdb::PadModelResolver* models)
     : priority_(priority), resolver_(models) {}
 
 HidrawGateway::~HidrawGateway() {
+    stopHotplugMonitor();
     // Drained in place rather than snapshotting ids into a vector first: a
     // destructor is implicitly noexcept, so that vector's growth was a live
     // std::terminate path, and bailing out of the drain would leave joinable
@@ -360,6 +438,146 @@ HidrawGateway::~HidrawGateway() {
         }
         releaseClaim(syntheticId);
     }
+}
+
+void HidrawGateway::startHotplugMonitor(ScanCallback onScan) {
+    if (monitorRunning_.exchange(true, std::memory_order_acq_rel)) { return; }
+    monitorWakeFd_ = ::eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+    monitorScanRequested_.store(false, std::memory_order_relaxed);
+    monitorThread_ = std::thread([this, cb = std::move(onScan)]() { hotplugLoop(cb); });
+}
+
+void HidrawGateway::stopHotplugMonitor() {
+    if (!monitorRunning_.exchange(false, std::memory_order_acq_rel)) { return; }
+    wakeEventFd(monitorWakeFd_);
+    if (monitorThread_.joinable()) { monitorThread_.join(); }
+    if (monitorWakeFd_ >= 0) {
+        ::close(monitorWakeFd_);
+        monitorWakeFd_ = -1;
+    }
+}
+
+void HidrawGateway::requestScan() {
+    if (!monitorRunning_.load(std::memory_order_acquire)) { return; }
+    monitorScanRequested_.store(true, std::memory_order_release);
+    wakeEventFd(monitorWakeFd_);
+}
+
+void HidrawGateway::hotplugLoop(const ScanCallback& onScan) {
+    const thread::ScopedThreadRole role(thread::ThreadRole::Other);
+    int nlFd = openNetlinkUeventSocket();
+
+    // Initial off-main-thread scan so pads plugged in before launch are claimed promptly
+    // without touching /sys/class/hidraw on the GUI thread.
+    if (monitorRunning_.load(std::memory_order_acquire) && onScan) { onScan(enumerate()); }
+
+    std::array<char, 4096> ueventBuf{};
+    const auto drainRelevantUevents = [&nlFd, &ueventBuf]() -> bool {
+        if (nlFd < 0) { return false; }
+        bool relevant = false;
+        for (;;) {
+            const ssize_t n = ::recv(nlFd, ueventBuf.data(), ueventBuf.size(), MSG_DONTWAIT);
+            if (n < 0) {
+                if (errno == EINTR) { continue; }
+                if (errno == ENOBUFS) {
+                    // Kernel uevent queue overflowed: rescan and keep draining.
+                    relevant = true;
+                    continue;
+                }
+                break;
+            }
+            if (n == 0) { break; }
+            if (isRelevantUsbHidUevent(ueventBuf.data(), static_cast<std::size_t>(n))) {
+                relevant = true;
+            }
+        }
+        return relevant;
+    };
+
+    const auto handleNetlinkError = [&nlFd, &drainRelevantUevents]() -> bool {
+        if (nlFd < 0) { return false; }
+        int sockErr = 0;
+        socklen_t errLen = sizeof(sockErr);
+        const int rc = ::getsockopt(nlFd, SOL_SOCKET, SO_ERROR, &sockErr, &errLen);
+        if (rc == 0 && sockErr == ENOBUFS) {
+            drainRelevantUevents();
+            return true;
+        }
+        ::close(nlFd);
+        nlFd = -1;
+        return true;
+    };
+
+    while (monitorRunning_.load(std::memory_order_acquire)) {
+        std::array<pollfd, 2> pfds{};
+        nfds_t nfds = 0;
+        int wakeIdx = -1;
+        int nlIdx = -1;
+        if (monitorWakeFd_ >= 0) {
+            wakeIdx = static_cast<int>(nfds);
+            pfds[nfds++] = pollfd{monitorWakeFd_, POLLIN, 0};
+        }
+        if (nlFd >= 0) {
+            nlIdx = static_cast<int>(nfds);
+            pfds[nfds++] = pollfd{nlFd, POLLIN, 0};
+        }
+        const int timeoutMs = nlFd >= 0 ? -1 : kNetlinkFallbackPollMs;
+        const int ready =
+            nfds > 0 ? ::poll(pfds.data(), nfds, timeoutMs) : ::poll(nullptr, 0, timeoutMs);
+        if (!monitorRunning_.load(std::memory_order_acquire)) { break; }
+        if (ready < 0) {
+            if (errno == EINTR) { continue; }
+            break;
+        }
+
+        const auto reventsAt = [&pfds](int idx) -> std::uint32_t {
+            return bits::u32(
+                static_cast<std::uint16_t>(pfds[static_cast<std::size_t>(idx)].revents));
+        };
+
+        bool shouldScan = false;
+        if (wakeIdx >= 0 && bits::anySet(reventsAt(wakeIdx), static_cast<std::uint32_t>(POLLIN))) {
+            drainEventFd(monitorWakeFd_);
+            if (monitorScanRequested_.exchange(false, std::memory_order_acq_rel)) {
+                shouldScan = true;
+            }
+        }
+        if (nlIdx >= 0) {
+            const std::uint32_t nlRevents = reventsAt(nlIdx);
+            if (bits::anySet(nlRevents, kPollGone)) {
+                if (handleNetlinkError()) { shouldScan = true; }
+            } else if (bits::anySet(nlRevents, static_cast<std::uint32_t>(POLLIN))) {
+                if (drainRelevantUevents()) {
+                    shouldScan = true;
+                    // Coalesce multi-interface uevent bursts into a single sysfs scan.
+                    if (monitorRunning_.load(std::memory_order_acquire)) {
+                        const int burstReady = ::poll(pfds.data(), nfds, kUeventCoalesceMs);
+                        if (burstReady > 0) {
+                            if (wakeIdx >= 0 && bits::anySet(reventsAt(wakeIdx),
+                                                             static_cast<std::uint32_t>(POLLIN))) {
+                                drainEventFd(monitorWakeFd_);
+                                monitorScanRequested_.store(false, std::memory_order_relaxed);
+                            }
+                            const std::uint32_t burstNlRevents = reventsAt(nlIdx);
+                            if (bits::anySet(burstNlRevents, kPollGone)) {
+                                handleNetlinkError();
+                            } else if (bits::anySet(burstNlRevents,
+                                                    static_cast<std::uint32_t>(POLLIN))) {
+                                drainRelevantUevents();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (nlFd < 0 && ready == 0) { shouldScan = true; }
+
+        if (shouldScan && monitorRunning_.load(std::memory_order_acquire) && onScan) {
+            onScan(enumerate());
+        }
+    }
+
+    if (nlFd >= 0) { ::close(nlFd); }
 }
 
 namespace {
@@ -405,6 +623,7 @@ HidrawGateway::hardwareFor(const std::string& attach, const std::string& hidrawN
 // Each node's model is the one its attach pinned: a database that lands while a pad stays
 // changes neither its admission nor anything decided about it after, until it comes back.
 std::vector<UsbDeviceInfo> HidrawGateway::enumerate() {
+    std::lock_guard<thread::TrackedMutex> enumLock(enumMtx_);
     std::vector<UsbDeviceInfo> out;
     std::vector<std::string> seen;
     for (const std::string& hidrawName : hidrawNodes()) {
@@ -499,6 +718,7 @@ ClaimResult HidrawGateway::claim(const UsbDeviceInfo& device,
     const int syntheticId = nextSyntheticId_.fetch_sub(1);
     claimed->node = device.name;
     claimed->fd = fd;
+    claimed->wakeFd = ::eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
     claimed->onReport = std::move(onReport);
     claimed->vendorId = device.vendorId;
     claimed->productId = device.productId;
@@ -584,15 +804,21 @@ void HidrawGateway::readLoop(Claimed* c) {
     const thread::ScopedThreadRole role(thread::ThreadRole::UsbReader);
     if (priority_ != nullptr) { priority_->request(thread::ThreadRole::UsbReader); }
     std::array<std::uint8_t, 128> buf{};
-    pollfd pfd{};
-    pfd.fd = c->fd;
-    pfd.events = POLLIN;
+    std::array<pollfd, 2> pfds{};
+    pfds[0] = pollfd{c->fd, POLLIN, 0};
+    nfds_t nfds = 1;
+    int timeoutMs = kReadPollFallbackTimeoutMs;
+    if (c->wakeFd >= 0) {
+        pfds[1] = pollfd{c->wakeFd, POLLIN, 0};
+        nfds = 2;
+        timeoutMs = kReadPollWakeTimeoutMs;
+    }
 
     for (;;) {
         const std::uint8_t word = c->loop.load();
         if (!diagnostics::ReadLoopWord::running(word)) { break; }
         std::size_t len = 0;
-        const ReadOutcome outcome = readOneReport(pfd, buf, len);
+        const ReadOutcome outcome = readOneReport(pfds, nfds, timeoutMs, buf, len);
         if (outcome == ReadOutcome::Stop) { break; }
         if (outcome == ReadOutcome::Idle) { continue; }
         c->completions.fetch_add(1);
@@ -630,9 +856,14 @@ void HidrawGateway::releaseClaim(int syntheticId) {
         claimed_.erase(it);
     }
     claimed->loop.stop();
+    wakeEventFd(claimed->wakeFd);
     if (claimed->reader.joinable()) { claimed->reader.join(); }
     // The settings the pad held of ours came off it when the manager stopped the claim's output
     // worker, before this; nothing is written to the pad here.
+    if (claimed->wakeFd >= 0) {
+        ::close(claimed->wakeFd);
+        claimed->wakeFd = -1;
+    }
     if (claimed->fd >= 0) {
         ::close(claimed->fd);
         claimed->fd = -1;

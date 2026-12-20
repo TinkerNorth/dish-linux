@@ -3,10 +3,16 @@
 
 #include "source/moonlight/MoonlightControlStream.h"
 
+#include "core/thread/TrackedMutex.h"
+#include "source/system/ThreadPriority.h"
+
 #include <enet/enet.h>
 
 #include <poll.h>
+#include <sys/eventfd.h>
+#include <unistd.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <vector>
@@ -32,6 +38,7 @@ constexpr std::int64_t kConnectTimeoutMs = 5000;
 constexpr std::uint8_t kChannel = 0;
 constexpr std::size_t kChannelCount = 1;
 constexpr int kServicePollMs = 2;
+constexpr int kIdlePollMaxMs = 50;
 
 // ENet reads every datagram into a buffer this size, so a packet it did not fragment always fits.
 constexpr std::size_t kDatagramBytes = ENET_PROTOCOL_MAXIMUM_MTU;
@@ -45,16 +52,24 @@ bool hasOutgoingCommands(const ENetPeer* peer) {
 
 } // namespace
 
-// Guarded by linkMtx_ like the rest of the link state; see the header for why
-// the ENet types are kept out of it.
+// Exclusively owned by MoonlightRx while thread_ is live; see the header for
+// why the ENet types stay out of it.
 struct MoonlightControlStream::Link {
     ENetHost* host = nullptr;
     ENetPeer* peer = nullptr;
 };
 
-MoonlightControlStream::MoonlightControlStream() : link_(std::make_unique<Link>()) {}
+MoonlightControlStream::MoonlightControlStream(const PriorityRequester* priority)
+    : priority_(priority), link_(std::make_unique<Link>()),
+      wakeFd_(::eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC)) {}
 
-MoonlightControlStream::~MoonlightControlStream() { stop(false); }
+MoonlightControlStream::~MoonlightControlStream() {
+    stop(false);
+    if (wakeFd_ >= 0) {
+        ::close(wakeFd_);
+        wakeFd_ = -1;
+    }
+}
 
 bool MoonlightControlStream::start(const std::string& hostAddress, std::uint16_t port,
                                    std::uint32_t connectData,
@@ -66,31 +81,33 @@ bool MoonlightControlStream::start(const std::string& hostAddress, std::uint16_t
     if (enet_address_set_host(&address, hostAddress.c_str()) != 0) { return false; }
     enet_address_set_port(&address, port);
 
-    ENetSocket socket = ENET_SOCKET_NULL;
-    {
-        std::lock_guard<thread::TrackedMutex> lock(linkMtx_);
-        if (!cipher_.setKey(rikey)) { return false; }
-        seq_ = 0;
-        for (auto& slot : slots_) { slot.inUse = false; }
-        nextSlot_ = 0;
+    if (!cipher_.setKey(rikey)) { return false; }
+    seq_ = 0;
+    for (auto& slot : slots_) { slot.inUse = false; }
+    nextSlot_ = 0;
+    OutboundCmd stale;
+    while (outbound_.pop(stale)) {}
+    drainWakeFd();
 
-        link_->host = enet_host_create(address.address.ss_family, nullptr, 1, kChannelCount, 0, 0);
-        if (link_->host == nullptr) { return false; }
-        link_->peer = enet_host_connect(link_->host, &address, kChannelCount, connectData);
-        if (link_->peer == nullptr) {
-            enet_host_destroy(link_->host);
-            link_->host = nullptr;
-            return false;
-        }
-        socket = link_->host->socket;
+    link_->host = enet_host_create(address.address.ss_family, nullptr, 1, kChannelCount, 0, 0);
+    if (link_->host == nullptr) { return false; }
+    link_->peer = enet_host_connect(link_->host, &address, kChannelCount, connectData);
+    if (link_->peer == nullptr) {
+        enet_host_destroy(link_->host);
+        link_->host = nullptr;
+        return false;
     }
+    const int socket = link_->host->socket;
+
     lastPingMs_ = steadyNowMs();
     connectDeadlineMs_ = steadyNowMs() + kConnectTimeoutMs;
+    awaitingAck_ = false;
 
+    sendTerminationOnStop_.store(false, std::memory_order_relaxed);
     stopRequested_.store(false, std::memory_order_relaxed);
-    connected_.store(false, std::memory_order_relaxed);
-    awaitingAck_.store(false, std::memory_order_relaxed);
-    running_.store(true, std::memory_order_relaxed);
+    connected_.store(false, std::memory_order_release);
+    waiting_.store(false, std::memory_order_relaxed);
+    running_.store(true, std::memory_order_release);
     // The socket stays open until stop() destroys the host, after joining this thread.
     thread_ = std::thread([this, socket] { serviceLoop(socket); });
     return true;
@@ -98,138 +115,57 @@ bool MoonlightControlStream::start(const std::string& hostAddress, std::uint16_t
 
 void MoonlightControlStream::stop(bool sendTermination) {
     if (thread_.joinable()) {
-        if (sendTermination && connected_.load(std::memory_order_relaxed)) {
-            std::uint8_t plaintext[moonwire::kMaxPlaintextSize];
-            const std::size_t len = moonwire::encodeTermination(plaintext);
-            sealAndSend(plaintext, len);
-        }
-        {
-            std::lock_guard<thread::TrackedMutex> lock(linkMtx_);
-            if (link_->peer != nullptr) {
-                thread::blockingRegion("enet.teardown");
-                enet_peer_disconnect_now(link_->peer, 0);
-                link_->peer = nullptr;
-            }
-        }
-        stopRequested_.store(true, std::memory_order_relaxed);
-        running_.store(false, std::memory_order_relaxed);
+        sendTerminationOnStop_.store(sendTermination, std::memory_order_release);
+        stopRequested_.store(true, std::memory_order_seq_cst);
+        running_.store(false, std::memory_order_seq_cst);
+        signalWake();
         thread_.join();
     }
-    std::lock_guard<thread::TrackedMutex> lock(linkMtx_);
     if (link_->host != nullptr) {
         thread::blockingRegion("enet.teardown");
         enet_host_destroy(link_->host);
         link_->host = nullptr;
     }
     link_->peer = nullptr;
-    connected_.store(false, std::memory_order_relaxed);
+    connected_.store(false, std::memory_order_release);
+}
+
+void MoonlightControlStream::enqueue(const OutboundCmd& cmd) {
+    if (!connected_.load(std::memory_order_acquire)) { return; }
+    if (!outbound_.push([&cmd](OutboundCmd& slot) { slot = cmd; })) { return; }
+    outboundSeq_.fetch_add(1, std::memory_order_seq_cst);
+    if (waiting_.load(std::memory_order_seq_cst)) { signalWake(); }
+}
+
+void MoonlightControlStream::signalWake() const noexcept {
+    if (wakeFd_ < 0) { return; }
+    constexpr std::uint64_t kOne = 1;
+    if (::write(wakeFd_, &kOne, sizeof(kOne)) < 0) {
+        // EAGAIN means the counter is already non-zero and poll() will wake.
+    }
+}
+
+void MoonlightControlStream::drainWakeFd() const noexcept {
+    if (wakeFd_ < 0) { return; }
+    std::uint64_t count = 0;
+    if (::read(wakeFd_, &count, sizeof(count)) < 0) {
+        // EAGAIN: nothing queued on the eventfd.
+    }
 }
 
 void MoonlightControlStream::notifyLink(bool connected) {
     if (linkHandler_) { linkHandler_(connected); }
 }
 
-// One service call under the link lock, the lock every hot-path send takes: it never waits inside
-// it, and a packet is only copied out here, never opened.
-MoonlightControlStream::ServiceStep
-MoonlightControlStream::serviceOnce(std::vector<std::uint8_t>& payload) {
-    ServiceStep step;
-    std::lock_guard<thread::TrackedMutex> lock(linkMtx_);
-    if (link_->host == nullptr) {
-        step.hostGone = true;
-        return step;
-    }
-
-    thread::blockingRegion("enet.service");
-    ENetEvent event{};
-    step.event = enet_host_service(link_->host, &event, 0) > 0;
-    awaitingAck_.store(link_->peer != nullptr && hasOutgoingCommands(link_->peer),
-                       std::memory_order_relaxed);
-    if (step.event) {
-        switch (event.type) {
-        case ENET_EVENT_TYPE_CONNECT:
-            connected_.store(true, std::memory_order_relaxed);
-            step.linkUp = true;
-            break;
-        case ENET_EVENT_TYPE_DISCONNECT:
-            connected_.store(false, std::memory_order_relaxed);
-            step.linkDown = true;
-            break;
-        case ENET_EVENT_TYPE_RECEIVE:
-            payload.assign(event.packet->data, event.packet->data + event.packet->dataLength);
-            enet_packet_destroy(event.packet);
-            step.received = true;
-            break;
-        case ENET_EVENT_TYPE_NONE:
-        default:
-            break;
-        }
-    }
-
-    const bool connectTimedOut = !connected_.load(std::memory_order_relaxed) && !step.linkUp &&
-                                 !step.linkDown && steadyNowMs() > connectDeadlineMs_;
-    if (connectTimedOut) { step.linkDown = true; }
-    return step;
+bool MoonlightControlStream::linkUp() const {
+    return link_->host != nullptr && link_->peer != nullptr &&
+           connected_.load(std::memory_order_relaxed);
 }
 
-bool MoonlightControlStream::serviceDue(int socket) const {
-    thread::blockingRegion("enet.wait");
-    pollfd ready{};
-    ready.fd = socket;
-    ready.events = POLLIN;
-    // Readable, or an error the next service call should see.
-    if (::poll(&ready, 1, kServicePollMs) != 0) { return true; }
-    return awaitingAck_.load(std::memory_order_relaxed) ||
-           !connected_.load(std::memory_order_relaxed);
-}
-
-// Keep-alive. The clock is the service thread's own; the lock is taken only to send.
-void MoonlightControlStream::pingIfDue() {
-    if (!connected_.load(std::memory_order_relaxed)) { return; }
-    const std::int64_t now = steadyNowMs();
-    if (now - lastPingMs_ < kPingIntervalMs) { return; }
-    lastPingMs_ = now;
-    std::uint8_t plaintext[moonwire::kMaxPlaintextSize];
-    const std::size_t len = moonwire::encodePeriodicPing(plaintext);
-    sealAndSend(plaintext, len);
-}
-
-// A packet that will not open, or opens into an event this version does not model, is dropped: the
-// host is entitled to send events a client need not understand.
-void MoonlightControlStream::dispatchReceived(const std::vector<std::uint8_t>& payload) {
-    std::uint8_t plaintext[256];
-    const auto opened = cipher_.open(payload.data(), payload.size(), plaintext, sizeof(plaintext));
-    if (!opened) { return; }
-    const auto decoded = moonwire::decodeHostEvent(plaintext, *opened);
-    if (decoded && eventHandler_) { eventHandler_(*decoded); }
-}
-
-void MoonlightControlStream::serviceLoop(int socket) {
-    const thread::ScopedThreadRole role(thread::ThreadRole::MoonlightRx);
-    std::vector<std::uint8_t> payload;
-    payload.reserve(kDatagramBytes);
-    bool announcedConnect = false;
-    bool drained = false;
-    while (running_.load(std::memory_order_relaxed)) {
-        pingIfDue();
-        if (drained && !serviceDue(socket)) { continue; }
-        const ServiceStep step = serviceOnce(payload);
-        if (step.hostGone) { break; }
-        drained = !step.event;
-
-        // Everything below runs with the lock released, so a handler may call back into a sender
-        // without deadlocking, and opening a packet never holds up a send.
-        if (step.linkUp && !announcedConnect) {
-            announcedConnect = true;
-            notifyLink(true);
-        }
-        if (step.received) { dispatchReceived(payload); }
-        if (step.linkDown) {
-            if (!stopRequested_.load(std::memory_order_relaxed)) { notifyLink(false); }
-            running_.store(false, std::memory_order_relaxed);
-            break;
-        }
-    }
+void MoonlightControlStream::flushLink() {
+    if (link_->host == nullptr) { return; }
+    thread::blockingRegion("enet.flush");
+    enet_host_flush(link_->host);
 }
 
 bool MoonlightControlStream::queuePacket(const std::uint8_t* sealed, std::size_t sealedLen,
@@ -243,8 +179,8 @@ bool MoonlightControlStream::queuePacket(const std::uint8_t* sealed, std::size_t
             packet->data = slot->buffer.data();
             packet->dataLength = sealedLen;
             packet->userData = slot;
-            // Runs inside an enet call, which this class only makes under
-            // linkMtx_, so the flag flip is already serialized.
+            // MoonlightRx exclusively runs ENet while live, and stop() destroys
+            // the host only after thread_.join(), so inUse is single-threaded.
             packet->freeCallback = [](ENetPacket* freed) {
                 auto* released = static_cast<Slot*>(freed->userData);
                 if (released != nullptr) { released->inUse = false; }
@@ -262,26 +198,12 @@ bool MoonlightControlStream::queuePacket(const std::uint8_t* sealed, std::size_t
         enet_packet_destroy(packet);
         return false;
     }
-    awaitingAck_.store(true, std::memory_order_relaxed);
-    // Push the datagram out on THIS thread: input latency stays flat instead
-    // of waiting for the next service tick.
-    thread::blockingRegion("enet.flush");
-    enet_host_flush(link_->host);
+    awaitingAck_ = true;
     return true;
 }
 
-bool MoonlightControlStream::linkUpLocked() const {
-    return link_->host != nullptr && link_->peer != nullptr &&
-           connected_.load(std::memory_order_relaxed);
-}
-
-void MoonlightControlStream::sealAndSend(const std::uint8_t* plaintext, std::size_t len) {
-    std::lock_guard<thread::TrackedMutex> lock(linkMtx_);
-    if (!linkUpLocked()) { return; }
-    sealAndQueueLocked(plaintext, len);
-}
-
-void MoonlightControlStream::sealAndQueueLocked(const std::uint8_t* plaintext, std::size_t len) {
+bool MoonlightControlStream::sealAndQueue(const std::uint8_t* plaintext, std::size_t len) {
+    if (!linkUp()) { return false; }
     Slot* slot = nullptr;
     for (std::size_t i = 0; i < kSlotCount; ++i) {
         Slot& candidate = slots_[(nextSlot_ + i) % kSlotCount];
@@ -294,38 +216,234 @@ void MoonlightControlStream::sealAndQueueLocked(const std::uint8_t* plaintext, s
 
     if (slot != nullptr) {
         const std::size_t sealedLen = cipher_.seal(seq_, plaintext, len, slot->buffer.data());
-        if (sealedLen == 0) { return; }
+        if (sealedLen == 0) { return false; }
         ++seq_;
-        queuePacket(slot->buffer.data(), sealedLen, slot);
-        return;
+        return queuePacket(slot->buffer.data(), sealedLen, slot);
     }
 
     std::uint8_t fallback[moonwire::kMaxPlaintextSize + mooncrypto::ControlCipher::kOverhead];
     const std::size_t sealedLen = cipher_.seal(seq_, plaintext, len, fallback);
-    if (sealedLen == 0) { return; }
+    if (sealedLen == 0) { return false; }
     ++seq_;
-    queuePacket(fallback, sealedLen, nullptr);
+    return queuePacket(fallback, sealedLen, nullptr);
+}
+
+void MoonlightControlStream::encodeAndQueue(const OutboundCmd& cmd, bool& queuedAny) {
+    std::uint8_t plaintext[moonwire::kMaxPlaintextSize];
+    switch (cmd.kind) {
+    case CmdKind::Multi: {
+        const std::size_t len = moonwire::encodeControllerMulti(
+            plaintext, cmd.controllerNumber, cmd.activeMask, cmd.flags, cmd.extraByte,
+            cmd.rightTrigger, cmd.lx, cmd.ly, cmd.rx, cmd.ry);
+        if (sealAndQueue(plaintext, len)) { queuedAny = true; }
+        return;
+    }
+    case CmdKind::Arrival: {
+        const std::size_t len = moonwire::encodeControllerArrival(
+            plaintext, cmd.controllerNumber, cmd.subType, cmd.extraByte, cmd.flags);
+        if (sealAndQueue(plaintext, len)) { queuedAny = true; }
+        return;
+    }
+    case CmdKind::Replug: {
+        const std::size_t unplugLen = moonwire::encodeControllerMulti(
+            plaintext, cmd.controllerNumber, cmd.activeMask, 0, 0, 0, 0, 0, 0, 0);
+        if (sealAndQueue(plaintext, unplugLen)) { queuedAny = true; }
+        const std::size_t arrivalLen = moonwire::encodeControllerArrival(
+            plaintext, cmd.controllerNumber, cmd.subType, cmd.extraByte, cmd.flags);
+        if (sealAndQueue(plaintext, arrivalLen)) { queuedAny = true; }
+        return;
+    }
+    case CmdKind::Motion: {
+        const std::size_t len = moonwire::encodeControllerMotion(
+            plaintext, cmd.controllerNumber, cmd.subType, cmd.fx, cmd.fy, cmd.fz);
+        if (sealAndQueue(plaintext, len)) { queuedAny = true; }
+        return;
+    }
+    case CmdKind::Battery: {
+        const std::size_t len = moonwire::encodeControllerBattery(plaintext, cmd.controllerNumber,
+                                                                  cmd.subType, cmd.extraByte);
+        if (sealAndQueue(plaintext, len)) { queuedAny = true; }
+        return;
+    }
+    case CmdKind::Touch: {
+        const std::size_t len = moonwire::encodeControllerTouch(
+            plaintext, cmd.controllerNumber, cmd.subType, cmd.flags, cmd.fx, cmd.fy, cmd.fz);
+        if (sealAndQueue(plaintext, len)) { queuedAny = true; }
+        return;
+    }
+    }
+}
+
+void MoonlightControlStream::drainOutbound() {
+    if (!linkUp()) { return; }
+    bool queuedAny = false;
+    OutboundCmd cmd;
+    while (outbound_.pop(cmd)) { encodeAndQueue(cmd, queuedAny); }
+    if (queuedAny) { flushLink(); }
+}
+
+void MoonlightControlStream::pingIfDue() {
+    if (!linkUp()) { return; }
+    const std::int64_t now = steadyNowMs();
+    if (now - lastPingMs_ < kPingIntervalMs) { return; }
+    lastPingMs_ = now;
+    std::uint8_t plaintext[moonwire::kMaxPlaintextSize];
+    const std::size_t len = moonwire::encodePeriodicPing(plaintext);
+    if (sealAndQueue(plaintext, len)) { flushLink(); }
+}
+
+// A packet that will not open, or opens into an event this version does not model, is dropped: the
+// host is entitled to send events a client need not understand.
+void MoonlightControlStream::dispatchReceived(const std::vector<std::uint8_t>& payload) {
+    std::uint8_t plaintext[256];
+    const auto opened = cipher_.open(payload.data(), payload.size(), plaintext, sizeof(plaintext));
+    if (!opened) { return; }
+    const auto decoded = moonwire::decodeHostEvent(plaintext, *opened);
+    if (decoded && eventHandler_) { eventHandler_(*decoded); }
+}
+
+void MoonlightControlStream::waitForWork(int socket, std::uint64_t seenSeq) {
+    waiting_.store(true, std::memory_order_seq_cst);
+    if (outboundSeq_.load(std::memory_order_seq_cst) != seenSeq || !outbound_.empty() ||
+        stopRequested_.load(std::memory_order_seq_cst) ||
+        !running_.load(std::memory_order_seq_cst)) {
+        waiting_.store(false, std::memory_order_relaxed);
+        return;
+    }
+
+    int timeoutMs = kServicePollMs;
+    if (connected_.load(std::memory_order_relaxed) && !awaitingAck_) {
+        const std::int64_t elapsed = steadyNowMs() - lastPingMs_;
+        const std::int64_t remaining = std::max<std::int64_t>(1, kPingIntervalMs - elapsed);
+        timeoutMs = static_cast<int>(std::min<std::int64_t>(remaining, kIdlePollMaxMs));
+    }
+
+    pollfd fds[2]{};
+    fds[0].fd = socket;
+    fds[0].events = POLLIN;
+    nfds_t nfds = 1;
+    if (wakeFd_ >= 0) {
+        fds[1].fd = wakeFd_;
+        fds[1].events = POLLIN;
+        nfds = 2;
+    }
+
+    thread::blockingRegion("enet.wait");
+    const int ready = ::poll(fds, nfds, timeoutMs);
+    waiting_.store(false, std::memory_order_relaxed);
+    if (ready > 0 && nfds == 2 &&
+        (static_cast<unsigned int>(fds[1].revents) & static_cast<unsigned int>(POLLIN)) != 0U) {
+        drainWakeFd();
+    }
+}
+
+void MoonlightControlStream::serviceLoop(int socket) {
+    const thread::ScopedThreadRole role(thread::ThreadRole::MoonlightRx);
+    if (priority_ != nullptr) { priority_->request(thread::ThreadRole::MoonlightRx); }
+
+    std::vector<std::uint8_t> payload;
+    payload.reserve(kDatagramBytes);
+    bool announcedConnect = false;
+
+    while (running_.load(std::memory_order_acquire)) {
+        const std::uint64_t seenSeq = outboundSeq_.load(std::memory_order_seq_cst);
+        drainOutbound();
+        pingIfDue();
+
+        if (link_->host == nullptr) { break; }
+
+        bool linkDown = false;
+        for (;;) {
+            ENetEvent event{};
+            int status = 0;
+            {
+                thread::blockingRegion("enet.service");
+                status = enet_host_service(link_->host, &event, 0);
+            }
+            awaitingAck_ = link_->peer != nullptr && hasOutgoingCommands(link_->peer);
+            if (status <= 0) { break; }
+
+            switch (event.type) {
+            case ENET_EVENT_TYPE_CONNECT:
+                connected_.store(true, std::memory_order_release);
+                if (!announcedConnect) {
+                    announcedConnect = true;
+                    notifyLink(true);
+                }
+                break;
+            case ENET_EVENT_TYPE_DISCONNECT:
+                connected_.store(false, std::memory_order_release);
+                linkDown = true;
+                break;
+            case ENET_EVENT_TYPE_RECEIVE:
+                payload.assign(event.packet->data, event.packet->data + event.packet->dataLength);
+                enet_packet_destroy(event.packet);
+                dispatchReceived(payload);
+                break;
+            case ENET_EVENT_TYPE_NONE:
+            default:
+                break;
+            }
+            if (linkDown || !running_.load(std::memory_order_acquire)) { break; }
+            // Drain any outbound packets enqueued while handling inbound events.
+            drainOutbound();
+        }
+
+        const bool connectTimedOut = !connected_.load(std::memory_order_relaxed) && !linkDown &&
+                                     steadyNowMs() > connectDeadlineMs_;
+        if (linkDown || connectTimedOut) {
+            if (!stopRequested_.load(std::memory_order_seq_cst)) { notifyLink(false); }
+            running_.store(false, std::memory_order_release);
+            break;
+        }
+        if (!running_.load(std::memory_order_acquire)) { break; }
+
+        waitForWork(socket, seenSeq);
+    }
+
+    // Teardown on MoonlightRx so ENet never crosses threads while active.
+    drainOutbound();
+    if (sendTerminationOnStop_.load(std::memory_order_acquire) && linkUp()) {
+        std::uint8_t plaintext[moonwire::kMaxPlaintextSize];
+        const std::size_t len = moonwire::encodeTermination(plaintext);
+        if (sealAndQueue(plaintext, len)) { flushLink(); }
+    }
+    if (link_->peer != nullptr) {
+        thread::blockingRegion("enet.teardown");
+        enet_peer_disconnect_now(link_->peer, 0);
+        link_->peer = nullptr;
+    }
 }
 
 void MoonlightControlStream::sendControllerMulti(
     std::uint8_t controllerNumber, std::uint16_t activeMask, std::uint32_t buttonFlags,
     std::uint8_t leftTrigger, std::uint8_t rightTrigger, std::int16_t leftX, std::int16_t leftY,
     std::int16_t rightX, std::int16_t rightY) {
-    std::uint8_t plaintext[moonwire::kMaxPlaintextSize];
-    const std::size_t len =
-        moonwire::encodeControllerMulti(plaintext, controllerNumber, activeMask, buttonFlags,
-                                        leftTrigger, rightTrigger, leftX, leftY, rightX, rightY);
-    sealAndSend(plaintext, len);
+    OutboundCmd cmd;
+    cmd.kind = CmdKind::Multi;
+    cmd.controllerNumber = controllerNumber;
+    cmd.activeMask = activeMask;
+    cmd.flags = buttonFlags;
+    cmd.extraByte = leftTrigger;
+    cmd.rightTrigger = rightTrigger;
+    cmd.lx = leftX;
+    cmd.ly = leftY;
+    cmd.rx = rightX;
+    cmd.ry = rightY;
+    enqueue(cmd);
 }
 
 void MoonlightControlStream::sendControllerArrival(std::uint8_t controllerNumber,
                                                    std::uint8_t controllerType,
                                                    std::uint8_t capabilities,
                                                    std::uint32_t supportedButtons) {
-    std::uint8_t plaintext[moonwire::kMaxPlaintextSize];
-    const std::size_t len = moonwire::encodeControllerArrival(
-        plaintext, controllerNumber, controllerType, capabilities, supportedButtons);
-    sealAndSend(plaintext, len);
+    OutboundCmd cmd;
+    cmd.kind = CmdKind::Arrival;
+    cmd.controllerNumber = controllerNumber;
+    cmd.subType = controllerType;
+    cmd.extraByte = capabilities;
+    cmd.flags = supportedButtons;
+    enqueue(cmd);
 }
 
 void MoonlightControlStream::sendControllerReplug(std::uint8_t controllerNumber,
@@ -333,42 +451,51 @@ void MoonlightControlStream::sendControllerReplug(std::uint8_t controllerNumber,
                                                   std::uint8_t controllerType,
                                                   std::uint8_t capabilities,
                                                   std::uint32_t supportedButtons) {
-    std::uint8_t unplug[moonwire::kMaxPlaintextSize];
-    const std::size_t unplugLen = moonwire::encodeControllerMulti(
-        unplug, controllerNumber, otherPadsMask, 0, 0, 0, 0, 0, 0, 0);
-    std::uint8_t arrival[moonwire::kMaxPlaintextSize];
-    const std::size_t arrivalLen = moonwire::encodeControllerArrival(
-        arrival, controllerNumber, controllerType, capabilities, supportedButtons);
-    std::lock_guard<thread::TrackedMutex> lock(linkMtx_);
-    if (!linkUpLocked()) { return; }
-    sealAndQueueLocked(unplug, unplugLen);
-    sealAndQueueLocked(arrival, arrivalLen);
+    OutboundCmd cmd;
+    cmd.kind = CmdKind::Replug;
+    cmd.controllerNumber = controllerNumber;
+    cmd.activeMask = otherPadsMask;
+    cmd.subType = controllerType;
+    cmd.extraByte = capabilities;
+    cmd.flags = supportedButtons;
+    enqueue(cmd);
 }
 
 void MoonlightControlStream::sendControllerMotion(std::uint8_t controllerNumber,
                                                   std::uint8_t motionType, float x, float y,
                                                   float z) {
-    std::uint8_t plaintext[moonwire::kMaxPlaintextSize];
-    const std::size_t len =
-        moonwire::encodeControllerMotion(plaintext, controllerNumber, motionType, x, y, z);
-    sealAndSend(plaintext, len);
+    OutboundCmd cmd;
+    cmd.kind = CmdKind::Motion;
+    cmd.controllerNumber = controllerNumber;
+    cmd.subType = motionType;
+    cmd.fx = x;
+    cmd.fy = y;
+    cmd.fz = z;
+    enqueue(cmd);
 }
 
 void MoonlightControlStream::sendControllerBattery(std::uint8_t controllerNumber,
                                                    std::uint8_t state, std::uint8_t percentage) {
-    std::uint8_t plaintext[moonwire::kMaxPlaintextSize];
-    const std::size_t len =
-        moonwire::encodeControllerBattery(plaintext, controllerNumber, state, percentage);
-    sealAndSend(plaintext, len);
+    OutboundCmd cmd;
+    cmd.kind = CmdKind::Battery;
+    cmd.controllerNumber = controllerNumber;
+    cmd.subType = state;
+    cmd.extraByte = percentage;
+    enqueue(cmd);
 }
 
 void MoonlightControlStream::sendControllerTouch(std::uint8_t controllerNumber,
                                                  std::uint8_t eventType, std::uint32_t pointerId,
                                                  float x, float y, float pressure) {
-    std::uint8_t plaintext[moonwire::kMaxPlaintextSize];
-    const std::size_t len = moonwire::encodeControllerTouch(plaintext, controllerNumber, eventType,
-                                                            pointerId, x, y, pressure);
-    sealAndSend(plaintext, len);
+    OutboundCmd cmd;
+    cmd.kind = CmdKind::Touch;
+    cmd.controllerNumber = controllerNumber;
+    cmd.subType = eventType;
+    cmd.flags = pointerId;
+    cmd.fx = x;
+    cmd.fy = y;
+    cmd.fz = pressure;
+    enqueue(cmd);
 }
 
 } // namespace dish::source::moon

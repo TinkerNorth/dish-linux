@@ -158,9 +158,14 @@ TEST_CASE("TrayController: tolerates a null tray item", "[tray]") {
 }
 
 TEST_CASE("TrayController: end-to-end via the composer follows the slot count", "[tray]") {
+    using dish::reducer::MicIndicatorState;
     Observable<bool> windowVisible(true);
     Observable<int> slotCount(0);
-    TrayComposer composer(windowVisible, slotCount);
+    Observable<int> onlinePcs(0);
+    Observable<int> troublePcs(0);
+    Observable<bool> scanning(false);
+    Observable<MicIndicatorState> micState(MicIndicatorState::Hidden);
+    TrayComposer composer(windowVisible, slotCount, onlinePcs, troublePcs, scanning, micState);
     FakeTrayIcon fake;
     TrayController c(composer.state(), &fake);
     c.start();
@@ -169,6 +174,15 @@ TEST_CASE("TrayController: end-to-end via the composer follows the slot count", 
     slotCount.set(2);
     REQUIRE(fake.last().activity == TrayActivity::Streaming);
     REQUIRE(fake.last().streamingSlots == 2);
+
+    onlinePcs.set(1);
+    REQUIRE(fake.last().onlinePcs == 1);
+
+    scanning.set(true);
+    REQUIRE(fake.last().scanning);
+
+    micState.set(MicIndicatorState::Live);
+    REQUIRE(fake.last().micState == MicIndicatorState::Live);
 
     windowVisible.set(false);
     REQUIRE_FALSE(fake.last().windowVisible);

@@ -5,11 +5,14 @@
 // `transmitting` keeps the dashes and crawls them toward the host, because the
 // wire must NOT read live until the bind has actually succeeded.
 //
-// The dash is a Canvas (Qt 6.7 has no dashed-line primitive) and takes its
-// colour through Qt.rgba(). NEVER String(Theme.outline): a QColor stringifies
-// to #AARRGGBB and Canvas 2D parses that as #RRGGBBAA.
+// GPU SceneGraph rectangles with clipped horizontal translation replace software
+// Canvas 2D repaints, eliminating 60-144 Hz CPU rasterization while paused when
+// hidden or under reducedMotion.
+
+pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Window
 import Dish.Chrome
 
 Item {
@@ -20,17 +23,51 @@ Item {
     property bool showGlyph: true
     property bool transmitting: false
 
-    // Distance (px) into the 8px dash pattern, read by the Canvas as a NEGATIVE
-    // lineDashOffset so the pattern walks toward the host. Declared WITHOUT an
-    // initialiser: that would be a binding, and a binding plus the
-    // NumberAnimation value source below is a duplicate-property-binding error.
+    // Distance (px) into the 8px dash pattern (4px dash + 4px gap), sliding
+    // right toward the host. Declared WITHOUT an initialiser so the
+    // NumberAnimation value source below does not trigger a duplicate-binding
+    // warning.
     property real dashPhase
 
     readonly property color lineColor: (wire.live || wire.transmitting) ? Theme.primary
                                                                         : Theme.outline
+    readonly property real centerGap: wire.showGlyph ? Tokens.glyphMd / 2 + Tokens.s4 : 0
+    readonly property bool windowVisible: wire.Window.window ? wire.Window.window.visible : true
+    readonly property bool animateCrawl: wire.transmitting && !wire.live && wire.visible
+                                         && wire.windowVisible && !Tokens.reducedMotion
 
     implicitWidth: 60
     implicitHeight: stack.implicitHeight
+
+    component WireSegment: Item {
+        id: seg
+        height: 2
+        clip: true
+
+        Rectangle {
+            visible: wire.live
+            anchors.fill: parent
+            color: wire.lineColor
+        }
+
+        Row {
+            visible: !wire.live && seg.width > 0
+            x: wire.dashPhase - 8
+            height: 2
+            spacing: 4
+
+            Repeater {
+                model: wire.live ? 0 : Math.max(0, Math.ceil((seg.width + 8) / 8) + 1)
+
+                delegate: Rectangle {
+                    required property int index
+                    width: 4
+                    height: 2
+                    color: wire.lineColor
+                }
+            }
+        }
+    }
 
     Column {
         id: stack
@@ -56,40 +93,17 @@ Item {
             width: parent.width
             height: wire.showGlyph ? Tokens.glyphMd : 2
 
-            Canvas {
-                id: dashCanvas
-                anchors.fill: parent
+            WireSegment {
+                x: 0
+                width: Math.max(0, line.width / 2 - wire.centerGap)
+                anchors.verticalCenter: parent.verticalCenter
+            }
 
-                onPaint: {
-                    const ctx = getContext("2d");
-                    ctx.reset();
-                    const c = wire.lineColor;
-                    ctx.strokeStyle = Qt.rgba(c.r, c.g, c.b, c.a);
-                    ctx.lineWidth = 2;
-                    if (!wire.live)
-                        ctx.setLineDash([4, 4]);
-                    ctx.lineDashOffset = -wire.dashPhase;
-                    const y = height / 2;
-                    const gap = wire.showGlyph ? Tokens.glyphMd / 2 + Tokens.s4 : 0;
-                    ctx.beginPath();
-                    ctx.moveTo(0, y);
-                    ctx.lineTo(Math.max(0, width / 2 - gap), y);
-                    ctx.moveTo(Math.min(width, width / 2 + gap), y);
-                    ctx.lineTo(width, y);
-                    ctx.stroke();
-                }
-
-                Connections {
-                    target: Theme
-                    function onPaletteChanged() { dashCanvas.requestPaint(); }
-                }
-                Connections {
-                    target: wire
-                    function onLiveChanged() { dashCanvas.requestPaint(); }
-                    function onTransmittingChanged() { dashCanvas.requestPaint(); }
-                    function onShowGlyphChanged() { dashCanvas.requestPaint(); }
-                    function onDashPhaseChanged() { dashCanvas.requestPaint(); }
-                }
+            WireSegment {
+                id: rightSeg
+                x: Math.min(line.width, line.width / 2 + wire.centerGap)
+                width: Math.max(0, line.width - rightSeg.x)
+                anchors.verticalCenter: parent.verticalCenter
             }
 
             BrandGlyph {
@@ -104,8 +118,7 @@ Item {
                 // pulse over the BASE asset, never a `*-animated` file (those
                 // ship no <animate> and Qt runs no SMIL).
                 SequentialAnimation on opacity {
-                    running: wire.transmitting && !wire.live && wire.visible
-                             && !Tokens.reducedMotion
+                    running: wire.animateCrawl
                     loops: Animation.Infinite
                     alwaysRunToEnd: true
                     NumberAnimation { to: 0.45; duration: Tokens.durBusy / 2 }
@@ -116,7 +129,7 @@ Item {
     }
 
     NumberAnimation on dashPhase {
-        running: wire.transmitting && !wire.live && wire.visible && !Tokens.reducedMotion
+        running: wire.animateCrawl
         loops: Animation.Infinite
         from: 0
         to: 8

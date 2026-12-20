@@ -103,3 +103,54 @@ TEST_CASE("an idle pad's battery sweeps hand the GUI no new device list", "[sdl-
     REQUIRE(hp::pumpUntil([&] { return listed(bridge.devices(), padId) == 0; }));
     bridge.stop();
 }
+
+TEST_CASE("SDLGamepadBridge drops out of high-rate pumping when idle or suppressed",
+          "[sdl-bridge][pacing]") {
+    dish::input::GamepadInputProcessor processor;
+    dish::input::SDLGamepadBridge bridge(&processor);
+    SDL_GetTicks64();
+    bridge.start();
+    REQUIRE(hp::pumpUntil([] { return SDL_WasInit(SDL_INIT_GAMECONTROLLER) != 0; }));
+
+    std::optional<hp::VirtualPad> pad;
+    pad.emplace("Idle pacing pad");
+    REQUIRE(pad->ok());
+    const QString padId = pad->deviceId();
+    REQUIRE(hp::pumpUntil([&] { return listed(bridge.devices(), padId) == 1; }));
+
+    // Attached but neither streaming nor inspected: stays on coarse idle wait.
+    REQUIRE(hp::pumpUntil([&] { return !bridge.highRatePumping(); }));
+    const std::uint64_t idleStart = bridge.pumpCycles();
+    pumpFor(250);
+    const std::uint64_t idleCycles = bridge.pumpCycles() - idleStart;
+    CHECK(idleCycles <= 20U);
+
+    // Active streaming engages the high-rate cadence immediately.
+    bridge.setStreamingActive(true);
+    REQUIRE(hp::pumpUntil([&] { return bridge.highRatePumping(); }));
+    const std::uint64_t activeStart = bridge.pumpCycles();
+    pumpFor(150);
+    const std::uint64_t activeCycles = bridge.pumpCycles() - activeStart;
+    CHECK(activeCycles >= 25U);
+
+    // Suppressing the only open SDL pad (Direct-USB twin) returns to idle wait.
+    bridge.setSuppressedDeviceIds({padId.toStdString()});
+    REQUIRE(hp::pumpUntil([&] { return !bridge.highRatePumping(); }));
+
+    bridge.setSuppressedDeviceIds({});
+    REQUIRE(hp::pumpUntil([&] { return bridge.highRatePumping(); }));
+
+    // Stopping streaming returns to idle wait; inspection re-engages high-rate.
+    bridge.setStreamingActive(false);
+    REQUIRE(hp::pumpUntil([&] { return !bridge.highRatePumping(); }));
+
+    bridge.setInspectionActive(true);
+    REQUIRE(hp::pumpUntil([&] { return bridge.highRatePumping(); }));
+
+    bridge.setInspectionActive(false);
+    REQUIRE(hp::pumpUntil([&] { return !bridge.highRatePumping(); }));
+
+    pad.reset();
+    REQUIRE(hp::pumpUntil([&] { return listed(bridge.devices(), padId) == 0; }));
+    bridge.stop();
+}

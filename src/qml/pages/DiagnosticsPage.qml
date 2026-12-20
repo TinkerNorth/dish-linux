@@ -51,8 +51,6 @@ Kit.Page {
     property int dbRevision: 0
     property int logRevision: 0
 
-    // { hostId }
-    ListModel { id: hostsModel }
     // { factKey, factValue }
     ListModel { id: databaseLinesModel }
 
@@ -74,31 +72,21 @@ Kit.Page {
             model.remove(model.count - 1);
     }
 
-    function syncHostIds() {
-        const list = App.diagnosticsHosts();
-        const nextIds = {};
-        for (let i = 0; i < list.length; ++i)
-            nextIds[list[i].id] = true;
-        for (let r = hostsModel.count - 1; r >= 0; --r) {
-            if (!nextIds[hostsModel.get(r).hostId])
-                hostsModel.remove(r);
-        }
+    function syncIssueModel(model, issues) {
+        const list = issues || [];
         for (let i = 0; i < list.length; ++i) {
-            const id = list[i].id;
-            if (i < hostsModel.count && hostsModel.get(i).hostId === id)
-                continue;
-            let existing = -1;
-            for (let j = i + 1; j < hostsModel.count; ++j) {
-                if (hostsModel.get(j).hostId === id) {
-                    existing = j;
-                    break;
-                }
+            const title = String(list[i].title || "");
+            const body = String(list[i].body || "");
+            const combined = body.length > 0 ? title + "\n" + body : title;
+            if (i < model.count) {
+                if (model.get(i).issueText !== combined)
+                    model.setProperty(i, "issueText", combined);
+            } else {
+                model.append({ issueText: combined });
             }
-            if (existing >= 0)
-                hostsModel.move(existing, i, 1);
-            else
-                hostsModel.insert(i, { hostId: id });
         }
+        while (model.count > list.length)
+            model.remove(model.count - 1);
     }
 
     function syncDatabaseLines() {
@@ -108,21 +96,14 @@ Kit.Page {
     // The adapter can have been switched since the probe last ran.
     Component.onCompleted: {
         App.refreshBluetoothState();
-        page.syncHostIds();
         page.syncDatabaseLines();
     }
 
     Connections {
         target: App
         function onTelemetryChanged() { page.recordRevision += 1; }
-        function onStateChanged() {
-            page.stateRevision += 1;
-            page.syncHostIds();
-        }
-        function onDiagnosticsHostsChanged() {
-            page.hostRevision += 1;
-            page.syncHostIds();
-        }
+        function onStateChanged() { page.stateRevision += 1; }
+        function onDiagnosticsHostsChanged() { page.hostRevision += 1; }
         function onDiagnosticsLogChanged() { page.logRevision += 1; }
         function onTestOutcomesChanged() { page.stateRevision += 1; }
         function onControllerDbChanged() {
@@ -642,7 +623,7 @@ Kit.Page {
 
             Kit.Card {
                 Layout.fillWidth: true
-                visible: hostsModel.count === 0
+                visible: App.connectionCount === 0
                 contentItem: Label {
                     text: qsTr("No satellites yet. Pair one on the Connections page and its session shows here.")
                     color: Theme.muted
@@ -652,15 +633,15 @@ Kit.Page {
             }
 
             Repeater {
-                model: hostsModel
+                model: App.connectionModel
 
                 delegate: Kit.Card {
                     id: hostCard
-                    required property string hostId
+                    required property string connectionId
                     Layout.fillWidth: true
 
                     readonly property var host: (page.hostRevision + page.stateRevision) >= 0
-                                                ? App.diagnosticsHost(hostCard.hostId) : ({})
+                                                ? App.diagnosticsHost(hostCard.connectionId) : ({})
                     readonly property var hostLinesList: hostCard.host.id !== undefined
                                                          ? page.hostLines(hostCard.host) : []
                     ListModel { id: hostLinesModel }
@@ -790,12 +771,17 @@ Kit.Page {
 
                     ListModel { id: padLinesModel }
                     ListModel { id: recordLinesModel }
+                    ListModel { id: issuesModel }
 
                     onPadFactsListChanged: page.syncFactModel(padLinesModel, pad.padFactsList)
                     onRecordFactsListChanged: page.syncFactModel(recordLinesModel, pad.recordFactsList)
+                    onRecordChanged: page.syncIssueModel(
+                        issuesModel, pad.record.matched === true ? pad.record.issues : [])
                     Component.onCompleted: {
                         page.syncFactModel(padLinesModel, pad.padFactsList);
                         page.syncFactModel(recordLinesModel, pad.recordFactsList);
+                        page.syncIssueModel(
+                            issuesModel, pad.record.matched === true ? pad.record.issues : []);
                     }
 
                     // The binding editor's explanations, so a diagnosed pad and an
@@ -866,16 +852,14 @@ Kit.Page {
                         }
 
                         Repeater {
-                            model: pad.record.matched === true ? pad.record.issues : []
+                            model: issuesModel
 
                             delegate: Kit.Callout {
                                 id: issueNote
-                                required property var modelData
+                                required property string issueText
                                 Layout.fillWidth: true
                                 tone: Kit.Callout.Warning
-                                text: issueNote.modelData.body.length > 0
-                                      ? issueNote.modelData.title + "\n" + issueNote.modelData.body
-                                      : issueNote.modelData.title
+                                text: issueNote.issueText
                             }
                         }
 

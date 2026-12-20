@@ -12,8 +12,10 @@
 #include <QList>
 #include <QString>
 
+#include <chrono>
 #include <deque>
 #include <optional>
+#include <vector>
 
 using dish::models::CatalogDto;
 using dish::models::CatalogTypeDto;
@@ -241,4 +243,78 @@ TEST_CASE("CatalogCache: a legacy (absent-version) body is substituted at the fi
     CHECK(touchpad.modes.contains(QStringLiteral("ds4")));
     REQUIRE(repo.cached("sat-legacy").has_value());
     CHECK(repo.cached("sat-legacy")->controllerTypes.size() == 2);
+}
+
+TEST_CASE("CatalogCache: concurrent callers coalesce onto one in-flight fetch",
+          "[catalog][cache][dedupe]") {
+    std::vector<SatelliteCatalogRepository::Done> pending;
+    SatelliteCatalogRepository repo(
+        [&pending](const QString&, int, const QString&, const QString&,
+                   SatelliteCatalogRepository::Done done) { pending.push_back(std::move(done)); });
+    const auto server = makeServer();
+
+    std::vector<dish::source::CatalogState> results;
+    repo.catalogFor(
+        server, QStringLiteral("sat-1"), QStringLiteral("en"),
+        [&results](const dish::source::CatalogState& state) { results.push_back(state); });
+    repo.catalogFor(
+        server, QStringLiteral("sat-1"), QStringLiteral("en"),
+        [&results](const dish::source::CatalogState& state) { results.push_back(state); });
+
+    REQUIRE(pending.size() == 1U);
+    REQUIRE(results.empty());
+
+    pending.front()(reply200(QStringLiteral("\"1.6.0\""), QStringLiteral("ds4")));
+    REQUIRE(results.size() == 2U);
+    CHECK(results[0].isSuccess());
+    CHECK(results[1].isSuccess());
+    CHECK(results[0].data->controllerTypes.front().slug == QStringLiteral("ds4"));
+    CHECK(results[1].data->controllerTypes.front().slug == QStringLiteral("ds4"));
+}
+
+TEST_CASE("CatalogCache: fresh TTL serves from memory until expired or forced",
+          "[catalog][cache][ttl]") {
+    using namespace std::chrono_literals;
+    auto now = std::chrono::steady_clock::time_point{1000s};
+    FakeFetch fake;
+    fake.replies.push_back(reply200(QStringLiteral("\"1.6.0\""), QStringLiteral("xbox360")));
+    fake.replies.push_back(reply304());
+    fake.replies.push_back(reply304());
+    SatelliteCatalogRepository repo(fake.fn(), 30s, [&now] { return now; });
+    const auto server = makeServer();
+
+    const auto first = fetchSync(repo, server, QStringLiteral("sat-1"));
+    REQUIRE(first.isSuccess());
+    REQUIRE(fake.receivedEtags.size() == 1);
+    REQUIRE(repo.tryFresh(QStringLiteral("sat-1")).has_value());
+
+    // Within TTL: served straight from memory with zero network fetches.
+    now += 10s;
+    const auto withinTtl = fetchSync(repo, server, QStringLiteral("sat-1"));
+    REQUIRE(withinTtl.isSuccess());
+    CHECK_FALSE(withinTtl.stale);
+    CHECK(fake.receivedEtags.size() == 1);
+
+    // Explicit forceRefresh bypasses the TTL and revalidates with the cached ETag.
+    dish::source::CatalogState forced;
+    bool forcedFired = false;
+    repo.catalogFor(
+        server, QStringLiteral("sat-1"), QStringLiteral("en"),
+        [&](const dish::source::CatalogState& r) {
+            forced = r;
+            forcedFired = true;
+        },
+        /*forceRefresh=*/true);
+    REQUIRE(forcedFired);
+    REQUIRE(forced.isSuccess());
+    REQUIRE(fake.receivedEtags.size() == 2);
+    CHECK(fake.receivedEtags[1] == QStringLiteral("\"1.6.0\""));
+
+    // Past TTL: tryFresh returns nullopt and catalogFor revalidates with ETag.
+    now += 35s;
+    CHECK_FALSE(repo.tryFresh(QStringLiteral("sat-1")).has_value());
+    const auto afterExpiry = fetchSync(repo, server, QStringLiteral("sat-1"));
+    REQUIRE(afterExpiry.isSuccess());
+    REQUIRE(fake.receivedEtags.size() == 3);
+    CHECK(fake.receivedEtags[2] == QStringLiteral("\"1.6.0\""));
 }

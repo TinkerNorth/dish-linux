@@ -80,6 +80,7 @@
 #include "source/store/ThemePreferenceStore.h"
 #include "source/store/UpdatePreferenceStore.h"
 #include "source/store/UsbPathPreferenceStore.h"
+#include "source/system/BackgroundPortal.h"
 #include "source/system/DiagnosticsHandoff.h"
 #include "source/system/MachineIdentity.h"
 #include "source/system/SleepMonitor.h"
@@ -246,7 +247,7 @@ class AppModel : public QObject {
     // catalogState() through Loading -> Success/Error, emitting
     // catalogStateChanged() at each transition.
     void refreshCatalogForSlot(const QString& slotId);
-    void refreshCatalogForConnection(const QString& connId);
+    void refreshCatalogForConnection(const QString& connId, bool forceRefresh = false);
 
     // `hostId` is the stable satellite id, which is also the connection id and
     // the catalog cache key. All three below are synchronous peeks that never
@@ -388,10 +389,14 @@ class AppModel : public QObject {
     bool discoveryActive() const { return discoveryActive_; }
     void setDiscoverySurfaceActive(bool active);
     void rescanNow();
+    void stopAllStreaming();
+    void setInspectionActive(bool active);
 
   signals:
     // Emitted after any field of state() changes.
     void stateChanged();
+    // Lightweight 1 Hz signal emitted when only per-slot live Hz numbers moved.
+    void slotRatesChanged();
     void discoveryActiveChanged();
 
     // Transient one-shot: errors are events, not state.
@@ -418,6 +423,7 @@ class AppModel : public QObject {
 
     bool isStreamingActive() const;
     void evaluateDiscovery();
+    void updateInputRateTimer();
     void triggerDiscoverySweep(bool force);
 
     void rebuild();
@@ -446,6 +452,7 @@ class AppModel : public QObject {
     void crossReferenceBindings(QList<models::ControllerSlot>& next);
     void republishRouting();
     void republishStreamingCount(const QHash<QString, QString>& bindings);
+    void republishTrayMetrics();
     bool anySessionLinking() const;
     void dropMuteForDepartedSlots();
     void onHubChanged();
@@ -462,8 +469,11 @@ class AppModel : public QObject {
     void onWifiEvent(const net::ConnectionEvent& evt);
     // Called from UsbObserver on the Qt main thread, the only FSM-mutating one.
     void onUsbNotice(const reducer::UsbController& c, reducer::UsbNotice notice);
-    // Main thread only — it mutates the FSM.
+    // Main thread only — checks active Direct claims (health, poll rates, batteries)
+    // without touching /sys/class/hidraw.
     void pollUsbDirect();
+    void onUsbScanReady(const std::vector<source::usb::UsbDeviceInfo>& scan);
+    void updateUsbClaimsTimer();
 
     // The poll-rate half of pollUsbDirect: sample, translate to slot keys, prune. True when the
     // slot list has something new to render.
@@ -697,12 +707,19 @@ class AppModel : public QObject {
     // unique_ptr on the three platform edges so a headless build can hold none.
     std::unique_ptr<source::TrayIcon> tray_;
     std::unique_ptr<source::DesktopNotifier> notifier_;
+    std::unique_ptr<source::BackgroundPortal> backgroundPortal_;
     std::unique_ptr<source::SleepMonitor> sleepMonitor_;
     source::BackgroundPreferenceStore backgroundStore_;
     composer::BackgroundCoordinator* backgroundCoordinator_;
     composer::SleepCoordinator* sleepCoordinator_;
+    arch::Observable<int> onlinePcsCount_{0};
+    arch::Observable<int> troublePcsCount_{0};
+    arch::Observable<bool> scanningActive_{false};
+    arch::Observable<reducer::MicIndicatorState> micIndicatorObs_{
+        reducer::MicIndicatorState::Hidden};
     composer::TrayComposer trayComposer_;
     composer::TrayController trayController_;
+    arch::Observable<reducer::TrayPresentation>::Subscription backgroundStatusSub_;
 
     // Declaration order matters: the coordinator subscribes to the store's
     // Observable, so the store must outlive it.
@@ -906,6 +923,9 @@ class AppModel : public QObject {
     bool sleeping_ = false;
     bool onDiscoverySurface_ = false;
     bool discoveryActive_ = false;
+    bool inspectionActive_ = false;
+    bool usbDepartureConfirmPending_ = false;
+    QString lastCatalogSatId_;
 };
 
 } // namespace dish

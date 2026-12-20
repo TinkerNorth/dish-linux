@@ -17,54 +17,98 @@ import "kit" as Kit
 Popup {
     id: popover
 
-    property var entries: []
-    readonly property int disconnectedCount: {
-        let count = 0;
-        for (let i = 0; i < popover.entries.length; ++i) {
-            const e = popover.entries[i];
-            if (e.kind === "satellite" && !e.live && e.linkState !== "connecting")
-                count += 1;
-        }
-        return count;
-    }
+    ListModel { id: entriesModel }
+    property int disconnectedCount: 0
 
     signal openPc(string connectionId, string label)
     signal openPowerSettings()
 
     function refresh() {
-        popover.entries = App.liveSessionEntries();
+        const raw = App.liveSessionEntries();
+        const want = {};
+        let disconnected = 0;
+        const rows = [];
+        for (let i = 0; i < raw.length; ++i) {
+            const e = raw[i];
+            const id = String(e.connectionId || "");
+            if (id.length === 0)
+                continue;
+            want[id] = true;
+            const kind = String(e.kind || "");
+            const live = e.live === true;
+            const linkState = String(e.linkState || "");
+            if (kind === "satellite" && !live && linkState !== "connecting")
+                disconnected += 1;
+            rows.push({
+                connectionId: id,
+                kind: kind,
+                label: String(e.label || ""),
+                linkState: linkState,
+                live: live,
+                latencyText: String(e.latencyText || ""),
+                sessionFailure: String(e.sessionFailure || ""),
+                yourSlots: Number(e.yourSlots || 0)
+            });
+        }
+        for (let i = entriesModel.count - 1; i >= 0; --i) {
+            if (!want[entriesModel.get(i).connectionId])
+                entriesModel.remove(i);
+        }
+        for (let i = 0; i < rows.length; ++i) {
+            const r = rows[i];
+            let idx = -1;
+            for (let j = 0; j < entriesModel.count; ++j) {
+                if (entriesModel.get(j).connectionId === r.connectionId) {
+                    idx = j;
+                    break;
+                }
+            }
+            if (idx < 0) {
+                entriesModel.insert(i, r);
+                continue;
+            }
+            if (idx !== i)
+                entriesModel.move(idx, i, 1);
+            const cur = entriesModel.get(i);
+            for (const k in r) {
+                if (cur[k] !== r[k])
+                    entriesModel.setProperty(i, k, r[k]);
+            }
+        }
+        if (popover.disconnectedCount !== disconnected)
+            popover.disconnectedCount = disconnected;
     }
 
-    function stateWord(entry) {
-        if (entry.sessionFailure === "busy")
+    function stateWord(sessionFailure, linkState, live, latencyText) {
+        if (sessionFailure === "busy")
             return qsTr("PC is busy");
-        if (entry.sessionFailure === "identityChanged")
+        if (sessionFailure === "identityChanged")
             return qsTr("Host identity changed");
-        if (entry.sessionFailure === "authRejected")
+        if (sessionFailure === "authRejected")
             return qsTr("Pairing required");
-        if (entry.sessionFailure === "versionMismatch")
+        if (sessionFailure === "versionMismatch")
             return qsTr("Update needed");
-        if (entry.linkState === "connecting")
+        if (linkState === "connecting")
             return qsTr("Connecting");
-        if (entry.linkState === "unstable")
+        if (linkState === "unstable")
             return qsTr("Unstable");
-        if (entry.linkState === "stale" || entry.sessionFailure === "unreachable")
+        if (linkState === "stale" || sessionFailure === "unreachable")
             return qsTr("Disconnected");
-        if (entry.live)
-            return entry.latencyText && entry.latencyText.length > 0
-                   ? qsTr("Connected · %1").arg(entry.latencyText)
+        if (live)
+            return latencyText.length > 0
+                   ? qsTr("Connected · %1").arg(latencyText)
                    : qsTr("Connected");
         return qsTr("Offline");
     }
 
-    function dotTone(entry) {
-        if (entry.sessionFailure && entry.sessionFailure.length > 0)
-            return entry.sessionFailure === "busy" ? "warning" : "error";
-        if (entry.linkState === "stale")
+    function dotTone(sessionFailure, linkState, live) {
+        if (sessionFailure.length > 0)
+            return sessionFailure === "busy" ? "warning" : "error";
+        if (linkState === "stale")
             return "error";
-        if (entry.linkState === "unstable" || entry.linkState === "connecting")
+        if (linkState === "unstable" || linkState === "connecting")
             return "warning";
-        return entry.live ? "success" : "muted";
+        return live ? "success" : "muted";
     }
 
     readonly property real maxPopoverWidth:
@@ -96,6 +140,10 @@ Popup {
                 popover.refresh();
         }
         function onMoonlightChanged() {
+            if (popover.opened)
+                popover.refresh();
+        }
+        function onDiagnosticsHostsChanged() {
             if (popover.opened)
                 popover.refresh();
         }
@@ -144,7 +192,7 @@ Popup {
         }
 
         Label {
-            visible: popover.entries.length === 0
+            visible: entriesModel.count === 0
             Layout.fillWidth: true
             text: qsTr("No active PC sessions.")
             color: Theme.muted
@@ -154,7 +202,7 @@ Popup {
 
         ScrollView {
             id: entriesScroll
-            visible: popover.entries.length > 0
+            visible: entriesModel.count > 0
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0
@@ -170,10 +218,17 @@ Popup {
                 spacing: Tokens.s3
 
                 Repeater {
-                    model: popover.entries
+                    model: entriesModel
                     delegate: Rectangle {
                         id: row
-                        required property var modelData
+                        required property string connectionId
+                        required property string kind
+                        required property string label
+                        required property string linkState
+                        required property bool live
+                        required property string latencyText
+                        required property string sessionFailure
+                        required property int yourSlots
                         Layout.fillWidth: true
                         implicitHeight: rowLayout.implicitHeight + Tokens.s6
                         radius: Tokens.radiusButton
@@ -192,7 +247,8 @@ Popup {
                                 spacing: Tokens.s4
 
                                 Kit.StatusDot {
-                                    token: popover.dotTone(row.modelData)
+                                    token: popover.dotTone(row.sessionFailure, row.linkState,
+                                                           row.live)
                                 }
 
                                 ColumnLayout {
@@ -202,7 +258,7 @@ Popup {
 
                                     Label {
                                         Layout.fillWidth: true
-                                        text: row.modelData.label
+                                        text: row.label
                                         color: Theme.onSurface
                                         font.pixelSize: Tokens.textBase
                                         font.weight: Font.DemiBold
@@ -212,10 +268,12 @@ Popup {
                                     Label {
                                         Layout.fillWidth: true
                                         text: {
-                                            const st = popover.stateWord(row.modelData);
-                                            const yours = row.modelData.yourSlots || 0;
-                                            return yours > 0
-                                                   ? qsTr("%1 · %n controller(s)", "", yours).arg(st)
+                                            const st = popover.stateWord(row.sessionFailure,
+                                                                         row.linkState,
+                                                                         row.live,
+                                                                         row.latencyText);
+                                            return row.yourSlots > 0
+                                                   ? qsTr("%1 · %n controller(s)", "", row.yourSlots).arg(st)
                                                    : st;
                                         }
                                         color: Theme.muted
@@ -230,25 +288,25 @@ Popup {
                                 spacing: Tokens.s3
 
                                 Kit.OutlineButton {
-                                    visible: row.modelData.kind === "satellite" && !row.modelData.live
-                                             && row.modelData.linkState !== "connecting"
+                                    visible: row.kind === "satellite" && !row.live
+                                             && row.linkState !== "connecting"
                                     size: Kit.DishButton.Small
                                     text: qsTr("Reconnect")
-                                    onClicked: App.reconnectConnection(row.modelData.connectionId)
+                                    onClicked: App.reconnectConnection(row.connectionId)
                                 }
 
                                 Kit.OutlineButton {
-                                    visible: row.modelData.linkState === "connecting"
+                                    visible: row.linkState === "connecting"
                                     size: Kit.DishButton.Small
                                     text: qsTr("Cancel")
-                                    onClicked: App.disconnectConnection(row.modelData.connectionId)
+                                    onClicked: App.disconnectConnection(row.connectionId)
                                 }
 
                                 Kit.OutlineButton {
-                                    visible: row.modelData.kind === "satellite" && row.modelData.live
+                                    visible: row.kind === "satellite" && row.live
                                     size: Kit.DishButton.Small
                                     text: qsTr("Disconnect")
-                                    onClicked: App.disconnectConnection(row.modelData.connectionId)
+                                    onClicked: App.disconnectConnection(row.connectionId)
                                 }
 
                                 Kit.OutlineButton {
@@ -256,7 +314,7 @@ Popup {
                                     text: qsTr("Open")
                                     onClicked: {
                                         popover.close();
-                                        popover.openPc(row.modelData.connectionId, row.modelData.label);
+                                        popover.openPc(row.connectionId, row.label);
                                     }
                                 }
                             }

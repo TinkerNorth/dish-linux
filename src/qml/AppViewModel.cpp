@@ -105,6 +105,7 @@
 
 #include "core/reducer/LinuxPlatformPolicy.h"
 #include "source/system/BluetoothRadioProbe.h"
+#include "source/system/WindowActivator.h"
 
 #include <QDBusConnection>
 
@@ -338,6 +339,42 @@ QString updateNoticeToken(reducer::UpdateNotice notice) {
     return {};
 }
 
+QString deepLinkTargetToken(reducer::DeepLinkTarget target) {
+    switch (target) {
+    case reducer::DeepLinkTarget::Home:
+        return QStringLiteral("home");
+    case reducer::DeepLinkTarget::Controllers:
+        return QStringLiteral("controllers");
+    case reducer::DeepLinkTarget::ControllerDetail:
+        return QStringLiteral("controller");
+    case reducer::DeepLinkTarget::Connections:
+        return QStringLiteral("connections");
+    case reducer::DeepLinkTarget::PcDetail:
+        return QStringLiteral("pc");
+    case reducer::DeepLinkTarget::Settings:
+        return QStringLiteral("settings");
+    case reducer::DeepLinkTarget::Diagnostics:
+        return QStringLiteral("diagnostics");
+    case reducer::DeepLinkTarget::Setup:
+        return QStringLiteral("setup");
+    case reducer::DeepLinkTarget::Scan:
+        return QStringLiteral("scan");
+    case reducer::DeepLinkTarget::CustomConnection:
+        return QStringLiteral("customConnection");
+    }
+    return QStringLiteral("home");
+}
+
+QVariantMap deepLinkToVariantMap(const reducer::DeepLink& link) {
+    QVariantMap m;
+    m.insert(QStringLiteral("target"), deepLinkTargetToken(link.target));
+    m.insert(QStringLiteral("id"), QString::fromStdString(link.id));
+    m.insert(QStringLiteral("address"), QString::fromStdString(link.address));
+    m.insert(QStringLiteral("transport"), QString::fromStdString(link.transport));
+    m.insert(QStringLiteral("name"), QString::fromStdString(link.name));
+    return m;
+}
+
 // Where the popover sends the user, and the fallback when a manifest carried no
 // releaseNotesUrl (the field is advisory and may be dropped by validation).
 constexpr const char* kReleasesPageUrl =
@@ -388,6 +425,8 @@ void fetchSnapshotThrough(dish::AppModel* model, const QString& connectionKey, i
 AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
     : QObject(parent), model_(model), slotModel_(this), connectionModel_(this) {
     QObject::connect(model_, &dish::AppModel::stateChanged, this, &AppViewModel::onStateChanged);
+    QObject::connect(model_, &dish::AppModel::slotRatesChanged, this,
+                     &AppViewModel::onSlotRatesChanged);
     QObject::connect(model_, &dish::AppModel::errorMessage, this, &AppViewModel::errorMessage);
     QObject::connect(model_->connections(), &composer::ConnectionCoordinator::connectionsChanged,
                      this, &AppViewModel::onConnectionsChanged);
@@ -442,9 +481,25 @@ AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
     crashSub_ = model_->crashStore()->state().subscribe(
         [this](bool) { emit crashReportingChanged(); }, false);
     backgroundSub_ = model_->backgroundStore()->state().subscribe(
-        [this](const source::BackgroundPreferences&) { emit runInBackgroundChanged(); }, false);
+        [this](const source::BackgroundPreferences&) {
+            emit runInBackgroundChanged();
+            emit startAtLoginChanged();
+        },
+        false);
     QObject::connect(model_->background(), &composer::BackgroundCoordinator::showWindowRequested,
                      this, &AppViewModel::showWindowRequested);
+    QObject::connect(
+        model_->background(), &composer::BackgroundCoordinator::openDiagnosticsRequested, this,
+        [this](const QString& activationToken) {
+            const reducer::DeepLink link{reducer::DeepLinkTarget::Diagnostics, {}, {}, "auto", {}};
+            emit deepLinkRequested(deepLinkToVariantMap(link), activationToken);
+        });
+    QObject::connect(model_->background(), &composer::BackgroundCoordinator::openSettingsRequested,
+                     this, [this](const QString& activationToken) {
+                         const reducer::DeepLink link{
+                             reducer::DeepLinkTarget::Settings, {}, {}, "auto", {}};
+                         emit deepLinkRequested(deepLinkToVariantMap(link), activationToken);
+                     });
     QObject::connect(model_->background(), &composer::BackgroundCoordinator::quitRequested, this,
                      &AppViewModel::quitRequested);
     QObject::connect(model_->background(),
@@ -751,11 +806,22 @@ void AppViewModel::onStateChanged() {
     if (tally.live > lastOnlineCount_) { emit pairingSucceeded(); }
     lastOnlineCount_ = tally.live;
 
-    // A device attach or detach also moves the slot list, so the deadzone rows may have changed
-    // with it.
-    emit deadzonesChanged();
+    // Emit deadzonesChanged() only when the deadzone device list or values actually moved.
+    emitDeadzonesIfChanged();
 
     emit stateChanged();
+}
+
+void AppViewModel::onSlotRatesChanged() {
+    slotModel_.updateLiveRates(model_->state().slotList);
+    emit slotRatesChanged();
+}
+
+void AppViewModel::emitDeadzonesIfChanged() {
+    const QVariantList next = deadzoneDevices();
+    if (next == lastDeadzoneDevices_) { return; }
+    lastDeadzoneDevices_ = next;
+    emit deadzonesChanged();
 }
 
 void AppViewModel::onConnectionsChanged() {
@@ -1037,8 +1103,8 @@ int AppViewModel::emulateCurrentType(const QString& slotId) const {
     return model_->currentTypeFor(effectiveSlotId(slotId));
 }
 
-void AppViewModel::refreshEmulateForHost(const QString& connectionId) {
-    model_->refreshCatalogForConnection(connectionId);
+void AppViewModel::refreshEmulateForHost(const QString& connectionId, bool force) {
+    model_->refreshCatalogForConnection(connectionId, force);
 }
 
 QVariantList AppViewModel::emulateTypesForHost(const QString& connectionId) const {
@@ -1818,6 +1884,52 @@ void AppViewModel::setKeepAwakeWithLidClosed(bool enabled) {
 
 bool AppViewModel::trayAvailable() const { return model_->background()->trayAvailable(); }
 
+bool AppViewModel::trayWatcherPresent() const { return model_->background()->trayWatcherPresent(); }
+
+bool AppViewModel::startAtLogin() const { return model_->background()->startAtLogin(); }
+
+void AppViewModel::setStartAtLogin(bool enabled) { model_->background()->setStartAtLogin(enabled); }
+
+void AppViewModel::saveWindowGeometry(int width, int height, bool maximized) {
+    uiPrefs_.setWindowGeometry(width, height, maximized);
+}
+
+void AppViewModel::activateWindow(QObject* windowObj, const QString& activationToken) {
+    dish::source::activateWindow(qobject_cast<QWindow*>(windowObj), activationToken);
+}
+
+void AppViewModel::setInitialDeepLink(const reducer::DeepLink& link) { initialDeepLink_ = link; }
+
+QVariantMap AppViewModel::takeInitialDeepLink() {
+    if (!initialDeepLink_.has_value()) { return {}; }
+    const QVariantMap route = deepLinkToVariantMap(*initialDeepLink_);
+    initialDeepLink_.reset();
+    return route;
+}
+
+void AppViewModel::dispatchActivate(const QString& activationToken) {
+    emit showWindowRequested(activationToken);
+}
+
+void AppViewModel::dispatchDeepLinkUri(const QString& uri, const QString& activationToken) {
+    const auto parsed = reducer::parseDeepLink(uri.toStdString());
+    if (!parsed.has_value()) {
+        emit showWindowRequested(activationToken);
+        return;
+    }
+    emit deepLinkRequested(deepLinkToVariantMap(*parsed), activationToken);
+}
+
+void AppViewModel::dispatchDesktopAction(const QString& actionName,
+                                         const QString& activationToken) {
+    const auto parsed = reducer::parseDesktopAction(actionName.toStdString());
+    if (!parsed.has_value()) {
+        emit showWindowRequested(activationToken);
+        return;
+    }
+    emit deepLinkRequested(deepLinkToVariantMap(*parsed), activationToken);
+}
+
 bool AppViewModel::requestWindowClose() {
     return model_->background()->closeRequested() == reducer::WindowCloseAction::HideToBackground;
 }
@@ -1875,12 +1987,12 @@ void AppViewModel::setDeadzones(const QString& deviceId, int stickFlat, int trig
     // re-tune the hot path without a re-attach.
     model_->deadzoneRepository()->setDeadzones(deviceId, dz);
     model_->applyDeadzones(deviceId, dz);
-    emit deadzonesChanged();
+    emitDeadzonesIfChanged();
 }
 
 void AppViewModel::setMotionEnabled(const QString& deviceId, bool enabled) {
     model_->motionEnabledStore()->setEnabled(effectiveSlotId(deviceId).toStdString(), enabled);
-    emit deadzonesChanged();
+    emitDeadzonesIfChanged();
 }
 
 // ── Configure-controls (raw-joystick remap) ──────────────────────────────────
@@ -3035,6 +3147,7 @@ void AppViewModel::copyToClipboard(const QString& text) const {
 void AppViewModel::startInputInspection(const QString& slotId) {
     if (slotId != inspectedSlotId_) { dropStickTest(); }
     inspectedSlotId_ = slotId;
+    model_->setInspectionActive(true);
     inspectionTimer_->start();
     onInspectionTick();
 }
@@ -3052,6 +3165,7 @@ void AppViewModel::stopInputInspection() {
     inspectionTimer_->stop();
     dropStickTest();
     inspectedSlotId_.clear();
+    model_->setInspectionActive(false);
     publishInputSnapshot({});
     publishStickTest(steadyNowMs());
 }

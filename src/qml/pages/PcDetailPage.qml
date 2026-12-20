@@ -20,8 +20,11 @@ Kit.Page {
 
     property string connectionId: ""
     property var detail: ({ exists: false })
-    property var carried: []
-    property var apps: []
+
+    // Keyed models updated in place so status/latency/state ticks never
+    // destroy and recreate bound-controller rows or Moonlight app delegates.
+    ListModel { id: carriedModel }
+    ListModel { id: appsModel }
 
     readonly property bool isMoonlight: page.detail.exists && page.detail.kind === "moonlight"
     readonly property string headerTitle: page.detail.exists ? page.detail.label : qsTr("PC")
@@ -51,14 +54,73 @@ Kit.Page {
     readonly property bool compactRows: page.availableWidth < Tokens.windowMedium
                                         || Tokens.textScale >= 1.5
 
-    function refresh() {
+    function syncModelByKey(model, keyField, rows) {
+        const want = {};
+        for (let i = 0; i < rows.length; ++i)
+            want[rows[i][keyField]] = true;
+        for (let i = model.count - 1; i >= 0; --i) {
+            if (!want[model.get(i)[keyField]])
+                model.remove(i);
+        }
+        for (let i = 0; i < rows.length; ++i) {
+            const row = rows[i];
+            let idx = -1;
+            for (let j = 0; j < model.count; ++j) {
+                if (model.get(j)[keyField] === row[keyField]) {
+                    idx = j;
+                    break;
+                }
+            }
+            if (idx < 0) {
+                model.insert(i, row);
+                continue;
+            }
+            if (idx !== i)
+                model.move(idx, i, 1);
+            const cur = model.get(i);
+            for (const k in row) {
+                if (cur[k] !== row[k])
+                    model.setProperty(i, k, row[k]);
+            }
+        }
+    }
+
+    function syncCarried() {
+        const raw = page.detail.exists ? App.carriedPads(page.connectionId) : [];
+        const rows = [];
+        for (let i = 0; i < raw.length; ++i) {
+            const p = raw[i];
+            rows.push({
+                slotId: String(p.slotId || ""),
+                padName: String(p.name || ""),
+                emulateName: String(p.emulateName || "")
+            });
+        }
+        page.syncModelByKey(carriedModel, "slotId", rows);
+    }
+
+    function syncApps() {
+        const raw = page.isMoonlight ? App.moonlightApps(page.connectionId) : [];
+        const rows = [];
+        for (let i = 0; i < raw.length; ++i) {
+            const a = raw[i];
+            rows.push({
+                appId: String(a.id || ""),
+                appTitle: String(a.title || "")
+            });
+        }
+        page.syncModelByKey(appsModel, "appId", rows);
+    }
+
+    function refresh(includeApps) {
         page.detail = App.connectionDetail(page.connectionId);
-        page.carried = page.detail.exists ? App.carriedPads(page.connectionId) : [];
-        page.apps = page.isMoonlight ? App.moonlightApps(page.connectionId) : [];
+        page.syncCarried();
+        if (includeApps || !page.isMoonlight)
+            page.syncApps();
     }
 
     Component.onCompleted: {
-        page.refresh();
+        page.refresh(true);
         if (page.isMoonlight && page.detail.paired) {
             App.probeMoonlightHost(page.connectionId);
             App.refreshMoonlightApps(page.connectionId);
@@ -67,8 +129,15 @@ Kit.Page {
 
     Connections {
         target: App
-        function onStateChanged() { page.refresh(); }
-        function onMoonlightChanged() { page.refresh(); }
+        function onStateChanged() { page.refresh(false); }
+        function onMoonlightChanged() {
+            if (!page.detail.exists || page.isMoonlight)
+                page.refresh(true);
+        }
+        function onMoonlightAppsChanged(uuid) {
+            if (uuid === page.connectionId && page.isMoonlight)
+                page.syncApps();
+        }
     }
 
     ColumnLayout {
@@ -255,7 +324,7 @@ Kit.Page {
                         }
 
                         Label {
-                            visible: page.carried.length === 0
+                            visible: carriedModel.count === 0
                             Layout.fillWidth: true
                             text: qsTr("No controllers from this device are bound to this PC yet.")
                             color: Theme.muted
@@ -264,22 +333,24 @@ Kit.Page {
                         }
 
                         Repeater {
-                            model: page.carried
+                            model: carriedModel
                             delegate: Kit.RowButton {
                                 id: padRow
-                                required property var modelData
+                                required property string slotId
+                                required property string padName
+                                required property string emulateName
                                 Layout.fillWidth: true
-                                title: padRow.modelData.name
-                                subtitle: padRow.modelData.emulateName.length > 0
-                                          ? qsTr("Emulating %1").arg(padRow.modelData.emulateName)
+                                title: padRow.padName
+                                subtitle: padRow.emulateName.length > 0
+                                          ? qsTr("Emulating %1").arg(padRow.emulateName)
                                           : qsTr("Bound to this PC")
                                 onClicked: {
                                     if (!page.shellApi)
                                         return;
                                     page.shellApi.pushDetail(Qt.resolvedUrl("ControllerPage.qml"),
-                                                             padRow.modelData.name,
-                                                             { slotId: padRow.modelData.slotId,
-                                                               slotName: padRow.modelData.name });
+                                                             padRow.padName,
+                                                             { slotId: padRow.slotId,
+                                                               slotName: padRow.padName });
                                 }
                             }
                         }
@@ -419,18 +490,29 @@ Kit.Page {
                             font.pixelSize: Tokens.textBase
                         }
 
-                        Repeater {
-                            model: page.apps
+                        ListView {
+                            id: appsList
+                            visible: appsModel.count > 0
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: Math.min(appsList.contentHeight,
+                                                             Tokens.cardWidth)
+                            clip: true
+                            spacing: Tokens.s2
+                            boundsBehavior: Flickable.StopAtBounds
+                            model: appsModel
+                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
                             delegate: Kit.RowButton {
                                 id: appRow
-                                required property var modelData
-                                Layout.fillWidth: true
-                                title: appRow.modelData.title
-                                subtitle: appRow.modelData.id === page.detail.appId
+                                required property string appId
+                                required property string appTitle
+                                width: appsList.width
+                                title: appRow.appTitle
+                                subtitle: appRow.appId === page.detail.appId
                                           ? qsTr("Selected for next session") : ""
                                 onClicked: App.setMoonlightApp(page.connectionId,
-                                                               appRow.modelData.id,
-                                                               appRow.modelData.title)
+                                                               appRow.appId,
+                                                               appRow.appTitle)
                             }
                         }
                     }
@@ -447,7 +529,10 @@ Kit.Page {
                     variant: Kit.DishButton.Destructive
                     text: qsTr("Forget PC…")
                     onClicked: {
-                        forgetConfirm.pads = page.carried.map(function (p) { return p.name; });
+                        const names = [];
+                        for (let i = 0; i < carriedModel.count; ++i)
+                            names.push(carriedModel.get(i).padName);
+                        forgetConfirm.pads = names;
                         forgetConfirm.open();
                     }
                 }

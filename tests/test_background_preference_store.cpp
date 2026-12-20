@@ -41,6 +41,8 @@ TEST_CASE("background preference store: the key names are a persisted schema",
           QStringLiteral("background_run_enabled"));
     CHECK(QString::fromLatin1(BackgroundPreferenceStore::kKeyNoticeShown) ==
           QStringLiteral("background_notice_shown"));
+    CHECK(QString::fromLatin1(BackgroundPreferenceStore::kKeyStartAtLogin) ==
+          QStringLiteral("background_start_at_login"));
 }
 
 TEST_CASE("background preference store: a fresh store runs in the background",
@@ -184,4 +186,29 @@ TEST_CASE("background preference store: the preference slice compares field-wise
     BackgroundPreferences c;
     c.noticeShown = !c.noticeShown;
     CHECK(a != c);
+
+    BackgroundPreferences d;
+    d.startAtLogin = !d.startAtLogin;
+    CHECK(a != d);
+}
+
+TEST_CASE("background preference store: startAtLogin defaults off and survives reopen",
+          "[settings][background]") {
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString ini = dir.filePath(QStringLiteral("background.ini"));
+    {
+        const auto store = makeStore(ini);
+        CHECK_FALSE(store->startAtLogin());
+        StateSourceProbe<BackgroundPreferences> probe(store->state());
+        store->setStartAtLogin(false);
+        CHECK(probe.count() == 1);
+        store->setStartAtLogin(true);
+        CHECK(probe.count() == 2);
+        CHECK(store->startAtLogin());
+        store->setStartAtLogin(true);
+        CHECK(probe.count() == 2);
+    }
+    const auto reopened = makeStore(ini);
+    CHECK(reopened->startAtLogin());
 }

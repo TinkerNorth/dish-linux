@@ -6,12 +6,22 @@
 // what bounds them, and test_bench_surfaces pins that the ledger's readers take no turn.
 
 #include "HotPathRig.h"
+#include "MoonlightFakeHost.h"
 
 #include "core/model/Protocol.h"
+#include "core/moonlight/MoonlightPadSlots.h"
+#include "core/moonlight/MoonlightProtocol.h"
+#include "core/moonlight/MoonlightSessionMachine.h"
+#include "core/moonlight/MoonlightTelemetry.h"
+#include "core/moonlight/MoonlightTouchDiffer.h"
 #include "core/thread/TrackedMutex.h"
+#include "repository/MoonlightHostRepository.h"
+#include "source/moonlight/MoonlightManager.h"
+#include "source/moonlight/MoonlightSession.h"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <QSslSocket>
 #include <QString>
 #include <QStringList>
 
@@ -65,6 +75,8 @@ constexpr std::array<LockName, 0> kUsbReaderMayAcquire{};
 constexpr std::array<LockName, 0> kReceiveMayAcquire{};
 
 constexpr std::array<LockName, 0> kAudioCaptureMayAcquire{};
+
+constexpr std::array<LockName, 0> kMoonlightRxMayAcquire{};
 
 // The Linux sendto is MSG_DONTWAIT and carries no marker. A Direct pad's hidraw write holds
 // hid.write on the claim's output worker, off every role here, and the rig's fake gateway never
@@ -424,6 +436,189 @@ LawRun wiredRun() {
     return run;
 }
 
+dish::SlotRouter::MoonlightRoutes
+moonlightRoutesForSession(dish::source::moon::MoonlightSession* session,
+                          const std::string& hostUuid, std::uint8_t pad) {
+    dish::SlotRouter::MoonlightRoutes routes;
+    routes.hostUuid = hostUuid;
+    routes.controllerNumber = pad;
+    routes.report = [session, pad](const dish::input::GamepadInputProcessor::DeviceState& s) {
+        session->sendControllerState(pad, s.wButtons, s.lt, s.rt, s.lx, s.ly, s.rx, s.ry);
+    };
+    routes.motion = [session, pad](const dish::input::GamepadInputProcessor::MotionSample& m) {
+        session->sendMotion(pad, dish::moonproto::kMotionGyroscope,
+                            dish::moonlight::gyroDegS(m.gyroX), dish::moonlight::gyroDegS(m.gyroY),
+                            dish::moonlight::gyroDegS(m.gyroZ));
+        session->sendMotion(
+            pad, dish::moonproto::kMotionAcceleration, dish::moonlight::accelMs2(m.accelX),
+            dish::moonlight::accelMs2(m.accelY), dish::moonlight::accelMs2(m.accelZ));
+    };
+    routes.battery = [session, pad](const dish::input::GamepadInputProcessor::BatterySample& b) {
+        session->sendBattery(pad, dish::moonlight::batteryStateFromSatelliteStatus(b.status),
+                             dish::moonlight::batteryPercentage(b.level));
+    };
+    routes.touch = [session, pad](const dish::input::GamepadInputProcessor::TouchpadSample& s) {
+        dish::moonlight::TouchFinger f0;
+        f0.active = s.finger0Active;
+        f0.id = s.finger0Id;
+        f0.x = dish::moonlight::touchNorm(s.finger0X);
+        f0.y = dish::moonlight::touchNorm(s.finger0Y);
+        dish::moonlight::TouchFinger f1;
+        f1.active = s.finger1Active;
+        f1.id = s.finger1Id;
+        f1.x = dish::moonlight::touchNorm(s.finger1X);
+        f1.y = dish::moonlight::touchNorm(s.finger1Y);
+        session->sendTouchFrame(pad, f0, f1, s.buttonPressed);
+    };
+    return routes;
+}
+
+// Drives an SDL pad and a Direct DualSense over a real Moonlight session against
+// FakeMoonlightHost while the host sends rumble feedback on MoonlightRx and the
+// GUI republishes routes, proving zero hot-path locks on SdlInput, UsbReader,
+// and MoonlightRx.
+LawRun runMoonlightHotPathsTogether() {
+    const dt::ScopedThreadRole gui(dt::ThreadRole::Gui);
+    lockstats::reset();
+    LawRun run;
+    {
+        dish::test::FakeMoonlightHost host;
+        const QString hostId = QStringLiteral("lock-law-moonlight-host");
+        host.uniqueId = hostId;
+        if (!host.listening()) {
+            run.failed = "FakeMoonlightHost failed to bind loopback sockets";
+            return run;
+        }
+        auto moonSettings = dish::test::makeSharedSettings();
+        dish::test::seedClientIdentity(*moonSettings);
+        dish::repository::MoonlightHostRepository repo(moonSettings);
+        dish::repository::MoonlightHost stored;
+        stored.uuid = hostId;
+        stored.name = QStringLiteral("Lock Law Host");
+        stored.address = QStringLiteral("127.0.0.1");
+        stored.httpPort = host.httpPort();
+        stored.httpsPort = host.httpsPort();
+        stored.serverCertPem = host.certPem();
+        repo.upsert(stored);
+
+        hp::HotPathRig rig(0, [](int) { return hp::LoopbackSatellite::Handler{}; });
+        dish::source::moon::MoonlightManager moonManager(moonSettings);
+        moonManager.setRumbleSink([&rig](const std::string& uuid, std::uint8_t number,
+                                         std::uint16_t strong, std::uint16_t weak) {
+            rig.router().moonlightRumble(uuid, number, strong, weak);
+        });
+        moonManager.setLedSink(
+            [&rig](const std::string& uuid, std::uint8_t number, std::uint8_t r, std::uint8_t g,
+                   std::uint8_t b) { rig.router().moonlightLightbar(uuid, number, r, g, b); });
+        if (!rig.startBridge()) {
+            run.failed = "the SDL thread never initialised SDL";
+            return run;
+        }
+
+        QString padId;
+        {
+            const hp::VirtualPad pad("Moonlight lock law pad");
+            padId = pad.deviceId();
+            if (!pad.ok() || !hp::pumpUntil([&] { return padPresent(rig.bridge(), padId); })) {
+                run.failed = "the bridge never opened the Moonlight virtual pad";
+                return run;
+            }
+            if (!rig.claimDualSense()) {
+                run.failed = "the USB manager never claimed the Moonlight DualSense";
+                return run;
+            }
+            const QString usbSlot = hp::FakeDualSenseGateway::slotId();
+            dish::moonlight::SourceCapabilities caps;
+            caps.rumble = true;
+            caps.touchpad = true;
+            caps.lightbar = true;
+            caps.motion = true;
+            caps.battery = true;
+            const auto num0 = moonManager.bindController(
+                padId, hostId, dish::moonproto::kControllerTypeXbox, caps);
+            const auto num1 = moonManager.bindController(usbSlot, hostId,
+                                                         dish::moonproto::kControllerTypePs, caps);
+            if (!num0.has_value() || !num1.has_value()) {
+                run.failed = "Moonlight manager refused controller bindings";
+                return run;
+            }
+            auto* session = moonManager.session(hostId);
+            if (session == nullptr || !hp::pumpUntil([&] {
+                    const auto phase = session->machineState().phase;
+                    return phase == dish::moonlight::SessionPhase::Streaming &&
+                           host.padType(*num1) == dish::moonproto::kControllerTypePs &&
+                           session->motionRequested(*num1, dish::moonproto::kMotionGyroscope);
+                })) {
+                run.failed = "Moonlight session never reached Streaming with motion subscription";
+                return run;
+            }
+
+            const std::string hostIdStd = hostId.toStdString();
+            rig.router().setMoonlightRoutes(padId,
+                                            moonlightRoutesForSession(session, hostIdStd, *num0));
+            rig.router().setMoonlightRoutes(usbSlot,
+                                            moonlightRoutesForSession(session, hostIdStd, *num1));
+            const QStringList slotIds{padId, usbSlot};
+            rig.router().republish(slotIds);
+
+            std::size_t guiReads = 0;
+            {
+                const Worker stimulus(dt::ThreadRole::Other, kTick, [&pad](std::uint32_t tick) {
+                    pad.setRightX(stickValue(tick));
+                });
+                const Worker reader(dt::ThreadRole::UsbReader, kTick, [&rig](std::uint32_t tick) {
+                    rig.usbGateway().deliver(movingFingerReport(tick));
+                });
+                const Worker hostFeedback(dt::ThreadRole::Other, kFeedbackPeriod,
+                                          [&host, n0 = *num0, n1 = *num1](std::uint32_t tick) {
+                                              const std::uint16_t target =
+                                                  (tick % 2U == 0U) ? n0 : n1;
+                                              const auto low = static_cast<std::uint16_t>(
+                                                  kRumbleBase + (tick % kRumbleSteps));
+                                              host.sendRumble(target, low, 0x2000);
+                                          });
+
+                const auto enoughMoonlight = [&] {
+                    const auto packets = host.controlPackets();
+                    std::uint64_t multi = 0;
+                    std::uint64_t motion = 0;
+                    std::uint64_t touch = 0;
+                    for (const auto& pkt : packets) {
+                        if (pkt.inputType == dish::moonproto::kInputControllerMulti) { ++multi; }
+                        if (pkt.inputType == dish::moonproto::kInputControllerMotion) { ++motion; }
+                        if (pkt.inputType == dish::moonproto::kInputControllerTouch) { ++touch; }
+                    }
+                    return multi >= kEnoughInput && motion >= kEnoughMotion &&
+                           touch >= kEnoughFeedback && pad.rumbles() >= kEnoughPadRumbles &&
+                           rig.usbGateway().writes() >= kEnoughWrites;
+                };
+
+                const auto started = hp::Clock::now();
+                const bool done = hp::pumpUntil(
+                    [&] {
+                        guiReads += guiTick(rig, slotIds);
+                        std::this_thread::sleep_for(kGuiPeriod);
+                        return hp::Clock::now() - started >= kMinRun && guiReads > 0 &&
+                               enoughMoonlight();
+                    },
+                    kRunLimitMs);
+                if (!done) { run.failed = "the Moonlight run never reached every path"; }
+            }
+
+            rig.router().setMoonlightRoutes(padId, {});
+            rig.router().setMoonlightRoutes(usbSlot, {});
+            rig.router().republish({});
+            moonManager.unbindController(padId);
+            moonManager.unbindController(usbSlot);
+        }
+        if (!hp::pumpUntil([&] { return !padPresent(rig.bridge(), padId); })) {
+            run.failed = "the bridge never closed the Moonlight virtual pad";
+        }
+    }
+    run.snap = lockstats::snapshot();
+    return run;
+}
+
 } // namespace
 
 TEST_CASE("lock law 1: the SDL input thread takes exactly today's locks", "[lockstats][laws]") {
@@ -464,4 +659,26 @@ TEST_CASE("lock law 6: the mic capture thread takes exactly today's locks", "[lo
     const LawRun run = wiredRun();
     expectExactly("AudioCapture law", acquiredBy(run.snap, dt::ThreadRole::AudioCapture),
                   kAudioCaptureMayAcquire);
+}
+
+TEST_CASE("lock law 7: Moonlight hot paths take zero locks on SdlInput, UsbReader and MoonlightRx",
+          "[lockstats][laws][moonlight]") {
+    if (!QSslSocket::supportsSsl()) { SKIP("no TLS backend for the fixture host"); }
+    const LawRun run = runMoonlightHotPathsTogether();
+    INFO(run.failed);
+    REQUIRE(run.failed.empty());
+    REQUIRE(run.snap.overflows == 0U);
+    expectExactly("Moonlight SdlInput law", acquiredBy(run.snap, dt::ThreadRole::SdlInput),
+                  kSdlInputMayAcquire);
+    expectExactly("Moonlight UsbReader law", acquiredBy(run.snap, dt::ThreadRole::UsbReader),
+                  kUsbReaderMayAcquire);
+    expectExactly("MoonlightRx law", acquiredBy(run.snap, dt::ThreadRole::MoonlightRx),
+                  kMoonlightRxMayAcquire);
+    expectExactly("Moonlight blocking law", pairsOf(run.snap.blocking), kBlockingMayHold);
+    const PairSet edges = pairsOf(run.snap.edges);
+    std::vector<std::string> cycle;
+    const bool cyclic = findCycle(edges, cycle);
+    INFO("cycle: " << joined(cycle));
+    CHECK_FALSE(cyclic);
+    expectExactly("Moonlight order law", edges, kOrderMayNest);
 }

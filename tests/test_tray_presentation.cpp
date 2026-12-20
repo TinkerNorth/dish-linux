@@ -69,3 +69,46 @@ TEST_CASE("TrayPresentation: a differing window visibility compares unequal", "[
     const TrayPresentation b{TrayActivity::Streaming, 2, false};
     REQUIRE(a != b);
 }
+
+TEST_CASE("deriveTrayPresentation: carries online, trouble, scanning, and mic with clamping",
+          "[tray]") {
+    using dish::reducer::MicIndicatorState;
+    const auto p = deriveTrayPresentation(false, 2, 3, 1, true, MicIndicatorState::Live);
+    REQUIRE(p.activity == TrayActivity::Streaming);
+    REQUIRE(p.streamingSlots == 2);
+    REQUIRE_FALSE(p.windowVisible);
+    REQUIRE(p.onlinePcs == 3);
+    REQUIRE(p.troublePcs == 1);
+    REQUIRE(p.scanning);
+    REQUIRE(p.micState == MicIndicatorState::Live);
+
+    const auto clamped = deriveTrayPresentation(true, -1, -5, -3, false);
+    REQUIRE(clamped.streamingSlots == 0);
+    REQUIRE(clamped.onlinePcs == 0);
+    REQUIRE(clamped.troublePcs == 0);
+    REQUIRE_FALSE(clamped.scanning);
+    REQUIRE(clamped.micState == MicIndicatorState::Hidden);
+}
+
+TEST_CASE("TrayPresentation: online, trouble, scanning, and mic participate in equality",
+          "[tray]") {
+    using dish::reducer::MicIndicatorState;
+    const TrayPresentation base{TrayActivity::Idle,       0, true, 2, 1, false,
+                                MicIndicatorState::Hidden};
+
+    TrayPresentation diffOnline = base;
+    diffOnline.onlinePcs = 3;
+    REQUIRE(base != diffOnline);
+
+    TrayPresentation diffTrouble = base;
+    diffTrouble.troublePcs = 0;
+    REQUIRE(base != diffTrouble);
+
+    TrayPresentation diffScan = base;
+    diffScan.scanning = true;
+    REQUIRE(base != diffScan);
+
+    TrayPresentation diffMic = base;
+    diffMic.micState = MicIndicatorState::Muted;
+    REQUIRE(base != diffMic);
+}

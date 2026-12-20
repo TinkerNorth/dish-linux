@@ -14,6 +14,9 @@
 #include <QDBusUnixFileDescriptor>
 #include <QObject>
 
+#include <cstdint>
+#include <optional>
+
 namespace dish::source {
 
 class SleepMonitor : public QObject {
@@ -49,6 +52,8 @@ class LogindSleepMonitor : public SleepMonitor {
 
     QDBusUnixFileDescriptor delayFd_;
     bool started_ = false;
+    std::optional<std::uint64_t> inFlightGeneration_;
+    std::uint64_t acquireGeneration_ = 0;
 };
 
 } // namespace dish::source

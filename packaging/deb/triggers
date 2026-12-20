@@ -1,3 +1,6 @@
 # hicolor-icon-theme's own trigger rebuilds the cache; calling
 # gtk-update-icon-cache from postinst instead is a lintian tag.
 activate-noawait /usr/share/icons/hicolor
+# desktop-file-utils's trigger updates the MIME/scheme handler cache for
+# x-scheme-handler/dish.
+activate-noawait /usr/share/applications

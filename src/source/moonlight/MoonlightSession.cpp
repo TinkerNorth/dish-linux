@@ -94,9 +94,9 @@ QString failureToken(moonlight::SessionFailure failure) {
 } // namespace
 
 MoonlightSession::MoonlightSession(MoonlightHttp* http, repository::MoonlightHost host,
-                                   QObject* parent)
+                                   QObject* parent, const PriorityRequester* priority)
     : QObject(parent), http_(http), host_(std::move(host)),
-      control_(std::make_unique<MoonlightControlStream>()),
+      control_(std::make_unique<MoonlightControlStream>(priority)),
       rtsp_(std::make_unique<MoonlightRtspClient>()) {
     // Both handlers run on the control stream's service thread. A link change and
     // a TERMINATION only emit, and the queued connections below are what hop
@@ -787,21 +787,24 @@ void MoonlightSession::sendTouchFrame(std::uint8_t controllerNumber,
                                       const moonlight::TouchFinger& finger0,
                                       const moonlight::TouchFinger& finger1, bool buttonPressed) {
     if (controllerNumber >= moonlight::kMaxPads) { return; }
-    std::vector<moonlight::TouchEvent> events;
-    std::optional<bool> clickEdge;
-    {
-        std::lock_guard<thread::TrackedMutex> lock(touchMtx_);
-        PadTouch& pad = touch_[controllerNumber];
-        const moonlight::TouchFinger nothing;
-        events = pad.reaches ? pad.lastFrame.diff(finger0, finger1)
-                             : pad.lastFrame.diff(nothing, nothing);
-        // A pad whose touches do not reach the host clicks nothing on it either.
-        clickEdge = flipClick(controllerNumber, buttonPressed && pad.reaches);
+    const std::uint32_t resetGen = touchResetGen_[controllerNumber].load(std::memory_order_acquire);
+    if (resetGen != lastTouchResetGen_[controllerNumber]) {
+        touchDiffer_[controllerNumber].reset();
+        lastTouchResetGen_[controllerNumber] = resetGen;
     }
+    const bool reaches = !bits::anySet(bits::u32(touchOffMask_.load(std::memory_order_relaxed)),
+                                       1U << bits::u32(controllerNumber));
+    const moonlight::TouchFinger nothing;
+    const moonlight::MoonlightTouchDiffer::TouchBatch batch =
+        reaches ? touchDiffer_[controllerNumber].diffBatch(finger0, finger1)
+                : touchDiffer_[controllerNumber].diffBatch(nothing, nothing);
+    // A pad whose touches do not reach the host clicks nothing on it either.
+    const std::optional<bool> clickEdge = flipClick(controllerNumber, buttonPressed && reaches);
     // The click first: it is a button in the pad frame, which the host reads before the finger
     // that made it.
     if (clickEdge.has_value()) { replayWithClick(controllerNumber, *clickEdge); }
-    for (const auto& event : events) {
+    for (std::size_t i = 0; i < batch.count; ++i) {
+        const auto& event = batch.events[i];
         control_->sendControllerTouch(controllerNumber, event.eventType, event.pointerId, event.x,
                                       event.y, event.pressure);
     }
@@ -809,16 +812,17 @@ void MoonlightSession::sendTouchFrame(std::uint8_t controllerNumber,
 
 void MoonlightSession::setTouchReaches(std::uint8_t controllerNumber, bool reaches) {
     if (controllerNumber >= moonlight::kMaxPads) { return; }
-    std::lock_guard<thread::TrackedMutex> lock(touchMtx_);
-    touch_[controllerNumber].reaches = reaches;
+    const std::uint32_t bit = 1U << bits::u32(controllerNumber);
+    const std::uint32_t off = bits::u32(touchOffMask_.load(std::memory_order_relaxed));
+    touchOffMask_.store(bits::low16(reaches ? (off & ~bit) : (off | bit)),
+                        std::memory_order_relaxed);
 }
 
 // The pad the host builds next under this number holds no contact and no click.
 void MoonlightSession::forgetTouchFrame(std::uint8_t controllerNumber) {
     if (controllerNumber >= moonlight::kMaxPads) { return; }
     flipClick(controllerNumber, false);
-    std::lock_guard<thread::TrackedMutex> lock(touchMtx_);
-    touch_[controllerNumber].lastFrame.reset();
+    touchResetGen_[controllerNumber].fetch_add(1, std::memory_order_release);
 }
 
 void MoonlightSession::onHostEvent(const moonwire::HostEvent& event) {

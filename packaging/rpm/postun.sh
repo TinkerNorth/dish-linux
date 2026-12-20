@@ -5,4 +5,7 @@ if [ "$1" = 0 ]; then
         /usr/bin/udevadm control --reload-rules >/dev/null 2>&1 || :
         /usr/bin/udevadm trigger --subsystem-match=hidraw >/dev/null 2>&1 || :
     fi
+    if [ -x /usr/bin/update-desktop-database ]; then
+        /usr/bin/update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || :
+    fi
 fi

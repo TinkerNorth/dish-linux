@@ -99,6 +99,7 @@ class UpdateChecker : public QObject {
     qint64 lastManualCheckMs_ = 0;
     bool started_ = false;
     bool flatpakManaged_ = false;
+    bool productionConnectivity_ = false;
     ClockFn clock_;
 };
 

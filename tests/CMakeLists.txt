@@ -303,7 +303,11 @@ set(DISH_TEST_SOURCES
     test_tokens_bridge.cpp
     test_foreground_discovery.cpp
     test_bluetooth_radio_probe.cpp
-    test_dish_1_0_parity.cpp)
+    test_deep_link.cpp
+    test_single_instance.cpp
+    test_background_portal.cpp
+    test_dish_1_0_parity.cpp
+    test_performance_guards.cpp)
 
 add_executable(DishTests ${DISH_TEST_SOURCES})
 target_link_libraries(DishTests
@@ -382,10 +386,12 @@ endif()
 # QCoreApplication.
 if(DISH_LOCK_STATS)
     add_executable(DishLockLawTests main.cpp test_lock_laws.cpp)
+    target_include_directories(DishLockLawTests
+        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/enet/include)
     target_link_libraries(DishLockLawTests
         PRIVATE
             dish_core
             Catch2::Catch2
             dish_warnings)
-    catch_discover_tests(DishLockLawTests)
+    catch_discover_tests(DishLockLawTests PROPERTIES SKIP_RETURN_CODE 4)
 endif()

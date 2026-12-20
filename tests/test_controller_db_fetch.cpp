@@ -22,6 +22,7 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSettings>
@@ -633,4 +634,112 @@ TEST_CASE("future reader: the Bluetooth Steam Controller reads as in dbVersion 1
     REQUIRE(served != nullptr);
     REQUIRE(before != nullptr);
     CHECK(*served == *before);
+}
+
+TEST_CASE("controller db store: load parses only the winning catalog on startup",
+          "[controllerdb][startup]") {
+    CheckRig rig;
+    // Cold start with no cache parses the bundled copy exactly once.
+    CHECK(rig.store.parseCount() == 1);
+    CHECK(rig.store.bundledLoaded());
+    CHECK(rig.store.active() == rig.store.bundled());
+
+    // Build a clean v2 cache containing only live verified records (no inert or
+    // Flagged rows): startup parses ONLY the cache and defers bundled until asked.
+    const DbFiles bundledFiles = readDbFolder(QStringLiteral(DISH_CONTROLLER_DB_DIR));
+    DbFiles cleanV2 = bundledFiles;
+    {
+        QJsonObject root =
+            QJsonDocument::fromJson(bundledFiles.files.value(QStringLiteral("controllers.json")))
+                .object();
+        QJsonArray liveOnly;
+        for (const QJsonValue& val : root.value(QStringLiteral("records")).toArray()) {
+            if (val.toObject().value(QStringLiteral("id")).toString() ==
+                QStringLiteral("sony-dualsense")) {
+                liveOnly.append(val);
+            }
+        }
+        REQUIRE(liveOnly.size() == 1);
+        root[QStringLiteral("dbVersion")] = 2;
+        root[QStringLiteral("records")] = liveOnly;
+        cleanV2.files[QStringLiteral("controllers.json")] =
+            QJsonDocument(root).toJson(QJsonDocument::Compact);
+        QJsonObject files;
+        for (const auto& [path, bytes] : cleanV2.files.asKeyValueRange()) {
+            QJsonObject entry;
+            entry[QStringLiteral("sha256")] = QString::fromLatin1(
+                QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+            entry[QStringLiteral("bytes")] = static_cast<qint64>(bytes.size());
+            files[path] = entry;
+        }
+        QJsonObject manifest;
+        manifest[QStringLiteral("schema")] = 1;
+        manifest[QStringLiteral("dbVersion")] = 2;
+        manifest[QStringLiteral("publishedAt")] = QStringLiteral("2026-11-20T00:00:00Z");
+        manifest[QStringLiteral("files")] = files;
+        cleanV2.manifest = QJsonDocument(manifest).toJson();
+    }
+    rig.serve(cleanV2);
+    rig.coordinator.checkNow();
+    REQUIRE(rig.store.state().value().activeVersion == 2);
+
+    ControllerDbStore cachedStart(&rig.prefs, QStringLiteral(DISH_CONTROLLER_DB_DIR),
+                                  rig.dir.filePath(QStringLiteral("cache")));
+    cachedStart.load();
+    CHECK(cachedStart.parseCount() == 1);
+    CHECK_FALSE(cachedStart.bundledLoaded());
+    CHECK(cachedStart.bundledIfLoaded() == nullptr);
+    CHECK(cachedStart.state().value().bundledVersion == 1);
+    CHECK(cachedStart.state().value().activeVersion == 2);
+    CHECK(cachedStart.state().value().source == DbSource::Cache);
+
+    // Asking for bundled() later loads it lazily on demand.
+    const auto lazyBundled = cachedStart.bundled();
+    REQUIRE(lazyBundled != nullptr);
+    CHECK(lazyBundled->dbVersion() == 1);
+    CHECK(cachedStart.bundledLoaded());
+    CHECK(cachedStart.parseCount() == 2);
+
+    // A cached v2 catalog containing inert records eagerly loads bundled so
+    // PadModel fallback still resolves against bundled rows.
+    QTemporaryDir fallbackDir;
+    ControllerDbPreferenceStore fallbackPrefs(std::make_unique<QSettings>(
+        fallbackDir.filePath(QStringLiteral("prefs.ini")), QSettings::IniFormat));
+    const DbFiles inertV2 = republished(bundledFiles, 2);
+    const auto inertCatalog =
+        dish::source::controllerdb::catalogFromFiles(inertV2, DbSource::Cache);
+    REQUIRE(inertCatalog != nullptr);
+    {
+        ControllerDbStore seeder(&fallbackPrefs, QStringLiteral(DISH_CONTROLLER_DB_DIR),
+                                 fallbackDir.filePath(QStringLiteral("cache")));
+        seeder.load();
+        REQUIRE(seeder.commit(inertV2, inertCatalog));
+    }
+    ControllerDbStore fallbackStart(&fallbackPrefs, QStringLiteral(DISH_CONTROLLER_DB_DIR),
+                                    fallbackDir.filePath(QStringLiteral("cache")));
+    fallbackStart.load();
+    CHECK(fallbackStart.state().value().source == DbSource::Cache);
+    CHECK(fallbackStart.bundledLoaded());
+    CHECK(fallbackStart.bundledIfLoaded() != nullptr);
+    CHECK(fallbackStart.parseCount() == 2);
+
+    // A cache whose version is not newer than bundled is skipped without parsing it.
+    QTemporaryDir equalDir;
+    ControllerDbPreferenceStore equalPrefs(std::make_unique<QSettings>(
+        equalDir.filePath(QStringLiteral("prefs.ini")), QSettings::IniFormat));
+    const auto v1Catalog =
+        dish::source::controllerdb::catalogFromFiles(bundledFiles, DbSource::Cache);
+    REQUIRE(v1Catalog != nullptr);
+    {
+        ControllerDbStore seeder(&equalPrefs, QStringLiteral(DISH_CONTROLLER_DB_DIR),
+                                 equalDir.filePath(QStringLiteral("cache")));
+        seeder.load();
+        REQUIRE(seeder.commit(bundledFiles, v1Catalog));
+    }
+    ControllerDbStore equalStart(&equalPrefs, QStringLiteral(DISH_CONTROLLER_DB_DIR),
+                                 equalDir.filePath(QStringLiteral("cache")));
+    equalStart.load();
+    CHECK(equalStart.parseCount() == 1);
+    CHECK(equalStart.bundledLoaded());
+    CHECK(equalStart.state().value().source == DbSource::Bundled);
 }
