@@ -35,8 +35,9 @@ PairingOutcome::Arm PairingOutcome::classify(const models::PairResponse& respons
     case reducer::PairVerdict::Unreachable:
         break;
     }
-    return Unreachable{response.error.value_or(
-        QCoreApplication::translate("dish::net::PairingOutcome", "Server unreachable"))};
+    return Unreachable{response.error.value_or(QCoreApplication::translate(
+                           "dish::net::PairingOutcome", "Server unreachable")),
+                       response.failure};
 }
 
 } // namespace dish::net

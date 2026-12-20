@@ -72,11 +72,21 @@ class ControllerDbStore : public arch::StateSource<ControllerDbStatus> {
     ControllerDbStore(source::ControllerDbPreferenceStore* prefs, QString bundledDir,
                       QString cacheRoot);
 
-    // Reads the bundled copy and the cache and puts the newer in force.
+    // Inspects manifests first, verifying and parsing the winning catalog
+    // (newer valid cache, else bundled). When a cached catalog wins and has no
+    // inert or Flagged records requiring bundled fallback, parsing the bundled
+    // 360 KB controller JSON is deferred until bundled() is explicitly requested.
     void load();
 
     cdb::CatalogPtr active() const { return active_; }
-    cdb::CatalogPtr bundled() const { return bundled_; }
+    // Lazily loads the bundled catalog on demand if startup activated a newer
+    // cache without needing bundled fallback.
+    cdb::CatalogPtr bundled() const;
+    // Returns the bundled catalog if already in memory (guaranteed non-null
+    // whenever active() has any inert or Flagged record).
+    cdb::CatalogPtr bundledIfLoaded() const { return bundled_; }
+    bool bundledLoaded() const { return bundled_ != nullptr; }
+    int parseCount() const { return parseCount_; }
 
     // Writes a verified download into its own folder, then moves `current` onto it and puts it in
     // force. False when any write failed; the previous database then stays in force.
@@ -86,13 +96,19 @@ class ControllerDbStore : public arch::StateSource<ControllerDbStatus> {
     void recordCheck(std::int64_t atMs, cdb::CheckResult result);
 
   private:
-    cdb::CatalogPtr loadCache() const;
+    static std::optional<int> readManifestVersion(const QString& dir);
+    QString cacheFolderPath() const;
+    cdb::CatalogPtr loadBundled() const;
+    cdb::CatalogPtr loadCache(const QString& folder) const;
     void publish();
 
     source::ControllerDbPreferenceStore* prefs_;
     const QString bundledDir_;
     const QString cacheRoot_;
-    cdb::CatalogPtr bundled_;
+    int bundledVersion_ = 0;
+    mutable cdb::CatalogPtr bundled_;
+    mutable bool bundledLoadAttempted_ = false;
+    mutable int parseCount_ = 0;
     cdb::CatalogPtr active_;
 };
 

@@ -6,6 +6,7 @@
 #include "core/moonlight/MoonlightHostIdentity.h"
 
 #include "core/moonlight/MoonlightXml.h"
+#include "core/reducer/ForegroundDiscovery.h"
 #include "source/moonlight/MoonlightDiscovery.h"
 #include "source/moonlight/MoonlightLog.h"
 
@@ -15,6 +16,7 @@
 #include <QtConcurrent>
 
 #include <algorithm>
+#include <unordered_set>
 
 namespace dish::source::moon {
 namespace {
@@ -38,11 +40,30 @@ QList<MoonlightApp> appsFromXml(const std::string& xml) {
     return apps;
 }
 
+std::vector<reducer::DiscoveredHostSignature> moonlightSignatures(const QList<MoonlightRow>& rows) {
+    std::vector<reducer::DiscoveredHostSignature> out;
+    out.reserve(static_cast<std::size_t>(rows.size()));
+    for (const auto& r : rows) {
+        out.push_back(reducer::DiscoveredHostSignature{
+            r.uuid.toStdString(),
+            r.name.toStdString(),
+            r.address.toStdString(),
+            r.httpPort,
+            r.discovered,
+            r.paired,
+            static_cast<int>(r.trust),
+        });
+    }
+    return out;
+}
+
 } // namespace
 
-MoonlightManager::MoonlightManager(const std::shared_ptr<QSettings>& settings, QObject* parent)
+MoonlightManager::MoonlightManager(const std::shared_ptr<QSettings>& settings, QObject* parent,
+                                   const PriorityRequester* priority)
     : QObject(parent), settings_(settings), identityRepo_(settings), hostRepo_(settings),
-      http_(new MoonlightHttp(this)), pairingFlow_(std::make_unique<MoonlightPairingFlow>(http_)) {
+      http_(new MoonlightHttp(this)), pairingFlow_(std::make_unique<MoonlightPairingFlow>(http_)),
+      priority_(priority) {
     deviceName_ = QStringLiteral("Dish (%1)").arg(QHostInfo::localHostName());
 
     QObject::connect(pairingFlow_.get(), &MoonlightPairingFlow::pinReady, this,
@@ -89,7 +110,14 @@ MoonlightManager::MoonlightManager(const std::shared_ptr<QSettings>& settings, Q
         });
 }
 
-MoonlightManager::~MoonlightManager() { stopSessions(); }
+MoonlightManager::~MoonlightManager() {
+    if (discoveryCancel_) {
+        discoveryCancel_->store(true, std::memory_order_relaxed);
+        discoveryCancel_.reset();
+    }
+    ++discoveryGeneration_;
+    stopSessions();
+}
 
 void MoonlightManager::stopSessions() {
     for (auto* session : sessions_) { session->stop(); }
@@ -118,6 +146,7 @@ MoonlightRow MoonlightManager::rememberedRow(const repository::MoonlightHost& ho
     row.lastAppId = host.lastAppId;
     row.lastAppName = host.lastAppName;
     row.controllerType = host.controllerType;
+    row.httpPort = host.httpPort;
     const auto* session = sessions_.value(host.uuid, nullptr);
     if (session != nullptr) {
         row.link = session->linkState();
@@ -178,24 +207,50 @@ std::optional<MoonlightRow> MoonlightManager::row(const QString& uuid) const {
     return std::nullopt;
 }
 
-void MoonlightManager::startDiscovery() {
-    if (scanning_) {
-        qCDebug(lcMoon) << "discovery already running; coalesced";
-        return;
+void MoonlightManager::stopDiscovery() {
+    if (discoveryCancel_) {
+        discoveryCancel_->store(true, std::memory_order_relaxed);
+        discoveryCancel_.reset();
     }
-    scanning_ = true;
-    emit scanningChanged();
-    auto* watcher = new QFutureWatcher<QList<DiscoveredMoonlightHost>>(this);
-    QObject::connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
-        onDiscovered(watcher->result());
-        watcher->deleteLater();
+    ++discoveryGeneration_;
+    if (scanning_) {
         scanning_ = false;
         emit scanningChanged();
+    }
+}
+
+void MoonlightManager::startDiscovery(bool force) {
+    if (scanning_) {
+        if (!force) {
+            qCDebug(lcMoon) << "discovery already running; coalesced";
+            return;
+        }
+        if (discoveryCancel_) { discoveryCancel_->store(true, std::memory_order_relaxed); }
+    } else {
+        scanning_ = true;
+        emit scanningChanged();
+    }
+    const std::uint64_t gen = ++discoveryGeneration_;
+    auto cancel = std::make_shared<std::atomic<bool>>(false);
+    discoveryCancel_ = cancel;
+    auto* watcher = new QFutureWatcher<QList<DiscoveredMoonlightHost>>(this);
+    QObject::connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, gen, cancel] {
+        const QList<DiscoveredMoonlightHost> found = watcher->result();
+        watcher->deleteLater();
+        if (gen != discoveryGeneration_ || cancel->load(std::memory_order_relaxed)) { return; }
+        scanning_ = false;
+        onDiscovered(found);
+        emit scanningChanged();
     });
-    watcher->setFuture(QtConcurrent::run([] { return MoonlightDiscovery::discover(); }));
+    watcher->setFuture(QtConcurrent::run([cancel] {
+        return MoonlightDiscovery::discover(MoonlightDiscovery::kDefaultTimeoutMs, cancel.get());
+    }));
 }
 
 void MoonlightManager::onDiscovered(const QList<DiscoveredMoonlightHost>& hosts) {
+    const auto before = moonlightSignatures(rows());
+    std::vector<std::string> seenIds;
+    seenIds.reserve(static_cast<std::size_t>(hosts.size()));
     for (const auto& found : hosts) {
         // ONE HOST, ONE ID, and the address is it. mDNS here advertises no
         // uniqueid, so the address is the only identifier both the found and
@@ -205,20 +260,28 @@ void MoonlightManager::onDiscovered(const QList<DiscoveredMoonlightHost>& hosts)
         // never promoted to a key, because a rekey would have to migrate all
         // three at once. The cost is that a host which moves address arrives
         // as a new row, which is the same trade the satellite pool makes.
-        //
-        // A sweep MERGES. Nothing here removes an entry a previous sweep found,
-        // so a pass that answers with less than the last one cannot delete a
-        // host the user is in the middle of using.
         const QString key = synthUuidForAddress(found.address);
         MoonlightRow row;
         row.uuid = key;
         row.name = found.name;
         row.address = found.address;
+        row.httpPort = found.httpPort;
         row.discovered = true;
         discovered_.insert(key, row);
+        seenIds.push_back(key.toStdString());
     }
+    // Prune offline discovered hosts after 2 consecutive missed sweeps (D-83)
+    // so transient single-sweep mDNS drops don't flicker while dead hosts
+    // never linger indefinitely. Any host currently pairing stays pinned.
+    std::unordered_set<std::string> pinnedIds;
+    if (pairingFlow_->active() && !pairingFlow_->hostUuid().isEmpty()) {
+        pinnedIds.insert(pairingFlow_->hostUuid().toStdString());
+    }
+    const auto pruned = reducer::advanceDiscoveryGrace(discoveredMisses_, seenIds, pinnedIds);
+    for (const auto& pid : pruned) { discovered_.remove(QString::fromStdString(pid)); }
+    const auto after = moonlightSignatures(rows());
     qCInfo(lcMoon) << "discovery found" << hosts.size() << "host(s)";
-    emit rowsChanged();
+    if (!reducer::discoveredHostListsEqual(before, after)) { emit rowsChanged(); }
 }
 
 void MoonlightManager::addManualHost(const QString& address, const QString& name, int httpPort,
@@ -228,8 +291,10 @@ void MoonlightManager::addManualHost(const QString& address, const QString& name
     row.uuid = key;
     row.name = name.isEmpty() ? address : name;
     row.address = address;
+    row.httpPort = httpPort;
     row.discovered = true;
     discovered_.insert(key, row);
+    discoveredMisses_[key.toStdString()] = 0;
     // Persist the ports on a stub host so a later pair() has them.
     repository::MoonlightHost stub;
     stub.uuid = key;
@@ -246,6 +311,84 @@ void MoonlightManager::addManualHost(const QString& address, const QString& name
     // all. The hosts screen probes every row it already has when it opens, so
     // a row added afterwards is the one case nothing would ever ask about.
     probe(key);
+}
+
+void MoonlightManager::cancelCustomProbe() { ++customProbeGen_; }
+
+void MoonlightManager::probeAndAddManualHost(const QString& address, const QString& name,
+                                             int httpPort, int httpsPort,
+                                             CustomProbeCallback done) {
+    const QString trimmedAddress = address.trimmed();
+    const QString trimmedName = name.trimmed();
+    const int effectiveHttpPort = httpPort > 0 ? httpPort : 47989;
+    const int effectiveHttpsPort = httpsPort > 0 ? httpsPort : 47984;
+    if (trimmedAddress.isEmpty()) {
+        if (done) { done(false, reducer::TransportFailure::Unreachable, 0); }
+        return;
+    }
+
+    ensureIdentityLoaded();
+    const std::uint64_t gen = ++customProbeGen_;
+    http_->getPlainResult(
+        trimmedAddress, effectiveHttpPort, QStringLiteral("/serverinfo"), QUrlQuery(),
+        [this, gen, trimmedAddress, trimmedName, effectiveHttpPort, effectiveHttpsPort,
+         done = std::move(done)](int status, reducer::TransportFailure failure,
+                                 const QByteArray& body) {
+            if (gen != customProbeGen_) { return; }
+            const std::optional<moonxml::ServerInfo> info =
+                status == 200 ? moonxml::parseServerInfo(body.toStdString())
+                              : std::optional<moonxml::ServerInfo>{};
+            if (!info) {
+                qCInfo(lcMoon) << "custom Moonlight probe of" << trimmedAddress << "failed; HTTP"
+                               << status;
+                if (done) { done(false, failure, status); }
+                return;
+            }
+
+            const QString effectiveName = !trimmedName.isEmpty() ? trimmedName
+                                          : !info->hostname.empty()
+                                              ? QString::fromStdString(info->hostname)
+                                              : trimmedAddress;
+            const int resolvedHttpsPort = (effectiveHttpsPort == 47984 && info->httpsPort > 0)
+                                              ? info->httpsPort
+                                              : effectiveHttpsPort;
+
+            const QString key = synthUuidForAddress(trimmedAddress);
+            MoonlightRow row;
+            row.uuid = key;
+            row.name = effectiveName;
+            row.address = trimmedAddress;
+            row.httpPort = effectiveHttpPort;
+            row.discovered = true;
+            discovered_.insert(key, row);
+            discoveredMisses_[key.toStdString()] = 0;
+
+            const auto existing = hostRepo_.get(key);
+            repository::MoonlightHost stub;
+            stub.uuid = key;
+            stub.name = effectiveName;
+            stub.address = trimmedAddress;
+            stub.httpPort = effectiveHttpPort;
+            stub.httpsPort = resolvedHttpsPort;
+            hostRepo_.upsert(stub);
+
+            if (existing && existing->paired()) {
+                emit rowsChanged();
+                probe(key);
+            } else {
+                HostProbe& verdict = probes_[key];
+                verdict.inFlight = false;
+                verdict.answered = true;
+                verdict.paired = false;
+                verdict.identityChanged = false;
+                verdict.trustRejected = false;
+                verdict.appVersion = QString::fromStdString(info->appVersion);
+                finishProbe(key);
+            }
+            qCInfo(lcMoon) << "custom Moonlight probe succeeded for" << trimmedAddress
+                           << effectiveHttpPort << resolvedHttpsPort;
+            if (done) { done(true, reducer::TransportFailure::None, status); }
+        });
 }
 
 // A Pair that ends before the wire is still an ANSWER. It records the refusal
@@ -437,6 +580,18 @@ QString MoonlightManager::serverAppVersion(const QString& uuid) const {
 // for a host there is a certificate to ask it with; `currentgame` / `state` from this port describe
 // nobody, so they are not read here at all.
 void MoonlightManager::probe(const QString& uuid) {
+    if (probingGuard_.contains(uuid)) {
+        qCDebug(lcMoon) << "probe of" << uuid << "re-entered synchronously; ignored";
+        return;
+    }
+    probingGuard_.insert(uuid);
+    struct Guard {
+        QSet<QString>* set;
+        QString key;
+        ~Guard() { set->remove(key); }
+    };
+    const Guard guard{&probingGuard_, uuid};
+
     const auto target = probeTargetFor(uuid);
     if (!target) {
         // Nothing to ask, so probeFinished has to fire anyway: a caller that waits for it (the
@@ -525,17 +680,32 @@ void MoonlightManager::onAppListReply(const QString& uuid, quint64 epoch, const 
 }
 
 void MoonlightManager::refreshApps(const QString& uuid) {
+    if (refreshingAppsGuard_.contains(uuid)) {
+        qCDebug(lcMoon) << "applist on" << uuid << "re-entered synchronously; ignored";
+        return;
+    }
+    refreshingAppsGuard_.insert(uuid);
+    struct Guard {
+        QSet<QString>* set;
+        QString key;
+        ~Guard() { set->remove(key); }
+    };
+    const Guard guard{&refreshingAppsGuard_, uuid};
+
     ensureIdentityLoaded();
     const auto host = hostRepo_.get(uuid);
+    const bool existed = appCache_.contains(uuid);
     AppCache& cache = appCache_[uuid];
     if (!host || !host->paired()) {
         // The app list is HTTPS and paired-only; saying "no apps" here would present a 404 as a
-        // fact about the host.
+        // fact about the host. Only notify on a real transition so repeated refreshes against an
+        // unpaired host stay silent instead of spinning observers.
+        const bool changed = !existed || cache.inFlight || cache.read || !cache.failed;
         cache.inFlight = false;
         cache.read = false;
         cache.failed = true;
         qCInfo(lcMoon) << "applist on" << uuid << "not attempted: host is not paired";
-        emit appsChanged(uuid);
+        if (changed) { emit appsChanged(uuid); }
         return;
     }
     if (cache.inFlight) {
@@ -562,7 +732,7 @@ QList<MoonlightApp> MoonlightManager::apps(const QString& uuid) const {
 
 MoonlightSession* MoonlightManager::ensureSession(const repository::MoonlightHost& host) {
     if (auto* existing = sessions_.value(host.uuid, nullptr)) { return existing; }
-    auto* session = new MoonlightSession(http_, host, this);
+    auto* session = new MoonlightSession(http_, host, this, priority_);
     wireSession(session, host.uuid);
     sessions_.insert(host.uuid, session);
     return session;
@@ -813,6 +983,17 @@ moonlight::SessionUiInputs MoonlightManager::uiInputs(const QString& uuid,
     return in;
 }
 
+void MoonlightManager::disconnectHost(const QString& uuid) {
+    if (uuid.isEmpty()) { return; }
+    cancelPairingWith(uuid);
+    if (auto* session = sessions_.value(uuid, nullptr)) {
+        const MoonlightLinkState link = session->linkState();
+        if (link == MoonlightLinkState::Linking || link == MoonlightLinkState::Live) {
+            session->stop(/*handBackApp=*/true);
+        }
+    }
+}
+
 void MoonlightManager::quitHostApp(const QString& uuid) {
     ensureIdentityLoaded();
     const auto host = hostRepo_.get(uuid);
@@ -865,6 +1046,7 @@ void MoonlightManager::dropRecordsFor(const QString& uuid) {
     hostRepo_.forgetBindingsForHost(uuid);
     hostRepo_.remove(uuid);
     discovered_.remove(uuid);
+    discoveredMisses_.erase(uuid.toStdString());
     probes_.remove(uuid);
     appCache_.remove(uuid);
     if (pairingRefusedUuid_ == uuid) {

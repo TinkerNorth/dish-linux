@@ -44,6 +44,16 @@ std::int64_t nowSteadyUs() {
                std::chrono::steady_clock::now().time_since_epoch())
         .count();
 }
+
+inline void spinPause() noexcept {
+#if defined(__x86_64__) || defined(__i386__)
+    __builtin_ia32_pause();
+#elif defined(__aarch64__)
+    __asm__ __volatile__("yield" ::: "memory");
+#else
+    std::this_thread::yield();
+#endif
+}
 } // namespace
 
 // libsodium is initialised by the process's main before anything constructs this, and a failure
@@ -131,6 +141,7 @@ void SatelliteClient::setConnectionParams(const std::array<std::uint8_t, 4>& tok
     backendAvailable_.store(-1, std::memory_order_relaxed);
     activeControllerCount_.store(-1, std::memory_order_relaxed);
     sessionCloseReason_.store(-1, std::memory_order_relaxed);
+    pointerRefused_.store(false, std::memory_order_relaxed);
     // A stale in-flight stamp must not pair with the new session's first ack.
     pingSentUs_.store(0, std::memory_order_relaxed);
     {
@@ -246,25 +257,52 @@ std::array<std::uint8_t, 16> SatelliteClient::encodeTouchpadPayload(
     return out;
 }
 
+std::array<std::uint8_t, 18>
+SatelliteClient::encodeSessionPointerPayload(const reducer::TouchpadForward& f) {
+    std::array<std::uint8_t, 18> out{};
+    out[0] = reducer::pointerFingerFlags(f);
+    out[1] = reducer::pointerButtons(f);
+    auto storeLe16 = [&out](int off, std::int16_t v) {
+        bits::storeLe16(out.data() + off, bits::asUint16(v));
+    };
+    out[2] = f.finger0Id;
+    storeLe16(3, f.finger0X);
+    storeLe16(5, f.finger0Y);
+    out[7] = f.finger1Id;
+    storeLe16(8, f.finger1X);
+    storeLe16(10, f.finger1Y);
+    bits::storeLe32(out.data() + 12, f.eventTimeMs);
+    storeLe16(16, f.scrollV);
+    return out;
+}
+
 std::array<std::uint8_t, 19>
 SatelliteClient::encodePointerPayload(std::uint8_t controllerIndex,
                                       const reducer::TouchpadForward& f) {
     std::array<std::uint8_t, 19> out{};
     out[0] = controllerIndex;
-    out[1] = reducer::pointerFingerFlags(f);
-    out[2] = reducer::pointerButtons(f);
-    auto storeLe16 = [&out](int off, std::int16_t v) {
-        bits::storeLe16(out.data() + off, bits::asUint16(v));
-    };
-    out[3] = f.finger0Id;
-    storeLe16(4, f.finger0X);
-    storeLe16(6, f.finger0Y);
-    out[8] = f.finger1Id;
-    storeLe16(9, f.finger1X);
-    storeLe16(11, f.finger1Y);
-    bits::storeLe32(out.data() + 13, f.eventTimeMs);
-    storeLe16(17, f.scrollV);
+    const auto body = encodeSessionPointerPayload(f);
+    std::memcpy(out.data() + 1, body.data(), body.size());
     return out;
+}
+
+bool SatelliteClient::sendSessionPointer(bool finger0Active, std::uint8_t finger0Id,
+                                         std::int16_t finger0X, std::int16_t finger0Y,
+                                         bool finger1Active, std::uint8_t finger1Id,
+                                         std::int16_t finger1X, std::int16_t finger1Y,
+                                         bool buttonPressed, std::uint32_t eventTimeMs,
+                                         bool rightPressed, std::int16_t scrollV) {
+    if (!proto::settledSpeaksSessionPointer(
+            settledProtocolVersion_.load(std::memory_order_relaxed))) {
+        return false;
+    }
+    reducer::TouchpadForward f = reducer::assembleTouchpadForward(
+        finger0Active, finger0Id, finger0X, finger0Y, finger1Active, finger1Id, finger1X, finger1Y,
+        buttonPressed, eventTimeMs);
+    f.rightPressed = rightPressed;
+    f.scrollV = scrollV;
+    const auto payload = encodeSessionPointerPayload(f);
+    return sendEncrypted(kMsgPointer, payload.data(), payload.size());
 }
 
 void SatelliteClient::sendTouchpad(int controllerIndex, bool finger0Active, std::uint8_t finger0Id,
@@ -304,11 +342,8 @@ bool SatelliteClient::sendMicAudio(int controllerIndex, std::uint16_t seq, const
     if (opus == nullptr || opusLen == 0 || opusLen > proto::kAudioWireMaxOpusBytes) {
         return false;
     }
-    std::array<std::uint8_t, proto::kUdpMaxInnerPayloadBytes> payload{};
     const auto header = encodeAudioFrameHeader(static_cast<std::uint8_t>(controllerIndex), seq);
-    std::memcpy(payload.data(), header.data(), header.size());
-    std::memcpy(payload.data() + header.size(), opus, opusLen);
-    return sendEncrypted(kMsgMicAudio, payload.data(), header.size() + opusLen);
+    return sendEncryptedParts(kMsgMicAudio, header.data(), header.size(), opus, opusLen);
 }
 
 bool SatelliteClient::readMaterial(Material& out, std::uint32_t& generation) const {
@@ -317,11 +352,22 @@ bool SatelliteClient::readMaterial(Material& out, std::uint32_t& generation) con
 }
 
 void SatelliteClient::holdSendGate() {
-    std::uint32_t free = 0;
-    while (!sendGate_.compare_exchange_weak(free, 1, std::memory_order_acquire,
-                                            std::memory_order_relaxed)) {
-        free = 0;
-        std::this_thread::yield();
+    if (sendGate_.exchange(1, std::memory_order_acquire) == 0) { return; }
+    // Test-and-test-and-set with brief CPU pause backoff (~<1 µs) to avoid
+    // cache-line invalidation storms and immediate sched_yield() syscalls under
+    // brief multi-thread contention (e.g. SdlInput + AudioCapture).
+    constexpr unsigned kPauseSpins = 32;
+    unsigned spins = 0;
+    for (;;) {
+        while (sendGate_.load(std::memory_order_relaxed) != 0) {
+            if (spins < kPauseSpins) {
+                ++spins;
+                spinPause();
+            } else {
+                std::this_thread::yield();
+            }
+        }
+        if (sendGate_.exchange(1, std::memory_order_acquire) == 0) { return; }
     }
 }
 
@@ -329,56 +375,79 @@ void SatelliteClient::releaseSendGate() { sendGate_.store(0, std::memory_order_r
 
 bool SatelliteClient::sendEncrypted(std::uint16_t msgType, const std::uint8_t* payload,
                                     std::size_t len) {
-    if (sock_ < 0) { return false; }
-    // Datagram ceiling. Nothing legitimate approaches it — everything but
-    // audio sits under 30 bytes, and a real 20 ms Opus packet is ~80-240 — so
-    // an oversize payload is a caller bug: refuse it here rather than emit a
-    // fragmented datagram the satellite would truncate and fail the AEAD on.
-    // Logged once per client, not per frame (see oversizeSendLogged_).
-    if (len > proto::kUdpMaxInnerPayloadBytes) {
+    return sendEncryptedParts(msgType, nullptr, 0, payload, len);
+}
+
+bool SatelliteClient::sendEncryptedParts(std::uint16_t msgType, const std::uint8_t* prefix,
+                                         std::size_t prefixLen, const std::uint8_t* payload,
+                                         std::size_t payloadLen) {
+    if (sock_.load(std::memory_order_relaxed) < 0) { return false; }
+    if ((prefix == nullptr && prefixLen > 0) || (payload == nullptr && payloadLen > 0)) {
+        return false;
+    }
+    // Datagram ceiling (overflow-safe before summing prefixLen + payloadLen).
+    // Nothing legitimate approaches it — everything but audio sits under 30 bytes,
+    // and a real 20 ms Opus packet is ~80-240 — so an oversize payload is a caller
+    // bug: refuse it here rather than emit a fragmented datagram the satellite
+    // would truncate and fail the AEAD on. Logged once per client, not per frame
+    // (see oversizeSendLogged_).
+    if (prefixLen > proto::kUdpMaxInnerPayloadBytes ||
+        payloadLen > proto::kUdpMaxInnerPayloadBytes - prefixLen) {
         if (!oversizeSendLogged_.exchange(true, std::memory_order_relaxed)) {
-            qWarning("SatelliteClient: refusing oversize payload (%zu > %zu bytes, msgType 0x%04X)",
-                     len, proto::kUdpMaxInnerPayloadBytes, msgType);
+            qWarning("SatelliteClient: refusing oversize payload (%zu+%zu > %zu bytes, "
+                     "msgType 0x%04X)",
+                     prefixLen, payloadLen, proto::kUdpMaxInnerPayloadBytes, msgType);
         }
         return false;
     }
+    const std::size_t len = prefixLen + payloadLen;
     Material m;
     std::uint32_t generation = 0;
     if (!readMaterial(m, generation)) { return false; }
 
     // token(4) | counter(4 BE) | ciphertext+tag, sealed in place over the inner message
-    // msgType(BE16) + payloadLen(BE16) + payload. The nonce and AAD are built inside
-    // wire::encryptPacket.
-    std::array<std::uint8_t, proto::kUdpDatagramMaxBytes> packet{};
+    // msgType(BE16) + payloadLen(BE16) + payload. Left uninitialized so hot sends
+    // avoid a 1.4 KB memset on every 45-byte input frame; only the exact active
+    // bytes are written and transmitted.
+    std::array<std::uint8_t, proto::kUdpDatagramMaxBytes> packet;
     std::uint8_t* const inner = packet.data() + kHeaderSize;
     const std::size_t innerLen = kInnerHeaderSize + len;
     putU16Be(inner, msgType);
     putU16Be(inner + 2, static_cast<std::uint16_t>(len));
-    if (len > 0) { std::memcpy(inner + kInnerHeaderSize, payload, len); }
+    if (prefix != nullptr && prefixLen > 0) {
+        std::memcpy(inner + kInnerHeaderSize, prefix, prefixLen);
+    }
+    if (payload != nullptr && payloadLen > 0) {
+        std::memcpy(inner + kInnerHeaderSize + prefixLen, payload, payloadLen);
+    }
     std::memcpy(packet.data(), m.token.data(), m.token.size());
+    const std::uint32_t tokenBe = util::readU32Be(m.token.data());
 
     bool sent = false;
     holdSendGate();
     // Must never wrap: a second plaintext under one (key, nonce) leaks
     // keystream, so past 2^32-1 the session goes silent instead. The proactive
     // re-key re-PUTs long before that.
-    const auto ctr = reducer::wireSendCounter(sendCounter_.fetch_add(1, std::memory_order_acq_rel));
     const int sock = sock_.load(std::memory_order_acquire);
-    unsigned long long cipherLen = 0;
-    if (ctr.has_value() && sock >= 0 && materialSeq_.generation() == generation) {
-        putU32Be(packet.data() + 4, *ctr);
-        if (wire::encryptPacket(m.key.data(), wire::kDirClientToServer, *ctr,
-                                util::readU32Be(m.token.data()), inner, innerLen, inner,
-                                &cipherLen)) {
-            const std::size_t packetLen = kHeaderSize + static_cast<std::size_t>(cipherLen);
-            // MSG_DONTWAIT: a blocking sendto on the input thread was observed to stall 1.5 s
-            // across a Wi-Fi power-save transition.
-            const ssize_t rc = ::sendto(sock, packet.data(), packetLen, MSG_NOSIGNAL | MSG_DONTWAIT,
-                                        reinterpret_cast<const sockaddr*>(&dest_), sizeof(dest_));
-            sent = rc == static_cast<ssize_t>(packetLen);
-            if (sent) { wireCounters_.countSent(msgType); }
-            if (rc < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-                softDrops_.fetch_add(1, std::memory_order_relaxed);
+    if (sock >= 0 && materialSeq_.generation() == generation) {
+        const auto ctr =
+            reducer::wireSendCounter(sendCounter_.fetch_add(1, std::memory_order_acq_rel));
+        unsigned long long cipherLen = 0;
+        if (ctr.has_value()) {
+            putU32Be(packet.data() + 4, *ctr);
+            if (wire::encryptPacket(m.key.data(), wire::kDirClientToServer, *ctr, tokenBe, inner,
+                                    innerLen, inner, &cipherLen)) {
+                const std::size_t packetLen = kHeaderSize + static_cast<std::size_t>(cipherLen);
+                // MSG_DONTWAIT: a blocking sendto on the input thread was observed to stall 1.5 s
+                // across a Wi-Fi power-save transition.
+                const ssize_t rc =
+                    ::sendto(sock, packet.data(), packetLen, MSG_NOSIGNAL | MSG_DONTWAIT,
+                             reinterpret_cast<const sockaddr*>(&dest_), sizeof(dest_));
+                sent = rc == static_cast<ssize_t>(packetLen);
+                if (sent) { wireCounters_.countSent(msgType); }
+                if (rc < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+                    softDrops_.fetch_add(1, std::memory_order_relaxed);
+                }
             }
         }
     }
@@ -528,6 +597,13 @@ void SatelliteClient::onSessionClose(const std::uint8_t* body, std::size_t bodyL
     if (handlers_->close) { handlers_->close(reason); }
 }
 
+void SatelliteClient::onPointerRefused(const std::uint8_t* body, std::size_t bodyLen) {
+    const auto parsed = parsePointerRefusedMessage(body, bodyLen);
+    if (!parsed) { return; }
+    pointerRefused_.store(parsed->refused, std::memory_order_relaxed);
+    callHandler(handlers_->pointerRefused, parsed);
+}
+
 void SatelliteClient::dispatchIncoming(std::uint16_t msgType, const std::uint8_t* body,
                                        std::size_t bodyLen) {
     if (auto next = handlersBox_.take()) { handlers_ = std::move(next); }
@@ -560,6 +636,9 @@ void SatelliteClient::dispatchIncoming(std::uint16_t msgType, const std::uint8_t
         return;
     case kMsgMicLed:
         callHandler(h.micLed, parseMicLedMessage(body, bodyLen));
+        return;
+    case kMsgPointerRefused:
+        onPointerRefused(body, bodyLen);
         return;
     case kMsgSessionClose:
         onSessionClose(body, bodyLen);
@@ -620,6 +699,10 @@ void SatelliteClient::setMicLedHandler(MicLedHandler handler) {
     editHandlers([&handler](Handlers& h) { h.micLed = std::move(handler); });
 }
 
+void SatelliteClient::setPointerRefusedHandler(PointerRefusedHandler handler) {
+    editHandlers([&handler](Handlers& h) { h.pointerRefused = std::move(handler); });
+}
+
 void SatelliteClient::setHeartbeatAckHandler(HeartbeatAckHandler handler) {
     editHandlers([&handler](Handlers& h) { h.ack = std::move(handler); });
 }
@@ -638,6 +721,14 @@ reducer::LatencySummary SatelliteClient::latencySummary() const {
     std::lock_guard<thread::TrackedMutex> lock(latencyMtx_);
     drainLatencySamplesLocked();
     return latencyWindow_.summary();
+}
+
+std::optional<SatelliteClient::PointerRefusedMessage>
+SatelliteClient::parsePointerRefusedMessage(const std::uint8_t* payload, std::size_t len) {
+    if (payload == nullptr || len < kPointerRefusedPayloadLen) { return std::nullopt; }
+    if (payload[0] == proto::kPointerRefusedCleared) { return PointerRefusedMessage{false}; }
+    if (payload[0] == proto::kPointerRefusedBlocked) { return PointerRefusedMessage{true}; }
+    return std::nullopt;
 }
 
 std::optional<SatelliteClient::HeartbeatAck>

@@ -35,11 +35,30 @@ struct SessionSnapshot {
     int latencySamples = 0;
     // What the last session negotiation said about this satellite's version.
     reducer::ProtocolCompat compat = reducer::ProtocolCompat::Unknown;
+    int maxControllers = 16;
+    int yourSlots = 0;
+    int otherSlots = 0;
+    std::string mouseControlState;
+    bool pointerRefused = false;
+    std::string sessionFailure;
+    std::string closeReason;
+    int retryCountdownSec = 0;
+    int settledProtocolVersion = 0;
+    std::string serverVersion;
+    std::string backendId;
+    bool hapticAudioAvailable = false;
 
     bool operator==(const SessionSnapshot& o) const {
         return id == o.id && presence == o.presence && name == o.name && ip == o.ip &&
                udpPort == o.udpPort && latencyOneWayMs == o.latencyOneWayMs &&
-               latencySamples == o.latencySamples && compat == o.compat;
+               latencySamples == o.latencySamples && compat == o.compat &&
+               maxControllers == o.maxControllers && yourSlots == o.yourSlots &&
+               otherSlots == o.otherSlots && mouseControlState == o.mouseControlState &&
+               pointerRefused == o.pointerRefused && sessionFailure == o.sessionFailure &&
+               closeReason == o.closeReason && retryCountdownSec == o.retryCountdownSec &&
+               settledProtocolVersion == o.settledProtocolVersion &&
+               serverVersion == o.serverVersion && backendId == o.backendId &&
+               hapticAudioAvailable == o.hapticAudioAvailable;
     }
     bool operator!=(const SessionSnapshot& o) const { return !(*this == o); }
 };
@@ -82,13 +101,32 @@ struct ConnectionRow {
     reducer::LinkTier tier = reducer::LinkTier::Fastest;
     // The protocol chip; Unknown for a remembered-only row (nothing negotiated).
     reducer::ProtocolCompat compat = reducer::ProtocolCompat::Unknown;
+    int maxControllers = 16;
+    int yourSlots = 0;
+    int otherSlots = 0;
+    std::string mouseControlState;
+    bool pointerRefused = false;
+    std::string sessionFailure;
+    std::string closeReason;
+    int retryCountdownSec = 0;
+    int settledProtocolVersion = 0;
+    std::string serverVersion;
+    std::string backendId;
+    bool hapticAudioAvailable = false;
 
     bool operator==(const ConnectionRow& o) const {
         return id == o.id && label == o.label && live == o.live && kind == o.kind &&
                detailKey == o.detailKey && ip == o.ip && udpPort == o.udpPort &&
                boundSlotId == o.boundSlotId && glyph == o.glyph && dotColor == o.dotColor &&
                chip == o.chip && latencyOneWayMs == o.latencyOneWayMs &&
-               latencySamples == o.latencySamples && tier == o.tier && compat == o.compat;
+               latencySamples == o.latencySamples && tier == o.tier && compat == o.compat &&
+               maxControllers == o.maxControllers && yourSlots == o.yourSlots &&
+               otherSlots == o.otherSlots && mouseControlState == o.mouseControlState &&
+               pointerRefused == o.pointerRefused && sessionFailure == o.sessionFailure &&
+               closeReason == o.closeReason && retryCountdownSec == o.retryCountdownSec &&
+               settledProtocolVersion == o.settledProtocolVersion &&
+               serverVersion == o.serverVersion && backendId == o.backendId &&
+               hapticAudioAvailable == o.hapticAudioAvailable;
     }
     bool operator!=(const ConnectionRow& o) const { return !(*this == o); }
 };

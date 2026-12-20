@@ -9,8 +9,9 @@
 //
 // A Direct claim that times out is a fallback, not a failure: the pad still
 // streams over Standard, so the run continues and the caller warns rather than
-// erroring. Cancel is accepted only during Connection, where aborting a claim
-// drops safely back to Standard; the REST round-trip cannot be half-applied.
+// erroring. Cancel is accepted throughout any in-flight phase (SwitchingPath or
+// Binding) so a slow or stuck run never traps the user; aborting reverts any
+// in-flight Direct switch and rolls back partial binding writes.
 //
 // The wall clock lives in AppViewModel and arrives as Tick / *TimedOut events.
 
@@ -77,8 +78,36 @@ inline bool applyInFlight(const ApplyState& s) {
     return s.phase == ApplyPhase::SwitchingPath || s.phase == ApplyPhase::Binding;
 }
 
-// True iff the escape hatch is offered: the Connection step, and only it.
-inline bool applyCancellable(const ApplyState& s) { return s.phase == ApplyPhase::SwitchingPath; }
+// True throughout every in-flight apply step (D-84.1): cancelling during
+// SwitchingPath or Binding never leaves the user trapped on a blocking overlay.
+inline bool applyCancellable(const ApplyState& s) { return applyInFlight(s); }
+
+// True iff cancelling an in-flight apply must revert a Direct claim triggered
+// during this apply back to Standard (D-84.1). If the pad was already on
+// Direct before apply began (`Skipped`), or already fell back, keep it untouched.
+inline bool applyCancelRevertsToStandard(const ApplyState& s) {
+    return applyInFlight(s) && s.wantsDirect && s.connection != ApplyStepState::Skipped &&
+           !s.directFellBack;
+}
+
+struct ApplyCancelEffects {
+    bool acceptCancel = false;
+    bool undoBinding = false;
+    bool revertDirectToStandard = false;
+
+    bool operator==(const ApplyCancelEffects&) const = default;
+};
+
+// Pure plan for cancelling an apply run: returns which rollback actions
+// AppViewModel must execute for state `before`.
+inline ApplyCancelEffects planApplyCancel(const ApplyState& before, bool bindingWritten) {
+    if (!applyInFlight(before)) { return {}; }
+    return ApplyCancelEffects{
+        /*acceptCancel=*/true,
+        /*undoBinding=*/bindingWritten && before.phase == ApplyPhase::Binding,
+        /*revertDirectToStandard=*/applyCancelRevertsToStandard(before),
+    };
+}
 
 // Shared by the three ways Connection can end: settled, timed out, skipped.
 inline void enterBinding(ApplyState& st) {
@@ -158,9 +187,13 @@ inline ApplyState onSlotVanished(const ApplyState& s) {
 }
 
 inline ApplyState onApplyCancel(const ApplyState& s) {
-    if (s.phase != ApplyPhase::SwitchingPath) { return s; }
+    if (!applyInFlight(s)) { return s; }
     ApplyState next = s;
-    next.connection = ApplyStepState::Failed;
+    if (next.phase == ApplyPhase::SwitchingPath) {
+        next.connection = ApplyStepState::Failed;
+    } else {
+        next.destination = ApplyStepState::Failed;
+    }
     next.phase = ApplyPhase::Cancelled;
     next.failure = ApplyFailure::Cancelled;
     return next;

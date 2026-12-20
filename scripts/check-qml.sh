@@ -22,5 +22,5 @@ fi
 # git's * crosses directory levels; 'src/qml/**/*.qml' would miss the
 # top-level Main and AppShell.
 mapfile -t qml_files < <(git ls-files 'src/qml/*.qml')
-qmllint -I build "${qt_qml_args[@]+"${qt_qml_args[@]}"}" "${qml_files[@]}"
+qmllint -I build -I build/qml "${qt_qml_args[@]+"${qt_qml_args[@]}"}" "${qml_files[@]}"
 echo "qmllint: OK (${#qml_files[@]} files)"

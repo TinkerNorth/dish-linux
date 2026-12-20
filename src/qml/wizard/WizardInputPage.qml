@@ -9,7 +9,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
 import "../kit" as Kit
@@ -244,9 +244,11 @@ ColumnLayout {
         Layout.topMargin: Tokens.s2
     }
 
-    RowLayout {
+    GridLayout {
         visible: !page.waiting && page.pathIsAQuestion
-        spacing: Tokens.s5
+        columns: page.width < 460 || Tokens.textScale >= 1.5 ? 1 : 2
+        columnSpacing: Tokens.s5
+        rowSpacing: Tokens.s4
         Layout.fillWidth: true
 
         Kit.OptionCard {
@@ -308,14 +310,25 @@ ColumnLayout {
         visible: page.waiting && App.bluetoothPresent && !App.bluetoothEnabled
         tone: Kit.Callout.Warning
         glyph: "bluetooth-off"
-        text: qsTr("Bluetooth is off on this machine. Turn it on in your system settings to use a wireless pad, or plug one in over USB.")
+        text: App.runningInFlatpak
+              ? qsTr("Bluetooth is off on this machine. Flatpak apps cannot open system Bluetooth settings directly. Turn Bluetooth on in your desktop settings, or plug a controller in over USB.")
+              : qsTr("Bluetooth is off on this machine. Turn it on in your system settings to use a wireless pad, or plug one in over USB.")
         Layout.fillWidth: true
 
         Kit.DishButton {
+            visible: !App.runningInFlatpak
             text: qsTr("Open Bluetooth settings ↗")
             variant: Kit.DishButton.Outline
             size: Kit.DishButton.Small
             onClicked: App.openBluetoothSettings()
+        }
+
+        Kit.DishButton {
+            visible: App.runningInFlatpak
+            text: qsTr("Check again")
+            variant: Kit.DishButton.Outline
+            size: Kit.DishButton.Small
+            onClicked: App.refreshBluetoothState()
         }
     }
     Kit.Callout {

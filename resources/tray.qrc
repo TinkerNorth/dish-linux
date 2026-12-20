@@ -1,13 +1,14 @@
 <!--
-  The StatusNotifier tray icon, pre-rasterised from packaging/dish.svg at the
-  two sizes the item publishes over IconPixmap. Compiled into dish_core (not
-  the exe) so the tray never depends on an installed icon theme, the Qt SVG
-  plugin, or runtime painting; regenerate with Qt's QSvgRenderer if the brand
-  mark changes.
+  The StatusNotifier tray icons, pre-rasterised at the two sizes the item
+  publishes over IconPixmap for both Idle (monochrome symbolic) and Streaming
+  states. Compiled into dish_core (not the exe) so the tray never depends on an
+  installed icon theme, the Qt SVG plugin, or runtime painting.
 -->
 <RCC>
   <qresource prefix="/tray">
-    <file alias="dish-22.png">tray/dish-22.png</file>
-    <file alias="dish-48.png">tray/dish-48.png</file>
+    <file alias="dish-symbolic-22.png">tray/dish-symbolic-22.png</file>
+    <file alias="dish-symbolic-48.png">tray/dish-symbolic-48.png</file>
+    <file alias="dish-streaming-22.png">tray/dish-streaming-22.png</file>
+    <file alias="dish-streaming-48.png">tray/dish-streaming-48.png</file>
   </qresource>
 </RCC>

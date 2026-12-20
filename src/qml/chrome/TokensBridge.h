@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// Non-color design tokens (type scale, spacing, radii, shell metrics) as a
-// `Tokens` singleton beside the color `Theme` one. Registered by instance in
-// QmlEntryPoint: the declarative QML_SINGLETON registration is stripped under
-// this target's LTCG, same as ThemeBridge.
+// Non-color design tokens sourced from DishTokens.h as a `Tokens` singleton beside `Theme`.
 
 #pragma once
 
+#include "UI/DishTokens.h"
+#include "UI/Theme.h"
+
+#include <QDBusVariant>
+#include <QEvent>
 #include <QObject>
 #include <QString>
 #include <QVariant>
@@ -17,12 +19,6 @@
 
 namespace dish::chrome {
 
-// The reduced-motion rules are inline here rather than in the .cpp: the .cpp is
-// compiled into the exe, which the tests cannot link.
-
-// Plasma states the preference as a duration multiplier; zero means off. A
-// malformed value is not a stated preference — QVariant::toDouble reports 0.0
-// on failure, which would otherwise silently read as "animations off".
 inline std::optional<bool> kdeAnimationsEnabledFor(const QVariant& durationFactor) {
     if (!durationFactor.isValid()) { return std::nullopt; }
     bool numeric = false;
@@ -31,9 +27,6 @@ inline std::optional<bool> kdeAnimationsEnabledFor(const QVariant& durationFacto
     return factor > 0.0;
 }
 
-// The portal answers for GNOME and anything mirroring its schema; KDE is asked
-// only when the portal stays silent. Nothing answering is not a stated
-// preference either, so motion stays allowed.
 template <typename PortalProbe, typename KdeProbe>
 bool reducedMotionFrom(PortalProbe&& portal, KdeProbe&& kde) {
     if (const std::optional<bool> animations = portal()) { return !*animations; }
@@ -41,8 +34,23 @@ bool reducedMotionFrom(PortalProbe&& portal, KdeProbe&& kde) {
     return false;
 }
 
-// Holds the sampled preference and reports whether a re-sample actually moved
-// it, so the change signal fires once per change and not once per sample.
+// Complete 4-step cross-DE & Flatpak-safe reduced-motion ladder:
+//   1. org.freedesktop.appearance reduced-motion (1u = reduced, 0u = normal)
+//   2. org.gnome.desktop.interface enable-animations (bool)
+//   3. portal org.kde.kdeglobals.KDE AnimationDurationFactor
+//   4. disk kdeglobals KDE/AnimationDurationFactor fallback
+template <typename AppearanceProbe, typename GnomeProbe, typename KdePortalProbe,
+          typename KdeDiskProbe>
+bool reducedMotionFromLadder(AppearanceProbe&& appearanceReduced, GnomeProbe&& gnomeAnimations,
+                             KdePortalProbe&& kdePortalAnimations,
+                             KdeDiskProbe&& kdeDiskAnimations) {
+    if (const std::optional<bool> reduced = appearanceReduced()) { return *reduced; }
+    if (const std::optional<bool> animations = gnomeAnimations()) { return !*animations; }
+    if (const std::optional<bool> animations = kdePortalAnimations()) { return !*animations; }
+    if (const std::optional<bool> animations = kdeDiskAnimations()) { return !*animations; }
+    return false;
+}
+
 class MotionPreference {
   public:
     MotionPreference() = default;
@@ -65,23 +73,25 @@ class TokensBridge : public QObject {
     QML_NAMED_ELEMENT(Tokens)
     QML_SINGLETON
 
-    // ── Type scale (px) ──────────────────────────────────────────────────────
-    Q_PROPERTY(int textDisplay READ textDisplay CONSTANT)
-    Q_PROPERTY(int textHero READ textHero CONSTANT)
-    Q_PROPERTY(int textStatus READ textStatus CONSTANT)
-    Q_PROPERTY(int textTitle READ textTitle CONSTANT)
-    Q_PROPERTY(int textHeading READ textHeading CONSTANT)
-    Q_PROPERTY(int textBase READ textBase CONSTANT)
-    Q_PROPERTY(int textSummary READ textSummary CONSTANT)
-    Q_PROPERTY(int textMeta READ textMeta CONSTANT)
-    Q_PROPERTY(int textChip READ textChip CONSTANT)
+    // Type scale (px) — live scaled across 100%..225% with hard 12 px floor (D-75, D-80)
+    Q_PROPERTY(int textDisplay READ textDisplay NOTIFY scaleChanged)
+    Q_PROPERTY(int textHero READ textHero NOTIFY scaleChanged)
+    Q_PROPERTY(int textStatus READ textStatus NOTIFY scaleChanged)
+    Q_PROPERTY(int textTitle READ textTitle NOTIFY scaleChanged)
+    Q_PROPERTY(int textHeading READ textHeading NOTIFY scaleChanged)
+    Q_PROPERTY(int textBase READ textBase NOTIFY scaleChanged)
+    Q_PROPERTY(int textDetail READ textDetail NOTIFY scaleChanged)
+    Q_PROPERTY(int textSummary READ textSummary NOTIFY scaleChanged)
+    Q_PROPERTY(int textCaption READ textCaption NOTIFY scaleChanged)
+    Q_PROPERTY(int textEyebrow READ textEyebrow NOTIFY scaleChanged)
+    Q_PROPERTY(int textMono READ textMono NOTIFY scaleChanged)
+    Q_PROPERTY(int textMonoDetail READ textMonoDetail NOTIFY scaleChanged)
+    Q_PROPERTY(int textNumeric READ textNumeric NOTIFY scaleChanged)
     Q_PROPERTY(qreal sectionLetterSpacing READ sectionLetterSpacing CONSTANT)
-    Q_PROPERTY(QString monoFamily READ monoFamily CONSTANT)
-    Q_PROPERTY(QString sansFamily READ sansFamily CONSTANT)
+    Q_PROPERTY(QString monoFamily READ monoFamily NOTIFY fontFamilyChanged)
+    Q_PROPERTY(QString sansFamily READ sansFamily NOTIFY fontFamilyChanged)
 
-    // ── Spacing scale (px) ───────────────────────────────────────────────────
-    // s0 is FLUSH, not "unset": a seam the design draws with a divider or a
-    // colour change instead of a gap. Named so those sites read as a decision.
+    // Spacing scale (px)
     Q_PROPERTY(int s0 READ s0 CONSTANT)
     Q_PROPERTY(int s1 READ s1 CONSTANT)
     Q_PROPERTY(int s2 READ s2 CONSTANT)
@@ -95,127 +105,253 @@ class TokensBridge : public QObject {
     Q_PROPERTY(int s10 READ s10 CONSTANT)
     Q_PROPERTY(int s11 READ s11 CONSTANT)
     Q_PROPERTY(int pagePadding READ pagePadding CONSTANT)
-    // Floor for a popup menu's width. A Menu sizes to its BACKGROUND, so any
-    // menu that restyles the background has to restate a width or it opens at
-    // zero and draws nothing; this is the shared floor those menus widen from.
+    Q_PROPERTY(int cardInset READ cardInset CONSTANT)
+    Q_PROPERTY(int cardInsetDense READ cardInsetDense CONSTANT)
+    Q_PROPERTY(int cardGap READ cardGap CONSTANT)
+    Q_PROPERTY(int sectionGap READ sectionGap CONSTANT)
+    Q_PROPERTY(int rowGap READ rowGap CONSTANT)
+    Q_PROPERTY(int clusterGap READ clusterGap CONSTANT)
     Q_PROPERTY(int menuMinWidth READ menuMinWidth CONSTANT)
 
-    // ── Radii (px) ───────────────────────────────────────────────────────────
+    // Radii (px)
     Q_PROPERTY(int radiusChip READ radiusChip CONSTANT)
     Q_PROPERTY(int radiusButton READ radiusButton CONSTANT)
     Q_PROPERTY(int radiusCard READ radiusCard CONSTANT)
+    Q_PROPERTY(int radiusTile READ radiusTile CONSTANT)
     Q_PROPERTY(int radiusBar READ radiusBar CONSTANT)
     Q_PROPERTY(int radiusDialog READ radiusDialog CONSTANT)
+    Q_PROPERTY(int radiusFloating READ radiusFloating CONSTANT)
+    Q_PROPERTY(int radiusPill READ radiusPill CONSTANT)
 
-    // ── Glyph sizes (px) ─────────────────────────────────────────────────────
+    // Glyph sizes (px)
     Q_PROPERTY(int glyphSm READ glyphSm CONSTANT)
     Q_PROPERTY(int glyphMd READ glyphMd CONSTANT)
     Q_PROPERTY(int glyphLg READ glyphLg CONSTANT)
     Q_PROPERTY(int glyphXl READ glyphXl CONSTANT)
     Q_PROPERTY(int glyphHero READ glyphHero CONSTANT)
 
-    // ── Motion durations (ms) ────────────────────────────────────────────────
+    // Motion durations (ms) & state opacities
+    Q_PROPERTY(int durInstant READ durInstant CONSTANT)
     Q_PROPERTY(int durFast READ durFast CONSTANT)
     Q_PROPERTY(int durNormal READ durNormal CONSTANT)
+    Q_PROPERTY(int durPulse READ durPulse CONSTANT)
     Q_PROPERTY(int durBusy READ durBusy CONSTANT)
     Q_PROPERTY(int durToast READ durToast CONSTANT)
+    Q_PROPERTY(qreal hoverOpacity READ hoverOpacity CONSTANT)
+    Q_PROPERTY(qreal pressedOpacity READ pressedOpacity CONSTANT)
+    Q_PROPERTY(qreal draggedOpacity READ draggedOpacity CONSTANT)
+    Q_PROPERTY(qreal disabledOpacity READ disabledOpacity CONSTANT)
+    Q_PROPERTY(qreal pressScale READ pressScale CONSTANT)
 
-    // ── Shell metrics ────────────────────────────────────────────────────────
+    // Shell & Layout metrics
     Q_PROPERTY(int railCompact READ railCompact CONSTANT)
     Q_PROPERTY(int railExpanded READ railExpanded CONSTANT)
     Q_PROPERTY(int navItemHeight READ navItemHeight CONSTANT)
     Q_PROPERTY(int hitRow READ hitRow CONSTANT)
     Q_PROPERTY(int minTouch READ minTouch CONSTANT)
     Q_PROPERTY(int dotSize READ dotSize CONSTANT)
-
-    // ── Responsive breakpoints (CONTENT width, px) ───────────────────────────
+    Q_PROPERTY(int windowMedium READ windowMedium CONSTANT)
+    Q_PROPERTY(int windowExpanded READ windowExpanded CONSTANT)
+    Q_PROPERTY(int windowLarge READ windowLarge CONSTANT)
+    Q_PROPERTY(int windowXlarge READ windowXlarge CONSTANT)
+    Q_PROPERTY(int windowHeightCompact READ windowHeightCompact CONSTANT)
+    Q_PROPERTY(int windowHeightMedium READ windowHeightMedium CONSTANT)
+    Q_PROPERTY(int cardMinWidth READ cardMinWidth CONSTANT)
+    Q_PROPERTY(int contentMaxReading READ contentMaxReading CONSTANT)
+    Q_PROPERTY(int contentMaxGrid READ contentMaxGrid CONSTANT)
+    Q_PROPERTY(int sheetMaxWidth READ sheetMaxWidth CONSTANT)
     Q_PROPERTY(int minWindowWidth READ minWindowWidth CONSTANT)
     Q_PROPERTY(int minWindowHeight READ minWindowHeight CONSTANT)
+    Q_PROPERTY(int windowDefaultWidth READ windowDefaultWidth CONSTANT)
+    Q_PROPERTY(int windowDefaultHeight READ windowDefaultHeight CONSTANT)
+    Q_PROPERTY(int desktopCardWidth READ desktopCardWidth CONSTANT)
+    Q_PROPERTY(int setupColumn READ setupColumn CONSTANT)
+    Q_PROPERTY(int floatingBarMaxWidth READ floatingBarMaxWidth CONSTANT)
     Q_PROPERTY(int narrowBreakpoint READ narrowBreakpoint CONSTANT)
     Q_PROPERTY(int stackBreakpoint READ stackBreakpoint CONSTANT)
     Q_PROPERTY(int wideBreakpoint READ wideBreakpoint CONSTANT)
 
-    // Only legal on an AbstractButton, with enabled:false and Theme.disabledFg.
-    // An unavailable capability keeps full opacity and uses Theme.mutedStrong.
-    Q_PROPERTY(qreal disabledOpacity READ disabledOpacity CONSTANT)
+    // Dynamic text-scale & box(s) metrics
+    Q_PROPERTY(qreal textScale READ textScale NOTIFY scaleChanged)
+    Q_PROPERTY(int cardWidth READ cardWidth NOTIFY scaleChanged)
+    Q_PROPERTY(int controllerCardHeight READ controllerCardHeight NOTIFY scaleChanged)
+    Q_PROPERTY(int pcCardHeight READ pcCardHeight NOTIFY scaleChanged)
+    Q_PROPERTY(int cardControlHeight READ cardControlHeight NOTIFY scaleChanged)
+    Q_PROPERTY(int cardBandHeight READ cardBandHeight NOTIFY scaleChanged)
+    Q_PROPERTY(int cardRowHeight READ cardRowHeight NOTIFY scaleChanged)
+    Q_PROPERTY(int cardHeaderHeight READ cardHeaderHeight NOTIFY scaleChanged)
+    Q_PROPERTY(int cardLineHeightName READ cardLineHeightName NOTIFY scaleChanged)
+    Q_PROPERTY(int cardLineHeightBody READ cardLineHeightBody NOTIFY scaleChanged)
+    Q_PROPERTY(int cardLineHeightDetail READ cardLineHeightDetail NOTIFY scaleChanged)
+    Q_PROPERTY(int cardFontName READ cardFontName NOTIFY scaleChanged)
+    Q_PROPERTY(int cardFontBody READ cardFontBody NOTIFY scaleChanged)
+    Q_PROPERTY(int cardFontDetail READ cardFontDetail NOTIFY scaleChanged)
+    Q_PROPERTY(int cardLabelWidth READ cardLabelWidth NOTIFY scaleChanged)
+    Q_PROPERTY(int cardBatteryWidth READ cardBatteryWidth NOTIFY scaleChanged)
+    Q_PROPERTY(int cardRateWidth READ cardRateWidth NOTIFY scaleChanged)
 
-    // The OS "animate controls inside windows" preference, inverted. Sampled in
-    // the ctor, re-sampled by refreshMotionPreference().
     Q_PROPERTY(bool reducedMotion READ reducedMotion NOTIFY reducedMotionChanged)
+    Q_PROPERTY(bool portalSubscribed READ portalSubscribed CONSTANT)
 
   public:
     explicit TokensBridge(QObject* parent = nullptr);
+    ~TokensBridge() override;
 
-    int textDisplay() const { return 26; }
-    int textHero() const { return 21; }
-    int textStatus() const { return 17; }
-    int textTitle() const { return 20; }
-    int textHeading() const { return 16; }
-    int textBase() const { return 13; }
-    int textSummary() const { return 12; }
-    int textMeta() const { return 11; }
-    int textChip() const { return 10; }
-    qreal sectionLetterSpacing() const { return 1.5; }
-    QString monoFamily() const;
-    QString sansFamily() const;
+    int scaled(int basePx) const noexcept { return ui::scaleTextPx(basePx, box_.scale); }
 
-    int s0() const { return 0; }
-    int s1() const { return 2; }
-    int s2() const { return 4; }
-    int s3() const { return 6; }
-    int s4() const { return 8; }
-    int s5() const { return 10; }
-    int s6() const { return 12; }
+    int textDisplay() const { return scaled(DishTokens::Text::display.size); }
+    int textHero() const { return scaled(DishTokens::Text::numeric.size); }
+    int textStatus() const { return scaled(DishTokens::Text::heading.size); }
+    int textTitle() const { return scaled(DishTokens::Text::title.size); }
+    int textHeading() const { return scaled(DishTokens::Text::heading.size); }
+    int textBase() const { return scaled(DishTokens::Text::body.size); }
+    int textDetail() const { return scaled(DishTokens::Text::detail.size); }
+    int textSummary() const { return scaled(DishTokens::Text::detail.size); }
+    int textCaption() const { return scaled(DishTokens::Text::caption.size); }
+    int textEyebrow() const { return scaled(DishTokens::Text::eyebrow.size); }
+    int textMono() const { return scaled(DishTokens::Text::mono.size); }
+    int textMonoDetail() const { return scaled(DishTokens::Text::monoDetail.size); }
+    int textNumeric() const { return scaled(DishTokens::Text::numeric.size); }
+    qreal sectionLetterSpacing() const { return DishTokens::Text::eyebrowTracking; }
+    QString monoFamily() const { return monoFamily_; }
+    QString sansFamily() const { return sansFamily_; }
+
+    int s0() const { return DishTokens::Space::s0; }
+    int s1() const { return DishTokens::Space::s1; }
+    int s2() const { return DishTokens::Space::s2; }
+    int s3() const { return DishTokens::Space::s3; }
+    int s4() const { return DishTokens::Space::s4; }
+    int s5() const { return DishTokens::Space::s5; }
+    int s6() const { return DishTokens::Space::s6; }
     int s7() const { return 14; }
-    int s8() const { return 16; }
-    int s9() const { return 20; }
-    int s10() const { return 24; }
-    int s11() const { return 32; }
-    int pagePadding() const { return 24; }
+    int s8() const { return DishTokens::Space::s8; }
+    int s9() const { return DishTokens::Space::s10; }
+    int s10() const { return DishTokens::Space::s12; }
+    int s11() const { return DishTokens::Space::s16; }
+    int pagePadding() const { return DishTokens::Space::pageInset; }
+    int cardInset() const { return DishTokens::Space::cardInset; }
+    int cardInsetDense() const { return DishTokens::Space::cardInsetDense; }
+    int cardGap() const { return DishTokens::Space::cardGap; }
+    int sectionGap() const { return DishTokens::Space::sectionGap; }
+    int rowGap() const { return DishTokens::Space::rowGap; }
+    int clusterGap() const { return DishTokens::Space::clusterGap; }
     int menuMinWidth() const { return 180; }
 
-    int radiusChip() const { return 5; }
-    int radiusButton() const { return 6; }
-    int radiusCard() const { return 8; }
-    int radiusBar() const { return 2; }
-    int radiusDialog() const { return 10; }
+    int radiusChip() const { return DishTokens::Radius::chip; }
+    int radiusButton() const { return DishTokens::Radius::control; }
+    int radiusCard() const { return DishTokens::Radius::card; }
+    int radiusTile() const { return DishTokens::Radius::tile; }
+    int radiusBar() const { return DishTokens::Radius::bar; }
+    int radiusDialog() const { return DishTokens::Radius::dialog; }
+    int radiusFloating() const { return DishTokens::Radius::floating; }
+    int radiusPill() const { return DishTokens::Radius::pill; }
 
-    int glyphSm() const { return 16; }
-    int glyphMd() const { return 20; }
-    int glyphLg() const { return 28; }
-    int glyphXl() const { return 40; }
+    int glyphSm() const { return DishTokens::Size::glyphSm; }
+    int glyphMd() const { return DishTokens::Size::glyphMd; }
+    int glyphLg() const { return DishTokens::Size::glyphLg; }
+    int glyphXl() const { return DishTokens::Size::glyphXl; }
     int glyphHero() const { return 76; }
 
-    int durFast() const { return 120; }
-    int durNormal() const { return 200; }
-    int durBusy() const { return 1100; }
-    int durToast() const { return 4000; }
+    int durInstant() const { return DishTokens::Motion::instant; }
+    int durFast() const { return DishTokens::Motion::fast; }
+    int durNormal() const { return DishTokens::Motion::normal; }
+    int durPulse() const { return DishTokens::Motion::pulse; }
+    int durBusy() const { return DishTokens::Motion::busy; }
+    int durToast() const { return DishTokens::Motion::toast; }
+    qreal hoverOpacity() const { return DishTokens::Motion::hoverOpacity; }
+    qreal pressedOpacity() const { return DishTokens::Motion::pressedOpacity; }
+    qreal draggedOpacity() const { return DishTokens::Motion::draggedOpacity; }
+    qreal disabledOpacity() const { return DishTokens::Motion::disabledOpacity; }
+    qreal pressScale() const { return DishTokens::Motion::pressScale; }
 
-    int railCompact() const { return 48; }
-    int railExpanded() const { return 236; }
+    int railCompact() const { return DishTokens::Size::railCompact; }
+    int railExpanded() const { return DishTokens::Size::railExpanded; }
     int navItemHeight() const { return 40; }
-    int hitRow() const { return 44; }
-    int minTouch() const { return 32; }
-    int dotSize() const { return 8; }
+    int hitRow() const { return DishTokens::Size::rowPointer; }
+    int minTouch() const { return DishTokens::Size::targetPointer; }
+    int dotSize() const { return DishTokens::Size::statusDot; }
 
-    int minWindowWidth() const { return 900; }
-    int minWindowHeight() const { return 620; }
+    int windowMedium() const { return DishTokens::Layout::windowMedium; }
+    int windowExpanded() const { return DishTokens::Layout::windowExpanded; }
+    int windowLarge() const { return DishTokens::Layout::windowLarge; }
+    int windowXlarge() const { return DishTokens::Layout::windowXlarge; }
+    int windowHeightCompact() const { return DishTokens::Layout::windowHeightCompact; }
+    int windowHeightMedium() const { return DishTokens::Layout::windowHeightMedium; }
+    int cardMinWidth() const { return DishTokens::Layout::cardMinWidth; }
+    int contentMaxReading() const { return DishTokens::Layout::contentMaxReading; }
+    int contentMaxGrid() const { return DishTokens::Layout::contentMaxGrid; }
+    int sheetMaxWidth() const { return DishTokens::Layout::sheetMaxWidth; }
+    int minWindowWidth() const { return DishTokens::Layout::windowMinWidth; }
+    int minWindowHeight() const { return DishTokens::Layout::windowMinHeight; }
+    int windowDefaultWidth() const { return DishTokens::Layout::windowDefaultWidth; }
+    int windowDefaultHeight() const { return DishTokens::Layout::windowDefaultHeight; }
+    int desktopCardWidth() const { return DishTokens::Layout::desktopCardWidth; }
+    int setupColumn() const { return DishTokens::Layout::setupColumn; }
+    int floatingBarMaxWidth() const { return DishTokens::Layout::floatingBarMaxWidth; }
     int narrowBreakpoint() const { return 860; }
     int stackBreakpoint() const { return 760; }
     int wideBreakpoint() const { return 980; }
 
-    qreal disabledOpacity() const { return 0.55; }
+    qreal textScale() const { return box_.scale; }
+    int cardWidth() const { return box_.width; }
+    int controllerCardHeight() const { return box_.controllerHeight; }
+    int pcCardHeight() const { return box_.pcHeight; }
+    int cardControlHeight() const { return box_.controlHeight; }
+    int cardBandHeight() const { return box_.bandHeight; }
+    int cardRowHeight() const { return box_.rowHeight; }
+    int cardHeaderHeight() const { return box_.headerHeight; }
+    int cardLineHeightName() const { return box_.lineHeightName; }
+    int cardLineHeightBody() const { return box_.lineHeightBody; }
+    int cardLineHeightDetail() const { return box_.lineHeightDetail; }
+    int cardFontName() const { return box_.pxName; }
+    int cardFontBody() const { return box_.pxBody; }
+    int cardFontDetail() const { return box_.pxDetail; }
+    int cardLabelWidth() const { return box_.labelWidth; }
+    int cardBatteryWidth() const { return box_.batteryWidth; }
+    int cardRateWidth() const { return box_.rateWidth; }
 
     bool reducedMotion() const { return motion_.reduced(); }
-    // Called on window activation: neither probe carries a change signal a
-    // Quick app can bind to.
+    bool portalSubscribed() const { return portalSubscribed_; }
+
+    // Applies a single Settings portal SettingChanged payload directly without
+    // issuing a blocking Read. Exposed for unit testing.
+    void applyPortalSetting(const QString& ns, const QString& key, const QVariant& value);
+
+    Q_INVOKABLE bool shouldCollapseRail(int windowWidth) const;
     Q_INVOKABLE void refreshMotionPreference();
+    Q_INVOKABLE void refreshDesktopPreferences();
+    void setUiScaleOverride(double scale);
 
   signals:
     void reducedMotionChanged();
+    void scaleChanged();
+    void fontFamilyChanged();
+
+  protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
+  private slots:
+    void onPortalSettingChanged(const QString& ns, const QString& key, const QDBusVariant& value);
 
   private:
+    void applyCachedDesktopPreferences();
+    void applyReducedMotionFromCache();
+    void applyTextScaleFromCache();
+    void refreshFontFamilies();
+    void recomputeBox();
+
+    bool portalSubscribed_ = false;
     MotionPreference motion_;
+    std::optional<bool> portalReducedMotion_;
+    std::optional<bool> gnomeAnimationsEnabled_;
+    std::optional<bool> kdePortalAnimationsEnabled_;
+    std::optional<double> gnomeTextScale_;
+    std::optional<double> kdePortalTextScale_;
+    double systemTextScale_ = 1.0;
+    double uiScaleOverride_ = 0.0;
+    QString sansFamily_;
+    QString monoFamily_;
+    ui::BoxMetrics box_;
 };
 
 } // namespace dish::chrome

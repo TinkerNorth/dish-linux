@@ -86,6 +86,17 @@ QtObject {
         return draft.rowsFor(draft.type);
     }
 
+    // The 12 canonical Dish 1.0 features in D-70 order for BindingEditorPage.
+    function canonicalCapabilityRows() {
+        if (draft.slotId.length === 0)
+            return [];
+        return App.canonicalCapabilitiesForCandidate(draft.slotId, draft.type, draft.hostKind,
+                                                     draft.hostId, draft.desiredPath,
+                                                     draft.motionOn, draft.rumbleOn,
+                                                     draft.touchpadMode, draft.micOn,
+                                                     draft.speakerOn);
+    }
+
     // Adds the display fields Kit.CapabilityTable expects. `includeWhy` is
     // false for the compact table, which has no room for a reason line.
     function annotate(rows, includeWhy) {
@@ -161,28 +172,31 @@ QtObject {
         case "triggers":
             return qsTr("Analog triggers");
         case "motion":
-            return qsTr("Gyro");
+            return qsTr("Motion");
         case "touchpad":
             return qsTr("Touchpad");
         case "mouse":
             return qsTr("Mouse");
         case "rumble":
             return qsTr("Rumble");
+        case "triggerRumble":
+            return qsTr("Trigger rumble");
         case "lightbar":
-            return qsTr("Lightbar");
+            return qsTr("Light bar");
         case "triggerEffects":
             return qsTr("Adaptive triggers");
         case "playerLeds":
             return qsTr("Player LEDs");
+        case "extendedButtons":
+            return qsTr("Extended buttons");
+        case "micLed":
+            return qsTr("Mic mute LED");
         case "mic":
             return qsTr("Microphone");
         case "speaker":
-            return qsTr("Controller sound");
-        // Advertised on the wire, but never a capability row of its own.
+            return qsTr("Speaker");
         case "hapticAudio":
-            return qsTr("Haptics");
-        case "extendedButtons":
-            return qsTr("Extra buttons");
+            return qsTr("Haptic audio");
         }
         return feature;
     }
@@ -195,23 +209,31 @@ QtObject {
         case "triggers":
             return qsTr("analog triggers");
         case "motion":
-            return qsTr("gyro");
+            return qsTr("motion sensor");
         case "touchpad":
             return qsTr("touchpad");
         case "mouse":
             return qsTr("mouse control");
         case "rumble":
             return qsTr("rumble motors");
+        case "triggerRumble":
+            return qsTr("trigger motors");
         case "lightbar":
-            return qsTr("lightbar");
+            return qsTr("light bar");
         case "triggerEffects":
             return qsTr("adaptive triggers");
         case "playerLeds":
             return qsTr("player LEDs");
+        case "extendedButtons":
+            return qsTr("extended buttons");
+        case "micLed":
+            return qsTr("mic mute LED");
         case "mic":
             return qsTr("microphone");
         case "speaker":
             return qsTr("speaker");
+        case "hapticAudio":
+            return qsTr("haptic audio");
         }
         return feature;
     }
@@ -226,14 +248,22 @@ QtObject {
             // constant, so nothing here is ever pending on a fetch.
 
             if (draft.catalogFailed)
-                return qsTr("Couldn’t read the catalog from %1 — retry to resolve it.")
+                return qsTr("Couldn’t read the catalog from %1. Retry to resolve it.")
                           .arg(draft.hostName);
             return qsTr("Resolving from %1’s catalog…").arg(draft.hostName);
         }
         if (row.verdict === "off") {
+            if (row.feature === "motion" && !App.globalMotionEnabled)
+                return qsTr("Turned off in Settings.");
+            if ((row.feature === "rumble" || row.feature === "triggerRumble") && !App.globalRumbleEnabled)
+                return qsTr("Turned off in Settings.");
+            if ((row.feature === "touchpad" || row.feature === "mouse") && !App.globalTouchpadEnabled)
+                return qsTr("Turned off in Settings.");
+            if (row.feature === "lightbar" && !App.lightbarFollowGame)
+                return qsTr("Turned off in Settings.");
             if (row.feature === "touchpad" && draft.touchpadMode === 2)
                 return qsTr("Routed to mouse instead.");
-            return qsTr("Turned off for this binding.");
+            return qsTr("Turned off for this controller.");
         }
         if (row.verdict !== "unavailable" || !row.hasFailingLayer)
             return "";
@@ -253,10 +283,10 @@ QtObject {
             // pad with no Direct to switch to (Bluetooth) gets the reason
             // instead of a path it cannot take.
             if (draft.desiredPath === "direct")
-                return qsTr("Direct mode can’t drive it — switch the connection to Standard.");
+                return qsTr("Direct mode can’t drive it. Switch the connection to Standard.");
             if (!draft.padClaimable)
                 return qsTr("The driver this controller is on can’t drive it.");
-            return qsTr("Standard mode can’t drive it — switch the connection to Direct.");
+            return qsTr("Standard mode can’t drive it. Switch the connection to Direct.");
         case "type":
             if (draft.hostIsMoonlight)
                 return qsTr("A %1 controller does not carry %2 over Moonlight.")

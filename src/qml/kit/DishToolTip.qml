@@ -8,8 +8,9 @@
 // import, so it logs "Component is not ready" and no tip appears.
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import Dish.Chrome
+import Dish.Kit.Face as Face
 
 ToolTip {
     id: control
@@ -22,11 +23,11 @@ ToolTip {
     leftPadding: Tokens.s4
     rightPadding: Tokens.s4
 
-    background: Rectangle {
-        color: Theme.surface
-        border.width: 1
-        border.color: Theme.outline
-        radius: Tokens.radiusButton
+    background: Face.ControlFace {
+        cornerRadius: Tokens.radiusButton
+        surfaceColor: Theme.surface
+        borderColor: Theme.outlineStrong
+        reducedMotion: Tokens.reducedMotion
     }
 
     contentItem: Text {

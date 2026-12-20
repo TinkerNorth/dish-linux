@@ -8,7 +8,7 @@
 // is not wired to the live connection manager, so any number here is fiction.
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
 

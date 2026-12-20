@@ -11,8 +11,9 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import Dish.Chrome
+import Dish.Kit.Face as Face
 
 AbstractButton {
     id: control
@@ -33,7 +34,7 @@ AbstractButton {
     leftPadding: Tokens.s6
     rightPadding: Tokens.s6
 
-    implicitHeight: Math.max(Tokens.minTouch,
+    implicitHeight: Math.max(Tokens.cardControlHeight,
                              control.implicitContentHeight
                              + control.topPadding + control.bottomPadding)
 
@@ -47,33 +48,21 @@ AbstractButton {
 
     HoverHandler { cursorShape: Qt.PointingHandCursor }
 
-    background: Item {
-        Rectangle {
-            anchors.fill: parent
-            radius: Tokens.radiusButton
-            // A filled recess, so the interaction wash tints into it rather
-            // than laying over a transparent ground.
-            color: control.down ? Qt.tint(Theme.surfaceDim, Theme.primaryPress)
-                 : control.hovered ? Qt.tint(Theme.surfaceDim, Theme.primaryHover)
-                 : Theme.surfaceDim
-            border.width: 1
-            border.color: control.enabled ? Theme.outline : Theme.disabledFg
-
-            Behavior on color {
-                enabled: !Tokens.reducedMotion
-                ColorAnimation { duration: Tokens.durFast }
-            }
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -2
-            radius: Tokens.radiusButton + 2
-            visible: control.visualFocus
-            color: "transparent"
-            border.width: 2
-            border.color: Theme.focusRing
-        }
+    background: Face.ControlFace {
+        cornerRadius: Tokens.radiusButton
+        interactive: true
+        hovered: control.hovered
+        pressed: control.down
+        controlEnabled: control.enabled
+        visualFocus: control.visualFocus
+        reducedMotion: Tokens.reducedMotion
+        transitionDuration: Tokens.durFast
+        surfaceColor: Theme.surfaceDim
+        borderColor: Theme.outlineStrong
+        disabledBorderColor: Theme.disabledFg
+        hoverWashColor: Theme.hoverWash
+        pressWashColor: Theme.pressWash
+        focusRingColor: Theme.focusRing
     }
 
     contentItem: Row {
@@ -88,7 +77,7 @@ AbstractButton {
         Text {
             text: "▾"
             font.family: Tokens.monoFamily
-            font.pixelSize: Tokens.textChip
+            font.pixelSize: Tokens.textCaption
             color: control.enabled ? Theme.muted : Theme.disabledFg
             anchors.verticalCenter: parent.verticalCenter
         }
@@ -99,7 +88,7 @@ AbstractButton {
         y: control.height + Tokens.s1
 
         background: Rectangle {
-            implicitWidth: Math.max(control.width, 140)
+            implicitWidth: Math.max(control.width, Math.round(140 * Tokens.textScale))
             color: Theme.surface
             border.width: 1
             border.color: Theme.outline

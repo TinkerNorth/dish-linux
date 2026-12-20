@@ -10,7 +10,7 @@
 // emits a value per pixel, each of which would otherwise be a repository write.
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
 
@@ -24,7 +24,15 @@ ColumnLayout {
     // The readout follows the HANDLE, so a caller that wants its own wording
     // formats `displayValue` rather than its own `value`.
     readonly property int displayValue: Math.round(slider.value)
+    readonly property bool pressed: slider.pressed
     property string valueText: control.displayValue + "%"
+
+    // External updates (e.g. Reset) resync the slider even after a prior drag
+    // broke the inbound binding, while never yanking the handle mid-drag.
+    onValueChanged: {
+        if (!slider.pressed && Math.round(slider.value) !== control.value)
+            slider.value = control.value;
+    }
 
     // Live, per-step. Never persist from here.
     signal moved(int value)
@@ -53,7 +61,7 @@ ColumnLayout {
             // inbound binding, and the readout must follow the handle.
             text: control.valueText
             font.family: Tokens.monoFamily
-            font.pixelSize: Tokens.textMeta
+            font.pixelSize: Tokens.textDetail
             color: Theme.muted
         }
     }

@@ -39,8 +39,7 @@ today.
 | [SDL2](#sdl2) | >= 2.24 | `Zlib` | Dynamically linked: the system SDL2 for the `.deb` and `.rpm`, a bundled SDL2 2.32.10 built from source in the AppImage and the Flatpak. | Keep the notice, do not claim authorship |
 | [libsodium](#libsodium) | >= 1.0.18 | `ISC` | Dynamically linked: the system copy, bundled in the AppImage and the Flatpak. | Keep the copyright and permission notice |
 | [Opus](#opus) | >= 1.3 | `BSD-3-Clause` | Dynamically linked: the system libopus (the runtime's in the Flatpak), bundled in the AppImage. | Keep the copyright notice and disclaimer |
-| [Inter](#4-inter) | 4.001 | `OFL-1.1` | Four `.ttf` faces embedded in `dish` as Qt resources under `:/fonts/`. | Ship the license text with every copy. See section 4. |
-| [Catch2](#5-catch2) | 3.x | `BSL-1.0` | Test binary only. Not linked into `dish`. | None for redistributors of the app |
+| [Catch2](#4-catch2) | 3.x | `BSL-1.0` | Test binary only. Not linked into `dish`. | None for redistributors of the app |
 | [ENet (cgutman fork)](#8-enet) | commit `4cde9cc` | `MIT` | Vendored C sources under `third_party/enet/`, compiled into `dish`. | Ship the copyright + permission notice |
 | [OpenSSL libcrypto](#9-openssl-libcrypto) | system | `Apache-2.0` | Dynamically linked against the system libcrypto for the Moonlight-host crypto. | Keep the notice; nothing bundled |
 | [sentry-native](#sentry-native) | 0.17.6 | `MIT` | Official release builds only, the Flatpak included: built from the hash-pinned release bundle and statically linked into `dish`. Absent from source and PR builds. | Keep the copyright and permission notice |
@@ -326,42 +325,7 @@ be used in advertising or otherwise to promote the sale, use or other dealings
 in this Software without prior written authorization of the copyright holder.
 ```
 
-## 4. Inter
-
-Inter 4.001, by Rasmus Andersson and the Inter Project Authors. SPDX `OFL-1.1`.
-Upstream: <https://rsms.me/inter/>.
-
-Four faces are bundled and embedded into `dish` as Qt resources by
-`resources/icons.qrc`: Regular, Medium, SemiBold, Bold. They are loaded at startup
-through `QFontDatabase` so the UI matches the design system on machines without
-Inter installed.
-
-The full license is at
-[`packaging/fonts/Inter-LICENSE.txt`](packaging/fonts/Inter-LICENSE.txt) and is
-embedded in the binary alongside the fonts at `:/fonts/Inter-LICENSE.txt`.
-
-```
-Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)
-```
-
-What the OFL requires here:
-
-- The fonts may be bundled and redistributed with this software, including
-  commercially, because they are not being sold on their own (OFL condition 1).
-- **Every copy that includes the fonts must include the copyright notice and the
-  license text** (OFL condition 2). Keep `Inter-LICENSE.txt` with any
-  distribution you make. The `.txt` is embedded in the executable as a resource,
-  but a copy as a plain file next to the binary is the safer reading of the
-  requirement and is what a redistributor should ship.
-- "Inter" is not a Reserved Font Name in this license file, but the faces are
-  shipped unmodified, so condition 3 does not bite either way. If you modify
-  them, rename them.
-- The fonts must stay under the OFL. Being bundled with LGPL software does not
-  relicense them, and the OFL does not reach the application code.
-
----
-
-## 5. Catch2
+## 4. Catch2
 
 Catch2 v3.16.1 (the fallback pin; CI's distribution package is older). SPDX `BSL-1.0`. Upstream: <https://github.com/catchorg/Catch2>.
 
@@ -546,7 +510,7 @@ Copyright (c) 2004-23 probonopd
 [`assets/licenses/licenses.json`](assets/licenses/licenses.json) is the manifest
 the in-app Licenses screen renders, parsed by `src/UI/licenses/LicenseManifest.*`.
 It is hand-authored, not generated. It lists Qt 6, SDL2, libsodium, Opus,
-Catch2, Inter, ENet, OpenSSL libcrypto, sentry-native and libcurl, the same
+Catch2, ENet, OpenSSL libcrypto, sentry-native and libcurl, the same
 set as this file, with the same licenses. Two differences are worth knowing
 about:
 

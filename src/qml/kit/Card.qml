@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// The rounded, outlined panel. The one element that deliberately paints an
-// opaque `Theme.surface`, so content reads against a panel and not the body.
+// The rounded, outlined panel. Routed through Dish.Kit.Face.ControlFace.
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import Dish.Chrome
+import Dish.Kit.Face as Face
 
 Control {
     id: card
@@ -14,15 +14,17 @@ Control {
     property bool filled: true
     property bool dense: false
 
-    topPadding: card.dense ? Tokens.s4 : Tokens.s6
-    bottomPadding: card.dense ? Tokens.s4 : Tokens.s6
-    leftPadding: card.dense ? Tokens.s5 : Tokens.s7
-    rightPadding: card.dense ? Tokens.s5 : Tokens.s7
+    topPadding: card.dense ? Tokens.cardInsetDense : Tokens.cardInset
+    bottomPadding: card.dense ? Tokens.cardInsetDense : Tokens.cardInset
+    leftPadding: card.dense ? Tokens.s6 : Tokens.cardInset
+    rightPadding: card.dense ? Tokens.s6 : Tokens.cardInset
 
-    background: Rectangle {
-        radius: Tokens.radiusCard
-        color: card.filled ? Theme.surface : "transparent"
-        border.width: 1
-        border.color: Theme.outline
+    background: Face.ControlFace {
+        cornerRadius: Tokens.radiusCard
+        filled: card.filled
+        surfaceColor: Theme.surface
+        borderColor: Theme.outlineSubtle
+        reducedMotion: Tokens.reducedMotion
+        transitionDuration: Tokens.durFast
     }
 }

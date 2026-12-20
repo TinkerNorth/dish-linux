@@ -13,7 +13,7 @@ Text {
     property bool live: false
 
     font.family: Tokens.monoFamily
-    font.pixelSize: Tokens.textChip
+    font.pixelSize: Tokens.textCaption
     color: live ? Theme.success : Theme.muted
 
     function rateText(hz, measured) {

@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// The Controllers destination — the inventory of pads: everything that belongs
-// to the DEVICE, nothing that belongs to a binding. Binding writes all live on
-// Home and in the setup wizard; the card's one binding-aware element is the
-// `Bound · <host> ›` hand-off into the binding editor.
+// The Controllers destination — attached controllers rendered in Dish 1.0
+// desktop ControllerCards (D-15, D-17, D-67) plus a quiet DirectOfferCard for
+// Standard USB pads or hidraw udev/Flatpak recovery (D-79).
 
-// Bound: the slot delegate references the outer `page` id and its `required`
-// model props statically.
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import "../kit" as Kit
 import Dish.Chrome
@@ -20,353 +17,211 @@ Kit.Page {
     id: page
     title: qsTr("Controllers")
 
-    // Rendered by AppShell, not by this body; the page owns only the wording.
     readonly property string headerTitle: qsTr("Controllers")
-    // Each half is its own %n message: plural forms do not survive a join.
     readonly property string headerSub: qsTr("%n connected", "", App.slotCount)
                                         + " · " + qsTr("%n bound", "", App.boundSlotCount)
     readonly property string headerDot: App.slotCount > 0 ? "success" : "muted"
 
-    // var-typed so the shell's dynamic `shellApi` resolves without lint warnings.
     readonly property var shellStack: StackView.view
-    readonly property var shellApi: shellStack ? shellStack.shellApi : null
+    readonly property var shellApi: page.shellStack ? page.shellStack.shellApi : null
 
-    // LiveStat owns the one rate formatter in the app; the composed meta line
-    // borrows this instance for it.
     Kit.LiveStat { id: rateFormat; visible: false }
 
-    // Centred in the content viewport: the wrapper spans the ScrollView's
-    // height, and with the list hidden it is the only laid-out child.
-    Item {
-        visible: App.slotCount === 0
-        width: parent ? parent.width : implicitWidth
-        height: page.contentItem.height
+    // Track whether any attached USB pad can be upgraded to Direct or hit a failure.
+    property string directOfferSlotId: ""
+    property string directOfferName: ""
+    property string directOfferFailure: ""
 
-        Kit.EmptyState {
-            anchors.centerIn: parent
-            width: parent.width
-            glyph: "dish-off"
-            title: qsTr("No controllers connected")
-            body: qsTr("Plug in an Xbox, PlayStation, or generic pad over USB or Bluetooth — the system detects it and Dish lists it here automatically.")
-            actionText: qsTr("Open Connections")
-            showAction: true
-            // Destination 2 is Connections (AppShell rail order).
-            onActionRequested: if (page.shellApi) page.shellApi.selectDestination(2)
-        }
+    function refreshDirectOffer() {
+        const offer = App.directOffer();
+        page.directOfferSlotId = offer.slotId || "";
+        page.directOfferName = offer.name || "";
+        page.directOfferFailure = offer.failure || "";
+    }
+
+    Component.onCompleted: page.refreshDirectOffer()
+
+    Connections {
+        target: App
+        function onStateChanged() { page.refreshDirectOffer(); }
     }
 
     ColumnLayout {
         id: bodyColumn
-        visible: App.slotCount > 0
-        width: parent.width
-        spacing: Tokens.s5
+        width: Math.min(parent ? parent.width : 0, Tokens.contentMaxGrid)
+        spacing: Tokens.sectionGap
+        readonly property bool compactHeader: bodyColumn.width < Tokens.windowMedium
+                                              || Tokens.textScale >= 1.5
 
-        RowLayout {
+        ColumnLayout {
             Layout.fillWidth: true
             spacing: Tokens.s4
 
-            Kit.SectionHeader { label: qsTr("Connected") }
-            Item { Layout.fillWidth: true }
-            Kit.LiveStat { text: qsTr("%n connected", "", App.slotCount) }
-        }
+            GridLayout {
+                Layout.fillWidth: true
+                columns: bodyColumn.compactHeader ? 1 : 2
+                columnSpacing: Tokens.s4
+                rowSpacing: Tokens.s2
 
-        // Content-sized and inert: the page's single scroller owns all overflow.
-        ListView {
-            id: slotList
-            Layout.fillWidth: true
-            Layout.preferredHeight: contentHeight
-            interactive: false
-            spacing: Tokens.s5
-            model: App.slotModel
+                Kit.SectionHeader {
+                    glyph: "pad"
+                    label: qsTr("Attached controllers")
+                    Layout.fillWidth: true
+                }
+                Kit.LiveStat {
+                    text: qsTr("%n connected", "", App.slotCount)
+                    Layout.alignment: bodyColumn.compactHeader ? Qt.AlignLeft : Qt.AlignRight
+                }
+            }
 
-            delegate: Kit.Card {
-                id: card
-                width: ListView.view ? ListView.view.width : implicitWidth
+            Kit.CardGrid {
+                id: ctrlFlow
+                Layout.fillWidth: true
 
-                required property string slotId
-                required property string name
-                required property bool bound
-                required property string boundLabel
-                required property bool registering
-                required property bool live
-                required property string dotColor
-                required property bool bluetooth
-                required property bool remappable
-                required property bool hasMotion
-                required property bool hasTouchpad
-                required property bool hasLightbar
-                required property int batteryLevel
-                required property int batteryStatus
-                required property bool batteryKnown
-                required property bool batteryLow
-                required property int gamepadHz
-                required property bool gamepadHzLive
-                required property bool gamepadHzShown
-                required property int motionHz
-                required property bool motionHzShown
-                required property int pollHz
-                required property bool pollHzShown
-                required property string pathPhase
-                required property string desiredPath
-                required property bool pathSupported
-                required property bool claimInProgress
-                required property string directFailure
-                required property bool waitingForController
-                required property bool bindable
-                required property bool micArmed
-                required property bool micMuted
+                Kit.ControllerCard {
+                    visible: App.slotCount === 0
+                    empty: true
+                    width: ctrlFlow.width > 0
+                           ? Math.min(Tokens.cardWidth, ctrlFlow.width) : Tokens.cardWidth
+                    onPrimaryActionClicked: if (page.shellApi) page.shellApi.openSetupWizard("")
+                }
 
-                readonly property string pathNote:
-                    pathSupported ? page.pathNoteText(pathPhase, directFailure,
-                                                      waitingForController) : ""
+                Repeater {
+                    model: App.slotModel
+                    delegate: Item {
+                        id: ctrlCell
+                        required property string slotId
+                        required property string name
+                        required property bool bound
+                        required property string boundConnectionId
+                        required property string boundLabel
+                        required property bool live
+                        required property bool registering
+                        required property bool bindable
+                        required property bool bluetooth
+                        required property bool remappable
+                        required property string emulateName
+                        required property int batteryLevel
+                        required property int batteryStatus
+                        required property bool batteryKnown
+                        required property bool batteryLow
+                        required property int gamepadHz
+                        required property bool gamepadHzLive
+                        required property bool gamepadHzShown
+                        required property int motionHz
+                        required property bool motionHzShown
+                        required property int pollHz
+                        required property bool pollHzShown
+                        required property string pathPhase
+                        required property bool claimInProgress
+                        required property string directFailure
+                        required property bool waitingForController
+                        required property string satLinkState
+                        required property string satChip
 
-                Accessible.role: Accessible.ListItem
-                Accessible.name: card.bound
-                                 ? qsTr("%1, bound to %2").arg(card.name).arg(card.boundLabel)
-                                 : qsTr("%1, not bound").arg(card.name)
+                        readonly property var statusInfo: page.controllerStatus(ctrlCell)
 
-                // A Qt layout skips hidden items AND their spacing, so the
-                // registering variant really replaces the card rather than
-                // leaving a gap where the other bands were.
-                contentItem: ColumnLayout {
-                    spacing: Tokens.s5
+                        width: ctrlFlow.width > 0
+                               ? Math.min(Tokens.cardWidth, ctrlFlow.width) : Tokens.cardWidth
+                        height: ctrlCard.height
 
-                    RowLayout {
-                        visible: card.registering
-                        Layout.fillWidth: true
-                        spacing: Tokens.s6
+                        Kit.ControllerCard {
+                            id: ctrlCard
+                            width: parent.width
+                            name: ctrlCell.name
+                            connectionDetail: (ctrlCell.bluetooth ? qsTr("Bluetooth") : qsTr("USB"))
+                                              + " · "
+                                              + (ctrlCell.pathPhase === "direct" ? qsTr("Direct")
+                                                                                 : qsTr("Standard"))
+                            batteryText: ctrlCell.batteryKnown
+                                         && !(ctrlCell.bluetooth && ctrlCell.batteryStatus === 4)
+                                         ? page.shortBatteryText(ctrlCell.batteryLevel, ctrlCell.batteryStatus)
+                                         : ""
+                            batteryLevel: ctrlCell.batteryLevel
+                            batteryLow: ctrlCell.batteryLow
+                            batteryCharging: ctrlCell.batteryStatus === 2
+                            statusTone: ctrlCell.statusInfo.tone
+                            statusText: ctrlCell.statusInfo.text
+                            fixText: ctrlCell.statusInfo.fix
+                            sendsToText: ctrlCell.bound ? ctrlCell.boundLabel : qsTr("Not bound")
+                            emulateAsText: ctrlCell.bound && ctrlCell.emulateName.length > 0
+                                           ? ctrlCell.emulateName : qsTr("—")
+                            ratesText: page.controllerRatesText(ctrlCell)
+                            primaryActionText: ctrlCell.bound
+                                               ? qsTr("Configure binding")
+                                               : ctrlCell.bindable ? qsTr("Bind") : qsTr("Open")
+                            primaryActionFilled: !ctrlCell.bound && ctrlCell.bindable
+                            showConfigureIcon: false
 
-                        Kit.BrandGlyph {
-                            // The shipped `*-animated` SVGs carry no <animate>
-                            // element, so the bar below is the transient.
-                            glyph: "dish"
-                            Layout.preferredWidth: Tokens.glyphLg
-                            Layout.preferredHeight: Tokens.glyphLg
-                            Layout.alignment: Qt.AlignVCenter
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: Tokens.s1
-
-                            Label {
-                                text: card.name
-                                color: Theme.onSurface
-                                font.pixelSize: Tokens.textBase
-                                font.weight: Font.DemiBold
-                                elide: Text.ElideRight
-                                Layout.fillWidth: true
+                            onCardActivated: page.openController(ctrlCell.slotId, ctrlCell.name)
+                            onPrimaryActionClicked: page.openController(ctrlCell.slotId, ctrlCell.name)
+                            onFixClicked: page.openController(ctrlCell.slotId, ctrlCell.name)
+                            onContextMenuRequested: function (menuX, menuY) {
+                                ctrlContextMenu.openFor(ctrlCard, menuX, menuY, {
+                                    slotId: ctrlCell.slotId,
+                                    name: ctrlCell.name,
+                                    bound: ctrlCell.bound,
+                                    remappable: ctrlCell.remappable,
+                                    bindable: ctrlCell.bindable
+                                });
                             }
-                            Label {
-                                text: qsTr("Registering controller…")
-                                color: Theme.mutedStrong
-                                font.pixelSize: Tokens.textMeta
-                            }
-                        }
-                    }
-                    Kit.DishProgressBar {
-                        visible: card.registering
-                        indeterminate: true
-                        Layout.fillWidth: true
-                    }
-
-                    RowLayout {
-                        visible: !card.registering
-                        Layout.fillWidth: true
-                        spacing: Tokens.s4
-
-                        Kit.StatusDot {
-                            token: card.dotColor
-                            Layout.alignment: Qt.AlignVCenter
-                        }
-                        Label {
-                            text: card.name
-                            color: Theme.onSurface
-                            font.pixelSize: Tokens.textBase
-                            font.weight: Font.DemiBold
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
-                            Layout.alignment: Qt.AlignVCenter
-                        }
-                        Kit.LiveStat {
-                            live: card.live
-                            text: page.metaText(card)
-                            Layout.alignment: Qt.AlignVCenter
-                        }
-
-                        Kit.DishButton {
-                            visible: card.bound
-                            text: qsTr("Bound · %1 ›").arg(card.boundLabel)
-                            variant: Kit.DishButton.Outline
-                            size: Kit.DishButton.Small
-                            Layout.alignment: Qt.AlignVCenter
-                            onClicked: page.openBindingEditor(card.slotId)
-                        }
-                        // A card that carries no binding (a receiver's) is neither.
-                        Kit.LiveStat {
-                            visible: !card.bound && card.bindable
-                            text: qsTr("not bound")
-                            Layout.alignment: Qt.AlignVCenter
-                        }
-                    }
-
-                    Flow {
-                        visible: !card.registering
-                        Layout.fillWidth: true
-                        spacing: Tokens.s3
-
-                        Kit.CapabilityChip {
-                            text: card.hasMotion ? qsTr("Gyro") : qsTr("No gyro")
-                            tone: card.hasMotion ? Kit.CapabilityChip.Present
-                                                 : Kit.CapabilityChip.Absent
-                        }
-                        Kit.CapabilityChip {
-                            text: card.hasTouchpad ? qsTr("Touchpad") : qsTr("No touchpad")
-                            tone: card.hasTouchpad ? Kit.CapabilityChip.Present
-                                                   : Kit.CapabilityChip.Absent
-                        }
-                        // Named only when present: "no lightbar" is the normal
-                        // case, not a finding.
-                        Kit.CapabilityChip {
-                            visible: card.hasLightbar
-                            text: qsTr("Lightbar")
-                            tone: Kit.CapabilityChip.Present
-                        }
-                        // On a Bluetooth pad a status-4 ("wired") reading is the
-                        // HOST battery substitute, and would contradict the
-                        // wireless link — drop it rather than show it.
-                        Kit.CapabilityChip {
-                            visible: card.batteryKnown
-                                     && !(card.bluetooth && card.batteryStatus === 4)
-                            text: page.batteryLabel(card.batteryLevel, card.batteryStatus)
-                            tone: card.batteryLow ? Kit.CapabilityChip.Low
-                                                  : Kit.CapabilityChip.Neutral
-                        }
-
-                        // The mic state, LOCAL truth, shown only where the
-                        // slot's descriptor actually claims a microphone — a
-                        // mute over no mic is dead chrome. A button, not a
-                        // chip: mute is a live control, and the pad's own mute
-                        // button lands on the same state so the two can never
-                        // disagree.
-                        Kit.DishButton {
-                            visible: card.micArmed
-                            text: card.micMuted ? qsTr("Mic muted") : qsTr("Mic live")
-                            variant: card.micMuted ? Kit.DishButton.Primary
-                                                   : Kit.DishButton.Outline
-                            size: Kit.DishButton.Small
-                            Accessible.name: card.micMuted
-                                             ? qsTr("Microphone muted, click to unmute")
-                                             : qsTr("Microphone live, click to mute")
-                            onClicked: App.toggleSlotMicMute(card.slotId)
-                        }
-
-                        Kit.LiveStat {
-                            visible: card.motionHzShown
-                            live: card.live
-                            text: qsTr("Motion %1 Hz").arg(card.motionHz)
-                        }
-                        Kit.LiveStat {
-                            visible: card.pollHzShown
-                            live: card.live && card.pathPhase === "direct"
-                            text: qsTr("Poll %1 Hz").arg(card.pollHz)
-                        }
-                    }
-
-                    RowLayout {
-                        visible: !card.registering
-                        Layout.fillWidth: true
-                        spacing: Tokens.s4
-
-                        Kit.DishButton {
-                            text: qsTr("Dead zones…")
-                            variant: Kit.DishButton.Outline
-                            onClicked: page.openDeadzones()
-                        }
-                        // Raw-DirectInput pads only: slotRemap() returns {} for
-                        // anything SDL already maps.
-                        Kit.DishButton {
-                            visible: card.remappable
-                            text: qsTr("Remap…")
-                            variant: Kit.DishButton.Outline
-                            onClicked: page.openRemap(card.slotId, card.name)
-                        }
-
-                        Item { Layout.fillWidth: true }
-
-                        // Hidden entirely, never disabled, for a pad the raw-HID
-                        // path cannot claim (a Bluetooth pad never can).
-                        Kit.Eyebrow {
-                            visible: card.pathSupported
-                            mutedTone: true
-                            text: qsTr("Input path")
-                            Layout.alignment: Qt.AlignVCenter
-                        }
-                        // Two segments only: `auto` is a setSlotPath INPUT and
-                        // never appears in desiredPath, so it is never offered.
-                        Kit.SegmentedControl {
-                            visible: card.pathSupported
-                            small: true
-                            busy: card.claimInProgress
-                            options: [qsTr("Standard"), qsTr("Direct")]
-                            value: card.desiredPath === "direct" ? qsTr("Direct")
-                                                                 : qsTr("Standard")
-                            Layout.alignment: Qt.AlignVCenter
-                            onPicked: function(option) {
-                                App.setSlotPath(card.slotId,
-                                                option === qsTr("Direct") ? "direct"
-                                                                          : "standard");
-                            }
-                        }
-                    }
-
-                    // Every path failure is an inline reason. Never a toast.
-                    RowLayout {
-                        visible: !card.registering && card.pathSupported
-                                 && (card.claimInProgress || card.pathNote.length > 0)
-                        Layout.fillWidth: true
-                        spacing: Tokens.s4
-
-                        Kit.DishProgressBar {
-                            visible: card.claimInProgress
-                            indeterminate: true
-                            Layout.preferredWidth: Tokens.s11 * 2
-                            Layout.alignment: Qt.AlignVCenter
-                        }
-                        Label {
-                            visible: card.claimInProgress
-                            text: qsTr("Claiming controller…")
-                            color: Theme.mutedStrong
-                            font.pixelSize: Tokens.textMeta
-                            Layout.alignment: Qt.AlignVCenter
-                        }
-                        Label {
-                            visible: !card.claimInProgress && card.pathNote.length > 0
-                            text: card.pathNote
-                            color: page.pathNoteIsError(card.pathPhase, card.directFailure)
-                                   ? Theme.error : Theme.warning
-                            font.pixelSize: Tokens.textMeta
-                            wrapMode: Text.WordWrap
-                            Layout.fillWidth: true
-                            Layout.alignment: Qt.AlignVCenter
                         }
                     }
                 }
             }
         }
+
+        // Quiet Direct-mode offer / udev recovery card beneath attached controllers (D-67, D-79).
+        Kit.DirectOfferCard {
+            Layout.fillWidth: true
+            visible: page.directOfferSlotId.length > 0
+            warningTone: page.directOfferFailure.length > 0
+            heading: page.directOfferFailure === "permissionDenied"
+                     ? qsTr("Direct USB access needs a udev rule")
+                     : page.directOfferFailure.length > 0
+                       ? qsTr("Direct mode couldn’t claim %1").arg(page.directOfferName)
+                       : qsTr("Unlock full Direct USB mode for %1").arg(page.directOfferName)
+            body: page.directOfferFailure === "permissionDenied"
+                  ? (App.runningInFlatpak
+                     ? qsTr("This Flatpak carries the hidraw rule at /app/share/dish/70-dish-hidraw.rules. Copy it to /etc/udev/rules.d on the host, run udevadm control --reload-rules && udevadm trigger, then replug the controller.")
+                     : qsTr("Install packaging/udev/70-dish-hidraw.rules into /etc/udev/rules.d, run udevadm control --reload-rules && udevadm trigger, then replug the controller."))
+                  : page.directOfferFailure === "busy"
+                    ? qsTr("Another application or driver is holding the USB interface. Close it, then retry Direct mode.")
+                    : page.directOfferFailure.length > 0
+                      ? qsTr("Dish fell back to Standard input for this controller. Replug it or inspect details on the controller page.")
+                      : qsTr("Direct raw-HID access unlocks native polling rates, full touchpad, gyro, lightbar, and adaptive features over USB.")
+            actionText: page.directOfferFailure === "permissionDenied"
+                        ? qsTr("Open controller")
+                        : page.directOfferFailure.length > 0
+                          ? qsTr("Retry Direct")
+                          : qsTr("Use Direct")
+            secondaryActionText: page.directOfferFailure.length > 0 ? qsTr("Controller details") : ""
+            onActionClicked: {
+                if (page.directOfferFailure === "permissionDenied")
+                    page.openController(page.directOfferSlotId, page.directOfferName);
+                else
+                    App.setSlotPath(page.directOfferSlotId, "direct");
+            }
+            onSecondaryActionClicked: page.openController(page.directOfferSlotId, page.directOfferName)
+        }
     }
 
-    // Pinned outside the scroller so it holds while the slot list moves.
+    ControllerContextMenu {
+        id: ctrlContextMenu
+        shellApi: page.shellApi
+    }
+
     footer: Item {
         implicitHeight: telemetryRow.implicitHeight + Tokens.s8
 
-        RowLayout {
+        Flow {
             id: telemetryRow
             anchors.left: parent.left
-            anchors.right: parent.right
             anchors.top: parent.top
             anchors.leftMargin: Tokens.pagePadding
-            anchors.rightMargin: Tokens.pagePadding
-            spacing: Tokens.s9
+            width: Math.min(Math.max(0, parent.width - 2 * Tokens.pagePadding),
+                            Tokens.contentMaxGrid)
+            spacing: Tokens.s6
 
             Kit.LiveStat {
                 text: qsTr("%n connected", "", App.slotCount)
@@ -376,86 +231,68 @@ Kit.Page {
                 text: qsTr("events/s %1   sends/s %2")
                           .arg(App.eventsPerSec).arg(App.sendsPerSec)
             }
-            Item { Layout.fillWidth: true }
             Kit.LiveStat {
                 text: qsTr("total %1").arg(App.totalSent)
             }
         }
     }
 
-    function openBindingEditor(slotId) {
+    function openController(slotId, name) {
         if (!page.shellApi)
             return;
-        page.shellApi.pushDetail(Qt.resolvedUrl("ConfigureBindingPage.qml"),
-                                 qsTr("Configure binding"), { slotId: slotId });
+        page.shellApi.pushDetail(Qt.resolvedUrl("ControllerPage.qml"),
+                                 name.length > 0 ? name : qsTr("Controller"),
+                                 { slotId: slotId });
     }
 
-    // Needs slotId / slotName BEFORE load — pushDetail's initial-property map.
-    function openRemap(slotId, slotName) {
-        if (!page.shellApi)
-            return;
-        page.shellApi.pushDetail(Qt.resolvedUrl("ControlsRemapPage.qml"),
-                                 qsTr("Configure controls"),
-                                 { slotId: slotId, slotName: slotName });
+    function shortBatteryText(level, status) {
+        if (status === 4)
+            return qsTr("Wired");
+        if (status === 2)
+            return qsTr("%1% ↑").arg(level);
+        if (status === 3)
+            return qsTr("Full");
+        return qsTr("%1%").arg(level);
     }
 
-    function openDeadzones() {
-        if (!page.shellApi)
-            return;
-        page.shellApi.pushDetail(Qt.resolvedUrl("DeadzoneSettingsPage.qml"),
-                                 qsTr("Dead zones & motion"), {});
-    }
-
-    function metaText(row) {
-        var parts = [];
-        parts.push(row.bluetooth ? qsTr("Bluetooth") : qsTr("USB"));
+    function controllerRatesText(row) {
+        if (!row.live)
+            return qsTr("Idle");
+        let parts = [];
         if (row.gamepadHzShown) {
-            const rate = rateFormat.rateText(row.gamepadHz, row.gamepadHzLive);
-            if (rate.length > 0)
-                parts.push(rate);
+            const g = rateFormat.rateText(row.gamepadHz, row.gamepadHzLive);
+            if (g.length > 0)
+                parts.push(g);
         }
-        return parts.join(" · ");
+        if (row.motionHzShown && row.motionHz > 0)
+            parts.push(qsTr("Gyro %1 Hz").arg(row.motionHz));
+        if (row.pollHzShown && row.pollHz > 0 && row.pathPhase === "direct")
+            parts.push(qsTr("Poll %1 Hz").arg(row.pollHz));
+        return parts.length > 0 ? parts.join(" · ") : qsTr("Live");
     }
 
-    // Wire status codes: 2=charging, 3=full, 4=wired.
-    function batteryLabel(level, status) {
-        if (status === 4) { return qsTr("Battery wired"); }
-        if (status === 2) { return qsTr("Battery %1% ↑").arg(level); }
-        if (status === 3) { return qsTr("Battery full"); }
-        return qsTr("Battery %1%").arg(level);
-    }
-    // The inline note for the non-happy path states; empty for the steady
-    // routed / direct / claiming ones.
-    function pathNoteText(phase, failure, waitingForController) {
-        if (waitingForController) {
-            return qsTr("Dish is reading this receiver directly. Turn on a controller paired with it.");
+    function controllerStatus(row) {
+        if (row.registering)
+            return { tone: "primary", text: qsTr("Registering controller…"), fix: "" };
+        if (row.claimInProgress)
+            return { tone: "primary", text: qsTr("Switching to Direct…"), fix: "" };
+        if (row.waitingForController)
+            return { tone: "primary", text: qsTr("Turn on paired controller"), fix: "" };
+        if (row.pathPhase === "needsReplug")
+            return { tone: "warning", text: qsTr("Replug to finish switching"), fix: qsTr("Details") };
+        if (row.pathPhase === "restoreStuck")
+            return { tone: "warning", text: qsTr("Standard mode stuck"), fix: qsTr("Details") };
+        if (row.directFailure.length > 0)
+            return { tone: "warning", text: qsTr("Direct needs attention"), fix: qsTr("Details") };
+        if (row.bound) {
+            if (row.live)
+                return { tone: "success", text: qsTr("Streaming"), fix: "" };
+            if (row.satLinkState === "connecting")
+                return { tone: "warning", text: qsTr("Connecting…"), fix: "" };
+            if (row.satChip === "needsPairing")
+                return { tone: "error", text: qsTr("Pairing required"), fix: qsTr("Details") };
+            return { tone: "muted", text: qsTr("Bound · PC offline"), fix: "" };
         }
-        if (phase === "needsReplug") {
-            return qsTr("Unplug and replug the controller to finish switching.");
-        }
-        if (phase === "restoreStuck") {
-            return qsTr("Standard mode isn’t responding — switch to Direct, retry, or replug.");
-        }
-        if (failure === "permissionDenied") {
-            // The rule a sandbox carries is not at a repository path.
-            return App.runningInFlatpak
-                   ? qsTr("Direct access denied: hidraw needs a udev rule. This Flatpak carries it at /app/share/dish/70-dish-hidraw.rules. Copy it to /etc/udev/rules.d on the host, run udevadm control --reload-rules && udevadm trigger, then replug the controller.")
-                   : qsTr("Direct access denied — hidraw needs a udev rule. Install packaging/udev/70-dish-hidraw.rules, run udevadm control --reload-rules && udevadm trigger, then replug the controller.");
-        }
-        if (failure === "busy") {
-            return qsTr("Direct claim is busy — another app or driver holds the device.");
-        }
-        if (failure === "initFailed") {
-            return qsTr("Direct read nothing it could use from the controller, so it stays on Standard.");
-        }
-        if (failure === "dropped") {
-            return qsTr("The device dropped during the claim — a replug is needed.");
-        }
-        return "";
-    }
-    // Phase notes are warning-toned; only a claim failure reads as an error.
-    function pathNoteIsError(phase, failure) {
-        return phase !== "needsReplug" && phase !== "restoreStuck"
-               && failure.length > 0;
+        return { tone: "muted", text: qsTr("Not bound"), fix: "" };
     }
 }

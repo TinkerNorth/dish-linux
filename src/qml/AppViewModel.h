@@ -11,10 +11,13 @@
 #include "Models/Models.h"
 #include "architecture/Observable.h"
 #include "composer/WakeStateComposer.h"
+#include "repository/MoonlightHostRepository.h"
 #include "core/input/StickHealth.h"
 #include "core/reducer/ApplyBindingMachine.h"
+#include "core/reducer/DeepLink.h"
 #include "core/reducer/DiagnosticsLog.h"
 #include "core/reducer/ReversePairing.h"
+#include "core/reducer/SlotIdentity.h"
 #include "core/reducer/UpdateMachine.h"
 #include "qml/ConnectionListModel.h"
 #include "qml/SlotListModel.h"
@@ -45,6 +48,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <unordered_map>
 #include <vector>
 
 class QTimer;
@@ -78,6 +82,8 @@ class AppViewModel : public QObject {
     Q_PROPERTY(int eventsPerSec READ eventsPerSec NOTIFY telemetryChanged)
     Q_PROPERTY(int sendsPerSec READ sendsPerSec NOTIFY telemetryChanged)
     Q_PROPERTY(qulonglong totalSent READ totalSent NOTIFY telemetryChanged)
+    Q_PROPERTY(bool telemetryActive READ telemetryActive WRITE setTelemetryActive NOTIFY
+                   telemetryActiveChanged)
 
     // ── Pairing one-shot ─────────────────────────────────────────────────────
     Q_PROPERTY(bool pairingActive READ pairingActive NOTIFY stateChanged)
@@ -106,17 +112,36 @@ class AppViewModel : public QObject {
     // ── Settings: window ──────────────────────────────────────────────────────
     Q_PROPERTY(bool runInBackground READ runInBackground WRITE setRunInBackground NOTIFY
                    runInBackgroundChanged)
+    Q_PROPERTY(bool startAtLogin READ startAtLogin WRITE setStartAtLogin NOTIFY startAtLoginChanged)
     // False means no StatusNotifier host is there to draw the item, so the
     // preference above cannot take effect and the row says so.
     Q_PROPERTY(bool trayAvailable READ trayAvailable NOTIFY trayAvailableChanged)
+    Q_PROPERTY(bool trayWatcherPresent READ trayWatcherPresent NOTIFY trayAvailableChanged)
+    Q_PROPERTY(bool startInBackground READ startInBackground CONSTANT)
+    Q_PROPERTY(int windowWidth READ windowWidth CONSTANT)
+    Q_PROPERTY(int windowHeight READ windowHeight CONSTANT)
+    Q_PROPERTY(bool windowMaximized READ windowMaximized CONSTANT)
 
     // ── About ─────────────────────────────────────────────────────────────────
     // CMake project VERSION, threaded in as DISH_VERSION.
     Q_PROPERTY(QString appVersion READ appVersion CONSTANT)
+    Q_PROPERTY(int protocolVersion READ protocolVersion CONSTANT)
+    Q_PROPERTY(bool udevRuleInstalled READ hasUdevRuleInstalled NOTIFY udevRuleInstalledChanged)
+
+    // ── Settings: device & scale (D-72, D-65) ────────────────────────────────
+    Q_PROPERTY(QString deviceName READ deviceName WRITE setDeviceName NOTIFY deviceNameChanged)
+    Q_PROPERTY(QString defaultDeviceName READ defaultDeviceName CONSTANT)
+    // 0.0 = follow desktop text scale, else 1.0..2.25.
+    Q_PROPERTY(qreal uiScale READ uiScale WRITE setUiScale NOTIFY uiScaleChanged)
 
     // ── Connections discovery ────────────────────────────────────────────────
     Q_PROPERTY(QVariantList discoveredServers READ discoveredServers NOTIFY discoveredChanged)
     Q_PROPERTY(bool scanning READ isScanning NOTIFY scanningChanged)
+    Q_PROPERTY(bool discoveryActive READ discoveryActive NOTIFY discoveryActiveChanged)
+    Q_PROPERTY(
+        bool customConnectionBusy READ customConnectionBusy NOTIFY customConnectionStateChanged)
+    Q_PROPERTY(QString customConnectionError READ customConnectionError NOTIFY
+                   customConnectionStateChanged)
 
     // ── Moonlight hosts (Sunshine / Apollo / Wolf) ───────────────────────────
     // A sibling of the satellite pool: each entry has uuid, name, address,
@@ -129,7 +154,7 @@ class AppViewModel : public QObject {
     // so nothing here may be drawn as a pulsing dot: the words are what the
     // client remembers and what the last client-initiated probe confirmed.
     Q_PROPERTY(QVariantList moonlightHosts READ moonlightHosts NOTIFY moonlightChanged)
-    Q_PROPERTY(bool moonlightScanning READ moonlightScanning NOTIFY moonlightChanged)
+    Q_PROPERTY(bool moonlightScanning READ moonlightScanning NOTIFY moonlightScanningChanged)
     Q_PROPERTY(bool moonlightPairingActive READ moonlightPairingActive NOTIFY moonlightChanged)
     // The 4-digit PIN the user must type into the host's UI while pairing.
     Q_PROPERTY(QString moonlightPairingPin READ moonlightPairingPin NOTIFY moonlightChanged)
@@ -187,6 +212,12 @@ class AppViewModel : public QObject {
         bool railCollapsed READ railCollapsed WRITE setRailCollapsed NOTIFY railCollapsedChanged)
     Q_PROPERTY(bool lightbarFollowGame READ lightbarFollowGame WRITE setLightbarFollowGame NOTIFY
                    lightbarChanged)
+    Q_PROPERTY(bool globalMotionEnabled READ globalMotionEnabled WRITE setGlobalMotionEnabled NOTIFY
+                   globalFeaturesChanged)
+    Q_PROPERTY(bool globalRumbleEnabled READ globalRumbleEnabled WRITE setGlobalRumbleEnabled NOTIFY
+                   globalFeaturesChanged)
+    Q_PROPERTY(bool globalTouchpadEnabled READ globalTouchpadEnabled WRITE setGlobalTouchpadEnabled
+                   NOTIFY globalFeaturesChanged)
 
     // ── Settings: keep awake ─────────────────────────────────────────────────
     // 0 Off, 1 While a controller is active, 2 While connected — the
@@ -218,8 +249,7 @@ class AppViewModel : public QObject {
     Q_PROPERTY(QString applyDestinationState READ applyDestinationState NOTIFY applyChanged)
     // Milliseconds on the current step.
     Q_PROPERTY(int applyElapsedMs READ applyElapsedMs NOTIFY applyChanged)
-    // Only while the Connection step is active: aborting a claim falls back to
-    // Standard, but the REST round-trip cannot be cancelled at all.
+    // True throughout any in-flight apply phase (Connection or Binding, D-84.1).
     Q_PROPERTY(bool applyCancellable READ applyCancellable NOTIFY applyChanged)
 
     // ── Auto-updater ─────────────────────────────────────────────────────────
@@ -303,12 +333,36 @@ class AppViewModel : public QObject {
     Q_INVOKABLE void discardCrashReport();
     bool runInBackground() const;
     Q_INVOKABLE void setRunInBackground(bool enabled);
+    bool startAtLogin() const;
+    Q_INVOKABLE void setStartAtLogin(bool enabled);
     bool trayAvailable() const;
+    bool trayWatcherPresent() const;
+    bool startInBackground() const { return startInBackground_; }
+    int windowWidth() const { return uiPrefs_.windowWidth(); }
+    int windowHeight() const { return uiPrefs_.windowHeight(); }
+    bool windowMaximized() const { return uiPrefs_.windowMaximized(); }
+    Q_INVOKABLE void saveWindowGeometry(int width, int height, bool maximized);
+    Q_INVOKABLE void activateWindow(QObject* windowObj, const QString& activationToken = QString());
+    Q_INVOKABLE QVariantMap takeInitialDeepLink();
+    void setStartInBackground(bool startInBackground) { startInBackground_ = startInBackground; }
+    void setInitialDeepLink(const reducer::DeepLink& link);
+    void dispatchActivate(const QString& activationToken);
+    void dispatchDeepLinkUri(const QString& uri, const QString& activationToken);
+    void dispatchDesktopAction(const QString& actionName, const QString& activationToken);
     // True when the shell should hide the window instead of quitting. Not a
     // query: this is what spends the one-time "still running" notice.
     Q_INVOKABLE bool requestWindowClose();
     Q_INVOKABLE void setWindowVisible(bool visible);
+    bool telemetryActive() const { return telemetryActive_; }
+    Q_INVOKABLE void setTelemetryActive(bool active);
     QString appVersion() const;
+    int protocolVersion() const { return proto::kProtocolVersion; }
+    bool hasUdevRuleInstalled() const;
+    QString deviceName() const;
+    QString defaultDeviceName() const;
+    Q_INVOKABLE void setDeviceName(const QString& name);
+    qreal uiScale() const;
+    Q_INVOKABLE void setUiScale(qreal scale);
     bool onboardingNeeded() const;
     QString reversePairingPhase() const;
     QString reversePairingPin() const;
@@ -330,6 +384,12 @@ class AppViewModel : public QObject {
     Q_INVOKABLE void setRailCollapsed(bool collapsed);
     bool lightbarFollowGame() const;
     Q_INVOKABLE void setLightbarFollowGame(bool followGame);
+    bool globalMotionEnabled() const;
+    Q_INVOKABLE void setGlobalMotionEnabled(bool enabled);
+    bool globalRumbleEnabled() const;
+    Q_INVOKABLE void setGlobalRumbleEnabled(bool enabled);
+    bool globalTouchpadEnabled() const;
+    Q_INVOKABLE void setGlobalTouchpadEnabled(bool enabled);
 
     int keepAwakeMode() const;
     Q_INVOKABLE void setKeepAwakeMode(int mode);
@@ -358,6 +418,9 @@ class AppViewModel : public QObject {
     // the new mode (true == dark). Unset in tests.
     using ThemeAppliedSink = std::function<void(bool dark)>;
     void setThemeAppliedSink(ThemeAppliedSink sink) { themeAppliedSink_ = std::move(sink); }
+
+    using UdevRuleProbe = std::function<bool()>;
+    void setUdevRuleProbeForTest(UdevRuleProbe probe) { udevRuleProbeForTest_ = std::move(probe); }
 
     // ── Commands, forwarded verbatim to the AppModel surface ────────────────
 
@@ -394,9 +457,12 @@ class AppViewModel : public QObject {
     // The same three keyed on the destination rather than an existing binding:
     // the wizard picks a type for a pad that is not bound yet, which the
     // slot-keyed reads above vend nothing for.
-    Q_INVOKABLE void refreshEmulateForHost(const QString& connectionId);
+    Q_INVOKABLE void refreshEmulateForHost(const QString& connectionId, bool force = false);
     Q_INVOKABLE QVariantList emulateTypesForHost(const QString& connectionId) const;
     Q_INVOKABLE int emulateCurrentTypeForHost(const QString& connectionId,
+                                              const QString& slotId) const;
+    // True when a previous Emulate-as pick is remembered for (connectionId, slotId) (D-5).
+    Q_INVOKABLE bool hasRememberedTypeForHost(const QString& connectionId,
                                               const QString& slotId) const;
     bool emulateLoading() const;
     QString emulateError() const;
@@ -406,6 +472,9 @@ class AppViewModel : public QObject {
     // {name,ip,udpPort,pairPort,httpPort,machineId,source,id}.
     Q_INVOKABLE void startDiscovery();
     Q_INVOKABLE bool isScanning() const;
+    bool discoveryActive() const;
+    Q_INVOKABLE void setDiscoverySurfaceActive(bool active);
+    Q_INVOKABLE void rescanAll();
     Q_INVOKABLE QVariantList discoveredServers() const;
 
     QVariantList moonlightHosts() const;
@@ -426,6 +495,24 @@ class AppViewModel : public QObject {
 
     // Disconnects a live session without forgetting it: the row and the key stay.
     Q_INVOKABLE void disconnectConnection(const QString& connectionId);
+
+    // Unified Custom connection (D-68, D-83.4): parses host[:port] with IPv6 bracket guard.
+    Q_INVOKABLE void addHostByAddress(const QString& rawAddress);
+    Q_INVOKABLE bool addCustomConnection(const QString& rawAddress,
+                                         const QString& transport = QStringLiteral("auto"),
+                                         const QString& name = QString());
+    Q_INVOKABLE void cancelCustomConnection();
+    Q_INVOKABLE void clearCustomConnectionState();
+    bool customConnectionBusy() const { return customConnectionBusy_; }
+    QString customConnectionError() const { return customConnectionError_; }
+    // Detail snapshots for PcDetailPage and ControllerPage (D-70).
+    Q_INVOKABLE QVariantMap connectionDetail(const QString& connectionId) const;
+    Q_INVOKABLE QVariantMap slotDetail(const QString& slotId) const;
+    // Direct-mode upgrade offer or failure recovery for ControllersPage (D-67, D-79).
+    Q_INVOKABLE QVariantMap directOffer() const;
+    // Live + reconnecting PCs sorted worst-first for SessionPopover (S0-S9).
+    Q_INVOKABLE QVariantList liveSessionEntries() const;
+    Q_INVOKABLE void reconnectAllDisconnected();
 
     // clearPairingTarget consumes the one-shot trigger before the sheet shows.
     Q_INVOKABLE void pairByServerId(const QString& serverId, const QString& pin);
@@ -508,10 +595,11 @@ class AppViewModel : public QObject {
     Q_INVOKABLE void startInputCapture(const QString& slotId);
     Q_INVOKABLE void stopInputCapture();
 
-    // ── Bluetooth radio ──────────────────────────────────────────────────────
-    // Emits only on a real change.
+    // ── Bluetooth radio & udev rules ─────────────────────────────────────────
+    // Emit only on a real change.
     Q_INVOKABLE void refreshBluetoothState();
     Q_INVOKABLE void openBluetoothSettings();
+    Q_INVOKABLE void refreshUdevRuleState();
 
     // ── The capability surface ───────────────────────────────────────────────
     // One row per feature in fixed render order:
@@ -530,6 +618,11 @@ class AppViewModel : public QObject {
                                                     const QString& desiredPath, bool motionOn,
                                                     bool rumbleOn, int touchpadMode, bool micOn,
                                                     bool speakerOn) const;
+    // The 12 canonical Dish 1.0 features in exact D-70 order for BindingEditorPage.
+    Q_INVOKABLE QVariantList canonicalCapabilitiesForCandidate(
+        const QString& slotId, int type, const QString& hostKind, const QString& hostId,
+        const QString& desiredPath, bool motionOn, bool rumbleOn, int touchpadMode, bool micOn,
+        bool speakerOn) const;
 
     // { feature, supported } rows for the type picker's preview pills. Empty
     // while the catalog is unresolved: a guessed pill is worse than none.
@@ -543,14 +636,22 @@ class AppViewModel : public QObject {
     // allocates one.
     Q_INVOKABLE int hostBoundSlotCount(const QString& connectionId) const;
     Q_INVOKABLE int hostSlotCapacity() const;
+    Q_INVOKABLE int hostSlotCapacityFor(const QString& connectionId) const;
     // The pad that would be unbound if this host is already full, "" when none.
     Q_INVOKABLE QString displacedSlotName(const QString& connectionId) const;
 
     // ── Binding-draft helpers ───────────────────────────────────────────────
-    // Re-resolve by (vid, pid) immediately before binding: a Direct claim retires
-    // the framework slot id for a synthetic twin, so the id the wizard opened
+    // Re-resolve by (vid, pid, unit) immediately before binding: a Direct claim retires
+    // the framework slot id for a synthetic twin, so the id the page opened
     // with can already be stale. "" when the pad is genuinely gone.
     Q_INVOKABLE QString resolveSlotIdForBind(const QString& slotId) const;
+    // Resolves `slotId` to the currently live twin slot id (Standard <-> Direct
+    // or USB replug) while keeping non-bindable slots (such as wireless receivers)
+    // intact for detail display.
+    Q_INVOKABLE QString resolveCurrentSlotId(const QString& slotId) const;
+    // Smart single-ready-PC pre-selection for unbound controllers (D-82): returns
+    // { hasSelection, hostId, hostKind, type }.
+    Q_INVOKABLE QVariantMap smartBindingDefault(const QString& slotId) const;
     // Whether the raw-HID fast lane knows this model's report layout. Always
     // false over Bluetooth.
     Q_INVOKABLE bool isVerifiedModel(const QString& slotId) const;
@@ -597,7 +698,7 @@ class AppViewModel : public QObject {
     Q_INVOKABLE void applyBinding(const QString& slotId, const QString& connectionId, int type,
                                   const QString& desiredPath, bool motionOn, bool rumbleOn,
                                   int touchpadMode, bool micOn, bool speakerOn);
-    // Accepted only while the Connection step is active.
+    // Accepted throughout any in-flight apply phase; rolls back bind/path writes.
     Q_INVOKABLE void cancelApply();
 
     // The same discovery-source label discoveredServers() vends, by id.
@@ -618,7 +719,7 @@ class AppViewModel : public QObject {
     QString updateNotesUrl() const;
     bool updateRequired() const { return update_.required; }
     QDateTime updateLastCheck() const;
-    bool updateChecksEnabled() const { return update_.checksEnabled; }
+    bool updateChecksEnabled() const;
     Q_INVOKABLE void setUpdateChecksEnabled(bool enabled);
 
     Q_INVOKABLE void checkForUpdatesNow();
@@ -629,8 +730,10 @@ class AppViewModel : public QObject {
     // ── Diagnostics ──────────────────────────────────────────────────────────
     // One card per remembered or live satellite, keyed and named by its
     // Connections row, with its session's own account of itself. Re-pull on
-    // telemetryChanged, which ticks once a second.
+    // stateChanged / connectionsChanged; use diagnosticsHost(connectionId) to
+    // refresh one host card in place without rebuilding the list.
     Q_INVOKABLE QVariantList diagnosticsHosts() const;
+    Q_INVOKABLE QVariantMap diagnosticsHost(const QString& connectionId) const;
     // The slot's binding: where it goes, its side of the wire, and the
     // capability rows its own stored settings produce. `bound` is false while
     // it goes nowhere.
@@ -706,7 +809,10 @@ class AppViewModel : public QObject {
   signals:
     // Folds AppModel's stateChanged and the coordinator's connectionsChanged.
     void stateChanged();
+    // Lightweight 1 Hz signal when only per-slot live Hz numbers moved.
+    void slotRatesChanged();
     void telemetryChanged();
+    void telemetryActiveChanged();
     void errorMessage(const QString& message);
 
     void themeModeChanged();
@@ -714,28 +820,36 @@ class AppViewModel : public QObject {
     void crashReportChanged();
     void onboardingNeededChanged();
     void runInBackgroundChanged();
+    void startAtLoginChanged();
     void trayAvailableChanged();
-    // Raised by the tray item's menu, which is the only way back to a hidden
-    // window and the only way out of the process.
-    void showWindowRequested();
-    void quitRequested();
+    // Raised by the tray item's menu, notifications, or single-instance IPC.
+    void showWindowRequested(const QString& activationToken = QString());
+    void quitRequested(const QString& activationToken = QString());
+    void deepLinkRequested(const QVariantMap& route, const QString& activationToken = QString());
 
     // Folds the manager's discoveredChanged AND a connection-row id-set move:
     // the FOUND list excludes ids that already have a row (the one-spot rule),
     // so a pair landing or a forget has to re-read too.
     void discoveredChanged();
     void moonlightChanged();
+    void moonlightScanningChanged();
     // The /applist read for one host moved: in flight, arrived, or failed.
     void moonlightAppsChanged(const QString& uuid);
 
     void scanningChanged();
+    void discoveryActiveChanged();
+    void customConnectionStateChanged();
+    void customConnectionSucceeded(const QString& transport, bool pairingStarted);
     void reversePairingChanged();
     void emulateStateChanged();
     void deadzonesChanged();
     void railCollapsedChanged();
+    void deviceNameChanged();
+    void uiScaleChanged();
 
     // Folds FeatureSettings::changed so an external mutation re-reads too.
     void lightbarChanged();
+    void globalFeaturesChanged();
 
     void keepAwakePrefsChanged();
 
@@ -749,6 +863,7 @@ class AppViewModel : public QObject {
     void rawInputCaptured(const QString& slotId, int kind, int index, int value);
 
     void bluetoothChanged();
+    void udevRuleInstalledChanged();
     void applyChanged();
 
     // Fired exactly once per run. reasonToken is "" on success, else "slotGone" |
@@ -771,6 +886,7 @@ class AppViewModel : public QObject {
     void updateNotice(const QString& token, const QString& version);
 
     void diagnosticsLogChanged();
+    void diagnosticsHostsChanged();
     void inputSnapshotChanged();
     void stickTestChanged();
     void controllerDbChanged();
@@ -783,8 +899,14 @@ class AppViewModel : public QObject {
     void reportReadyChanged();
     void controllerCaptureChanged();
 
+  private slots:
+    void onBluezRadioEvent();
+
   private:
     void onStateChanged();
+    void onSlotRatesChanged();
+    void emitDeadzonesIfChanged();
+    bool probeUdevRuleInstalled() const;
 
     // What the header strip reads off the connection list.
     struct ConnectionTally {
@@ -795,6 +917,9 @@ class AppViewModel : public QObject {
     static ConnectionTally tallyConnections(const QList<models::ConnectionSummary>& conns);
     QString statusTextFor(const ConnectionTally& tally) const;
     QString summaryTextFor(const ConnectionTally& tally) const;
+    void refreshEmptySummaryText();
+    QString moonlightCustomError(const QString& host, int httpPort,
+                                 reducer::TransportFailure failure, int httpStatus) const;
     static int streamingSlotCountFor(const dish::MainUiState& st);
     void publishSlotCounts(const dish::MainUiState& st);
     void publishPairingTarget(const dish::MainUiState& st);
@@ -803,6 +928,7 @@ class AppViewModel : public QObject {
     // preferences no longer ask for.
     void onWakeState(const composer::WakeState& wake);
     void onTelemetryTick();
+    void updateTelemetryTimer();
     void onRawJoystickInput(const QString& deviceId, int kind, int index, int value);
 
     // ── Apply sequencer internals ────────────────────────────────────────────
@@ -810,11 +936,15 @@ class AppViewModel : public QObject {
     // applyFinished once on reaching a terminal phase.
     void dispatchApply(const reducer::ApplyEvent& event);
     void beginApplyBind();
+    void restoreApplyBindSnapshot();
     void onApplyTick();
     // onApplyTick's two waits: for a claim to settle, and for the satellite to answer a bind.
     void checkPathSettled();
     void checkBindReadback(const models::ControllerSlot& slot);
     const models::ControllerSlot* slotById(const QString& slotId) const;
+    std::vector<reducer::SlotIdentityInfo> currentSlotIdentities() const;
+    QString effectiveSlotId(const QString& slotId) const;
+    std::optional<std::pair<int, int>> resolveSlotVidPidFor(const QString& slotId) const;
     // moonlightSession's two derived parts: which app the binding shows, and its ordinal.
     void addMoonlightAppFields(QVariantMap& m, const QString& uuid) const;
     int moonlightControllerOrdinal(const QString& slotId, int otherControllers) const;
@@ -840,10 +970,17 @@ class AppViewModel : public QObject {
     int eventsPerSec_ = 0;
     int sendsPerSec_ = 0;
     qulonglong totalSent_ = 0;
+    bool telemetryActive_ = false;
+    bool windowVisible_ = true;
+    bool startInBackground_ = false;
+    std::optional<reducer::DeepLink> initialDeepLink_;
 
     bool pairingActive_ = false;
     QString pairingServerName_;
     QString pairingServerId_;
+    bool customConnectionBusy_ = false;
+    QString customConnectionError_;
+    std::uint64_t customConnectionGen_ = 0;
 
     // Empty when no capture is running. The rawJoystickInput relay filters to it
     // so only the capturing slot's page sees the event.
@@ -860,10 +997,38 @@ class AppViewModel : public QObject {
     // Edge detector, so onboardingNeededChanged fires only on a real transition.
     bool onboardingNeeded_ = false;
 
-    // The probe enumerates SetupAPI, so it is sampled on demand rather than on
-    // every binding read.
+    // Logical slot identity cache across Standard <-> Direct twin transitions.
+    std::unordered_map<std::string, reducer::SlotIdentityInfo> knownSlotIdentities_;
+    std::vector<reducer::SlotIdentityInfo> lastSlotIdentities_;
+    QHash<QString, bool> lastSlotBound_;
+    // Last emitted deadzone rows, so unrelated stateChanged passes do not
+    // spam deadzonesChanged() or disturb active slider drags.
+    QVariantList lastDeadzoneDevices_;
+
+    // The probe queries BlueZ D-Bus asynchronously, so overlapping calls coalesce.
     bool bluetoothPresent_ = false;
     bool bluetoothEnabled_ = false;
+    bool bluetoothProbeInFlight_ = false;
+    bool bluetoothProbePending_ = false;
+    bool udevRuleInstalled_ = false;
+
+    struct ApplyBindSnapshot {
+        bool active = false;
+        QString slotId;
+        QString effSlotId;
+        QString targetConnectionId;
+        bool hadPriorRememberedType = false;
+        int priorRememberedType = 0;
+        std::optional<std::string> priorTouchpadMode;
+        bool priorMotionOn = true;
+        bool priorRumbleOn = true;
+        bool priorMicOn = false;
+        bool priorSpeakerOn = true;
+        QString priorHubHostId;
+        QString priorDisplacedSlotId;
+        std::optional<repository::MoonlightBinding> priorMoonlightBinding;
+    };
+    ApplyBindSnapshot applyBindSnapshot_;
 
     // ── Apply sequencer state ────────────────────────────────────────────────
     // The run's parameters are held so the Connection step can hand off to the
@@ -889,6 +1054,7 @@ class AppViewModel : public QObject {
 
     ExternalOpenSink externalOpenSink_;
     ThemeAppliedSink themeAppliedSink_;
+    UdevRuleProbe udevRuleProbeForTest_;
 
     // Held for the model's lifetime: dropping a subscription stops the store-side
     // republish from reaching the Qt NOTIFYs.

@@ -294,7 +294,20 @@ set(DISH_TEST_SOURCES
     test_feedback_bench.cpp
     test_bench_surfaces.cpp
     test_bench_audio.cpp
-    test_feedback_bench_coordinator.cpp)
+    test_feedback_bench_coordinator.cpp
+    ../src/qml/chrome/ThemeBridge.h
+    ../src/qml/chrome/ThemeBridge.cpp
+    ../src/qml/chrome/TokensBridge.h
+    ../src/qml/chrome/TokensBridge.cpp
+    test_slot_identity.cpp
+    test_tokens_bridge.cpp
+    test_foreground_discovery.cpp
+    test_bluetooth_radio_probe.cpp
+    test_deep_link.cpp
+    test_single_instance.cpp
+    test_background_portal.cpp
+    test_dish_1_0_parity.cpp
+    test_performance_guards.cpp)
 
 add_executable(DishTests ${DISH_TEST_SOURCES})
 target_link_libraries(DishTests
@@ -330,7 +343,8 @@ target_include_directories(DishTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../thir
 # Same reason for the .qm files, which land beside the top-level binary dir.
 target_compile_definitions(DishTests PRIVATE
     DISH_QM_DIR="${CMAKE_BINARY_DIR}"
-    DISH_TS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../translations")
+    DISH_TS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../translations"
+    DISH_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 
 # Same reason again for the udev rule: it is packaging data, not a resource, and
 # the test that cross-checks it against the claimable-model table reads the file.
@@ -372,10 +386,12 @@ endif()
 # QCoreApplication.
 if(DISH_LOCK_STATS)
     add_executable(DishLockLawTests main.cpp test_lock_laws.cpp)
+    target_include_directories(DishLockLawTests
+        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/enet/include)
     target_link_libraries(DishLockLawTests
         PRIVATE
             dish_core
             Catch2::Catch2
             dish_warnings)
-    catch_discover_tests(DishLockLawTests)
+    catch_discover_tests(DishLockLawTests PROPERTIES SKIP_RETURN_CODE 4)
 endif()

@@ -15,7 +15,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import "../kit" as Kit
 import Dish.Chrome
@@ -30,12 +30,12 @@ Kit.Page {
     readonly property real triggerRange: 255
     readonly property int percentMax: 30
 
-    readonly property int bodyWidth: 640
-
     function toPercent(raw, range) { return Math.round(raw / range * 100); }
     function fromPercent(pct, range) { return Math.round(pct / 100 * range); }
 
-    property var deviceModel: App.deadzoneDevices()
+    // Keyed by deviceId and updated in place so dragging a slider never
+    // destroys its delegate or drops focus when live updates echo back.
+    ListModel { id: devicesModel }
 
     // The gesture in flight. Only one slider can be dragged at a time, so one
     // pending triple is enough.
@@ -79,17 +79,66 @@ Kit.Page {
                                                   deadzonePage.triggerRange));
     }
 
+    function syncDevices() {
+        const rows = App.deadzoneDevices();
+        const wantIds = {};
+        for (let i = 0; i < rows.length; ++i)
+            wantIds[rows[i].id] = true;
+        for (let i = devicesModel.count - 1; i >= 0; --i) {
+            if (!wantIds[devicesModel.get(i).deviceId])
+                devicesModel.remove(i);
+        }
+        for (let i = 0; i < rows.length; ++i) {
+            const r = rows[i];
+            const entry = {
+                deviceId: r.id,
+                name: r.name || "",
+                hasGyro: r.hasGyro === true,
+                stickPct: deadzonePage.toPercent(r.stickFlat, deadzonePage.stickRange),
+                triggerPct: deadzonePage.toPercent(r.triggerFlat, deadzonePage.triggerRange),
+                forwardMotion: r.forwardMotion === true
+            };
+            let idx = -1;
+            for (let j = 0; j < devicesModel.count; ++j) {
+                if (devicesModel.get(j).deviceId === r.id) {
+                    idx = j;
+                    break;
+                }
+            }
+            if (idx < 0) {
+                devicesModel.insert(i, entry);
+            } else {
+                if (idx !== i)
+                    devicesModel.move(idx, i, 1);
+                const cur = devicesModel.get(i);
+                if (cur.name !== entry.name)
+                    devicesModel.setProperty(i, "name", entry.name);
+                if (cur.hasGyro !== entry.hasGyro)
+                    devicesModel.setProperty(i, "hasGyro", entry.hasGyro);
+                if (cur.stickPct !== entry.stickPct)
+                    devicesModel.setProperty(i, "stickPct", entry.stickPct);
+                if (cur.triggerPct !== entry.triggerPct)
+                    devicesModel.setProperty(i, "triggerPct", entry.triggerPct);
+                if (cur.forwardMotion !== entry.forwardMotion)
+                    devicesModel.setProperty(i, "forwardMotion", entry.forwardMotion);
+            }
+        }
+    }
+
+    Component.onCompleted: deadzonePage.syncDevices()
+
     Connections {
         target: App
-        function onDeadzonesChanged() { deadzonePage.deviceModel = App.deadzoneDevices(); }
+        function onDeadzonesChanged() { deadzonePage.syncDevices(); }
     }
 
     ColumnLayout {
-        width: Math.min(deadzonePage.bodyWidth, parent ? parent.width : 0)
+        id: bodyRoot
+        width: Math.min(Tokens.contentMaxReading, parent ? parent.width : 0)
         spacing: Tokens.s6
 
         Kit.EmptyState {
-            visible: deadzonePage.deviceModel.length === 0
+            visible: devicesModel.count === 0
             Layout.fillWidth: true
             glyph: "dish-off"
             title: qsTr("No controllers connected")
@@ -97,87 +146,94 @@ Kit.Page {
         }
 
         Repeater {
-            model: deadzonePage.deviceModel
+            model: devicesModel
 
             delegate: Kit.Card {
                 id: deviceCard
-                required property var modelData
-
-                readonly property string deviceId: deviceCard.modelData.id
-                readonly property bool hasGyro: deviceCard.modelData.hasGyro === true
-                readonly property int stickPct: deadzonePage.toPercent(
-                    deviceCard.modelData.stickFlat, deadzonePage.stickRange)
-                readonly property int triggerPct: deadzonePage.toPercent(
-                    deviceCard.modelData.triggerFlat, deadzonePage.triggerRange)
+                required property string deviceId
+                required property string name
+                required property bool hasGyro
+                required property int stickPct
+                required property int triggerPct
+                required property bool forwardMotion
 
                 Layout.fillWidth: true
 
                 contentItem: ColumnLayout {
                     spacing: Tokens.s3
 
-                    RowLayout {
+                    GridLayout {
                         Layout.fillWidth: true
-                        spacing: Tokens.s5
+                        columns: bodyRoot.width < Tokens.windowMedium || Tokens.textScale >= 1.5
+                                 ? 1 : 2
+                        columnSpacing: Tokens.s5
+                        rowSpacing: Tokens.s3
 
                         Label {
                             Layout.fillWidth: true
-                            text: deviceCard.modelData.name.length > 0
-                                  ? deviceCard.modelData.name : deviceCard.deviceId
+                            Layout.minimumWidth: 0
+                            text: deviceCard.name.length > 0
+                                  ? deviceCard.name : deviceCard.deviceId
                             color: Theme.onSurface
                             font.pixelSize: Tokens.textBase
                             font.weight: Font.DemiBold
                             elide: Text.ElideRight
                         }
-                        Kit.CapabilityChip {
-                            tone: deviceCard.hasGyro ? Kit.CapabilityChip.Present
-                                                     : Kit.CapabilityChip.Absent
-                            text: deviceCard.hasGyro ? qsTr("Gyro") : qsTr("No gyro")
-                        }
-                        // The repository's own default is a zero flat on both axes.
-                        Kit.DishButton {
-                            size: Kit.DishButton.Small
-                            text: qsTr("Reset")
-                            Accessible.name: qsTr("Reset dead zones for %1")
-                                             .arg(deviceCard.modelData.name)
-                            onClicked: deadzonePage.commit(deviceCard.deviceId, 0, 0)
+
+                        Flow {
+                            Layout.fillWidth: bodyRoot.width < Tokens.windowMedium
+                                              || Tokens.textScale >= 1.5
+                            spacing: Tokens.s4
+
+                            Kit.CapabilityChip {
+                                tone: deviceCard.hasGyro ? Kit.CapabilityChip.Present
+                                                         : Kit.CapabilityChip.Absent
+                                text: deviceCard.hasGyro ? qsTr("Gyro") : qsTr("No gyro")
+                            }
+                            // The repository's own default is a zero flat on both axes.
+                            Kit.DishButton {
+                                size: Kit.DishButton.Small
+                                text: qsTr("Reset")
+                                Accessible.name: qsTr("Reset dead zones for %1")
+                                                 .arg(deviceCard.name)
+                                onClicked: deadzonePage.commit(deviceCard.deviceId, 0, 0)
+                            }
                         }
                     }
 
                     GridLayout {
                         id: tuningGrid
+                        readonly property bool twoCol: bodyRoot.width >= Tokens.windowMedium
+                                                       && Tokens.textScale < 1.5
                         Layout.fillWidth: true
                         Layout.topMargin: Tokens.s3
-                        columns: 2
+                        columns: tuningGrid.twoCol ? 2 : 1
                         columnSpacing: Tokens.s10
-
-                        // Layouts split surplus from the PREFERRED widths, so
-                        // without an equal preference the column boundary would
-                        // follow the label lengths, then twitch as the live %
-                        // readout changes width.
-                        readonly property int cellWidth:
-                            (deadzonePage.bodyWidth - 2 * Tokens.s7 - Tokens.s10) / 2
+                        rowSpacing: Tokens.s5
 
                         Kit.SliderRow {
+                            id: stickSlider
                             Layout.fillWidth: true
-                            Layout.preferredWidth: tuningGrid.cellWidth
+                            Layout.preferredWidth: tuningGrid.twoCol ? 1 : -1
                             label: qsTr("Stick dead zone")
                             maxValue: deadzonePage.percentMax
                             value: deviceCard.stickPct
                             onMoved: pct => deadzonePage.pushLive(deviceCard.deviceId, pct,
-                                                                  deviceCard.triggerPct)
+                                                                  triggerSlider.displayValue)
                             onCommitted: pct => deadzonePage.commit(deviceCard.deviceId, pct,
-                                                                    deviceCard.triggerPct)
+                                                                    triggerSlider.displayValue)
                         }
                         Kit.SliderRow {
+                            id: triggerSlider
                             Layout.fillWidth: true
-                            Layout.preferredWidth: tuningGrid.cellWidth
+                            Layout.preferredWidth: tuningGrid.twoCol ? 1 : -1
                             label: qsTr("Trigger dead zone")
                             maxValue: deadzonePage.percentMax
                             value: deviceCard.triggerPct
                             onMoved: pct => deadzonePage.pushLive(deviceCard.deviceId,
-                                                                  deviceCard.stickPct, pct)
+                                                                  stickSlider.displayValue, pct)
                             onCommitted: pct => deadzonePage.commit(deviceCard.deviceId,
-                                                                    deviceCard.stickPct, pct)
+                                                                    stickSlider.displayValue, pct)
                         }
                     }
 
@@ -193,7 +249,7 @@ Kit.Page {
                         visible: deviceCard.hasGyro
                         label: qsTr("Forward motion (gyro)")
                         description: qsTr("Send gyroscope and accelerometer readings to the host.")
-                        checked: deviceCard.modelData.forwardMotion === true
+                        checked: deviceCard.forwardMotion
                         onToggled: checked => App.setMotionEnabled(deviceCard.deviceId, checked)
                     }
                     Label {
@@ -203,7 +259,7 @@ Kit.Page {
                         visible: !deviceCard.hasGyro
                         text: qsTr("Motion forwarding unavailable — this device has no gyroscope.")
                         color: Theme.mutedStrong
-                        font.pixelSize: Tokens.textMeta
+                        font.pixelSize: Tokens.textDetail
                         wrapMode: Text.WordWrap
                     }
                 }
@@ -214,7 +270,7 @@ Kit.Page {
             Layout.fillWidth: true
             text: qsTr("Overrides are stored per device and take effect immediately.")
             color: Theme.muted
-            font.pixelSize: Tokens.textMeta
+            font.pixelSize: Tokens.textDetail
             wrapMode: Text.WordWrap
         }
     }

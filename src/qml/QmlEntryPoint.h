@@ -6,14 +6,28 @@
 
 #pragma once
 
+#include "core/reducer/DeepLink.h"
+
+#include <optional>
+
 namespace dish {
 class AppModel;
 }
 
+namespace dish::source {
+class SingleInstance;
+}
+
 namespace dish::qml {
+
+struct QmlLaunchOptions {
+    bool startInBackground = false;
+    std::optional<reducer::DeepLink> initialDeepLink;
+    source::SingleInstance* singleInstance = nullptr;
+};
 
 // Returns the exec() code. `model` must already be started, and must outlive
 // the engine: the AppViewModel wrapping it is the `App` singleton.
-int runQmlApp(dish::AppModel& model);
+int runQmlApp(dish::AppModel& model, const QmlLaunchOptions& options = {});
 
 } // namespace dish::qml

@@ -32,6 +32,9 @@ class SleepCoordinator : public QObject {
 
     reducer::SleepPhase phase() const { return phase_; }
 
+  signals:
+    void sleepStateChanged(bool sleeping);
+
   private:
     void onPreparingForSleep(bool starting);
 

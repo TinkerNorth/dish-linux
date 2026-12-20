@@ -15,8 +15,9 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import Dish.Chrome
+import Dish.Kit.Face as Face
 
 Control {
     id: control
@@ -55,23 +56,16 @@ Control {
             control.picked(control.options[next]);
     }
 
-    background: Item {
-        Rectangle {
-            anchors.fill: parent
-            radius: control.small ? Tokens.radiusButton : Tokens.radiusCard
-            color: Theme.surfaceDim
-            border.width: 1
-            border.color: control.enabled ? Theme.outline : Theme.disabledFg
-        }
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -2
-            radius: (control.small ? Tokens.radiusButton : Tokens.radiusCard) + 2
-            visible: control.visualFocus
-            color: "transparent"
-            border.width: 2
-            border.color: Theme.focusRing
-        }
+    background: Face.ControlFace {
+        cornerRadius: control.small ? Tokens.radiusButton : Tokens.radiusCard
+        controlEnabled: control.enabled
+        visualFocus: control.visualFocus
+        reducedMotion: Tokens.reducedMotion
+        transitionDuration: Tokens.durFast
+        surfaceColor: Theme.surfaceDim
+        borderColor: Theme.outlineStrong
+        disabledBorderColor: Theme.disabledFg
+        focusRingColor: Theme.focusRing
     }
 
     contentItem: Row {
@@ -106,7 +100,7 @@ Control {
                     id: label
                     anchors.centerIn: parent
                     text: segment.modelData
-                    font.pixelSize: control.small ? Tokens.textChip : Tokens.textBase
+                    font.pixelSize: control.small ? Tokens.textCaption : Tokens.textBase
                     font.weight: segment.selected ? Font.DemiBold : Font.Normal
                     color: !control.enabled ? Theme.disabledFg
                          : segment.selected ? Theme.onPrimary

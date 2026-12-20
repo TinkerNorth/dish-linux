@@ -9,9 +9,10 @@
 // `selected` the caller binds. Up/Down move AND select among sibling rows.
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
+import Dish.Kit.Face as Face
 
 AbstractButton {
     id: control
@@ -80,39 +81,27 @@ AbstractButton {
     // The default property is redirected to `extra`, so this file's own objects
     // all go through an explicit property: a bare child (the cursor handler
     // included) would re-parent into that slot and merely cover it.
-    background: Item {
+    background: Face.ControlFace {
         HoverHandler { cursorShape: Qt.PointingHandCursor }
 
-        Rectangle {
-            anchors.fill: parent
-            radius: Tokens.radiusCard
-            color: control.selected
-                     ? (control.down ? Theme.accentWash24
-                        : control.hovered ? Theme.primaryPress
-                        : Theme.primaryFill)
-                     : (control.down ? Theme.primaryPress
-                        : control.hovered ? Theme.primaryHover
-                        : "transparent")
-            border.width: 1
-            border.color: !control.enabled ? Theme.disabledFg
-                        : control.selected ? Theme.primary
-                        : Theme.outline
-
-            Behavior on color {
-                enabled: !Tokens.reducedMotion
-                ColorAnimation { duration: Tokens.durFast }
-            }
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -2
-            radius: Tokens.radiusCard + 2
-            visible: control.visualFocus
-            color: "transparent"
-            border.width: 2
-            border.color: Theme.focusRing
-        }
+        cornerRadius: Tokens.radiusCard
+        filled: true
+        interactive: true
+        selected: control.selected
+        hovered: control.hovered
+        pressed: control.down
+        controlEnabled: control.enabled
+        visualFocus: control.visualFocus
+        reducedMotion: Tokens.reducedMotion
+        transitionDuration: Tokens.durFast
+        surfaceColor: Theme.surface
+        borderColor: Theme.outlineSubtle
+        selectedFillColor: Theme.primaryFill
+        selectedBorderColor: Theme.primary
+        disabledBorderColor: Theme.disabledFg
+        hoverWashColor: Theme.hoverWash
+        pressWashColor: Theme.pressWash
+        focusRingColor: Theme.focusRing
     }
 
     contentItem: RowLayout {
@@ -152,7 +141,7 @@ AbstractButton {
                 text: control.subtitle
                 visible: control.subtitle.length > 0
                 color: Theme.mutedStrong
-                font.pixelSize: Tokens.textMeta
+                font.pixelSize: Tokens.textDetail
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }

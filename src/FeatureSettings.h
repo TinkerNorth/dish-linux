@@ -10,8 +10,8 @@
 #include <QString>
 
 #include <atomic>
-#include <memory>
 #include <cstdint>
+#include <memory>
 
 namespace dish {
 
@@ -28,13 +28,12 @@ QString lightbarModeToKey(LightbarMode mode);
 LightbarMode lightbarModeFromKey(const QString& key);
 QString lightbarModeLabel(LightbarMode mode);
 
-// User-facing on/off preferences for the forwarded features Dish acts on from the
-// host game, persisted to QSettings.
+// User-facing global switches for Settings › Forwarded features (D-4, D-72),
+// persisted to QSettings: Motion, Rumble, Touchpad, and Light bar.
 //
-// setLightbarMode() and lightbarMode() are main-thread only: they touch QSettings
-// and emit a Qt signal. lightbarFollowGame() reads an atomic and is callable from
-// any thread, which is how the SatelliteClient receive thread gates the apply
-// without touching the QObject.
+// Setters are main-thread only (they touch QSettings and emit changed()).
+// All four boolean readers read relaxed std::atomic<bool> mirrors so hot input
+// and receive threads never take a lock or touch the QObject / QSettings.
 class FeatureSettings : public QObject {
     Q_OBJECT
   public:
@@ -48,6 +47,15 @@ class FeatureSettings : public QObject {
 
     bool lightbarFollowGame() const { return lightbarFollowGame_.load(std::memory_order_relaxed); }
 
+    bool motionEnabled() const { return motionEnabledAtomic_.load(std::memory_order_relaxed); }
+    void setMotionEnabled(bool enabled);
+
+    bool rumbleEnabled() const { return rumbleEnabledAtomic_.load(std::memory_order_relaxed); }
+    void setRumbleEnabled(bool enabled);
+
+    bool touchpadEnabled() const { return touchpadEnabledAtomic_.load(std::memory_order_relaxed); }
+    void setTouchpadEnabled(bool enabled);
+
     // How the SDL thread paces its pump, from input/pumpSpin and input/pumpPeriodUs as they were
     // when this object loaded. Neither key is in the GUI; both are an experiment.
     input::pump::PumpPolicy pumpPolicy() const { return pumpPolicy_; }
@@ -60,9 +68,14 @@ class FeatureSettings : public QObject {
 
     std::unique_ptr<QSettings> settings_;
     LightbarMode lightbarMode_ = LightbarMode::FollowGame;
-    // Mirrors (lightbarMode_ == FollowGame) so the receive thread never reads
-    // lightbarMode_ directly.
+    bool motionEnabled_ = true;
+    bool rumbleEnabled_ = true;
+    bool touchpadEnabled_ = true;
+    // Lock-free atomic mirrors for input/receive hot threads (test_lock_laws).
     std::atomic<bool> lightbarFollowGame_{true};
+    std::atomic<bool> motionEnabledAtomic_{true};
+    std::atomic<bool> rumbleEnabledAtomic_{true};
+    std::atomic<bool> touchpadEnabledAtomic_{true};
     input::pump::PumpPolicy pumpPolicy_{};
 };
 

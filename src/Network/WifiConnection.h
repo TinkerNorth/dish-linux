@@ -6,7 +6,9 @@
 #include "Models/Models.h"
 #include "Network/ClientReaper.h"
 #include "SatelliteClient.h"
+#include "core/reducer/PairingMachine.h"
 #include "core/reducer/ProtocolNegotiation.h"
+#include "core/reducer/SatelliteSessionMachine.h"
 #include "core/thread/TrackedMutex.h"
 
 #include <QObject>
@@ -95,6 +97,25 @@ class WifiConnection : public QObject {
     void adoptEpoch(int epoch) { lastAppliedEpoch_ = epoch; }
     // The server computes this grant only at session PUT, never per controller.
     bool mouseControlGranted() const { return mouseControlGranted_; }
+    QString mouseControlDenyReason() const { return mouseControlDenyReason_; }
+    QString mouseControlStateToken() const;
+    int maxControllers() const { return maxControllers_; }
+    void setMaxControllers(int maxControllers);
+    void setMouseControlGrant(bool granted, const QString& denyReason);
+    int yourSlots() const;
+    int otherSlots() const { return otherSlots_; }
+    bool pointerRefused() const { return pointerRefused_; }
+
+    const reducer::SessionModel& sessionModel() const { return sessionModel_; }
+    void applySessionEvent(const reducer::SessionEvent& event);
+    void setRetryDeadlineMs(qint64 deadlineMs);
+    int retryCountdownSec() const;
+    QString sessionFailureToken() const;
+    QString lastCloseReasonToken() const { return lastCloseReason_; }
+    void setLastCloseReason(const QString& reason);
+
+    const reducer::PairingState& pairingState() const { return pairingState_; }
+    void applyPairingEvent(const reducer::PairEvent& event);
 
     void updateServer(const models::DiscoveredServer& s);
     // A session still Faltering when a reconnect starts is torn down first: the new session brings
@@ -167,7 +188,7 @@ class WifiConnection : public QObject {
     const std::optional<models::CapabilitiesDto>& lastCapabilities() const {
         return lastCapabilities_;
     }
-    void setLastCapabilities(const models::CapabilitiesDto& caps) { lastCapabilities_ = caps; }
+    void setLastCapabilities(const models::CapabilitiesDto& caps);
 
     // ── Protocol version, per satellite ─────────────────────────────────────
     //
@@ -296,6 +317,16 @@ class WifiConnection : public QObject {
     std::optional<QString> boundSlotId_;
     int lastAppliedEpoch_ = -1;
     bool mouseControlGranted_ = false;
+    QString mouseControlDenyReason_;
+    int maxControllers_ = 16;
+    int totalActiveControllers_ = 0;
+    std::uint16_t activeBitmap_ = 0;
+    int otherSlots_ = 0;
+    bool pointerRefused_ = false;
+    reducer::SessionModel sessionModel_{};
+    reducer::PairingState pairingState_{};
+    QString lastCloseReason_;
+    qint64 retryDeadlineMs_ = 0;
     // Main-thread only. In tenths of a millisecond, the display precision, so a change is an
     // integer comparison.
     long latencyTenthsMs_ = 0;
@@ -344,6 +375,7 @@ class WifiConnection : public QObject {
     // The tick's four jobs, in the order it does them. reportedGone answers true when the session
     // is over, which is the only thing that ends a tick early.
     void publishLatency(const SatelliteClient& c);
+    void publishAckTelemetry(const SatelliteClient& c);
     bool reportedGone(const SatelliteClient& c);
     void applySteadyState(const SatelliteClient& c);
     void maybeRequestRekey(const SatelliteClient& c);

@@ -19,19 +19,20 @@ enum class PriorityRequest : std::uint8_t {
     High,
 };
 
-// What each thread asks the scheduler for: the three that carry every report and every feedback
-// message ask to run ahead of the desktop, and the rest ask for nothing.
+// What each thread asks the scheduler for: the four that carry every report and every feedback
+// message (including Moonlight's offloaded ENet transport thread) ask to run ahead of the desktop,
+// and the rest ask for nothing.
 constexpr PriorityRequest priorityRequestFor(thread::ThreadRole role) {
     switch (role) {
     case thread::ThreadRole::SdlInput:
     case thread::ThreadRole::UsbReader:
     case thread::ThreadRole::Receive:
+    case thread::ThreadRole::MoonlightRx:
         return PriorityRequest::High;
     case thread::ThreadRole::Gui:
     case thread::ThreadRole::Heartbeat:
     case thread::ThreadRole::Playout:
     case thread::ThreadRole::AudioCapture:
-    case thread::ThreadRole::MoonlightRx:
     case thread::ThreadRole::Update:
     case thread::ThreadRole::Other:
         break;

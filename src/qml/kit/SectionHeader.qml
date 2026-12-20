@@ -28,7 +28,7 @@ Row {
         text: header.label
         color: Theme.primary
         font.family: Tokens.monoFamily
-        font.pixelSize: Tokens.textMeta
+        font.pixelSize: Tokens.textDetail
         font.weight: Font.DemiBold
         font.letterSpacing: Tokens.sectionLetterSpacing
         font.capitalization: Font.AllUppercase

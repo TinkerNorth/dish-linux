@@ -22,15 +22,18 @@ Item {
     property bool showHeader: true
     property bool compact: false
 
-    readonly property int layerColumnWidth: 40
-    readonly property int verdictColumnWidth: 66
-    // A 292px panel cannot carry the name, four 40px layer columns and the
-    // verdict on one line — the names elide to three letters. So the full form
-    // stacks the layers under the name; only the compact table, where the
-    // shared header is the point, keeps aligned columns.
+    readonly property int layerColumnWidth: Math.round(40 * Tokens.textScale)
+    readonly property int verdictColumnWidth: Math.round(66 * Tokens.textScale)
+    // A narrow panel (or scaled 2.25x type) cannot carry the name, four layer
+    // columns and the verdict on one line — stack the layers under the name.
     readonly property bool stacked: !table.compact
+                                    || (table.width > 0
+                                        && table.width < Math.round(60 * Tokens.textScale)
+                                                         + 4 * table.layerColumnWidth
+                                                         + table.verdictColumnWidth)
 
-    implicitWidth: 60 + 4 * table.layerColumnWidth + table.verdictColumnWidth
+    implicitWidth: Math.round(60 * Tokens.textScale) + 4 * table.layerColumnWidth
+                   + table.verdictColumnWidth
     implicitHeight: column.implicitHeight
 
     // "Off" means the user turned it off and nothing else — a pad with no gyro
@@ -194,12 +197,12 @@ Item {
                         id: topLine
                         width: parent.width
                         height: Math.max(nameText.implicitHeight, verdictLabel.implicitHeight,
-                                         cells.implicitHeight)
+                                         cellsLoader.active ? cellsLoader.implicitHeight : 0)
 
                         Text {
                             id: nameText
                             anchors.left: parent.left
-                            anchors.right: table.stacked ? verdictLabel.left : cells.left
+                            anchors.right: table.stacked ? verdictLabel.left : cellsLoader.left
                             anchors.rightMargin: Tokens.s4
                             anchors.verticalCenter: parent.verticalCenter
                             text: capRow.modelData.name !== undefined ? capRow.modelData.name : ""
@@ -209,27 +212,36 @@ Item {
                                                                   : Theme.mutedStrong
                         }
 
-                        Row {
-                            id: cells
-                            visible: !table.stacked
+                        Loader {
+                            id: cellsLoader
+                            active: !table.stacked
+                            visible: cellsLoader.active
                             anchors.right: verdictLabel.left
                             anchors.verticalCenter: parent.verticalCenter
-                            spacing: 0
+                            sourceComponent: inlineCellsComponent
+                        }
 
-                            Repeater {
-                                model: capRow.layerCells
+                        Component {
+                            id: inlineCellsComponent
 
-                                delegate: Text {
-                                    id: cell
-                                    required property var modelData
+                            Row {
+                                spacing: 0
 
-                                    width: table.layerColumnWidth
-                                    horizontalAlignment: Text.AlignHCenter
-                                    font.pixelSize: Tokens.textMeta
-                                    font.weight: cell.modelData.heavy && !capRow.pending
-                                               ? Font.DemiBold : Font.Normal
-                                    text: capRow.markText(cell.modelData.ok)
-                                    color: capRow.markColor(cell.modelData.ok)
+                                Repeater {
+                                    model: capRow.layerCells
+
+                                    delegate: Text {
+                                        id: cell
+                                        required property var modelData
+
+                                        width: table.layerColumnWidth
+                                        horizontalAlignment: Text.AlignHCenter
+                                        font.pixelSize: Tokens.textDetail
+                                        font.weight: cell.modelData.heavy && !capRow.pending
+                                                   ? Font.DemiBold : Font.Normal
+                                        text: capRow.markText(cell.modelData.ok)
+                                        color: capRow.markColor(cell.modelData.ok)
+                                    }
                                 }
                             }
                         }
@@ -244,38 +256,48 @@ Item {
                             text: table.verdictText(capRow.verdict)
                             color: table.verdictColor(capRow.verdict)
                             font.family: Tokens.monoFamily
-                            font.pixelSize: Tokens.textChip
+                            font.pixelSize: Tokens.textCaption
                         }
                     }
 
-                    Row {
-                        id: stackedCells
-                        visible: table.stacked
-                        spacing: Tokens.s5
+                    Loader {
+                        id: stackedCellsLoader
+                        active: table.stacked
+                        visible: stackedCellsLoader.active
+                        width: parent.width
+                        sourceComponent: stackedCellsComponent
+                    }
 
-                        Repeater {
-                            model: capRow.layerCells
+                    Component {
+                        id: stackedCellsComponent
 
-                            delegate: Row {
-                                id: layerChip
-                                required property var modelData
+                        Flow {
+                            spacing: Tokens.s5
 
-                                spacing: Tokens.s2
+                            Repeater {
+                                model: capRow.layerCells
 
-                                Text {
-                                    text: layerChip.modelData.label
-                                    font.family: Tokens.monoFamily
-                                    font.pixelSize: Tokens.textChip
-                                    font.letterSpacing: Tokens.sectionLetterSpacing
-                                    font.capitalization: Font.AllUppercase
-                                    color: Theme.mutedStrong
-                                }
-                                Text {
-                                    text: capRow.markText(layerChip.modelData.ok)
-                                    font.pixelSize: Tokens.textChip
-                                    font.weight: layerChip.modelData.heavy && !capRow.pending
-                                               ? Font.DemiBold : Font.Normal
-                                    color: capRow.markColor(layerChip.modelData.ok)
+                                delegate: Row {
+                                    id: layerChip
+                                    required property var modelData
+
+                                    spacing: Tokens.s2
+
+                                    Text {
+                                        text: layerChip.modelData.label
+                                        font.family: Tokens.monoFamily
+                                        font.pixelSize: Tokens.textCaption
+                                        font.letterSpacing: Tokens.sectionLetterSpacing
+                                        font.capitalization: Font.AllUppercase
+                                        color: Theme.mutedStrong
+                                    }
+                                    Text {
+                                        text: capRow.markText(layerChip.modelData.ok)
+                                        font.pixelSize: Tokens.textCaption
+                                        font.weight: layerChip.modelData.heavy && !capRow.pending
+                                                   ? Font.DemiBold : Font.Normal
+                                        color: capRow.markColor(layerChip.modelData.ok)
+                                    }
                                 }
                             }
                         }
@@ -287,7 +309,7 @@ Item {
                         width: parent.width
                         text: capRow.why
                         wrapMode: Text.WordWrap
-                        font.pixelSize: Tokens.textMeta
+                        font.pixelSize: Tokens.textDetail
                         color: Theme.mutedStrong
                     }
                 }

@@ -12,8 +12,7 @@
 # the build used, and the shared _release_harden.yml folds it into the product
 # SBOM (Syft's sbom-cataloger) and scans that:
 #
-#   * in every package: ENet at DISH_ENET_COMMIT (vendored), Inter 4.001
-#     (compiled in as resources);
+#   * in every package: ENet at DISH_ENET_COMMIT (vendored);
 #   * in the AppImage: every shared library in <AppDir>/usr/lib, the Qt ones as
 #     qtbase at DISH_QT_VERSION (the official binaries), SDL2 at
 #     DISH_SDL2_VERSION (built from source), every other one as the
@@ -95,7 +94,6 @@ def add(name, version, licence, download, carried_by, purl=""):
 every = ["the .deb", "the .rpm", "the AppImage", "the Flatpak"]
 add("enet", enet, "MIT", f"git+https://github.com/cgutman/enet@{enet}", every,
     f"pkg:github/cgutman/enet@{enet}")
-add("inter", "4.001", "OFL-1.1", "https://github.com/rsms/inter", every)
 
 # The AppImage's libraries.
 upstream = [  # dpkg package name pattern -> the upstream name licenses.json uses

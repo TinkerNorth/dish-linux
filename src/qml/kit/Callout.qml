@@ -9,7 +9,7 @@
 // `contentItem`) — a bare child would re-parent into that row, inside itself.
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
 
@@ -43,32 +43,43 @@ Control {
              : Theme.primaryFill
     }
 
-    contentItem: RowLayout {
-        spacing: Tokens.s5
+    contentItem: GridLayout {
+        id: calloutGrid
+        readonly property bool stacked: (callout.width > 0 && callout.width < Tokens.windowMedium)
+                                        || Tokens.textScale >= 1.5
+        columns: calloutGrid.stacked ? 1 : 2
+        columnSpacing: Tokens.s5
+        rowSpacing: Tokens.s3
 
-        BrandGlyph {
-            glyph: callout.glyph
-            visible: callout.glyph.length > 0
-            Layout.preferredWidth: Tokens.glyphSm
-            Layout.preferredHeight: Tokens.glyphSm
-            Layout.alignment: Qt.AlignTop
-        }
-
-        Text {
-            text: callout.text
-            color: callout.toneColor
-            font.pixelSize: Tokens.textMeta
-            lineHeight: 1.5
-            wrapMode: Text.WordWrap
+        RowLayout {
             Layout.fillWidth: true
-            Layout.alignment: Qt.AlignVCenter
+            spacing: Tokens.s5
+
+            BrandGlyph {
+                glyph: callout.glyph
+                visible: callout.glyph.length > 0
+                Layout.preferredWidth: Tokens.glyphSm
+                Layout.preferredHeight: Tokens.glyphSm
+                Layout.alignment: Qt.AlignTop
+            }
+
+            Text {
+                text: callout.text
+                color: callout.toneColor
+                font.pixelSize: Tokens.textDetail
+                lineHeight: 1.5
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignVCenter
+            }
         }
 
-        Row {
+        Flow {
             id: actionRow
             spacing: Tokens.s4
             visible: actionRow.implicitWidth > 0
-            Layout.alignment: Qt.AlignVCenter
+            Layout.fillWidth: calloutGrid.stacked
+            Layout.alignment: calloutGrid.stacked ? Qt.AlignLeft : Qt.AlignVCenter
         }
     }
 }

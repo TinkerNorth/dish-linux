@@ -392,8 +392,13 @@ int UsbGamepadManager::firstFreeUnit(int vendorId, int productId) const {
 
 void UsbGamepadManager::reconcile() {
     if (gateway_ == nullptr) { return; }
+    reconcileWithScan(gateway_->enumerate());
+}
+
+void UsbGamepadManager::reconcileWithScan(const std::vector<UsbDeviceInfo>& scan) {
+    if (gateway_ == nullptr) { return; }
     std::set<reducer::DirectPadKey> present;
-    for (const auto& pads : padsByDevice(gateway_->enumerate())) {
+    for (const auto& pads : padsByDevice(scan)) {
         const reducer::DirectPadKey device = deviceKeyFor(pads.front());
         present.insert(device);
         if (claimEnded(device)) { deviceGone(device); }
@@ -402,6 +407,32 @@ void UsbGamepadManager::reconcile() {
     }
     sweepDeparted(present);
     followPadLinks();
+}
+
+bool UsbGamepadManager::pollActiveClaims() {
+    if (gateway_ == nullptr) { return false; }
+    std::vector<reducer::DirectPadKey> tracked;
+    {
+        std::lock_guard<thread::TrackedMutex> lock(mtx_);
+        tracked.reserve(controllers_.size());
+        for (const auto& entry : controllers_) { tracked.push_back(entry.first); }
+    }
+    bool anyClaimEnded = false;
+    for (const reducer::DirectPadKey& device : tracked) {
+        if (claimEnded(device)) {
+            deviceGone(device);
+            anyClaimEnded = true;
+            continue;
+        }
+        judgeClaim(device);
+    }
+    followPadLinks();
+    return anyClaimEnded;
+}
+
+bool UsbGamepadManager::hasPendingDepartures() const {
+    std::lock_guard<thread::TrackedMutex> lock(mtx_);
+    return !missedScans_.empty();
 }
 
 void UsbGamepadManager::sweepDeparted(const std::set<reducer::DirectPadKey>& present) {

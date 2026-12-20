@@ -657,7 +657,7 @@ you are modifying `SDLGamepadBridge`, `GamepadInputProcessor`,
 
 ## Touching the wire protocol
 
-Dish for Linux offers protocol version 4 and still settles down to 1 against
+Dish for Linux offers protocol version 5 and still settles down to 1 against
 an older satellite. Dish for Linux, Dish for Windows, Dish for macOS, Dish for
 iOS and Dish for Android all talk to the same Satellite server and must
 produce byte-identical traffic. The contract

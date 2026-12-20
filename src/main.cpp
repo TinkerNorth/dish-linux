@@ -3,22 +3,28 @@
 
 #include "AppModel.h"
 #include "UI/CrashHandler.h"
-#include "core/thread/TrackedMutex.h"
+#include "UI/DishTokens.h"
 #include "Util/Localization.h"
 #include "Util/UnixSignalWatcher.h"
+#include "core/reducer/DeepLink.h"
+#include "core/thread/TrackedMutex.h"
 #include "qml/QmlEntryPoint.h"
+#include "source/system/SingleInstance.h"
 
 #include <QFont>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QLocale>
+#include <QString>
 #include <QTranslator>
 
 #include <sodium.h>
 
 #include <csignal>
 #include <iostream>
+#include <string>
+#include <vector>
 
 namespace {
 
@@ -52,15 +58,16 @@ void applyUiAppearance(QGuiApplication& app) {
     // several compositors still read the window's own.
     app.setWindowIcon(QIcon(QStringLiteral(":/icons/dish.svg")));
 
-    // Inter is bundled (SIL OFL, see packaging/fonts/) so the app matches the design on a machine
-    // that does not have it installed. The four faces give the weight ladder the tokens use.
-    for (const char* face : {":/fonts/Inter-Regular.ttf", ":/fonts/Inter-Medium.ttf",
-                             ":/fonts/Inter-SemiBold.ttf", ":/fonts/Inter-Bold.ttf"}) {
-        QFontDatabase::addApplicationFont(QLatin1String(face));
-    }
-    QFont uiFont(QStringLiteral("Inter"));
-    uiFont.setPixelSize(13); // the token base; pages override per role
+    // Follow the desktop's UI font (D-0, D-76) rather than shipping a bundled face.
+    QFont uiFont = QFontDatabase::systemFont(QFontDatabase::GeneralFont);
+    uiFont.setPixelSize(DishTokens::Text::body.size);
     app.setFont(uiFont);
+}
+
+QString readActivationToken() {
+    QString token = qEnvironmentVariable("XDG_ACTIVATION_TOKEN");
+    if (token.isEmpty()) { token = qEnvironmentVariable("DESKTOP_STARTUP_ID"); }
+    return token;
 }
 
 } // namespace
@@ -76,10 +83,26 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
+    // Parse CLI and read Wayland/X11 activation token before any threads exist.
+    std::vector<std::string> rawArgs;
+    rawArgs.reserve(argc > 0 ? static_cast<std::size_t>(argc) : 0u);
+    for (int i = 0; i < argc; ++i) { rawArgs.emplace_back(argv[i] != nullptr ? argv[i] : ""); }
+    const dish::reducer::LaunchOptions launch = dish::reducer::parseLaunchArgs(rawArgs);
+    const QString activationToken = readActivationToken();
+
     // QGuiApplication, not QApplication: no QWidget is ever constructed, so the widgets module
     // stays out of the process.
     QGuiApplication app(argc, argv);
     applyApplicationIdentity();
+
+    // Single-instance check BEFORE AppModel construction/start so a secondary
+    // launch forwards activation or dish:// URI and exits cleanly while still
+    // single-threaded (no SDL/hidraw/ENet workers spawned).
+    dish::source::SingleInstance singleInstance;
+    const auto role =
+        singleInstance.acquireOrForward(QString::fromStdString(launch.rawUri), activationToken);
+    if (role == dish::source::SingleInstanceRole::ForwardedToPrimary) { return 0; }
+
     installUiTranslator();
     applyUiAppearance(app);
 
@@ -96,5 +119,9 @@ int main(int argc, char* argv[]) {
     // runQmlApp owns the engine and exposes the model to QML as the `App` singleton.
     dish::AppModel model;
     model.start();
-    return dish::qml::runQmlApp(model);
+    dish::qml::QmlLaunchOptions qmlLaunch;
+    qmlLaunch.startInBackground = launch.startInBackground;
+    qmlLaunch.initialDeepLink = launch.deepLink;
+    qmlLaunch.singleInstance = &singleInstance;
+    return dish::qml::runQmlApp(model, qmlLaunch);
 }

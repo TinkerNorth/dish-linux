@@ -6,11 +6,11 @@
 // it, and a developer reaches it by pointing Main.qml at it.
 //
 // The one kit file allowed to touch `App` — the theme switcher is the point.
-// QtQuick.Controls.Basic is imported under a namespace because an unqualified
+// QtQuick.Controls is imported under a namespace because an unqualified
 // `Page` would be ambiguous between Controls' Page and this directory's.
 
 import QtQuick
-import QtQuick.Controls.Basic as QC
+import QtQuick.Controls as QC
 import Dish.Chrome
 
 Item {
@@ -314,8 +314,8 @@ Item {
                         value: qsTr("Standard")
                     }
                     SegmentedControl {
-                        options: [qsTr("Off"), qsTr("Pad"), qsTr("Mouse")]
-                        value: qsTr("Pad")
+                        options: [qsTr("Off"), qsTr("Touchpad"), qsTr("Mouse")]
+                        value: qsTr("Touchpad")
                         small: true
                     }
                     SegmentedControl {

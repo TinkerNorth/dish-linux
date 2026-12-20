@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "core/reducer/TrayPresentation.h"
 #include "source/tray/StatusNotifierTrayIcon.h"
 
 #include <QImage>
@@ -11,9 +12,12 @@
 namespace dish::source {
 
 inline constexpr auto kSniIconName = "com.tinkernorth.Dish";
+inline constexpr auto kSniSymbolicIconName = "com.tinkernorth.Dish-symbolic";
 
 QString sniIconName(bool themeHasIcon);
-SniIconPixmapList sniTrayPixmaps();
+QString sniIconNameForActivity(bool themeHasSymbolicIcon, bool themeHasBrandIcon,
+                               reducer::TrayActivity activity);
+SniIconPixmapList sniTrayPixmaps(reducer::TrayActivity activity = reducer::TrayActivity::Idle);
 SniIconPixmap toSniPixmap(const QImage& source);
 
 } // namespace dish::source

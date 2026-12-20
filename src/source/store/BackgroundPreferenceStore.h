@@ -2,13 +2,14 @@
 // Copyright (C) 2026 Dish contributors.
 //
 // BackgroundPreferenceStore — whether closing the window leaves Dish running
-// behind a tray item, and whether the user has been told that it does. Follows
-// the UiPreferenceStore shape: a scalar pref straight over QSettings, no keyed
-// Repository and so no RepositoryContract.
+// behind a tray item, whether the user has been told that it does, and whether
+// Dish starts automatically at login. Follows the UiPreferenceStore shape: a
+// scalar pref straight over QSettings, no keyed Repository and so no
+// RepositoryContract.
 //
 // kDefaultRunInBackground is true, but the preference alone never hides a
-// window: reducer::decideCloseAction also requires a tray host, so a desktop
-// without one keeps quitting on close.
+// window: reducer::decideWindowCloseAction also requires a tray host, so a
+// desktop without one keeps quitting on close.
 
 #pragma once
 
@@ -24,9 +25,11 @@ namespace dish::source {
 struct BackgroundPreferences {
     bool runInBackground = true;
     bool noticeShown = false;
+    bool startAtLogin = false;
 
     bool operator==(const BackgroundPreferences& o) const {
-        return runInBackground == o.runInBackground && noticeShown == o.noticeShown;
+        return runInBackground == o.runInBackground && noticeShown == o.noticeShown &&
+               startAtLogin == o.startAtLogin;
     }
     bool operator!=(const BackgroundPreferences& o) const { return !(*this == o); }
 };
@@ -35,7 +38,9 @@ class BackgroundPreferenceStore : public arch::StateSource<BackgroundPreferences
   public:
     static constexpr const char* kKeyRunInBackground = "background_run_enabled";
     static constexpr const char* kKeyNoticeShown = "background_notice_shown";
+    static constexpr const char* kKeyStartAtLogin = "background_start_at_login";
     static constexpr bool kDefaultRunInBackground = true;
+    static constexpr bool kDefaultStartAtLogin = false;
 
     BackgroundPreferenceStore() : BackgroundPreferenceStore(std::make_unique<QSettings>()) {}
 
@@ -45,6 +50,7 @@ class BackgroundPreferenceStore : public arch::StateSource<BackgroundPreferences
 
     bool runInBackground() const { return state().value().runInBackground; }
     bool noticeShown() const { return state().value().noticeShown; }
+    bool startAtLogin() const { return state().value().startAtLogin; }
 
     // Persist + republish; idempotent (a repeat set does not re-emit).
     void setRunInBackground(bool enabled) {
@@ -65,12 +71,23 @@ class BackgroundPreferenceStore : public arch::StateSource<BackgroundPreferences
         setState(next);
     }
 
+    void setStartAtLogin(bool enabled) {
+        BackgroundPreferences next = state().value();
+        if (next.startAtLogin == enabled) { return; }
+        next.startAtLogin = enabled;
+        settings_->setValue(QLatin1String(kKeyStartAtLogin), enabled);
+        settings_->sync();
+        setState(next);
+    }
+
   private:
     static BackgroundPreferences readInitial(QSettings& settings) {
         BackgroundPreferences initial;
         initial.runInBackground =
             settings.value(QLatin1String(kKeyRunInBackground), kDefaultRunInBackground).toBool();
         initial.noticeShown = settings.value(QLatin1String(kKeyNoticeShown), false).toBool();
+        initial.startAtLogin =
+            settings.value(QLatin1String(kKeyStartAtLogin), kDefaultStartAtLogin).toBool();
         return initial;
     }
 

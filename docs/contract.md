@@ -3,7 +3,7 @@
 The protocol contract (REST surface, UDP streams, crypto, liveness, identity)
 lives in ONE place: **`satellite/docs/contract.md`** in the
 [TinkerNorth/satellite](https://github.com/TinkerNorth/satellite) repo. Dish
-for Linux offers protocol version 4 and still settles down to 1 against an
+for Linux offers protocol version 5 and still settles down to 1 against an
 older satellite; this file only records where each part of the contract lands
 in this tree. When the code and the contract disagree, the contract wins.
 
@@ -19,7 +19,7 @@ in both clients.
 | HKDF session key, `hmacProof`, packet AEAD (direction nonce, AAD = token) | [`src/core/wire/SessionCrypto.h`](../src/core/wire/SessionCrypto.h), pinned by the cross-repo vectors in `tests/test_session_crypto.cpp` |
 | HTTP framing for the control plane | [`src/core/wire/HttpFraming.h`](../src/core/wire/HttpFraming.h) |
 | Versioning: the offer, the 409 range, the settled version that keys the frames | [`src/core/reducer/ProtocolNegotiation.h`](../src/core/reducer/ProtocolNegotiation.h) |
-| UDP data plane: socket, per-direction counters, replay guard, heartbeat, the stream frames up (INPUT with the extended-buttons word on a session settled at 4, MOTION, BATTERY, TOUCHPAD, POINTER) and the return paths down | [`src/Network/SatelliteClient.h`](../src/Network/SatelliteClient.h), tested in `tests/test_satellite_client_*.cpp` |
+| UDP data plane: socket, per-direction counters, replay guard, heartbeat, the stream frames up (INPUT with the extended-buttons word on a session settled at 4+, MOTION, BATTERY, TOUCHPAD, controller POINTER, session POINTER `0x0016` on v5) and the return paths down (including `MSG_POINTER_REFUSED` `0x0017` on v5) | [`src/Network/SatelliteClient.h`](../src/Network/SatelliteClient.h), tested in `tests/test_satellite_client_*.cpp` |
 | Controller audio frames (MIC_AUDIO up, SPEAKER_AUDIO and HAPTIC_AUDIO down, MIC_LED), the reorder window | `SatelliteClient`; [`src/core/audio/AudioJitter.h`](../src/core/audio/AudioJitter.h) and the policy in `src/core/audio/` |
 | Session lifecycle: declarative PUT, HKDF key handoff, proactive re-key, per-slot converge | [`src/Network/WifiConnection.h`](../src/Network/WifiConnection.h), [`src/Network/WifiConnectionManager.h`](../src/Network/WifiConnectionManager.h), [`src/core/reducer/SatelliteSessionMachine.h`](../src/core/reducer/SatelliteSessionMachine.h) |
 | Reconcile rules (epoch and bitmap drift, benign adopt versus re-PUT) | [`src/core/reducer/Reconcile.h`](../src/core/reducer/Reconcile.h) |

@@ -44,48 +44,48 @@ class FakeCrashReportingBackend : public CrashReportingBackend {
 
 } // namespace
 
-TEST_CASE("CrashReportingStore defaults to ENABLED (opt-out, matches android)", "[crash][store]") {
+TEST_CASE("CrashReportingStore defaults to DISABLED (opt-in per D-72)", "[crash][store]") {
     QTemporaryDir dir;
     REQUIRE(dir.isValid());
     auto store = makeStore(dir);
-    REQUIRE(store->enabled());
-    REQUIRE(CrashReportingStore::kDefaultEnabled == true);
+    REQUIRE_FALSE(store->enabled());
+    REQUIRE(CrashReportingStore::kDefaultEnabled == false);
 }
 
-TEST_CASE("CrashReportingStore: opt out then back in persists across a relaunch",
+TEST_CASE("CrashReportingStore: opt in then back out persists across a relaunch",
           "[crash][store]") {
     QTemporaryDir dir;
     REQUIRE(dir.isValid());
     {
         auto store = makeStore(dir);
-        store->setEnabled(false);
-    }
-    {
-        auto reloaded = makeStore(dir);
-        REQUIRE_FALSE(reloaded->enabled());
-        reloaded->setEnabled(true);
+        store->setEnabled(true);
     }
     {
         auto reloaded = makeStore(dir);
         REQUIRE(reloaded->enabled());
+        reloaded->setEnabled(false);
+    }
+    {
+        auto reloaded = makeStore(dir);
+        REQUIRE_FALSE(reloaded->enabled());
     }
 }
 
 TEST_CASE("CrashReportingStore emits distinct-until-changed", "[crash][store]") {
     QTemporaryDir dir;
     REQUIRE(dir.isValid());
-    auto store = makeStore(dir); // default true
+    auto store = makeStore(dir); // default false
 
     StateSourceProbe<bool> probe(store->state());
-    REQUIRE(probe.count() == 1); // replayed current (true)
+    REQUIRE(probe.count() == 1); // replayed current (false)
 
-    store->setEnabled(true); // already true — no-op
+    store->setEnabled(false); // already false — no-op
     REQUIRE(probe.count() == 1);
 
-    store->setEnabled(false);
+    store->setEnabled(true);
     REQUIRE(probe.count() == 2);
 
-    store->setEnabled(false); // redundant — no re-emit
+    store->setEnabled(true); // redundant — no re-emit
     REQUIRE(probe.count() == 2);
 }
 

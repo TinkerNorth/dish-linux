@@ -101,12 +101,12 @@ bool DiagnosticsHandoff::send(const DiagnosticsMail& mail) {
     }
     busy_ = true;
     pending_ = mail;
-    process_ = new QProcess(this);
-    QObject::connect(process_, &QProcess::finished, this, &DiagnosticsHandoff::onFinished);
-    QObject::connect(process_, &QProcess::finished, process_, &QObject::deleteLater);
-    QObject::connect(process_, &QProcess::errorOccurred, this,
-                     &DiagnosticsHandoff::onErrorOccurred);
-    process_->start(program, xdgEmailArgumentsOf(mail));
+    auto* const process = new QProcess(this);
+    process_ = process;
+    QObject::connect(process, &QProcess::finished, this, &DiagnosticsHandoff::onFinished);
+    QObject::connect(process, &QProcess::finished, process, &QObject::deleteLater);
+    QObject::connect(process, &QProcess::errorOccurred, this, &DiagnosticsHandoff::onErrorOccurred);
+    process->start(program, xdgEmailArgumentsOf(mail));
     grace_->start();
     return true;
 }

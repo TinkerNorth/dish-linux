@@ -7,19 +7,25 @@
 //   present && !enabled  -> "Bluetooth is off." + Open settings
 //   !present             -> "This machine has no Bluetooth adapter."
 //
-// so they are probed separately. Presence reads sysfs (the hardware node exists
-// even with the radio soft-blocked, and it answers with bluetoothd stopped);
-// power reads BlueZ's Adapter1.Powered over the system bus.
+// Queries BlueZ `org.freedesktop.DBus.ObjectManager.GetManagedObjects`
+// asynchronously (never blocking the Qt UI thread and never short-circuiting
+// when `/sys/class/bluetooth` is hidden inside restricted Flatpak sandboxes),
+// with a `/sys/class/bluetooth` presence fallback if BlueZ is absent or denied.
 
 #pragma once
 
+#include "core/reducer/BluetoothRadioState.h"
+
+#include <functional>
+
+class QObject;
+
 namespace dish::source {
 
-struct BluetoothRadioState {
-    bool present = false;
-    bool enabled = false;
-};
+using BluetoothRadioState = reducer::BluetoothRadioState;
+using BluetoothRadioCallback = std::function<void(BluetoothRadioState)>;
 
-BluetoothRadioState probeBluetoothRadio();
+bool bluetoothSysfsPresent();
+void probeBluetoothRadioAsync(QObject* context, BluetoothRadioCallback done);
 
 } // namespace dish::source

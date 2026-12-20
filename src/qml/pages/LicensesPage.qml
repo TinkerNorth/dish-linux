@@ -9,22 +9,20 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
-import QtQuick.Layouts
+import QtQuick.Controls
 import "../kit" as Kit
 import Dish.Chrome
 
 Kit.Page {
     id: licensesPage
     title: qsTr("Open source licenses")
+    scrollable: false
 
     readonly property string headerTitle: qsTr("Open source licenses")
     readonly property string headerSub: qsTr("Acknowledgements for the libraries Dish is built on.")
 
     // Read once: the manifest is a static resource, so there is nothing to notify on.
     readonly property var entries: App.licenses()
-
-    readonly property int bodyWidth: 640
 
     // `·` is the app's one separator outside the contract's "<ip> • UDP <port>".
     function metaLine(entry) {
@@ -41,41 +39,59 @@ Kit.Page {
         }
     }
 
-    ColumnLayout {
-        width: Math.min(licensesPage.bodyWidth, parent ? parent.width : 0)
-        spacing: Tokens.s5
+    Item {
+        width: Math.min(Tokens.contentMaxReading, parent ? parent.width : 0)
+        height: parent ? parent.height : 0
 
         // Every list carries an empty state, even one that is never empty in practice.
         Kit.EmptyState {
             visible: licensesPage.entries.length === 0
-            Layout.fillWidth: true
+            width: parent.width
             glyph: "dish-off"
             title: qsTr("No license manifest")
             body: qsTr("The bundled acknowledgements could not be read from this build.")
         }
 
-        Repeater {
+        ListView {
+            id: licenseList
+            visible: licensesPage.entries.length > 0
+            anchors.fill: parent
+            clip: true
+            spacing: Tokens.s5
+            boundsBehavior: Flickable.StopAtBounds
             model: licensesPage.entries
+
+            ScrollBar.vertical: ScrollBar {
+                policy: ScrollBar.AsNeeded
+            }
 
             delegate: Kit.RowButton {
                 id: licenseRow
                 required property var modelData
 
-                Layout.fillWidth: true
+                width: licenseList.width
                 title: licenseRow.modelData.name
                 subtitle: licensesPage.metaLine(licenseRow.modelData)
                 onClicked: licensesPage.openUrl(licenseRow.modelData.url)
             }
-        }
 
-        Label {
-            Layout.fillWidth: true
-            Layout.topMargin: Tokens.s3
-            text: qsTr("Dish %1 · TinkerNorth · LGPL-3.0").arg(App.appVersion)
-            color: Theme.muted
-            font.family: Tokens.monoFamily
-            font.pixelSize: Tokens.textMeta
-            wrapMode: Text.WordWrap
+            footer: Component {
+                Item {
+                    width: licenseList.width
+                    height: footerLabel.implicitHeight + Tokens.s8
+
+                    Label {
+                        id: footerLabel
+                        width: parent.width
+                        anchors.bottom: parent.bottom
+                        text: qsTr("Dish %1 · TinkerNorth · LGPL-3.0").arg(App.appVersion)
+                        color: Theme.muted
+                        font.family: Tokens.monoFamily
+                        font.pixelSize: Tokens.textDetail
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
         }
     }
 }

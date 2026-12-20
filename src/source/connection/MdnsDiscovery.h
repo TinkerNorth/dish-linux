@@ -10,6 +10,7 @@
 #include <QList>
 #include <QString>
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -36,7 +37,8 @@ class MdnsDiscovery {
     // Blocking; call from a background thread. Each recv has its own short
     // timeout so a quiet network can't hang the caller past `timeoutMs`, and
     // once one satellite has answered the wait is capped at a grace window.
-    static QList<models::DiscoveredServer> discover(int timeoutMs = kDefaultTimeoutMs);
+    static QList<models::DiscoveredServer> discover(int timeoutMs = kDefaultTimeoutMs,
+                                                    const std::atomic<bool>* cancel = nullptr);
 };
 
 // ── mDNS service→DiscoveredServer mapping layer ─────────────────────────────

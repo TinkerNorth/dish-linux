@@ -127,6 +127,17 @@ class UsbGamepadManager {
     // repeatedly (the 1 s poll).
     void reconcile();
 
+    // Reconciles FSM state against a device list already enumerated off the main thread.
+    void reconcileWithScan(const std::vector<UsbDeviceInfo>& scan);
+
+    // Checks claim liveness, readability health, and receiver pad-link edges for already-tracked
+    // controllers without touching /sys/class/hidraw. Returns true when a Direct claim's reader
+    // died so callers can schedule an off-thread rescan to re-claim a re-enumerating device.
+    bool pollActiveClaims();
+
+    // True when a tracked device missed its last scan and awaits the debounce confirmation scan.
+    bool hasPendingDepartures() const;
+
     // The user explicitly picks Direct for a model (the Settings toggle / card
     // action). Persists the pick and drives a user-initiated Choose(Direct).
     // Every pick is the model's: each of its devices follows it, and a

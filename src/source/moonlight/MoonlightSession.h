@@ -21,30 +21,31 @@
 #include "core/moonlight/MoonlightTriggerRumble.h"
 #include "core/moonlight/MoonlightWire.h"
 #include "core/moonlight/MoonlightXml.h"
-#include "core/thread/TrackedMutex.h"
 #include "repository/MoonlightHostRepository.h"
 #include "source/moonlight/MoonlightControlStream.h"
 #include "source/moonlight/MoonlightHttp.h"
 #include "source/moonlight/MoonlightRtspClient.h"
 
 #include <QByteArray>
+#include <QHash>
 #include <QObject>
 #include <QString>
 #include <QUrlQuery>
 
-#include <QHash>
-
 #include <array>
 #include <atomic>
-#include <map>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
-#include <mutex>
 #include <optional>
 
 class QTimer;
 class QUdpSocket;
+
+namespace dish::source {
+class PriorityRequester;
+}
 
 namespace dish::source::moon {
 
@@ -57,8 +58,8 @@ class MoonlightSession : public QObject {
   public:
     // `http` is shared (one MoonlightHttp per manager); the session
     // borrows it. `controlStream` and `rtsp` are owned here.
-    MoonlightSession(MoonlightHttp* http, repository::MoonlightHost host,
-                     QObject* parent = nullptr);
+    MoonlightSession(MoonlightHttp* http, repository::MoonlightHost host, QObject* parent = nullptr,
+                     const PriorityRequester* priority = nullptr);
     ~MoonlightSession() override;
 
     const QString& hostUuid() const { return host_.uuid; }
@@ -261,17 +262,16 @@ class MoonlightSession : public QObject {
     std::atomic<std::uint16_t> activeMask_{0};
     // One bit per pad whose Motion switch is off, read on the sensor thread.
     std::atomic<std::uint16_t> motionOffMask_{0};
-    // Per controller number, the last touch frame the host was told about and whether the pad's
-    // touches reach it. It lives with the session rather than with a binding's routes, so applying
-    // a binding again keeps it: the host still holds the contacts it was told about. Written on the
-    // Qt thread when a pad is attached, replugged, detached, announced or bound, and on the SDL
-    // input thread by every frame.
-    struct PadTouch {
-        moonlight::MoonlightTouchDiffer lastFrame;
-        bool reaches = true;
-    };
-    thread::TrackedMutex touchMtx_{"moonlight.touch"};
-    std::array<PadTouch, moonlight::kMaxPads> touch_;
+    // One bit per pad whose touches do NOT reach the host, written on the Qt
+    // thread and read lock-free on the pad's input thread.
+    std::atomic<std::uint16_t> touchOffMask_{0};
+    // Per controller number, bumped on the Qt thread whenever the host's pad is
+    // forgotten (attach/replug/detach/startStreaming); observed on the pad's
+    // input thread before diffing so `touchDiffer_` needs neither a lock nor
+    // heap allocation.
+    std::array<std::atomic<std::uint32_t>, moonlight::kMaxPads> touchResetGen_{};
+    std::array<std::uint32_t, moonlight::kMaxPads> lastTouchResetGen_{};
+    std::array<moonlight::MoonlightTouchDiffer, moonlight::kMaxPads> touchDiffer_{};
     void forgetTouchFrame(std::uint8_t controllerNumber);
 
     // One bit per pad whose touchpad click is held, read on the SDL input thread by every frame:

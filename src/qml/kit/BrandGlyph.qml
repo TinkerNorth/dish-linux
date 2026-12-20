@@ -10,7 +10,7 @@
 // Image OBJECT and every glyph in the app would silently render nothing.
 
 import QtQuick
-import QtQuick.Effects
+import QtQuick.Window
 import Dish.Chrome
 
 Image {
@@ -29,27 +29,25 @@ Image {
                                     ? root.glyph.substring(0, root.glyph.indexOf("-"))
                                     : root.glyph
 
-    // Qt.colorEqual, not `!==`: a QColor is never strictly equal to a string.
-    readonly property bool recolour: root.tinted && !Qt.colorEqual(Theme.glyph, "#8fcfe3")
+    // Pre-tinted SVGs are rasterized once and cached via BrandGlyphImageProvider
+    // so scrolling pays zero per-glyph GPU offscreen FBO passes or effect washout.
+    readonly property string tintToken: String(Theme.glyph).replace("#", "")
 
-    // An empty glyph must not attempt a load — "qrc:/brand/.svg" warns on
-    // every create.
-    source: root.asset.length > 0 ? "qrc:/brand/" + root.asset + ".svg" : ""
-    // Request the exact target px so the SVG rasterises crisp.
-    sourceSize.width: width
-    sourceSize.height: height
+    source: root.asset.length === 0 ? ""
+          : root.tinted ? ("image://brand/" + root.asset + "/" + root.tintToken)
+          : ("qrc:/brand/" + root.asset + ".svg")
+    // Request the exact target device px so the SVG rasterises crisp.
+    sourceSize.width: Math.max(1, Math.ceil(Math.max(root.width, root.implicitWidth)
+                                            * Math.max(1.0, Screen.devicePixelRatio)))
+    sourceSize.height: Math.max(1, Math.ceil(Math.max(root.height, root.implicitHeight)
+                                             * Math.max(1.0, Screen.devicePixelRatio)))
     fillMode: Image.PreserveAspectFit
     smooth: true
+    cache: true
 
     Accessible.role: Accessible.Graphic
     Accessible.name: root.accessibleName
     Accessible.ignored: root.accessibleName.length === 0
-
-    layer.enabled: root.recolour
-    layer.effect: MultiEffect {
-        colorization: 1.0
-        colorizationColor: Theme.glyph
-    }
 
     // Resolve a ConnectionListModel `glyph` role token to a brand asset name.
     function glyphForToken(token) {

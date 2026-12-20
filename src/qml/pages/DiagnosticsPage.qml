@@ -10,7 +10,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 // BindingDraft and LinkVocabulary resolve through Dish.Chrome; a `../shared`
 // directory import would shadow them with second copies of the same files.
@@ -28,7 +28,9 @@ Kit.Page {
     readonly property var shellApi: page.shellView ? page.shellView.shellApi : null
 
     // The key column every card's facts line up on.
-    readonly property int keyColumn: 150
+    readonly property int keyColumn: Math.round(150 * Math.min(Tokens.textScale, 1.5))
+    readonly property bool compactRows: page.availableWidth < Tokens.windowMedium
+                                        || Tokens.textScale >= 1.5
     // The log shows its newest lines; Copy takes all of them.
     readonly property int shownEvents: 30
 
@@ -38,23 +40,78 @@ Kit.Page {
     readonly property int batteryFull: 3
     readonly property int batteryWired: 4
 
-    // The reads below are invokable calls, which are not binding dependencies, so
-    // these are bumped on every tick and state move that could change them.
-    property int revision: 0
+    readonly property bool wantsTelemetry: true
+
+    // The reads below are invokable calls, which are not binding dependencies.
+    // Separated revisions + ListModels updated in-place ensure 1 Hz telemetry,
+    // latency, and state ticks never destroy/recreate host or pad cards or rows.
+    property int hostRevision: 0
+    property int stateRevision: 0
+    property int recordRevision: 0
+    property int dbRevision: 0
     property int logRevision: 0
 
+    // { factKey, factValue }
+    ListModel { id: databaseLinesModel }
+
+    function syncFactModel(model, lines) {
+        for (let i = 0; i < lines.length; ++i) {
+            const key = lines[i].key;
+            const value = lines[i].value;
+            if (i < model.count) {
+                const cur = model.get(i);
+                if (cur.factKey !== key)
+                    model.set(i, { factKey: key, factValue: value });
+                else if (cur.factValue !== value)
+                    model.setProperty(i, "factValue", value);
+            } else {
+                model.append({ factKey: key, factValue: value });
+            }
+        }
+        while (model.count > lines.length)
+            model.remove(model.count - 1);
+    }
+
+    function syncIssueModel(model, issues) {
+        const list = issues || [];
+        for (let i = 0; i < list.length; ++i) {
+            const title = String(list[i].title || "");
+            const body = String(list[i].body || "");
+            const combined = body.length > 0 ? title + "\n" + body : title;
+            if (i < model.count) {
+                if (model.get(i).issueText !== combined)
+                    model.setProperty(i, "issueText", combined);
+            } else {
+                model.append({ issueText: combined });
+            }
+        }
+        while (model.count > list.length)
+            model.remove(model.count - 1);
+    }
+
+    function syncDatabaseLines() {
+        page.syncFactModel(databaseLinesModel, page.databaseLines(App.controllerDb));
+    }
+
     // The adapter can have been switched since the probe last ran.
-    Component.onCompleted: App.refreshBluetoothState()
+    Component.onCompleted: {
+        App.refreshBluetoothState();
+        page.syncDatabaseLines();
+    }
 
     Connections {
         target: App
-        function onTelemetryChanged() { page.revision += 1; }
-        function onStateChanged() { page.revision += 1; }
+        function onTelemetryChanged() { page.recordRevision += 1; }
+        function onStateChanged() { page.stateRevision += 1; }
+        function onDiagnosticsHostsChanged() { page.hostRevision += 1; }
         function onDiagnosticsLogChanged() { page.logRevision += 1; }
-        function onTestOutcomesChanged() { page.revision += 1; }
+        function onTestOutcomesChanged() { page.stateRevision += 1; }
+        function onControllerDbChanged() {
+            page.dbRevision += 1;
+            page.syncDatabaseLines();
+        }
     }
 
-    readonly property var hosts: page.revision >= 0 ? App.diagnosticsHosts() : []
     readonly property var events: page.logRevision >= 0 ? App.diagnosticsLog() : []
     readonly property var recentEvents: page.events.slice(-page.shownEvents).reverse()
 
@@ -432,8 +489,9 @@ Kit.Page {
             lines.push(qsTr("%1: %2 · %3").arg(pads[i].name).arg(recordWord)
                                           .arg(page.transportText(pads[i])));
         }
-        for (let h = 0; h < page.hosts.length; ++h) {
-            lines.push(qsTr("Host %1: %2").arg(h + 1).arg(linkWords.chipText(page.hosts[h].chip)));
+        const hosts = App.diagnosticsHosts();
+        for (let h = 0; h < hosts.length; ++h) {
+            lines.push(qsTr("Host %1: %2").arg(h + 1).arg(linkWords.chipText(hosts[h].chip)));
         }
         lines.push("");
         lines.push(qsTr("The attached file holds this page and its log, each controller's input and output counts, Dish's own view of each session and what each Satellite says about it; it never holds pairing keys, certificate fingerprints, IP addresses, Wi-Fi names or the names of your PCs and devices."));
@@ -523,33 +581,37 @@ Kit.Page {
     Component {
         id: factLine
 
-        RowLayout {
+        GridLayout {
             id: line
-            required property var modelData
+            required property string factKey
+            required property string factValue
             Layout.fillWidth: true
-            spacing: Tokens.s6
+            columns: page.compactRows ? 1 : 2
+            columnSpacing: Tokens.s6
+            rowSpacing: Tokens.s1
 
             Label {
-                Layout.preferredWidth: page.keyColumn
+                Layout.preferredWidth: page.compactRows ? -1 : page.keyColumn
+                Layout.fillWidth: page.compactRows
                 Layout.alignment: Qt.AlignTop
-                text: line.modelData.key
+                text: line.factKey
                 color: Theme.muted
-                font.pixelSize: Tokens.textMeta
+                font.pixelSize: Tokens.textDetail
                 wrapMode: Text.WordWrap
             }
             Label {
                 Layout.fillWidth: true
-                text: line.modelData.value
+                text: line.factValue
                 color: Theme.onSurface
                 font.family: Tokens.monoFamily
-                font.pixelSize: Tokens.textMeta
+                font.pixelSize: Tokens.textDetail
                 wrapMode: Text.WordWrap
             }
         }
     }
 
     ColumnLayout {
-        width: parent ? parent.width : implicitWidth
+        width: Math.min(parent ? parent.width : 0, Tokens.contentMaxReading)
         spacing: Tokens.s8
 
         // ── Hosts ────────────────────────────────────────────────────────────
@@ -561,7 +623,7 @@ Kit.Page {
 
             Kit.Card {
                 Layout.fillWidth: true
-                visible: page.hosts.length === 0
+                visible: App.connectionCount === 0
                 contentItem: Label {
                     text: qsTr("No satellites yet. Pair one on the Connections page and its session shows here.")
                     color: Theme.muted
@@ -571,14 +633,21 @@ Kit.Page {
             }
 
             Repeater {
-                model: page.hosts
+                model: App.connectionModel
 
                 delegate: Kit.Card {
                     id: hostCard
-                    required property var modelData
+                    required property string connectionId
                     Layout.fillWidth: true
 
-                    readonly property var host: hostCard.modelData
+                    readonly property var host: (page.hostRevision + page.stateRevision) >= 0
+                                                ? App.diagnosticsHost(hostCard.connectionId) : ({})
+                    readonly property var hostLinesList: hostCard.host.id !== undefined
+                                                         ? page.hostLines(hostCard.host) : []
+                    ListModel { id: hostLinesModel }
+
+                    onHostLinesListChanged: page.syncFactModel(hostLinesModel, hostCard.hostLinesList)
+                    Component.onCompleted: page.syncFactModel(hostLinesModel, hostCard.hostLinesList)
 
                     contentItem: ColumnLayout {
                         spacing: Tokens.s3
@@ -587,36 +656,40 @@ Kit.Page {
                             Layout.fillWidth: true
                             spacing: Tokens.s4
 
-                            Kit.StatusDot { token: hostCard.host.dotColor }
+                            Kit.StatusDot { token: hostCard.host.dotColor || "muted" }
                             Label {
                                 Layout.fillWidth: true
-                                text: hostCard.host.label
+                                text: hostCard.host.label || ""
                                 color: Theme.onSurface
                                 font.pixelSize: Tokens.textBase
                                 font.weight: Font.DemiBold
                                 elide: Text.ElideRight
                             }
                             Kit.CapabilityChip {
-                                text: linkWords.chipText(hostCard.host.chip)
-                                tone: linkWords.chipTone(hostCard.host.chip)
+                                text: linkWords.chipText(hostCard.host.chip || "offline")
+                                tone: linkWords.chipTone(hostCard.host.chip || "offline")
                             }
                         }
 
                         Repeater {
-                            model: page.hostLines(hostCard.host)
+                            model: hostLinesModel
                             delegate: factLine
                         }
 
-                        RowLayout {
+                        GridLayout {
                             Layout.fillWidth: true
-                            visible: hostCard.host.live
-                            spacing: Tokens.s6
+                            visible: hostCard.host.live === true
+                            columns: page.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s6
+                            rowSpacing: Tokens.s2
 
                             Label {
-                                Layout.preferredWidth: page.keyColumn
+                                Layout.preferredWidth: page.compactRows ? -1 : page.keyColumn
+                                Layout.fillWidth: page.compactRows
                                 text: qsTr("Controller audio")
                                 color: Theme.muted
-                                font.pixelSize: Tokens.textMeta
+                                font.pixelSize: Tokens.textDetail
+                                wrapMode: Text.WordWrap
                             }
                             Flow {
                                 Layout.fillWidth: true
@@ -688,11 +761,28 @@ Kit.Page {
                     required property bool pathSupported
                     required property string directFailure
 
-                    readonly property var binding: page.revision >= 0
+                    readonly property var binding: page.stateRevision >= 0
                                                    ? App.bindingDiagnostics(pad.slotId) : ({})
-                    readonly property var record: page.revision >= 0
+                    readonly property var record: (page.stateRevision + page.recordRevision) >= 0
                                                   ? App.controllerRecordFacts(pad.slotId) : ({})
                     readonly property bool bound: pad.binding.bound === true
+                    readonly property var padFactsList: page.padLines(pad)
+                    readonly property var recordFactsList: page.recordLines(pad, pad.record)
+
+                    ListModel { id: padLinesModel }
+                    ListModel { id: recordLinesModel }
+                    ListModel { id: issuesModel }
+
+                    onPadFactsListChanged: page.syncFactModel(padLinesModel, pad.padFactsList)
+                    onRecordFactsListChanged: page.syncFactModel(recordLinesModel, pad.recordFactsList)
+                    onRecordChanged: page.syncIssueModel(
+                        issuesModel, pad.record.matched === true ? pad.record.issues : [])
+                    Component.onCompleted: {
+                        page.syncFactModel(padLinesModel, pad.padFactsList);
+                        page.syncFactModel(recordLinesModel, pad.recordFactsList);
+                        page.syncIssueModel(
+                            issuesModel, pad.record.matched === true ? pad.record.issues : []);
+                    }
 
                     // The binding editor's explanations, so a diagnosed pad and an
                     // edited one never read two different reasons for one row.
@@ -718,51 +808,58 @@ Kit.Page {
                     contentItem: ColumnLayout {
                         spacing: Tokens.s3
 
-                        RowLayout {
+                        GridLayout {
                             Layout.fillWidth: true
-                            spacing: Tokens.s4
+                            columns: page.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s4
+                            rowSpacing: Tokens.s3
 
                             Label {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 text: pad.name
                                 color: Theme.onSurface
                                 font.pixelSize: Tokens.textBase
                                 font.weight: Font.DemiBold
                                 elide: Text.ElideRight
                             }
-                            Kit.CapabilityChip {
-                                visible: pad.record.matched === true
-                                text: page.chipText(pad.record.chip)
-                                tone: page.chipTone(pad.record.chip)
-                            }
-                            Kit.OutlineButton {
-                                size: Kit.DishButton.Small
-                                text: qsTr("Inspect input")
-                                onClicked: page.openInspector(pad.slotId, pad.name)
+                            Flow {
+                                spacing: Tokens.s3
+                                Layout.fillWidth: page.compactRows
+                                Layout.alignment: page.compactRows ? Qt.AlignLeft : Qt.AlignRight
+
+                                Kit.CapabilityChip {
+                                    visible: pad.record.matched === true
+                                    text: page.chipText(pad.record.chip)
+                                    tone: page.chipTone(pad.record.chip)
+                                }
+                                Kit.OutlineButton {
+                                    size: Kit.DishButton.Small
+                                    text: qsTr("Inspect input")
+                                    onClicked: page.openInspector(pad.slotId, pad.name)
+                                }
                             }
                         }
 
                         Repeater {
-                            model: page.padLines(pad)
+                            model: padLinesModel
                             delegate: factLine
                         }
 
                         Repeater {
-                            model: page.recordLines(pad, pad.record)
+                            model: recordLinesModel
                             delegate: factLine
                         }
 
                         Repeater {
-                            model: pad.record.matched === true ? pad.record.issues : []
+                            model: issuesModel
 
                             delegate: Kit.Callout {
                                 id: issueNote
-                                required property var modelData
+                                required property string issueText
                                 Layout.fillWidth: true
                                 tone: Kit.Callout.Warning
-                                text: issueNote.modelData.body.length > 0
-                                      ? issueNote.modelData.title + "\n" + issueNote.modelData.body
-                                      : issueNote.modelData.title
+                                text: issueNote.issueText
                             }
                         }
 
@@ -790,14 +887,16 @@ Kit.Page {
                     spacing: Tokens.s3
 
                     Repeater {
-                        model: page.databaseLines(App.controllerDb)
+                        model: databaseLinesModel
                         delegate: factLine
                     }
 
-                    RowLayout {
+                    GridLayout {
                         Layout.fillWidth: true
                         Layout.topMargin: Tokens.s4
-                        spacing: Tokens.s6
+                        columns: page.compactRows ? 1 : 2
+                        columnSpacing: Tokens.s6
+                        rowSpacing: Tokens.s3
 
                         Kit.OutlineButton {
                             size: Kit.DishButton.Small
@@ -810,7 +909,7 @@ Kit.Page {
                             visible: !App.controllerDbChecksEnabled
                             text: qsTr("Automatic controller checks are off in Settings, so Dish sends no request for the list.")
                             color: Theme.muted
-                            font.pixelSize: Tokens.textMeta
+                            font.pixelSize: Tokens.textDetail
                             wrapMode: Text.WordWrap
                         }
                     }
@@ -834,13 +933,13 @@ Kit.Page {
                         Layout.fillWidth: true
                         text: qsTr("Report a problem writes a file of what this page shows and what each Satellite says about its side, and opens your own mail app addressed to support@tinkernorth.com with the file attached. Nothing is sent until you click Send.")
                         color: Theme.muted
-                        font.pixelSize: Tokens.textMeta
+                        font.pixelSize: Tokens.textDetail
                         wrapMode: Text.WordWrap
                     }
 
-                    RowLayout {
+                    Flow {
                         Layout.fillWidth: true
-                        spacing: Tokens.s6
+                        spacing: Tokens.s4
 
                         Kit.KitButton {
                             size: Kit.DishButton.Small
@@ -857,7 +956,6 @@ Kit.Page {
                             text: qsTr("Save diagnostics")
                             onClicked: page.saveDiagnostics()
                         }
-                        Item { Layout.fillWidth: true }
                     }
                 }
             }
@@ -882,9 +980,29 @@ Kit.Page {
                         font.pixelSize: Tokens.textBase
                         font.weight: Font.DemiBold
                     }
-                    Repeater {
-                        model: [{ "key": qsTr("Adapter"), "value": page.adapterText() }]
-                        delegate: factLine
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: page.compactRows ? 1 : 2
+                        columnSpacing: Tokens.s6
+                        rowSpacing: Tokens.s1
+
+                        Label {
+                            Layout.preferredWidth: page.compactRows ? -1 : page.keyColumn
+                            Layout.fillWidth: page.compactRows
+                            Layout.alignment: Qt.AlignTop
+                            text: qsTr("Adapter")
+                            color: Theme.muted
+                            font.pixelSize: Tokens.textDetail
+                            wrapMode: Text.WordWrap
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: page.adapterText()
+                            color: Theme.onSurface
+                            font.family: Tokens.monoFamily
+                            font.pixelSize: Tokens.textDetail
+                            wrapMode: Text.WordWrap
+                        }
                     }
                 }
             }
@@ -920,15 +1038,17 @@ Kit.Page {
                             text: page.eventLine(eventRow.modelData)
                             color: Theme.onSurface
                             font.family: Tokens.monoFamily
-                            font.pixelSize: Tokens.textMeta
+                            font.pixelSize: Tokens.textDetail
                             wrapMode: Text.WordWrap
                         }
                     }
 
-                    RowLayout {
+                    GridLayout {
                         Layout.fillWidth: true
                         Layout.topMargin: Tokens.s4
-                        spacing: Tokens.s6
+                        columns: page.compactRows ? 1 : 2
+                        columnSpacing: Tokens.s6
+                        rowSpacing: Tokens.s3
 
                         Kit.OutlineButton {
                             size: Kit.DishButton.Small
@@ -940,7 +1060,7 @@ Kit.Page {
                             Layout.fillWidth: true
                             text: qsTr("Newest first. The log covers this run of Dish and is not saved.")
                             color: Theme.muted
-                            font.pixelSize: Tokens.textMeta
+                            font.pixelSize: Tokens.textDetail
                             wrapMode: Text.WordWrap
                         }
                     }

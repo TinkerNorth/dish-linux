@@ -64,14 +64,15 @@ void countPriorityLines(QtMsgType /*type*/, const QMessageLogContext& context,
 
 } // namespace
 
-TEST_CASE("the input, USB reader and receive threads ask for priority, and nothing else does",
+TEST_CASE("the input, USB reader, receive and Moonlight transport threads ask for priority",
           "[thread-priority]") {
     CHECK(priorityRequestFor(ThreadRole::SdlInput) == PriorityRequest::High);
     CHECK(priorityRequestFor(ThreadRole::UsbReader) == PriorityRequest::High);
     CHECK(priorityRequestFor(ThreadRole::Receive) == PriorityRequest::High);
+    CHECK(priorityRequestFor(ThreadRole::MoonlightRx) == PriorityRequest::High);
     for (const ThreadRole role :
          {ThreadRole::Gui, ThreadRole::Heartbeat, ThreadRole::Playout, ThreadRole::AudioCapture,
-          ThreadRole::MoonlightRx, ThreadRole::Update, ThreadRole::Other}) {
+          ThreadRole::Update, ThreadRole::Other}) {
         CHECK(priorityRequestFor(role) == PriorityRequest::None);
     }
 }

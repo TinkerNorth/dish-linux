@@ -10,20 +10,111 @@
 #include "qml/chrome/ForeignTypes.h"
 #include "qml/chrome/ThemeBridge.h"
 #include "qml/chrome/TokensBridge.h"
+#include "source/system/SingleInstance.h"
 #include "UI/common/ExternalLink.h"
 
 #include "UI/Theme.h"
 
+#include <QByteArray>
+#include <QFile>
 #include <QGuiApplication>
+#include <QHash>
+#include <QImage>
+#include <QPainter>
 #include <QQmlApplicationEngine>
+#include <QQuickImageProvider>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QRect>
+#include <QRegularExpression>
+#include <QScreen>
+#include <QSvgRenderer>
 #include <QWindow>
+#include <QtQml/QQmlExtensionPlugin>
 #include <qqml.h>
+
+#include <mutex>
+
+Q_IMPORT_QML_PLUGIN(DishKitFacePlugin)
 
 namespace dish::qml {
 
 namespace {
+
+class BrandGlyphImageProvider final : public QQuickImageProvider {
+  public:
+    BrandGlyphImageProvider() : QQuickImageProvider(QQuickImageProvider::Image) {}
+
+    QImage requestImage(const QString& id, QSize* size, const QSize& requestedSize) override {
+        const qsizetype slash = id.indexOf(QLatin1Char('/'));
+        const QString asset = slash >= 0 ? id.left(slash) : id;
+        const QString hex = slash >= 0 ? id.mid(slash + 1) : QString();
+        static const QRegularExpression kSafeAsset(QStringLiteral("^[a-z0-9-]+$"));
+        if (!kSafeAsset.match(asset).hasMatch()) { return {}; }
+
+        const QString cacheKey = QStringLiteral("%1/%2/%3x%4")
+                                     .arg(asset, hex)
+                                     .arg(requestedSize.width())
+                                     .arg(requestedSize.height());
+        QByteArray svgBytes;
+        {
+            std::lock_guard<std::mutex> lock(cacheMtx_);
+            if (const auto imgIt = renderedCache_.constFind(cacheKey);
+                imgIt != renderedCache_.constEnd()) {
+                if (size != nullptr) { *size = imgIt->size(); }
+                return *imgIt;
+            }
+            if (const auto svgIt = svgCache_.constFind(asset); svgIt != svgCache_.constEnd()) {
+                svgBytes = *svgIt;
+            }
+        }
+
+        if (svgBytes.isEmpty()) {
+            QFile file(QStringLiteral(":/brand/") + asset + QStringLiteral(".svg"));
+            if (!file.open(QIODevice::ReadOnly)) { return {}; }
+            svgBytes = file.readAll();
+            if (svgBytes.isEmpty()) { return {}; }
+            std::lock_guard<std::mutex> lock(cacheMtx_);
+            svgCache_.insert(asset, svgBytes);
+        }
+
+        QSvgRenderer renderer(svgBytes);
+        if (!renderer.isValid()) { return {}; }
+
+        QSize target = requestedSize.isValid() && !requestedSize.isEmpty() ? requestedSize
+                                                                           : renderer.defaultSize();
+        if (target.isEmpty()) { target = QSize(32, 32); }
+        if (size != nullptr) { *size = target; }
+
+        QImage img(target, QImage::Format_ARGB32_Premultiplied);
+        img.fill(Qt::transparent);
+        QPainter painter(&img);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        renderer.render(&painter, QRectF(QPointF(0.0, 0.0), QSizeF(target)));
+        if (!hex.isEmpty()) {
+            const QColor tint(QStringLiteral("#") + hex);
+            if (tint.isValid()) {
+                painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
+                painter.fillRect(img.rect(), tint);
+            }
+        }
+        painter.end();
+
+        {
+            std::lock_guard<std::mutex> lock(cacheMtx_);
+            constexpr qsizetype kMaxRenderedEntries = 256;
+            if (renderedCache_.size() >= kMaxRenderedEntries) { renderedCache_.clear(); }
+            renderedCache_.insert(cacheKey, img);
+        }
+        return img;
+    }
+
+  private:
+    std::mutex cacheMtx_;
+    QHash<QString, QByteArray> svgCache_;
+    QHash<QString, QImage> renderedCache_;
+};
 
 // Uncreatable: instances are only ever vended through App.slotModel / App.connectionModel, but QML
 // must be able to name the type in a delegate. By instance for the same LTO reason the singletons
@@ -47,21 +138,26 @@ void resolveStartupAppearance(dish::AppModel& model) {
                             : mode == dish::source::ThemeMode::Dark
                                 ? dish::ui::Appearance::Dark
                                 : dish::ui::detectSystemAppearance();
-    dish::ui::setActiveAppearance(appearance);
+    dish::ui::setActiveAppearance(appearance, dish::ui::detectSystemHighContrast());
 }
 
 // Registered BY INSTANCE rather than via QML_SINGLETON so the names reach the engine even when
 // link-time optimization strips the generated QQmlModuleRegistration initializer. Parented to qApp
 // so they outlive the engine; CppOwnership so QML never deletes them. Returns the theme bridge,
 // the one the window wiring below needs again.
-dish::chrome::ThemeBridge* registerChromeSingletons() {
+struct ChromeBridges {
+    dish::chrome::ThemeBridge* theme = nullptr;
+    dish::chrome::TokensBridge* tokens = nullptr;
+};
+
+ChromeBridges registerChromeSingletons() {
     auto* themeBridge = new dish::chrome::ThemeBridge(qApp);
     auto* tokensBridge = new dish::chrome::TokensBridge(qApp);
     QQmlEngine::setObjectOwnership(themeBridge, QQmlEngine::CppOwnership);
     QQmlEngine::setObjectOwnership(tokensBridge, QQmlEngine::CppOwnership);
     qmlRegisterSingletonInstance("Dish.Chrome", 1, 0, "Theme", themeBridge);
     qmlRegisterSingletonInstance("Dish.Chrome", 1, 0, "Tokens", tokensBridge);
-    return themeBridge;
+    return {themeBridge, tokensBridge};
 }
 
 // `App` is a module singleton, not a context property: a context property is invisible to qmllint,
@@ -77,24 +173,52 @@ void registerAppSingleton(dish::qml::AppViewModel& appVm) {
 }
 
 // Any binding that evaluated before the palette settled re-reads once the window exists, and again
-// on every later theme change.
-void wireThemeRefresh(QQmlApplicationEngine& engine, dish::qml::AppViewModel& appVm,
-                      dish::chrome::ThemeBridge* themeBridge) {
+// on every later theme change. Also clamps launch size to available screen geometry minus 24 px
+// (D-80 Law 5).
+void wireThemeRefresh(QQmlApplicationEngine& engine, dish::AppModel& model,
+                      dish::qml::AppViewModel& appVm, dish::chrome::ThemeBridge* themeBridge) {
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreated, qApp,
-        [themeBridge](QObject* obj, const QUrl&) {
-            if (qobject_cast<QQuickWindow*>(obj) == nullptr) { return; }
-            if (themeBridge) { themeBridge->refresh(); }
+        [&appVm, themeBridge](QObject* obj, const QUrl&) {
+            auto* window = qobject_cast<QQuickWindow*>(obj);
+            if (window == nullptr) { return; }
+            QScreen* screen = window->screen();
+            if (screen == nullptr) { screen = QGuiApplication::primaryScreen(); }
+            if (screen != nullptr) {
+                const QRect avail = screen->availableGeometry();
+                const dish::ui::WindowSize launch = dish::ui::clampedRestoredWindowSize(
+                    appVm.windowWidth(), appVm.windowHeight(), avail.width(), avail.height());
+                window->setWidth(launch.width);
+                window->setHeight(launch.height);
+            }
+            if (appVm.windowMaximized() && window->isVisible()) {
+                window->setVisibility(QWindow::Maximized);
+            }
+            if (themeBridge != nullptr) { themeBridge->refresh(); }
         },
         Qt::DirectConnection);
     appVm.setThemeAppliedSink([themeBridge](bool) {
-        if (themeBridge) { themeBridge->refresh(); }
+        if (themeBridge != nullptr) { themeBridge->refresh(); }
     });
+    if (themeBridge != nullptr) {
+        QObject::connect(themeBridge, &dish::chrome::ThemeBridge::systemAppearanceChanged, qApp,
+                         [&model, themeBridge]() {
+                             if (model.themeStore()->mode() == dish::source::ThemeMode::System) {
+                                 if (const auto pushed = themeBridge->lastSystemAppearance()) {
+                                     dish::ui::setActiveAppearance(*pushed,
+                                                                   dish::ui::activeHighContrast());
+                                 } else {
+                                     resolveStartupAppearance(model);
+                                 }
+                                 themeBridge->refresh();
+                             }
+                         });
+    }
 }
 
 } // namespace
 
-int runQmlApp(dish::AppModel& model) {
+int runQmlApp(dish::AppModel& model, const QmlLaunchOptions& options) {
     // Every kit control is custom-painted from Theme tokens, so the platform styles would only
     // fight them.
     QQuickStyle::setStyle(QStringLiteral("Basic"));
@@ -107,13 +231,31 @@ int runQmlApp(dish::AppModel& model) {
 
     // Declared before the engine so it outlives it.
     dish::qml::AppViewModel appVm(&model);
+    appVm.setStartInBackground(options.startInBackground);
+    if (options.initialDeepLink.has_value()) { appVm.setInitialDeepLink(*options.initialDeepLink); }
+    if (options.singleInstance != nullptr) {
+        QObject::connect(options.singleInstance, &dish::source::SingleInstance::activateRequested,
+                         &appVm, &dish::qml::AppViewModel::dispatchActivate);
+        QObject::connect(options.singleInstance, &dish::source::SingleInstance::openUriRequested,
+                         &appVm, &dish::qml::AppViewModel::dispatchDeepLinkUri);
+        QObject::connect(options.singleInstance,
+                         &dish::source::SingleInstance::activateActionRequested, &appVm,
+                         &dish::qml::AppViewModel::dispatchDesktopAction);
+    }
 
     resolveStartupAppearance(model);
-    auto* themeBridge = registerChromeSingletons();
+    auto bridges = registerChromeSingletons();
     registerAppSingleton(appVm);
+    if (bridges.tokens != nullptr) {
+        bridges.tokens->setUiScaleOverride(appVm.uiScale());
+        QObject::connect(
+            &appVm, &dish::qml::AppViewModel::uiScaleChanged, bridges.tokens,
+            [&appVm, tokens = bridges.tokens]() { tokens->setUiScaleOverride(appVm.uiScale()); });
+    }
 
     QQmlApplicationEngine engine;
-    wireThemeRefresh(engine, appVm, themeBridge);
+    engine.addImageProvider(QStringLiteral("brand"), new BrandGlyphImageProvider);
+    wireThemeRefresh(engine, model, appVm, bridges.theme);
     // A false return falls through to App.errorMessage (the QML toast channel).
     appVm.setExternalOpenSink([](const QString& url) { return dish::ui::openExternalUrl(url); });
 

@@ -6,28 +6,33 @@
 // waits for the host, pumps ENet, decrypts host events (rumble, trigger rumble,
 // motion requests, RGB LED, termination) and sends the periodic keep-alive ping.
 //
-// Hot path: sendControllerMulti runs on the SDL input thread. It encodes and
-// seals into a preallocated ring slot under the link mutex and hands ENet the
-// slot's buffer with ENET_PACKET_FLAG_NO_ALLOCATE, so this layer performs no
-// per-packet heap allocation and no payload copies. (ENet itself still
-// allocates its small ENetPacket bookkeeping struct per send; that lives in
-// the vendored library.) The GCM context is reused across packets.
+// Hot path: sendControllerMulti / Motion / Battery / Touch run on the SDL or
+// raw-HID input threads without acquiring ANY mutex or calling ENet/sendto.
+// They push a compact command into a bounded lock-free MPSC ring and signal
+// an eventfd only when the MoonlightRx transport thread is asleep in poll().
+// The MoonlightRx thread exclusively owns ENetHost, ENetPeer, the AES-GCM seal
+// context, sequence counter, and preallocated NO_ALLOCATE ring slots, sealing
+// and flushing every outbound batch alongside inbound host events.
 
 #pragma once
 
 #include "core/moonlight/MoonlightControlCipher.h"
 #include "core/moonlight/MoonlightWire.h"
-#include "core/thread/TrackedMutex.h"
+#include "core/thread/MpscQueue.h"
 
 #include <array>
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
-#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
+
+namespace dish::source {
+class PriorityRequester;
+}
 
 namespace dish::source::moon {
 
@@ -39,7 +44,7 @@ class MoonlightControlStream {
     // failed connect, a disconnect event, or a service error).
     using LinkHandler = std::function<void(bool connected)>;
 
-    MoonlightControlStream();
+    explicit MoonlightControlStream(const PriorityRequester* priority = nullptr);
     ~MoonlightControlStream();
 
     MoonlightControlStream(const MoonlightControlStream&) = delete;
@@ -62,9 +67,9 @@ class MoonlightControlStream {
     // joins the service thread. Idempotent.
     void stop(bool sendTermination);
 
-    bool isConnected() const { return connected_.load(std::memory_order_relaxed); }
+    bool isConnected() const { return connected_.load(std::memory_order_acquire); }
 
-    // ── Senders (any thread; dropped silently while unconnected) ─────────────
+    // ── Senders (any thread; lock-free; dropped silently while unconnected) ─
     void sendControllerMulti(std::uint8_t controllerNumber, std::uint16_t activeMask,
                              std::uint32_t buttonFlags, std::uint8_t leftTrigger,
                              std::uint8_t rightTrigger, std::int16_t leftX, std::int16_t leftY,
@@ -72,9 +77,8 @@ class MoonlightControlStream {
     void sendControllerArrival(std::uint8_t controllerNumber, std::uint8_t controllerType,
                                std::uint8_t capabilities, std::uint32_t supportedButtons);
     // The CONTROLLER_MULTI that names `controllerNumber` with its bit cleared (the unplug), then
-    // the arrival that plugs it back in as another pad. One hold of the link lock covers both: an
-    // input frame for the number sent between them would make Wolf plug a default Xbox pad there
-    // and skip the arrival.
+    // the arrival that plugs it back in as another pad. Processed atomically as one command on
+    // MoonlightRx so nothing can be sealed between them.
     void sendControllerReplug(std::uint8_t controllerNumber, std::uint16_t otherPadsMask,
                               std::uint8_t controllerType, std::uint8_t capabilities,
                               std::uint32_t supportedButtons);
@@ -88,6 +92,26 @@ class MoonlightControlStream {
                              std::uint32_t pointerId, float x, float y, float pressure);
 
   private:
+    enum class CmdKind : std::uint8_t { Multi, Arrival, Replug, Motion, Battery, Touch };
+
+    struct OutboundCmd {
+        CmdKind kind = CmdKind::Multi;
+        std::uint8_t controllerNumber = 0;
+        std::uint8_t subType = 0;      // controllerType / motionType / batteryState / touchEvent
+        std::uint8_t extraByte = 0;    // capabilities / batteryPercentage / leftTrigger
+        std::uint8_t rightTrigger = 0; // Multi
+        std::uint16_t activeMask = 0;  // Multi / Replug otherPadsMask
+        std::uint32_t flags = 0;       // Multi buttonFlags / Arrival supportedButtons / pointerId
+        std::int16_t lx = 0;
+        std::int16_t ly = 0;
+        std::int16_t rx = 0;
+        std::int16_t ry = 0;
+        float fx = 0.0F;
+        float fy = 0.0F;
+        float fz = 0.0F; // motion z / touch pressure
+    };
+    static constexpr std::size_t kOutboundQueueCapacity = 512;
+
     // A sealed-packet slot ENet borrows until delivery. Sized for the largest
     // plaintext plus the GCM framing.
     struct Slot {
@@ -97,55 +121,42 @@ class MoonlightControlStream {
     static constexpr std::size_t kSlotCount = 32;
 
     // The ENet host and peer handles. Defined in the .cpp so <enet/enet.h>
-    // stays out of this header: dish_enet is linked PRIVATE to dish_core (its
-    // include directory therefore does not reach the library's consumers), and
-    // this header is pulled in by MoonlightSession.h -> MoonlightManager.h ->
-    // AppModel.h, so it would drag <sys/socket.h>, <netinet/in.h> and every
-    // ENET_ macro into the whole tree. Mirroring ENet's typedefs here instead
-    // would mean spelling its reserved struct tags.
+    // stays out of this header: dish_enet is linked PRIVATE to dish_core.
     struct Link;
 
-    void serviceLoop(int socket);
+    void enqueue(const OutboundCmd& cmd);
+    void signalWake() const noexcept;
+    void drainWakeFd() const noexcept;
 
-    // What one service call saw, gathered under the link lock and acted on after it.
-    struct ServiceStep {
-        bool hostGone = false; // torn down under us: the loop ends
-        bool event = false;    // false when ENet had nothing to hand over
-        bool linkUp = false;
-        bool linkDown = false;
-        bool received = false; // a packet, copied into the loop's buffer
-    };
-    // One enet_host_service under the link lock. A received packet is copied into `payload` and
-    // released there, so it is opened after the lock.
-    ServiceStep serviceOnce(std::vector<std::uint8_t>& payload);
-    // Whether a service call is owed: the socket turned readable within the poll interval, ENet
-    // holds reliable data the host has not acknowledged (it resends only inside a service call),
-    // or the handshake is still running. Waits holding nothing.
-    bool serviceDue(int socket) const;
+    void serviceLoop(int socket);
+    void drainOutbound();
+    void encodeAndQueue(const OutboundCmd& cmd, bool& queuedAny);
+    void waitForWork(int socket, std::uint64_t seenSeq);
     void pingIfDue();
-    // Opens, decodes and hands over one received packet, on the service thread.
     void dispatchReceived(const std::vector<std::uint8_t>& payload);
     void notifyLink(bool connected);
-    // Seals `plaintext` and queues it. Caller must NOT hold linkMtx_.
-    void sealAndSend(const std::uint8_t* plaintext, std::size_t len);
-    // sealAndSend's body: linkMtx_ held, over a link that is up.
-    void sealAndQueueLocked(const std::uint8_t* plaintext, std::size_t len);
-    // linkMtx_ held.
-    bool linkUpLocked() const;
-    // linkMtx_ held. Sends the pre-sealed slot/fallback packet.
+    bool linkUp() const;
+    bool sealAndQueue(const std::uint8_t* plaintext, std::size_t len);
     bool queuePacket(const std::uint8_t* sealed, std::size_t sealedLen, Slot* slot);
+    void flushLink();
 
+    const PriorityRequester* const priority_;
     EventHandler eventHandler_;
     LinkHandler linkHandler_;
 
-    // Guards the link and the send side: the cipher's seal context, seq_ and the slots. The
-    // cipher's open context belongs to the service thread, which alone opens packets.
-    mutable thread::TrackedMutex linkMtx_{"moonlight.send"};
+    // Exclusively accessed by MoonlightRx while thread_ is running; initialized
+    // before thread_ starts and destroyed only after thread_.join().
     std::unique_ptr<Link> link_;
     mooncrypto::ControlCipher cipher_;
     std::uint32_t seq_ = 0;
     std::array<Slot, kSlotCount> slots_{};
     std::size_t nextSlot_ = 0;
+
+    // Lock-free outbound command channel from input/GUI threads to MoonlightRx.
+    thread::MpscQueue<OutboundCmd, kOutboundQueueCapacity> outbound_;
+    std::atomic<std::uint64_t> outboundSeq_{0};
+    std::atomic<bool> waiting_{false};
+    int wakeFd_ = -1;
 
     // The service thread's own once start() has set them.
     std::int64_t lastPingMs_ = 0;
@@ -155,9 +166,8 @@ class MoonlightControlStream {
     std::atomic<bool> running_{false};
     std::atomic<bool> connected_{false};
     std::atomic<bool> stopRequested_{false};
-    // Set by a sender that queued reliable data, reset by every service call: while it is set the
-    // service thread keeps a 2 ms cadence, so ENet resends what the host has not acknowledged.
-    std::atomic<bool> awaitingAck_{false};
+    std::atomic<bool> sendTerminationOnStop_{false};
+    bool awaitingAck_ = false;
 };
 
 } // namespace dish::source::moon

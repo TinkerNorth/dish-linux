@@ -634,6 +634,57 @@ CI), so each needs a device-in-the-loop test pass.
   the bridge's `Device`, threaded into `currentTypeForConnection` as the second
   key; the reducer already takes both.
 
+## Performance, idle-power & hot-path invariants
+
+The input, network, D-Bus, and QML layers enforce explicit performance invariants
+that are pinned by automated tests (`DishLockLawTests` and `DishTests`):
+
+- **Zero hot-path locks on both Satellite and Moonlight.** [`SlotRouter`](../src/SlotRouter.h)
+  publishes both Satellite and Moonlight input/feedback routes inside one RCU
+  `RouteTable` reclaimed through `GraceEpoch`. `SdlInput` and `UsbReader` never
+  acquire a mutex on report/motion/touchpad/battery delivery. On Moonlight,
+  [`MoonlightControlStream`](../src/source/moonlight/MoonlightControlStream.h)
+  gives its `MoonlightRx` thread exclusive ownership of the ENet host, peer, and
+  cipher (requesting `PriorityRequest::High`), while producer threads push
+  commands into a bounded lock-free `MpscQueue` and wake `poll()` via an
+  `eventfd`. `tests/test_lock_laws.cpp` (Law 7) enforces zero hot-path locks on
+  `SdlInput`, `UsbReader`, and `MoonlightRx`.
+- **Idle-gated input pacing and event-driven USB hotplug.**
+  [`SDLGamepadBridge`](../src/Input/SDLGamepadBridge.h) engages its 500 µs
+  (2 kHz) pump cadence only while at least one non-suppressed open SDL pad is
+  actively streaming, inspected, or capturing raw inputs; otherwise it sleeps on
+  `WorkerWake` at a 100 ms idle cadence and wakes immediately on any route,
+  inspection, capture, or feedback edge. [`HidrawGateway`](../src/source/usb/HidrawGateway.h)
+  watches `/dev/hidraw*` arrival/removal off the main thread via Linux
+  `NETLINK_KOBJECT_UEVENT` (with 50 ms coalescing and a 5 s fallback), reads
+  report descriptors in a single bulk read, and wakes per-claim reader threads
+  immediately via `eventfd` on release.
+- **Targeted UI reactivity without 1 Hz churn.** 1 Hz live input rates
+  (`gamepadHz`/`motionHz`/`directPollHz`) flow over a dedicated
+  `AppModel::slotRatesChanged()` -> `SlotListModel::updateLiveRates()` channel
+  instead of full `stateChanged()`, and the 1 Hz rate timer pauses whenever the
+  window is hidden and nothing is streaming or inspecting. `SlotListModel::setState()`
+  short-circuits unchanged slots (`oldSlot == newSlot`), `deadzonesChanged()` is
+  distinct-until-changed, `SatelliteCatalogRepository` deduplicates concurrent
+  in-flight fetches with a 30 s fresh TTL cache, and `MoonlightManager::probe()` /
+  `refreshApps()` carry synchronous re-entrancy guards.
+- **Non-blocking startup and Alt-Tab.** XDG portal appearance, contrast, accent,
+  and text-scale reads share one `org.freedesktop.portal.Settings.ReadAll`
+  snapshot with negative-caching when the portal is absent and deduplicated
+  async refresh on window activation. System D-Bus clients (`LogindSleepMonitor`,
+  `FreedesktopWakeInhibitor`, `SecretServiceStore`) use direct
+  `QDBusMessage::createMethodCall` with bounded timeouts or async watchers
+  instead of blocking `QDBusInterface` introspection. [`ControllerDbStore::load()`](../src/source/controllerdb/ControllerDbStore.cpp)
+  inspects manifests first and verifies/parses only the winning catalog once on
+  startup (loading the bundled copy lazily if a newer cache won).
+- **Minimal per-packet and SceneGraph overhead.** `SatelliteClient::sendEncryptedParts`
+  avoids full-MTU buffer zero-initialization and scatter-writes header/payload
+  directly; `WireLine.qml` renders animated dashes on the SceneGraph GPU rather
+  than software `Canvas`; `BrandGlyphImageProvider` caches parsed SVG renderers
+  and rasterized pixmaps safely; and Release/RelWithDebInfo builds enable hidden
+  visibility, `--gc-sections`, and LTO (with optional `DISH_QML_AOT_CPP=ON` for
+  self-contained AppImage builds that bundle immutable Qt libraries).
+
 ## Testing
 
 - **Pure core is the contract.** Every reducer, mapper, and `AsyncState`
