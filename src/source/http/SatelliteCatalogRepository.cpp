@@ -56,29 +56,22 @@ void SatelliteCatalogRepository::catalogFor(const models::DiscoveredServer& serv
                                             bool forceRefresh) {
     QString conditionalEtag;
     std::optional<models::CatalogDto> cachedCatalog;
-    bool freshHit = false;
     {
-        std::lock_guard<std::mutex> lock(mutex_);
+        std::unique_lock<std::mutex> lock(mutex_);
         const auto it = cache_.find(satelliteId);
         if (it != cache_.end()) {
             cachedCatalog = it->second.catalog;
             if (!forceRefresh && isEntryFreshLocked(it->second, clock_())) {
-                freshHit = true;
-            } else {
-                conditionalEtag = it->second.etag;
+                lock.unlock();
+                if (cb) { cb(core::toSuccess(CatalogState{}, *cachedCatalog)); }
+                return;
             }
+            conditionalEtag = it->second.etag;
         }
-        if (!freshHit) {
-            auto& waiters = inFlight_[satelliteId];
-            const bool alreadyInFlight = !waiters.empty();
-            waiters.push_back(std::move(cb));
-            if (alreadyInFlight) { return; }
-        }
-    }
-
-    if (freshHit) {
-        if (cb) { cb(core::toSuccess(CatalogState{}, *cachedCatalog)); }
-        return;
+        auto& waiters = inFlight_[satelliteId];
+        const bool alreadyInFlight = !waiters.empty();
+        waiters.push_back(std::move(cb));
+        if (alreadyInFlight) { return; }
     }
 
     fetch_(server.ip, server.httpPort, acceptLanguage, conditionalEtag,

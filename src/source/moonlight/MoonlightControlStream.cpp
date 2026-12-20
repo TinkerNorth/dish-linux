@@ -331,7 +331,10 @@ void MoonlightControlStream::waitForWork(int socket, std::uint64_t seenSeq) {
     thread::blockingRegion("enet.wait");
     const int ready = ::poll(fds, nfds, timeoutMs);
     waiting_.store(false, std::memory_order_relaxed);
-    if (ready > 0 && nfds == 2 && (fds[1].revents & POLLIN) != 0) { drainWakeFd(); }
+    if (ready > 0 && nfds == 2 &&
+        (static_cast<unsigned int>(fds[1].revents) & static_cast<unsigned int>(POLLIN)) != 0U) {
+        drainWakeFd();
+    }
 }
 
 void MoonlightControlStream::serviceLoop(int socket) {

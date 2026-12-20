@@ -9,26 +9,25 @@
 //   without emitting coarse stateChanged() or deadzonesChanged(), and suppresses
 //   redundant deadzonesChanged() emissions when stateChanged() carries unchanged devices.
 
-#include "AppModel.h"
-#include "FakeWakeInhibitor.h"
+#include "Models/Models.h"
 #include "QSettingsFixture.h"
-#include "qml/AppViewModel.h"
+#include "qml/SlotListModel.h"
 #include "repository/MoonlightHostRepository.h"
 #include "source/moonlight/MoonlightManager.h"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <QAbstractItemModel>
+#include <QList>
+#include <QModelIndex>
 #include <QObject>
 #include <QString>
 
-#include <memory>
-
-using dish::AppModel;
-using dish::qml::AppViewModel;
+using dish::models::ControllerSlot;
+using dish::qml::SlotListModel;
 using dish::repository::MoonlightHost;
 using dish::repository::MoonlightHostRepository;
 using dish::source::moon::MoonlightManager;
-using dish::test::FakeWakeInhibitor;
 using dish::test::makeSharedSettings;
 
 TEST_CASE("MoonlightManager::probe ignores synchronous re-entry from probeFinished",
@@ -79,27 +78,45 @@ TEST_CASE("MoonlightManager::refreshApps guards re-entry and dedupes unpaired re
     CHECK(appsChangedCount == 1);
 }
 
-TEST_CASE("AppViewModel isolates 1 Hz slotRatesChanged from stateChanged and deadzonesChanged",
-          "[appvm][perf][rates]") {
-    AppModel model(std::make_unique<FakeWakeInhibitor>());
-    AppViewModel vm(&model);
+TEST_CASE("SlotListModel isolates 1 Hz updateLiveRates to rate roles without row resets",
+          "[slotmodel][perf][rates]") {
+    SlotListModel model;
+    ControllerSlot slot;
+    slot.id = QStringLiteral("pad-1");
+    slot.name = QStringLiteral("DualSense");
+    slot.usbDirect = true;
+    slot.liveRates.gamepadHz = 250;
+    slot.liveRates.gamepadPeakHz = 250;
+    slot.liveRates.directPollHz = 1000;
+    model.setState(QList<ControllerSlot>{slot});
 
-    int slotRatesCount = 0;
-    int stateCount = 0;
-    int deadzonesCount = 0;
-    QObject::connect(&vm, &AppViewModel::slotRatesChanged, [&] { ++slotRatesCount; });
-    QObject::connect(&vm, &AppViewModel::stateChanged, [&] { ++stateCount; });
-    QObject::connect(&vm, &AppViewModel::deadzonesChanged, [&] { ++deadzonesCount; });
+    int resetCount = 0;
+    int insertCount = 0;
+    int removeCount = 0;
+    int dataChangeCount = 0;
+    QList<int> lastRoles;
+    QObject::connect(&model, &QAbstractItemModel::modelReset, [&] { ++resetCount; });
+    QObject::connect(&model, &QAbstractItemModel::rowsInserted, [&] { ++insertCount; });
+    QObject::connect(&model, &QAbstractItemModel::rowsRemoved, [&] { ++removeCount; });
+    QObject::connect(&model, &QAbstractItemModel::dataChanged,
+                     [&](const QModelIndex&, const QModelIndex&, const QList<int>& roles) {
+                         ++dataChangeCount;
+                         lastRoles = roles;
+                     });
 
-    // A 1 Hz input-rate tick must fan out ONLY on slotRatesChanged.
-    emit model.slotRatesChanged();
-    CHECK(slotRatesCount == 1);
-    CHECK(stateCount == 0);
-    CHECK(deadzonesCount == 0);
+    // Unchanged rate tick emits zero notifications.
+    model.updateLiveRates(QList<ControllerSlot>{slot});
+    CHECK(dataChangeCount == 0);
 
-    // A coarse stateChanged with unchanged deadzone devices must not churn deadzonesChanged.
-    emit model.stateChanged();
-    CHECK(slotRatesCount == 1);
-    CHECK(stateCount == 1);
-    CHECK(deadzonesCount == 0);
+    // A 1 Hz jitter tick updates ONLY rate roles with zero resets/structural churn.
+    slot.liveRates.gamepadHz = 251;
+    slot.liveRates.directPollHz = 999;
+    model.updateLiveRates(QList<ControllerSlot>{slot});
+    CHECK(resetCount == 0);
+    CHECK(insertCount == 0);
+    CHECK(removeCount == 0);
+    CHECK(dataChangeCount == 1);
+    CHECK(lastRoles.contains(SlotListModel::GamepadHzRole));
+    CHECK(lastRoles.contains(SlotListModel::PollHzRole));
+    CHECK_FALSE(lastRoles.contains(SlotListModel::NameRole));
 }
