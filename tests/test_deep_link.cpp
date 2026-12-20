@@ -89,6 +89,31 @@ TEST_CASE("parseDeepLink: custom-connection prefills address/host, transport/pro
     CHECK(fallback->address == "[fe80::1]");
     CHECK(fallback->transport == "auto");
     CHECK(fallback->name.empty());
+    CHECK(fallback->udpPort == 0);
+
+    // Optional Satellite UDP streaming port via udp / udpport query params, plus host+port.
+    const auto withUdp =
+        parseDeepLink("dish://custom-connection?address=100.80.1.2%3A9444&transport=satellite"
+                      "&udp=9877&name=Tailscale+PC");
+    REQUIRE(withUdp.has_value());
+    CHECK(withUdp->address == "100.80.1.2:9444");
+    CHECK(withUdp->transport == "satellite");
+    CHECK(withUdp->name == "Tailscale PC");
+    CHECK(withUdp->udpPort == 9877);
+
+    const auto withUdpPort = parseDeepLink(
+        "dish://custom-connection?host=gaming-pc.ts.net&port=9444&udpport=9900&protocol=satellite");
+    REQUIRE(withUdpPort.has_value());
+    CHECK(withUdpPort->address == "gaming-pc.ts.net:9444");
+    CHECK(withUdpPort->transport == "satellite");
+    CHECK(withUdpPort->udpPort == 9900);
+
+    // Out-of-range or non-numeric UDP ports are ignored rather than propagating garbage.
+    CHECK(parseDeepLink("dish://custom-connection?host=100.80.1.2&udp=0")->udpPort == 0);
+    CHECK(parseDeepLink("dish://custom-connection?host=100.80.1.2&udp=65536")->udpPort == 0);
+    CHECK(parseDeepLink("dish://custom-connection?host=100.80.1.2&udpport=abc")->udpPort == 0);
+    CHECK(parseDeepLink("dish://custom-connection?host=100.80.1.2&udp=-1")->udpPort == 0);
+    CHECK_FALSE(parseDeepLink("dish://custom-connection?host=100.80.1.2&udp=9876%00").has_value());
 }
 
 TEST_CASE("parseDeepLink: rejects unknown, mutating, malformed, or unsafe URIs", "[deeplink]") {

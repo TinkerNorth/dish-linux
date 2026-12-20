@@ -158,7 +158,8 @@ Item {
                 shell.selectDestination(2);
                 deepLinkCustomDialog.openPrefilled(String(route.address || ""),
                                                    String(route.transport || "auto"),
-                                                   String(route.name || ""));
+                                                   String(route.name || ""),
+                                                   Number(route.udpPort || 0));
             }
         });
     }

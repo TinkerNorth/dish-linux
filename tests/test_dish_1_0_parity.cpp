@@ -559,7 +559,9 @@ TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA inv
     CHECK_FALSE(connPage.contains(QStringLiteral("Add a PC by address")));
     CHECK_FALSE(connPage.contains(QStringLiteral("Pair…")));
 
-    // CustomConnectionDialog stays open while probing and surfaces inline status/errors.
+    // CustomConnectionDialog stays open while probing, exposes optional custom UDP port
+    // (default 9876, validated 1..65535) and optional Name for Satellite too, and clarifies
+    // 9443 HTTPS vs 9876 UDP.
     const QString customDialog =
         readTextFile(root + QStringLiteral("/src/qml/pages/CustomConnectionDialog.qml"));
     CHECK(customDialog.contains(QStringLiteral("App.customConnectionBusy")));
@@ -567,6 +569,11 @@ TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA inv
     CHECK(customDialog.contains(QStringLiteral("onCustomConnectionSucceeded")));
     CHECK(customDialog.contains(QStringLiteral("Connecting…")));
     CHECK(customDialog.contains(QStringLiteral("cancelCustomConnection()")));
+    CHECK(customDialog.contains(QStringLiteral("udpPortField")));
+    CHECK(customDialog.contains(QStringLiteral("9876")));
+    CHECK(customDialog.contains(QStringLiteral("9443")));
+    CHECK_FALSE(customDialog.contains(
+        QStringLiteral("visible: dialog.selectedTransport === \"moonlight\"")));
 
     // ControllerPage offers Manage connections + separate Custom connection when empty.
     const QString ctrlPage =
@@ -608,6 +615,10 @@ TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA inv
     CHECK_FALSE(appVmCpp.contains(QStringLiteral("Open Connections to add one")));
     CHECK(appVmCpp.contains(QStringLiteral("Looking for PCs on your network…")));
     CHECK(appVmCpp.contains(QStringLiteral("No PCs yet")));
+    CHECK(appVmCpp.contains(QStringLiteral("effectiveUdpPort")));
+    CHECK(appVmCpp.contains(QStringLiteral("QStringLiteral(\"udpPort\")")));
+    CHECK_FALSE(appVmCpp.contains(QStringLiteral("host, httpPort, models::kDefaultUdpPort,")));
+    CHECK(shellQml.contains(QStringLiteral("Number(route.udpPort || 0)")));
     const QString appModelCpp = readTextFile(root + QStringLiteral("/src/AppModel.cpp"));
     CHECK(appModelCpp.contains(QStringLiteral("kForegroundDiscoveryIntervalMs")));
     CHECK(appModelCpp.contains(QStringLiteral("stopDiscovery()")));

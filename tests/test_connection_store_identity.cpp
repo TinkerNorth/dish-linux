@@ -235,3 +235,53 @@ TEST_CASE("forget of an unknown id leaves other pins alone", "[cstore]") {
     CHECK(store.pins().pinnedFingerprint("10.0.0.5") == QStringLiteral("fp-original"));
     CHECK(store.remembered().size() == 1);
 }
+
+TEST_CASE("persisted hostname survives discovery refresh, legacy upgrade, and IP migration",
+          "[cstore][hostname]") {
+    ConnectionStore store(makeSharedSettings());
+    auto manual = server("", "100.80.1.2", QStringLiteral("Tailscale Rig"), 9900);
+    manual.hostname = QStringLiteral("gaming-pc.ts.net");
+    const QString hostId = manual.id();
+    REQUIRE(hostId == QStringLiteral("wifi:gaming-pc.ts.net:9900"));
+
+    store.rememberSatellite(manual);
+    store.setSatelliteSharedKey(hostId, kKeyAA);
+    store.pins().pin("100.80.1.2", "fp-tailscale");
+
+    // Hostname re-resolves to a new IP: identity, key, and cert pin stay intact.
+    auto moved = manual;
+    moved.ip = QStringLiteral("100.80.1.99");
+    store.rememberSatellite(moved);
+    {
+        const auto rows = store.remembered();
+        REQUIRE(rows.size() == 1);
+        CHECK(rows[0].id == hostId);
+        CHECK(rows[0].ip == QStringLiteral("100.80.1.99"));
+        CHECK(rows[0].hostname == QStringLiteral("gaming-pc.ts.net"));
+        CHECK(store.satelliteSharedKey(hostId) == kKeyAA);
+        CHECK(store.pins().pinnedFingerprint("100.80.1.99") == QStringLiteral("fp-tailscale"));
+        CHECK_FALSE(store.pins().pinnedFingerprint("100.80.1.2").has_value());
+    }
+
+    // Later LAN discovery of the same box upgrades to mid:<machineId> and preserves hostname.
+    store.refreshFromDiscovery(
+        {server("m1", "100.80.1.99", QStringLiteral("Tailscale Rig"), 9900)});
+    {
+        const auto rows = store.remembered();
+        REQUIRE(rows.size() == 1);
+        CHECK(rows[0].id == midId("m1"));
+        CHECK(rows[0].hostname == QStringLiteral("gaming-pc.ts.net"));
+        CHECK(store.satelliteSharedKey(midId("m1")) == kKeyAA);
+        CHECK_FALSE(store.satelliteSharedKey(hostId).has_value());
+    }
+
+    // Subsequent beacon without hostname must not wipe the saved hostname.
+    store.refreshFromDiscovery(
+        {server("m1", "100.80.1.100", QStringLiteral("Tailscale Rig"), 9900)});
+    {
+        const auto rows = store.remembered();
+        REQUIRE(rows.size() == 1);
+        CHECK(rows[0].ip == QStringLiteral("100.80.1.100"));
+        CHECK(rows[0].hostname == QStringLiteral("gaming-pc.ts.net"));
+    }
+}

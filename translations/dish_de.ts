@@ -1755,6 +1755,10 @@
         <translation>Moonlight</translation>
     </message>
     <message>
+        <source>UDP port must be between 1 and 65535.</source>
+        <translation>Der UDP-Port muss zwischen 1 und 65535 liegen.</translation>
+    </message>
+    <message>
         <source>Connections</source>
         <translation>Verbindungen</translation>
     </message>
@@ -1791,8 +1795,24 @@
         <translation>Hostname</translation>
     </message>
     <message>
-        <source>Satellite uses IPv4 (default port 9443). Use Moonlight or port 47989 for Sunshine, Apollo, or Wolf.</source>
-        <translation>Satellite verwendet IPv4 (Standardport 9443). Nutze Moonlight oder Port 47989 für Sunshine, Apollo oder Wolf.</translation>
+        <source>Hide UDP streaming port</source>
+        <translation>UDP-Streaming-Port ausblenden</translation>
+    </message>
+    <message>
+        <source>Custom UDP streaming port (default 9876)</source>
+        <translation>Eigener UDP-Streaming-Port (Standard 9876)</translation>
+    </message>
+    <message>
+        <source>UDP streaming port (default 9876)</source>
+        <translation>UDP-Streaming-Port (Standard 9876)</translation>
+    </message>
+    <message>
+        <source>UDP streaming port</source>
+        <translation>UDP-Streaming-Port</translation>
+    </message>
+    <message>
+        <source>Satellite uses IPv4 over LAN or Tailscale (HTTPS control port 9443, UDP streaming port 9876). Use Moonlight or port 47989 for Sunshine, Apollo, or Wolf.</source>
+        <translation>Satellite verwendet IPv4 über LAN oder Tailscale (HTTPS-Steuerport 9443, UDP-Streaming-Port 9876). Nutze Moonlight oder Port 47989 für Sunshine, Apollo oder Wolf.</translation>
     </message>
     <message>
         <source>Connecting…</source>
@@ -6830,6 +6850,14 @@
     <message>
         <source>The satellite couldn’t provide controller types right now.</source>
         <translation>Der Satellit konnte gerade keine Controller-Typen liefern.</translation>
+    </message>
+    <message>
+        <source>Enter an address or hostname without http:// or https://.</source>
+        <translation>Gib eine Adresse oder einen Hostnamen ohne http:// oder https:// ein.</translation>
+    </message>
+    <message>
+        <source>UDP port must be between 1 and 65535.</source>
+        <translation>Der UDP-Port muss zwischen 1 und 65535 liegen.</translation>
     </message>
     <message>
         <source>Couldn’t open browser</source>

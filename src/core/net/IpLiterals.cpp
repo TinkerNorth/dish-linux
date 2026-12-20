@@ -59,11 +59,12 @@ std::optional<std::array<int, 4>> parseIpv4(const std::string& host) {
 }
 
 bool isPrivateIpv4(const std::array<int, 4>& o) {
-    if (o[0] == 10) { return true; }                              // 10.0.0.0/8
-    if (o[0] == 172 && o[1] >= 16 && o[1] <= 31) { return true; } // 172.16.0.0/12
-    if (o[0] == 192 && o[1] == 168) { return true; }              // 192.168.0.0/16
-    if (o[0] == 169 && o[1] == 254) { return true; }              // 169.254.0.0/16
-    if (o[0] == 127) { return true; }                             // 127.0.0.0/8
+    if (o[0] == 10) { return true; }                               // 10.0.0.0/8
+    if (o[0] == 100 && o[1] >= 64 && o[1] <= 127) { return true; } // 100.64.0.0/10 (RFC 6598)
+    if (o[0] == 172 && o[1] >= 16 && o[1] <= 31) { return true; }  // 172.16.0.0/12
+    if (o[0] == 192 && o[1] == 168) { return true; }               // 192.168.0.0/16
+    if (o[0] == 169 && o[1] == 254) { return true; }               // 169.254.0.0/16
+    if (o[0] == 127) { return true; }                              // 127.0.0.0/8
     return false;
 }
 

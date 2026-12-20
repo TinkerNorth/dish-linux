@@ -69,7 +69,7 @@ class ConnectionStore {
     // Refresh an existing STABLE row at the server's address in place. Returns
     // true if it handled the server.
     bool refreshKnownBox(const models::DiscoveredServer& server);
-    void collapseLegacyGhosts(const models::DiscoveredServer& server, const QString& id);
+    QString collapseLegacyGhosts(const models::DiscoveredServer& server, const QString& id);
     // The cert pin is keyed by IP, so it has to follow the box to a new address.
     void migratePinOnAddressChange(const std::optional<QString>& oldIp, const QString& newIp);
 

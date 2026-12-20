@@ -33,6 +33,7 @@ RememberedWifi populated() {
     r.id = QStringLiteral("wifi-1");
     r.name = QStringLiteral("Living room");
     r.ip = QStringLiteral("192.0.2.7");
+    r.hostname = QStringLiteral("living-room.ts.net");
     r.udpPort = 41234;
     r.pairPort = 41235;
     r.httpPort = 41236;

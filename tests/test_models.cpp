@@ -601,11 +601,41 @@ TEST_CASE("RememberedWifi round-trips through JSON list with machineId", "[model
     r.id = "mid:abc";
     r.name = "home";
     r.ip = "1.2.3.4";
+    r.hostname = "gaming-pc.ts.net";
     r.machineId = "abc";
     const auto back = rememberedListFromJson(rememberedListToJson({r}));
     REQUIRE(back.size() == 1);
     REQUIRE(back.first().id == r.id);
     REQUIRE(back.first().ip == r.ip);
+    REQUIRE(back.first().hostname == "gaming-pc.ts.net");
     REQUIRE(back.first().machineId == "abc");
     REQUIRE(back.first().udpPort == kDefaultUdpPort);
+    CHECK(back.first().toDiscovered().hostname == "gaming-pc.ts.net");
+}
+
+TEST_CASE("RememberedWifi::fromJson stays backward-compatible with legacy entries lacking hostname",
+          "[models]") {
+    const auto legacy = RememberedWifi::fromJson(parse(
+        R"({"id":"wifi:192.168.1.42:9876","name":"PC","ip":"192.168.1.42","udpPort":9876,"pairPort":9443,"httpPort":9443,"machineId":""})"));
+    CHECK(legacy.id == "wifi:192.168.1.42:9876");
+    CHECK(legacy.ip == "192.168.1.42");
+    CHECK(legacy.hostname.isEmpty());
+    CHECK(legacy.toDiscovered().id() == "wifi:192.168.1.42:9876");
+}
+
+TEST_CASE("DiscoveredServer::id uses normalized hostname when machineId is absent",
+          "[models][identity]") {
+    DiscoveredServer s;
+    s.ip = "100.80.1.2";
+    s.hostname = "Gaming-PC.ts.net";
+    s.udpPort = 9900;
+    CHECK(s.id() == "wifi:gaming-pc.ts.net:9900");
+
+    // Changing resolved IP does not change identity while hostname is preserved.
+    s.ip = "100.80.1.99";
+    CHECK(s.id() == "wifi:gaming-pc.ts.net:9900");
+
+    // machineId still outranks hostname when present.
+    s.machineId = "m1";
+    CHECK(s.id() == "mid:m1");
 }

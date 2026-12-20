@@ -104,7 +104,7 @@ class WifiConnectionManager : public QObject {
     // post-resolution, probes Satellite reachability / pairing, and reports the
     // terminal outcome so CustomConnectionDialog stays open until settled.
     void connectCustomAddress(const QString& host, int httpPort, int udpPort,
-                              CustomConnectCallback done);
+                              CustomConnectCallback done, const QString& customName = QString());
     void cancelCustomAddress();
     void setHostLookupForTest(HostLookupFn fn) { hostLookupForTest_ = std::move(fn); }
 
@@ -289,13 +289,22 @@ class WifiConnectionManager : public QObject {
     // Only when a CustomConnectionDialog attempt is waiting on `id`, consumes and
     // notifies it so the dialog closes on success/pairing or stays open with an
     // inline error on failure without firing a duplicate toast.
+    void lookupHost(const QString& host, HostLookupCallback done);
+    void connectResolved(const models::DiscoveredServer& server, ConnectIntent intent);
+    void beginSessionOrPair(WifiConnection* conn, const models::DiscoveredServer& server,
+                            ConnectIntent intent);
+    bool isRemembered(const QString& id) const;
+    void dropTransientConnectionIfUnpaired(const QString& id);
+    void dropIdleTransientCustomConnections();
+    void clearReversePairingState();
     void startCustomSatelliteProbe(std::uint64_t generation, const QString& resolvedIp,
-                                   const QString& displayName, int httpPort, int udpPort,
-                                   CustomConnectCallback done);
+                                   const QString& hostname, const QString& customName, int httpPort,
+                                   int udpPort, CustomConnectCallback done);
     bool finishCustomSuccess(const QString& id, bool pairingStarted);
     bool finishCustomFailure(const QString& id, const QString& errorMessage);
-    models::DiscoveredServer customTargetFor(const QString& resolvedIp, const QString& displayName,
-                                             int httpPort, int udpPort) const;
+    models::DiscoveredServer customTargetFor(const QString& resolvedIp, const QString& hostname,
+                                             const QString& customName, int httpPort,
+                                             int udpPort) const;
 
     void emitErrorIfUserInitiated(ConnectIntent intent, const QString& message);
     // The addresses no request may go to: an IPv6 one, which the IPv4-only satellite can never
@@ -372,6 +381,13 @@ class WifiConnectionManager : public QObject {
     };
     std::uint64_t customAttemptGen_ = 0;
     std::optional<CustomAttempt> customAttempt_;
+    // Manual custom connections created without prior remembered/paired state; kept
+    // reachable across handoff to PairingDialog and dropped if pairing is cancelled.
+    QSet<QString> transientCustomConnections_;
+    // Monotonic generation per connection id for async hostname re-resolution on
+    // reconnect. Cleared on disconnect/forget/sleep so stale lookups are ignored.
+    std::uint64_t nextReconnectLookupGen_ = 0;
+    QHash<QString, std::uint64_t> reconnectLookupGen_;
     HostLookupFn hostLookupForTest_;
     QSet<QString> pairingInFlight_;
     // Drives the backoff. Reset on a successful session or any user action.

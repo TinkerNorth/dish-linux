@@ -354,7 +354,11 @@ void WifiConnectionManager::startDiscovery(bool force) {
                         cur.udpPort != server.udpPort || cur.httpPort != server.httpPort ||
                         cur.pairPort != server.pairPort) {
                         movedServer = true;
-                        conn->updateServer(server);
+                        models::DiscoveredServer merged = server;
+                        if (merged.hostname.isEmpty() && !cur.hostname.isEmpty()) {
+                            merged.hostname = cur.hostname;
+                        }
+                        conn->updateServer(merged);
                     }
                 }
             }
@@ -467,59 +471,200 @@ void WifiConnectionManager::connectToAddress(const QString& host, int httpPort, 
     connectCustomAddress(host, httpPort, udpPort, {});
 }
 
-models::DiscoveredServer WifiConnectionManager::customTargetFor(const QString& resolvedIp,
-                                                                const QString& displayName,
-                                                                int httpPort, int udpPort) const {
-    for (auto* conn : connections_) {
-        if (conn->server().ip == resolvedIp && conn->server().httpPort == httpPort) {
-            models::DiscoveredServer matched = conn->server();
-            if (!displayName.isEmpty() && displayName != resolvedIp && matched.name == resolvedIp) {
-                matched.name = displayName;
+bool WifiConnectionManager::isRemembered(const QString& id) const {
+    for (const auto& r : store_->remembered()) {
+        if (r.id == id) { return true; }
+    }
+    return false;
+}
+
+void WifiConnectionManager::lookupHost(const QString& host, HostLookupCallback done) {
+    if (hostLookupForTest_) {
+        QPointer<WifiConnectionManager> self(this);
+        hostLookupForTest_(host, [self, cb = std::move(done)](const QStringList& addrs,
+                                                              const QString& err) mutable {
+            if (!self) { return; }
+            if (cb) { cb(addrs, err); }
+        });
+        return;
+    }
+
+    QHostInfo::lookupHost(host, this, [cb = std::move(done)](const QHostInfo& info) mutable {
+        QStringList addrs;
+        if (info.error() == QHostInfo::NoError) {
+            for (const QHostAddress& a : info.addresses()) {
+                if (a.protocol() == QAbstractSocket::IPv4Protocol ||
+                    a.protocol() == QAbstractSocket::IPv6Protocol) {
+                    addrs.append(a.toString());
+                }
             }
-            return matched;
         }
+        if (cb) { cb(addrs, info.errorString()); }
+    });
+}
+
+models::DiscoveredServer WifiConnectionManager::customTargetFor(const QString& resolvedIp,
+                                                                const QString& hostname,
+                                                                const QString& customName,
+                                                                int httpPort, int udpPort) const {
+    const QString trimmedHost = hostname.trimmed();
+    const QString normalizedHost = trimmedHost.toLower();
+    const QString trimmedName = customName.trimmed();
+
+    auto matchesExisting = [&](const models::DiscoveredServer& candidate) {
+        if (candidate.httpPort != httpPort) { return false; }
+        const bool samePortOrStableId =
+            candidate.udpPort == udpPort || !candidate.machineId.isEmpty();
+        if (!samePortOrStableId) { return false; }
+        if (!normalizedHost.isEmpty() && !candidate.hostname.isEmpty() &&
+            candidate.hostname.compare(normalizedHost, Qt::CaseInsensitive) == 0) {
+            return true;
+        }
+        return candidate.ip == resolvedIp;
+    };
+
+    auto applyOverrides = [&](models::DiscoveredServer matched) {
+        matched.ip = resolvedIp;
+        if (!normalizedHost.isEmpty()) { matched.hostname = normalizedHost; }
+        if (!trimmedName.isEmpty()) {
+            matched.name = trimmedName;
+        } else if ((matched.name.isEmpty() || matched.name == resolvedIp) &&
+                   !trimmedHost.isEmpty()) {
+            matched.name = trimmedHost;
+        }
+        if (!matched.machineId.isEmpty()) { matched.udpPort = udpPort; }
+        return matched;
+    };
+
+    for (auto* conn : connections_) {
+        if (matchesExisting(conn->server())) { return applyOverrides(conn->server()); }
     }
     for (const auto& r : store_->remembered()) {
-        if (r.ip == resolvedIp && r.httpPort == httpPort) { return r.toDiscovered(); }
+        const models::DiscoveredServer candidate = r.toDiscovered();
+        if (matchesExisting(candidate)) { return applyOverrides(candidate); }
     }
+    for (const auto& s : discovered_) {
+        if (matchesExisting(s)) { return applyOverrides(s); }
+    }
+
     models::DiscoveredServer server;
     server.ip = resolvedIp;
-    server.name = displayName.isEmpty() ? resolvedIp : displayName;
+    server.hostname = normalizedHost;
+    if (!trimmedName.isEmpty()) {
+        server.name = trimmedName;
+    } else if (!trimmedHost.isEmpty()) {
+        server.name = trimmedHost;
+    } else {
+        server.name = resolvedIp;
+    }
     server.httpPort = httpPort;
     server.pairPort = httpPort;
     server.udpPort = udpPort;
     return server;
 }
 
+void WifiConnectionManager::dropTransientConnectionIfUnpaired(const QString& id) {
+    if (!transientCustomConnections_.contains(id)) { return; }
+    if (store_->sharedKey(id).has_value() || isRemembered(id)) {
+        transientCustomConnections_.remove(id);
+        return;
+    }
+    auto* conn = connections_.value(id, nullptr);
+    if (conn == nullptr) {
+        transientCustomConnections_.remove(id);
+        return;
+    }
+    if (conn->state() == SessionState::Live || conn->boundSlotId().has_value()) { return; }
+
+    transientCustomConnections_.remove(id);
+    const std::uint64_t nextRetryGen = retryGeneration_.value(id, 0) + 1;
+    retryGeneration_.insert(id, nextRetryGen);
+    reconnectLookupGen_.remove(id);
+    retryAttempts_.remove(id);
+    lastFailure_.remove(id);
+    heldByUser_.remove(id);
+    reconcileInFlight_.remove(id);
+
+    const QString droppedIp = conn->server().ip;
+    if (auto* taken = connections_.take(id)) {
+        const QSignalBlocker block(taken);
+        taken->markDisconnected();
+        taken->deleteLater();
+        emit poolChanged();
+    }
+    if (!droppedIp.isEmpty()) {
+        bool ipStillUsed = false;
+        for (auto* other : connections_) {
+            if (other->server().ip == droppedIp) {
+                ipStillUsed = true;
+                break;
+            }
+        }
+        if (!ipStillUsed) {
+            for (const auto& r : store_->remembered()) {
+                if (r.ip == droppedIp) {
+                    ipStillUsed = true;
+                    break;
+                }
+            }
+        }
+        if (!ipStillUsed) { store_->facade().pins().forget(droppedIp); }
+    }
+}
+
+void WifiConnectionManager::dropIdleTransientCustomConnections() {
+    const QList<QString> ids = transientCustomConnections_.values();
+    for (const QString& id : ids) {
+        if (pairingInFlight_.contains(id)) { continue; }
+        if (reversePhase_ != ReversePairingPhase::Idle && reverseServer_.id() == id) { continue; }
+        if (customAttempt_.has_value() && customAttempt_->connectionId == id) { continue; }
+        dropTransientConnectionIfUnpaired(id);
+    }
+}
+
 void WifiConnectionManager::startCustomSatelliteProbe(std::uint64_t generation,
                                                       const QString& resolvedIp,
-                                                      const QString& displayName, int httpPort,
+                                                      const QString& hostname,
+                                                      const QString& customName, int httpPort,
                                                       int udpPort, CustomConnectCallback done) {
     if (generation != customAttemptGen_) { return; }
     const models::DiscoveredServer server =
-        customTargetFor(resolvedIp, displayName, httpPort, udpPort);
+        customTargetFor(resolvedIp, hostname, customName, httpPort, udpPort);
     const QString targetId = WifiConnection::idFor(server);
     auto* existing = connections_.value(targetId, nullptr);
-    if (existing != nullptr && existing->state() == SessionState::Live) {
+    if (existing != nullptr && existing->state() == SessionState::Live &&
+        existing->server().udpPort == server.udpPort) {
+        if (existing->server().name != server.name ||
+            existing->server().hostname != server.hostname || existing->server().ip != server.ip) {
+            existing->updateServer(server);
+            if (isRemembered(targetId)) { store_->remember(server); }
+        }
         if (done) { done({true, false, {}}); }
         return;
     }
-    if (existing != nullptr && existing->state() == SessionState::Linking) { disconnect(targetId); }
-    bool existedBefore = connections_.contains(targetId) || store_->sharedKey(targetId).has_value();
-    if (!existedBefore) {
+    if (existing != nullptr &&
+        (existing->state() == SessionState::Linking || existing->state() == SessionState::Live)) {
+        disconnect(targetId);
+    }
+    const bool rememberedBefore = isRemembered(targetId);
+    const bool existedBefore = connections_.contains(targetId) ||
+                               store_->sharedKey(targetId).has_value() || rememberedBefore;
+    if (rememberedBefore) {
         for (const auto& r : store_->remembered()) {
-            if (r.id == targetId) {
-                existedBefore = true;
+            if (r.id == targetId && r.ip != server.ip) {
+                store_->remember(server);
                 break;
             }
         }
     }
+    if (!existedBefore) { transientCustomConnections_.insert(targetId); }
     customAttempt_ = CustomAttempt{generation, targetId, !existedBefore, std::move(done)};
-    connectTo(server, ConnectIntent::UserInitiated);
+    connectResolved(server, ConnectIntent::UserInitiated);
 }
 
 bool WifiConnectionManager::finishCustomSuccess(const QString& id, bool pairingStarted) {
     if (!customAttempt_.has_value() || customAttempt_->connectionId != id) { return false; }
+    if (!pairingStarted) { transientCustomConnections_.remove(id); }
     auto cb = std::move(customAttempt_->done);
     customAttempt_.reset();
     if (cb) { cb({true, pairingStarted, {}}); }
@@ -531,16 +676,7 @@ bool WifiConnectionManager::finishCustomFailure(const QString& id, const QString
     const bool dropTransient = customAttempt_->transientConnection;
     auto cb = std::move(customAttempt_->done);
     customAttempt_.reset();
-    if (dropTransient && !store_->sharedKey(id).has_value()) {
-        if (auto* conn = connections_.value(id, nullptr); conn != nullptr &&
-                                                          conn->state() != SessionState::Live &&
-                                                          !conn->boundSlotId().has_value()) {
-            if (auto* taken = connections_.take(id)) {
-                taken->deleteLater();
-                emit poolChanged();
-            }
-        }
-    }
+    if (dropTransient) { dropTransientConnectionIfUnpaired(id); }
     if (cb) {
         cb({false, false, errorMessage});
         return true;
@@ -554,23 +690,17 @@ void WifiConnectionManager::cancelCustomAddress() {
     const QString id = customAttempt_->connectionId;
     const bool dropTransient = customAttempt_->transientConnection;
     customAttempt_.reset();
-    if (dropTransient && !store_->sharedKey(id).has_value()) {
-        if (auto* conn = connections_.value(id, nullptr); conn != nullptr &&
-                                                          conn->state() != SessionState::Live &&
-                                                          !conn->boundSlotId().has_value()) {
-            if (auto* taken = connections_.take(id)) {
-                taken->deleteLater();
-                emit poolChanged();
-            }
-        }
-    }
+    if (dropTransient) { dropTransientConnectionIfUnpaired(id); }
 }
 
 void WifiConnectionManager::connectCustomAddress(const QString& host, int httpPort, int udpPort,
-                                                 CustomConnectCallback done) {
+                                                 CustomConnectCallback done,
+                                                 const QString& customName) {
+    cancelCustomAddress();
+    dropIdleTransientCustomConnections();
     const std::uint64_t gen = ++customAttemptGen_;
-    customAttempt_.reset();
     const QString trimmed = host.trimmed();
+    const QString trimmedName = customName.trimmed();
     const int effectiveHttpPort = httpPort > 0 ? httpPort : models::kDefaultHttpPort;
     const int effectiveUdpPort = udpPort > 0 ? udpPort : models::kDefaultUdpPort;
     const std::string hostStd = trimmed.toStdString();
@@ -592,12 +722,12 @@ void WifiConnectionManager::connectCustomAddress(const QString& host, int httpPo
             failImmediate(tr("Refusing to connect to a non-local address (%1).").arg(trimmed));
             return;
         }
-        startCustomSatelliteProbe(gen, trimmed, trimmed, effectiveHttpPort, effectiveUdpPort,
-                                  std::move(done));
+        startCustomSatelliteProbe(gen, trimmed, QString(), trimmedName, effectiveHttpPort,
+                                  effectiveUdpPort, std::move(done));
         return;
     }
 
-    auto onLookup = [this, gen, trimmed, effectiveHttpPort, effectiveUdpPort,
+    auto onLookup = [this, gen, trimmed, trimmedName, effectiveHttpPort, effectiveUdpPort,
                      done = std::move(done)](const QStringList& addrs, const QString&) mutable {
         if (gen != customAttemptGen_) { return; }
         std::vector<std::string> stdAddrs;
@@ -616,7 +746,8 @@ void WifiConnectionManager::connectCustomAddress(const QString& host, int httpPo
         switch (policy.verdict) {
         case ResolvedAddressVerdict::AcceptedPrivateIpv4:
             startCustomSatelliteProbe(gen, QString::fromStdString(policy.resolvedIpv4), trimmed,
-                                      effectiveHttpPort, effectiveUdpPort, std::move(done));
+                                      trimmedName, effectiveHttpPort, effectiveUdpPort,
+                                      std::move(done));
             return;
         case ResolvedAddressVerdict::RefusedNonLocalIpv4:
             reportFailure(tr("Refusing to connect to a non-local address (%1).").arg(trimmed));
@@ -638,38 +769,12 @@ void WifiConnectionManager::connectCustomAddress(const QString& host, int httpPo
         }
     };
 
-    if (hostLookupForTest_) {
-        hostLookupForTest_(trimmed, std::move(onLookup));
-        return;
-    }
-
-    QHostInfo::lookupHost(trimmed, this, [cb = std::move(onLookup)](const QHostInfo& info) mutable {
-        QStringList addrs;
-        if (info.error() == QHostInfo::NoError) {
-            for (const QHostAddress& a : info.addresses()) {
-                if (a.protocol() == QAbstractSocket::IPv4Protocol ||
-                    a.protocol() == QAbstractSocket::IPv6Protocol) {
-                    addrs.append(a.toString());
-                }
-            }
-        }
-        cb(addrs, info.errorString());
-    });
+    lookupHost(trimmed, std::move(onLookup));
 }
 
-void WifiConnectionManager::connectTo(const models::DiscoveredServer& server,
-                                      ConnectIntent intent) {
-    if (refusesAddress(server, intent)) { return; }
-    const bool isSilent = intent != ConnectIntent::UserInitiated;
-    const bool userHeldItDown = heldByUser_.contains(WifiConnection::idFor(server));
-    if (isSilent && userHeldItDown) { return; }
-    auto* conn = ensureConnection(server);
-    if (!isSilent) { clearForUserAction(conn->id()); }
-    if (conn->state() == SessionState::Live || conn->state() == SessionState::Linking) {
-        conn->updateServer(server);
-        return;
-    }
-    conn->updateServer(server);
+void WifiConnectionManager::beginSessionOrPair(WifiConnection* conn,
+                                               const models::DiscoveredServer& server,
+                                               ConnectIntent intent) {
     const bool hasKey = credentialsFor(conn->id()).has_value();
     conn->applySessionEvent(reducer::session_event::Connect{
         intent == ConnectIntent::UserInitiated ? reducer::ConnectIntent::UserInitiated
@@ -681,6 +786,116 @@ void WifiConnectionManager::connectTo(const models::DiscoveredServer& server,
     } else {
         pairAndConnect(conn, server, intent);
     }
+}
+
+void WifiConnectionManager::connectResolved(const models::DiscoveredServer& server,
+                                            ConnectIntent intent) {
+    if (refusesAddress(server, intent)) { return; }
+    const bool isSilent = intent != ConnectIntent::UserInitiated;
+    const bool userHeldItDown = heldByUser_.contains(WifiConnection::idFor(server));
+    if (isSilent && userHeldItDown) { return; }
+    auto* conn = ensureConnection(server);
+    if (!isSilent) { clearForUserAction(conn->id()); }
+    if (conn->state() == SessionState::Live || conn->state() == SessionState::Linking) {
+        conn->updateServer(server);
+        return;
+    }
+    conn->updateServer(server);
+    beginSessionOrPair(conn, server, intent);
+}
+
+void WifiConnectionManager::connectTo(const models::DiscoveredServer& server,
+                                      ConnectIntent intent) {
+    const QString hostname = server.hostname.trimmed();
+    if (hostname.isEmpty()) {
+        connectResolved(server, intent);
+        return;
+    }
+
+    const QString id = WifiConnection::idFor(server);
+    const bool isSilent = intent != ConnectIntent::UserInitiated;
+    if (isSilent && heldByUser_.contains(id)) { return; }
+
+    auto* conn = ensureConnection(server);
+    if (!isSilent) { clearForUserAction(conn->id()); }
+    if (conn->state() == SessionState::Live || conn->state() == SessionState::Linking) {
+        conn->updateServer(server);
+        return;
+    }
+    conn->updateServer(server);
+    conn->markConnecting();
+
+    const std::uint64_t gen = ++nextReconnectLookupGen_;
+    reconnectLookupGen_.insert(id, gen);
+    const QPointer<WifiConnection> sentOn(conn);
+
+    lookupHost(hostname, [this, id, sentOn, server, hostname, intent, gen](const QStringList& addrs,
+                                                                           const QString&) {
+        if (reconnectLookupGen_.value(id, 0) != gen) { return; }
+        auto* c = replyTarget(id, sentOn);
+        if (c == nullptr || c->state() != SessionState::Linking) { return; }
+
+        std::vector<std::string> stdAddrs;
+        stdAddrs.reserve(static_cast<std::size_t>(addrs.size()));
+        for (const QString& a : addrs) { stdAddrs.push_back(a.toStdString()); }
+        const auto policy = selectResolvedSatelliteIpv4(stdAddrs);
+
+        switch (policy.verdict) {
+        case ResolvedAddressVerdict::AcceptedPrivateIpv4: {
+            models::DiscoveredServer resolved = server;
+            resolved.ip = QString::fromStdString(policy.resolvedIpv4);
+            // Update stored IP and migrate TLS cert pin before dialing so TOFU checks
+            // the existing fingerprint at the host's new address.
+            if (resolved.ip != server.ip && isRemembered(id)) { store_->remember(resolved); }
+            c->updateServer(resolved);
+            beginSessionOrPair(c, resolved, intent);
+            return;
+        }
+        case ResolvedAddressVerdict::RefusedNonLocalIpv4:
+            if (intent == ConnectIntent::UserInitiated) {
+                c->markDisconnected();
+                emitErrorIfUserInitiated(
+                    intent, tr("Refusing to connect to a non-local address (%1).").arg(hostname));
+            } else {
+                c->markStale();
+                scheduleRetry(server, intent, reducer::TransportFailure::Other);
+            }
+            return;
+        case ResolvedAddressVerdict::RefusedIpv6Only:
+            if (intent == ConnectIntent::UserInitiated) {
+                c->markDisconnected();
+                emitErrorIfUserInitiated(
+                    intent, QCoreApplication::translate("dish::net::WifiConnectionManager",
+                                                        "%1 resolved only to IPv6, and a satellite "
+                                                        "can only be reached over IPv4.")
+                                .arg(hostname));
+            } else {
+                c->markStale();
+                scheduleRetry(server, intent, reducer::TransportFailure::Other);
+            }
+            return;
+        case ResolvedAddressVerdict::Unresolved: {
+            const std::string fallbackIp = server.ip.toStdString();
+            if (!server.ip.isEmpty() && !isIpv6Address(fallbackIp) &&
+                isPrivateHostLiteral(fallbackIp)) {
+                beginSessionOrPair(c, server, intent);
+                return;
+            }
+            if (intent == ConnectIntent::UserInitiated) {
+                c->markDisconnected();
+                emitErrorIfUserInitiated(
+                    intent, QCoreApplication::translate("dish::net::WifiConnectionManager",
+                                                        "Could not resolve %1. Check the hostname "
+                                                        "and your network.")
+                                .arg(hostname));
+            } else {
+                c->markStale();
+                scheduleRetry(server, intent, reducer::TransportFailure::Unreachable);
+            }
+            return;
+        }
+        }
+    });
 }
 
 void WifiConnectionManager::pairWithPin(const models::DiscoveredServer& server,
@@ -733,6 +948,7 @@ void WifiConnectionManager::onPinPairReply(const QString& id,
                 conn->applyPairingEvent(
                     reducer::pair_event::ReplyClassified{reducer::PairVerdict::Success});
                 store_->setSharedKey(arm.sharedKeyHex, id);
+                transientCustomConnections_.remove(id);
                 openSession(conn, server, ConnectIntent::UserInitiated);
             } else if constexpr (std::is_same_v<T, PairingOutcome::IdentityChanged>) {
                 conn->applyPairingEvent(
@@ -830,9 +1046,11 @@ void WifiConnectionManager::startReversePoll() {
 // Found or made by server rather than carried over, since a round trip lies behind either arm.
 void WifiConnectionManager::adoptReverseGrant(const models::DiscoveredServer& server,
                                               const QString& sharedKeyHex) {
+    const QString id = WifiConnection::idFor(server);
     auto* conn = ensureConnection(server);
     conn->markConnecting();
-    store_->setSharedKey(sharedKeyHex, WifiConnection::idFor(server));
+    store_->setSharedKey(sharedKeyHex, id);
+    transientCustomConnections_.remove(id);
     if (reverseTimer_ != nullptr) { reverseTimer_->stop(); }
     setReversePhase(ReversePairingPhase::Approved);
     openSession(conn, server, ConnectIntent::UserInitiated);
@@ -887,7 +1105,11 @@ void WifiConnectionManager::onReversePairReply(const QString& id,
 
 void WifiConnectionManager::requestReversePairing(const models::DiscoveredServer& server) {
     // A fresh request supersedes any in-flight one and clears a previous attempt's terminal arm.
-    cancelReversePairing();
+    // Keep a transient custom connection alive when retrying "New code" for the same server;
+    // drop a previous DIFFERENT transient server if one was superseded.
+    const QString prevId = reverseServer_.id();
+    clearReversePairingState();
+    if (!prevId.isEmpty() && prevId != server.id()) { dropTransientConnectionIfUnpaired(prevId); }
     if (refusesAddress(server, ConnectIntent::UserInitiated)) { return; }
 
     auto* conn = ensureConnection(server);
@@ -986,7 +1208,7 @@ void WifiConnectionManager::pollReverseStatus() {
                       });
 }
 
-void WifiConnectionManager::cancelReversePairing() {
+void WifiConnectionManager::clearReversePairingState() {
     if (reverseTimer_ != nullptr) { reverseTimer_->stop(); }
     reversePollInFlight_ = false;
     if (reversePhase_ != ReversePairingPhase::Idle) {
@@ -996,6 +1218,12 @@ void WifiConnectionManager::cancelReversePairing() {
         reverseElapsedMs_ = 0;
         setReversePhase(ReversePairingPhase::Idle);
     }
+}
+
+void WifiConnectionManager::cancelReversePairing() {
+    const QString prevId = reverseServer_.id();
+    clearReversePairingState();
+    if (!prevId.isEmpty()) { dropTransientConnectionIfUnpaired(prevId); }
 }
 
 void WifiConnectionManager::finishReverse(ReversePairingPhase terminal) {
@@ -1039,6 +1267,7 @@ void WifiConnectionManager::onConnectPairReply(const QString& id,
             using T = std::decay_t<decltype(arm)>;
             if constexpr (std::is_same_v<T, PairingOutcome::Success>) {
                 store_->setSharedKey(arm.sharedKeyHex, id);
+                transientCustomConnections_.remove(id);
                 openSession(conn, server, intent);
             } else if constexpr (std::is_same_v<T, PairingOutcome::AuthRequired> ||
                                  std::is_same_v<T, PairingOutcome::Pending>) {
@@ -1271,6 +1500,7 @@ void WifiConnectionManager::startSession(WifiConnection* conn,
     conn->applyPairingEvent(reducer::pair_event::SessionConfirmedLive{});
     client->setConnectionParams(material.token, material.sessionKey, negotiated.settledVersion);
     store_->remember(server);
+    transientCustomConnections_.remove(id);
     retryAttempts_.remove(id);
     lastFailure_.remove(id);
 
@@ -1609,6 +1839,7 @@ void WifiConnectionManager::disconnect(const QString& id) {
     // point is now out of date. One armed after it, a death's own, still runs.
     const std::uint64_t nextGeneration = retryGeneration_.value(id, 0) + 1;
     retryGeneration_.insert(id, nextGeneration);
+    reconnectLookupGen_.remove(id);
     auto* conn = connections_.value(id, nullptr);
     if (conn == nullptr) { return; }
     const auto server = conn->server();
@@ -1658,6 +1889,7 @@ void WifiConnectionManager::forget(const QString& id) {
     }
     disconnect(id);
     store_->forget(id);
+    transientCustomConnections_.remove(id);
     retryAttempts_.remove(id);
     lastFailure_.remove(id);
     heldByUser_.remove(id);
@@ -1670,6 +1902,7 @@ void WifiConnectionManager::forget(const QString& id) {
 
 void WifiConnectionManager::prepareForSleep() {
     cancelCustomAddress();
+    reconnectLookupGen_.clear();
     stopDiscovery();
     // Snapshot the keys: disconnect() fans out through poolChanged into the
     // hub's rebuild, which reshapes connections_ under a live iterator.

@@ -20,6 +20,8 @@ enum class CustomTransport : std::uint8_t { Auto, Satellite, Moonlight };
 enum class CustomAddressError : std::uint8_t {
     None,
     Empty,
+    InvalidScheme,
+    InvalidAddress,
     MalformedBrackets,
     InvalidPort,
     BareIpv6,
@@ -46,6 +48,21 @@ inline std::string trimAscii(const std::string& raw) {
     return raw.substr(start, end - start);
 }
 
+inline bool hasWhitespaceOrControl(const std::string& text) {
+    for (const char c : text) {
+        const auto uc = static_cast<unsigned char>(c);
+        if (std::isspace(uc) != 0 || uc < 0x20U || uc == 0x7FU) { return true; }
+    }
+    return false;
+}
+
+inline bool hasUriDelimiter(const std::string& text) {
+    for (const char c : text) {
+        if (c == '/' || c == '\\' || c == '?' || c == '#' || c == '@') { return true; }
+    }
+    return false;
+}
+
 inline bool parseTcpPort(const std::string& text, int& outPort) {
     if (text.empty() || text.size() > 5) { return false; }
     int value = 0;
@@ -58,12 +75,34 @@ inline bool parseTcpPort(const std::string& text, int& outPort) {
     return true;
 }
 
+// Validates an optional port field (e.g. Satellite UDP streaming port): empty or
+// whitespace-only yields `defaultPort`, otherwise must be an integer in 1..65535.
+inline bool parseOptionalPort(const std::string& rawText, int defaultPort, int& outPort) {
+    const std::string trimmed = trimAscii(rawText);
+    if (trimmed.empty()) {
+        if (defaultPort < 1 || defaultPort > 65535) { return false; }
+        outPort = defaultPort;
+        return true;
+    }
+    return parseTcpPort(trimmed, outPort);
+}
+
 inline ParsedCustomConnection
 parseCustomConnection(const std::string& rawAddress,
                       CustomTransport requested = CustomTransport::Auto) {
     const std::string trimmed = trimAscii(rawAddress);
     if (trimmed.empty()) {
         return ParsedCustomConnection{false, requested, {}, 0, CustomAddressError::Empty};
+    }
+
+    // Reject URI schemes (e.g. "https://192.168.1.50:9443") immediately so the
+    // scheme colon is never misclassified as an IPv6 literal or an invalid port.
+    if (trimmed.find("://") != std::string::npos) {
+        return ParsedCustomConnection{false, requested, {}, 0, CustomAddressError::InvalidScheme};
+    }
+
+    if (hasWhitespaceOrControl(trimmed) || hasUriDelimiter(trimmed)) {
+        return ParsedCustomConnection{false, requested, {}, 0, CustomAddressError::InvalidAddress};
     }
 
     std::string host = trimmed;
@@ -77,7 +116,8 @@ parseCustomConnection(const std::string& rawAddress,
                 false, requested, {}, 0, CustomAddressError::MalformedBrackets};
         }
         host = trimAscii(trimmed.substr(1, closeBracket - 1));
-        if (host.empty()) {
+        if (host.empty() || host.find('[') != std::string::npos ||
+            host.find(']') != std::string::npos) {
             return ParsedCustomConnection{
                 false, requested, {}, 0, CustomAddressError::MalformedBrackets};
         }
@@ -91,6 +131,9 @@ parseCustomConnection(const std::string& rawAddress,
                     false, requested, {}, 0, CustomAddressError::InvalidPort};
             }
         }
+    } else if (trimmed.find('[') != std::string::npos || trimmed.find(']') != std::string::npos) {
+        return ParsedCustomConnection{
+            false, requested, {}, 0, CustomAddressError::MalformedBrackets};
     } else if (colonCount == 1) {
         const auto colon = trimmed.find(':');
         host = trimAscii(trimmed.substr(0, colon));

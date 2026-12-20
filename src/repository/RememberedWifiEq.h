@@ -12,8 +12,9 @@
 namespace dish::models {
 
 inline bool operator==(const RememberedWifi& a, const RememberedWifi& b) {
-    return a.id == b.id && a.name == b.name && a.ip == b.ip && a.udpPort == b.udpPort &&
-           a.pairPort == b.pairPort && a.httpPort == b.httpPort && a.machineId == b.machineId;
+    return a.id == b.id && a.name == b.name && a.ip == b.ip && a.hostname == b.hostname &&
+           a.udpPort == b.udpPort && a.pairPort == b.pairPort && a.httpPort == b.httpPort &&
+           a.machineId == b.machineId;
 }
 
 inline bool operator!=(const RememberedWifi& a, const RememberedWifi& b) { return !(a == b); }
