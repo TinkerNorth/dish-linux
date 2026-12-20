@@ -42,6 +42,36 @@ TEST_CASE("isPrivateHostLiteral rejects public literals and hostnames", "[iplit]
     CHECK_FALSE(isPrivateHostLiteral("1.2.3"));       // too few octets
 }
 
+TEST_CASE("parseIpv4 rejects octal-ambiguous leading zeros that could bypass private-IPv4 gate",
+          "[iplit][security]") {
+    using dish::net::isIpv4Literal;
+    using dish::net::ResolvedAddressVerdict;
+    using dish::net::selectResolvedSatelliteIpv4;
+
+    // Single-digit zero octets remain valid.
+    CHECK(isIpv4Literal("0.0.0.0"));
+    CHECK(isIpv4Literal("10.0.0.5"));
+    CHECK(isIpv4Literal("100.64.0.0"));
+
+    // Leading zeros on multi-digit octets (which inet_aton / QUrl may parse as octal,
+    // e.g. 010.8.8.8 -> 8.8.8.8 public IP!) must be rejected everywhere.
+    CHECK_FALSE(isIpv4Literal("010.8.8.8"));
+    CHECK_FALSE(isIpv4Literal("100.064.0.1"));
+    CHECK_FALSE(isIpv4Literal("192.168.001.1"));
+    CHECK_FALSE(isIpv4Literal("127.0.0.01"));
+    CHECK_FALSE(isIpv4Literal("00.0.0.1"));
+
+    CHECK_FALSE(isPrivateHostLiteral("010.8.8.8"));
+    CHECK_FALSE(isPrivateHostLiteral("100.064.0.1"));
+    CHECK_FALSE(isPrivateHostLiteral("192.168.001.1"));
+    CHECK_FALSE(isPrivateHostLiteral("127.0.0.01"));
+    CHECK_FALSE(isPrivateHostLiteral("fd00::010.0.0.1"));
+
+    CHECK(selectResolvedSatelliteIpv4({"010.8.8.8"}).verdict == ResolvedAddressVerdict::Unresolved);
+    CHECK(selectResolvedSatelliteIpv4({"100.064.0.1"}).verdict ==
+          ResolvedAddressVerdict::Unresolved);
+}
+
 TEST_CASE("isPrivateHostLiteral handles IPv6 edge forms", "[iplit]") {
     CHECK(isPrivateHostLiteral("fd12:3456:789a::1"));          // fd00::/8 (part of fc00::/7)
     CHECK_FALSE(isPrivateHostLiteral("2001:4860:4860::8888")); // public IPv6

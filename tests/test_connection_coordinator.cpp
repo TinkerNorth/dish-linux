@@ -201,3 +201,76 @@ TEST_CASE("coordinator: disconnect of an unknown id is a quiet no-op", "[coord][
     f.coord->disconnectConnection(midId("nope"));
     REQUIRE(f.coord->connections().value().size() == 1);
 }
+
+TEST_CASE("coordinator & hub: hostname-only server falls back to hostname when ip is empty",
+          "[coord][hostname]") {
+    DiscoveredServer hostOnly;
+    hostOnly.hostname = QStringLiteral("gaming-pc.ts.net");
+    hostOnly.udpPort = 9900;
+    hostOnly.pairPort = 9443;
+    hostOnly.httpPort = 9443;
+    const QString hostId = hostOnly.id();
+    REQUIRE(hostId == QStringLiteral("wifi:gaming-pc.ts.net:9900"));
+
+    Fixture f({hostOnly});
+    const auto row = f.row(hostId);
+    REQUIRE(row.has_value());
+    CHECK(row->label == "gaming-pc.ts.net");
+    CHECK(row->ip == "gaming-pc.ts.net");
+    CHECK(row->udpPort == 9900);
+
+    const auto hubSummary = f.hub->summary(hostId);
+    REQUIRE(hubSummary.has_value());
+    CHECK(hubSummary->label == QStringLiteral("gaming-pc.ts.net"));
+    CHECK(hubSummary->detail == QStringLiteral("gaming-pc.ts.net • UDP 9900"));
+}
+
+TEST_CASE(
+    "coordinator: reconnectConnection preserves saved hostname, custom name, and custom udpPort "
+    "even when discovery reports defaults",
+    "[coord][hostname][udp]") {
+    DiscoveredServer saved = sat("m1", "100.64.0.5", QStringLiteral("Custom Tailscale Rig"));
+    saved.hostname = QStringLiteral("gaming-pc.ts.net");
+    saved.udpPort = 9925;
+
+    // Discovery sees the same machineId on LAN with default name & UDP 9876 BEFORE the user
+    // saves custom overrides (the exact scenario where discoveredServers() holds raw defaults).
+    DiscoveredServer lanBeacon = sat("m1", "192.168.1.50", QStringLiteral("DESKTOP-LAN"));
+    lanBeacon.udpPort = 9876;
+
+    Fixture f;
+    f.wifi->applyDiscoveryForTest({lanBeacon});
+    REQUIRE(f.wifi->discoveredServers().size() == 1);
+
+    // Save the customized record in the store (not yet opened in connections_).
+    f.store->remember(saved);
+
+    // resolveKnownServer (used by AppViewModel::resolveSatelliteServer and reconnectConnection)
+    // must preserve hostname, custom name, and custom udpPort over raw discovery defaults.
+    const auto resolved = f.wifi->resolveKnownServer(midId("m1"));
+    REQUIRE(resolved.has_value());
+    CHECK(resolved->hostname == QStringLiteral("gaming-pc.ts.net"));
+    CHECK(resolved->name == QStringLiteral("Custom Tailscale Rig"));
+    CHECK(resolved->udpPort == 9925);
+
+    // Intercept DNS lookup so reconnectConnection never touches external network.
+    QString lookedUpHost;
+    f.wifi->setHostLookupForTest(
+        [&](const QString& host, dish::net::WifiConnectionManager::HostLookupCallback done) {
+            lookedUpHost = host;
+            done({}, QStringLiteral("offline"));
+        });
+    f.coord->reconnectConnection(midId("m1"));
+    CHECK(lookedUpHost == QStringLiteral("gaming-pc.ts.net"));
+    const auto* conn = f.wifi->get(midId("m1"));
+    REQUIRE(conn != nullptr);
+    CHECK(conn->server().hostname == QStringLiteral("gaming-pc.ts.net"));
+    CHECK(conn->server().name == QStringLiteral("Custom Tailscale Rig"));
+    CHECK(conn->server().udpPort == 9925);
+
+    // A subsequent LAN discovery sweep carrying default UDP 9876 must also keep custom udpPort.
+    f.wifi->applyDiscoveryForTest({lanBeacon});
+    REQUIRE(f.store->remembered().size() == 1);
+    CHECK(f.store->remembered()[0].hostname == QStringLiteral("gaming-pc.ts.net"));
+    CHECK(f.store->remembered()[0].udpPort == 9925);
+}

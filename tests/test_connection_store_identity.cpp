@@ -285,3 +285,82 @@ TEST_CASE("persisted hostname survives discovery refresh, legacy upgrade, and IP
         CHECK(rows[0].hostname == QStringLiteral("gaming-pc.ts.net"));
     }
 }
+
+TEST_CASE("shared-IP sibling cert pins survive address migration and forget",
+          "[cstore][security]") {
+    ConnectionStore store(makeSharedSettings());
+    store.rememberSatellite(server("m1", "100.64.0.10", QStringLiteral("Rig A"), 9876));
+    store.rememberSatellite(server("m2", "100.64.0.10", QStringLiteral("Rig B"), 9877));
+    store.pins().pin("100.64.0.10", "fp-shared");
+
+    // Moving m1 to a new IP must NOT destroy 100.64.0.10's pin while m2 still uses it.
+    store.rememberSatellite(server("m1", "100.64.0.20", QStringLiteral("Rig A"), 9876));
+    CHECK(store.pins().pinnedFingerprint("100.64.0.20") == QStringLiteral("fp-shared"));
+    CHECK(store.pins().pinnedFingerprint("100.64.0.10") == QStringLiteral("fp-shared"));
+
+    // Add a third satellite m3 sharing 100.64.0.20; forgetting m1 preserves 100.64.0.20 for m3.
+    store.rememberSatellite(server("m3", "100.64.0.20", QStringLiteral("Rig C"), 9878));
+    store.forgetSatellite(midId("m1"));
+    CHECK(store.pins().pinnedFingerprint("100.64.0.20") == QStringLiteral("fp-shared"));
+
+    // Forgetting the last satellite at 100.64.0.20 drops its pin cleanly.
+    store.forgetSatellite(midId("m3"));
+    CHECK_FALSE(store.pins().pinnedFingerprint("100.64.0.20").has_value());
+    CHECK(store.pins().pinnedFingerprint("100.64.0.10") == QStringLiteral("fp-shared"));
+}
+
+TEST_CASE(
+    "refreshFromDiscovery refuses to re-point a pinned box onto another box's conflicting pin",
+    "[cstore][security]") {
+    ConnectionStore store(makeSharedSettings());
+    store.rememberSatellite(server("m1", "100.64.0.1", QStringLiteral("Host A")));
+    store.rememberSatellite(server("m2", "100.64.0.2", QStringLiteral("Host B")));
+    store.pins().pin("100.64.0.1", "fp-host-a");
+    store.pins().pin("100.64.0.2", "fp-host-b");
+
+    // Spoofed beacon claims m1 moved onto m2's IP: must be ignored so fp-host-a is not destroyed.
+    store.refreshFromDiscovery({server("m1", "100.64.0.2", QStringLiteral("Spoofed"))});
+    CHECK(store.pins().pinnedFingerprint("100.64.0.1") == QStringLiteral("fp-host-a"));
+    CHECK(store.pins().pinnedFingerprint("100.64.0.2") == QStringLiteral("fp-host-b"));
+    for (const auto& r : store.remembered()) {
+        if (r.id == midId("m1")) { CHECK(r.ip == QStringLiteral("100.64.0.1")); }
+    }
+}
+
+TEST_CASE("upgradeLegacyIpRow migrates IP-only key cleanly and leaves distinct hostnames untouched",
+          "[cstore][hostname]") {
+    ConnectionStore store(makeSharedSettings());
+    const auto legacy = server("", "100.80.1.2", QStringLiteral("100.80.1.2"), 9876);
+    const QString oldId = legacy.id();
+    REQUIRE(oldId == QStringLiteral("wifi:100.80.1.2:9876"));
+    store.rememberSatellite(legacy);
+    store.setSatelliteSharedKey(oldId, kKeyAA);
+
+    auto distinct = server("", "100.80.1.2", QStringLiteral("Other"), 9876);
+    distinct.hostname = QStringLiteral("other.ts.net");
+    store.rememberSatellite(distinct);
+    store.setSatelliteSharedKey(distinct.id(), kKeyBB);
+
+    // Remembered both (distinct hostname did not steal the legacy row automatically when we check
+    // upgradeLegacyIpRow explicitly below on a fresh store).
+    ConnectionStore store2(makeSharedSettings());
+    store2.rememberSatellite(legacy);
+    store2.setSatelliteSharedKey(oldId, kKeyAA);
+    auto upgraded = legacy;
+    upgraded.hostname = QStringLiteral("gaming-pc.ts.net");
+    upgraded.name = QStringLiteral("Gaming PC");
+    store2.upgradeLegacyIpRow(oldId, upgraded);
+    const auto rows = store2.remembered();
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0].id == QStringLiteral("wifi:gaming-pc.ts.net:9876"));
+    CHECK(rows[0].hostname == QStringLiteral("gaming-pc.ts.net"));
+    CHECK(store2.satelliteSharedKey(upgraded.id()) == kKeyAA);
+    CHECK_FALSE(store2.satelliteSharedKey(oldId).has_value());
+
+    // Distinct non-empty hostname rows must NOT be collapsed when another hostname is saved.
+    store2.rememberSatellite(distinct);
+    store2.setSatelliteSharedKey(distinct.id(), kKeyBB);
+    CHECK(store2.remembered().size() == 2);
+    CHECK(store2.satelliteSharedKey(upgraded.id()) == kKeyAA);
+    CHECK(store2.satelliteSharedKey(distinct.id()) == kKeyBB);
+}

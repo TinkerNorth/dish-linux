@@ -414,6 +414,13 @@ TEST_CASE("Custom connection parser handles Auto, Satellite, Moonlight, ports, a
     CHECK(parseCustomConnection("[]").error == CustomAddressError::MalformedBrackets);
     CHECK(parseCustomConnection("[fd00::1]foo").error == CustomAddressError::MalformedBrackets);
     CHECK(parseCustomConnection("192.168.1.50]").error == CustomAddressError::MalformedBrackets);
+    CHECK(parseCustomConnection("[192.168.1.50]:9443").error ==
+          CustomAddressError::MalformedBrackets);
+    CHECK(parseCustomConnection("[192.168.1.50]").error == CustomAddressError::MalformedBrackets);
+    CHECK(parseCustomConnection("[gaming-pc.ts.net]:9443").error ==
+          CustomAddressError::MalformedBrackets);
+    CHECK(parseCustomConnection("[gaming-pc.ts.net]").error ==
+          CustomAddressError::MalformedBrackets);
 
     // Tailscale IP literals and MagicDNS hostnames parse cleanly for Satellite.
     {

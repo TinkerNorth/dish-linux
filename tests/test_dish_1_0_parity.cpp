@@ -570,6 +570,11 @@ TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA inv
     CHECK(customDialog.contains(QStringLiteral("Connecting…")));
     CHECK(customDialog.contains(QStringLiteral("cancelCustomConnection()")));
     CHECK(customDialog.contains(QStringLiteral("udpPortField")));
+    CHECK(customDialog.contains(QStringLiteral("udpPortActive")));
+    CHECK(customDialog.contains(QStringLiteral("udpPortField.clear()")));
+    CHECK(customDialog.contains(QStringLiteral("dialog.selectedTransport = \"auto\"")));
+    CHECK(
+        customDialog.contains(QStringLiteral("dialog.advancedExpanded ? String(portNum) : \"\"")));
     CHECK(customDialog.contains(QStringLiteral("9876")));
     CHECK(customDialog.contains(QStringLiteral("9443")));
     CHECK_FALSE(customDialog.contains(
@@ -617,6 +622,7 @@ TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA inv
     CHECK(appVmCpp.contains(QStringLiteral("No PCs yet")));
     CHECK(appVmCpp.contains(QStringLiteral("effectiveUdpPort")));
     CHECK(appVmCpp.contains(QStringLiteral("QStringLiteral(\"udpPort\")")));
+    CHECK(appVmCpp.contains(QStringLiteral("resolveKnownServer(serverId)")));
     CHECK_FALSE(appVmCpp.contains(QStringLiteral("host, httpPort, models::kDefaultUdpPort,")));
     CHECK(shellQml.contains(QStringLiteral("Number(route.udpPort || 0)")));
     const QString appModelCpp = readTextFile(root + QStringLiteral("/src/AppModel.cpp"));

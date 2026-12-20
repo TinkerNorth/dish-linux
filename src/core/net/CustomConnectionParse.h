@@ -117,7 +117,7 @@ parseCustomConnection(const std::string& rawAddress,
         }
         host = trimAscii(trimmed.substr(1, closeBracket - 1));
         if (host.empty() || host.find('[') != std::string::npos ||
-            host.find(']') != std::string::npos) {
+            host.find(']') != std::string::npos || !isIpv6Address(host)) {
             return ParsedCustomConnection{
                 false, requested, {}, 0, CustomAddressError::MalformedBrackets};
         }

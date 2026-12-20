@@ -291,16 +291,13 @@ inline std::optional<DeepLink> parseDeepLink(std::string_view rawUri) {
                 if (val->size() <= kMaxDeepLinkNameLength) { link.name = *val; }
             }
         }
-        if (link.address.empty() && !hostParam.empty()) {
-            if (!portParam.empty() && hostParam.find(':') == std::string::npos) {
-                const std::string combined = hostParam + ":" + portParam;
-                if (combined.size() <= kMaxDeepLinkAddressLength) {
-                    link.address = combined;
-                } else {
-                    link.address = hostParam;
-                }
-            } else {
-                link.address = hostParam;
+        if (link.address.empty() && !hostParam.empty()) { link.address = hostParam; }
+        if (!link.address.empty() && !portParam.empty()) {
+            const bool lacksPort =
+                link.address.find(':') == std::string::npos || link.address.back() == ']';
+            if (lacksPort) {
+                const std::string combined = link.address + ":" + portParam;
+                if (combined.size() <= kMaxDeepLinkAddressLength) { link.address = combined; }
             }
         }
         return link;

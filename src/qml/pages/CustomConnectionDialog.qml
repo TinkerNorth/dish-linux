@@ -20,11 +20,12 @@ Kit.ContentDialog {
     property string selectedTransport: "auto"
     property bool advancedExpanded: false
     readonly property bool satelliteApplicable: dialog.selectedTransport !== "moonlight"
+    readonly property bool udpPortActive: dialog.satelliteApplicable && dialog.advancedExpanded
     readonly property bool probing: App.customConnectionBusy
     readonly property string errorText: App.customConnectionError
     readonly property string udpPortText: udpPortField.text.trim()
     readonly property int parsedUdpPort: {
-        if (!dialog.satelliteApplicable || dialog.udpPortText.length === 0)
+        if (!dialog.udpPortActive || dialog.udpPortText.length === 0)
             return 0;
         if (!/^[0-9]{1,5}$/.test(dialog.udpPortText))
             return -1;
@@ -32,7 +33,8 @@ Kit.ContentDialog {
         return (parsed >= 1 && parsed <= 65535) ? parsed : -1;
     }
     readonly property string udpPortError:
-        dialog.parsedUdpPort < 0 ? qsTr("UDP port must be between 1 and 65535.") : ""
+        (dialog.udpPortActive && dialog.parsedUdpPort < 0)
+        ? qsTr("UDP port must be between 1 and 65535.") : ""
 
     signal submitted(string transport, bool pairingStarted)
 
@@ -54,6 +56,10 @@ Kit.ContentDialog {
     }
 
     function openPrefilled(address, transport, name, udpPort) {
+        if (App.customConnectionBusy)
+            App.cancelCustomConnection();
+        else
+            App.clearCustomConnectionState();
         const t = String(transport || "auto").toLowerCase();
         dialog.selectedTransport = (t === "satellite" || t === "moonlight") ? t : "auto";
         const portNum = (udpPort !== undefined && udpPort !== null) ? Number(udpPort) : 0;
@@ -65,7 +71,7 @@ Kit.ContentDialog {
             dialog.open();
         addressField.text = String(address || "");
         nameField.text = String(name || "");
-        udpPortField.text = hasCustomUdp ? String(portNum) : "";
+        udpPortField.text = dialog.advancedExpanded ? String(portNum) : "";
         addressField.forceActiveFocus();
     }
 
@@ -75,7 +81,7 @@ Kit.ContentDialog {
         const raw = addressField.text.trim();
         if (raw.length === 0 || dialog.udpPortError.length > 0)
             return;
-        const udp = dialog.satelliteApplicable ? dialog.parsedUdpPort : 0;
+        const udp = dialog.udpPortActive ? dialog.parsedUdpPort : 0;
         App.addCustomConnection(raw, dialog.selectedTransport, nameField.text.trim(), udp);
     }
 
@@ -100,6 +106,7 @@ Kit.ContentDialog {
         nameField.clear();
         udpPortField.clear();
         dialog.advancedExpanded = false;
+        dialog.selectedTransport = "auto";
     }
 
     Connections {
@@ -140,6 +147,7 @@ Kit.ContentDialog {
                 } else if (option === qsTr("Moonlight")) {
                     dialog.selectedTransport = "moonlight";
                     dialog.advancedExpanded = false;
+                    udpPortField.clear();
                 } else {
                     dialog.selectedTransport = "auto";
                 }
@@ -177,11 +185,15 @@ Kit.ContentDialog {
             text: dialog.advancedExpanded
                   ? qsTr("Hide UDP streaming port")
                   : qsTr("Custom UDP streaming port (default 9876)")
-            onClicked: dialog.advancedExpanded = !dialog.advancedExpanded
+            onClicked: {
+                dialog.advancedExpanded = !dialog.advancedExpanded;
+                if (!dialog.advancedExpanded)
+                    udpPortField.clear();
+            }
         },
 
         ColumnLayout {
-            visible: dialog.satelliteApplicable && dialog.advancedExpanded
+            visible: dialog.udpPortActive
             spacing: Tokens.s2
             Layout.fillWidth: true
 

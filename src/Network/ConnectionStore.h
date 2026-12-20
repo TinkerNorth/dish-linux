@@ -25,14 +25,21 @@ class ConnectionStore {
     QString getOrCreateDeviceId() { return facade_->getOrCreateDeviceId(); }
 
     QList<models::RememberedWifi> remembered() const { return facade_->remembered(); }
-    void remember(const models::DiscoveredServer& server) { facade_->rememberSatellite(server); }
+    void remember(const models::DiscoveredServer& server, bool preserveOldPin = false) {
+        facade_->rememberSatellite(server, preserveOldPin);
+    }
+    void upgradeLegacyIpRow(const QString& oldId, const models::DiscoveredServer& upgraded) {
+        facade_->upgradeLegacyIpRow(oldId, upgraded);
+    }
     // Re-points already-remembered rows only, never adds one. Called on every
     // discovery completion so a satellite that moved to a new DHCP lease relearns
     // its persisted IP without needing a successful session first.
     void refreshFromDiscovery(const QList<models::DiscoveredServer>& discovered) {
         facade_->refreshFromDiscovery(discovered);
     }
-    void forget(const QString& id) { facade_->forgetSatellite(id); }
+    void forget(const QString& id, bool preservePin = false) {
+        facade_->forgetSatellite(id, preservePin);
+    }
 
     std::optional<QString> sharedKey(const QString& id) const {
         return facade_->satelliteSharedKey(id);

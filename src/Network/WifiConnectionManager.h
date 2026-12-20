@@ -107,6 +107,7 @@ class WifiConnectionManager : public QObject {
                               CustomConnectCallback done, const QString& customName = QString());
     void cancelCustomAddress();
     void setHostLookupForTest(HostLookupFn fn) { hostLookupForTest_ = std::move(fn); }
+    void applyDiscoveryForTest(const QList<models::DiscoveredServer>& servers);
 
     void pairWithPin(const models::DiscoveredServer& server, const QString& pin);
 
@@ -145,6 +146,10 @@ class WifiConnectionManager : public QObject {
     void resumeFromSleep();
 
     QList<models::RememberedWifi> remembered() const { return store_->remembered(); }
+
+    // Resolves the best DiscoveredServer record for `id` without clobbering saved
+    // custom overrides (hostname, name, custom UDP port) with raw discovery fields.
+    std::optional<models::DiscoveredServer> resolveKnownServer(const QString& id) const;
 
     // The support report's GET of one live session's own snapshot, through the same pin gate and
     // proof as every session route, within `timeoutMs`. False, and no request, when the link is not
@@ -208,7 +213,7 @@ class WifiConnectionManager : public QObject {
     // One PUT /api/connections carrying identity, the key proof and the FULL
     // topology, which is what drives the session live.
     void openSession(WifiConnection* conn, const models::DiscoveredServer& server,
-                     ConnectIntent intent);
+                     ConnectIntent intent, bool enforceOldIpPin = true);
     // What a granted PUT carries to key the session with: the token the satellite assigned, and
     // the per-session key derived from it, the salt and the pairing key. The pairing key itself
     // never reaches the UDP path; only this derived key does. Null when the token or the salt is
@@ -225,7 +230,7 @@ class WifiConnectionManager : public QObject {
     // PUT went out on.
     void onSessionReply(const QString& id, const QPointer<WifiConnection>& sentOn,
                         const models::DiscoveredServer& server, ConnectIntent intent, int offered,
-                        const std::array<std::uint8_t, 32>& pairingKey,
+                        bool enforceOldIpPin, const std::array<std::uint8_t, 32>& pairingKey,
                         const std::vector<reducer::DesiredSlot>& sentDescriptors,
                         const models::SessionResponse& resp, bool pinMismatch);
     // The attempt a PUT answers already ended here, by a user's Disconnect or a sleep. A session
@@ -249,7 +254,8 @@ class WifiConnectionManager : public QObject {
     // `connectionId` rides beside `resp` because onSessionReply is where its presence is checked.
     void startSession(WifiConnection* conn, const models::DiscoveredServer& server,
                       const std::shared_ptr<SatelliteClient>& client, const QString& connectionId,
-                      const models::SessionResponse& resp, const SessionMaterial& material);
+                      const models::SessionResponse& resp, const SessionMaterial& material,
+                      bool enforceOldIpPin = true);
     void convergeLateSlots(WifiConnection* conn, const std::vector<reducer::DesiredSlot>& sent);
     // GET-then-maybe-rePUT, fired when the enriched ack drifts.
     void reconcile(WifiConnection* conn, const models::DiscoveredServer& server);
@@ -289,11 +295,16 @@ class WifiConnectionManager : public QObject {
     // Only when a CustomConnectionDialog attempt is waiting on `id`, consumes and
     // notifies it so the dialog closes on success/pairing or stays open with an
     // inline error on failure without firing a duplicate toast.
+    void applyDiscoveryResults(const QList<models::DiscoveredServer>& next);
     void lookupHost(const QString& host, HostLookupCallback done);
     void connectResolved(const models::DiscoveredServer& server, ConnectIntent intent);
     void beginSessionOrPair(WifiConnection* conn, const models::DiscoveredServer& server,
                             ConnectIntent intent);
     bool isRemembered(const QString& id) const;
+    std::optional<models::RememberedWifi> rememberedRowFor(const QString& id) const;
+    bool anyOtherConnectionUsesIp(const QString& ip, const QString& excludeId) const;
+    bool anyOtherSatelliteUsesIp(const QString& ip, const QString& excludeId) const;
+    void retireConnection(const QString& id);
     void dropTransientConnectionIfUnpaired(const QString& id);
     void dropIdleTransientCustomConnections();
     void clearReversePairingState();
@@ -302,17 +313,21 @@ class WifiConnectionManager : public QObject {
                                    int udpPort, CustomConnectCallback done);
     bool finishCustomSuccess(const QString& id, bool pairingStarted);
     bool finishCustomFailure(const QString& id, const QString& errorMessage);
-    models::DiscoveredServer customTargetFor(const QString& resolvedIp, const QString& hostname,
-                                             const QString& customName, int httpPort,
-                                             int udpPort) const;
+    struct CustomTarget {
+        models::DiscoveredServer server;
+        QString upgradedFromLegacyIpId;
+    };
+    CustomTarget customTargetFor(const QString& resolvedIp, const QString& hostname,
+                                 const QString& customName, int httpPort, int udpPort) const;
 
     void emitErrorIfUserInitiated(ConnectIntent intent, const QString& message);
     // The addresses no request may go to: an IPv6 one, which the IPv4-only satellite can never
     // answer, and a public one. True when refused, with the error already raised.
     bool refusesAddress(const models::DiscoveredServer& server, ConnectIntent intent);
-    // Whether a key is on file for a satellite at `host`: what a pin there stands in front of.
-    // Every request goes out on a connection, so the connections are where to look.
-    bool pinGuardsAPairingAt(const QString& host) const;
+    // Whether a key is on file for a satellite at `host` (excluding `excludeId` if
+    // provided): what a pin there stands in front of. Checks both live connections
+    // and persisted remembered rows.
+    bool pinGuardsAPairingAt(const QString& host, const QString& excludeId = QString()) const;
     // Every user action on a satellite starts its reconnect story over: the backoff, the logged
     // cause and a hold from an earlier Disconnect.
     void clearForUserAction(const QString& id);

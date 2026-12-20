@@ -328,5 +328,506 @@ TEST_CASE("custom satellite: hostname reconnect refuses public IP and enforces m
         auto* conn = rig.wifi->get(savedId);
         REQUIRE(conn != nullptr);
         CHECK(conn->state() == SessionState::Idle);
+        // Unverified address change must NOT overwrite stored IP or old cert pin.
+        REQUIRE(rig.store->remembered().size() == 1);
+        CHECK(rig.store->remembered()[0].ip == QStringLiteral("100.64.0.88"));
+        CHECK(rig.store->facade().pins().pinnedFingerprint(QStringLiteral("100.64.0.88")) ==
+              QString(64, QLatin1Char('0')));
+        CHECK_FALSE(
+            rig.store->facade().pins().pinnedFingerprint(QStringLiteral("127.0.0.1")).has_value());
+    }
+}
+
+TEST_CASE("P0 security: IP collision with paired Host B refuses before dialing and preserves pins",
+          "[wifi][custom][hostname][security]") {
+    SECTION("Host A resolving onto paired remembered-only Host B refuses without dialing") {
+        ManagerRig rig;
+        REQUIRE(rig.listener.listening());
+        rig.listener.respond = dish::test::grantingEverything;
+        const QString fpB = certFingerprintOf(rig.listener.certDer());
+        const QString fpA = QString(64, QLatin1Char('a'));
+        REQUIRE(fpA != fpB);
+
+        // Host A is paired at 100.64.0.1 with fpA.
+        DiscoveredServer hostA;
+        hostA.name = QStringLiteral("Host A");
+        hostA.ip = QStringLiteral("100.64.0.1");
+        hostA.hostname = QStringLiteral("host-a.ts.net");
+        hostA.httpPort = rig.listener.port();
+        hostA.pairPort = rig.listener.port();
+        hostA.udpPort = 9930;
+        const QString idA = hostA.id();
+        rig.store->remember(hostA);
+        rig.store->setSharedKey(dish::test::kFixtureSharedKey, idA);
+        rig.store->facade().pins().pin(QStringLiteral("100.64.0.1"), fpA);
+
+        // Host B is paired at 127.0.0.1 with fpB, stored ONLY in remembered() (never opened in
+        // connections_ — also exercises pinGuardsAPairingAt checking remembered()).
+        DiscoveredServer hostB;
+        hostB.machineId = QStringLiteral("host-b");
+        hostB.name = QStringLiteral("Host B");
+        hostB.ip = QStringLiteral("127.0.0.1");
+        hostB.httpPort = rig.listener.port();
+        hostB.pairPort = rig.listener.port();
+        hostB.udpPort = 9931;
+        rig.store->remember(hostB);
+        rig.store->setSharedKey(QString(64, QLatin1Char('b')), hostB.id());
+        rig.store->facade().pins().pin(QStringLiteral("127.0.0.1"), fpB);
+        REQUIRE(rig.wifi->get(hostB.id()) == nullptr);
+
+        // DNS for Host A now points to Host B's IP (127.0.0.1).
+        rig.wifi->setHostLookupForTest(
+            [](const QString&, WifiConnectionManager::HostLookupCallback done) {
+                done(QStringList{QStringLiteral("127.0.0.1")}, {});
+            });
+
+        rig.wifi->connectTo(hostA, ConnectIntent::UserInitiated);
+        REQUIRE(spinFor([&] { return rig.errors() == 1; }));
+        // Must refuse BEFORE opening a socket or sending Host A's credentials to Host B.
+        CHECK(rig.listener.requests().empty());
+        CHECK(rig.listener.bytesReceived() == 0);
+        // Both pins and Host A's last-known-good IP remain completely intact.
+        CHECK(rig.store->facade().pins().pinnedFingerprint(QStringLiteral("100.64.0.1")) == fpA);
+        CHECK(rig.store->facade().pins().pinnedFingerprint(QStringLiteral("127.0.0.1")) == fpB);
+        for (const auto& r : rig.store->remembered()) {
+            if (r.id == idA) { CHECK(r.ip == QStringLiteral("100.64.0.1")); }
+        }
+    }
+
+    SECTION("remembered-only paired host guards its IP pin even before any connection is created") {
+        ManagerRig rig;
+        REQUIRE(rig.listener.listening());
+        rig.listener.respond = dish::test::grantingEverything;
+        const QString fpStored = QString(64, QLatin1Char('c'));
+        REQUIRE(fpStored != certFingerprintOf(rig.listener.certDer()));
+
+        DiscoveredServer hostB;
+        hostB.machineId = QStringLiteral("remembered-only-guard");
+        hostB.name = QStringLiteral("Guarded Box");
+        hostB.ip = QStringLiteral("127.0.0.1");
+        hostB.httpPort = rig.listener.port();
+        hostB.pairPort = rig.listener.port();
+        hostB.udpPort = 9932;
+        rig.store->remember(hostB);
+        rig.store->setSharedKey(dish::test::kFixtureSharedKey, hostB.id());
+        rig.store->facade().pins().pin(QStringLiteral("127.0.0.1"), fpStored);
+        REQUIRE(rig.wifi->get(hostB.id()) == nullptr);
+
+        std::optional<WifiConnectionManager::CustomConnectResult> result;
+        rig.wifi->connectCustomAddress(
+            QStringLiteral("127.0.0.1"), rig.listener.port(), 9933,
+            [&](const WifiConnectionManager::CustomConnectResult& r) { result = r; });
+
+        REQUIRE(spinFor([&] { return result.has_value(); }));
+        CHECK_FALSE(result->ok);
+        CHECK(rig.listener.requests().empty());
+        CHECK(rig.store->facade().pins().pinnedFingerprint(QStringLiteral("127.0.0.1")) ==
+              fpStored);
+    }
+}
+
+TEST_CASE("P0 integrity: unverified move leaves store intact; stale unguarded pin yields to real "
+          "host; shared-IP siblings keep their pin",
+          "[wifi][custom][hostname][security]") {
+    SECTION("unreachable new IP does not overwrite last-known-good IP or old pin") {
+        ManagerRig rig;
+        const int deadPort = dish::test::closedLoopbackPort();
+        REQUIRE(deadPort > 0);
+        const QString fpA = QString(64, QLatin1Char('d'));
+
+        DiscoveredServer saved;
+        saved.name = QStringLiteral("Offline Box");
+        saved.ip = QStringLiteral("100.64.0.70");
+        saved.hostname = QStringLiteral("offline-box.ts.net");
+        saved.httpPort = deadPort;
+        saved.pairPort = deadPort;
+        saved.udpPort = 9934;
+        const QString savedId = saved.id();
+        rig.store->remember(saved);
+        rig.store->setSharedKey(dish::test::kFixtureSharedKey, savedId);
+        rig.store->facade().pins().pin(QStringLiteral("100.64.0.70"), fpA);
+
+        rig.wifi->setHostLookupForTest(
+            [](const QString&, WifiConnectionManager::HostLookupCallback done) {
+                done(QStringList{QStringLiteral("127.0.0.1")}, {});
+            });
+
+        rig.wifi->connectTo(saved, ConnectIntent::UserInitiated);
+        REQUIRE(spinFor([&] { return rig.errors() == 1; }));
+        REQUIRE(rig.store->remembered().size() == 1);
+        CHECK(rig.store->remembered()[0].ip == QStringLiteral("100.64.0.70"));
+        CHECK(rig.store->facade().pins().pinnedFingerprint(QStringLiteral("100.64.0.70")) == fpA);
+        CHECK_FALSE(
+            rig.store->facade().pins().pinnedFingerprint(QStringLiteral("127.0.0.1")).has_value());
+    }
+
+    SECTION("stale unguarded pin at new IP does not block legitimate host presenting oldPin") {
+        ManagerRig rig;
+        REQUIRE(rig.listener.listening());
+        rig.listener.respond = dish::test::grantingEverything;
+        const QString realFp = certFingerprintOf(rig.listener.certDer());
+        const QString staleFp = QString(64, QLatin1Char('e'));
+        REQUIRE(staleFp != realFp);
+
+        DiscoveredServer saved;
+        saved.name = QStringLiteral("Moving Box");
+        saved.ip = QStringLiteral("100.64.0.71");
+        saved.hostname = QStringLiteral("moving-box.ts.net");
+        saved.httpPort = rig.listener.port();
+        saved.pairPort = rig.listener.port();
+        saved.udpPort = 9935;
+        const QString savedId = saved.id();
+        rig.store->remember(saved);
+        rig.store->setSharedKey(dish::test::kFixtureSharedKey, savedId);
+        rig.store->facade().pins().pin(QStringLiteral("100.64.0.71"), realFp);
+        // Stale unguarded pin (no paired satellite references 127.0.0.1).
+        rig.store->facade().pins().pin(QStringLiteral("127.0.0.1"), staleFp);
+
+        rig.wifi->setHostLookupForTest(
+            [](const QString&, WifiConnectionManager::HostLookupCallback done) {
+                done(QStringList{QStringLiteral("127.0.0.1")}, {});
+            });
+
+        rig.wifi->connectTo(saved, ConnectIntent::UserInitiated);
+        REQUIRE(spinFor([&] {
+            auto* c = rig.wifi->get(savedId);
+            return c != nullptr && c->state() == SessionState::Live;
+        }));
+        CHECK(rig.store->remembered()[0].ip == QStringLiteral("127.0.0.1"));
+        CHECK(rig.store->facade().pins().pinnedFingerprint(QStringLiteral("127.0.0.1")) == realFp);
+        CHECK_FALSE(rig.store->facade()
+                        .pins()
+                        .pinnedFingerprint(QStringLiteral("100.64.0.71"))
+                        .has_value());
+        rig.wifi->disconnect(savedId);
+    }
+
+    SECTION("shared-IP sibling pin survives both address migration and forget") {
+        ManagerRig rig;
+        REQUIRE(rig.listener.listening());
+        rig.listener.respond = dish::test::grantingEverything;
+        const QString realFp = certFingerprintOf(rig.listener.certDer());
+
+        DiscoveredServer boxA;
+        boxA.name = QStringLiteral("Box A");
+        boxA.ip = QStringLiteral("100.64.0.55");
+        boxA.hostname = QStringLiteral("box-a.ts.net");
+        boxA.httpPort = rig.listener.port();
+        boxA.pairPort = rig.listener.port();
+        boxA.udpPort = 9936;
+
+        DiscoveredServer boxB;
+        boxB.name = QStringLiteral("Box B");
+        boxB.ip = QStringLiteral("100.64.0.55");
+        boxB.hostname = QStringLiteral("box-b.ts.net");
+        boxB.httpPort = rig.listener.port();
+        boxB.pairPort = rig.listener.port();
+        boxB.udpPort = 9937;
+
+        rig.store->remember(boxA);
+        rig.store->setSharedKey(dish::test::kFixtureSharedKey, boxA.id());
+        rig.store->remember(boxB);
+        rig.store->setSharedKey(dish::test::kFixtureSharedKey, boxB.id());
+        rig.store->facade().pins().pin(QStringLiteral("100.64.0.55"), realFp);
+
+        rig.wifi->setHostLookupForTest(
+            [](const QString&, WifiConnectionManager::HostLookupCallback done) {
+                done(QStringList{QStringLiteral("127.0.0.1")}, {});
+            });
+
+        rig.wifi->connectTo(boxA, ConnectIntent::UserInitiated);
+        REQUIRE(spinFor([&] {
+            auto* c = rig.wifi->get(boxA.id());
+            return c != nullptr && c->state() == SessionState::Live;
+        }));
+        // Box A migrated to 127.0.0.1, while Box B's pin at 100.64.0.55 survived!
+        CHECK(rig.store->facade().pins().pinnedFingerprint(QStringLiteral("127.0.0.1")) == realFp);
+        CHECK(rig.store->facade().pins().pinnedFingerprint(QStringLiteral("100.64.0.55")) ==
+              realFp);
+
+        // Add Box C sharing 127.0.0.1; forgetting Box A must preserve 127.0.0.1's pin for Box C.
+        DiscoveredServer boxC;
+        boxC.name = QStringLiteral("Box C");
+        boxC.ip = QStringLiteral("127.0.0.1");
+        boxC.hostname = QStringLiteral("box-c.ts.net");
+        boxC.httpPort = rig.listener.port();
+        boxC.pairPort = rig.listener.port();
+        boxC.udpPort = 9938;
+        rig.store->remember(boxC);
+        rig.store->setSharedKey(dish::test::kFixtureSharedKey, boxC.id());
+
+        rig.wifi->forget(boxA.id());
+        CHECK(rig.store->facade().pins().pinnedFingerprint(QStringLiteral("127.0.0.1")) == realFp);
+        CHECK(rig.store->facade().pins().pinnedFingerprint(QStringLiteral("100.64.0.55")) ==
+              realFp);
+    }
+}
+
+TEST_CASE("P1 customTargetFor: upgrades legacy IP-only row cleanly and isolates distinct hostnames",
+          "[wifi][custom][hostname]") {
+    SECTION("re-adding paired IP-only host via hostname upgrades row & key without re-pair") {
+        ManagerRig rig;
+        REQUIRE(rig.listener.listening());
+        // Reject un-PINned /api/pair so any key-orphaning immediately fails the test!
+        rig.listener.respond = pairingRequiredUnlessPin1234;
+
+        DiscoveredServer legacy;
+        legacy.name = QStringLiteral("127.0.0.1");
+        legacy.ip = QStringLiteral("127.0.0.1");
+        legacy.httpPort = rig.listener.port();
+        legacy.pairPort = rig.listener.port();
+        legacy.udpPort = 9940;
+        const QString legacyId = legacy.id();
+        REQUIRE(legacyId == QStringLiteral("wifi:127.0.0.1:9940"));
+        rig.store->remember(legacy);
+        rig.store->setSharedKey(dish::test::kFixtureSharedKey, legacyId);
+        rig.store->facade().pins().pin(QStringLiteral("127.0.0.1"),
+                                       certFingerprintOf(rig.listener.certDer()));
+
+        rig.wifi->setHostLookupForTest(
+            [](const QString&, WifiConnectionManager::HostLookupCallback done) {
+                done(QStringList{QStringLiteral("127.0.0.1")}, {});
+            });
+
+        std::optional<WifiConnectionManager::CustomConnectResult> result;
+        rig.wifi->connectCustomAddress(
+            QStringLiteral("gaming-pc.ts.net"), rig.listener.port(), 9940,
+            [&](const WifiConnectionManager::CustomConnectResult& r) { result = r; },
+            QStringLiteral("Gaming PC"));
+
+        REQUIRE(spinFor([&] { return result.has_value(); }));
+        REQUIRE(result->ok);
+        CHECK_FALSE(result->pairingStarted);
+
+        const QString hostId = QStringLiteral("wifi:gaming-pc.ts.net:9940");
+        CHECK(rig.wifi->get(legacyId) == nullptr);
+        auto* conn = rig.wifi->get(hostId);
+        REQUIRE(conn != nullptr);
+        CHECK(conn->state() == SessionState::Live);
+        CHECK(rig.wifi->connections().size() == 1);
+        REQUIRE(rig.store->remembered().size() == 1);
+        CHECK(rig.store->remembered()[0].id == hostId);
+        CHECK(rig.store->sharedKey(hostId) == dish::test::kFixtureSharedKey);
+        CHECK_FALSE(rig.store->sharedKey(legacyId).has_value());
+        rig.wifi->disconnect(hostId);
+    }
+
+    SECTION("different non-empty hostname resolving to same IP does not hijack existing row") {
+        ManagerRig rig;
+        REQUIRE(rig.listener.listening());
+        rig.listener.respond = dish::test::grantingEverything;
+
+        DiscoveredServer hostA;
+        hostA.name = QStringLiteral("PC A");
+        hostA.ip = QStringLiteral("127.0.0.1");
+        hostA.hostname = QStringLiteral("pc-a.ts.net");
+        hostA.httpPort = rig.listener.port();
+        hostA.pairPort = rig.listener.port();
+        hostA.udpPort = 9941;
+        const QString idA = hostA.id();
+        rig.store->remember(hostA);
+        rig.store->setSharedKey(QString(64, QLatin1Char('a')), idA);
+
+        rig.wifi->setHostLookupForTest(
+            [](const QString&, WifiConnectionManager::HostLookupCallback done) {
+                done(QStringList{QStringLiteral("127.0.0.1")}, {});
+            });
+
+        std::optional<WifiConnectionManager::CustomConnectResult> result;
+        rig.wifi->connectCustomAddress(
+            QStringLiteral("pc-b.ts.net"), rig.listener.port(), 9941,
+            [&](const WifiConnectionManager::CustomConnectResult& r) { result = r; },
+            QStringLiteral("PC B"));
+
+        REQUIRE(spinFor([&] { return result.has_value(); }));
+        REQUIRE(result->ok);
+        const QString idB = QStringLiteral("wifi:pc-b.ts.net:9941");
+        CHECK(rig.store->sharedKey(idA) == QString(64, QLatin1Char('a')));
+        CHECK(rig.store->sharedKey(idB).has_value());
+        CHECK(rig.store->remembered().size() == 2);
+        rig.wifi->disconnect(idB);
+    }
+}
+
+TEST_CASE("P1 Live fast-path reconnects cleanly when custom httpPort changes",
+          "[wifi][custom][udp]") {
+    ManagerRig rig;
+    REQUIRE(rig.listener.listening());
+    rig.listener.respond = dish::test::grantingEverything;
+
+    dish::test::FakePairingListener secondListener;
+    REQUIRE(secondListener.listening());
+    secondListener.respond = dish::test::grantingEverything;
+    REQUIRE(secondListener.port() != rig.listener.port());
+
+    std::optional<WifiConnectionManager::CustomConnectResult> first;
+    rig.wifi->connectCustomAddress(
+        QStringLiteral("127.0.0.1"), rig.listener.port(), 9942,
+        [&](const WifiConnectionManager::CustomConnectResult& r) { first = r; });
+    REQUIRE(spinFor([&] { return first.has_value(); }));
+    REQUIRE(first->ok);
+
+    const QString id = QStringLiteral("wifi:127.0.0.1:9942");
+    REQUIRE(rig.wifi->get(id) != nullptr);
+    REQUIRE(rig.wifi->get(id)->state() == SessionState::Live);
+    REQUIRE(rig.wifi->get(id)->server().httpPort == rig.listener.port());
+
+    // Re-add the same IP and UDP port but on secondListener's HTTPS port: must NOT short-circuit
+    // on the Live fast-path, must reconnect to secondListener!
+    std::optional<WifiConnectionManager::CustomConnectResult> second;
+    rig.wifi->connectCustomAddress(
+        QStringLiteral("127.0.0.1"), secondListener.port(), 9942,
+        [&](const WifiConnectionManager::CustomConnectResult& r) { second = r; });
+    REQUIRE(spinFor([&] { return second.has_value(); }));
+    REQUIRE(second->ok);
+    CHECK(secondListener.seen(QStringLiteral("/api/connections")) >= 1);
+    REQUIRE(rig.wifi->get(id) != nullptr);
+    CHECK(rig.wifi->get(id)->state() == SessionState::Live);
+    CHECK(rig.wifi->get(id)->server().httpPort == secondListener.port());
+    rig.wifi->disconnect(id);
+}
+
+TEST_CASE("P2 discovery lifecycle: retires collapsed legacy connections and does not thrash live "
+          "session IP/pin",
+          "[wifi][custom][discovery]") {
+    SECTION("upgrading an idle legacy connection to mid:<id> retires the legacy connections_ row") {
+        ManagerRig rig;
+        REQUIRE(rig.listener.listening());
+        rig.listener.respond = dish::test::grantingEverything;
+
+        rig.wifi->setHostLookupForTest(
+            [](const QString&, WifiConnectionManager::HostLookupCallback done) {
+                done(QStringList{QStringLiteral("127.0.0.1")}, {});
+            });
+
+        std::optional<WifiConnectionManager::CustomConnectResult> result;
+        rig.wifi->connectCustomAddress(
+            QStringLiteral("desk.ts.net"), rig.listener.port(), 9945,
+            [&](const WifiConnectionManager::CustomConnectResult& r) { result = r; });
+        REQUIRE(spinFor([&] { return result.has_value(); }));
+        REQUIRE(result->ok);
+
+        const QString legacyId = QStringLiteral("wifi:desk.ts.net:9945");
+        rig.wifi->disconnectByUser(legacyId);
+        REQUIRE(rig.wifi->get(legacyId) != nullptr);
+        REQUIRE(rig.wifi->get(legacyId)->state() == SessionState::Idle);
+
+        // LAN discovery now announces the same box with a stable machineId.
+        DiscoveredServer lan;
+        lan.machineId = QStringLiteral("m-desk");
+        lan.name = QStringLiteral("Desk");
+        lan.ip = QStringLiteral("127.0.0.1");
+        lan.httpPort = rig.listener.port();
+        lan.pairPort = rig.listener.port();
+        lan.udpPort = 9945;
+        rig.wifi->applyDiscoveryForTest({lan});
+
+        // Legacy connections_ entry must be retired so no duplicate sits beside mid:m-desk.
+        CHECK(rig.wifi->get(legacyId) == nullptr);
+        REQUIRE(rig.store->remembered().size() == 1);
+        CHECK(rig.store->remembered()[0].id == QStringLiteral("mid:m-desk"));
+        CHECK(rig.store->remembered()[0].hostname == QStringLiteral("desk.ts.net"));
+        rig.wifi->disconnect(QStringLiteral("mid:m-desk"));
+    }
+
+    SECTION("LAN discovery while Live on Tailscale/loopback does not overwrite live IP or pin") {
+        ManagerRig rig;
+        REQUIRE(rig.listener.listening());
+        rig.listener.respond = dish::test::grantingEverything;
+        const QString realFp = certFingerprintOf(rig.listener.certDer());
+
+        DiscoveredServer liveBox;
+        liveBox.machineId = QStringLiteral("m-live");
+        liveBox.name = QStringLiteral("Live Rig");
+        liveBox.ip = QStringLiteral("127.0.0.1");
+        liveBox.hostname = QStringLiteral("live-rig.ts.net");
+        liveBox.httpPort = rig.listener.port();
+        liveBox.pairPort = rig.listener.port();
+        liveBox.udpPort = 9946;
+        rig.store->remember(liveBox);
+        rig.store->setSharedKey(dish::test::kFixtureSharedKey, liveBox.id());
+        rig.store->facade().pins().pin(QStringLiteral("127.0.0.1"), realFp);
+
+        rig.wifi->setHostLookupForTest(
+            [](const QString&, WifiConnectionManager::HostLookupCallback done) {
+                done(QStringList{QStringLiteral("127.0.0.1")}, {});
+            });
+
+        rig.wifi->connectTo(liveBox, ConnectIntent::UserInitiated);
+        REQUIRE(spinFor([&] {
+            auto* c = rig.wifi->get(liveBox.id());
+            return c != nullptr && c->state() == SessionState::Live;
+        }));
+
+        // A LAN broadcast for the same machineId arrives on a different IP while Live.
+        DiscoveredServer lanBeacon = liveBox;
+        lanBeacon.ip = QStringLiteral("192.168.1.50");
+        lanBeacon.hostname.clear();
+        rig.wifi->applyDiscoveryForTest({lanBeacon});
+
+        auto* conn = rig.wifi->get(liveBox.id());
+        REQUIRE(conn != nullptr);
+        CHECK(conn->state() == SessionState::Live);
+        CHECK(conn->server().ip == QStringLiteral("127.0.0.1"));
+        REQUIRE(rig.store->remembered().size() == 1);
+        CHECK(rig.store->remembered()[0].ip == QStringLiteral("127.0.0.1"));
+        CHECK(rig.store->facade().pins().pinnedFingerprint(QStringLiteral("127.0.0.1")) == realFp);
+        CHECK_FALSE(rig.store->facade()
+                        .pins()
+                        .pinnedFingerprint(QStringLiteral("192.168.1.50"))
+                        .has_value());
+        rig.wifi->disconnect(liveBox.id());
+    }
+}
+
+TEST_CASE("P2 reverse pairing cancel guards: idle cancel is safe and in-flight abort writes no pin",
+          "[wifi][custom][reverse][security]") {
+    SECTION("cancelReversePairing while Idle leaves an unrelated idle connection untouched") {
+        ManagerRig rig;
+        REQUIRE(rig.listener.listening());
+        rig.listener.respond = pairingRequiredUnlessPin1234;
+
+        std::optional<WifiConnectionManager::CustomConnectResult> result;
+        rig.wifi->connectCustomAddress(
+            QStringLiteral("127.0.0.1"), rig.listener.port(), 9947,
+            [&](const WifiConnectionManager::CustomConnectResult& r) { result = r; });
+        REQUIRE(spinFor([&] { return result.has_value(); }));
+        REQUIRE(result->pairingStarted);
+        const QString targetId = QStringLiteral("wifi:127.0.0.1:9947");
+        REQUIRE(rig.wifi->get(targetId) != nullptr);
+
+        // Reverse pairing has not been started yet (Idle): cancel must be a pure no-op.
+        REQUIRE(rig.wifi->reversePairingPhase() == ReversePairingPhase::Idle);
+        rig.wifi->cancelReversePairing();
+        CHECK(rig.wifi->get(targetId) != nullptr);
+    }
+
+    SECTION("cancelling reverse pairing before TLS handshake finishes writes NO unguarded pin") {
+        ManagerRig rig;
+        REQUIRE(rig.listener.listening());
+        rig.listener.respond = pairingRequiredUnlessPin1234;
+
+        DiscoveredServer target;
+        target.name = QStringLiteral("Fresh Box");
+        target.ip = QStringLiteral("127.0.0.1");
+        target.httpPort = rig.listener.port();
+        target.pairPort = rig.listener.port();
+        target.udpPort = 9948;
+
+        REQUIRE_FALSE(
+            rig.store->facade().pins().pinnedFingerprint(QStringLiteral("127.0.0.1")).has_value());
+
+        // Start reverse pairing (queues async TLS connect) and IMMEDIATELY cancel before the
+        // event loop completes the handshake.
+        rig.wifi->requestReversePairing(target);
+        rig.wifi->cancelReversePairing();
+
+        // Spin briefly so the aborted TLS socket finishes tearing down on the event loop.
+        spinFor([] { return false; }, 150);
+
+        CHECK(rig.wifi->reversePairingPhase() == ReversePairingPhase::Idle);
+        CHECK(rig.listener.requests().empty());
+        CHECK_FALSE(
+            rig.store->facade().pins().pinnedFingerprint(QStringLiteral("127.0.0.1")).has_value());
     }
 }

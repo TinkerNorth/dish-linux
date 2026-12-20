@@ -1768,14 +1768,7 @@ namespace {
 
 std::optional<models::DiscoveredServer> resolveSatelliteServer(dish::AppModel* model,
                                                                const QString& serverId) {
-    for (const auto& s : model->wifi()->discoveredServers()) {
-        if (s.id() == serverId) { return s; }
-    }
-    if (const auto* conn = model->wifi()->get(serverId)) { return conn->server(); }
-    for (const auto& r : model->wifi()->remembered()) {
-        if (r.id == serverId) { return r.toDiscovered(); }
-    }
-    return std::nullopt;
+    return model->wifi()->resolveKnownServer(serverId);
 }
 
 } // namespace
