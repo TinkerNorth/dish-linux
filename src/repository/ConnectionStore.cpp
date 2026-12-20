@@ -10,6 +10,7 @@
 #include <QSet>
 #include <QStringList>
 #include <QUuid>
+#include <utility>
 
 namespace dish::repository {
 
@@ -209,7 +210,7 @@ void ConnectionStore::rememberSatellite(const models::DiscoveredServer& server,
     } else if (existing.has_value() && !isBlank(existing->hostname)) {
         row.hostname = existing->hostname;
     } else {
-        row.hostname = inheritedHostname;
+        row.hostname = std::move(inheritedHostname);
     }
     row.udpPort = server.udpPort;
     row.pairPort = server.pairPort;
