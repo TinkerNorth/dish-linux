@@ -7,8 +7,6 @@
 
 #include <QCoreApplication>
 #include <QDBusConnection>
-#include <QDBusConnectionInterface>
-#include <QDBusMessage>
 #include <QDBusVariant>
 #include <QGuiApplication>
 #include <QSettings>
@@ -28,41 +26,21 @@ QVariant unwrapVariant(const QDBusVariant& raw) {
     return outer;
 }
 
-QVariant readPortalSetting(const QString& ns, const QString& key) {
-    QDBusConnection bus = QDBusConnection::sessionBus();
-    if (!bus.isConnected()) { return {}; }
-    QDBusMessage call = QDBusMessage::createMethodCall(
-        QStringLiteral("org.freedesktop.portal.Desktop"),
-        QStringLiteral("/org/freedesktop/portal/desktop"),
-        QStringLiteral("org.freedesktop.portal.Settings"), QStringLiteral("Read"));
-    call << ns << key;
-    const QDBusMessage reply = bus.call(call, QDBus::Block, /*timeoutMs=*/300);
-    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) { return {}; }
-    return unwrapVariant(reply.arguments().first().value<QDBusVariant>());
-}
-
-bool portalServiceRegistered(const QDBusConnection& bus) {
-    if (!bus.isConnected()) { return false; }
-    QDBusConnectionInterface* iface = bus.interface();
-    if (iface == nullptr) { return false; }
-    return iface->isServiceRegistered(QStringLiteral("org.freedesktop.portal.Desktop")).value();
-}
-
 std::optional<bool> portalAppearanceReducedMotion() {
-    return ui::parsePortalReducedMotion(readPortalSetting(
+    return ui::parsePortalReducedMotion(ui::cachedPortalSetting(
         QStringLiteral("org.freedesktop.appearance"), QStringLiteral("reduced-motion")));
 }
 
 std::optional<bool> portalGnomeAnimationsEnabled() {
-    const QVariant value = readPortalSetting(QStringLiteral("org.gnome.desktop.interface"),
-                                             QStringLiteral("enable-animations"));
+    const QVariant value = ui::cachedPortalSetting(QStringLiteral("org.gnome.desktop.interface"),
+                                                   QStringLiteral("enable-animations"));
     if (!value.isValid()) { return std::nullopt; }
     return value.toBool();
 }
 
 std::optional<bool> portalKdeAnimationsEnabled() {
-    return kdeAnimationsEnabledFor(readPortalSetting(QStringLiteral("org.kde.kdeglobals.KDE"),
-                                                     QStringLiteral("AnimationDurationFactor")));
+    return kdeAnimationsEnabledFor(ui::cachedPortalSetting(
+        QStringLiteral("org.kde.kdeglobals.KDE"), QStringLiteral("AnimationDurationFactor")));
 }
 
 std::optional<bool> kdeDiskAnimationsEnabled() {
@@ -85,13 +63,13 @@ TokensBridge::TokensBridge(QObject* parent)
       sansFamily_(ui::preferredSansFamily()), monoFamily_(ui::preferredMonoFamily()),
       box_(ui::computeBoxMetrics(systemTextScale_)) {
     QDBusConnection bus = QDBusConnection::sessionBus();
-    if (bus.isConnected()) {
+    if (bus.isConnected() && ui::portalDesktopAvailable()) {
         const bool connected = bus.connect(
             QStringLiteral("org.freedesktop.portal.Desktop"),
             QStringLiteral("/org/freedesktop/portal/desktop"),
             QStringLiteral("org.freedesktop.portal.Settings"), QStringLiteral("SettingChanged"),
             this, SLOT(onPortalSettingChanged(QString, QString, QDBusVariant)));
-        portalSubscribed_ = connected && portalServiceRegistered(bus);
+        portalSubscribed_ = connected;
     }
     if (auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
         app->installEventFilter(this);
@@ -112,7 +90,7 @@ void TokensBridge::refreshMotionPreference() {
     if (motion_.update(probeReducedMotion())) { emit reducedMotionChanged(); }
 }
 
-void TokensBridge::refreshDesktopPreferences() {
+void TokensBridge::applyCachedDesktopPreferences() {
     refreshMotionPreference();
     const double nextSystem = ui::detectSystemTextScale();
     if (std::abs(nextSystem - systemTextScale_) > 1e-4) {
@@ -120,6 +98,13 @@ void TokensBridge::refreshDesktopPreferences() {
         recomputeBox();
     }
     refreshFontFamilies();
+}
+
+void TokensBridge::refreshDesktopPreferences() {
+    applyCachedDesktopPreferences();
+    if (!portalSubscribed_ && ui::portalDesktopAvailable()) {
+        ui::refreshPortalSettingsAsync(this, [this]() { applyCachedDesktopPreferences(); });
+    }
 }
 
 void TokensBridge::setUiScaleOverride(double scale) {
@@ -183,7 +168,9 @@ void TokensBridge::applyPortalSetting(const QString& ns, const QString& key,
 
 void TokensBridge::onPortalSettingChanged(const QString& ns, const QString& key,
                                           const QDBusVariant& value) {
-    applyPortalSetting(ns, key, unwrapVariant(value));
+    const QVariant unwrapped = unwrapVariant(value);
+    ui::updateCachedPortalSetting(ns, key, unwrapped);
+    applyPortalSetting(ns, key, unwrapped);
 }
 
 void TokensBridge::applyReducedMotionFromCache() {

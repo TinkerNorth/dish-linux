@@ -156,6 +156,7 @@ class ThemeBridge : public QObject {
     void onPortalSettingChanged(const QString& ns, const QString& key, const QDBusVariant& value);
 
   private:
+    void applyCachedDesktopPreferences();
     void updateEffectiveHighContrast();
 
     bool portalSubscribed_ = false;

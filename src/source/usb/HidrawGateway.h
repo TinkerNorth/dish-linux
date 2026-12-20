@@ -221,10 +221,22 @@ class HidrawGateway : public UsbDeviceGateway {
     bool armCapture(int syntheticId) override;
     std::vector<diagnostics::CapturedReport> capturedReports(int syntheticId) const override;
 
+    // Off-main-thread hidraw hotplug & scan monitor (Linux NETLINK_KOBJECT_UEVENT).
+    // Performs one initial scan on startup and rescans on USB/hidraw kernel uevents
+    // (or explicit requestScan()), delivering each snapshot to `onScan` on the worker
+    // thread. Never scans /sys/class/hidraw on the GUI thread.
+    using ScanCallback = std::function<void(std::vector<UsbDeviceInfo>)>;
+    void startHotplugMonitor(ScanCallback onScan);
+    void stopHotplugMonitor();
+    void requestScan();
+
   private:
     struct Claimed {
         std::string node;
         int fd = -1;
+        // eventfd signalled by releaseClaim() to wake ::poll() immediately instead of
+        // blocking the caller up to the poll timeout.
+        int wakeFd = -1;
         std::thread reader;
         // Whether the reader keeps reading, and whether a capture is armed: the one word it loads
         // per report.
@@ -281,6 +293,7 @@ class HidrawGateway : public UsbDeviceGateway {
     const diagnostics::UsbHardwareFacts& hardwareFor(const std::string& attach,
                                                      const std::string& hidrawName,
                                                      const std::vector<std::uint8_t>& descriptor);
+    void hotplugLoop(const ScanCallback& onScan);
 
     // Negative and decreasing, mirroring the android synthetic-id space so they
     // never collide with positive SDL ids.
@@ -288,9 +301,17 @@ class HidrawGateway : public UsbDeviceGateway {
     const PriorityRequester* const priority_;
     const dish::controllerdb::PadModelResolver* const resolver_;
     // enumerate()'s own, by the HID device's name: the model each attach pinned, and the hardware
-    // read for it once it was admitted.
+    // read for it once it was admitted. Protected by enumMtx_ because the hotplug worker runs
+    // enumerate() off the GUI thread while trackPresent() may still call it synchronously.
+    mutable thread::TrackedMutex enumMtx_{"hid.enum"};
     dish::controllerdb::ModelPins pins_;
     std::map<std::string, diagnostics::UsbHardwareFacts> hardware_;
+
+    // Off-main-thread NETLINK_KOBJECT_UEVENT hotplug monitor state.
+    std::atomic<bool> monitorRunning_{false};
+    std::atomic<bool> monitorScanRequested_{false};
+    int monitorWakeFd_ = -1;
+    std::thread monitorThread_;
 
     mutable thread::TrackedMutex mtx_{"hid.claims"};
     std::map<int, std::unique_ptr<Claimed>> claimed_;

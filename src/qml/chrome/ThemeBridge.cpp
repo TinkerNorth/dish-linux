@@ -10,7 +10,6 @@
 #endif
 #include <QCoreApplication>
 #include <QDBusConnection>
-#include <QDBusConnectionInterface>
 #include <QGuiApplication>
 #include <QStyleHints>
 
@@ -32,13 +31,6 @@ QVariant unwrapVariant(const QDBusVariant& raw) {
     return outer;
 }
 
-bool portalServiceRegistered(const QDBusConnection& bus) {
-    if (!bus.isConnected()) { return false; }
-    QDBusConnectionInterface* iface = bus.interface();
-    if (iface == nullptr) { return false; }
-    return iface->isServiceRegistered(QStringLiteral("org.freedesktop.portal.Desktop")).value();
-}
-
 } // namespace
 
 ThemeBridge::ThemeBridge(QObject* parent)
@@ -46,13 +38,13 @@ ThemeBridge::ThemeBridge(QObject* parent)
     dish::ui::setActiveHighContrast(dish::ui::detectSystemHighContrast());
 
     QDBusConnection bus = QDBusConnection::sessionBus();
-    if (bus.isConnected()) {
+    if (bus.isConnected() && dish::ui::portalDesktopAvailable()) {
         const bool connected = bus.connect(
             QStringLiteral("org.freedesktop.portal.Desktop"),
             QStringLiteral("/org/freedesktop/portal/desktop"),
             QStringLiteral("org.freedesktop.portal.Settings"), QStringLiteral("SettingChanged"),
             this, SLOT(onPortalSettingChanged(QString, QString, QDBusVariant)));
-        portalSubscribed_ = connected && portalServiceRegistered(bus);
+        portalSubscribed_ = connected;
     }
 
     if (auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
@@ -171,7 +163,7 @@ bool ThemeBridge::highContrast() const { return dish::ui::activeHighContrast(); 
 
 void ThemeBridge::refresh() { emit paletteChanged(); }
 
-void ThemeBridge::refreshDesktopPreferences() {
+void ThemeBridge::applyCachedDesktopPreferences() {
     const bool hcNow = dish::ui::detectSystemHighContrast();
     const std::optional<QRgb> accentNow = dish::ui::detectSystemAccentColor();
     bool changed = false;
@@ -184,6 +176,13 @@ void ThemeBridge::refreshDesktopPreferences() {
         changed = true;
     }
     if (changed) { emit paletteChanged(); }
+}
+
+void ThemeBridge::refreshDesktopPreferences() {
+    applyCachedDesktopPreferences();
+    if (!portalSubscribed_ && dish::ui::portalDesktopAvailable()) {
+        dish::ui::refreshPortalSettingsAsync(this, [this]() { applyCachedDesktopPreferences(); });
+    }
 }
 
 QColor ThemeBridge::alpha(const QColor& c, qreal a) const {
@@ -243,7 +242,9 @@ void ThemeBridge::applyPortalSetting(const QString& ns, const QString& key, cons
 
 void ThemeBridge::onPortalSettingChanged(const QString& ns, const QString& key,
                                          const QDBusVariant& value) {
-    applyPortalSetting(ns, key, unwrapVariant(value));
+    const QVariant unwrapped = unwrapVariant(value);
+    dish::ui::updateCachedPortalSetting(ns, key, unwrapped);
+    applyPortalSetting(ns, key, unwrapped);
 }
 
 void ThemeBridge::updateEffectiveHighContrast() {

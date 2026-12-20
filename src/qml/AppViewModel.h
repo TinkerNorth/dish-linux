@@ -457,7 +457,7 @@ class AppViewModel : public QObject {
     // The same three keyed on the destination rather than an existing binding:
     // the wizard picks a type for a pad that is not bound yet, which the
     // slot-keyed reads above vend nothing for.
-    Q_INVOKABLE void refreshEmulateForHost(const QString& connectionId);
+    Q_INVOKABLE void refreshEmulateForHost(const QString& connectionId, bool force = false);
     Q_INVOKABLE QVariantList emulateTypesForHost(const QString& connectionId) const;
     Q_INVOKABLE int emulateCurrentTypeForHost(const QString& connectionId,
                                               const QString& slotId) const;
@@ -809,6 +809,8 @@ class AppViewModel : public QObject {
   signals:
     // Folds AppModel's stateChanged and the coordinator's connectionsChanged.
     void stateChanged();
+    // Lightweight 1 Hz signal when only per-slot live Hz numbers moved.
+    void slotRatesChanged();
     void telemetryChanged();
     void telemetryActiveChanged();
     void errorMessage(const QString& message);
@@ -902,6 +904,8 @@ class AppViewModel : public QObject {
 
   private:
     void onStateChanged();
+    void onSlotRatesChanged();
+    void emitDeadzonesIfChanged();
     bool probeUdevRuleInstalled() const;
 
     // What the header strip reads off the connection list.
@@ -997,6 +1001,9 @@ class AppViewModel : public QObject {
     std::unordered_map<std::string, reducer::SlotIdentityInfo> knownSlotIdentities_;
     std::vector<reducer::SlotIdentityInfo> lastSlotIdentities_;
     QHash<QString, bool> lastSlotBound_;
+    // Last emitted deadzone rows, so unrelated stateChanged passes do not
+    // spam deadzonesChanged() or disturb active slider drags.
+    QVariantList lastDeadzoneDevices_;
 
     // The probe queries BlueZ D-Bus asynchronously, so overlapping calls coalesce.
     bool bluetoothPresent_ = false;

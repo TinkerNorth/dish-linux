@@ -59,9 +59,11 @@ std::vector<reducer::DiscoveredHostSignature> moonlightSignatures(const QList<Mo
 
 } // namespace
 
-MoonlightManager::MoonlightManager(const std::shared_ptr<QSettings>& settings, QObject* parent)
+MoonlightManager::MoonlightManager(const std::shared_ptr<QSettings>& settings, QObject* parent,
+                                   const PriorityRequester* priority)
     : QObject(parent), settings_(settings), identityRepo_(settings), hostRepo_(settings),
-      http_(new MoonlightHttp(this)), pairingFlow_(std::make_unique<MoonlightPairingFlow>(http_)) {
+      http_(new MoonlightHttp(this)), pairingFlow_(std::make_unique<MoonlightPairingFlow>(http_)),
+      priority_(priority) {
     deviceName_ = QStringLiteral("Dish (%1)").arg(QHostInfo::localHostName());
 
     QObject::connect(pairingFlow_.get(), &MoonlightPairingFlow::pinReady, this,
@@ -578,6 +580,18 @@ QString MoonlightManager::serverAppVersion(const QString& uuid) const {
 // for a host there is a certificate to ask it with; `currentgame` / `state` from this port describe
 // nobody, so they are not read here at all.
 void MoonlightManager::probe(const QString& uuid) {
+    if (probingGuard_.contains(uuid)) {
+        qCDebug(lcMoon) << "probe of" << uuid << "re-entered synchronously; ignored";
+        return;
+    }
+    probingGuard_.insert(uuid);
+    struct Guard {
+        QSet<QString>* set;
+        QString key;
+        ~Guard() { set->remove(key); }
+    };
+    const Guard guard{&probingGuard_, uuid};
+
     const auto target = probeTargetFor(uuid);
     if (!target) {
         // Nothing to ask, so probeFinished has to fire anyway: a caller that waits for it (the
@@ -666,17 +680,32 @@ void MoonlightManager::onAppListReply(const QString& uuid, quint64 epoch, const 
 }
 
 void MoonlightManager::refreshApps(const QString& uuid) {
+    if (refreshingAppsGuard_.contains(uuid)) {
+        qCDebug(lcMoon) << "applist on" << uuid << "re-entered synchronously; ignored";
+        return;
+    }
+    refreshingAppsGuard_.insert(uuid);
+    struct Guard {
+        QSet<QString>* set;
+        QString key;
+        ~Guard() { set->remove(key); }
+    };
+    const Guard guard{&refreshingAppsGuard_, uuid};
+
     ensureIdentityLoaded();
     const auto host = hostRepo_.get(uuid);
+    const bool existed = appCache_.contains(uuid);
     AppCache& cache = appCache_[uuid];
     if (!host || !host->paired()) {
         // The app list is HTTPS and paired-only; saying "no apps" here would present a 404 as a
-        // fact about the host.
+        // fact about the host. Only notify on a real transition so repeated refreshes against an
+        // unpaired host stay silent instead of spinning observers.
+        const bool changed = !existed || cache.inFlight || cache.read || !cache.failed;
         cache.inFlight = false;
         cache.read = false;
         cache.failed = true;
         qCInfo(lcMoon) << "applist on" << uuid << "not attempted: host is not paired";
-        emit appsChanged(uuid);
+        if (changed) { emit appsChanged(uuid); }
         return;
     }
     if (cache.inFlight) {
@@ -703,7 +732,7 @@ QList<MoonlightApp> MoonlightManager::apps(const QString& uuid) const {
 
 MoonlightSession* MoonlightManager::ensureSession(const repository::MoonlightHost& host) {
     if (auto* existing = sessions_.value(host.uuid, nullptr)) { return existing; }
-    auto* session = new MoonlightSession(http_, host, this);
+    auto* session = new MoonlightSession(http_, host, this, priority_);
     wireSession(session, host.uuid);
     sessions_.insert(host.uuid, session);
     return session;

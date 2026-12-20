@@ -19,11 +19,12 @@
 #pragma once
 
 #include "core/moonlight/MoonlightProtocol.h"
-#include "core/thread/TrackedMutex.h"
 
+#include <array>
+#include <atomic>
+#include <cstddef>
 #include <cstdint>
-#include <map>
-#include <mutex>
+#include <limits>
 
 namespace dish::moonlight {
 
@@ -91,74 +92,85 @@ inline std::uint8_t batteryPercentage(std::uint8_t level) {
 // polls -- so shouldSend() applies the host's ceiling on top, dropping samples
 // that arrive faster than asked for rather than trying to reschedule them.
 //
-// Thread-safe: the control-stream receive thread writes subscriptions while the
-// input thread reads them.
+// Lock-free and allocation-free: the control-stream receive thread writes
+// subscriptions while the input threads read and pace them.
 class MoonlightMotionGate {
   public:
     // rateHz 0 (or negative) unsubscribes, which is how a host says stop.
     void onMotionRequest(int controllerNumber, int reportRateHz, int motionType) {
-        const Key key{controllerNumber, motionType};
-        std::lock_guard<thread::TrackedMutex> lock(mtx_);
+        if (!inRange(controllerNumber, motionType)) { return; }
+        Entry& entry = entries_[static_cast<std::size_t>(controllerNumber)]
+                               [static_cast<std::size_t>(motionType)];
         if (reportRateHz <= 0) {
-            rates_.erase(key);
-            lastSentUs_.erase(key);
+            entry.rateHz.store(0, std::memory_order_release);
+            entry.lastSentUs.store(kUnset, std::memory_order_release);
             return;
         }
-        rates_[key] = reportRateHz;
+        entry.rateHz.store(reportRateHz, std::memory_order_release);
     }
 
     // Forget one pad's subscriptions (it unbound), or all of them (the session
     // ended). A returning pad must wait to be asked again rather than resuming
     // a stream the host has forgotten about.
     void clear(int controllerNumber) {
-        std::lock_guard<thread::TrackedMutex> lock(mtx_);
-        for (auto it = rates_.begin(); it != rates_.end();) {
-            it = it->first.controllerNumber == controllerNumber ? rates_.erase(it) : std::next(it);
-        }
-        for (auto it = lastSentUs_.begin(); it != lastSentUs_.end();) {
-            it = it->first.controllerNumber == controllerNumber ? lastSentUs_.erase(it)
-                                                                : std::next(it);
+        if (controllerNumber < 0 || controllerNumber >= static_cast<int>(kMaxPads)) { return; }
+        for (Entry& entry : entries_[static_cast<std::size_t>(controllerNumber)]) {
+            entry.rateHz.store(0, std::memory_order_release);
+            entry.lastSentUs.store(kUnset, std::memory_order_release);
         }
     }
 
     void clearAll() {
-        std::lock_guard<thread::TrackedMutex> lock(mtx_);
-        rates_.clear();
-        lastSentUs_.clear();
+        for (auto& pad : entries_) {
+            for (Entry& entry : pad) {
+                entry.rateHz.store(0, std::memory_order_release);
+                entry.lastSentUs.store(kUnset, std::memory_order_release);
+            }
+        }
     }
 
     bool wanted(int controllerNumber, int motionType) const {
-        std::lock_guard<thread::TrackedMutex> lock(mtx_);
-        return rates_.count(Key{controllerNumber, motionType}) != 0;
+        if (!inRange(controllerNumber, motionType)) { return false; }
+        return entries_[static_cast<std::size_t>(controllerNumber)]
+                       [static_cast<std::size_t>(motionType)]
+                           .rateHz.load(std::memory_order_acquire) > 0;
     }
 
     // True, and marks the send, when a sample of this type is due under the
     // requested rate. `nowUs` is any monotonic microsecond clock.
     bool shouldSend(int controllerNumber, int motionType, std::int64_t nowUs) {
-        const Key key{controllerNumber, motionType};
-        std::lock_guard<thread::TrackedMutex> lock(mtx_);
-        const auto rate = rates_.find(key);
-        if (rate == rates_.end()) { return false; }
-        const std::int64_t intervalUs = 1000000 / rate->second;
-        const auto last = lastSentUs_.find(key);
-        if (last != lastSentUs_.end() && nowUs - last->second < intervalUs) { return false; }
-        lastSentUs_[key] = nowUs;
-        return true;
+        if (!inRange(controllerNumber, motionType)) { return false; }
+        Entry& entry = entries_[static_cast<std::size_t>(controllerNumber)]
+                               [static_cast<std::size_t>(motionType)];
+        const int rate = entry.rateHz.load(std::memory_order_acquire);
+        if (rate <= 0) { return false; }
+        const std::int64_t intervalUs = 1000000 / rate;
+        std::int64_t last = entry.lastSentUs.load(std::memory_order_acquire);
+        for (;;) {
+            if (last != kUnset && nowUs - last < intervalUs) { return false; }
+            if (entry.lastSentUs.compare_exchange_weak(last, nowUs, std::memory_order_acq_rel,
+                                                       std::memory_order_acquire)) {
+                return true;
+            }
+        }
     }
 
   private:
-    struct Key {
-        int controllerNumber;
-        int motionType;
-        bool operator<(const Key& o) const {
-            return controllerNumber != o.controllerNumber ? controllerNumber < o.controllerNumber
-                                                          : motionType < o.motionType;
-        }
+    static constexpr std::size_t kMaxPads = 8;
+    static constexpr std::size_t kMaxMotionTypes = 4;
+    static constexpr std::int64_t kUnset = std::numeric_limits<std::int64_t>::min();
+
+    static bool inRange(int controllerNumber, int motionType) noexcept {
+        return controllerNumber >= 0 && controllerNumber < static_cast<int>(kMaxPads) &&
+               motionType >= 0 && motionType < static_cast<int>(kMaxMotionTypes);
+    }
+
+    struct Entry {
+        std::atomic<int> rateHz{0};
+        std::atomic<std::int64_t> lastSentUs{kUnset};
     };
 
-    mutable thread::TrackedMutex mtx_{"moonlight.motionGate"};
-    std::map<Key, int> rates_;
-    std::map<Key, std::int64_t> lastSentUs_;
+    std::array<std::array<Entry, kMaxMotionTypes>, kMaxPads> entries_{};
 };
 
 } // namespace dish::moonlight

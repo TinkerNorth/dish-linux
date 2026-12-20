@@ -15,7 +15,10 @@
 
 #include "UI/Theme.h"
 
+#include <QByteArray>
+#include <QFile>
 #include <QGuiApplication>
+#include <QHash>
 #include <QImage>
 #include <QPainter>
 #include <QQmlApplicationEngine>
@@ -29,6 +32,8 @@
 #include <QWindow>
 #include <QtQml/QQmlExtensionPlugin>
 #include <qqml.h>
+
+#include <mutex>
 
 Q_IMPORT_QML_PLUGIN(DishKitFacePlugin)
 
@@ -47,7 +52,33 @@ class BrandGlyphImageProvider final : public QQuickImageProvider {
         static const QRegularExpression kSafeAsset(QStringLiteral("^[a-z0-9-]+$"));
         if (!kSafeAsset.match(asset).hasMatch()) { return {}; }
 
-        QSvgRenderer renderer(QStringLiteral(":/brand/") + asset + QStringLiteral(".svg"));
+        const QString cacheKey = QStringLiteral("%1/%2/%3x%4")
+                                     .arg(asset, hex)
+                                     .arg(requestedSize.width())
+                                     .arg(requestedSize.height());
+        QByteArray svgBytes;
+        {
+            std::lock_guard<std::mutex> lock(cacheMtx_);
+            if (const auto imgIt = renderedCache_.constFind(cacheKey);
+                imgIt != renderedCache_.constEnd()) {
+                if (size != nullptr) { *size = imgIt->size(); }
+                return *imgIt;
+            }
+            if (const auto svgIt = svgCache_.constFind(asset); svgIt != svgCache_.constEnd()) {
+                svgBytes = *svgIt;
+            }
+        }
+
+        if (svgBytes.isEmpty()) {
+            QFile file(QStringLiteral(":/brand/") + asset + QStringLiteral(".svg"));
+            if (!file.open(QIODevice::ReadOnly)) { return {}; }
+            svgBytes = file.readAll();
+            if (svgBytes.isEmpty()) { return {}; }
+            std::lock_guard<std::mutex> lock(cacheMtx_);
+            svgCache_.insert(asset, svgBytes);
+        }
+
+        QSvgRenderer renderer(svgBytes);
         if (!renderer.isValid()) { return {}; }
 
         QSize target = requestedSize.isValid() && !requestedSize.isEmpty() ? requestedSize
@@ -69,8 +100,20 @@ class BrandGlyphImageProvider final : public QQuickImageProvider {
             }
         }
         painter.end();
+
+        {
+            std::lock_guard<std::mutex> lock(cacheMtx_);
+            constexpr qsizetype kMaxRenderedEntries = 256;
+            if (renderedCache_.size() >= kMaxRenderedEntries) { renderedCache_.clear(); }
+            renderedCache_.insert(cacheKey, img);
+        }
         return img;
     }
+
+  private:
+    std::mutex cacheMtx_;
+    QHash<QString, QByteArray> svgCache_;
+    QHash<QString, QImage> renderedCache_;
 };
 
 // Uncreatable: instances are only ever vended through App.slotModel / App.connectionModel, but QML

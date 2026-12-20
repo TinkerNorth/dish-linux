@@ -399,6 +399,7 @@ void SlotListModel::setState(const QList<models::ControllerSlot>& slotList) {
         if (freshlyInserted[static_cast<std::size_t>(i)]) { continue; }
         const models::ControllerSlot& oldSlot = slots_.at(i);
         const models::ControllerSlot& newSlot = slotList.at(i);
+        if (oldSlot == newSlot) { continue; }
         QList<int> changed;
         for (int role : allRoleIds()) {
             if (roleValue(oldSlot, connectionRows_, role) !=
@@ -411,6 +412,40 @@ void SlotListModel::setState(const QList<models::ControllerSlot>& slotList) {
     }
 
     if (oldCount != newCount) { emit countChanged(); }
+}
+
+void SlotListModel::updateLiveRates(const QList<models::ControllerSlot>& slotList) {
+    static const QList<int> kRateRoles = {
+        GamepadHzRole,   GamepadHzLiveRole, GamepadHzShownRole,  MotionHzRole,
+        MotionHzShownRole, PollHzRole,      PollHzShownRole,     ClaimInProgressRole,
+    };
+    const int countNow = static_cast<int>(slots_.size());
+    for (int i = 0; i < countNow; ++i) {
+        const models::ControllerSlot& oldSlot = slots_.at(i);
+        const models::ControllerSlot* match = nullptr;
+        if (i < slotList.size() && slotList.at(i).id == oldSlot.id) {
+            match = &slotList.at(i);
+        } else {
+            for (const auto& candidate : slotList) {
+                if (candidate.id == oldSlot.id) {
+                    match = &candidate;
+                    break;
+                }
+            }
+        }
+        if (match == nullptr || oldSlot.liveRates == match->liveRates) { continue; }
+        models::ControllerSlot updated = oldSlot;
+        updated.liveRates = match->liveRates;
+        QList<int> changed;
+        for (int role : kRateRoles) {
+            if (roleValue(oldSlot, connectionRows_, role) !=
+                roleValue(updated, connectionRows_, role)) {
+                changed.append(role);
+            }
+        }
+        slots_[i].liveRates = match->liveRates;
+        if (!changed.isEmpty()) { emit dataChanged(index(i), index(i), changed); }
+    }
 }
 
 void SlotListModel::setConnectionRows(const std::vector<composer::ConnectionRow>& rows) {

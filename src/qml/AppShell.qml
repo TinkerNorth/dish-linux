@@ -44,8 +44,27 @@ Item {
     // Cached session entries for the multi-PC header pill (S0-S9).
     property var sessionEntries: []
 
+    function sessionEntriesEqual(a, b) {
+        if (!a || !b || a.length !== b.length)
+            return false;
+        for (let i = 0; i < a.length; ++i) {
+            if (a[i].connectionId !== b[i].connectionId
+                    || a[i].kind !== b[i].kind
+                    || a[i].label !== b[i].label
+                    || a[i].linkState !== b[i].linkState
+                    || a[i].live !== b[i].live
+                    || a[i].sessionFailure !== b[i].sessionFailure
+                    || a[i].yourSlots !== b[i].yourSlots) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     function refreshSessions() {
-        shell.sessionEntries = App.liveSessionEntries();
+        const next = App.liveSessionEntries();
+        if (!shell.sessionEntriesEqual(shell.sessionEntries, next))
+            shell.sessionEntries = next;
     }
 
     function selectDestination(index) {

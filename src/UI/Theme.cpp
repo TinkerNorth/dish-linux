@@ -9,15 +9,24 @@
 #include <QCoreApplication>
 #include <QDBusArgument>
 #include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QDBusMessage>
+#include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
+#include <QDBusReply>
 #include <QDBusVariant>
 #include <QGuiApplication>
 #include <QPalette>
+#include <QPointer>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QStyleHints>
+#include <QVariantMap>
 
 #include <cmath>
+#include <cstdint>
+#include <utility>
+#include <vector>
 
 namespace dish::ui {
 
@@ -58,19 +67,118 @@ double relativeLuminance(QRgb rgb) noexcept {
            0.0722 * channelLuminance(qBlue(rgb));
 }
 
-QVariant readPortalSetting(const QString& ns, const QString& key) {
-    QDBusConnection bus = QDBusConnection::sessionBus();
-    if (!bus.isConnected()) { return {}; }
+struct PortalCache {
+    bool probed = false;
+    bool portalAvailable = false;
+    bool refreshInFlight = false;
+    std::uint64_t generation = 0;
+    QVariantMap values;
+    struct PendingCallback {
+        bool hasContext = false;
+        QPointer<QObject> context;
+        std::function<void()> callback;
+    };
+    std::vector<PendingCallback> pendingCallbacks;
+};
+
+PortalCache& portalCache() {
+    static PortalCache cache;
+    return cache;
+}
+
+QString portalCacheKey(const QString& ns, const QString& key) {
+    return ns + QLatin1Char('/') + key;
+}
+
+QVariant unwrapPortalVariant(const QVariant& raw) {
+    QVariant value = raw;
+    while (value.canConvert<QDBusVariant>()) { value = value.value<QDBusVariant>().variant(); }
+    return value;
+}
+
+QVariant normalizePortalValue(const QString& ns, const QString& key, const QVariant& raw) {
+    const QVariant unwrapped = unwrapPortalVariant(raw);
+    if (ns == QLatin1String("org.freedesktop.appearance") &&
+        key == QLatin1String("accent-color")) {
+        if (const auto accent = parsePortalAccentColor(unwrapped)) {
+            return QColor::fromRgb(*accent);
+        }
+        return {};
+    }
+    return unwrapped;
+}
+
+QDBusMessage makePortalReadAllCall() {
     QDBusMessage call = QDBusMessage::createMethodCall(
         QStringLiteral("org.freedesktop.portal.Desktop"),
         QStringLiteral("/org/freedesktop/portal/desktop"),
-        QStringLiteral("org.freedesktop.portal.Settings"), QStringLiteral("Read"));
-    call << ns << key;
-    const QDBusMessage reply = bus.call(call, QDBus::Block, /*timeoutMs=*/300);
-    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) { return {}; }
-    const QVariant outer = reply.arguments().first().value<QDBusVariant>().variant();
-    if (outer.canConvert<QDBusVariant>()) { return outer.value<QDBusVariant>().variant(); }
-    return outer;
+        QStringLiteral("org.freedesktop.portal.Settings"), QStringLiteral("ReadAll"));
+    const QStringList namespaces{
+        QStringLiteral("org.freedesktop.appearance"),
+        QStringLiteral("org.gnome.desktop.interface"),
+        QStringLiteral("org.gnome.desktop.a11y.interface"),
+        QStringLiteral("org.kde.kdeglobals.KDE"),
+        QStringLiteral("org.kde.kdeglobals.General"),
+    };
+    call << namespaces;
+    return call;
+}
+
+QVariantMap parsePortalReadAllReply(const QDBusMessage& reply) {
+    QVariantMap out;
+    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) { return out; }
+    const QVariant first = reply.arguments().first();
+    if (!first.canConvert<QDBusArgument>()) { return out; }
+    const auto outer = first.value<QDBusArgument>();
+    if (outer.currentType() != QDBusArgument::MapType) { return out; }
+    outer.beginMap();
+    while (!outer.atEnd()) {
+        outer.beginMapEntry();
+        QString ns;
+        outer >> ns;
+        if (outer.currentType() == QDBusArgument::MapType) {
+            outer.beginMap();
+            while (!outer.atEnd()) {
+                outer.beginMapEntry();
+                QString key;
+                QDBusVariant val;
+                outer >> key >> val;
+                outer.endMapEntry();
+                out.insert(portalCacheKey(ns, key), normalizePortalValue(ns, key, val.variant()));
+            }
+            outer.endMap();
+        }
+        outer.endMapEntry();
+    }
+    outer.endMap();
+    return out;
+}
+
+void ensurePortalCacheProbed() {
+    PortalCache& cache = portalCache();
+    if (cache.probed) { return; }
+    cache.probed = true;
+    cache.portalAvailable = false;
+    cache.values.clear();
+
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) { return; }
+    QDBusConnectionInterface* iface = bus.interface();
+    if (iface == nullptr) { return; }
+    const QDBusReply<bool> registered =
+        iface->isServiceRegistered(QStringLiteral("org.freedesktop.portal.Desktop"));
+    if (!registered.isValid() || !registered.value()) { return; }
+
+    cache.portalAvailable = true;
+    const QDBusMessage reply =
+        bus.call(makePortalReadAllCall(), QDBus::Block, /*timeoutMs=*/150);
+    if (reply.type() == QDBusMessage::ReplyMessage) {
+        cache.values = parsePortalReadAllReply(reply);
+    }
+}
+
+QVariant readPortalSetting(const QString& ns, const QString& key) {
+    return cachedPortalSetting(ns, key);
 }
 
 void applyQtColorScheme(Appearance appearance) {
@@ -293,6 +401,10 @@ bool detectSystemHighContrast() {
 std::optional<QRgb> parsePortalAccentColor(const QVariant& raw) {
     const QVariant value =
         raw.canConvert<QDBusVariant>() ? raw.value<QDBusVariant>().variant() : raw;
+    if (value.metaType().id() == QMetaType::QColor) {
+        const QColor color = value.value<QColor>();
+        return color.isValid() ? std::optional<QRgb>(color.rgb()) : std::nullopt;
+    }
     if (value.canConvert<QDBusArgument>()) {
         const auto arg = value.value<QDBusArgument>();
         if (arg.currentType() == QDBusArgument::StructureType) {
@@ -348,6 +460,78 @@ double detectSystemTextScale() {
         }
     }
     return 1.0;
+}
+
+QVariant cachedPortalSetting(const QString& ns, const QString& key) {
+    ensurePortalCacheProbed();
+    const PortalCache& cache = portalCache();
+    if (!cache.portalAvailable) { return {}; }
+    return cache.values.value(portalCacheKey(ns, key));
+}
+
+bool portalDesktopAvailable() {
+    ensurePortalCacheProbed();
+    return portalCache().portalAvailable;
+}
+
+void updateCachedPortalSetting(const QString& ns, const QString& key, const QVariant& value) {
+    PortalCache& cache = portalCache();
+    cache.probed = true;
+    cache.portalAvailable = true;
+    cache.values.insert(portalCacheKey(ns, key), normalizePortalValue(ns, key, value));
+}
+
+void refreshPortalSettingsAsync(QObject* context, std::function<void()> onDone) {
+    ensurePortalCacheProbed();
+    PortalCache& cache = portalCache();
+    if (!cache.portalAvailable) { return; }
+
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) { return; }
+
+    if (onDone) {
+        cache.pendingCallbacks.push_back(
+            PortalCache::PendingCallback{context != nullptr, QPointer<QObject>(context),
+                                         std::move(onDone)});
+    }
+    if (cache.refreshInFlight) { return; }
+
+    cache.refreshInFlight = true;
+    const std::uint64_t generation = cache.generation;
+    const QDBusPendingCall call = bus.asyncCall(makePortalReadAllCall(), /*timeout=*/150);
+    auto* watcher = new QDBusPendingCallWatcher(call, QCoreApplication::instance());
+    QObject::connect(watcher, &QDBusPendingCallWatcher::finished,
+                     [generation](QDBusPendingCallWatcher* finished) {
+                         QDBusMessage reply;
+                         if (finished != nullptr) {
+                             reply = finished->reply();
+                             finished->deleteLater();
+                         }
+                         PortalCache& state = portalCache();
+                         if (state.generation != generation) { return; }
+                         state.refreshInFlight = false;
+                         if (reply.type() == QDBusMessage::ReplyMessage) {
+                             state.values = parsePortalReadAllReply(reply);
+                         }
+                         auto callbacks = std::move(state.pendingCallbacks);
+                         state.pendingCallbacks.clear();
+                         for (const auto& entry : callbacks) {
+                             if ((!entry.hasContext || entry.context != nullptr) &&
+                                 entry.callback) {
+                                 entry.callback();
+                             }
+                         }
+                     });
+}
+
+void invalidatePortalSettingsCache() {
+    PortalCache& cache = portalCache();
+    ++cache.generation;
+    cache.probed = false;
+    cache.portalAvailable = false;
+    cache.refreshInFlight = false;
+    cache.values.clear();
+    cache.pendingCallbacks.clear();
 }
 
 QString hex(QRgb c) {

@@ -27,8 +27,9 @@
 # down (QTBUG-142514, DISH-LINUX-1), which 6.10.3 and later turn into a thrown
 # TypeError. Upstream's regression test for that bug (tst_qmlcppcodegen's
 # deadContext cases) was re-run against 6.12.1 when it was pinned and passed.
-# The QML is now compiled to bytecode only (CMakeLists.txt), so no AOT code
-# ships at all.
+# Distro (.deb/.rpm) and Flatpak builds compile QML to bytecode only
+# (DISH_QML_AOT_CPP=OFF in CMakeLists.txt); self-contained AppImage builds
+# enable DISH_QML_AOT_CPP=ON against this pinned Qt 6.12.1.
 export DISH_QT_VERSION="6.12.1"
 export DISH_AQTINSTALL_VERSION="3.3.0"
 

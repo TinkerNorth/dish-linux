@@ -4,6 +4,8 @@
 // Dish 1.0 Desktop PC Card (D-15, D-18, D-19, D-20, D-23, D-24, D-29, D-40, D-66, D-75).
 // Unified card for Satellite and Moonlight hosts: 340 x 174 px at 1.00x.
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -50,12 +52,19 @@ Item {
     implicitWidth: Tokens.cardWidth
     implicitHeight: Tokens.pcCardHeight
 
-    // ── Empty P0 card in exact PC box ───────────────────────────────────────
-    Card {
-        visible: card.empty
+    // Instantiate ONLY the active variant (empty P0 vs populated) so cards never
+    // carry a hidden duplicate QQuickItem subtree.
+    Loader {
         anchors.fill: parent
+        sourceComponent: card.empty ? emptyCardComponent : populatedCardComponent
+    }
 
-        contentItem: ColumnLayout {
+    // ── Empty P0 card in exact PC box ───────────────────────────────────────
+    Component {
+        id: emptyCardComponent
+
+        Card {
+            contentItem: ColumnLayout {
             spacing: Tokens.s6
 
             Item { Layout.fillHeight: true }
@@ -99,30 +108,32 @@ Item {
 
             Item { Layout.fillHeight: true }
 
-            DishButton {
-                Layout.fillWidth: true
-                variant: DishButton.Primary
-                text: card.emptyActionText
-                onClicked: card.actionClicked()
+                DishButton {
+                    Layout.fillWidth: true
+                    variant: DishButton.Primary
+                    text: card.emptyActionText
+                    onClicked: card.actionClicked()
+                }
             }
         }
     }
 
     // ── Populated PC card ───────────────────────────────────────────────────
-    ActivatableCard {
-        visible: !card.empty
-        anchors.fill: parent
-        cardEnabled: card.cardEnabled
-        accessibleName: [card.name, card.kindLabel, card.address, card.statusText, card.latencyText]
-                        .filter(function (part) { return part.length > 0; }).join(", ")
-        accessibleDescription: qsTr("Session %1. Pointer %2.")
-                               .arg(card.sessionText).arg(card.pointerText)
-        onActivated: card.cardActivated()
-        onContextMenuRequested: function (menuX, menuY, fromKeyboard) {
-            card.contextMenuRequested(menuX, menuY, fromKeyboard);
-        }
+    Component {
+        id: populatedCardComponent
 
-        ColumnLayout {
+        ActivatableCard {
+            cardEnabled: card.cardEnabled
+            accessibleName: [card.name, card.kindLabel, card.address, card.statusText, card.latencyText]
+                            .filter(function (part) { return part.length > 0; }).join(", ")
+            accessibleDescription: qsTr("Session %1. Pointer %2.")
+                                   .arg(card.sessionText).arg(card.pointerText)
+            onActivated: card.cardActivated()
+            onContextMenuRequested: function (menuX, menuY, fromKeyboard) {
+                card.contextMenuRequested(menuX, menuY, fromKeyboard);
+            }
+
+            ColumnLayout {
             anchors.fill: parent
             spacing: Tokens.s0
 
@@ -361,5 +372,6 @@ Item {
                 }
             }
         }
+    }
     }
 }

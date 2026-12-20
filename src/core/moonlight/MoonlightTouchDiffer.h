@@ -25,6 +25,8 @@
 
 #include "core/moonlight/MoonlightProtocol.h"
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -73,12 +75,19 @@ class MoonlightTouchDiffer {
         last_[1] = TouchFinger{};
     }
 
-    // The transitions between the remembered frame and this one, in slot order.
-    // Empty when nothing changed, which is the common case: a pad streams its
-    // touch block every report whether or not a finger moved.
-    std::vector<TouchEvent> diff(const TouchFinger& finger0, const TouchFinger& finger1) {
-        std::vector<TouchEvent> out;
-        out.reserve(4);
+    // Stack-allocated batch of transitions (two fingers emit at most 4 events:
+    // UP + DOWN per finger), avoiding heap allocation on input hot threads.
+    struct TouchBatch {
+        std::array<TouchEvent, 4> events{};
+        std::size_t count = 0;
+
+        void push(const TouchEvent& ev) {
+            if (count < events.size()) { events[count++] = ev; }
+        }
+    };
+
+    TouchBatch diffBatch(const TouchFinger& finger0, const TouchFinger& finger1) {
+        TouchBatch out;
         diffFinger(last_[0], finger0, out);
         diffFinger(last_[1], finger1, out);
         last_[0] = finger0;
@@ -86,28 +95,36 @@ class MoonlightTouchDiffer {
         return out;
     }
 
+    // The transitions between the remembered frame and this one, in slot order.
+    // Empty when nothing changed, which is the common case: a pad streams its
+    // touch block every report whether or not a finger moved.
+    std::vector<TouchEvent> diff(const TouchFinger& finger0, const TouchFinger& finger1) {
+        const TouchBatch batch = diffBatch(finger0, finger1);
+        const auto end = batch.events.begin() + static_cast<std::ptrdiff_t>(batch.count);
+        return {batch.events.begin(), end};
+    }
+
   private:
     // A tracking id change with no gap between contacts is a NEW finger: the pad
     // renumbers on every fresh touch, and the host would otherwise carry the old
     // pointer's identity into a contact that is not it. Closing the old one
     // first is what keeps the host's pointer set from leaking.
-    static void diffFinger(const TouchFinger& prev, const TouchFinger& cur,
-                           std::vector<TouchEvent>& out) {
+    static void diffFinger(const TouchFinger& prev, const TouchFinger& cur, TouchBatch& out) {
         if (!prev.active && cur.active) {
-            out.push_back(
+            out.push(
                 TouchEvent{moonproto::kTouchEventDown, cur.id, cur.x, cur.y, kTouchPressureDown});
             return;
         }
         if (prev.active && !cur.active) {
-            out.push_back(
+            out.push(
                 TouchEvent{moonproto::kTouchEventUp, prev.id, prev.x, prev.y, kTouchPressureUp});
             return;
         }
         if (!prev.active && !cur.active) { return; }
         if (prev.id != cur.id) {
-            out.push_back(
+            out.push(
                 TouchEvent{moonproto::kTouchEventUp, prev.id, prev.x, prev.y, kTouchPressureUp});
-            out.push_back(
+            out.push(
                 TouchEvent{moonproto::kTouchEventDown, cur.id, cur.x, cur.y, kTouchPressureDown});
             return;
         }
@@ -116,7 +133,7 @@ class MoonlightTouchDiffer {
         // hardware counts, so "unchanged" is exact, and a threshold here would
         // silently swallow slow drags.
         if (prev.x != cur.x || prev.y != cur.y) {
-            out.push_back(
+            out.push(
                 TouchEvent{moonproto::kTouchEventMove, cur.id, cur.x, cur.y, kTouchPressureDown});
         }
     }

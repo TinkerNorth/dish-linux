@@ -210,13 +210,17 @@ class SlotRouter final : public input::GamepadInputProcessor::InputSink,
     static constexpr std::size_t kFeedbackKinds = 5;
     static constexpr std::size_t kDeviceParticipants = input::GamepadInputProcessor::kMaxDevices;
     static constexpr std::size_t kSessionParticipants = 64;
-    using Grace = thread::GraceEpoch<kDeviceParticipants + kSessionParticipants>;
+    static constexpr std::size_t kMoonlightParticipants = 32;
+    static constexpr std::size_t kMoonlightOffset = kDeviceParticipants + kSessionParticipants;
+    using Grace =
+        thread::GraceEpoch<kDeviceParticipants + kSessionParticipants + kMoonlightParticipants>;
 
     struct InputRoute {
         std::shared_ptr<net::SatelliteClient> client;
         int controllerIndex = 0;
         bool motion = false;
         bool touchpad = true;
+        MoonlightRoutes moonlight;
     };
     struct FeedbackRoute {
         QString connectionId;
@@ -235,6 +239,11 @@ class SlotRouter final : public input::GamepadInputProcessor::InputSink,
             return targets[static_cast<std::size_t>(kind)];
         }
     };
+    struct MoonlightFeedback {
+        std::string hostUuid;
+        std::uint8_t controllerNumber = 0;
+        FeedbackRoute route;
+    };
     struct MicRoute {
         std::string slotId;
         std::shared_ptr<net::SatelliteClient> client;
@@ -244,7 +253,10 @@ class SlotRouter final : public input::GamepadInputProcessor::InputSink,
         std::array<InputRoute, kDeviceParticipants> inputs;
         std::vector<MicRoute> mics;
         std::vector<FeedbackRoute> feedback;
+        std::vector<MoonlightFeedback> moonlightFeedback;
         const FeedbackRoute* feedbackFor(const QString& connectionId) const;
+        const FeedbackRoute* moonlightFeedbackFor(std::string_view hostUuid,
+                                                  std::uint8_t controllerNumber) const;
         const MicRoute* micFor(const std::string& slotId) const;
     };
     // What the mic senders share with the router and keep past it: the published table's address
@@ -255,20 +267,19 @@ class SlotRouter final : public input::GamepadInputProcessor::InputSink,
         std::atomic<std::uint64_t> taken{0};
     };
     class MicLease;
+    class MoonlightReadGuard;
 
     std::unique_ptr<const RouteTable> build(const QStringList& slotIds) const;
-    // The Moonlight sender `member` names for a device, copied out under moonlight.routes; none
-    // while no slot is bound, which costs one relaxed load.
-    template <typename Sender>
-    Sender moonlightSender(const DeviceId& id, Sender MoonlightRoutes::* member) const;
-    // GUI thread: each Moonlight-bound slot's feedback route, rebuilt live.
-    void refreshMoonlightFeedback();
     SlotHardware syntheticHardware(const reducer::DirectPadKey& pad) const;
     SlotHardware sdlHardware(const QString& slotId) const;
 
     // The receive thread's half: the session's route, read inside a bracket on its participant.
     template <typename Deliver>
     void withFeedbackRoute(std::size_t participant, const QString& connectionId, Deliver&& deliver);
+    // MoonlightRx's half: the pad's feedback route, read lock-free inside an RCU grace bracket.
+    template <typename Deliver>
+    void withMoonlightFeedback(std::string_view hostUuid, std::uint8_t controllerNumber,
+                               Deliver&& deliver);
     void routeRumble(const FeedbackRoute& route, std::uint16_t strong, std::uint16_t weak,
                      std::uint16_t durationMs);
     void writeRumble(const FeedbackRoute& route, std::uint16_t strong, std::uint16_t weak,
@@ -319,19 +330,12 @@ class SlotRouter final : public input::GamepadInputProcessor::InputSink,
     mutable std::map<QString, std::unique_ptr<reducer::SurfaceLedger>> padLedgers_;
     std::atomic<std::uint64_t> rumblesRouted_{0};
     std::atomic<std::uint64_t> lightbarsRouted_{0};
-    // Written on the GUI thread, read by the input threads and the Moonlight control threads.
-    struct MoonlightFeedback {
-        std::string hostUuid;
-        std::uint8_t controllerNumber = 0;
-        FeedbackRoute route;
-    };
-    // The route a Moonlight host's feedback for one pad takes, copied out under moonlight.routes.
-    std::optional<FeedbackRoute> moonlightFeedbackRoute(std::string_view hostUuid,
-                                                        std::uint8_t controllerNumber) const;
-    mutable thread::TrackedMutex moonlightMtx_{"moonlight.routes"};
+    // GUI thread only: copied into every published RouteTable so input and
+    // MoonlightRx threads read both input senders and feedback routes lock-free
+    // under GraceEpoch.
+    QStringList lastSlotIds_;
     std::map<std::string, MoonlightRoutes, std::less<>> moonlightRoutes_;
-    std::vector<MoonlightFeedback> moonlightFeedback_;
-    std::atomic<bool> anyMoonlight_{false};
+    std::atomic<std::uint64_t> moonlightTaken_{0};
 };
 
 } // namespace dish

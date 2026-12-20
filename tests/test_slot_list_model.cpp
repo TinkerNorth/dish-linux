@@ -655,3 +655,41 @@ TEST_CASE("SlotListModel: removing front slot by id preserves surviving delegate
     REQUIRE(moveSpy.moveSource == 1);
     REQUIRE(moveSpy.moveDest == 0);
 }
+
+TEST_CASE("SlotListModel: updateLiveRates patches only rate roles on changed rows",
+          "[slotmodel][rates][signals]") {
+    SlotListModel model;
+    const auto slotA = richSlot();
+    const auto slotB = plainSlot(QStringLiteral("slot-b"));
+    model.setState({slotA, slotB});
+
+    RowSpy idleSpy(&model);
+    model.updateLiveRates({slotA, slotB});
+    REQUIRE(idleSpy.inserts == 0);
+    REQUIRE(idleSpy.removes == 0);
+    REQUIRE(idleSpy.moves == 0);
+    REQUIRE(idleSpy.changes == 0);
+
+    RowSpy tickSpy(&model);
+    auto movedA = slotA;
+    movedA.liveRates.gamepadHz = 500;
+    movedA.liveRates.motionHz = 250;
+    movedA.liveRates.directPollHz = 800;
+    model.updateLiveRates({movedA, slotB});
+
+    REQUIRE(tickSpy.inserts == 0);
+    REQUIRE(tickSpy.removes == 0);
+    REQUIRE(tickSpy.moves == 0);
+    REQUIRE(tickSpy.changes == 1);
+    REQUIRE(tickSpy.changedTop == 0);
+    REQUIRE(tickSpy.changedBottom == 0);
+    CHECK(tickSpy.changedRoles.contains(SlotListModel::GamepadHzRole));
+    CHECK(tickSpy.changedRoles.contains(SlotListModel::MotionHzRole));
+    CHECK(tickSpy.changedRoles.contains(SlotListModel::PollHzRole));
+    CHECK_FALSE(tickSpy.changedRoles.contains(SlotListModel::NameRole));
+    CHECK_FALSE(tickSpy.changedRoles.contains(SlotListModel::BoundRole));
+    CHECK_FALSE(tickSpy.changedRoles.contains(SlotListModel::LiveRole));
+    CHECK(roleOf(model, 0, SlotListModel::GamepadHzRole).toInt() == 500);
+    CHECK(roleOf(model, 0, SlotListModel::MotionHzRole).toInt() == 250);
+    CHECK(roleOf(model, 0, SlotListModel::PollHzRole).toInt() == 800);
+}

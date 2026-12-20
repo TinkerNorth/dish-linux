@@ -4,7 +4,8 @@
 #include "source/system/WakeInhibitor.h"
 
 #include <QDBusConnection>
-#include <QDBusInterface>
+#include <QDBusConnectionInterface>
+#include <QDBusMessage>
 #include <QDBusReply>
 #include <QLoggingCategory>
 
@@ -15,6 +16,8 @@ namespace dish::source {
 namespace {
 
 Q_LOGGING_CATEGORY(lcDishWake, "dish.wake")
+
+constexpr int kWakeCallTimeoutMs = 1000;
 
 QString screenSaverService() { return QStringLiteral("org.freedesktop.ScreenSaver"); }
 QString screenSaverPath() { return QStringLiteral("/org/freedesktop/ScreenSaver"); }
@@ -27,14 +30,21 @@ QString lidLock() { return QStringLiteral("handle-lid-switch"); }
 // "block" on "idle" needs no polkit grant for an active session, and upstream
 // polkit allows "handle-lid-switch" for active and inactive sessions alike.
 QDBusUnixFileDescriptor callLogindInhibit(const QString& what, const QString& reason) {
-    QDBusInterface iface(logindService(), logindPath(), logindManager(),
-                         QDBusConnection::systemBus());
-    if (!iface.isValid()) {
+    QDBusConnection bus = QDBusConnection::systemBus();
+    if (!bus.isConnected()) {
+        qCDebug(lcDishWake) << "system bus unavailable; no" << what << "inhibit";
+        return {};
+    }
+    QDBusConnectionInterface* iface = bus.interface();
+    if (iface == nullptr || !iface->isServiceRegistered(logindService()).value()) {
         qCDebug(lcDishWake) << "logind unavailable; no" << what << "inhibit";
         return {};
     }
-    const QDBusReply<QDBusUnixFileDescriptor> reply = iface.call(
-        QStringLiteral("Inhibit"), what, QStringLiteral("Dish"), reason, QStringLiteral("block"));
+    QDBusMessage msg = QDBusMessage::createMethodCall(logindService(), logindPath(),
+                                                      logindManager(), QStringLiteral("Inhibit"));
+    msg << what << QStringLiteral("Dish") << reason << QStringLiteral("block");
+    const QDBusReply<QDBusUnixFileDescriptor> reply =
+        bus.call(msg, QDBus::Block, kWakeCallTimeoutMs);
     if (!reply.isValid()) {
         qCWarning(lcDishWake) << "login1.Inhibit" << what << "failed:" << reply.error().message();
         return {};
@@ -114,15 +124,17 @@ void FreedesktopWakeInhibitor::releaseLid() { lidFd_ = QDBusUnixFileDescriptor()
 
 void FreedesktopWakeInhibitor::acquireDisplay(const QString& reason) {
     if (cookie_.has_value()) { return; }
-    QDBusInterface iface(screenSaverService(), screenSaverPath(), screenSaverService(),
-                         QDBusConnection::sessionBus());
-    if (!iface.isValid()) {
-        qCWarning(lcDishWake) << "org.freedesktop.ScreenSaver unavailable on session bus:"
-                              << iface.lastError().message();
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) { return; }
+    QDBusConnectionInterface* iface = bus.interface();
+    if (iface == nullptr || !iface->isServiceRegistered(screenSaverService()).value()) {
+        qCDebug(lcDishWake) << "org.freedesktop.ScreenSaver unavailable on session bus";
         return;
     }
-    const QDBusReply<unsigned int> reply =
-        iface.call(QStringLiteral("Inhibit"), QStringLiteral("Dish"), reason);
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        screenSaverService(), screenSaverPath(), screenSaverService(), QStringLiteral("Inhibit"));
+    msg << QStringLiteral("Dish") << reason;
+    const QDBusReply<unsigned int> reply = bus.call(msg, QDBus::Block, kWakeCallTimeoutMs);
     if (!reply.isValid()) {
         qCWarning(lcDishWake) << "ScreenSaver.Inhibit failed:" << reply.error().message();
         return;
@@ -133,9 +145,14 @@ void FreedesktopWakeInhibitor::acquireDisplay(const QString& reason) {
 
 void FreedesktopWakeInhibitor::releaseDisplay() {
     if (!cookie_.has_value()) { return; }
-    QDBusInterface iface(screenSaverService(), screenSaverPath(), screenSaverService(),
-                         QDBusConnection::sessionBus());
-    if (iface.isValid()) { iface.call(QStringLiteral("UnInhibit"), *cookie_); }
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (bus.isConnected()) {
+        QDBusMessage msg = QDBusMessage::createMethodCall(screenSaverService(), screenSaverPath(),
+                                                          screenSaverService(),
+                                                          QStringLiteral("UnInhibit"));
+        msg << *cookie_;
+        bus.send(msg);
+    }
     qCDebug(lcDishWake) << "ScreenSaver.UnInhibit cookie=" << *cookie_;
     cookie_.reset();
 }

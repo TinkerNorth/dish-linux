@@ -10,6 +10,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Window
 import Dish.Chrome
 
 ColumnLayout {
@@ -52,7 +53,9 @@ ColumnLayout {
             }
 
             RotationAnimation on rotation {
-                running: spinner.running && !Tokens.reducedMotion
+                running: spinner.running && spinner.visible
+                         && (spinner.Window.window ? spinner.Window.window.visible : true)
+                         && !Tokens.reducedMotion
                 from: 0
                 to: 360
                 duration: Tokens.durBusy

@@ -16,7 +16,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <optional>
+
+class QObject;
 
 namespace dish::ui {
 
@@ -314,6 +317,15 @@ Appearance detectSystemAppearance();
 bool detectSystemHighContrast();
 std::optional<QRgb> detectSystemAccentColor();
 double detectSystemTextScale();
+
+// Consolidated XDG Settings portal cache: one `ReadAll` snapshot per session,
+// negative-cached when `org.freedesktop.portal.Desktop` is not on the bus so
+// startup and Alt-Tab never fire blocking per-key `Read` storms.
+QVariant cachedPortalSetting(const QString& ns, const QString& key);
+bool portalDesktopAvailable();
+void updateCachedPortalSetting(const QString& ns, const QString& key, const QVariant& value);
+void refreshPortalSettingsAsync(QObject* context, std::function<void()> onDone);
+void invalidatePortalSettingsCache();
 
 QString hex(QRgb c);
 

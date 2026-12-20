@@ -247,7 +247,7 @@ class AppModel : public QObject {
     // catalogState() through Loading -> Success/Error, emitting
     // catalogStateChanged() at each transition.
     void refreshCatalogForSlot(const QString& slotId);
-    void refreshCatalogForConnection(const QString& connId);
+    void refreshCatalogForConnection(const QString& connId, bool forceRefresh = false);
 
     // `hostId` is the stable satellite id, which is also the connection id and
     // the catalog cache key. All three below are synchronous peeks that never
@@ -390,10 +390,13 @@ class AppModel : public QObject {
     void setDiscoverySurfaceActive(bool active);
     void rescanNow();
     void stopAllStreaming();
+    void setInspectionActive(bool active);
 
   signals:
     // Emitted after any field of state() changes.
     void stateChanged();
+    // Lightweight 1 Hz signal emitted when only per-slot live Hz numbers moved.
+    void slotRatesChanged();
     void discoveryActiveChanged();
 
     // Transient one-shot: errors are events, not state.
@@ -420,6 +423,7 @@ class AppModel : public QObject {
 
     bool isStreamingActive() const;
     void evaluateDiscovery();
+    void updateInputRateTimer();
     void triggerDiscoverySweep(bool force);
 
     void rebuild();
@@ -465,8 +469,11 @@ class AppModel : public QObject {
     void onWifiEvent(const net::ConnectionEvent& evt);
     // Called from UsbObserver on the Qt main thread, the only FSM-mutating one.
     void onUsbNotice(const reducer::UsbController& c, reducer::UsbNotice notice);
-    // Main thread only — it mutates the FSM.
+    // Main thread only — checks active Direct claims (health, poll rates, batteries)
+    // without touching /sys/class/hidraw.
     void pollUsbDirect();
+    void onUsbScanReady(const std::vector<source::usb::UsbDeviceInfo>& scan);
+    void updateUsbClaimsTimer();
 
     // The poll-rate half of pollUsbDirect: sample, translate to slot keys, prune. True when the
     // slot list has something new to render.
@@ -916,6 +923,9 @@ class AppModel : public QObject {
     bool sleeping_ = false;
     bool onDiscoverySurface_ = false;
     bool discoveryActive_ = false;
+    bool inspectionActive_ = false;
+    bool usbDepartureConfirmPending_ = false;
+    QString lastCatalogSatId_;
 };
 
 } // namespace dish

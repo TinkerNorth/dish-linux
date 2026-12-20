@@ -16,6 +16,12 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Hide internal symbols by default so ELF .dynsym stays minimal and LTO /
+# --gc-sections can strip dead code and inline across translation units.
+set(CMAKE_C_VISIBILITY_PRESET hidden)
+set(CMAKE_CXX_VISIBILITY_PRESET hidden)
+set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
+
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
@@ -27,7 +33,12 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(DISH_BUILD_TESTS    "Build the Dish test suite"            ON)
 option(DISH_ENABLE_WARNINGS "Treat compiler warnings as errors"   ON)
-option(DISH_ENABLE_LTO     "Enable LTO/IPO for Release builds"    ON)
+option(DISH_ENABLE_LTO     "Enable LTO/IPO for Release and RelWithDebInfo builds" ON)
+# Distro .deb/.rpm and Flatpak builds default OFF so qmlcachegen emits portable
+# bytecode that depends on Qt's public ABI only (Flatpak links dynamically
+# against the mutable org.kde.Platform runtime). Self-contained AppImage builds
+# bundle their own immutable Qt and turn this ON for full QML-to-C++ AOT.
+option(DISH_QML_AOT_CPP    "Compile QML bindings to C++ via qmlcachegen"          OFF)
 option(DISH_REQUIRE_TRANSLATIONS
     "Fail configuration when Qt Linguist tools are missing"       OFF)
 set(DISH_SANITIZER "" CACHE STRING
@@ -67,7 +78,8 @@ set(DISH_UDEV_RULES_DIR "${_dish_udev_rules_default}" CACHE STRING
 # outside itself; both turn this off and degrade to the SDL path.
 option(DISH_INSTALL_UDEV_RULES "Install the hidraw udev rule" ON)
 
-if(DISH_ENABLE_LTO AND CMAKE_BUILD_TYPE STREQUAL "Release")
+if(DISH_ENABLE_LTO AND DISH_SANITIZER STREQUAL ""
+   AND CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo)$")
     include(CheckIPOSupported)
     check_ipo_supported(RESULT _ipo_supported OUTPUT _ipo_error)
     if(_ipo_supported)
@@ -125,6 +137,18 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
         -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack)
 endif()
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+# Dead-code elimination for Release and RelWithDebInfo builds (non-sanitizer):
+# place each function and data object in its own section so the linker can drop
+# unreachable code paths and reduce binary/page footprint.
+add_library(dish_optimized INTERFACE)
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(dish_optimized INTERFACE
+        $<$<AND:$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>>,$<STREQUAL:${DISH_SANITIZER},>>:-ffunction-sections>
+        $<$<AND:$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>>,$<STREQUAL:${DISH_SANITIZER},>>:-fdata-sections>)
+    target_link_options(dish_optimized INTERFACE
+        $<$<AND:$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>>,$<STREQUAL:${DISH_SANITIZER},>>:-Wl,--gc-sections>)
+endif()
 
 # --------------------------------------------------------------------------
 # Dependencies
@@ -705,6 +729,7 @@ target_link_libraries(dish_core
         dish_warnings
         dish_strict
         dish_hardened
+        dish_optimized
         # The Moonlight-host pairing/control crypto and the vendored ENet
         # transport. PRIVATE: no dish_core header exposes an OpenSSL or ENet
         # type across the library boundary.
@@ -734,7 +759,13 @@ set(DISH_UI_SOURCES
 
 qt_add_executable(Dish ${DISH_UI_SOURCES})
 set_target_properties(Dish PROPERTIES OUTPUT_NAME dish)
-target_link_libraries(Dish PRIVATE dish_core Qt6::Gui Qt6::Svg dish_warnings dish_strict dish_hardened)
+if(DISH_QML_AOT_CPP)
+    # Apply strict first-party warnings only to first-party UI sources when
+    # qmlcachegen generates C++ AOT translation units on the Dish target.
+    target_link_libraries(Dish PRIVATE dish_core Qt6::Gui Qt6::Svg dish_hardened dish_optimized)
+else()
+    target_link_libraries(Dish PRIVATE dish_core Qt6::Gui Qt6::Svg dish_warnings dish_strict dish_hardened dish_optimized)
+endif()
 # Debug information for the symbol upload in release.yml. Only builds that can
 # transmit carry it, the .deb and .rpm strip on packaging and linuxdeploy strips
 # the AppImage, so nothing shipped carries it.
@@ -811,7 +842,9 @@ qt_add_qml_module(dish_kit_face
 if(QT6_IS_SHARED_LIBS_BUILD)
     set_target_properties(dish_kit_face PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN ON)
 endif()
-set_target_properties(dish_kit_face PROPERTIES QT_QMLCACHEGEN_ARGUMENTS "--only-bytecode")
+if(NOT DISH_QML_AOT_CPP)
+    set_target_properties(dish_kit_face PROPERTIES QT_QMLCACHEGEN_ARGUMENTS "--only-bytecode")
+endif()
 target_link_libraries(dish_kit_face PRIVATE Qt6::Quick Qt6::Qml)
 
 qt_add_qml_module(Dish
@@ -873,18 +906,34 @@ endif()
 # so their directory has to be on the include path for it to compile.
 target_include_directories(Dish PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/qml/chrome)
 
-# Bytecode only, no C++ ahead-of-time compilation of the QML. The C++ that
-# qmlcachegen writes calls Qt's private QML API (QQmlPrivate::compositeMetaType
-# carries the Qt_6_PRIVATE_API symbol version), and a binary that imports one
-# private symbol is tied to the exact Qt build it was compiled against:
-# dpkg-shlibdeps wrote `qt6-declarative-private-abi (= 6.8.2)` into 2.8.1's
-# .deb and rpmbuild wrote `Qt_6.10_PRIVATE_API` into its .rpm, so the first
-# distribution Qt update would have made either uninstallable. Bytecode is
-# Qt's portable cache format, checked against the running Qt and recompiled
-# from the embedded source when it differs, so the packages depend on Qt's
-# public ABI only. The translation units it generates hold data, not code, so
-# they also need no warning carve-out.
-set_target_properties(Dish PROPERTIES QT_QMLCACHEGEN_ARGUMENTS "--only-bytecode")
+# Bytecode only by default (DISH_QML_AOT_CPP=OFF), so distro .deb/.rpm packages
+# and Flatpak (mutable org.kde.Platform runtime) depend on Qt's public ABI only:
+# qmlcachegen C++ AOT calls Qt_6_PRIVATE_API symbols tied to the exact Qt build.
+# Self-contained AppImage builds bundle immutable Qt and enable DISH_QML_AOT_CPP=ON.
+if(DISH_QML_AOT_CPP)
+    set(_dish_first_party_ui_cpp
+        src/UI/CrashHandler.cpp
+        src/UI/common/ExternalLink.cpp
+        src/main.cpp
+        src/qml/QmlEntryPoint.cpp
+        src/qml/chrome/ThemeBridge.cpp
+        src/qml/chrome/TokensBridge.cpp)
+    get_target_property(_dish_warn_opts dish_warnings INTERFACE_COMPILE_OPTIONS)
+    get_target_property(_dish_strict_opts dish_strict INTERFACE_COMPILE_OPTIONS)
+    set(_dish_ui_warn_opts "")
+    if(_dish_warn_opts)
+        list(APPEND _dish_ui_warn_opts ${_dish_warn_opts})
+    endif()
+    if(_dish_strict_opts)
+        list(APPEND _dish_ui_warn_opts ${_dish_strict_opts})
+    endif()
+    if(_dish_ui_warn_opts)
+        set_source_files_properties(${_dish_first_party_ui_cpp}
+            PROPERTIES COMPILE_OPTIONS "${_dish_ui_warn_opts}")
+    endif()
+else()
+    set_target_properties(Dish PROPERTIES QT_QMLCACHEGEN_ARGUMENTS "--only-bytecode")
+endif()
 
 target_link_libraries(Dish PRIVATE dish_kit_face dish_kit_faceplugin Qt6::Quick Qt6::Qml Qt6::QuickControls2)
 

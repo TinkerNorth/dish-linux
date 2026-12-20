@@ -134,6 +134,15 @@ Kit.Page {
         page.syncModelByKey(foundSatelliteModel, "pcId", rows);
     }
 
+    function syncMoonlightBoundCounts() {
+        for (let i = 0; i < moonlightPcModel.count; ++i) {
+            const id = moonlightPcModel.get(i).pcUuid;
+            const nextCount = App.hostBoundSlotCount(id);
+            if (moonlightPcModel.get(i).pcBoundYours !== nextCount)
+                moonlightPcModel.setProperty(i, "pcBoundYours", nextCount);
+        }
+    }
+
     function syncPcLists() {
         page.syncMoonlightPcs();
         page.syncFoundSatellites();
@@ -149,7 +158,7 @@ Kit.Page {
     Connections {
         target: App
         function onStateChanged() {
-            page.syncPcLists();
+            page.syncMoonlightBoundCounts();
             if (App.pairingActive && !pairDialog.visible) {
                 const name = App.pairingServerName;
                 const id = App.pairingServerId;

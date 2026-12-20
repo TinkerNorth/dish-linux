@@ -425,6 +425,8 @@ void fetchSnapshotThrough(dish::AppModel* model, const QString& connectionKey, i
 AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
     : QObject(parent), model_(model), slotModel_(this), connectionModel_(this) {
     QObject::connect(model_, &dish::AppModel::stateChanged, this, &AppViewModel::onStateChanged);
+    QObject::connect(model_, &dish::AppModel::slotRatesChanged, this,
+                     &AppViewModel::onSlotRatesChanged);
     QObject::connect(model_, &dish::AppModel::errorMessage, this, &AppViewModel::errorMessage);
     QObject::connect(model_->connections(), &composer::ConnectionCoordinator::connectionsChanged,
                      this, &AppViewModel::onConnectionsChanged);
@@ -804,11 +806,22 @@ void AppViewModel::onStateChanged() {
     if (tally.live > lastOnlineCount_) { emit pairingSucceeded(); }
     lastOnlineCount_ = tally.live;
 
-    // A device attach or detach also moves the slot list, so the deadzone rows may have changed
-    // with it.
-    emit deadzonesChanged();
+    // Emit deadzonesChanged() only when the deadzone device list or values actually moved.
+    emitDeadzonesIfChanged();
 
     emit stateChanged();
+}
+
+void AppViewModel::onSlotRatesChanged() {
+    slotModel_.updateLiveRates(model_->state().slotList);
+    emit slotRatesChanged();
+}
+
+void AppViewModel::emitDeadzonesIfChanged() {
+    const QVariantList next = deadzoneDevices();
+    if (next == lastDeadzoneDevices_) { return; }
+    lastDeadzoneDevices_ = next;
+    emit deadzonesChanged();
 }
 
 void AppViewModel::onConnectionsChanged() {
@@ -1090,8 +1103,8 @@ int AppViewModel::emulateCurrentType(const QString& slotId) const {
     return model_->currentTypeFor(effectiveSlotId(slotId));
 }
 
-void AppViewModel::refreshEmulateForHost(const QString& connectionId) {
-    model_->refreshCatalogForConnection(connectionId);
+void AppViewModel::refreshEmulateForHost(const QString& connectionId, bool force) {
+    model_->refreshCatalogForConnection(connectionId, force);
 }
 
 QVariantList AppViewModel::emulateTypesForHost(const QString& connectionId) const {
@@ -1974,12 +1987,12 @@ void AppViewModel::setDeadzones(const QString& deviceId, int stickFlat, int trig
     // re-tune the hot path without a re-attach.
     model_->deadzoneRepository()->setDeadzones(deviceId, dz);
     model_->applyDeadzones(deviceId, dz);
-    emit deadzonesChanged();
+    emitDeadzonesIfChanged();
 }
 
 void AppViewModel::setMotionEnabled(const QString& deviceId, bool enabled) {
     model_->motionEnabledStore()->setEnabled(effectiveSlotId(deviceId).toStdString(), enabled);
-    emit deadzonesChanged();
+    emitDeadzonesIfChanged();
 }
 
 // ── Configure-controls (raw-joystick remap) ──────────────────────────────────
@@ -3134,6 +3147,7 @@ void AppViewModel::copyToClipboard(const QString& text) const {
 void AppViewModel::startInputInspection(const QString& slotId) {
     if (slotId != inspectedSlotId_) { dropStickTest(); }
     inspectedSlotId_ = slotId;
+    model_->setInspectionActive(true);
     inspectionTimer_->start();
     onInspectionTick();
 }
@@ -3151,6 +3165,7 @@ void AppViewModel::stopInputInspection() {
     inspectionTimer_->stop();
     dropStickTest();
     inspectedSlotId_.clear();
+    model_->setInspectionActive(false);
     publishInputSnapshot({});
     publishStickTest(steadyNowMs());
 }

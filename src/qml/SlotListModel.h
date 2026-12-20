@@ -103,6 +103,10 @@ class SlotListModel : public QAbstractListModel {
     // quiet 1 Hz telemetry tick never resets the ListView.
     void setState(const QList<models::ControllerSlot>& slotList);
 
+    // Targeted 1 Hz rate update: diffs only the rate/claim-progress roles on
+    // slots whose liveRates actually changed, avoiding full 45-role evaluation.
+    void updateLiveRates(const QList<models::ControllerSlot>& slotList);
+
     // Pushed on the coordinator's connectionsChanged. Scopes its dataChanged to
     // the join roles so the ~1 Hz latency tick refreshes the Home wire labels
     // without re-evaluating every slot-side binding.

@@ -23,6 +23,8 @@ Kit.Page {
     property string slotName: ""
 
     property var detail: ({ exists: false })
+    property int liveGamepadHz: 0
+    property int liveMotionHz: 0
     property bool motionOn: true
     property bool rumbleOn: true
     property bool micOn: false
@@ -38,6 +40,10 @@ Kit.Page {
     property string initialHostId: ""
     property int initialType: -1
     property var types: []
+    // Per-open-session guards: model update signals must never re-trigger
+    // Moonlight probes/applist calls or Satellite catalog fetches for the same host.
+    property string probedMoonlightHostId: ""
+    property string fetchedCatalogHostId: ""
 
     property bool applyPendingFromHere: false
     property string applyErrorMessage: ""
@@ -113,17 +119,9 @@ Kit.Page {
     LinkVocabulary { id: linkWords }
     Kit.LiveStat { id: rateFormatter; visible: false }
 
-    function refresh() {
-        const nextDetail = App.slotDetail(page.slotId);
-        page.detail = nextDetail;
-        if (!nextDetail.exists)
+    function refreshHardwareSwitches() {
+        if (!page.detail.exists)
             return;
-
-        if (nextDetail.slotId && nextDetail.slotId !== page.slotId) {
-            page.slotId = nextDetail.slotId;
-            bindingDraft.slotId = nextDetail.slotId;
-        }
-
         page.motionOn = App.motionEnabledFor(page.slotId);
         page.rumbleOn = App.rumbleEnabledFor(page.slotId);
         page.micOn = App.micEnabledFor(page.slotId);
@@ -131,8 +129,8 @@ Kit.Page {
         page.steamTrackpads = App.steamTrackpadsFor(page.slotId);
         page.trackpadPick = App.trackpadPickFor(page.slotId);
         page.trackpadChoices = App.trackpadPickChoicesFor(page.slotId);
-        page.hostTouchpadMode = nextDetail.boundConnectionId
-                                ? App.touchpadModeFor(nextDetail.boundConnectionId)
+        page.hostTouchpadMode = page.detail.boundConnectionId
+                                ? App.touchpadModeFor(page.detail.boundConnectionId)
                                 : "pad";
 
         bindingDraft.motionOn = page.motionOn;
@@ -140,13 +138,57 @@ Kit.Page {
         bindingDraft.micOn = page.micOn;
         bindingDraft.speakerOn = page.speakerOn;
         bindingDraft.steamTrackpads = page.steamTrackpads;
+    }
+
+    function refreshLiveRates() {
+        if (!page.detail.exists)
+            return;
+        const nextDetail = App.slotDetail(page.slotId);
+        if (!nextDetail.exists)
+            return;
+        page.liveGamepadHz = nextDetail.gamepadHz || 0;
+        page.liveMotionHz = nextDetail.motionHz || 0;
+    }
+
+    function refresh() {
+        const nextDetail = App.slotDetail(page.slotId);
+        page.detail = nextDetail;
+        if (!nextDetail.exists)
+            return;
+
+        page.liveGamepadHz = nextDetail.gamepadHz || 0;
+        page.liveMotionHz = nextDetail.motionHz || 0;
+
+        if (nextDetail.slotId && nextDetail.slotId !== page.slotId) {
+            page.slotId = nextDetail.slotId;
+            bindingDraft.slotId = nextDetail.slotId;
+        }
+
+        page.refreshHardwareSwitches();
         bindingDraft.padClaimable = nextDetail.pathSupported === true && !nextDetail.bluetooth;
         bindingDraft.padName = nextDetail.name || "";
 
-        if (!page.seeded || (!page.dirty && !page.userEditedDraft))
+        const moonHost = App.moonlightBoundHost(page.slotId);
+        const currentBoundId = moonHost.length > 0 ? moonHost : (nextDetail.boundConnectionId || "");
+        const currentStartPath = nextDetail.desiredPath || "standard";
+        const modelBindingMoved = currentBoundId !== page.initialHostId
+                                  || currentStartPath !== page.initialPath;
+
+        if (!page.seeded || (!page.dirty && !page.userEditedDraft && modelBindingMoved))
             page.seedDraftFromModel();
         else
             bindingDraft.sanitize();
+    }
+
+    function activateMoonlightHostOnce(hostId, force) {
+        if (hostId.length === 0)
+            return;
+        if (!force && page.probedMoonlightHostId === hostId) {
+            sessionSection.refresh();
+            return;
+        }
+        page.probedMoonlightHostId = hostId;
+        sessionSection.activated();
     }
 
     function seedDraftFromModel() {
@@ -170,12 +212,12 @@ Kit.Page {
             const det = App.connectionDetail(boundId);
             const kind = det.kind === "moonlight" ? "moonlight" : "satellite";
             bindingDraft.chooseDestination(boundId, det.label || page.detail.boundLabel || boundId, kind);
-            page.loadTypesForHost(boundId, kind);
+            page.loadTypesForHost(boundId, kind, false);
             page.initialPath = startPath;
             page.initialHostId = boundId;
             page.initialType = bindingDraft.type;
             if (kind === "moonlight")
-                sessionSection.activated();
+                page.activateMoonlightHostOnce(boundId, false);
         } else {
             const smart = App.smartBindingDefault(page.slotId);
             page.initialPath = startPath;
@@ -185,9 +227,9 @@ Kit.Page {
                 const smartDet = App.connectionDetail(smart.hostId);
                 const smartLabel = smartDet.label || smart.hostId;
                 bindingDraft.chooseDestination(smart.hostId, smartLabel, smart.hostKind);
-                page.loadTypesForHost(smart.hostId, smart.hostKind);
+                page.loadTypesForHost(smart.hostId, smart.hostKind, false);
                 if (smart.hostKind === "moonlight")
-                    sessionSection.activated();
+                    page.activateMoonlightHostOnce(smart.hostId, false);
             } else {
                 bindingDraft.hostId = "";
                 bindingDraft.hostName = "";
@@ -201,30 +243,50 @@ Kit.Page {
         page.userEditedDraft = false;
     }
 
-    function loadTypesForHost(hostId, kind) {
+    function typesEqual(a, b) {
+        if (!a || !b || a.length !== b.length)
+            return false;
+        for (let i = 0; i < a.length; ++i) {
+            if (a[i].type !== b[i].type || a[i].name !== b[i].name
+                    || (a[i].description || "") !== (b[i].description || "")) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    function loadTypesForHost(hostId, kind, forceFetch) {
         if (hostId.length === 0) {
-            page.types = [];
+            if (page.types.length > 0)
+                page.types = [];
             return;
         }
         if (kind === "moonlight") {
-            page.types = [
+            const moonTypes = [
                 { type: App.moonlightAutoType, name: qsTr("Auto (Match controller)"), description: qsTr("PlayStation if motion-capable, otherwise Xbox.") },
                 { type: 1, name: qsTr("Xbox"), description: qsTr("Broadest Windows game compatibility.") },
                 { type: 2, name: qsTr("PlayStation"), description: qsTr("Carries gyro and touchpad over Moonlight.") },
                 { type: 3, name: qsTr("Nintendo"), description: qsTr("Nintendo Switch Pro layout.") }
             ];
+            if (!page.typesEqual(page.types, moonTypes))
+                page.types = moonTypes;
             const currentMoonType = App.moonlightBindingType(hostId, page.slotId);
             bindingDraft.chooseType(currentMoonType, page.typeNameFor(currentMoonType));
             return;
         }
-        App.refreshEmulateForHost(hostId);
+        if (forceFetch || page.fetchedCatalogHostId !== hostId) {
+            page.fetchedCatalogHostId = hostId;
+            App.refreshEmulateForHost(hostId, forceFetch === true);
+        }
         page.reloadSatelliteTypes(hostId);
     }
 
     function reloadSatelliteTypes(hostId) {
         if (hostId.length === 0 || bindingDraft.hostIsMoonlight)
             return;
-        page.types = App.emulateTypesForHost(hostId);
+        const nextTypes = App.emulateTypesForHost(hostId);
+        if (!page.typesEqual(page.types, nextTypes))
+            page.types = nextTypes;
         let picked = App.emulateCurrentTypeForHost(hostId, page.slotId);
         if (picked < 0 && page.types.length > 0)
             picked = page.types[0].type;
@@ -345,6 +407,7 @@ Kit.Page {
     }
 
     Component.onCompleted: page.refresh()
+    StackView.onActivated: page.refreshHardwareSwitches()
 
     Connections {
         target: App
@@ -357,8 +420,8 @@ Kit.Page {
                 pairDialog.openFor(id, name);
             }
         }
+        function onSlotRatesChanged() { page.refreshLiveRates(); }
         function onGlobalFeaturesChanged() { bindingDraft.sanitize(); }
-        function onDeadzonesChanged() { page.refresh(); }
         function onEmulateStateChanged() {
             if (!bindingDraft.hostIsMoonlight && bindingDraft.hostId.length > 0)
                 page.reloadSatelliteTypes(bindingDraft.hostId);
@@ -484,12 +547,12 @@ Kit.Page {
                         spacing: Tokens.s5
 
                         Kit.LiveStat {
-                            visible: (page.detail.gamepadHz || 0) > 0
-                            text: rateFormatter.rateText(page.detail.gamepadHz || 0, page.detail.usbDirect === true)
+                            visible: page.liveGamepadHz > 0
+                            text: rateFormatter.rateText(page.liveGamepadHz, page.detail.usbDirect === true)
                         }
                         Kit.LiveStat {
-                            visible: (page.detail.motionHz || 0) > 0
-                            text: qsTr("motion %1").arg(rateFormatter.rateText(page.detail.motionHz || 0, true))
+                            visible: page.liveMotionHz > 0
+                            text: qsTr("motion %1").arg(rateFormatter.rateText(page.liveMotionHz, true))
                         }
                         Kit.LiveStat {
                             visible: (page.detail.batteryLevel !== undefined && page.detail.batteryLevel !== 255)
@@ -651,7 +714,7 @@ Kit.Page {
                             onClicked: {
                                 page.userEditedDraft = true;
                                 bindingDraft.chooseDestination(satOpt.connectionId, satOpt.label, "satellite");
-                                page.loadTypesForHost(satOpt.connectionId, "satellite");
+                                page.loadTypesForHost(satOpt.connectionId, "satellite", false);
                             }
                         }
                     }
@@ -686,8 +749,8 @@ Kit.Page {
                                 bindingDraft.chooseDestination(moonOpt.modelData.uuid,
                                                                moonOpt.hostLabel,
                                                                "moonlight");
-                                page.loadTypesForHost(moonOpt.modelData.uuid, "moonlight");
-                                sessionSection.activated();
+                                page.loadTypesForHost(moonOpt.modelData.uuid, "moonlight", false);
+                                page.activateMoonlightHostOnce(moonOpt.modelData.uuid, false);
                             }
                         }
                     }
@@ -744,7 +807,7 @@ Kit.Page {
                             visible: !bindingDraft.hostIsMoonlight && App.emulateError.length > 0
                             size: Kit.DishButton.Small
                             text: qsTr("Retry")
-                            onClicked: App.refreshEmulateForHost(bindingDraft.hostId)
+                            onClicked: App.refreshEmulateForHost(bindingDraft.hostId, true)
                         }
                     }
 

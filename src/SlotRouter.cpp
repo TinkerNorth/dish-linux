@@ -66,6 +66,17 @@ SlotRouter::RouteTable::feedbackFor(const QString& connectionId) const {
     return nullptr;
 }
 
+const SlotRouter::FeedbackRoute*
+SlotRouter::RouteTable::moonlightFeedbackFor(std::string_view hostUuid,
+                                             std::uint8_t controllerNumber) const {
+    for (const MoonlightFeedback& entry : moonlightFeedback) {
+        if (entry.controllerNumber == controllerNumber && entry.hostUuid == hostUuid) {
+            return &entry.route;
+        }
+    }
+    return nullptr;
+}
+
 const SlotRouter::MicRoute* SlotRouter::RouteTable::micFor(const std::string& slotId) const {
     for (const MicRoute& route : mics) {
         if (route.slotId == slotId) { return &route; }
@@ -247,27 +258,61 @@ void SlotRouter::recordLane(const FeedbackRoute& route, diagnostics::OutputLane 
 std::unique_ptr<const SlotRouter::RouteTable> SlotRouter::build(const QStringList& slotIds) const {
     auto table = std::make_unique<RouteTable>();
     const auto bindings = deps_.hub->bindings();
+    // Global AND per-controller gates (D-4), pre-folded on the GUI thread so hot input
+    // threads never touch QObject or QSettings.
+    const bool globalMotion = deps_.features == nullptr || deps_.features->motionEnabled();
+    const bool globalTouchpad = deps_.features == nullptr || deps_.features->touchpadEnabled();
+
     for (const QString& slotId : slotIds) {
         const std::string id = slotId.toStdString();
         const auto index = deps_.processor->add(id);
         const QString connectionId = bindings.value(slotId);
         net::WifiConnection* conn =
             connectionId.isEmpty() ? nullptr : deps_.wifi->get(connectionId);
-        if (conn == nullptr) { continue; }
-        auto target = conn->sendTarget();
-        if (!target.has_value()) { continue; }
-        table->mics.push_back(MicRoute{id, target->client, target->controllerIndex});
-        if (!index.has_value()) { continue; }
-        InputRoute& route = table->inputs[*index];
-        route.client = std::move(target->client);
-        route.controllerIndex = target->controllerIndex;
-        // Global AND per-controller gates (D-4), pre-folded on the GUI thread so hot input
-        // threads never touch QObject or QSettings.
-        const bool globalMotion = deps_.features == nullptr || deps_.features->motionEnabled();
-        const bool globalTouchpad = deps_.features == nullptr || deps_.features->touchpadEnabled();
-        route.motion = globalMotion && deps_.motionEnabled->isEnabled(id);
-        route.touchpad = globalTouchpad;
+        if (conn != nullptr) {
+            auto target = conn->sendTarget();
+            if (target.has_value()) {
+                table->mics.push_back(MicRoute{id, target->client, target->controllerIndex});
+                if (index.has_value()) {
+                    InputRoute& route = table->inputs[*index];
+                    route.client = std::move(target->client);
+                    route.controllerIndex = target->controllerIndex;
+                    route.motion = globalMotion && deps_.motionEnabled->isEnabled(id);
+                    route.touchpad = globalTouchpad;
+                }
+                continue;
+            }
+        }
+        if (index.has_value()) {
+            const auto moonIt = moonlightRoutes_.find(id);
+            if (moonIt != moonlightRoutes_.end()) {
+                InputRoute& route = table->inputs[*index];
+                route.moonlight = moonIt->second;
+                route.motion = globalMotion;
+                route.touchpad = globalTouchpad;
+            }
+        }
     }
+
+    // Cover Moonlight routes whose slot has not yet appeared in `slotIds` and
+    // build every Moonlight-bound slot's feedback route inside the same table.
+    table->moonlightFeedback.reserve(moonlightRoutes_.size());
+    for (const auto& [slotId, routes] : moonlightRoutes_) {
+        if (const auto index = deps_.processor->add(slotId); index.has_value()) {
+            InputRoute& route = table->inputs[*index];
+            if (!route.client && !route.moonlight.report) {
+                route.moonlight = routes;
+                route.motion = globalMotion;
+                route.touchpad = globalTouchpad;
+            }
+        }
+        MoonlightFeedback fb;
+        fb.hostUuid = routes.hostUuid;
+        fb.controllerNumber = routes.controllerNumber;
+        fb.route = liveRoute(QString::fromStdString(slotId));
+        table->moonlightFeedback.push_back(std::move(fb));
+    }
+
     for (auto it = bindings.cbegin(); it != bindings.cend(); ++it) {
         FeedbackRoute route = liveRoute(it.key());
         route.connectionId = it.value();
@@ -277,7 +322,27 @@ std::unique_ptr<const SlotRouter::RouteTable> SlotRouter::build(const QStringLis
 }
 
 void SlotRouter::republish(const QStringList& slotIds) {
-    std::unique_ptr<const RouteTable> next = build(slotIds);
+    if (&slotIds != &lastSlotIds_) { lastSlotIds_ = slotIds; }
+    std::unique_ptr<const RouteTable> next = build(lastSlotIds_);
+    bool anySdlRoute = false;
+    for (const QString& slotId : lastSlotIds_) {
+        const std::string id = slotId.toStdString();
+        if (reducer::parseDirectSlotId(id).has_value()) { continue; }
+        const auto index = deps_.processor->find(id);
+        if (index.has_value() &&
+            (next->inputs[*index].client != nullptr || next->inputs[*index].moonlight.report)) {
+            anySdlRoute = true;
+            break;
+        }
+    }
+    if (!anySdlRoute) {
+        for (const auto& [slotId, routes] : moonlightRoutes_) {
+            if (!reducer::parseDirectSlotId(slotId).has_value() && routes.report) {
+                anySdlRoute = true;
+                break;
+            }
+        }
+    }
     std::unique_ptr<const RouteTable> retired;
     {
         std::lock_guard<thread::TrackedMutex> lock(routesMtx_);
@@ -287,167 +352,159 @@ void SlotRouter::republish(const QStringList& slotIds) {
         grace_.waitQuiescent();
         mics_->grace.waitQuiescent();
     }
-    // A Moonlight host's feedback follows the same changes: a claim, a pad, the rumble switch.
-    if (anyMoonlight_.load(std::memory_order_relaxed)) { refreshMoonlightFeedback(); }
+    if (deps_.bridge != nullptr) { deps_.bridge->setStreamingActive(anySdlRoute); }
     // A client the old table held last is released here, outside the lock. Its session handed it
     // to the reaper when it let it go, and the reaper closes it, so the release joins nothing.
 }
 
 void SlotRouter::setMoonlightRoutes(const QString& slotId, MoonlightRoutes routes) {
-    {
-        std::lock_guard<thread::TrackedMutex> lock(moonlightMtx_);
-        if (routes.report) {
-            moonlightRoutes_[slotId.toStdString()] = std::move(routes);
-        } else {
-            moonlightRoutes_.erase(slotId.toStdString());
-        }
-        anyMoonlight_.store(!moonlightRoutes_.empty(), std::memory_order_relaxed);
+    if (routes.report) {
+        moonlightRoutes_[slotId.toStdString()] = std::move(routes);
+    } else {
+        moonlightRoutes_.erase(slotId.toStdString());
     }
-    refreshMoonlightFeedback();
+    republish(lastSlotIds_);
 }
 
-void SlotRouter::refreshMoonlightFeedback() {
-    std::vector<MoonlightFeedback> next;
-    {
-        std::lock_guard<thread::TrackedMutex> lock(moonlightMtx_);
-        next.reserve(moonlightRoutes_.size());
-        for (const auto& [slotId, routes] : moonlightRoutes_) {
-            MoonlightFeedback feedback;
-            feedback.hostUuid = routes.hostUuid;
-            feedback.controllerNumber = routes.controllerNumber;
-            feedback.route.slotId = QString::fromStdString(slotId);
-            next.push_back(std::move(feedback));
+class SlotRouter::MoonlightReadGuard {
+  public:
+    MoonlightReadGuard(Grace& grace, std::atomic<std::uint64_t>& taken) noexcept
+        : grace_(grace), taken_(taken) {
+        std::uint64_t mask = taken_.load(std::memory_order_relaxed);
+        for (;;) {
+            if (mask == kFullMask) { return; }
+            const auto bit = static_cast<std::size_t>(std::countr_one(mask));
+            if (bit >= kMoonlightParticipants) { return; }
+            if (taken_.compare_exchange_weak(mask, mask | (std::uint64_t{1} << bit),
+                                             std::memory_order_acquire,
+                                             std::memory_order_relaxed)) {
+                bit_ = bit;
+                acquired_ = true;
+                grace_.enter(kMoonlightOffset + bit_);
+                return;
+            }
         }
     }
-    // Built with the lock released: a live route reads the bridge, the USB manager and the stores.
-    for (MoonlightFeedback& feedback : next) { feedback.route = liveRoute(feedback.route.slotId); }
-    std::lock_guard<thread::TrackedMutex> lock(moonlightMtx_);
-    moonlightFeedback_.swap(next);
-}
+    ~MoonlightReadGuard() {
+        if (!acquired_) { return; }
+        grace_.exit(kMoonlightOffset + bit_);
+        taken_.fetch_and(~(std::uint64_t{1} << bit_), std::memory_order_release);
+    }
 
-std::optional<SlotRouter::FeedbackRoute>
-SlotRouter::moonlightFeedbackRoute(std::string_view hostUuid, std::uint8_t controllerNumber) const {
-    if (!anyMoonlight_.load(std::memory_order_relaxed)) { return std::nullopt; }
-    std::lock_guard<thread::TrackedMutex> lock(moonlightMtx_);
-    for (const MoonlightFeedback& feedback : moonlightFeedback_) {
-        if (feedback.controllerNumber == controllerNumber && feedback.hostUuid == hostUuid) {
-            return feedback.route;
-        }
+    MoonlightReadGuard(const MoonlightReadGuard&) = delete;
+    MoonlightReadGuard& operator=(const MoonlightReadGuard&) = delete;
+    MoonlightReadGuard(MoonlightReadGuard&&) = delete;
+    MoonlightReadGuard& operator=(MoonlightReadGuard&&) = delete;
+
+    bool acquired() const noexcept { return acquired_; }
+
+  private:
+    static constexpr std::uint64_t kFullMask =
+        (std::uint64_t{1} << kMoonlightParticipants) - std::uint64_t{1};
+    Grace& grace_;
+    std::atomic<std::uint64_t>& taken_;
+    std::size_t bit_ = 0;
+    bool acquired_ = false;
+};
+
+template <typename Deliver>
+void SlotRouter::withMoonlightFeedback(std::string_view hostUuid, std::uint8_t controllerNumber,
+                                       Deliver&& deliver) {
+    const MoonlightReadGuard guard(grace_, moonlightTaken_);
+    if (!guard.acquired()) { return; }
+    const RouteTable* table = table_.load(std::memory_order_seq_cst);
+    if (table == nullptr) { return; }
+    if (const FeedbackRoute* route = table->moonlightFeedbackFor(hostUuid, controllerNumber)) {
+        deliver(*route);
     }
-    return std::nullopt;
 }
 
 void SlotRouter::moonlightRumble(std::string_view hostUuid, std::uint8_t controllerNumber,
                                  std::uint16_t strong, std::uint16_t weak) {
-    const auto route = moonlightFeedbackRoute(hostUuid, controllerNumber);
-    if (!route.has_value()) { return; }
-    // Duration 0: the host refreshes rumble on its own schedule and a stop is an explicit 0,0.
-    const auto command = reducer::rumbleTheUserAllows({strong, weak, 0}, route->rumbleOn);
-    routeRumble(*route, command.strong, command.weak, command.durationMs);
+    withMoonlightFeedback(hostUuid, controllerNumber, [this, strong, weak](const FeedbackRoute& r) {
+        // Duration 0: the host refreshes rumble on its own schedule and a stop is an explicit 0,0.
+        const auto command = reducer::rumbleTheUserAllows({strong, weak, 0}, r.rumbleOn);
+        routeRumble(r, command.strong, command.weak, command.durationMs);
+    });
 }
 
 // The same gate as a satellite's MSG_LIGHTBAR: "Off" leaves the LED untouched.
 void SlotRouter::moonlightLightbar(std::string_view hostUuid, std::uint8_t controllerNumber,
                                    std::uint8_t r, std::uint8_t g, std::uint8_t b) {
-    const auto color = lightbarColorFromRgb(r, g, b, deps_.features->lightbarFollowGame());
+    const bool followGame = deps_.features == nullptr || deps_.features->lightbarFollowGame();
+    const auto color = lightbarColorFromRgb(r, g, b, followGame);
     if (!color.has_value()) { return; }
-    const auto route = moonlightFeedbackRoute(hostUuid, controllerNumber);
-    if (!route.has_value()) { return; }
-    routeLightbar(*route, color->r, color->g, color->b);
+    withMoonlightFeedback(hostUuid, controllerNumber, [this, color](const FeedbackRoute& route) {
+        routeLightbar(route, color->r, color->g, color->b);
+    });
 }
 
-template <typename Sender>
-Sender SlotRouter::moonlightSender(const DeviceId& id, Sender MoonlightRoutes::* member) const {
-    if (!anyMoonlight_.load(std::memory_order_relaxed)) { return {}; }
-    std::lock_guard<thread::TrackedMutex> lock(moonlightMtx_);
-    const auto it = moonlightRoutes_.find(id);
-    if (it == moonlightRoutes_.end()) { return {}; }
-    return it->second.*member;
-}
-
-void SlotRouter::report(DeviceIndex index, const DeviceId& id, const DeviceState& s) {
-    {
-        const thread::GraceGuard guard(grace_, index);
-        if (const RouteTable* table = table_.load(std::memory_order_seq_cst)) {
-            const InputRoute& route = table->inputs[index];
-            if (route.client) {
-                route.client->sendReport(route.controllerIndex, s.wButtons, s.lt, s.rt, s.lx, s.ly,
-                                         s.rx, s.ry, s.extButtons);
-                return;
-            }
-        }
+void SlotRouter::report(DeviceIndex index, const DeviceId& /*id*/, const DeviceState& s) {
+    const thread::GraceGuard guard(grace_, index);
+    const RouteTable* table = table_.load(std::memory_order_seq_cst);
+    if (table == nullptr) { return; }
+    const InputRoute& route = table->inputs[index];
+    if (route.client) {
+        route.client->sendReport(route.controllerIndex, s.wButtons, s.lt, s.rt, s.lx, s.ly, s.rx,
+                                 s.ry, s.extButtons);
+        return;
     }
-    // A slot bound to a Moonlight host has no session route and streams there instead, outside
-    // the lock: the session takes its own.
-    if (const auto send = moonlightSender(id, &MoonlightRoutes::report)) { send(s); }
+    if (route.moonlight.report) { route.moonlight.report(s); }
 }
 
-void SlotRouter::motion(DeviceIndex index, const DeviceId& id, const MotionSample& sample,
+void SlotRouter::motion(DeviceIndex index, const DeviceId& /*id*/, const MotionSample& sample,
                         std::uint32_t timestampDeltaUs) {
-    {
-        const thread::GraceGuard guard(grace_, index);
-        if (const RouteTable* table = table_.load(std::memory_order_seq_cst)) {
-            const InputRoute& route = table->inputs[index];
-            if (route.client) {
-                if (route.motion) {
-                    route.client->sendMotion(route.controllerIndex, sample.gyroX, sample.gyroY,
-                                             sample.gyroZ, sample.accelX, sample.accelY,
-                                             sample.accelZ, timestampDeltaUs);
-                }
-                return;
-            }
+    const thread::GraceGuard guard(grace_, index);
+    const RouteTable* table = table_.load(std::memory_order_seq_cst);
+    if (table == nullptr) { return; }
+    const InputRoute& route = table->inputs[index];
+    if (route.client) {
+        if (route.motion) {
+            route.client->sendMotion(route.controllerIndex, sample.gyroX, sample.gyroY,
+                                     sample.gyroZ, sample.accelX, sample.accelY, sample.accelZ,
+                                     timestampDeltaUs);
         }
+        return;
     }
-    if (deps_.features != nullptr && !deps_.features->motionEnabled()) { return; }
-    if (const auto send = moonlightSender(id, &MoonlightRoutes::motion)) { send(sample); }
+    if (route.moonlight.motion && route.motion) { route.moonlight.motion(sample); }
 }
 
-void SlotRouter::battery(DeviceIndex index, const DeviceId& id, const BatterySample& sample) {
-    {
-        const thread::GraceGuard guard(grace_, index);
-        if (const RouteTable* table = table_.load(std::memory_order_seq_cst)) {
-            const InputRoute& route = table->inputs[index];
-            if (route.client) {
-                route.client->sendBattery(route.controllerIndex, sample.level, sample.status);
-                return;
-            }
-        }
+void SlotRouter::battery(DeviceIndex index, const DeviceId& /*id*/, const BatterySample& sample) {
+    const thread::GraceGuard guard(grace_, index);
+    const RouteTable* table = table_.load(std::memory_order_seq_cst);
+    if (table == nullptr) { return; }
+    const InputRoute& route = table->inputs[index];
+    if (route.client) {
+        route.client->sendBattery(route.controllerIndex, sample.level, sample.status);
+        return;
     }
-    // A Moonlight host that declared CAP_BATTERY is waiting for exactly this.
-    if (const auto send = moonlightSender(id, &MoonlightRoutes::battery)) { send(sample); }
+    if (route.moonlight.battery) { route.moonlight.battery(sample); }
 }
 
-void SlotRouter::touchpad(DeviceIndex index, const DeviceId& id, const TouchpadSample& s) {
-    {
-        const thread::GraceGuard guard(grace_, index);
-        if (const RouteTable* table = table_.load(std::memory_order_seq_cst)) {
-            const InputRoute& route = table->inputs[index];
-            if (route.client) {
-                if (!route.touchpad) { return; }
-                // Mouse-mode timing scales by the delta between uptime-ms stamps, so a frame keeps
-                // the stamp its source gave it (a heal repeats one) and an unstamped one gets now.
-                const std::uint32_t eventTimeMs =
-                    s.eventTimeMs != 0
-                        ? s.eventTimeMs
-                        : static_cast<std::uint32_t>(
-                              std::chrono::duration_cast<std::chrono::milliseconds>(
-                                  std::chrono::steady_clock::now().time_since_epoch())
-                                  .count());
-                const auto fwd = reducer::assembleTouchpadForward(
-                    s.finger0Active, s.finger0Id, s.finger0X, s.finger0Y, s.finger1Active,
-                    s.finger1Id, s.finger1X, s.finger1Y, s.buttonPressed, eventTimeMs);
-                route.client->sendTouchpad(
-                    route.controllerIndex, fwd.finger0Active, fwd.finger0Id, fwd.finger0X,
-                    fwd.finger0Y, fwd.finger1Active, fwd.finger1Id, fwd.finger1X, fwd.finger1Y,
-                    fwd.buttonPressed, fwd.eventTimeMs, s.rightPressed, s.scrollV);
-                return;
-            }
-        }
+void SlotRouter::touchpad(DeviceIndex index, const DeviceId& /*id*/, const TouchpadSample& s) {
+    const thread::GraceGuard guard(grace_, index);
+    const RouteTable* table = table_.load(std::memory_order_seq_cst);
+    if (table == nullptr) { return; }
+    const InputRoute& route = table->inputs[index];
+    if (route.client) {
+        if (!route.touchpad) { return; }
+        // Mouse-mode timing scales by the delta between uptime-ms stamps, so a frame keeps
+        // the stamp its source gave it (a heal repeats one) and an unstamped one gets now.
+        const auto nowMs = static_cast<std::uint32_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch())
+                .count());
+        const std::uint32_t eventTimeMs = s.eventTimeMs != 0 ? s.eventTimeMs : nowMs;
+        const auto fwd = reducer::assembleTouchpadForward(
+            s.finger0Active, s.finger0Id, s.finger0X, s.finger0Y, s.finger1Active, s.finger1Id,
+            s.finger1X, s.finger1Y, s.buttonPressed, eventTimeMs);
+        route.client->sendTouchpad(route.controllerIndex, fwd.finger0Active, fwd.finger0Id,
+                                   fwd.finger0X, fwd.finger0Y, fwd.finger1Active, fwd.finger1Id,
+                                   fwd.finger1X, fwd.finger1Y, fwd.buttonPressed, fwd.eventTimeMs,
+                                   s.rightPressed, s.scrollV);
+        return;
     }
-    if (deps_.features != nullptr && !deps_.features->touchpadEnabled()) { return; }
-    // A Moonlight-bound slot takes the SAME full-state frame; its sender diffs it into
-    // CONTROLLER_TOUCH events on the way out.
-    if (const auto send = moonlightSender(id, &MoonlightRoutes::touch)) { send(s); }
+    if (route.moonlight.touch && route.touchpad) { route.moonlight.touch(s); }
 }
 
 // One mic sender's participant and slot; every copy of the sender shares it, and the last one to
@@ -498,20 +555,15 @@ SlotRouter::MicSender SlotRouter::micSenderForSlot(const QString& slotId) const 
 
 void SlotRouter::sendBattery(const QString& slotId, std::uint8_t level, std::uint8_t status) {
     const std::string id = slotId.toStdString();
-    {
-        std::lock_guard<thread::TrackedMutex> lock(routesMtx_);
-        const auto index = deps_.processor->add(id);
-        if (published_ != nullptr && index.has_value()) {
-            const InputRoute& route = published_->inputs[*index];
-            if (route.client) {
-                route.client->sendBattery(route.controllerIndex, level, status);
-                return;
-            }
-        }
+    std::lock_guard<thread::TrackedMutex> lock(routesMtx_);
+    const auto index = deps_.processor->add(id);
+    if (published_ == nullptr || !index.has_value()) { return; }
+    const InputRoute& route = published_->inputs[*index];
+    if (route.client) {
+        route.client->sendBattery(route.controllerIndex, level, status);
+        return;
     }
-    if (const auto send = moonlightSender(id, &MoonlightRoutes::battery)) {
-        send(BatterySample{level, status});
-    }
+    if (route.moonlight.battery) { route.moonlight.battery(BatterySample{level, status}); }
 }
 
 template <typename Deliver>

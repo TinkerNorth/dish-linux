@@ -27,11 +27,13 @@
 
 #include <QString>
 
+#include <chrono>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <mutex>
 #include <optional>
-#include <cstdint>
+#include <vector>
 
 namespace dish::net {
 class HTTPClient;
@@ -57,32 +59,56 @@ class SatelliteCatalogRepository {
     using Done = std::function<void(const models::CatalogDto&)>;
     using Fetch = std::function<void(const QString& ip, int httpPort, const QString& acceptLanguage,
                                      const QString& etag, Done done)>;
+    using Clock = std::function<std::chrono::steady_clock::time_point()>;
 
-    explicit SatelliteCatalogRepository(Fetch fetch);
+    // Default fresh-cache window for production HTTP callers: a catalog is static per
+    // server version + locale, so repeated UI selections within this window serve directly
+    // from memory without opening a TLS connection unless explicitly forced.
+    static constexpr std::chrono::milliseconds kDefaultFreshTtl{30'000};
+
+    explicit SatelliteCatalogRepository(Fetch fetch,
+                                        std::chrono::milliseconds freshTtl =
+                                            std::chrono::milliseconds{0},
+                                        Clock clock = std::chrono::steady_clock::now);
     // `http` must outlive this object (the composition root owns both).
-    explicit SatelliteCatalogRepository(net::HTTPClient* http);
+    explicit SatelliteCatalogRepository(net::HTTPClient* http,
+                                        std::chrono::milliseconds freshTtl = kDefaultFreshTtl,
+                                        Clock clock = std::chrono::steady_clock::now);
 
     using CatalogCb = std::function<void(const CatalogState&)>;
 
-    // Delivers Success on a fresh 200, Success(stale) on a 304, and
+    // Delivers Success on a fresh 200 (or fresh TTL hit), Success(stale) on a 304, and
     // Error(reason) otherwise — the Error STILL carries the last good catalog,
     // and carries no data only when the satellite was never reachable.
-    // `acceptLanguage` is the locale chain. `cb` fires on the fetch's thread.
+    // Concurrent callers for the same satelliteId coalesce onto one in-flight fetch.
+    // `acceptLanguage` is the locale chain. `cb` fires on the fetch's thread (or inline
+    // on a fresh TTL hit).
     void catalogFor(const models::DiscoveredServer& server, const QString& satelliteId,
-                    const QString& acceptLanguage, CatalogCb cb);
+                    const QString& acceptLanguage, CatalogCb cb, bool forceRefresh = false);
 
     // Synchronous peek; never triggers a fetch.
     std::optional<models::CatalogDto> cached(const QString& satelliteId) const;
+
+    // Synchronous fresh peek: returns the cached catalog only when a positive fresh TTL is
+    // configured and the entry has not aged past it. Never triggers a fetch.
+    std::optional<models::CatalogDto> tryFresh(const QString& satelliteId) const;
 
   private:
     struct CacheEntry {
         QString etag;
         models::CatalogDto catalog;
+        std::chrono::steady_clock::time_point fetchedAt;
     };
 
+    bool isEntryFreshLocked(const CacheEntry& entry,
+                            std::chrono::steady_clock::time_point now) const;
+
     Fetch fetch_;
+    std::chrono::milliseconds freshTtl_;
+    Clock clock_;
     mutable std::mutex mutex_;
     std::map<QString, CacheEntry> cache_;
+    std::map<QString, std::vector<CatalogCb>> inFlight_;
 };
 
 } // namespace dish::source

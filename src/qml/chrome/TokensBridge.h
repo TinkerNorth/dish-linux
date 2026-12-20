@@ -334,6 +334,7 @@ class TokensBridge : public QObject {
     void onPortalSettingChanged(const QString& ns, const QString& key, const QDBusVariant& value);
 
   private:
+    void applyCachedDesktopPreferences();
     void applyReducedMotionFromCache();
     void applyTextScaleFromCache();
     void refreshFontFamilies();

@@ -34,10 +34,11 @@ Kit.Page {
     readonly property bool reporting: page.snapshot.hasReport === true
     readonly property bool testing: page.stickTest.phase === "running"
 
-    // Bumped on every state move: benchItems is a call, not a binding
-    // dependency, and a path switch can change its answer.
-    property int revision: 0
-    readonly property var items: page.revision >= 0 ? App.benchItems(page.slotId) : []
+    // Updated only when the offered bench items for this slot actually change,
+    // so 1 Hz telemetry ticks or unrelated state moves never tear down the
+    // bench Repeaters.
+    property var items: []
+    property string itemsKey: ""
 
     property int benchRevision: 0
     readonly property var bench: page.benchRevision >= 0 ? App.benchState(page.slotId) : ({})
@@ -49,9 +50,18 @@ Kit.Page {
     readonly property var lastOutcome: page.outcomeRevision >= 0
                                        ? App.lastTestOutcome(page.slotId) : ({})
 
+    function syncBenchItems() {
+        const next = App.benchItems(page.slotId);
+        const key = next.join(",");
+        if (key === page.itemsKey)
+            return;
+        page.itemsKey = key;
+        page.items = next;
+    }
+
     Connections {
         target: App
-        function onStateChanged() { page.revision += 1; }
+        function onStateChanged() { page.syncBenchItems(); }
         function onTestOutcomesChanged() { page.outcomeRevision += 1; }
         function onBenchChanged() { page.benchRevision += 1; }
     }
@@ -140,7 +150,10 @@ Kit.Page {
         return qsTr("Level %1% · peak %2%").arg(page.bench.micMeter || 0).arg(page.bench.micPeak || 0);
     }
 
-    Component.onCompleted: App.startInputInspection(page.slotId)
+    Component.onCompleted: {
+        page.syncBenchItems();
+        App.startInputInspection(page.slotId);
+    }
     Component.onDestruction: App.stopInputInspection()
 
     function percent(fraction) {
@@ -257,15 +270,12 @@ Kit.Page {
             .arg(test.circularityRightKnown ? page.percent(test.circularityRight) : qsTr("n/a"));
     }
 
-    readonly property var sticks: [
-        { "name": qsTr("Left stick"), "x": page.snapshot.lx || 0, "y": page.snapshot.ly || 0 },
-        { "name": qsTr("Right stick"), "x": page.snapshot.rx || 0, "y": page.snapshot.ry || 0 }
-    ]
-
-    readonly property var triggers: [
-        { "name": qsTr("Left trigger"), "value": page.snapshot.lt || 0 },
-        { "name": qsTr("Right trigger"), "value": page.snapshot.rt || 0 }
-    ]
+    readonly property real leftStickX: page.snapshot.lx || 0
+    readonly property real leftStickY: page.snapshot.ly || 0
+    readonly property real rightStickX: page.snapshot.rx || 0
+    readonly property real rightStickY: page.snapshot.ry || 0
+    readonly property real leftTriggerValue: page.snapshot.lt || 0
+    readonly property real rightTriggerValue: page.snapshot.rt || 0
 
     ColumnLayout {
         width: Math.min(parent ? parent.width : 0, Tokens.contentMaxReading)
@@ -296,59 +306,88 @@ Kit.Page {
                         Layout.fillWidth: true
                         spacing: Tokens.s10
 
-                        Repeater {
-                            model: page.sticks
+                        ColumnLayout {
+                            spacing: Tokens.s2
 
-                            delegate: ColumnLayout {
-                                id: stick
-                                required property var modelData
-                                spacing: Tokens.s2
+                            Kit.StickPlot {
+                                Layout.alignment: Qt.AlignHCenter
+                                stickX: page.leftStickX
+                                stickY: page.leftStickY
+                                reporting: page.reporting
+                                accessibleName: qsTr("Left stick")
+                            }
+                            Label {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: qsTr("Left stick")
+                                color: Theme.muted
+                                font.pixelSize: Tokens.textDetail
+                            }
+                            Label {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: page.leftStickX.toFixed(2) + ", " + page.leftStickY.toFixed(2)
+                                color: Theme.onSurface
+                                font.family: Tokens.monoFamily
+                                font.pixelSize: Tokens.textDetail
+                            }
+                        }
 
-                                Kit.StickPlot {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    stickX: stick.modelData.x
-                                    stickY: stick.modelData.y
-                                    reporting: page.reporting
-                                    accessibleName: stick.modelData.name
-                                }
-                                Label {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    text: stick.modelData.name
-                                    color: Theme.muted
-                                    font.pixelSize: Tokens.textDetail
-                                }
-                                Label {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    text: stick.modelData.x.toFixed(2) + ", " + stick.modelData.y.toFixed(2)
-                                    color: Theme.onSurface
-                                    font.family: Tokens.monoFamily
-                                    font.pixelSize: Tokens.textDetail
-                                }
+                        ColumnLayout {
+                            spacing: Tokens.s2
+
+                            Kit.StickPlot {
+                                Layout.alignment: Qt.AlignHCenter
+                                stickX: page.rightStickX
+                                stickY: page.rightStickY
+                                reporting: page.reporting
+                                accessibleName: qsTr("Right stick")
+                            }
+                            Label {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: qsTr("Right stick")
+                                color: Theme.muted
+                                font.pixelSize: Tokens.textDetail
+                            }
+                            Label {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: page.rightStickX.toFixed(2) + ", " + page.rightStickY.toFixed(2)
+                                color: Theme.onSurface
+                                font.family: Tokens.monoFamily
+                                font.pixelSize: Tokens.textDetail
                             }
                         }
 
                         ColumnLayout {
                             spacing: Tokens.s4
 
-                            Repeater {
-                                model: page.triggers
+                            ColumnLayout {
+                                spacing: Tokens.s1
 
-                                delegate: ColumnLayout {
-                                    id: trigger
-                                    required property var modelData
-                                    spacing: Tokens.s1
+                                Label {
+                                    text: qsTr("%1: %2").arg(qsTr("Left trigger"))
+                                                        .arg(page.percent(page.leftTriggerValue))
+                                    color: Theme.muted
+                                    font.pixelSize: Tokens.textDetail
+                                }
+                                Kit.DishProgressBar {
+                                    Layout.preferredWidth: Tokens.glyphHero * 2
+                                    indeterminate: false
+                                    value: page.leftTriggerValue
+                                }
+                            }
 
-                                    Label {
-                                        text: qsTr("%1: %2").arg(trigger.modelData.name)
-                                                            .arg(page.percent(trigger.modelData.value))
-                                        color: Theme.muted
-                                        font.pixelSize: Tokens.textDetail
-                                    }
-                                    Kit.DishProgressBar {
-                                        Layout.preferredWidth: Tokens.glyphHero * 2
-                                        indeterminate: false
-                                        value: trigger.modelData.value
-                                    }
+                            ColumnLayout {
+                                spacing: Tokens.s1
+
+                                Label {
+                                    text: qsTr("%1: %2").arg(qsTr("Right trigger"))
+                                                        .arg(page.percent(page.rightTriggerValue))
+                                    color: Theme.muted
+                                    font.pixelSize: Tokens.textDetail
+                                }
+                                Kit.DishProgressBar {
+                                    Layout.preferredWidth: Tokens.glyphHero * 2
+                                    indeterminate: false
+                                    value: page.rightTriggerValue
                                 }
                             }
                         }

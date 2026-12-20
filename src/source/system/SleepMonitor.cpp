@@ -4,8 +4,10 @@
 #include "source/system/SleepMonitor.h"
 
 #include <QDBusConnection>
-#include <QDBusInterface>
-#include <QDBusReply>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QLoggingCategory>
 #include <QStringLiteral>
 
@@ -14,6 +16,8 @@ namespace dish::source {
 namespace {
 
 Q_LOGGING_CATEGORY(lcDishSleep, "dish.sleep")
+
+constexpr int kInhibitTimeoutMs = 3000;
 
 QString logindService() { return QStringLiteral("org.freedesktop.login1"); }
 QString logindPath() { return QStringLiteral("/org/freedesktop/login1"); }
@@ -63,23 +67,37 @@ void LogindSleepMonitor::handlePrepareForSleep(bool starting) {
 }
 
 void LogindSleepMonitor::acquireDelay() {
-    if (delayFd_.isValid()) { return; }
-    QDBusInterface iface(logindService(), logindPath(), logindManager(),
-                         QDBusConnection::systemBus());
-    if (!iface.isValid()) {
-        qCDebug(lcDishSleep) << "logind unavailable; no suspend delay lock";
-        return;
-    }
-    const QDBusReply<QDBusUnixFileDescriptor> reply = iface.call(
-        QStringLiteral("Inhibit"), QStringLiteral("sleep"), QStringLiteral("Dish"),
-        QStringLiteral("Closing satellite sessions before suspend"), QStringLiteral("delay"));
-    if (!reply.isValid()) {
-        qCWarning(lcDishSleep) << "login1 sleep-delay Inhibit failed:" << reply.error().message();
-        return;
-    }
-    delayFd_ = reply.value();
+    if (delayFd_.isValid() || inFlightGeneration_.has_value()) { return; }
+    QDBusConnection bus = QDBusConnection::systemBus();
+    if (!bus.isConnected()) { return; }
+    QDBusMessage msg = QDBusMessage::createMethodCall(logindService(), logindPath(),
+                                                      logindManager(), QStringLiteral("Inhibit"));
+    msg << QStringLiteral("sleep") << QStringLiteral("Dish")
+        << QStringLiteral("Closing satellite sessions before suspend") << QStringLiteral("delay");
+    const std::uint64_t generation = acquireGeneration_;
+    const QDBusPendingCall call = bus.asyncCall(msg, kInhibitTimeoutMs);
+    auto* watcher = new QDBusPendingCallWatcher(call, this);
+    inFlightGeneration_ = generation;
+    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+            [this, generation](QDBusPendingCallWatcher* finished) {
+                if (inFlightGeneration_ == generation) { inFlightGeneration_.reset(); }
+                if (finished == nullptr) { return; }
+                finished->deleteLater();
+                if (!started_ || generation != acquireGeneration_) { return; }
+                const QDBusPendingReply<QDBusUnixFileDescriptor> reply = *finished;
+                if (!reply.isValid()) {
+                    qCDebug(lcDishSleep) << "login1 sleep-delay Inhibit failed:"
+                                         << reply.error().message();
+                    return;
+                }
+                delayFd_ = reply.value();
+            });
 }
 
-void LogindSleepMonitor::releaseDelay() { delayFd_ = QDBusUnixFileDescriptor(); }
+void LogindSleepMonitor::releaseDelay() {
+    ++acquireGeneration_;
+    inFlightGeneration_.reset();
+    delayFd_ = QDBusUnixFileDescriptor();
+}
 
 } // namespace dish::source
