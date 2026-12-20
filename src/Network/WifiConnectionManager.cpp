@@ -675,18 +675,36 @@ WifiConnectionManager::customTargetFor(const QString& resolvedIp, const QString&
     const QString normalizedHost = trimmedHost.toLower();
     const QString trimmedName = customName.trimmed();
 
-    auto matchesExisting = [&](const models::DiscoveredServer& candidate) {
+    auto matchesBasePorts = [&](const models::DiscoveredServer& candidate) {
         if (candidate.httpPort != httpPort) { return false; }
-        const bool samePortOrStableId =
-            candidate.udpPort == udpPort || !candidate.machineId.isEmpty();
-        if (!samePortOrStableId) { return false; }
-        if (!normalizedHost.isEmpty() && !candidate.hostname.isEmpty()) {
-            if (candidate.hostname.compare(normalizedHost, Qt::CaseInsensitive) == 0) {
-                return true;
+        return candidate.udpPort == udpPort || !candidate.machineId.isEmpty();
+    };
+
+    auto matchesExactHostname = [&](const models::DiscoveredServer& candidate) {
+        return !normalizedHost.isEmpty() && matchesBasePorts(candidate) &&
+               !candidate.hostname.isEmpty() &&
+               candidate.hostname.compare(normalizedHost, Qt::CaseInsensitive) == 0;
+    };
+
+    auto matchesByIpFallback = [&](const models::DiscoveredServer& candidate) {
+        if (!matchesBasePorts(candidate)) { return false; }
+        if (!normalizedHost.isEmpty()) {
+            if (!candidate.hostname.isEmpty() && candidate.machineId.isEmpty()) {
+                // Two distinct non-empty hostnames without a shared machineId must never
+                // merge by IP fallback (would mutate id() and orphan pairing keys).
+                return false;
             }
-            // Two distinct non-empty hostnames without a shared machineId must never
-            // merge by IP fallback (would mutate id() and orphan pairing keys).
-            if (candidate.machineId.isEmpty()) { return false; }
+            if (candidate.machineId.isEmpty() && candidate.hostname.isEmpty()) {
+                // Never upgrade a legacy IP-only sibling into a hostname id that already
+                // belongs to another connection or remembered satellite (e.g. different port).
+                models::DiscoveredServer proposed = candidate;
+                proposed.hostname = normalizedHost;
+                const QString proposedId = proposed.id();
+                if (connections_.contains(proposedId) || rememberedRowFor(proposedId).has_value() ||
+                    store_->sharedKey(proposedId).has_value()) {
+                    return false;
+                }
+            }
         }
         return candidate.ip == resolvedIp;
     };
@@ -710,15 +728,32 @@ WifiConnectionManager::customTargetFor(const QString& resolvedIp, const QString&
         return CustomTarget{std::move(matched), std::move(upgradedFrom)};
     };
 
+    // Pass 1: when a hostname was supplied, match an existing record with that exact hostname
+    // BEFORE falling back to IP matching (prevents map sort order from hijacking a colliding
+    // legacy IP-only host at the same resolved IP).
+    if (!normalizedHost.isEmpty()) {
+        for (auto* conn : connections_) {
+            if (matchesExactHostname(conn->server())) { return applyOverrides(conn->server()); }
+        }
+        for (const auto& r : store_->remembered()) {
+            const models::DiscoveredServer candidate = r.toDiscovered();
+            if (matchesExactHostname(candidate)) { return applyOverrides(candidate); }
+        }
+        for (const auto& s : discovered_) {
+            if (matchesExactHostname(s)) { return applyOverrides(s); }
+        }
+    }
+
+    // Pass 2: IP fallback only when no exact hostname match existed.
     for (auto* conn : connections_) {
-        if (matchesExisting(conn->server())) { return applyOverrides(conn->server()); }
+        if (matchesByIpFallback(conn->server())) { return applyOverrides(conn->server()); }
     }
     for (const auto& r : store_->remembered()) {
         const models::DiscoveredServer candidate = r.toDiscovered();
-        if (matchesExisting(candidate)) { return applyOverrides(candidate); }
+        if (matchesByIpFallback(candidate)) { return applyOverrides(candidate); }
     }
     for (const auto& s : discovered_) {
-        if (matchesExisting(s)) { return applyOverrides(s); }
+        if (matchesByIpFallback(s)) { return applyOverrides(s); }
     }
 
     models::DiscoveredServer server;
@@ -781,7 +816,9 @@ void WifiConnectionManager::startCustomSatelliteProbe(std::uint64_t generation,
     const models::DiscoveredServer& server = target.server;
     const QString targetId = WifiConnection::idFor(server);
 
-    if (!target.upgradedFromLegacyIpId.isEmpty() && target.upgradedFromLegacyIpId != targetId) {
+    if (!target.upgradedFromLegacyIpId.isEmpty() && target.upgradedFromLegacyIpId != targetId &&
+        !isRemembered(targetId) && !connections_.contains(targetId) &&
+        !store_->sharedKey(targetId).has_value()) {
         // Migrate legacy IP-only row & pairing key at the exact same IP before dialing so
         // no pairing key is orphaned and no duplicate connection row survives.
         store_->upgradeLegacyIpRow(target.upgradedFromLegacyIpId, server);
@@ -1484,9 +1521,10 @@ void WifiConnectionManager::onConnectPairReply(const QString& id,
         [&](auto&& arm) {
             using T = std::decay_t<decltype(arm)>;
             if constexpr (std::is_same_v<T, PairingOutcome::Success>) {
+                const bool wasPaired = store_->sharedKey(id).has_value();
                 store_->setSharedKey(arm.sharedKeyHex, id);
                 transientCustomConnections_.remove(id);
-                openSession(conn, server, intent);
+                openSession(conn, server, intent, /*enforceOldIpPin=*/wasPaired);
             } else if constexpr (std::is_same_v<T, PairingOutcome::AuthRequired> ||
                                  std::is_same_v<T, PairingOutcome::Pending>) {
                 // First-time pair, or the server forgot us. Silent intents
@@ -1673,6 +1711,10 @@ void WifiConnectionManager::onSessionRefused(WifiConnection* conn,
     conn->applySessionEvent(reducer::session_event::RestClassified{verdict});
     switch (verdict) {
     case reducer::RestVerdict::Unauthorized:
+        // The peer already passed TLS pin verification at `server.ip`, so refresh the live
+        // connection record to the reachable IP for an immediate follow-up Pair action while
+        // keeping `store_->remembered()` and `pins()` untouched until re-pairing succeeds.
+        if (resp.reachable) { conn->updateServer(server); }
         onTerminalAuthFailure(conn, conn->id(), intent);
         return;
     case reducer::RestVerdict::VersionMismatch:

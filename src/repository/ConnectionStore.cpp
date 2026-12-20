@@ -157,6 +157,9 @@ void ConnectionStore::upgradeLegacyIpRow(const QString& oldId,
                                          const models::DiscoveredServer& upgraded) {
     const QString newId = idForServer(upgraded);
     if (oldId.isEmpty() || oldId == newId) { return; }
+    // Defense in depth: never overwrite an existing target row or delete a colliding
+    // legacy sibling when the target identity already exists in the store.
+    if (satellites_->get(newId).has_value() || keys_->get(newId).has_value()) { return; }
     const auto oldRow = satellites_->get(oldId);
     if (oldRow.has_value() && (!isBlank(oldRow->machineId) || !isBlank(oldRow->hostname))) {
         return;

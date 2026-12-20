@@ -364,3 +364,34 @@ TEST_CASE("upgradeLegacyIpRow migrates IP-only key cleanly and leaves distinct h
     CHECK(store2.satelliteSharedKey(upgraded.id()) == kKeyAA);
     CHECK(store2.satelliteSharedKey(distinct.id()) == kKeyBB);
 }
+
+TEST_CASE("upgradeLegacyIpRow refuses to overwrite an existing target row or delete a colliding "
+          "legacy sibling",
+          "[cstore][hostname][security]") {
+    ConnectionStore store(makeSharedSettings());
+    auto hostA = server("", "100.64.0.1", QStringLiteral("Host A"), 9876);
+    hostA.hostname = QStringLiteral("gaming-pc.ts.net");
+    const QString idA = hostA.id();
+    REQUIRE(idA == QStringLiteral("wifi:gaming-pc.ts.net:9876"));
+    store.rememberSatellite(hostA);
+    store.setSatelliteSharedKey(idA, kKeyAA);
+
+    const auto hostB = server("", "100.64.0.2", QStringLiteral("100.64.0.2"), 9876);
+    const QString idB = hostB.id();
+    REQUIRE(idB == QStringLiteral("wifi:100.64.0.2:9876"));
+    store.rememberSatellite(hostB);
+    store.setSatelliteSharedKey(idB, kKeyBB);
+
+    auto colliding = hostB;
+    colliding.hostname = QStringLiteral("gaming-pc.ts.net");
+    store.upgradeLegacyIpRow(idB, colliding);
+
+    // Neither row nor key may be overwritten or deleted.
+    REQUIRE(store.remembered().size() == 2);
+    CHECK(store.satelliteSharedKey(idA) == kKeyAA);
+    CHECK(store.satelliteSharedKey(idB) == kKeyBB);
+    for (const auto& r : store.remembered()) {
+        if (r.id == idA) { CHECK(r.ip == QStringLiteral("100.64.0.1")); }
+        if (r.id == idB) { CHECK(r.ip == QStringLiteral("100.64.0.2")); }
+    }
+}
