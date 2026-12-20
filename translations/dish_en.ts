@@ -1755,6 +1755,10 @@
         <translation>Moonlight</translation>
     </message>
     <message>
+        <source>UDP port must be between 1 and 65535.</source>
+        <translation>UDP port must be between 1 and 65535.</translation>
+    </message>
+    <message>
         <source>Connections</source>
         <translation>Connections</translation>
     </message>
@@ -1791,8 +1795,24 @@
         <translation>Host name</translation>
     </message>
     <message>
-        <source>Satellite uses IPv4 (default port 9443). Use Moonlight or port 47989 for Sunshine, Apollo, or Wolf.</source>
-        <translation>Satellite uses IPv4 (default port 9443). Use Moonlight or port 47989 for Sunshine, Apollo, or Wolf.</translation>
+        <source>Hide UDP streaming port</source>
+        <translation>Hide UDP streaming port</translation>
+    </message>
+    <message>
+        <source>Custom UDP streaming port (default 9876)</source>
+        <translation>Custom UDP streaming port (default 9876)</translation>
+    </message>
+    <message>
+        <source>UDP streaming port (default 9876)</source>
+        <translation>UDP streaming port (default 9876)</translation>
+    </message>
+    <message>
+        <source>UDP streaming port</source>
+        <translation>UDP streaming port</translation>
+    </message>
+    <message>
+        <source>Satellite uses IPv4 over LAN or Tailscale (HTTPS control port 9443, UDP streaming port 9876). Use Moonlight or port 47989 for Sunshine, Apollo, or Wolf.</source>
+        <translation>Satellite uses IPv4 over LAN or Tailscale (HTTPS control port 9443, UDP streaming port 9876). Use Moonlight or port 47989 for Sunshine, Apollo, or Wolf.</translation>
     </message>
     <message>
         <source>Connecting…</source>
@@ -6818,6 +6838,14 @@
     <message>
         <source>The satellite sent an unreadable controller-type list.</source>
         <translation>The satellite sent an unreadable controller-type list.</translation>
+    </message>
+    <message>
+        <source>Enter an address or hostname without http:// or https://.</source>
+        <translation>Enter an address or hostname without http:// or https://.</translation>
+    </message>
+    <message>
+        <source>UDP port must be between 1 and 65535.</source>
+        <translation>UDP port must be between 1 and 65535.</translation>
     </message>
     <message>
         <source>https://github.com/sponsors/TinkerNorth</source>

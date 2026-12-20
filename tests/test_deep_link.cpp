@@ -89,6 +89,59 @@ TEST_CASE("parseDeepLink: custom-connection prefills address/host, transport/pro
     CHECK(fallback->address == "[fe80::1]");
     CHECK(fallback->transport == "auto");
     CHECK(fallback->name.empty());
+    CHECK(fallback->udpPort == 0);
+
+    // Optional Satellite UDP streaming port via udp / udpport query params, plus host+port.
+    const auto withUdp =
+        parseDeepLink("dish://custom-connection?address=100.80.1.2%3A9444&transport=satellite"
+                      "&udp=9877&name=Tailscale+PC");
+    REQUIRE(withUdp.has_value());
+    CHECK(withUdp->address == "100.80.1.2:9444");
+    CHECK(withUdp->transport == "satellite");
+    CHECK(withUdp->name == "Tailscale PC");
+    CHECK(withUdp->udpPort == 9877);
+
+    const auto withUdpPort = parseDeepLink(
+        "dish://custom-connection?host=gaming-pc.ts.net&port=9444&udpport=9900&protocol=satellite");
+    REQUIRE(withUdpPort.has_value());
+    CHECK(withUdpPort->address == "gaming-pc.ts.net:9444");
+    CHECK(withUdpPort->transport == "satellite");
+    CHECK(withUdpPort->udpPort == 9900);
+
+    // Separate `port` combines with `address` or bracketed IPv6 whenever no :port suffix exists.
+    const auto addrPlusPort =
+        parseDeepLink("dish://custom-connection?address=100.80.1.2&port=9444&udp=9877");
+    REQUIRE(addrPlusPort.has_value());
+    CHECK(addrPlusPort->address == "100.80.1.2:9444");
+    CHECK(addrPlusPort->udpPort == 9877);
+
+    const auto ipv6HostPlusPort =
+        parseDeepLink("dish://custom-connection?host=%5Bfe80%3A%3A1%5D&port=47989");
+    REQUIRE(ipv6HostPlusPort.has_value());
+    CHECK(ipv6HostPlusPort->address == "[fe80::1]:47989");
+
+    const auto ipv6AddrPlusPort =
+        parseDeepLink("dish://custom-connection?address=%5Bfe80%3A%3A1%5D&port=47989");
+    REQUIRE(ipv6AddrPlusPort.has_value());
+    CHECK(ipv6AddrPlusPort->address == "[fe80::1]:47989");
+
+    // Existing :port suffix is not doubled when `port` is also supplied.
+    const auto addrAlreadyHasPort =
+        parseDeepLink("dish://custom-connection?address=100.80.1.2%3A9443&port=9444");
+    REQUIRE(addrAlreadyHasPort.has_value());
+    CHECK(addrAlreadyHasPort->address == "100.80.1.2:9443");
+
+    const auto ipv6AlreadyHasPort =
+        parseDeepLink("dish://custom-connection?address=%5Bfe80%3A%3A1%5D%3A47984&port=47989");
+    REQUIRE(ipv6AlreadyHasPort.has_value());
+    CHECK(ipv6AlreadyHasPort->address == "[fe80::1]:47984");
+
+    // Out-of-range or non-numeric UDP ports are ignored rather than propagating garbage.
+    CHECK(parseDeepLink("dish://custom-connection?host=100.80.1.2&udp=0")->udpPort == 0);
+    CHECK(parseDeepLink("dish://custom-connection?host=100.80.1.2&udp=65536")->udpPort == 0);
+    CHECK(parseDeepLink("dish://custom-connection?host=100.80.1.2&udpport=abc")->udpPort == 0);
+    CHECK(parseDeepLink("dish://custom-connection?host=100.80.1.2&udp=-1")->udpPort == 0);
+    CHECK_FALSE(parseDeepLink("dish://custom-connection?host=100.80.1.2&udp=9876%00").has_value());
 }
 
 TEST_CASE("parseDeepLink: rejects unknown, mutating, malformed, or unsafe URIs", "[deeplink]") {

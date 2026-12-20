@@ -65,7 +65,7 @@ class HTTPClient : public QObject {
     void putSession(const QString& ip, int port, const QString& deviceId, const QString& deviceName,
                     const QString& hmacProof,
                     const QList<models::ControllerDescriptor>& controllers, bool mouseControl,
-                    int protocolVersion, SessionCb cb);
+                    int protocolVersion, SessionCb cb, PinVerifier peerCheckOverride = {});
 
     // GET /api/connections/{id} — the reconcile endpoint (applied state + epoch).
     void getSession(const QString& ip, int port, const QString& connectionId,
@@ -93,10 +93,12 @@ class HTTPClient : public QObject {
     // and every later call must present it. `protocolVersion` is the version to
     // OFFER, as on putSession.
     void pair(const QString& ip, int port, const QString& deviceId, const QString& deviceName,
-              const QString& pin, const QString& clientPin, int protocolVersion, PairCb cb);
+              const QString& pin, const QString& clientPin, int protocolVersion, PairCb cb,
+              PinVerifier peerCheckOverride = {});
 
     // GET /api/pair/status?deviceId= — the Path B approval poll.
-    void pairStatus(const QString& ip, int port, const QString& deviceId, PairCb cb);
+    void pairStatus(const QString& ip, int port, const QString& deviceId, PairCb cb,
+                    PinVerifier peerCheckOverride = {});
 
     // DELETE /api/pair — client self-unpair (X-Device-Id + X-Hmac-Proof).
     void unpair(const QString& ip, int port, const QString& deviceId, const QString& hmacProof,
@@ -136,7 +138,7 @@ class HTTPClient : public QObject {
     void perform(const QString& url, const QByteArray& method, const QByteArray& body,
                  const QString& deviceId, const QString& hmacProof, const QString& acceptLanguage,
                  const QString& ifNoneMatch, std::function<void(const RawReply&)> done,
-                 int timeoutMs = kTimeoutMs);
+                 int timeoutMs = kTimeoutMs, PinVerifier peerCheckOverride = {});
 
     static constexpr int kTimeoutMs = 5000;
 

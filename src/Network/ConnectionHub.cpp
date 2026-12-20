@@ -87,10 +87,11 @@ ConnectionHub::summaryFor(const QString& id,
         (conn != nullptr) ? conn->server() : remembered.value(id).toDiscovered();
     if (!server.isValid()) { return std::nullopt; }
 
+    const QString displayHost = server.ip.isEmpty() ? server.hostname : server.ip;
     models::ConnectionSummary s;
     s.id = id;
-    s.label = server.name.isEmpty() ? server.ip : server.name;
-    s.detail = QStringLiteral("%1 • UDP %2").arg(server.ip).arg(server.udpPort);
+    s.label = server.name.isEmpty() ? displayHost : server.name;
+    s.detail = QStringLiteral("%1 • UDP %2").arg(displayHost).arg(server.udpPort);
     s.live = (conn != nullptr) ? liveStateOf(conn->state(), discoveredIds, id)
                                : idleState(discoveredIds, id);
     s.boundSlotId = boundSlotFor(id);

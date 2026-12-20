@@ -46,10 +46,11 @@ struct DeepLink {
     std::string address;
     std::string transport = "auto";
     std::string name;
+    int udpPort = 0;
 
     bool operator==(const DeepLink& o) const {
         return target == o.target && id == o.id && address == o.address &&
-               transport == o.transport && name == o.name;
+               transport == o.transport && name == o.name && udpPort == o.udpPort;
     }
     bool operator!=(const DeepLink& o) const { return !(*this == o); }
 };
@@ -145,18 +146,29 @@ inline std::string_view trimTrailingSlashes(std::string_view sv) noexcept {
     return sv;
 }
 
+inline std::optional<int> parseStrictPort(std::string_view sv) noexcept {
+    if (sv.empty() || sv.size() > 5U) { return std::nullopt; }
+    int value = 0;
+    for (const char c : sv) {
+        if (c < '0' || c > '9') { return std::nullopt; }
+        value = value * 10 + (c - '0');
+    }
+    if (value < 1 || value > 65535) { return std::nullopt; }
+    return value;
+}
+
 } // namespace detail
 
 inline std::optional<DeepLink> parseDesktopAction(std::string_view actionName) {
     const std::string lower = detail::toAsciiLower(actionName);
     if (lower == "connections") {
-        return DeepLink{DeepLinkTarget::Connections, {}, {}, "auto", {}};
+        return DeepLink{DeepLinkTarget::Connections, {}, {}, "auto", {}, 0};
     }
     if (lower == "controllers") {
-        return DeepLink{DeepLinkTarget::Controllers, {}, {}, "auto", {}};
+        return DeepLink{DeepLinkTarget::Controllers, {}, {}, "auto", {}, 0};
     }
-    if (lower == "settings") { return DeepLink{DeepLinkTarget::Settings, {}, {}, "auto", {}}; }
-    if (lower == "scan") { return DeepLink{DeepLinkTarget::Scan, {}, {}, "auto", {}}; }
+    if (lower == "settings") { return DeepLink{DeepLinkTarget::Settings, {}, {}, "auto", {}, 0}; }
+    if (lower == "scan") { return DeepLink{DeepLinkTarget::Scan, {}, {}, "auto", {}, 0}; }
     return std::nullopt;
 }
 
@@ -197,37 +209,41 @@ inline std::optional<DeepLink> parseDeepLink(std::string_view rawUri) {
 
     if (route.empty() || route == "home") {
         if (!cleanPath.empty()) { return std::nullopt; }
-        return DeepLink{DeepLinkTarget::Home, {}, {}, "auto", {}};
+        return DeepLink{DeepLinkTarget::Home, {}, {}, "auto", {}, 0};
     }
     if (route == "controllers") {
-        if (cleanPath.empty()) { return DeepLink{DeepLinkTarget::Controllers, {}, {}, "auto", {}}; }
+        if (cleanPath.empty()) {
+            return DeepLink{DeepLinkTarget::Controllers, {}, {}, "auto", {}, 0};
+        }
         if (cleanPath.find('/') != std::string_view::npos) { return std::nullopt; }
         const auto decoded = detail::percentDecode(cleanPath, /*plusAsSpace=*/false);
         if (!decoded.has_value() || !detail::isSafeObjectId(*decoded)) { return std::nullopt; }
-        return DeepLink{DeepLinkTarget::ControllerDetail, *decoded, {}, "auto", {}};
+        return DeepLink{DeepLinkTarget::ControllerDetail, *decoded, {}, "auto", {}, 0};
     }
     if (route == "connections") {
-        if (cleanPath.empty()) { return DeepLink{DeepLinkTarget::Connections, {}, {}, "auto", {}}; }
+        if (cleanPath.empty()) {
+            return DeepLink{DeepLinkTarget::Connections, {}, {}, "auto", {}, 0};
+        }
         if (cleanPath.find('/') != std::string_view::npos) { return std::nullopt; }
         const auto decoded = detail::percentDecode(cleanPath, /*plusAsSpace=*/false);
         if (!decoded.has_value() || !detail::isSafeObjectId(*decoded)) { return std::nullopt; }
-        return DeepLink{DeepLinkTarget::PcDetail, *decoded, {}, "auto", {}};
+        return DeepLink{DeepLinkTarget::PcDetail, *decoded, {}, "auto", {}, 0};
     }
     if (route == "settings") {
         if (!cleanPath.empty()) { return std::nullopt; }
-        return DeepLink{DeepLinkTarget::Settings, {}, {}, "auto", {}};
+        return DeepLink{DeepLinkTarget::Settings, {}, {}, "auto", {}, 0};
     }
     if (route == "diagnostics") {
         if (!cleanPath.empty()) { return std::nullopt; }
-        return DeepLink{DeepLinkTarget::Diagnostics, {}, {}, "auto", {}};
+        return DeepLink{DeepLinkTarget::Diagnostics, {}, {}, "auto", {}, 0};
     }
     if (route == "setup") {
         if (!cleanPath.empty()) { return std::nullopt; }
-        return DeepLink{DeepLinkTarget::Setup, {}, {}, "auto", {}};
+        return DeepLink{DeepLinkTarget::Setup, {}, {}, "auto", {}, 0};
     }
     if (route == "scan") {
         if (!cleanPath.empty()) { return std::nullopt; }
-        return DeepLink{DeepLinkTarget::Scan, {}, {}, "auto", {}};
+        return DeepLink{DeepLinkTarget::Scan, {}, {}, "auto", {}, 0};
     }
     if (route == "controller" || route == "pc") {
         if (cleanPath.empty() || cleanPath.find('/') != std::string_view::npos) {
@@ -237,13 +253,15 @@ inline std::optional<DeepLink> parseDeepLink(std::string_view rawUri) {
         if (!decoded.has_value() || !detail::isSafeObjectId(*decoded)) { return std::nullopt; }
         const DeepLinkTarget target =
             route == "controller" ? DeepLinkTarget::ControllerDetail : DeepLinkTarget::PcDetail;
-        return DeepLink{target, *decoded, {}, "auto", {}};
+        return DeepLink{target, *decoded, {}, "auto", {}, 0};
     }
     if (route == "custom-connection") {
         if (!cleanPath.empty()) { return std::nullopt; }
         DeepLink link;
         link.target = DeepLinkTarget::CustomConnection;
         link.transport = "auto";
+        std::string hostParam;
+        std::string portParam;
         std::size_t pos = 0;
         while (pos < query.size()) {
             const std::size_t amp = query.find('&', pos);
@@ -256,13 +274,30 @@ inline std::optional<DeepLink> parseDeepLink(std::string_view rawUri) {
             const std::string key = detail::toAsciiLower(pair.substr(0, eq));
             const auto val = detail::percentDecode(pair.substr(eq + 1), /*plusAsSpace=*/true);
             if (!val.has_value()) { return std::nullopt; }
-            if (key == "address" || key == "host") {
+            if (key == "address") {
                 if (val->size() <= kMaxDeepLinkAddressLength) { link.address = *val; }
+            } else if (key == "host") {
+                if (val->size() <= kMaxDeepLinkAddressLength) { hostParam = *val; }
+            } else if (key == "port") {
+                if (detail::parseStrictPort(*val).has_value()) { portParam = *val; }
+            } else if (key == "udp" || key == "udpport") {
+                if (const auto p = detail::parseStrictPort(*val); p.has_value()) {
+                    link.udpPort = *p;
+                }
             } else if (key == "transport" || key == "protocol") {
                 const std::string t = detail::toAsciiLower(*val);
                 if (t == "auto" || t == "satellite" || t == "moonlight") { link.transport = t; }
             } else if (key == "name") {
                 if (val->size() <= kMaxDeepLinkNameLength) { link.name = *val; }
+            }
+        }
+        if (link.address.empty() && !hostParam.empty()) { link.address = hostParam; }
+        if (!link.address.empty() && !portParam.empty()) {
+            const bool lacksPort =
+                link.address.find(':') == std::string::npos || link.address.back() == ']';
+            if (lacksPort) {
+                const std::string combined = link.address + ":" + portParam;
+                if (combined.size() <= kMaxDeepLinkAddressLength) { link.address = combined; }
             }
         }
         return link;

@@ -235,3 +235,163 @@ TEST_CASE("forget of an unknown id leaves other pins alone", "[cstore]") {
     CHECK(store.pins().pinnedFingerprint("10.0.0.5") == QStringLiteral("fp-original"));
     CHECK(store.remembered().size() == 1);
 }
+
+TEST_CASE("persisted hostname survives discovery refresh, legacy upgrade, and IP migration",
+          "[cstore][hostname]") {
+    ConnectionStore store(makeSharedSettings());
+    auto manual = server("", "100.80.1.2", QStringLiteral("Tailscale Rig"), 9900);
+    manual.hostname = QStringLiteral("gaming-pc.ts.net");
+    const QString hostId = manual.id();
+    REQUIRE(hostId == QStringLiteral("wifi:gaming-pc.ts.net:9900"));
+
+    store.rememberSatellite(manual);
+    store.setSatelliteSharedKey(hostId, kKeyAA);
+    store.pins().pin("100.80.1.2", "fp-tailscale");
+
+    // Hostname re-resolves to a new IP: identity, key, and cert pin stay intact.
+    auto moved = manual;
+    moved.ip = QStringLiteral("100.80.1.99");
+    store.rememberSatellite(moved);
+    {
+        const auto rows = store.remembered();
+        REQUIRE(rows.size() == 1);
+        CHECK(rows[0].id == hostId);
+        CHECK(rows[0].ip == QStringLiteral("100.80.1.99"));
+        CHECK(rows[0].hostname == QStringLiteral("gaming-pc.ts.net"));
+        CHECK(store.satelliteSharedKey(hostId) == kKeyAA);
+        CHECK(store.pins().pinnedFingerprint("100.80.1.99") == QStringLiteral("fp-tailscale"));
+        CHECK_FALSE(store.pins().pinnedFingerprint("100.80.1.2").has_value());
+    }
+
+    // Later LAN discovery of the same box upgrades to mid:<machineId> and preserves hostname.
+    store.refreshFromDiscovery(
+        {server("m1", "100.80.1.99", QStringLiteral("Tailscale Rig"), 9900)});
+    {
+        const auto rows = store.remembered();
+        REQUIRE(rows.size() == 1);
+        CHECK(rows[0].id == midId("m1"));
+        CHECK(rows[0].hostname == QStringLiteral("gaming-pc.ts.net"));
+        CHECK(store.satelliteSharedKey(midId("m1")) == kKeyAA);
+        CHECK_FALSE(store.satelliteSharedKey(hostId).has_value());
+    }
+
+    // Subsequent beacon without hostname must not wipe the saved hostname.
+    store.refreshFromDiscovery(
+        {server("m1", "100.80.1.100", QStringLiteral("Tailscale Rig"), 9900)});
+    {
+        const auto rows = store.remembered();
+        REQUIRE(rows.size() == 1);
+        CHECK(rows[0].ip == QStringLiteral("100.80.1.100"));
+        CHECK(rows[0].hostname == QStringLiteral("gaming-pc.ts.net"));
+    }
+}
+
+TEST_CASE("shared-IP sibling cert pins survive address migration and forget",
+          "[cstore][security]") {
+    ConnectionStore store(makeSharedSettings());
+    store.rememberSatellite(server("m1", "100.64.0.10", QStringLiteral("Rig A"), 9876));
+    store.rememberSatellite(server("m2", "100.64.0.10", QStringLiteral("Rig B"), 9877));
+    store.pins().pin("100.64.0.10", "fp-shared");
+
+    // Moving m1 to a new IP must NOT destroy 100.64.0.10's pin while m2 still uses it.
+    store.rememberSatellite(server("m1", "100.64.0.20", QStringLiteral("Rig A"), 9876));
+    CHECK(store.pins().pinnedFingerprint("100.64.0.20") == QStringLiteral("fp-shared"));
+    CHECK(store.pins().pinnedFingerprint("100.64.0.10") == QStringLiteral("fp-shared"));
+
+    // Add a third satellite m3 sharing 100.64.0.20; forgetting m1 preserves 100.64.0.20 for m3.
+    store.rememberSatellite(server("m3", "100.64.0.20", QStringLiteral("Rig C"), 9878));
+    store.forgetSatellite(midId("m1"));
+    CHECK(store.pins().pinnedFingerprint("100.64.0.20") == QStringLiteral("fp-shared"));
+
+    // Forgetting the last satellite at 100.64.0.20 drops its pin cleanly.
+    store.forgetSatellite(midId("m3"));
+    CHECK_FALSE(store.pins().pinnedFingerprint("100.64.0.20").has_value());
+    CHECK(store.pins().pinnedFingerprint("100.64.0.10") == QStringLiteral("fp-shared"));
+}
+
+TEST_CASE(
+    "refreshFromDiscovery refuses to re-point a pinned box onto another box's conflicting pin",
+    "[cstore][security]") {
+    ConnectionStore store(makeSharedSettings());
+    store.rememberSatellite(server("m1", "100.64.0.1", QStringLiteral("Host A")));
+    store.rememberSatellite(server("m2", "100.64.0.2", QStringLiteral("Host B")));
+    store.pins().pin("100.64.0.1", "fp-host-a");
+    store.pins().pin("100.64.0.2", "fp-host-b");
+
+    // Spoofed beacon claims m1 moved onto m2's IP: must be ignored so fp-host-a is not destroyed.
+    store.refreshFromDiscovery({server("m1", "100.64.0.2", QStringLiteral("Spoofed"))});
+    CHECK(store.pins().pinnedFingerprint("100.64.0.1") == QStringLiteral("fp-host-a"));
+    CHECK(store.pins().pinnedFingerprint("100.64.0.2") == QStringLiteral("fp-host-b"));
+    for (const auto& r : store.remembered()) {
+        if (r.id == midId("m1")) { CHECK(r.ip == QStringLiteral("100.64.0.1")); }
+    }
+}
+
+TEST_CASE("upgradeLegacyIpRow migrates IP-only key cleanly and leaves distinct hostnames untouched",
+          "[cstore][hostname]") {
+    ConnectionStore store(makeSharedSettings());
+    const auto legacy = server("", "100.80.1.2", QStringLiteral("100.80.1.2"), 9876);
+    const QString oldId = legacy.id();
+    REQUIRE(oldId == QStringLiteral("wifi:100.80.1.2:9876"));
+    store.rememberSatellite(legacy);
+    store.setSatelliteSharedKey(oldId, kKeyAA);
+
+    auto distinct = server("", "100.80.1.2", QStringLiteral("Other"), 9876);
+    distinct.hostname = QStringLiteral("other.ts.net");
+    store.rememberSatellite(distinct);
+    store.setSatelliteSharedKey(distinct.id(), kKeyBB);
+
+    // Remembered both (distinct hostname did not steal the legacy row automatically when we check
+    // upgradeLegacyIpRow explicitly below on a fresh store).
+    ConnectionStore store2(makeSharedSettings());
+    store2.rememberSatellite(legacy);
+    store2.setSatelliteSharedKey(oldId, kKeyAA);
+    auto upgraded = legacy;
+    upgraded.hostname = QStringLiteral("gaming-pc.ts.net");
+    upgraded.name = QStringLiteral("Gaming PC");
+    store2.upgradeLegacyIpRow(oldId, upgraded);
+    const auto rows = store2.remembered();
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0].id == QStringLiteral("wifi:gaming-pc.ts.net:9876"));
+    CHECK(rows[0].hostname == QStringLiteral("gaming-pc.ts.net"));
+    CHECK(store2.satelliteSharedKey(upgraded.id()) == kKeyAA);
+    CHECK_FALSE(store2.satelliteSharedKey(oldId).has_value());
+
+    // Distinct non-empty hostname rows must NOT be collapsed when another hostname is saved.
+    store2.rememberSatellite(distinct);
+    store2.setSatelliteSharedKey(distinct.id(), kKeyBB);
+    CHECK(store2.remembered().size() == 2);
+    CHECK(store2.satelliteSharedKey(upgraded.id()) == kKeyAA);
+    CHECK(store2.satelliteSharedKey(distinct.id()) == kKeyBB);
+}
+
+TEST_CASE("upgradeLegacyIpRow refuses to overwrite an existing target row or delete a colliding "
+          "legacy sibling",
+          "[cstore][hostname][security]") {
+    ConnectionStore store(makeSharedSettings());
+    auto hostA = server("", "100.64.0.1", QStringLiteral("Host A"), 9876);
+    hostA.hostname = QStringLiteral("gaming-pc.ts.net");
+    const QString idA = hostA.id();
+    REQUIRE(idA == QStringLiteral("wifi:gaming-pc.ts.net:9876"));
+    store.rememberSatellite(hostA);
+    store.setSatelliteSharedKey(idA, kKeyAA);
+
+    const auto hostB = server("", "100.64.0.2", QStringLiteral("100.64.0.2"), 9876);
+    const QString idB = hostB.id();
+    REQUIRE(idB == QStringLiteral("wifi:100.64.0.2:9876"));
+    store.rememberSatellite(hostB);
+    store.setSatelliteSharedKey(idB, kKeyBB);
+
+    auto colliding = hostB;
+    colliding.hostname = QStringLiteral("gaming-pc.ts.net");
+    store.upgradeLegacyIpRow(idB, colliding);
+
+    // Neither row nor key may be overwritten or deleted.
+    REQUIRE(store.remembered().size() == 2);
+    CHECK(store.satelliteSharedKey(idA) == kKeyAA);
+    CHECK(store.satelliteSharedKey(idB) == kKeyBB);
+    for (const auto& r : store.remembered()) {
+        if (r.id == idA) { CHECK(r.ip == QStringLiteral("100.64.0.1")); }
+        if (r.id == idB) { CHECK(r.ip == QStringLiteral("100.64.0.2")); }
+    }
+}

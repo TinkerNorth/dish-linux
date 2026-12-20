@@ -52,6 +52,10 @@ inline QString discoverySourceLabel(DiscoverySource source) {
 struct DiscoveredServer {
     QString name;
     QString ip;
+    // Optional DNS/mDNS/MagicDNS hostname (e.g. "gaming-pc.ts.net") entered via
+    // Custom connection so reconnects re-resolve if the host's IP changes.
+    // Empty for discovered hosts and direct IP-literal entries.
+    QString hostname;
     int udpPort = kDefaultUdpPort;
     int pairPort = kDefaultPairPort;
     int httpPort = kDefaultHttpPort;
@@ -63,14 +67,18 @@ struct DiscoveredServer {
     DiscoverySource source = DiscoverySource::Broadcast;
 
     // Prefers `machineId` so a DHCP address change doesn't fork the entry;
-    // falls back to ip:udpPort for satellites that don't advertise one. Both
-    // discovery paths and the remembered store key on this, collapsing one
-    // physical receiver to a single row instead of one per IP.
+    // next prefers a persisted manual `hostname` so IP changes behind Tailscale
+    // or DNS keep one identity and pairing key; falls back to ip:udpPort for
+    // IP-only entries and satellites without a machineId.
     QString id() const {
         if (!machineId.isEmpty()) { return QStringLiteral("mid:%1").arg(machineId); }
+        const QString trimmedHost = hostname.trimmed().toLower();
+        if (!trimmedHost.isEmpty()) {
+            return QStringLiteral("wifi:%1:%2").arg(trimmedHost).arg(udpPort);
+        }
         return QStringLiteral("wifi:%1:%2").arg(ip).arg(udpPort);
     }
-    bool isValid() const { return !ip.isEmpty(); }
+    bool isValid() const { return !ip.isEmpty() || !hostname.trimmed().isEmpty(); }
 
     QJsonObject toJson() const;
 
@@ -515,6 +523,9 @@ struct RememberedWifi {
     QString id;
     QString name;
     QString ip;
+    // Optional persisted hostname for manual DNS/Tailscale entries so reconnect
+    // re-resolves when the IP changes. Absent in legacy JSON reads as empty.
+    QString hostname;
     int udpPort = kDefaultUdpPort;
     int pairPort = kDefaultPairPort;
     int httpPort = kDefaultHttpPort;

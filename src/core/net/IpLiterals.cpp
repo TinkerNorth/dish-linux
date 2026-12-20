@@ -46,7 +46,9 @@ std::optional<std::array<int, 4>> parseIpv4(const std::string& host) {
     std::array<int, 4> out{};
     for (std::size_t i = 0; i < 4; ++i) {
         const std::string& p = parts[i];
-        if (p.empty() || p.size() > 3) { return std::nullopt; }
+        // Reject leading zeros on multi-digit octets (e.g. "010.8.8.8", "100.064.0.1"):
+        // POSIX/URL parsers may interpret them as octal, bypassing the private-IPv4 gate.
+        if (p.empty() || p.size() > 3 || (p.size() > 1 && p[0] == '0')) { return std::nullopt; }
         int value = 0;
         for (const char c : p) {
             if (!isDigit(c)) { return std::nullopt; }
@@ -59,11 +61,12 @@ std::optional<std::array<int, 4>> parseIpv4(const std::string& host) {
 }
 
 bool isPrivateIpv4(const std::array<int, 4>& o) {
-    if (o[0] == 10) { return true; }                              // 10.0.0.0/8
-    if (o[0] == 172 && o[1] >= 16 && o[1] <= 31) { return true; } // 172.16.0.0/12
-    if (o[0] == 192 && o[1] == 168) { return true; }              // 192.168.0.0/16
-    if (o[0] == 169 && o[1] == 254) { return true; }              // 169.254.0.0/16
-    if (o[0] == 127) { return true; }                             // 127.0.0.0/8
+    if (o[0] == 10) { return true; }                               // 10.0.0.0/8
+    if (o[0] == 100 && o[1] >= 64 && o[1] <= 127) { return true; } // 100.64.0.0/10 (RFC 6598)
+    if (o[0] == 172 && o[1] >= 16 && o[1] <= 31) { return true; }  // 172.16.0.0/12
+    if (o[0] == 192 && o[1] == 168) { return true; }               // 192.168.0.0/16
+    if (o[0] == 169 && o[1] == 254) { return true; }               // 169.254.0.0/16
+    if (o[0] == 127) { return true; }                              // 127.0.0.0/8
     return false;
 }
 

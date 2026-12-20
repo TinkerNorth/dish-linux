@@ -78,7 +78,7 @@ void ConnectionCoordinator::refreshSessions() {
         s.id = conn->id().toStdString();
         s.presence = presenceOf(conn->state());
         s.name = server.name.toStdString();
-        s.ip = server.ip.toStdString();
+        s.ip = (server.ip.isEmpty() ? server.hostname : server.ip).toStdString();
         s.udpPort = server.udpPort;
         // Already display-rounded by the alive-poll, so exact == keys
         // distinct-until-changed on visible moves only.
@@ -121,7 +121,7 @@ void ConnectionCoordinator::refreshRemembered() {
         RememberedSnapshot s;
         s.id = r.id.toStdString();
         s.name = r.name.toStdString();
-        s.ip = r.ip.toStdString();
+        s.ip = (r.ip.isEmpty() ? r.hostname : r.ip).toStdString();
         s.udpPort = r.udpPort;
         next.push_back(std::move(s));
     }
@@ -182,23 +182,18 @@ void ConnectionCoordinator::forgetConnection(const QString& connectionId) {
 void ConnectionCoordinator::autoReconnectAll() { wifi_->autoReconnectAll(); }
 
 void ConnectionCoordinator::reconnectConnection(const QString& connectionId) {
-    // A currently-discovered endpoint has a guaranteed-current IP, so prefer it.
+    // Check whether discovery already sees this host (so we skip a redundant scan),
+    // while always resolving through WifiConnectionManager::resolveKnownServer so
+    // persisted hostname, custom name, and custom UDP port overrides are preserved.
+    bool seenByDiscovery = false;
     for (const auto& s : wifi_->discoveredServers()) {
         if (s.id() == connectionId) {
-            wifi_->connectTo(s);
-            return;
+            seenByDiscovery = true;
+            break;
         }
     }
-    // Otherwise do both: a discovery pass relearns a box that moved, and the
-    // last-known address is tried immediately in case it did not. Either way the
-    // user never has to rescan by hand.
-    wifi_->startDiscovery();
-    for (const auto& r : wifi_->remembered()) {
-        if (r.id == connectionId) {
-            wifi_->connectTo(r.toDiscovered());
-            return;
-        }
-    }
+    if (!seenByDiscovery) { wifi_->startDiscovery(); }
+    if (const auto target = wifi_->resolveKnownServer(connectionId)) { wifi_->connectTo(*target); }
 }
 
 void ConnectionCoordinator::disconnectConnection(const QString& connectionId) {

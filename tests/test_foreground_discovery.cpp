@@ -22,6 +22,7 @@ using dish::net::CustomAddressError;
 using dish::net::CustomTransport;
 using dish::net::isIpv4Literal;
 using dish::net::parseCustomConnection;
+using dish::net::parseOptionalPort;
 using dish::net::ResolvedAddressVerdict;
 using dish::net::selectResolvedSatelliteIpv4;
 using dish::reducer::advanceDiscoveryGrace;
@@ -314,6 +315,21 @@ TEST_CASE("Satellite hostname policy validates private IPv4 and refuses public o
         CHECK(res.verdict == ResolvedAddressVerdict::RefusedIpv6Only);
         CHECK(res.resolvedIpv4.empty());
     }
+    {
+        // Tailscale MagicDNS (*.ts.net) returns ULA IPv6 alongside RFC 6598 CGNAT IPv4.
+        const auto res = selectResolvedSatelliteIpv4({"fd7a:115c:a1e0::1", "100.80.1.2"});
+        CHECK(res.verdict == ResolvedAddressVerdict::AcceptedPrivateIpv4);
+        CHECK(res.resolvedIpv4 == "100.80.1.2");
+    }
+    {
+        // Boundaries outside 100.64.0.0/10 must still be refused.
+        CHECK(selectResolvedSatelliteIpv4({"100.63.255.255"}).verdict ==
+              ResolvedAddressVerdict::RefusedNonLocalIpv4);
+        CHECK(selectResolvedSatelliteIpv4({"100.128.0.0"}).verdict ==
+              ResolvedAddressVerdict::RefusedNonLocalIpv4);
+        CHECK(selectResolvedSatelliteIpv4({"100.80.1.2", "8.8.8.8"}).verdict ==
+              ResolvedAddressVerdict::RefusedNonLocalIpv4);
+    }
 }
 
 TEST_CASE("Custom connection parser handles Auto, Satellite, Moonlight, ports, and IPv6 rules",
@@ -374,6 +390,20 @@ TEST_CASE("Custom connection parser handles Auto, Satellite, Moonlight, ports, a
 
     // Rejects invalid inputs cleanly with typed errors.
     CHECK(parseCustomConnection("   ").error == CustomAddressError::Empty);
+    CHECK(parseCustomConnection("https://192.168.1.50:9443").error ==
+          CustomAddressError::InvalidScheme);
+    CHECK(parseCustomConnection("https://192.168.1.50").error == CustomAddressError::InvalidScheme);
+    CHECK(parseCustomConnection("http://gaming-pc.ts.net").error ==
+          CustomAddressError::InvalidScheme);
+    CHECK(parseCustomConnection("https://[fe80::1]:47989", CustomTransport::Moonlight).error ==
+          CustomAddressError::InvalidScheme);
+    CHECK(parseCustomConnection("dish://custom-connection").error ==
+          CustomAddressError::InvalidScheme);
+    CHECK(parseCustomConnection("192.168.1.50/api").error == CustomAddressError::InvalidAddress);
+    CHECK(parseCustomConnection("user@192.168.1.50").error == CustomAddressError::InvalidAddress);
+    CHECK(parseCustomConnection("192.168.1.50?udp=9877").error ==
+          CustomAddressError::InvalidAddress);
+    CHECK(parseCustomConnection("192.168.1.50 9443").error == CustomAddressError::InvalidAddress);
     CHECK(parseCustomConnection("2001:db8::1").error == CustomAddressError::BareIpv6);
     CHECK(parseCustomConnection("[2001:db8::1]", CustomTransport::Satellite).error ==
           CustomAddressError::SatelliteIpv6);
@@ -383,6 +413,50 @@ TEST_CASE("Custom connection parser handles Auto, Satellite, Moonlight, ports, a
     CHECK(parseCustomConnection("[").error == CustomAddressError::MalformedBrackets);
     CHECK(parseCustomConnection("[]").error == CustomAddressError::MalformedBrackets);
     CHECK(parseCustomConnection("[fd00::1]foo").error == CustomAddressError::MalformedBrackets);
+    CHECK(parseCustomConnection("192.168.1.50]").error == CustomAddressError::MalformedBrackets);
+    CHECK(parseCustomConnection("[192.168.1.50]:9443").error ==
+          CustomAddressError::MalformedBrackets);
+    CHECK(parseCustomConnection("[192.168.1.50]").error == CustomAddressError::MalformedBrackets);
+    CHECK(parseCustomConnection("[gaming-pc.ts.net]:9443").error ==
+          CustomAddressError::MalformedBrackets);
+    CHECK(parseCustomConnection("[gaming-pc.ts.net]").error ==
+          CustomAddressError::MalformedBrackets);
+
+    // Tailscale IP literals and MagicDNS hostnames parse cleanly for Satellite.
+    {
+        const auto p = parseCustomConnection("100.80.1.2:9444", CustomTransport::Satellite);
+        CHECK(p.ok);
+        CHECK(p.transport == CustomTransport::Satellite);
+        CHECK(p.host == "100.80.1.2");
+        CHECK(p.port == 9444);
+    }
+    {
+        const auto p = parseCustomConnection("gaming-pc.ts.net");
+        CHECK(p.ok);
+        CHECK(p.transport == CustomTransport::Satellite);
+        CHECK(p.host == "gaming-pc.ts.net");
+        CHECK(p.port == 0);
+    }
+
+    // Optional UDP streaming port validation (default 9876, range 1..65535).
+    {
+        int port = 0;
+        CHECK(parseOptionalPort("", 9876, port));
+        CHECK(port == 9876);
+        CHECK(parseOptionalPort("   ", 9876, port));
+        CHECK(port == 9876);
+        CHECK(parseOptionalPort("1", 9876, port));
+        CHECK(port == 1);
+        CHECK(parseOptionalPort(" 9900 ", 9876, port));
+        CHECK(port == 9900);
+        CHECK(parseOptionalPort("65535", 9876, port));
+        CHECK(port == 65535);
+        CHECK_FALSE(parseOptionalPort("0", 9876, port));
+        CHECK_FALSE(parseOptionalPort("65536", 9876, port));
+        CHECK_FALSE(parseOptionalPort("-1", 9876, port));
+        CHECK_FALSE(parseOptionalPort("abc", 9876, port));
+        CHECK_FALSE(parseOptionalPort("100000", 9876, port));
+    }
 }
 
 TEST_CASE("Linux platform policy separates Flatpak sandbox from native udev and BT settings",

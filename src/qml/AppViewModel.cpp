@@ -372,6 +372,7 @@ QVariantMap deepLinkToVariantMap(const reducer::DeepLink& link) {
     m.insert(QStringLiteral("address"), QString::fromStdString(link.address));
     m.insert(QStringLiteral("transport"), QString::fromStdString(link.transport));
     m.insert(QStringLiteral("name"), QString::fromStdString(link.name));
+    m.insert(QStringLiteral("udpPort"), link.udpPort);
     return m;
 }
 
@@ -488,16 +489,17 @@ AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
         false);
     QObject::connect(model_->background(), &composer::BackgroundCoordinator::showWindowRequested,
                      this, &AppViewModel::showWindowRequested);
-    QObject::connect(
-        model_->background(), &composer::BackgroundCoordinator::openDiagnosticsRequested, this,
-        [this](const QString& activationToken) {
-            const reducer::DeepLink link{reducer::DeepLinkTarget::Diagnostics, {}, {}, "auto", {}};
-            emit deepLinkRequested(deepLinkToVariantMap(link), activationToken);
-        });
+    QObject::connect(model_->background(),
+                     &composer::BackgroundCoordinator::openDiagnosticsRequested, this,
+                     [this](const QString& activationToken) {
+                         const reducer::DeepLink link{
+                             reducer::DeepLinkTarget::Diagnostics, {}, {}, "auto", {}, 0};
+                         emit deepLinkRequested(deepLinkToVariantMap(link), activationToken);
+                     });
     QObject::connect(model_->background(), &composer::BackgroundCoordinator::openSettingsRequested,
                      this, [this](const QString& activationToken) {
                          const reducer::DeepLink link{
-                             reducer::DeepLinkTarget::Settings, {}, {}, "auto", {}};
+                             reducer::DeepLinkTarget::Settings, {}, {}, "auto", {}, 0};
                          emit deepLinkRequested(deepLinkToVariantMap(link), activationToken);
                      });
     QObject::connect(model_->background(), &composer::BackgroundCoordinator::quitRequested, this,
@@ -1381,7 +1383,7 @@ void AppViewModel::forgetConnection(const QString& connectionId) {
 }
 
 void AppViewModel::addHostByAddress(const QString& rawAddress) {
-    addCustomConnection(rawAddress, QStringLiteral("auto"), QString());
+    addCustomConnection(rawAddress, QStringLiteral("auto"), QString(), 0);
 }
 
 QString AppViewModel::moonlightCustomError(const QString& host, int httpPort,
@@ -1425,7 +1427,7 @@ void AppViewModel::clearCustomConnectionState() {
 }
 
 bool AppViewModel::addCustomConnection(const QString& rawAddress, const QString& transport,
-                                       const QString& name) {
+                                       const QString& name, int udpPort) {
     net::CustomTransport requested = net::CustomTransport::Auto;
     const QString lowerTransport = transport.trimmed().toLower();
     if (lowerTransport == QLatin1String("satellite")) {
@@ -1442,6 +1444,12 @@ bool AppViewModel::addCustomConnection(const QString& rawAddress, const QString&
             customConnectionError_.clear();
             emit customConnectionStateChanged();
             return false;
+        case net::CustomAddressError::InvalidScheme:
+            customConnectionError_ =
+                tr("Enter an address or hostname without http:// or https://.");
+            emit customConnectionStateChanged();
+            return false;
+        case net::CustomAddressError::InvalidAddress:
         case net::CustomAddressError::MalformedBrackets:
             customConnectionError_ =
                 tr("Enter an IPv4 address or hostname, optionally with :port.");
@@ -1465,6 +1473,13 @@ bool AppViewModel::addCustomConnection(const QString& rawAddress, const QString&
             emit customConnectionStateChanged();
             return false;
         }
+        return false;
+    }
+
+    if (parsed.transport != net::CustomTransport::Moonlight && (udpPort < 0 || udpPort > 65535)) {
+        customConnectionBusy_ = false;
+        customConnectionError_ = tr("UDP port must be between 1 and 65535.");
+        emit customConnectionStateChanged();
         return false;
     }
 
@@ -1496,8 +1511,9 @@ bool AppViewModel::addCustomConnection(const QString& rawAddress, const QString&
     }
 
     const int httpPort = parsed.port > 0 ? parsed.port : models::kDefaultHttpPort;
+    const int effectiveUdpPort = udpPort > 0 ? udpPort : models::kDefaultUdpPort;
     model_->wifi()->connectCustomAddress(
-        host, httpPort, models::kDefaultUdpPort,
+        host, httpPort, effectiveUdpPort,
         [this, gen](const net::WifiConnectionManager::CustomConnectResult& res) {
             if (gen != customConnectionGen_) { return; }
             customConnectionBusy_ = false;
@@ -1509,7 +1525,8 @@ bool AppViewModel::addCustomConnection(const QString& rawAddress, const QString&
                 customConnectionError_ = res.errorMessage;
                 emit customConnectionStateChanged();
             }
-        });
+        },
+        name.trimmed());
     return true;
 }
 
@@ -1751,14 +1768,7 @@ namespace {
 
 std::optional<models::DiscoveredServer> resolveSatelliteServer(dish::AppModel* model,
                                                                const QString& serverId) {
-    for (const auto& s : model->wifi()->discoveredServers()) {
-        if (s.id() == serverId) { return s; }
-    }
-    if (const auto* conn = model->wifi()->get(serverId)) { return conn->server(); }
-    for (const auto& r : model->wifi()->remembered()) {
-        if (r.id == serverId) { return r.toDiscovered(); }
-    }
-    return std::nullopt;
+    return model->wifi()->resolveKnownServer(serverId);
 }
 
 } // namespace

@@ -10,6 +10,7 @@
 #include <QSet>
 #include <QStringList>
 #include <QUuid>
+#include <utility>
 
 namespace dish::repository {
 
@@ -86,6 +87,7 @@ bool ConnectionStore::refreshKnownBox(const models::DiscoveredServer& server) {
         if (!isBlank(row.machineId) && row.ip == server.ip && row.udpPort == server.udpPort) {
             models::RememberedWifi refreshed = row;
             refreshed.name = server.name;
+            if (!isBlank(server.hostname)) { refreshed.hostname = server.hostname; }
             refreshed.pairPort = server.pairPort;
             refreshed.httpPort = server.httpPort;
             if (refreshed != row) { satellites_->put(refreshed.id, refreshed); }
@@ -95,12 +97,34 @@ bool ConnectionStore::refreshKnownBox(const models::DiscoveredServer& server) {
     return false;
 }
 
-void ConnectionStore::collapseLegacyGhosts(const models::DiscoveredServer& server,
-                                           const QString& id) {
-    // Carry each ghost's pairing key forward to the stable id, but never over an
-    // existing one — the stable row's own key wins.
+QString ConnectionStore::collapseLegacyGhosts(const models::DiscoveredServer& server,
+                                              const QString& id) {
+    // Carry each ghost's pairing key and persisted hostname forward to the
+    // stable id, never overwriting an existing key — the stable row's own key wins.
+    QString inheritedHostname;
     for (const auto& row : satellites_->all()) {
         if (isBlank(row.machineId) && row.ip == server.ip && row.udpPort == server.udpPort) {
+            if (inheritedHostname.isEmpty() && !isBlank(row.hostname)) {
+                inheritedHostname = row.hostname;
+            }
+            if (!keys_->get(id).has_value()) {
+                if (const auto ghostKey = keys_->get(row.id)) { keys_->put(id, *ghostKey); }
+            }
+            keys_->remove(row.id);
+            satellites_->remove(row.id);
+        }
+    }
+    return inheritedHostname;
+}
+
+void ConnectionStore::collapseLegacyIpRows(const models::DiscoveredServer& server,
+                                           const QString& id) {
+    // When a manual hostname entry is saved at the same IP+udpPort as an older
+    // IP-only row (no machineId, no hostname), carry the pairing key forward and
+    // drop the duplicate legacy row. Rows with a different hostname are left alone.
+    for (const auto& row : satellites_->all()) {
+        if (row.id != id && isBlank(row.machineId) && isBlank(row.hostname) &&
+            row.ip == server.ip && row.udpPort == server.udpPort) {
             if (!keys_->get(id).has_value()) {
                 if (const auto ghostKey = keys_->get(row.id)) { keys_->put(id, *ghostKey); }
             }
@@ -110,33 +134,84 @@ void ConnectionStore::collapseLegacyGhosts(const models::DiscoveredServer& serve
     }
 }
 
+bool ConnectionStore::otherRememberedUsesIp(const QString& ip, const QString& excludeId) const {
+    if (ip.isEmpty()) { return false; }
+    for (const auto& row : satellites_->all()) {
+        if (row.id != excludeId && row.ip == ip) { return true; }
+    }
+    return false;
+}
+
 void ConnectionStore::migratePinOnAddressChange(const std::optional<QString>& oldIp,
-                                                const QString& newIp) {
-    // A pin already trusted at the new address is NOT overwritten; the
-    // old-address pin is ALWAYS dropped.
+                                                const QString& newIp, const QString& movingId,
+                                                bool preserveOldPin) {
+    // A pin already trusted at the new address is NOT overwritten. The old-address
+    // pin is dropped ONLY when no sibling satellite still uses `*oldIp`.
     if (!oldIp.has_value() || *oldIp == newIp) { return; }
     if (!pins_->pinnedFingerprint(newIp).has_value()) {
         if (const auto oldPin = pins_->pinnedFingerprint(*oldIp)) { pins_->pin(newIp, *oldPin); }
     }
-    pins_->forget(*oldIp);
+    if (!preserveOldPin && !otherRememberedUsesIp(*oldIp, movingId)) { pins_->forget(*oldIp); }
 }
 
-void ConnectionStore::rememberSatellite(const models::DiscoveredServer& server) {
+void ConnectionStore::upgradeLegacyIpRow(const QString& oldId,
+                                         const models::DiscoveredServer& upgraded) {
+    const QString newId = idForServer(upgraded);
+    if (oldId.isEmpty() || oldId == newId) { return; }
+    // Defense in depth: never overwrite an existing target row or delete a colliding
+    // legacy sibling when the target identity already exists in the store.
+    if (satellites_->get(newId).has_value() || keys_->get(newId).has_value()) { return; }
+    const auto oldRow = satellites_->get(oldId);
+    if (oldRow.has_value() && (!isBlank(oldRow->machineId) || !isBlank(oldRow->hostname))) {
+        return;
+    }
+    if (!keys_->get(newId).has_value()) {
+        if (const auto oldKey = keys_->get(oldId)) { keys_->put(newId, *oldKey); }
+    }
+    keys_->remove(oldId);
+    if (oldRow.has_value()) {
+        models::RememberedWifi migrated = *oldRow;
+        migrated.id = newId;
+        migrated.name = upgraded.name.isEmpty() ? oldRow->name : upgraded.name;
+        migrated.ip = upgraded.ip;
+        migrated.hostname = upgraded.hostname;
+        migrated.udpPort = upgraded.udpPort;
+        migrated.pairPort = upgraded.pairPort;
+        migrated.httpPort = upgraded.httpPort;
+        satellites_->remove(oldId);
+        satellites_->put(newId, migrated);
+    }
+}
+
+void ConnectionStore::rememberSatellite(const models::DiscoveredServer& server,
+                                        bool preserveOldPin) {
     // A beacon without a machineId never mints a fresh row.
     if (isBlank(server.machineId) && refreshKnownBox(server)) { return; }
 
     const QString id = idForServer(server);
-    if (!isBlank(server.machineId)) { collapseLegacyGhosts(server, id); }
+    QString inheritedHostname;
+    if (!isBlank(server.machineId)) {
+        inheritedHostname = collapseLegacyGhosts(server, id);
+    } else if (!isBlank(server.hostname)) {
+        collapseLegacyIpRows(server, id);
+    }
 
     const auto existing = satellites_->get(id);
     const std::optional<QString> oldIp =
         existing.has_value() ? std::optional<QString>(existing->ip) : std::nullopt;
-    migratePinOnAddressChange(oldIp, server.ip);
+    migratePinOnAddressChange(oldIp, server.ip, id, preserveOldPin);
 
     models::RememberedWifi row;
     row.id = id;
     row.name = server.name;
     row.ip = server.ip;
+    if (!isBlank(server.hostname)) {
+        row.hostname = server.hostname;
+    } else if (existing.has_value() && !isBlank(existing->hostname)) {
+        row.hostname = existing->hostname;
+    } else {
+        row.hostname = std::move(inheritedHostname);
+    }
     row.udpPort = server.udpPort;
     row.pairPort = server.pairPort;
     row.httpPort = server.httpPort;
@@ -163,13 +238,33 @@ void ConnectionStore::refreshFromDiscovery(const QList<models::DiscoveredServer>
                 }
             }
         }
-        if (eligible) { rememberSatellite(server); }
+        if (!eligible) { continue; }
+        // Refuse to re-point a known pinned satellite onto an IP already owned by a
+        // different remembered satellite with a conflicting cert pin.
+        models::DiscoveredServer merged = server;
+        if (const auto existing = satellites_->get(id); existing.has_value()) {
+            if (existing->ip != server.ip && otherRememberedUsesIp(server.ip, id)) {
+                const auto oldPin = pins_->pinnedFingerprint(existing->ip);
+                const auto targetPin = pins_->pinnedFingerprint(server.ip);
+                if (oldPin.has_value() && targetPin.has_value() &&
+                    targetPin->compare(*oldPin, Qt::CaseInsensitive) != 0) {
+                    continue;
+                }
+            }
+            if (merged.udpPort == models::kDefaultUdpPort &&
+                existing->udpPort != models::kDefaultUdpPort) {
+                merged.udpPort = existing->udpPort;
+            }
+        }
+        rememberSatellite(merged);
     }
 }
 
-void ConnectionStore::forgetSatellite(const QString& id) {
-    // Pin is keyed by IP; drop it via the row's IP before the row goes.
-    if (const auto row = satellites_->get(id)) { pins_->forget(row->ip); }
+void ConnectionStore::forgetSatellite(const QString& id, bool preservePin) {
+    // Pin is keyed by IP; drop it via the row's IP only if no sibling row shares it.
+    if (const auto row = satellites_->get(id)) {
+        if (!preservePin && !otherRememberedUsesIp(row->ip, id)) { pins_->forget(row->ip); }
+    }
     // Key before row: a crash mid-forget then leaves a re-pairable row rather
     // than an orphaned key.
     keys_->remove(id);

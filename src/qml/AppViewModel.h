@@ -500,7 +500,7 @@ class AppViewModel : public QObject {
     Q_INVOKABLE void addHostByAddress(const QString& rawAddress);
     Q_INVOKABLE bool addCustomConnection(const QString& rawAddress,
                                          const QString& transport = QStringLiteral("auto"),
-                                         const QString& name = QString());
+                                         const QString& name = QString(), int udpPort = 0);
     Q_INVOKABLE void cancelCustomConnection();
     Q_INVOKABLE void clearCustomConnectionState();
     bool customConnectionBusy() const { return customConnectionBusy_; }

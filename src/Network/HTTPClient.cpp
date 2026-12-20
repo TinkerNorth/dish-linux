@@ -79,7 +79,8 @@ HTTPClient::RawReply HTTPClient::rawReplyOf(const http::HttpResult& result, bool
 void HTTPClient::perform(const QString& url, const QByteArray& method, const QByteArray& body,
                          const QString& deviceId, const QString& hmacProof,
                          const QString& acceptLanguage, const QString& ifNoneMatch,
-                         std::function<void(const RawReply&)> done, int timeoutMs) {
+                         std::function<void(const RawReply&)> done, int timeoutMs,
+                         PinVerifier peerCheckOverride) {
     http::HttpRequest request{
         .url = QUrl(url),
         .method = method,
@@ -92,7 +93,12 @@ void HTTPClient::perform(const QString& url, const QByteArray& method, const QBy
     const auto pinMismatch = std::make_shared<bool>(false);
     const QString host = request.url.host();
     http::PeerCheck peerCheck;
-    if (pinVerifier_) {
+    if (peerCheckOverride) {
+        peerCheck = [overrideFn = std::move(peerCheckOverride), host,
+                     pinMismatch](const QByteArray& certDer) {
+            return overrideFn(host, certDer, *pinMismatch);
+        };
+    } else if (pinVerifier_) {
         peerCheck = [this, host, pinMismatch](const QByteArray& certDer) {
             return pinVerifier_(host, certDer, *pinMismatch);
         };
@@ -106,7 +112,8 @@ void HTTPClient::perform(const QString& url, const QByteArray& method, const QBy
 void HTTPClient::putSession(const QString& ip, int port, const QString& deviceId,
                             const QString& deviceName, const QString& hmacProof,
                             const QList<models::ControllerDescriptor>& controllers,
-                            bool mouseControl, int protocolVersion, SessionCb cb) {
+                            bool mouseControl, int protocolVersion, SessionCb cb,
+                            PinVerifier peerCheckOverride) {
     const QString url = QStringLiteral("https://%1:%2/api/connections").arg(ip).arg(port);
     QJsonObject obj{
         {"deviceId", deviceId},
@@ -117,14 +124,17 @@ void HTTPClient::putSession(const QString& ip, int port, const QString& deviceId
         {"hostFeatures", QJsonObject{{"mouseControl", mouseControl}}},
     };
     const auto body = QJsonDocument(obj).toJson(QJsonDocument::Compact);
-    perform(url, "PUT", body, deviceId, hmacProof, {}, {}, [cb = std::move(cb)](const RawReply& r) {
-        models::SessionResponse resp;
-        if (r.reachable) { resp = models::SessionResponse::fromJson(parseObject(r.body)); }
-        resp.httpStatus = r.status;
-        resp.reachable = r.reachable;
-        resp.failure = r.failure;
-        cb(resp, r.pinMismatch);
-    });
+    perform(
+        url, "PUT", body, deviceId, hmacProof, {}, {},
+        [cb = std::move(cb)](const RawReply& r) {
+            models::SessionResponse resp;
+            if (r.reachable) { resp = models::SessionResponse::fromJson(parseObject(r.body)); }
+            resp.httpStatus = r.status;
+            resp.reachable = r.reachable;
+            resp.failure = r.failure;
+            cb(resp, r.pinMismatch);
+        },
+        kTimeoutMs, std::move(peerCheckOverride));
 }
 
 void HTTPClient::getSession(const QString& ip, int port, const QString& connectionId,
@@ -231,30 +241,36 @@ models::PairResponse pairResponseFrom(const QByteArray& body, int status, bool r
 
 void HTTPClient::pair(const QString& ip, int port, const QString& deviceId,
                       const QString& deviceName, const QString& pin, const QString& clientPin,
-                      int protocolVersion, PairCb cb) {
+                      int protocolVersion, PairCb cb, PinVerifier peerCheckOverride) {
     const QString url = QStringLiteral("https://%1:%2/api/pair").arg(ip).arg(port);
     const QJsonObject obj{
         {"deviceId", deviceId}, {"deviceName", deviceName}, {"protocolVersion", protocolVersion},
         {"pin", pin},           {"clientPin", clientPin},
     };
-    perform(url, "POST", QJsonDocument(obj).toJson(QJsonDocument::Compact), {}, {}, {}, {},
-            [cb = std::move(cb)](const RawReply& r) {
-                cb(pairResponseFrom(r.body, r.status, r.reachable, r.failure,
-                                    &models::PairResponse::fromJson),
-                   r.pinMismatch);
-            });
+    perform(
+        url, "POST", QJsonDocument(obj).toJson(QJsonDocument::Compact), {}, {}, {}, {},
+        [cb = std::move(cb)](const RawReply& r) {
+            cb(pairResponseFrom(r.body, r.status, r.reachable, r.failure,
+                                &models::PairResponse::fromJson),
+               r.pinMismatch);
+        },
+        kTimeoutMs, std::move(peerCheckOverride));
 }
 
-void HTTPClient::pairStatus(const QString& ip, int port, const QString& deviceId, PairCb cb) {
+void HTTPClient::pairStatus(const QString& ip, int port, const QString& deviceId, PairCb cb,
+                            PinVerifier peerCheckOverride) {
     const QString url = QStringLiteral("https://%1:%2/api/pair/status?deviceId=%3")
                             .arg(ip)
                             .arg(port)
                             .arg(QString::fromUtf8(QUrl::toPercentEncoding(deviceId)));
-    perform(url, "GET", {}, {}, {}, {}, {}, [cb = std::move(cb)](const RawReply& r) {
-        cb(pairResponseFrom(r.body, r.status, r.reachable, r.failure,
-                            &models::PairResponse::fromStatusJson),
-           r.pinMismatch);
-    });
+    perform(
+        url, "GET", {}, {}, {}, {}, {},
+        [cb = std::move(cb)](const RawReply& r) {
+            cb(pairResponseFrom(r.body, r.status, r.reachable, r.failure,
+                                &models::PairResponse::fromStatusJson),
+               r.pinMismatch);
+        },
+        kTimeoutMs, std::move(peerCheckOverride));
 }
 
 void HTTPClient::unpair(const QString& ip, int port, const QString& deviceId,

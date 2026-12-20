@@ -16,9 +16,10 @@ namespace dish::net {
 // True iff `host` is a valid dotted-decimal IPv4 literal.
 bool isIpv4Literal(const std::string& host);
 
-// True iff `host` is a private/loopback/link-local/unique-local IPv4 or IPv6
-// literal. Surrounding "[...]" brackets (IPv6 URL-authority form) are stripped
-// first. Returns false for hostnames, malformed literals, and public addresses.
+// True iff `host` is a private/RFC 6598 CGNAT (Tailscale)/loopback/link-local/
+// unique-local IPv4 or IPv6 literal. Surrounding "[...]" brackets (IPv6
+// URL-authority form) are stripped first. Returns false for hostnames,
+// malformed literals, and public addresses.
 bool isPrivateHostLiteral(const std::string& host);
 
 // True iff `host` names an IPv6 address in any form: bare, bracketed, with a zone,

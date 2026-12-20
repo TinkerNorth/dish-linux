@@ -50,13 +50,20 @@ class ConnectionStore {
 
     // Upsert a satellite seen by discovery / confirmed by a session, applying the
     // identity rules above. Idempotent: an identical row is not re-written.
-    void rememberSatellite(const models::DiscoveredServer& server);
+    // `preserveOldPin` keeps the previous IP's cert pin intact even when no other
+    // remembered row shares it (e.g. a live unremembered connection still uses it).
+    void rememberSatellite(const models::DiscoveredServer& server, bool preserveOldPin = false);
+
+    // Upgrades a legacy IP-only row (no machineId, no hostname) to a hostname-keyed
+    // identity at the same IP, migrating its shared key and collapsing the old row
+    // without touching the cert pin at `upgraded.ip`.
+    void upgradeLegacyIpRow(const QString& oldId, const models::DiscoveredServer& upgraded);
 
     // Re-point ONLY already-remembered rows from a fresh scan. Never adds an
     // un-remembered satellite; a beacon without a machineId never re-points.
     void refreshFromDiscovery(const QList<models::DiscoveredServer>& discovered);
 
-    void forgetSatellite(const QString& id);
+    void forgetSatellite(const QString& id, bool preservePin = false);
 
     std::optional<QString> satelliteSharedKey(const QString& id) const;
     void setSatelliteSharedKey(const QString& id, const QString& keyHex);
@@ -69,9 +76,13 @@ class ConnectionStore {
     // Refresh an existing STABLE row at the server's address in place. Returns
     // true if it handled the server.
     bool refreshKnownBox(const models::DiscoveredServer& server);
-    void collapseLegacyGhosts(const models::DiscoveredServer& server, const QString& id);
-    // The cert pin is keyed by IP, so it has to follow the box to a new address.
-    void migratePinOnAddressChange(const std::optional<QString>& oldIp, const QString& newIp);
+    QString collapseLegacyGhosts(const models::DiscoveredServer& server, const QString& id);
+    void collapseLegacyIpRows(const models::DiscoveredServer& server, const QString& id);
+    bool otherRememberedUsesIp(const QString& ip, const QString& excludeId) const;
+    // The cert pin is keyed by IP, so it has to follow the box to a new address
+    // without disturbing any sibling satellite still pinned at `oldIp`.
+    void migratePinOnAddressChange(const std::optional<QString>& oldIp, const QString& newIp,
+                                   const QString& movingId, bool preserveOldPin);
 
     std::shared_ptr<QSettings> settings_;
     std::unique_ptr<RememberedSatelliteRepository> satellites_;

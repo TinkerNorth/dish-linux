@@ -1765,6 +1765,10 @@
         <translation>Moonlight</translation>
     </message>
     <message>
+        <source>UDP port must be between 1 and 65535.</source>
+        <translation>UDP port mora biti između 1 i 65535.</translation>
+    </message>
+    <message>
         <source>Connections</source>
         <translation>Veze</translation>
     </message>
@@ -1801,8 +1805,24 @@
         <translation>Naziv hosta</translation>
     </message>
     <message>
-        <source>Satellite uses IPv4 (default port 9443). Use Moonlight or port 47989 for Sunshine, Apollo, or Wolf.</source>
-        <translation>Satellite koristi IPv4 (zadani port 9443). Za Sunshine, Apollo ili Wolf koristite Moonlight ili port 47989.</translation>
+        <source>Hide UDP streaming port</source>
+        <translation>Sakrij UDP port za prijenos</translation>
+    </message>
+    <message>
+        <source>Custom UDP streaming port (default 9876)</source>
+        <translation>Prilagođeni UDP port za prijenos (zadano 9876)</translation>
+    </message>
+    <message>
+        <source>UDP streaming port (default 9876)</source>
+        <translation>UDP port za prijenos (zadano 9876)</translation>
+    </message>
+    <message>
+        <source>UDP streaming port</source>
+        <translation>UDP port za prijenos</translation>
+    </message>
+    <message>
+        <source>Satellite uses IPv4 over LAN or Tailscale (HTTPS control port 9443, UDP streaming port 9876). Use Moonlight or port 47989 for Sunshine, Apollo, or Wolf.</source>
+        <translation>Satellite koristi IPv4 preko LAN-a ili Tailscale-a (HTTPS kontrolni port 9443, UDP port za prijenos 9876). Za Sunshine, Apollo ili Wolf koristite Moonlight ili port 47989.</translation>
     </message>
     <message>
         <source>Connecting…</source>
@@ -6862,6 +6882,14 @@
     <message>
         <source>The satellite couldn’t provide controller types right now.</source>
         <translation>Satelit trenutno ne može pružiti tipove kontrolera.</translation>
+    </message>
+    <message>
+        <source>Enter an address or hostname without http:// or https://.</source>
+        <translation>Unesite adresu ili naziv domaćina bez http:// ili https://.</translation>
+    </message>
+    <message>
+        <source>UDP port must be between 1 and 65535.</source>
+        <translation>UDP port mora biti između 1 i 65535.</translation>
     </message>
     <message>
         <source>Couldn’t open browser</source>
