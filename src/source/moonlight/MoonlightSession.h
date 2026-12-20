@@ -58,8 +58,8 @@ class MoonlightSession : public QObject {
   public:
     // `http` is shared (one MoonlightHttp per manager); the session
     // borrows it. `controlStream` and `rtsp` are owned here.
-    MoonlightSession(MoonlightHttp* http, repository::MoonlightHost host,
-                     QObject* parent = nullptr, const PriorityRequester* priority = nullptr);
+    MoonlightSession(MoonlightHttp* http, repository::MoonlightHost host, QObject* parent = nullptr,
+                     const PriorityRequester* priority = nullptr);
     ~MoonlightSession() override;
 
     const QString& hostUuid() const { return host_.uuid; }

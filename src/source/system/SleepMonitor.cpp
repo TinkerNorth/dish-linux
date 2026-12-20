@@ -86,8 +86,8 @@ void LogindSleepMonitor::acquireDelay() {
                 if (!started_ || generation != acquireGeneration_) { return; }
                 const QDBusPendingReply<QDBusUnixFileDescriptor> reply = *finished;
                 if (!reply.isValid()) {
-                    qCDebug(lcDishSleep) << "login1 sleep-delay Inhibit failed:"
-                                         << reply.error().message();
+                    qCDebug(lcDishSleep)
+                        << "login1 sleep-delay Inhibit failed:" << reply.error().message();
                     return;
                 }
                 delayFd_ = reply.value();

@@ -147,9 +147,9 @@ void FreedesktopWakeInhibitor::releaseDisplay() {
     if (!cookie_.has_value()) { return; }
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (bus.isConnected()) {
-        QDBusMessage msg = QDBusMessage::createMethodCall(screenSaverService(), screenSaverPath(),
-                                                          screenSaverService(),
-                                                          QStringLiteral("UnInhibit"));
+        QDBusMessage msg =
+            QDBusMessage::createMethodCall(screenSaverService(), screenSaverPath(),
+                                           screenSaverService(), QStringLiteral("UnInhibit"));
         msg << *cookie_;
         bus.send(msg);
     }

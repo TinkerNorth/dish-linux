@@ -776,9 +776,9 @@ TEST_CASE("Performance and architecture guardrails stay intact", "[dish10][perf]
     const QString root = QStringLiteral(DISH_REPO_ROOT);
 
     // Zero blocking QDBusInterface (25 s Introspect) in system D-Bus sources.
-    for (const char* rel : {"/src/source/system/SleepMonitor.cpp",
-                            "/src/source/system/WakeInhibitor.cpp",
-                            "/src/source/system/SecretServiceStore.cpp"}) {
+    for (const char* rel :
+         {"/src/source/system/SleepMonitor.cpp", "/src/source/system/WakeInhibitor.cpp",
+          "/src/source/system/SecretServiceStore.cpp"}) {
         const QString text = readTextFile(root + QString::fromLatin1(rel));
         INFO(rel);
         CHECK_FALSE(containsNonCommentToken(text, QStringLiteral("QDBusInterface")));

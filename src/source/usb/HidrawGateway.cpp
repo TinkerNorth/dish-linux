@@ -347,9 +347,8 @@ ReadOutcome readOneReport(std::array<pollfd, 2>& pfds, nfds_t nfds, int timeoutM
     const int ready = ::poll(pfds.data(), nfds, timeoutMs);
     if (ready < 0) { return errno == EINTR ? ReadOutcome::Idle : ReadOutcome::Stop; }
     if (ready == 0) { return ReadOutcome::Idle; }
-    if (nfds > 1 &&
-        bits::anySet(bits::u32(static_cast<std::uint16_t>(pfds[1].revents)),
-                     static_cast<std::uint32_t>(POLLIN))) {
+    if (nfds > 1 && bits::anySet(bits::u32(static_cast<std::uint16_t>(pfds[1].revents)),
+                                 static_cast<std::uint32_t>(POLLIN))) {
         drainEventFd(pfds[1].fd);
         return ReadOutcome::Idle;
     }
@@ -445,8 +444,7 @@ void HidrawGateway::startHotplugMonitor(ScanCallback onScan) {
     if (monitorRunning_.exchange(true, std::memory_order_acq_rel)) { return; }
     monitorWakeFd_ = ::eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
     monitorScanRequested_.store(false, std::memory_order_relaxed);
-    monitorThread_ =
-        std::thread([this, cb = std::move(onScan)]() { hotplugLoop(cb); });
+    monitorThread_ = std::thread([this, cb = std::move(onScan)]() { hotplugLoop(cb); });
 }
 
 void HidrawGateway::stopHotplugMonitor() {
@@ -538,8 +536,7 @@ void HidrawGateway::hotplugLoop(const ScanCallback& onScan) {
         };
 
         bool shouldScan = false;
-        if (wakeIdx >= 0 &&
-            bits::anySet(reventsAt(wakeIdx), static_cast<std::uint32_t>(POLLIN))) {
+        if (wakeIdx >= 0 && bits::anySet(reventsAt(wakeIdx), static_cast<std::uint32_t>(POLLIN))) {
             drainEventFd(monitorWakeFd_);
             if (monitorScanRequested_.exchange(false, std::memory_order_acq_rel)) {
                 shouldScan = true;
@@ -556,9 +553,8 @@ void HidrawGateway::hotplugLoop(const ScanCallback& onScan) {
                     if (monitorRunning_.load(std::memory_order_acquire)) {
                         const int burstReady = ::poll(pfds.data(), nfds, kUeventCoalesceMs);
                         if (burstReady > 0) {
-                            if (wakeIdx >= 0 &&
-                                bits::anySet(reventsAt(wakeIdx),
-                                             static_cast<std::uint32_t>(POLLIN))) {
+                            if (wakeIdx >= 0 && bits::anySet(reventsAt(wakeIdx),
+                                                             static_cast<std::uint32_t>(POLLIN))) {
                                 drainEventFd(monitorWakeFd_);
                                 monitorScanRequested_.store(false, std::memory_order_relaxed);
                             }

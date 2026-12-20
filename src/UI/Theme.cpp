@@ -98,8 +98,7 @@ QVariant unwrapPortalVariant(const QVariant& raw) {
 
 QVariant normalizePortalValue(const QString& ns, const QString& key, const QVariant& raw) {
     const QVariant unwrapped = unwrapPortalVariant(raw);
-    if (ns == QLatin1String("org.freedesktop.appearance") &&
-        key == QLatin1String("accent-color")) {
+    if (ns == QLatin1String("org.freedesktop.appearance") && key == QLatin1String("accent-color")) {
         if (const auto accent = parsePortalAccentColor(unwrapped)) {
             return QColor::fromRgb(*accent);
         }
@@ -170,8 +169,7 @@ void ensurePortalCacheProbed() {
     if (!registered.isValid() || !registered.value()) { return; }
 
     cache.portalAvailable = true;
-    const QDBusMessage reply =
-        bus.call(makePortalReadAllCall(), QDBus::Block, /*timeoutMs=*/150);
+    const QDBusMessage reply = bus.call(makePortalReadAllCall(), QDBus::Block, /*timeoutMs=*/150);
     if (reply.type() == QDBusMessage::ReplyMessage) {
         cache.values = parsePortalReadAllReply(reply);
     }
@@ -490,9 +488,8 @@ void refreshPortalSettingsAsync(QObject* context, std::function<void()> onDone) 
     if (!bus.isConnected()) { return; }
 
     if (onDone) {
-        cache.pendingCallbacks.push_back(
-            PortalCache::PendingCallback{context != nullptr, QPointer<QObject>(context),
-                                         std::move(onDone)});
+        cache.pendingCallbacks.push_back(PortalCache::PendingCallback{
+            context != nullptr, QPointer<QObject>(context), std::move(onDone)});
     }
     if (cache.refreshInFlight) { return; }
 

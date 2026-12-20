@@ -254,14 +254,12 @@ TEST_CASE("CatalogCache: concurrent callers coalesce onto one in-flight fetch",
     const auto server = makeServer();
 
     std::vector<dish::source::CatalogState> results;
-    repo.catalogFor(server, QStringLiteral("sat-1"), QStringLiteral("en"),
-                    [&results](const dish::source::CatalogState& state) {
-                        results.push_back(state);
-                    });
-    repo.catalogFor(server, QStringLiteral("sat-1"), QStringLiteral("en"),
-                    [&results](const dish::source::CatalogState& state) {
-                        results.push_back(state);
-                    });
+    repo.catalogFor(
+        server, QStringLiteral("sat-1"), QStringLiteral("en"),
+        [&results](const dish::source::CatalogState& state) { results.push_back(state); });
+    repo.catalogFor(
+        server, QStringLiteral("sat-1"), QStringLiteral("en"),
+        [&results](const dish::source::CatalogState& state) { results.push_back(state); });
 
     REQUIRE(pending.size() == 1U);
     REQUIRE(results.empty());

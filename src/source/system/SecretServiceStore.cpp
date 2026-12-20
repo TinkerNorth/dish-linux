@@ -101,9 +101,9 @@ bool isNullPath(const QDBusObjectPath& path) {
 
 // Direct D-Bus method call without QDBusInterface, avoiding the synchronous
 // 25-second XML Introspect() round-trip on every object path.
-QDBusMessage callSecretMethod(const QDBusConnection& bus, const QString& path,
-                              const QString& iface, const QString& method,
-                              const QVariantList& args = {}, int timeoutMs = kCallTimeoutMs) {
+QDBusMessage callSecretMethod(const QDBusConnection& bus, const QString& path, const QString& iface,
+                              const QString& method, const QVariantList& args = {},
+                              int timeoutMs = kCallTimeoutMs) {
     QDBusMessage msg =
         QDBusMessage::createMethodCall(QString::fromLatin1(kService), path, iface, method);
     msg.setArguments(args);
@@ -248,10 +248,10 @@ bool SecretServiceStore::write(const QString& id, const QString& secretHex) {
 
     // replace=true: re-pairing must overwrite, not accumulate a second item that
     // SearchItems could then return in either order.
-    const QDBusMessage reply = callSecretMethod(
-        QDBusConnection::sessionBus(), QString::fromLatin1(kDefaultCollection),
-        QString::fromLatin1(kCollectionIface), QStringLiteral("CreateItem"),
-        {properties, QVariant::fromValue(value), true});
+    const QDBusMessage reply =
+        callSecretMethod(QDBusConnection::sessionBus(), QString::fromLatin1(kDefaultCollection),
+                         QString::fromLatin1(kCollectionIface), QStringLiteral("CreateItem"),
+                         {properties, QVariant::fromValue(value), true});
     if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().size() < 2) {
         qCWarning(lcSecret) << "keyring write failed:" << reply.errorMessage();
         return false;

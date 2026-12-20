@@ -704,8 +704,7 @@ void AppModel::start() {
     if (usbGateway_ != nullptr) {
         usbGateway_->startHotplugMonitor([this](std::vector<source::usb::UsbDeviceInfo> scan) {
             QMetaObject::invokeMethod(
-                this,
-                [this, scan = std::move(scan)]() mutable { onUsbScanReady(scan); },
+                this, [this, scan = std::move(scan)]() mutable { onUsbScanReady(scan); },
                 Qt::QueuedConnection);
         });
     }

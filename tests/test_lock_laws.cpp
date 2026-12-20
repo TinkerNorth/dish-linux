@@ -449,10 +449,9 @@ moonlightRoutesForSession(dish::source::moon::MoonlightSession* session,
         session->sendMotion(pad, dish::moonproto::kMotionGyroscope,
                             dish::moonlight::gyroDegS(m.gyroX), dish::moonlight::gyroDegS(m.gyroY),
                             dish::moonlight::gyroDegS(m.gyroZ));
-        session->sendMotion(pad, dish::moonproto::kMotionAcceleration,
-                            dish::moonlight::accelMs2(m.accelX),
-                            dish::moonlight::accelMs2(m.accelY),
-                            dish::moonlight::accelMs2(m.accelZ));
+        session->sendMotion(
+            pad, dish::moonproto::kMotionAcceleration, dish::moonlight::accelMs2(m.accelX),
+            dish::moonlight::accelMs2(m.accelY), dish::moonlight::accelMs2(m.accelZ));
     };
     routes.battery = [session, pad](const dish::input::GamepadInputProcessor::BatterySample& b) {
         session->sendBattery(pad, dish::moonlight::batteryStateFromSatelliteStatus(b.status),
@@ -508,10 +507,9 @@ LawRun runMoonlightHotPathsTogether() {
                                          std::uint16_t strong, std::uint16_t weak) {
             rig.router().moonlightRumble(uuid, number, strong, weak);
         });
-        moonManager.setLedSink([&rig](const std::string& uuid, std::uint8_t number, std::uint8_t r,
-                                      std::uint8_t g, std::uint8_t b) {
-            rig.router().moonlightLightbar(uuid, number, r, g, b);
-        });
+        moonManager.setLedSink(
+            [&rig](const std::string& uuid, std::uint8_t number, std::uint8_t r, std::uint8_t g,
+                   std::uint8_t b) { rig.router().moonlightLightbar(uuid, number, r, g, b); });
         if (!rig.startBridge()) {
             run.failed = "the SDL thread never initialised SDL";
             return run;
@@ -538,15 +536,14 @@ LawRun runMoonlightHotPathsTogether() {
             caps.battery = true;
             const auto num0 = moonManager.bindController(
                 padId, hostId, dish::moonproto::kControllerTypeXbox, caps);
-            const auto num1 = moonManager.bindController(
-                usbSlot, hostId, dish::moonproto::kControllerTypePs, caps);
+            const auto num1 = moonManager.bindController(usbSlot, hostId,
+                                                         dish::moonproto::kControllerTypePs, caps);
             if (!num0.has_value() || !num1.has_value()) {
                 run.failed = "Moonlight manager refused controller bindings";
                 return run;
             }
             auto* session = moonManager.session(hostId);
-            if (session == nullptr ||
-                !hp::pumpUntil([&] {
+            if (session == nullptr || !hp::pumpUntil([&] {
                     const auto phase = session->machineState().phase;
                     return phase == dish::moonlight::SessionPhase::Streaming &&
                            host.padType(*num1) == dish::moonproto::kControllerTypePs &&
@@ -572,14 +569,14 @@ LawRun runMoonlightHotPathsTogether() {
                 const Worker reader(dt::ThreadRole::UsbReader, kTick, [&rig](std::uint32_t tick) {
                     rig.usbGateway().deliver(movingFingerReport(tick));
                 });
-                const Worker hostFeedback(
-                    dt::ThreadRole::Other, kFeedbackPeriod,
-                    [&host, n0 = *num0, n1 = *num1](std::uint32_t tick) {
-                        const std::uint16_t target = (tick % 2U == 0U) ? n0 : n1;
-                        const auto low =
-                            static_cast<std::uint16_t>(kRumbleBase + (tick % kRumbleSteps));
-                        host.sendRumble(target, low, 0x2000);
-                    });
+                const Worker hostFeedback(dt::ThreadRole::Other, kFeedbackPeriod,
+                                          [&host, n0 = *num0, n1 = *num1](std::uint32_t tick) {
+                                              const std::uint16_t target =
+                                                  (tick % 2U == 0U) ? n0 : n1;
+                                              const auto low = static_cast<std::uint16_t>(
+                                                  kRumbleBase + (tick % kRumbleSteps));
+                                              host.sendRumble(target, low, 0x2000);
+                                          });
 
                 const auto enoughMoonlight = [&] {
                     const auto packets = host.controlPackets();

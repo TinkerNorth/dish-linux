@@ -787,15 +787,13 @@ void MoonlightSession::sendTouchFrame(std::uint8_t controllerNumber,
                                       const moonlight::TouchFinger& finger0,
                                       const moonlight::TouchFinger& finger1, bool buttonPressed) {
     if (controllerNumber >= moonlight::kMaxPads) { return; }
-    const std::uint32_t resetGen =
-        touchResetGen_[controllerNumber].load(std::memory_order_acquire);
+    const std::uint32_t resetGen = touchResetGen_[controllerNumber].load(std::memory_order_acquire);
     if (resetGen != lastTouchResetGen_[controllerNumber]) {
         touchDiffer_[controllerNumber].reset();
         lastTouchResetGen_[controllerNumber] = resetGen;
     }
-    const bool reaches =
-        !bits::anySet(bits::u32(touchOffMask_.load(std::memory_order_relaxed)),
-                      1U << bits::u32(controllerNumber));
+    const bool reaches = !bits::anySet(bits::u32(touchOffMask_.load(std::memory_order_relaxed)),
+                                       1U << bits::u32(controllerNumber));
     const moonlight::TouchFinger nothing;
     const moonlight::MoonlightTouchDiffer::TouchBatch batch =
         reaches ? touchDiffer_[controllerNumber].diffBatch(finger0, finger1)

@@ -416,8 +416,8 @@ void SlotListModel::setState(const QList<models::ControllerSlot>& slotList) {
 
 void SlotListModel::updateLiveRates(const QList<models::ControllerSlot>& slotList) {
     static const QList<int> kRateRoles = {
-        GamepadHzRole,   GamepadHzLiveRole, GamepadHzShownRole,  MotionHzRole,
-        MotionHzShownRole, PollHzRole,      PollHzShownRole,     ClaimInProgressRole,
+        GamepadHzRole,     GamepadHzLiveRole, GamepadHzShownRole, MotionHzRole,
+        MotionHzShownRole, PollHzRole,        PollHzShownRole,    ClaimInProgressRole,
     };
     const int countNow = static_cast<int>(slots_.size());
     for (int i = 0; i < countNow; ++i) {

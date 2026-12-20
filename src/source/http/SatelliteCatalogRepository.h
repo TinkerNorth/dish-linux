@@ -66,10 +66,9 @@ class SatelliteCatalogRepository {
     // from memory without opening a TLS connection unless explicitly forced.
     static constexpr std::chrono::milliseconds kDefaultFreshTtl{30'000};
 
-    explicit SatelliteCatalogRepository(Fetch fetch,
-                                        std::chrono::milliseconds freshTtl =
-                                            std::chrono::milliseconds{0},
-                                        Clock clock = std::chrono::steady_clock::now);
+    explicit SatelliteCatalogRepository(
+        Fetch fetch, std::chrono::milliseconds freshTtl = std::chrono::milliseconds{0},
+        Clock clock = std::chrono::steady_clock::now);
     // `http` must outlive this object (the composition root owns both).
     explicit SatelliteCatalogRepository(net::HTTPClient* http,
                                         std::chrono::milliseconds freshTtl = kDefaultFreshTtl,
