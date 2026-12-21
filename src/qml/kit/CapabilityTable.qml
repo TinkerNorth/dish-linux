@@ -17,10 +17,12 @@ Item {
     id: table
 
     // [{ feature, inOk, linkOk, typeOk, hostOk, verdict, failingLayer,
-    //    hasFailingLayer, name, why }]
+    //    hasFailingLayer, name, why, actionText?, actionId? }]
     property var rows: []
     property bool showHeader: true
     property bool compact: false
+
+    signal actionTriggered(string feature, string actionId)
 
     readonly property int layerColumnWidth: Math.round(40 * Tokens.textScale)
     readonly property int verdictColumnWidth: Math.round(66 * Tokens.textScale)
@@ -155,6 +157,13 @@ Item {
                 readonly property string why: !table.compact
                                               && capRow.modelData.why !== undefined
                                             ? capRow.modelData.why : ""
+                readonly property string featureToken: capRow.modelData.feature !== undefined
+                                                     ? capRow.modelData.feature : ""
+                readonly property string actionText: !table.compact
+                                                     && capRow.modelData.actionText !== undefined
+                                                   ? capRow.modelData.actionText : ""
+                readonly property string actionId: capRow.modelData.actionId !== undefined
+                                                 ? capRow.modelData.actionId : ""
                 readonly property var layerCells: [
                     { "label": qsTr("In"), "ok": capRow.modelData.inOk === true,
                       "heavy": capRow.failing === "input" },
@@ -303,14 +312,36 @@ Item {
                         }
                     }
 
-                    Text {
-                        id: whyText
-                        visible: capRow.why.length > 0
+                    Item {
+                        visible: capRow.why.length > 0 || capRow.actionText.length > 0
                         width: parent.width
-                        text: capRow.why
-                        wrapMode: Text.WordWrap
-                        font.pixelSize: Tokens.textDetail
-                        color: Theme.mutedStrong
+                        height: Math.max(whyText.visible ? whyText.implicitHeight : 0,
+                                         quickFixBtn.visible ? quickFixBtn.implicitHeight : 0)
+
+                        Text {
+                            id: whyText
+                            visible: capRow.why.length > 0
+                            anchors.left: parent.left
+                            anchors.right: quickFixBtn.visible ? quickFixBtn.left : parent.right
+                            anchors.rightMargin: quickFixBtn.visible ? Tokens.s4 : 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: capRow.why
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: Tokens.textDetail
+                            color: Theme.mutedStrong
+                        }
+
+                        DishButton {
+                            id: quickFixBtn
+                            visible: capRow.actionText.length > 0
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            variant: DishButton.Outline
+                            size: DishButton.Small
+                            text: capRow.actionText
+                            Accessible.description: capRow.why
+                            onClicked: table.actionTriggered(capRow.featureToken, capRow.actionId)
+                        }
                     }
                 }
 

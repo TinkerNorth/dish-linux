@@ -403,6 +403,11 @@ struct ControllerCapabilities {
     // additionally requires a path that can drive them (CAP_RUMBLE is never
     // advertised for a Direct claim — no output write path exists yet).
     bool hasRumble = false;
+    bool hasTriggerEffects = false;
+    bool hasTriggerRumble = false;
+    bool hasMicRoute = false;
+    bool hasSpeakerRoute = false;
+    bool hasHapticRoute = false;
 
     // For a wireless pad this is the controller's own charge; for a wired or
     // unknown one on the SDL path it is the HOST machine's battery, and for a
@@ -468,6 +473,9 @@ struct ControllerSlot {
     // Empty when unbound or the catalog offers no name, and the row then omits
     // the suffix rather than guessing.
     QString emulateName;
+    bool isMoonlightBinding = false;
+    int bindingSlotOrdinal = 0;
+    int bindingHostCapacity = 0;
     // SDL saw the device but the slot hasn't settled; the card renders the busy
     // state instead of chips and actions.
     bool registering = false;

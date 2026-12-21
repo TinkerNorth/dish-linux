@@ -220,6 +220,7 @@ SlotRouter::FeedbackRoute SlotRouter::liveRoute(const QString& slotId) const {
     route.padIndex = deps_.processor->find(slotId.toStdString());
     const bool globalRumble = deps_.features == nullptr || deps_.features->rumbleEnabled();
     route.rumbleOn = globalRumble && deps_.rumbleEnabled->isEnabled(slotId);
+    route.lightbarOn = deps_.features == nullptr || deps_.features->slotLightbarFollowGame(slotId);
     route.counters = countersFor(slotId);
     route.ledger = ledgerFor(slotId);
     return route;
@@ -428,15 +429,17 @@ void SlotRouter::moonlightRumble(std::string_view hostUuid, std::uint8_t control
     });
 }
 
-// The same gate as a satellite's MSG_LIGHTBAR: "Off" leaves the LED untouched.
+// The same gate as a satellite's MSG_LIGHTBAR: "Off" (global or per-controller)
+// leaves the LED untouched.
 void SlotRouter::moonlightLightbar(std::string_view hostUuid, std::uint8_t controllerNumber,
                                    std::uint8_t r, std::uint8_t g, std::uint8_t b) {
-    const bool followGame = deps_.features == nullptr || deps_.features->lightbarFollowGame();
-    const auto color = lightbarColorFromRgb(r, g, b, followGame);
-    if (!color.has_value()) { return; }
-    withMoonlightFeedback(hostUuid, controllerNumber, [this, color](const FeedbackRoute& route) {
-        routeLightbar(route, color->r, color->g, color->b);
-    });
+    const bool globalFollow = deps_.features == nullptr || deps_.features->lightbarFollowGame();
+    withMoonlightFeedback(
+        hostUuid, controllerNumber, [this, globalFollow, r, g, b](const FeedbackRoute& route) {
+            const auto color = lightbarColorFromRgb(r, g, b, globalFollow && route.lightbarOn);
+            if (!color.has_value()) { return; }
+            routeLightbar(route, color->r, color->g, color->b);
+        });
 }
 
 void SlotRouter::report(DeviceIndex index, const DeviceId& /*id*/, const DeviceState& s) {
@@ -597,16 +600,18 @@ void SlotRouter::installFeedbackHandlers(net::WifiConnection& conn, const QStrin
                 routeRumble(route, command.strong, command.weak, command.durationMs);
             });
         });
-    conn.setLightbarHandler(
-        [this, participant, connectionId](const net::SatelliteClient::LightbarMessage& lm) {
-            // Gated by the light-bar setting: "Off" suppresses the colour entirely.
+    conn.setLightbarHandler([this, participant,
+                             connectionId](const net::SatelliteClient::LightbarMessage& lm) {
+        // Gated by both the global and per-controller light-bar settings:
+        // "Off" suppresses the colour entirely without locking on the receive thread.
+        const bool globalFollow = deps_.features == nullptr || deps_.features->lightbarFollowGame();
+        withFeedbackRoute(participant, connectionId, [&](const FeedbackRoute& route) {
             const auto color =
-                lightbarColorFromLightbarMessage(lm, deps_.features->lightbarFollowGame());
+                lightbarColorFromLightbarMessage(lm, globalFollow && route.lightbarOn);
             if (!color) { return; }
-            withFeedbackRoute(participant, connectionId, [&](const FeedbackRoute& route) {
-                routeLightbar(route, color->r, color->g, color->b);
-            });
+            routeLightbar(route, color->r, color->g, color->b);
         });
+    });
     conn.setTriggerEffectsHandler(
         [this, participant, connectionId](const net::SatelliteClient::TriggerEffectsMessage& tm) {
             withFeedbackRoute(participant, connectionId, [&](const FeedbackRoute& route) {

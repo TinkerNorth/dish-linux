@@ -183,6 +183,49 @@ void ConnectionStore::upgradeLegacyIpRow(const QString& oldId,
     }
 }
 
+ConnectionStore::UpdateAddressResult
+ConnectionStore::updateSatelliteAddress(const QString& oldId, const QString& newIp,
+                                        const QString& newHostname, int newHttpPort, int newUdpPort,
+                                        const QString& newName, bool preserveOldPin) {
+    const auto oldRow = satellites_->get(oldId);
+    if (!oldRow.has_value()) { return {false, {}, QStringLiteral("notFound")}; }
+
+    models::RememberedWifi updated = *oldRow;
+    updated.ip = newIp.trimmed();
+    updated.hostname = newHostname.trimmed().toLower();
+    updated.httpPort = newHttpPort > 0 ? newHttpPort : models::kDefaultHttpPort;
+    updated.pairPort = updated.httpPort;
+    updated.udpPort = newUdpPort > 0 ? newUdpPort : models::kDefaultUdpPort;
+    if (!newName.trimmed().isEmpty()) { updated.name = newName.trimmed(); }
+
+    const QString newId = idForServer(updated.toDiscovered());
+    updated.id = newId;
+
+    if (newId != oldId && (satellites_->get(newId).has_value() || keys_->get(newId).has_value())) {
+        return {false, {}, QStringLiteral("conflict")};
+    }
+
+    if (oldRow->ip != updated.ip) {
+        const auto oldPin = pins_->pinnedFingerprint(oldRow->ip);
+        const auto targetPin = pins_->pinnedFingerprint(updated.ip);
+        if (otherRememberedUsesIp(updated.ip, oldId) && oldPin.has_value() &&
+            targetPin.has_value() && targetPin->compare(*oldPin, Qt::CaseInsensitive) != 0) {
+            return {false, {}, QStringLiteral("pinConflict")};
+        }
+        // Migrate the TLS pin before removing/replacing the row so sibling checks
+        // exclude `oldId` cleanly and never disturb pins owned by other hosts.
+        migratePinOnAddressChange(oldRow->ip, updated.ip, oldId, preserveOldPin);
+    }
+
+    if (newId != oldId) {
+        if (const auto oldKey = keys_->get(oldId)) { keys_->put(newId, *oldKey); }
+        keys_->remove(oldId);
+        satellites_->remove(oldId);
+    }
+    satellites_->put(newId, updated);
+    return {true, newId, {}};
+}
+
 void ConnectionStore::rememberSatellite(const models::DiscoveredServer& server,
                                         bool preserveOldPin) {
     // A beacon without a machineId never mints a fresh row.

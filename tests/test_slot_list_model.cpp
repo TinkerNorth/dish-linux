@@ -106,8 +106,22 @@ TEST_CASE("SlotListModel: roleNames covers every Roles enumerator", "[slotmodel]
     SlotListModel model;
     const auto names = model.roleNames();
     // One entry per declared role: a role added without a name drifts this count.
-    REQUIRE(names.size() == 45);
+    REQUIRE(names.size() == 58);
     REQUIRE(names.value(SlotListModel::HasRumbleRole) == QByteArray("hasRumble"));
+    REQUIRE(names.value(SlotListModel::HasTriggerEffectsRole) == QByteArray("hasTriggerEffects"));
+    REQUIRE(names.value(SlotListModel::HasTriggerRumbleRole) == QByteArray("hasTriggerRumble"));
+    REQUIRE(names.value(SlotListModel::HasMicRouteRole) == QByteArray("hasMicRoute"));
+    REQUIRE(names.value(SlotListModel::HasSpeakerRouteRole) == QByteArray("hasSpeakerRoute"));
+    REQUIRE(names.value(SlotListModel::HasHapticRouteRole) == QByteArray("hasHapticRoute"));
+    REQUIRE(names.value(SlotListModel::IsMoonlightBindingRole) == QByteArray("isMoonlightBinding"));
+    REQUIRE(names.value(SlotListModel::BindingSlotOrdinalRole) == QByteArray("bindingSlotOrdinal"));
+    REQUIRE(names.value(SlotListModel::BindingHostCapacityRole) ==
+            QByteArray("bindingHostCapacity"));
+    REQUIRE(names.value(SlotListModel::SatMaxControllersRole) == QByteArray("satMaxControllers"));
+    REQUIRE(names.value(SlotListModel::SatYourSlotsRole) == QByteArray("satYourSlots"));
+    REQUIRE(names.value(SlotListModel::SatOtherSlotsRole) == QByteArray("satOtherSlots"));
+    REQUIRE(names.value(SlotListModel::SatSessionFailureRole) == QByteArray("satSessionFailure"));
+    REQUIRE(names.value(SlotListModel::SatCloseReasonRole) == QByteArray("satCloseReason"));
     REQUIRE(names.value(SlotListModel::UsbIdRole) == QByteArray("usbId"));
     REQUIRE(names.value(SlotListModel::MicArmedRole) == QByteArray("micArmed"));
     REQUIRE(names.value(SlotListModel::MicMutedRole) == QByteArray("micMuted"));

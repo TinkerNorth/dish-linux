@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// Shared desktop context menu for ControllerCards across Home and Controllers.
-// Honors D-49 ownership and D-71 active-stream Unbind confirmation.
+// Desktop context menu for ControllerCards on Controllers (D-88, controller-card.json).
+// Structure: Open | [Switch], Bind / Open binding, [Configure controls] | [Unbind].
 
 pragma ComponentBehavior: Bound
 
@@ -23,13 +23,14 @@ Item {
     property bool menuSlotBound: false
     property bool menuSlotRemappable: false
     property bool menuSlotBindable: true
+    property bool menuCanSwitchDirect: false
 
     property string pendingUnbindSlotId: ""
     property string pendingUnbindName: ""
     property string pendingUnbindHostLabel: ""
 
-    readonly property bool showGroup2: root.menuSlotBound || root.menuSlotBindable
-                                       || root.menuSlotRemappable
+    readonly property bool showGroup2: root.menuCanSwitchDirect || root.menuSlotBound
+                                       || root.menuSlotBindable || root.menuSlotRemappable
 
     function openFor(cardItem, menuX, menuY, slotData) {
         if (!slotData)
@@ -39,6 +40,7 @@ Item {
         root.menuSlotBound = Boolean(slotData.bound);
         root.menuSlotRemappable = Boolean(slotData.remappable);
         root.menuSlotBindable = slotData.bindable !== undefined ? Boolean(slotData.bindable) : true;
+        root.menuCanSwitchDirect = Boolean(slotData.canSwitchDirect);
         menu.popupAt(cardItem, menuX, menuY);
     }
 
@@ -47,7 +49,15 @@ Item {
             return;
         root.shellApi.pushDetail("pages/ControllerPage.qml",
                                  name.length > 0 ? name : qsTr("Controller"),
-                                 { slotId: slotId });
+                                 { slotId: slotId, slotName: name });
+    }
+
+    function openBindingPage(slotId, name, bound) {
+        if (!root.shellApi)
+            return;
+        root.shellApi.pushDetail("pages/EditBindingPage.qml",
+                                 bound ? qsTr("Edit binding") : qsTr("Add a binding"),
+                                 { slotId: slotId, slotName: name });
     }
 
     function performUnbind(slotId, allowUndo) {
@@ -122,11 +132,30 @@ Item {
         }
 
         MenuItem {
+            id: switchDirectItem
+            visible: root.menuCanSwitchDirect
+            enabled: switchDirectItem.visible
+            height: switchDirectItem.visible ? switchDirectItem.implicitHeight : Tokens.s0
+            text: qsTr("Switch")
+            contentItem: Label {
+                text: switchDirectItem.text
+                font.pixelSize: Tokens.textDetail
+                color: Theme.onSurface
+                verticalAlignment: Text.AlignVCenter
+            }
+            background: Rectangle {
+                color: switchDirectItem.highlighted ? Theme.primaryHover : "transparent"
+                radius: Tokens.radiusChip
+            }
+            onTriggered: App.setSlotPath(root.menuSlotId, "direct")
+        }
+
+        MenuItem {
             id: bindItem
             visible: root.menuSlotBound || root.menuSlotBindable
             enabled: bindItem.visible
             height: bindItem.visible ? bindItem.implicitHeight : Tokens.s0
-            text: root.menuSlotBound ? qsTr("Configure binding…") : qsTr("Bind…")
+            text: root.menuSlotBound ? qsTr("Open binding") : qsTr("Bind")
             contentItem: Label {
                 text: bindItem.text
                 font.pixelSize: Tokens.textDetail
@@ -137,7 +166,7 @@ Item {
                 color: bindItem.highlighted ? Theme.primaryHover : "transparent"
                 radius: Tokens.radiusChip
             }
-            onTriggered: root.openControllerPage(root.menuSlotId, root.menuSlotName)
+            onTriggered: root.openBindingPage(root.menuSlotId, root.menuSlotName, root.menuSlotBound)
         }
 
         MenuItem {
@@ -145,7 +174,7 @@ Item {
             visible: root.menuSlotRemappable
             enabled: remapItem.visible
             height: remapItem.visible ? remapItem.implicitHeight : Tokens.s0
-            text: qsTr("Configure controls…")
+            text: qsTr("Configure controls")
             contentItem: Label {
                 text: remapItem.text
                 font.pixelSize: Tokens.textDetail
@@ -157,11 +186,12 @@ Item {
                 radius: Tokens.radiusChip
             }
             onTriggered: {
-                if (root.shellApi)
+                if (root.shellApi) {
                     root.shellApi.pushDetail("pages/ControlsRemapPage.qml",
                                              qsTr("Configure controls"),
                                              { slotId: root.menuSlotId,
                                                slotName: root.menuSlotName });
+                }
             }
         }
 

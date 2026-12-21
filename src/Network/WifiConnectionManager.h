@@ -106,6 +106,18 @@ class WifiConnectionManager : public QObject {
     void connectCustomAddress(const QString& host, int httpPort, int udpPort,
                               CustomConnectCallback done, const QString& customName = QString());
     void cancelCustomAddress();
+
+    struct EditAddressResult {
+        bool ok = false;
+        QString newId;
+        QString errorMessage;
+    };
+    using EditAddressCallback = std::function<void(const EditAddressResult&)>;
+    // Updates an existing remembered satellite's IP/hostname, ports, and optional
+    // name while migrating its TLS cert pin cleanly and reconnecting.
+    void updateConnectionAddress(const QString& oldId, const QString& host, int httpPort,
+                                 int udpPort, const QString& name, EditAddressCallback done);
+    void cancelUpdateConnectionAddress();
     void setHostLookupForTest(HostLookupFn fn) { hostLookupForTest_ = std::move(fn); }
     void applyDiscoveryForTest(const QList<models::DiscoveredServer>& servers);
 
@@ -180,6 +192,9 @@ class WifiConnectionManager : public QObject {
     // raised from pairAndConnect: a background reconnect must never pop an error
     // into a sheet the user did not open.
     void pairingFailed(const QString& connectionId, const QString& reasonToken);
+    // Fired when editing a legacy satellite's address changes its derived id so
+    // upper layers can migrate active bindings and per-host preferences cleanly.
+    void connectionIdMigrated(const QString& oldId, const QString& newId);
 
   private:
     WifiConnection* ensureConnection(const models::DiscoveredServer& server);
@@ -311,6 +326,10 @@ class WifiConnectionManager : public QObject {
     void startCustomSatelliteProbe(std::uint64_t generation, const QString& resolvedIp,
                                    const QString& hostname, const QString& customName, int httpPort,
                                    int udpPort, CustomConnectCallback done);
+    void applyUpdatedConnectionAddress(std::uint64_t generation, const QString& oldId,
+                                       const QString& resolvedIp, const QString& hostname,
+                                       int httpPort, int udpPort, const QString& customName,
+                                       EditAddressCallback done);
     bool finishCustomSuccess(const QString& id, bool pairingStarted);
     bool finishCustomFailure(const QString& id, const QString& errorMessage);
     struct CustomTarget {
@@ -396,6 +415,7 @@ class WifiConnectionManager : public QObject {
     };
     std::uint64_t customAttemptGen_ = 0;
     std::optional<CustomAttempt> customAttempt_;
+    std::uint64_t editAddressGen_ = 0;
     // Manual custom connections created without prior remembered/paired state; kept
     // reachable across handoff to PairingDialog and dropped if pairing is cancelled.
     QSet<QString> transientCustomConnections_;

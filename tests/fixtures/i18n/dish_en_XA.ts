@@ -6,6 +6,21 @@
 <context>
     <name>Dish</name>
     <message>
+        <source>Adaptive triggers</source>
+        <extracomment>Key: dish.adaptive_triggers.</extracomment>
+        <translation>[Àðàþţîṽé ţŕîĝĝéŕšàéîöû]</translation>
+    </message>
+    <message>
+        <source>Add a binding</source>
+        <extracomment>Key: dish.add_a_binding.</extracomment>
+        <translation>[Àðð à ƀîñðîñĝàéîö]</translation>
+    </message>
+    <message>
+        <source>Add a connection</source>
+        <extracomment>Key: dish.add_a_connection.</extracomment>
+        <translation>[Àðð à çöññéçţîöñàéîöû]</translation>
+    </message>
+    <message>
         <source>Add a controller</source>
         <extracomment>Key: dish.add_a_controller.</extracomment>
         <translation>[Àðð à çöñţŕöļļéŕàéîöû]</translation>
@@ -19,11 +34,6 @@
         <source>Another device took over</source>
         <extracomment>Key: dish.another_device_took_over. At most 29 characters (Windows: 30, Linux: 29; narrowest width budget on the card).</extracomment>
         <translation>[Àñöţĥéŕ ðéṽîçé ţööķ öṽéŕàéîöûýàé]</translation>
-    </message>
-    <message>
-        <source>Applying…</source>
-        <extracomment>Key: dish.applying.</extracomment>
-        <translation>[Àþþļýîñĝ…àé]</translation>
     </message>
     <message>
         <source>Asleep or off the network</source>
@@ -46,6 +56,11 @@
         <translation>[ßîñð éļšéŵĥéŕéàéîö]</translation>
     </message>
     <message>
+        <source>Binding</source>
+        <extracomment>Key: dish.binding.</extracomment>
+        <translation>[ßîñðîñĝà]</translation>
+    </message>
+    <message>
         <source>Bluetooth</source>
         <extracomment>Key: dish.bluetooth.</extracomment>
         <translation>[ßļûéţööţĥàé]</translation>
@@ -61,19 +76,9 @@
         <translation>[çĥàŕĝîñĝàé]</translation>
     </message>
     <message>
-        <source>Check buttons</source>
-        <extracomment>Key: dish.check_buttons. At most 15 characters (Windows: 16, Linux: 15; narrowest width budget on the card).</extracomment>
-        <translation>[Çĥéçķ ƀûţţöñšàéîö]</translation>
-    </message>
-    <message>
-        <source>Checking the PC…</source>
-        <extracomment>Key: dish.checking_the_pc.</extracomment>
-        <translation>[Çĥéçķîñĝ ţĥé ÞÇ…àéîöû]</translation>
-    </message>
-    <message>
-        <source>Configure binding</source>
-        <extracomment>Key: dish.configure_binding.</extracomment>
-        <translation>[Çöñƒîĝûŕé ƀîñðîñĝàéîöû]</translation>
+        <source>Checking…</source>
+        <extracomment>Key: dish.checking.</extracomment>
+        <translation>[Çĥéçķîñĝ…àé]</translation>
     </message>
     <message>
         <source>Confirm code on the PC</source>
@@ -84,6 +89,11 @@
         <source>Connect</source>
         <extracomment>Key: dish.connect.</extracomment>
         <translation>[Çöññéçţà]</translation>
+    </message>
+    <message>
+        <source>Connect a controller to a PC to start playing.</source>
+        <extracomment>Key: dish.connect_a_controller_to_a_pc_to_start_playing. At most 50 characters (Windows: 54, Linux: 50; narrowest width budget on the card).</extracomment>
+        <translation>[Çöññéçţ à çöñţŕöļļéŕ ţö à ÞÇ ţö šţàŕţ þļàýîñĝ.àéîöûýàéîöûàéîöûý]</translation>
     </message>
     <message>
         <source>Connected</source>
@@ -106,9 +116,19 @@
         <translation>[Çöñţŕöļļéŕàé]</translation>
     </message>
     <message>
-        <source>Couldn't bind</source>
-        <extracomment>Key: dish.couldn_t_bind.</extracomment>
-        <translation>[Çöûļðñ'ţ ƀîñðàéîö]</translation>
+        <source>Couldn't apply</source>
+        <extracomment>Key: dish.couldn_t_apply.</extracomment>
+        <translation>[Çöûļðñ'ţ àþþļýàéîö]</translation>
+    </message>
+    <message>
+        <source>Custom connection</source>
+        <extracomment>Key: dish.custom_connection.</extracomment>
+        <translation>[Çûšţöɱ çöññéçţîöñàéîöû]</translation>
+    </message>
+    <message>
+        <source>Direct available</source>
+        <extracomment>Key: dish.direct_available.</extracomment>
+        <translation>[Ðîŕéçţ àṽàîļàƀļéàéîöû]</translation>
     </message>
     <message>
         <source>Disconnect</source>
@@ -121,6 +141,11 @@
         <translation>[Ðîšçöññéçţéð öñ ţĥé ÞÇàéîöûýà]</translation>
     </message>
     <message>
+        <source>Edit binding</source>
+        <extracomment>Key: dish.edit_binding.</extracomment>
+        <translation>[Éðîţ ƀîñðîñĝàéî]</translation>
+    </message>
+    <message>
         <source>Emulate as</source>
         <extracomment>Key: dish.emulate_as. At most 11 characters (Windows: 12, Linux: 11; narrowest width budget on the card).</extracomment>
         <translation>[Éɱûļàţé àšàé]</translation>
@@ -131,11 +156,6 @@
         <translation>[Éñţéŕ ţĥé ÞÎÑ ƒŕöɱ ţĥé ÞÇàéîöûýàé]</translation>
     </message>
     <message>
-        <source>Find a PC</source>
-        <extracomment>Key: dish.find_a_pc.</extracomment>
-        <translation>[Ƒîñð à ÞÇàé]</translation>
-    </message>
-    <message>
         <source>Forget</source>
         <extracomment>Key: dish.forget.</extracomment>
         <translation>[Ƒöŕĝéţà]</translation>
@@ -144,6 +164,11 @@
         <source>Found</source>
         <extracomment>Key: dish.found.</extracomment>
         <translation>[Ƒöûñð]</translation>
+    </message>
+    <message>
+        <source>Found on network</source>
+        <extracomment>Key: dish.found_on_network.</extracomment>
+        <translation>[Ƒöûñð öñ ñéţŵöŕķàéîöû]</translation>
     </message>
     <message>
         <source>Free</source>
@@ -172,8 +197,23 @@
     </message>
     <message>
         <source>Layout guessed</source>
-        <extracomment>Key: dish.layout_guessed. At most 16 characters (Windows: 17, Linux: 16; narrowest width budget on the card).</extracomment>
+        <extracomment>Key: dish.layout_guessed.</extracomment>
         <translation>[Ļàýöûţ ĝûéššéðàéîö]</translation>
+    </message>
+    <message>
+        <source>Light bar</source>
+        <extracomment>Key: dish.light_bar.</extracomment>
+        <translation>[Ļîĝĥţ ƀàŕàé]</translation>
+    </message>
+    <message>
+        <source>Manage connections</source>
+        <extracomment>Key: dish.manage_connections.</extracomment>
+        <translation>[Ṁàñàĝé çöññéçţîöñšàéîöûý]</translation>
+    </message>
+    <message>
+        <source>Microphone</source>
+        <extracomment>Key: dish.microphone.</extracomment>
+        <translation>[Ṁîçŕöþĥöñéàé]</translation>
     </message>
     <message>
         <source>Microphone needs access</source>
@@ -216,6 +256,11 @@
         <translation>[Ṁöûšé çöñţŕöļ ñöţ šûþþöŕţéðàéîöûýàéî]</translation>
     </message>
     <message>
+        <source>Needs Direct</source>
+        <extracomment>Key: dish.needs_direct.</extracomment>
+        <translation>[Ñééðš Ðîŕéçţàéî]</translation>
+    </message>
+    <message>
         <source>Needs Dish %1 or later</source>
         <extracomment>Key: dish.needs_dish_v_or_later. At most 30 characters (Windows: 32, Linux: 30; narrowest width budget on the card).</extracomment>
         <translation>[Ñééðš Ðîšĥ %1 öŕ ļàţéŕàéîöûýàé]</translation>
@@ -229,6 +274,11 @@
         <source>Needs Satellite %1 or later</source>
         <extracomment>Key: dish.needs_satellite_v_or_later. At most 31 characters (Windows: 34, Linux: 31; narrowest width budget on the card).</extracomment>
         <translation>[Ñééðš Šàţéļļîţé %1 öŕ ļàţéŕàéîöûýàéîö]</translation>
+    </message>
+    <message>
+        <source>No active bindings</source>
+        <extracomment>Key: dish.no_active_bindings.</extracomment>
+        <translation>[Ñö àçţîṽé ƀîñðîñĝšàéîöûý]</translation>
     </message>
     <message>
         <source>No controllers yet</source>
@@ -266,21 +316,6 @@
         <translation>[Ñöţ þàîŕéð ýéţàéîö]</translation>
     </message>
     <message>
-        <source>Not responding</source>
-        <extracomment>Key: dish.not_responding.</extracomment>
-        <translation>[Ñöţ ŕéšþöñðîñĝàéîö]</translation>
-    </message>
-    <message>
-        <source>Not set</source>
-        <extracomment>Key: dish.not_set.</extracomment>
-        <translation>[Ñöţ šéţà]</translation>
-    </message>
-    <message>
-        <source>Not streaming</source>
-        <extracomment>Key: dish.not_streaming.</extracomment>
-        <translation>[Ñöţ šţŕéàɱîñĝàéîö]</translation>
-    </message>
-    <message>
         <source>Offline</source>
         <extracomment>Key: dish.offline.</extracomment>
         <translation>[Öƒƒļîñéà]</translation>
@@ -296,6 +331,11 @@
         <translation>[Öþéñ]</translation>
     </message>
     <message>
+        <source>Open binding</source>
+        <extracomment>Key: dish.open_binding.</extracomment>
+        <translation>[Öþéñ ƀîñðîñĝàéî]</translation>
+    </message>
+    <message>
         <source>Pair</source>
         <extracomment>Key: dish.pair.</extracomment>
         <translation>[Þàîŕ]</translation>
@@ -304,6 +344,11 @@
         <source>Pair again</source>
         <extracomment>Key: dish.pair_again. At most 10 characters (width budget on the card).</extracomment>
         <translation>[Þàîŕ àĝàîñàé]</translation>
+    </message>
+    <message>
+        <source>Paired</source>
+        <extracomment>Key: dish.paired.</extracomment>
+        <translation>[Þàîŕéðà]</translation>
     </message>
     <message>
         <source>Paired, not connected</source>
@@ -316,19 +361,24 @@
         <translation>[Þàîŕîñĝ…àé]</translation>
     </message>
     <message>
+        <source>Paused</source>
+        <extracomment>Key: dish.paused.</extracomment>
+        <translation>[Þàûšéðà]</translation>
+    </message>
+    <message>
         <source>PC</source>
         <extracomment>Key: dish.pc.</extracomment>
         <translation>[ÞÇ]</translation>
     </message>
     <message>
+        <source>PC full · %1 of %2</source>
+        <extracomment>Key: dish.pc_full_n_of_n.</extracomment>
+        <translation>[ÞÇ ƒûļļ · %1 öƒ %2àéîöûý]</translation>
+    </message>
+    <message>
         <source>PC is busy</source>
         <extracomment>Key: dish.pc_is_busy.</extracomment>
         <translation>[ÞÇ îš ƀûšýàé]</translation>
-    </message>
-    <message>
-        <source>Player LEDs need Direct</source>
-        <extracomment>Key: dish.player_leds_need_direct. At most 24 characters (Windows: 25, Linux: 24; narrowest width budget on the card).</extracomment>
-        <translation>[Þļàýéŕ ĻÉÐš ñééð Ðîŕéçţàéîöûýàé]</translation>
     </message>
     <message>
         <source>Pointer</source>
@@ -382,6 +432,11 @@
         </translation>
     </message>
     <message>
+        <source>Rumble</source>
+        <extracomment>Key: dish.rumble.</extracomment>
+        <translation>[Ŕûɱƀļéà]</translation>
+    </message>
+    <message>
         <source>Satellite</source>
         <extracomment>Key: dish.satellite.</extracomment>
         <translation>[Šàţéļļîţéàé]</translation>
@@ -395,6 +450,11 @@
         <source>Satellite %1 needed</source>
         <extracomment>Key: dish.satellite_v_needed.</extracomment>
         <translation>[Šàţéļļîţé %1 ñééðéðàéîöûý]</translation>
+    </message>
+    <message>
+        <source>Scan again</source>
+        <extracomment>Key: dish.scan_again.</extracomment>
+        <translation>[Šçàñ àĝàîñàé]</translation>
     </message>
     <message>
         <source>Security identity changed</source>
@@ -412,11 +472,6 @@
         <translation>[Šéé ŵĥýà]</translation>
     </message>
     <message>
-        <source>Sends to</source>
-        <extracomment>Key: dish.sends_to.</extracomment>
-        <translation>[Šéñðš ţöàé]</translation>
-    </message>
-    <message>
         <source>Session</source>
         <extracomment>Key: dish.session.</extracomment>
         <translation>[Šéššîöñà]</translation>
@@ -427,14 +482,14 @@
         <translation>[Šéššîöñ éñðéðàéîö]</translation>
     </message>
     <message>
-        <source>Slot %1 of %2</source>
-        <extracomment>Key: dish.slot_n_of_n.</extracomment>
-        <translation>[Šļöţ %1 öƒ %2àéî]</translation>
+        <source>Slot</source>
+        <extracomment>Key: dish.slot.</extracomment>
+        <translation>[Šļöţ]</translation>
     </message>
     <message>
-        <source>Slot %1 of %2, held</source>
-        <extracomment>Key: dish.slot_n_of_n_held. At most 22 characters (Windows: 24, Linux: 22; narrowest width budget on the card).</extracomment>
-        <translation>[Šļöţ %1 öƒ %2, ĥéļðàéîöûý]</translation>
+        <source>Speaker</source>
+        <extracomment>Key: dish.speaker.</extracomment>
+        <translation>[Šþéàķéŕà]</translation>
     </message>
     <message>
         <source>Speaker isn't playing</source>
@@ -447,6 +502,11 @@
         <translation>[Šţéàɱ ßĻÉàé]</translation>
     </message>
     <message>
+        <source>Sticks &amp; buttons</source>
+        <extracomment>Key: dish.sticks_buttons.</extracomment>
+        <translation>[Šţîçķš &amp; ƀûţţöñšàéîöû]</translation>
+    </message>
+    <message>
         <source>Stopped responding</source>
         <extracomment>Key: dish.stopped_responding. At most 21 characters (Windows: 22, Linux: 21; narrowest width budget on the card).</extracomment>
         <translation>[Šţöþþéð ŕéšþöñðîñĝàéîöûý]</translation>
@@ -457,9 +517,24 @@
         <translation>[Šţŕéàɱîñĝàé]</translation>
     </message>
     <message>
+        <source>Supports</source>
+        <extracomment>Key: dish.supports.</extracomment>
+        <translation>[Šûþþöŕţšàé]</translation>
+    </message>
+    <message>
+        <source>Switch</source>
+        <extracomment>Key: dish.switch. At most 8 characters (width budget on the card).</extracomment>
+        <translation>[Šŵîţçĥà]</translation>
+    </message>
+    <message>
         <source>The PC forgot this device</source>
         <extracomment>Key: dish.the_pc_forgot_this_device. At most 30 characters (Windows: 31, Linux: 30; narrowest width budget on the card).</extracomment>
         <translation>[Ţĥé ÞÇ ƒöŕĝöţ ţĥîš ðéṽîçéàéîöûýàé]</translation>
+    </message>
+    <message>
+        <source>Touchpad</source>
+        <extracomment>Key: dish.touchpad.</extracomment>
+        <translation>[Ţöûçĥþàðàé]</translation>
     </message>
     <message>
         <source>Try again</source>
@@ -492,11 +567,6 @@
         <translation>[Ûþðàţé ŕéàðýàéî]</translation>
     </message>
     <message>
-        <source>Updating…</source>
-        <extracomment>Key: dish.updating.</extracomment>
-        <translation>[Ûþðàţîñĝ…àé]</translation>
-    </message>
-    <message>
         <source>USB · Direct</source>
         <extracomment>Key: dish.usb_direct.</extracomment>
         <translation>[ÛŠß · Ðîŕéçţàéî]</translation>
@@ -507,14 +577,19 @@
         <translation>[ÛŠß · Šţàñðàŕðàéîö]</translation>
     </message>
     <message>
-        <source>Use Direct</source>
-        <extracomment>Key: dish.use_direct. At most 10 characters (Windows: 11, Linux: 10; narrowest width budget on the card).</extracomment>
-        <translation>[Ûšé Ðîŕéçţàé]</translation>
-    </message>
-    <message>
         <source>Waiting</source>
         <extracomment>Key: dish.waiting.</extracomment>
         <translation>[Ŵàîţîñĝà]</translation>
+    </message>
+    <message>
+        <source>Waiting for controller</source>
+        <extracomment>Key: dish.waiting_for_controller.</extracomment>
+        <translation>[Ŵàîţîñĝ ƒöŕ çöñţŕöļļéŕàéîöûýà]</translation>
+    </message>
+    <message>
+        <source>Waiting for PC</source>
+        <extracomment>Key: dish.waiting_for_pc.</extracomment>
+        <translation>[Ŵàîţîñĝ ƒöŕ ÞÇàéîö]</translation>
     </message>
     <message>
         <source>Wired or Bluetooth.</source>

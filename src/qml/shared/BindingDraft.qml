@@ -99,15 +99,56 @@ QtObject {
 
     // Adds the display fields Kit.CapabilityTable expects. `includeWhy` is
     // false for the compact table, which has no room for a reason line.
-    function annotate(rows, includeWhy) {
+    // `includeQuickFix` attaches one-click recovery actions for EditBindingPage.
+    function annotate(rows, includeWhy, includeQuickFix) {
         const out = [];
         for (let i = 0; i < rows.length; ++i) {
             const row = rows[i];
             row.name = draft.featureName(row.feature);
             row.why = includeWhy ? draft.whyFor(row) : "";
+            if (includeQuickFix === true) {
+                const fix = draft.quickFixFor(row);
+                row.actionText = fix.text;
+                row.actionId = fix.id;
+            } else {
+                row.actionText = "";
+                row.actionId = "";
+            }
             out.push(row);
         }
         return out;
+    }
+
+    function quickFixFor(row) {
+        if (row.verdict === "unavailable" && row.hasFailingLayer && row.failingLayer === "link") {
+            if (row.feature === "mouse")
+                return { text: "", id: "" };
+            if (draft.desiredPath === "direct")
+                return { text: qsTr("Switch to Standard"), id: "switchStandard" };
+            if (draft.padClaimable)
+                return { text: qsTr("Switch to Direct"), id: "switchDirect" };
+            return { text: "", id: "" };
+        }
+        if (row.verdict === "off") {
+            if (row.feature === "motion" && !App.globalMotionEnabled)
+                return { text: qsTr("Allow"), id: "allowGlobal:motion" };
+            if ((row.feature === "rumble" || row.feature === "triggerRumble") && !App.globalRumbleEnabled)
+                return { text: qsTr("Allow"), id: "allowGlobal:rumble" };
+            if ((row.feature === "touchpad" || row.feature === "mouse") && !App.globalTouchpadEnabled)
+                return { text: qsTr("Allow"), id: "allowGlobal:touchpad" };
+            if (row.feature === "lightbar" && !App.lightbarFollowGame)
+                return { text: qsTr("Allow"), id: "allowGlobal:lightbar" };
+            if (row.feature === "touchpad" && draft.touchpadMode === 2)
+                return { text: "", id: "" };
+            if (row.feature === "motion" || row.feature === "rumble"
+                    || row.feature === "triggerRumble" || row.feature === "lightbar"
+                    || row.feature === "mic" || row.feature === "micLed"
+                    || row.feature === "speaker" || row.feature === "hapticAudio"
+                    || row.feature === "touchpad") {
+                return { text: qsTr("Allow"), id: "allowSlot:" + row.feature };
+            }
+        }
+        return { text: "", id: "" };
     }
 
     function verdictOf(rows, feature) {

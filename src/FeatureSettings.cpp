@@ -5,8 +5,10 @@
 #include "repository/AppSettings.h"
 
 #include <QCoreApplication>
+#include <QStringList>
 #include <QVariant>
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 
@@ -16,6 +18,7 @@ namespace {
 
 // Persisted verbatim, and shared with the other Dish clients: do not rename.
 constexpr const char* kLightbarModeKey = "feature_lightbar_mode";
+constexpr const char* kLightbarDisabledSlotsKey = "feature_lightbar_disabled_slots";
 constexpr const char* kMotionEnabledKey = "feature_motion_enabled";
 constexpr const char* kRumbleEnabledKey = "feature_rumble_enabled";
 constexpr const char* kTouchpadEnabledKey = "feature_touchpad_enabled";
@@ -66,6 +69,13 @@ void FeatureSettings::load() {
     lightbarMode_ = lightbarModeFromKey(raw);
     lightbarFollowGame_.store(lightbarMode_ == LightbarMode::FollowGame, std::memory_order_relaxed);
 
+    lightbarDisabledSlots_.clear();
+    const QStringList disabledSlots =
+        settings_->value(QLatin1String(kLightbarDisabledSlotsKey)).toStringList();
+    for (const QString& slotId : disabledSlots) {
+        if (!slotId.isEmpty()) { lightbarDisabledSlots_.insert(slotId); }
+    }
+
     motionEnabled_ = settings_->value(QLatin1String(kMotionEnabledKey), true).toBool();
     motionEnabledAtomic_.store(motionEnabled_, std::memory_order_relaxed);
 
@@ -88,6 +98,45 @@ void FeatureSettings::setLightbarMode(LightbarMode mode) {
     lightbarMode_ = mode;
     lightbarFollowGame_.store(mode == LightbarMode::FollowGame, std::memory_order_relaxed);
     settings_->setValue(QLatin1String(kLightbarModeKey), lightbarModeToKey(mode));
+    emit changed();
+}
+
+void FeatureSettings::saveSlotLightbarOverrides() {
+    QStringList sorted = lightbarDisabledSlots_.values();
+    std::sort(sorted.begin(), sorted.end());
+    settings_->setValue(QLatin1String(kLightbarDisabledSlotsKey), sorted);
+}
+
+bool FeatureSettings::slotLightbarFollowGame(const QString& slotId) const {
+    if (slotId.isEmpty()) { return true; }
+    return !lightbarDisabledSlots_.contains(slotId);
+}
+
+void FeatureSettings::setSlotLightbarFollowGame(const QString& slotId, bool followGame) {
+    if (slotId.isEmpty()) { return; }
+    const bool currentlyOn = !lightbarDisabledSlots_.contains(slotId);
+    if (currentlyOn == followGame) { return; }
+    if (followGame) {
+        lightbarDisabledSlots_.remove(slotId);
+    } else {
+        lightbarDisabledSlots_.insert(slotId);
+    }
+    saveSlotLightbarOverrides();
+    emit changed();
+}
+
+void FeatureSettings::forgetSlotLightbar(const QString& slotId) {
+    if (slotId.isEmpty() || !lightbarDisabledSlots_.remove(slotId)) { return; }
+    saveSlotLightbarOverrides();
+    emit changed();
+}
+
+void FeatureSettings::carrySlotLightbar(const QString& fromSlotId, const QString& toSlotId) {
+    if (fromSlotId.isEmpty() || toSlotId.isEmpty() || fromSlotId == toSlotId) { return; }
+    if (!lightbarDisabledSlots_.contains(fromSlotId)) { return; }
+    if (lightbarDisabledSlots_.contains(toSlotId)) { return; }
+    lightbarDisabledSlots_.insert(toSlotId);
+    saveSlotLightbarOverrides();
     emit changed();
 }
 

@@ -89,6 +89,21 @@ class SlotListModel : public QAbstractListModel {
         // mute control's visibility) and the LOCAL mute truth.
         MicArmedRole,
         MicMutedRole,
+
+        // D-88: full hardware capability strip and binding/host slot details.
+        HasTriggerEffectsRole,
+        HasTriggerRumbleRole,
+        HasMicRouteRole,
+        HasSpeakerRouteRole,
+        HasHapticRouteRole,
+        IsMoonlightBindingRole,
+        BindingSlotOrdinalRole,
+        BindingHostCapacityRole,
+        SatMaxControllersRole,
+        SatYourSlotsRole,
+        SatOtherSlotsRole,
+        SatSessionFailureRole,
+        SatCloseReasonRole,
     };
     Q_ENUM(Roles)
 

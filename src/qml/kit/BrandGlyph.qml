@@ -19,6 +19,7 @@ Image {
     // Bare brand asset name, e.g. "satellite-connected" (no dir, no ".svg").
     property string glyph: "satellite"
     property bool tinted: true
+    property color tintColor: Theme.glyph
     // Empty leaves the glyph decorative and ignored by accessibility.
     property string accessibleName: ""
 
@@ -31,7 +32,7 @@ Image {
 
     // Pre-tinted SVGs are rasterized once and cached via BrandGlyphImageProvider
     // so scrolling pays zero per-glyph GPU offscreen FBO passes or effect washout.
-    readonly property string tintToken: String(Theme.glyph).replace("#", "")
+    readonly property string tintToken: String(root.tintColor).replace("#", "")
 
     source: root.asset.length === 0 ? ""
           : root.tinted ? ("image://brand/" + root.asset + "/" + root.tintToken)

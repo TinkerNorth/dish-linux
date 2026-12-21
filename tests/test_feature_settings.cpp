@@ -187,3 +187,48 @@ TEST_CASE("global feature switches default on, mirror atomically, and persist ac
         REQUIRE_FALSE(reloaded->touchpadEnabled());
     }
 }
+
+TEST_CASE("per-controller light-bar overrides default on, persist, carry, and forget cleanly",
+          "[featuresettings][lightbar][d88]") {
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString padA = QStringLiteral("sdl:1");
+    const QString padB = QStringLiteral("direct:054c:0ce6:0");
+
+    {
+        auto settings = makeSettings(dir);
+        REQUIRE(settings->slotLightbarFollowGame(padA));
+        REQUIRE(settings->slotLightbarFollowGame(padB));
+
+        int changes = 0;
+        QObject::connect(settings.get(), &FeatureSettings::changed, [&] { ++changes; });
+
+        settings->setSlotLightbarFollowGame(padA, true); // already default
+        REQUIRE(changes == 0);
+
+        settings->setSlotLightbarFollowGame(padA, false);
+        REQUIRE(changes == 1);
+        REQUIRE_FALSE(settings->slotLightbarFollowGame(padA));
+        REQUIRE(settings->slotLightbarFollowGame(padB));
+
+        settings->setSlotLightbarFollowGame(padA, false); // idempotent
+        REQUIRE(changes == 1);
+
+        // Carrying across Standard <-> Direct twin migration preserves the Off override.
+        settings->carrySlotLightbar(padA, padB);
+        REQUIRE(changes == 2);
+        REQUIRE_FALSE(settings->slotLightbarFollowGame(padB));
+    }
+    {
+        auto reloaded = makeSettings(dir);
+        REQUIRE_FALSE(reloaded->slotLightbarFollowGame(padA));
+        REQUIRE_FALSE(reloaded->slotLightbarFollowGame(padB));
+
+        reloaded->forgetSlotLightbar(padA);
+        REQUIRE(reloaded->slotLightbarFollowGame(padA));
+        REQUIRE_FALSE(reloaded->slotLightbarFollowGame(padB));
+
+        reloaded->setSlotLightbarFollowGame(padB, true);
+        REQUIRE(reloaded->slotLightbarFollowGame(padB));
+    }
+}

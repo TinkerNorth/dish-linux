@@ -116,6 +116,18 @@ Item {
         shell.requestNavigation(function () {
             if (target === "home") {
                 shell.selectDestination(0);
+            } else if (target === "binding") {
+                const bindId = String(route.id || "");
+                const det = bindId.length > 0 ? App.slotDetail(bindId) : ({ exists: false });
+                shell.selectDestination(0);
+                if (det.exists === true && det.slotId) {
+                    const label = det.bound === true ? qsTr("Edit binding") : qsTr("Add a binding");
+                    shell.pushDetail("pages/EditBindingPage.qml", label,
+                                     { slotId: String(det.slotId),
+                                       slotName: String(det.name || "") });
+                } else {
+                    shell.toast(qsTr("That binding wasn’t found."), "warning");
+                }
             } else if (target === "controllers") {
                 shell.selectDestination(1);
             } else if (target === "controller") {
@@ -206,6 +218,12 @@ Item {
     }
     readonly property bool sessionPillVisible: App.streamingSlotCount > 0
                                                || shell.sessionEntries.length > 0
+    readonly property bool readyPcPillVisible: !shell.sessionPillVisible && App.readyPcCount > 0
+    readonly property string readyPcPillLabel: {
+        if (App.readyPcCount === 1 && App.firstReadyPcName.length > 0)
+            return qsTr("Ready · %1").arg(App.firstReadyPcName);
+        return qsTr("%n PC(s) ready", "", App.readyPcCount);
+    }
     readonly property string sessionPillLabel: {
         if (!shell.sessionPillVisible)
             return "";
@@ -252,6 +270,7 @@ Item {
                                         || railConnections.activeFocus || railAdd.activeFocus
                                         || railSettings.activeFocus
     readonly property bool headerFocused: backChevron.activeFocus || sessionPill.activeFocus
+                                          || readyPcPill.activeFocus
                                           || micChip.activeFocus || updatePill.activeFocus
     readonly property var activeFocusTarget: shell.Window.activeFocusItem
     readonly property bool textInputFocused: {
@@ -284,6 +303,8 @@ Item {
             return backChevron;
         if (sessionPill.visible && sessionPill.enabled)
             return sessionPill;
+        if (readyPcPill.visible && readyPcPill.enabled)
+            return readyPcPill;
         if (micChip.visible && micChip.enabled)
             return micChip;
         if (updatePill.visible && updatePill.enabled)
@@ -599,7 +620,7 @@ Item {
                     focusPolicy: Qt.StrongFocus
 
                     Accessible.role: Accessible.Button
-                    Accessible.name: qsTr("Set up")
+                    Accessible.name: qsTr("Add a controller")
 
                     onClicked: shell.requestNavigation(function () { shell.openSetupWizard(""); })
 
@@ -630,7 +651,7 @@ Item {
                             x: (Tokens.railCompact - Tokens.s6) / 2 - width / 2
                         }
                         Label {
-                            text: qsTr("Set up")
+                            text: qsTr("Add a controller")
                             color: Theme.primary
                             font.pixelSize: Tokens.textBase
                             font.weight: Font.DemiBold
@@ -652,7 +673,7 @@ Item {
                         id: railAddTip
                         visible: (railAdd.hovered || railAdd.visualFocus) && shell.collapsed
                         delay: 500
-                        text: qsTr("Set up")
+                        text: qsTr("Add a controller")
                         x: railAdd.width + Tokens.s3
                         y: (railAdd.height - railAddTip.implicitHeight) / 2
                     }
@@ -772,11 +793,75 @@ Item {
 
                         Flow {
                             id: headerPillsFlow
-                            visible: shell.sessionPillVisible || App.micIndicator !== "hidden"
+                            visible: shell.sessionPillVisible || shell.readyPcPillVisible
+                                     || App.micIndicator !== "hidden"
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             Layout.alignment: Qt.AlignVCenter
                             spacing: Tokens.s3
+
+                            // Calm N-1 idle PC readiness pill (S0): switches to Connections.
+                            AbstractButton {
+                                id: readyPcPill
+                                visible: shell.readyPcPillVisible
+                                leftPadding: Tokens.s4
+                                rightPadding: Tokens.s4
+                                implicitWidth: readyPcPillRow.implicitWidth + readyPcPill.leftPadding
+                                               + readyPcPill.rightPadding
+                                implicitHeight: Math.max(Tokens.minTouch - Tokens.s2,
+                                                         readyPcPillRow.implicitHeight + Tokens.s3)
+                                width: headerPillsFlow.width > 0
+                                       ? Math.min(readyPcPill.implicitWidth, headerPillsFlow.width)
+                                       : readyPcPill.implicitWidth
+                                hoverEnabled: true
+                                focusPolicy: Qt.StrongFocus
+
+                                Accessible.role: Accessible.Button
+                                Accessible.name: shell.readyPcPillLabel
+
+                                onClicked: shell.requestNavigation(function () { shell.selectDestination(2); })
+
+                                background: Rectangle {
+                                    radius: Tokens.radiusPill
+                                    color: readyPcPill.down ? Theme.pressWash
+                                         : readyPcPill.hovered ? Theme.hoverWash
+                                         : Theme.surface
+                                    border.width: readyPcPill.visualFocus ? 2 : 1
+                                    border.color: readyPcPill.visualFocus ? Theme.focusRing
+                                                : Theme.highContrast ? Theme.outlineStrong
+                                                : Theme.outlineSubtle
+
+                                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                }
+
+                                contentItem: RowLayout {
+                                    id: readyPcPillRow
+                                    spacing: Tokens.s3
+
+                                    Kit.StatusDot {
+                                        Layout.alignment: Qt.AlignVCenter
+                                        token: "primary"
+                                    }
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        text: shell.readyPcPillLabel
+                                        font.pixelSize: Tokens.textDetail
+                                        font.weight: Font.Medium
+                                        color: Theme.onSurface
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Label {
+                                        text: "›"
+                                        font.family: Tokens.sansFamily
+                                        font.pixelSize: Tokens.textDetail
+                                        color: Theme.muted
+                                        Accessible.ignored: true
+                                    }
+                                }
+                            }
 
                             // Multi-PC header session pill (S0-S9): opens SessionPopover.
                             AbstractButton {

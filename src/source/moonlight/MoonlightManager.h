@@ -96,6 +96,7 @@ class MoonlightManager : public QObject {
     bool isScanning() const { return scanning_; }
     // A uuid this subsystem knows: a remembered host, or one discovery found.
     bool knows(const QString& uuid) const;
+    bool isRemembered(const QString& uuid) const { return hostRepo_.get(uuid).has_value(); }
     std::optional<MoonlightRow> row(const QString& uuid) const;
     // The host's version as its last answered /serverinfo gave it ("7.1.431.-1"), for the support
     // report; empty before one answered. Its state and PairStatus are not kept from that answer:
@@ -161,6 +162,11 @@ class MoonlightManager : public QObject {
 
     void setLastApp(const QString& uuid, const QString& appId, const QString& appName);
     void setControllerType(const QString& uuid, int type);
+    // Updates a remembered Moonlight host's address, HTTP port, and optional
+    // display name while keeping its pinned server certificate intact. Returns
+    // an empty string on success or a localized error message.
+    QString updateHostAddress(const QString& uuid, const QString& address, int httpPort,
+                              const QString& name = QString());
 
     // ── Bindings (the reference count) ──────────────────────────────────────
     // Records the binding and, once the host is paired, starts or joins its

@@ -963,6 +963,136 @@ void WifiConnectionManager::connectCustomAddress(const QString& host, int httpPo
     lookupHost(trimmed, std::move(onLookup));
 }
 
+void WifiConnectionManager::cancelUpdateConnectionAddress() { ++editAddressGen_; }
+
+void WifiConnectionManager::applyUpdatedConnectionAddress(std::uint64_t generation,
+                                                          const QString& oldId,
+                                                          const QString& resolvedIp,
+                                                          const QString& hostname, int httpPort,
+                                                          int udpPort, const QString& customName,
+                                                          EditAddressCallback done) {
+    if (generation != editAddressGen_) { return; }
+    const auto oldRow = rememberedRowFor(oldId);
+    if (!oldRow.has_value()) {
+        if (done) { done({false, {}, tr("That connection is no longer saved.")}); }
+        return;
+    }
+
+    const bool preserveOldPin = anyOtherSatelliteUsesIp(oldRow->ip, oldId);
+    const auto res = store_->updateSatelliteAddress(oldId, resolvedIp, hostname, httpPort, udpPort,
+                                                    customName, preserveOldPin);
+    if (!res.ok) {
+        QString err;
+        if (res.errorToken == QLatin1String("conflict")) {
+            err = tr("Another saved connection already uses that address.");
+        } else if (res.errorToken == QLatin1String("pinConflict")) {
+            err = tr("Another saved PC already uses a different security certificate at that "
+                     "address.");
+        } else {
+            err = tr("That connection is no longer saved.");
+        }
+        if (done) { done({false, {}, err}); }
+        return;
+    }
+
+    const auto updatedRow = rememberedRowFor(res.newId);
+    const models::DiscoveredServer updatedServer =
+        updatedRow.has_value() ? updatedRow->toDiscovered() : oldRow->toDiscovered();
+
+    disconnect(oldId);
+    heldByUser_.remove(oldId);
+    heldByUser_.remove(res.newId);
+    retryAttempts_.remove(oldId);
+    retryAttempts_.remove(res.newId);
+
+    if (res.newId != oldId) {
+        retireConnection(oldId);
+        emit connectionIdMigrated(oldId, res.newId);
+    } else if (auto* existing = connections_.value(oldId, nullptr)) {
+        existing->updateServer(updatedServer);
+    }
+
+    emit poolChanged();
+    connectResolved(updatedServer, ConnectIntent::UserInitiated);
+    if (done) { done({true, res.newId, {}}); }
+}
+
+void WifiConnectionManager::updateConnectionAddress(const QString& oldId, const QString& host,
+                                                    int httpPort, int udpPort, const QString& name,
+                                                    EditAddressCallback done) {
+    const std::uint64_t gen = ++editAddressGen_;
+    const QString trimmed = host.trimmed();
+    const QString trimmedName = name.trimmed();
+    const int effectiveHttpPort = httpPort > 0 ? httpPort : models::kDefaultHttpPort;
+    const int effectiveUdpPort = udpPort > 0 ? udpPort : models::kDefaultUdpPort;
+    const std::string hostStd = trimmed.toStdString();
+
+    if (isIpv6Address(hostStd)) {
+        if (done) { done({false, {}, ipv6Msg()}); }
+        return;
+    }
+    if (isIpv4Literal(hostStd)) {
+        if (!isPrivateHostLiteral(hostStd)) {
+            if (done) {
+                done({false,
+                      {},
+                      tr("Refusing to connect to a non-local address (%1).").arg(trimmed)});
+            }
+            return;
+        }
+        applyUpdatedConnectionAddress(gen, oldId, trimmed, QString(), effectiveHttpPort,
+                                      effectiveUdpPort, trimmedName, std::move(done));
+        return;
+    }
+
+    auto onLookup = [this, gen, oldId, trimmed, trimmedName, effectiveHttpPort, effectiveUdpPort,
+                     done = std::move(done)](const QStringList& addrs, const QString&) mutable {
+        if (gen != editAddressGen_) { return; }
+        std::vector<std::string> stdAddrs;
+        stdAddrs.reserve(static_cast<std::size_t>(addrs.size()));
+        for (const QString& a : addrs) { stdAddrs.push_back(a.toStdString()); }
+        const auto policy = selectResolvedSatelliteIpv4(stdAddrs);
+
+        switch (policy.verdict) {
+        case ResolvedAddressVerdict::AcceptedPrivateIpv4:
+            applyUpdatedConnectionAddress(gen, oldId, QString::fromStdString(policy.resolvedIpv4),
+                                          trimmed, effectiveHttpPort, effectiveUdpPort, trimmedName,
+                                          std::move(done));
+            return;
+        case ResolvedAddressVerdict::RefusedNonLocalIpv4:
+            if (done) {
+                done({false,
+                      {},
+                      tr("Refusing to connect to a non-local address (%1).").arg(trimmed)});
+            }
+            return;
+        case ResolvedAddressVerdict::RefusedIpv6Only:
+            if (done) {
+                done({false,
+                      {},
+                      QCoreApplication::translate(
+                          "dish::net::WifiConnectionManager",
+                          "%1 resolved only to IPv6, and a satellite can only "
+                          "be reached over IPv4.")
+                          .arg(trimmed)});
+            }
+            return;
+        case ResolvedAddressVerdict::Unresolved:
+            if (done) {
+                done({false,
+                      {},
+                      QCoreApplication::translate("dish::net::WifiConnectionManager",
+                                                  "Could not resolve %1. Check the hostname and "
+                                                  "your network.")
+                          .arg(trimmed)});
+            }
+            return;
+        }
+    };
+
+    lookupHost(trimmed, std::move(onLookup));
+}
+
 void WifiConnectionManager::beginSessionOrPair(WifiConnection* conn,
                                                const models::DiscoveredServer& server,
                                                ConnectIntent intent) {

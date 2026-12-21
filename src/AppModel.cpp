@@ -218,6 +218,25 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
     // rebuilds, and the grant's reset at teardown can land inside a rebuild.
     QObject::connect(wifi_, &net::WifiConnectionManager::hostControllerAudioChanged, this,
                      &AppModel::onHostControllerAudioChanged, Qt::QueuedConnection);
+    QObject::connect(
+        wifi_, &net::WifiConnectionManager::connectionIdMigrated, this,
+        [this](const QString& oldId, const QString& newId) {
+            if (oldId.isEmpty() || newId.isEmpty() || oldId == newId) { return; }
+            if (const auto pick = touchpadModeStore_.modeFor(oldId.toStdString())) {
+                touchpadModeStore_.setMode(newId.toStdString(), *pick);
+            }
+            const auto currentBindings = hub_->bindings();
+            for (auto it = currentBindings.cbegin(); it != currentBindings.cend(); ++it) {
+                if (it.value() != oldId) { continue; }
+                const QString slotId = it.key();
+                if (const auto savedType = rememberedTypeForConnection(oldId, slotId)) {
+                    rememberControllerType(newId, slotId, *savedType);
+                }
+                hub_->unbind(slotId);
+                hub_->bind(slotId, newId);
+            }
+            forgetRememberedTypesForConnection(oldId);
+        });
 
     autoReconnectTimer_->setInterval(15'000);
     QObject::connect(autoReconnectTimer_, &QTimer::timeout, this,
@@ -1207,7 +1226,7 @@ void AppModel::appendDirectSlots(const std::map<int, reducer::UsbController>& co
         const controllerdb::PadModel model = pinnedModelOf(pad.key);
         const auto parser = model.parser;
         s.capabilities.hasMotion = input::usbparse::parserHasImu(parser);
-        s.capabilities.hasLightbar = false;
+        s.capabilities.hasLightbar = input::usbout::parserHasLightbar(parser);
         // The raw-HID decoder reads the DS4 / DualSense touch block directly, so
         // a claimed pad of that family keeps the touchpad its SDL twin had.
         s.capabilities.hasTouchpad = input::usbparse::parserHasTouchpad(parser);
@@ -1259,7 +1278,7 @@ void AppModel::appendAwaitingClaimSlots(const std::map<int, reducer::UsbControll
         s.capabilities.hasMotion = input::usbparse::parserHasImu(parser);
         s.capabilities.hasTouchpad = input::usbparse::parserHasTouchpad(parser);
         s.capabilities.hasRumble = input::usbparse::parserHasRumble(parser);
-        s.capabilities.hasLightbar = false;
+        s.capabilities.hasLightbar = input::usbout::parserHasLightbar(parser);
         stampSlotPath(s, c.vendorId, c.productId, /*bluetooth=*/false, controllers);
         presentPads.push_back({s.id.toStdString(), c.vendorId, c.productId});
         next.append(s);
@@ -1268,13 +1287,20 @@ void AppModel::appendAwaitingClaimSlots(const std::map<int, reducer::UsbControll
 
 void AppModel::crossReferenceBindings(QList<models::ControllerSlot>& next) {
     const auto bindings = hub_->bindings();
+    QHash<QString, int> satOrdinals;
     for (auto& s : next) {
+        const SlotHardware hw = slotHardware(s.id);
+        s.capabilities.hasTriggerEffects = hw.hasTriggerEffects;
+        s.capabilities.hasTriggerRumble = hw.hasTriggerRumble;
+        s.capabilities.hasMicRoute = slotCarriesMicSource(s.id);
+        s.capabilities.hasSpeakerRoute = slotCarriesSpeakerSink(s.id);
+        s.capabilities.hasHapticRoute = slotCarriesHapticSink(s.id);
         // The mute control shows exactly where the descriptor claims a mic:
         // the same fold the hub's capability fn makes (route AND toggle), so
         // the card and the wire cannot disagree about whether a microphone
         // exists to mute. The muted flag is the LOCAL truth, host lamp writes
         // notwithstanding.
-        s.micArmed = slotCarriesMicSource(s.id) && micEnabledStore_.isEnabled(s.id.toStdString());
+        s.micArmed = s.capabilities.hasMicRoute && micEnabledStore_.isEnabled(s.id.toStdString());
         s.micMuted = micMuteStore_.isMuted(s.id.toStdString());
         const auto cid = bindings.value(s.id);
         // A Moonlight binding is a binding: the card, the accounting and the
@@ -1284,9 +1310,33 @@ void AppModel::crossReferenceBindings(QList<models::ControllerSlot>& next) {
         if (!moonHost.isEmpty()) {
             s.boundConnectionId = moonHost;
             s.boundStatus = moonlightSummary(moonHost);
+            s.isMoonlightBinding = true;
+            s.bindingHostCapacity = static_cast<int>(moonlight::kMaxPads);
+            if (const auto number = moonlight_->controllerNumber(s.id)) {
+                s.bindingSlotOrdinal = static_cast<int>(*number) + 1;
+            }
+            const int storedType = moonlightBindingType(moonHost, s.id);
+            const std::uint8_t resolvedType =
+                moonlight::resolveControllerType(storedType, s.capabilities.hasMotion);
+            if (storedType == repository::kMoonlightControllerTypeAuto) {
+                s.emulateName = tr("Auto");
+            } else if (resolvedType == moonproto::kControllerTypePs) {
+                s.emulateName = tr("PlayStation");
+            } else if (resolvedType == moonproto::kControllerTypeNintendo) {
+                s.emulateName = tr("Nintendo");
+            } else {
+                s.emulateName = tr("Xbox");
+            }
         } else if (!cid.isEmpty()) {
             s.boundConnectionId = cid;
             s.boundStatus = hub_->summary(cid);
+            s.isMoonlightBinding = false;
+            const int nextOrdinal = satOrdinals.value(cid, 0) + 1;
+            satOrdinals.insert(cid, nextOrdinal);
+            s.bindingSlotOrdinal = nextOrdinal;
+            const auto* conn = wifi_->get(cid);
+            s.bindingHostCapacity =
+                conn != nullptr ? std::clamp(conn->maxControllers(), 1, 16) : 16;
             // Server-localized catalog text; left empty, and the suffix
             // omitted, when no catalog row matches.
             const int type = resolveControllerType(s.id);
@@ -1855,6 +1905,8 @@ void AppModel::applyBindingPresence() {
         if (action.kind == reducer::BindingPresenceKind::Migrate) {
             // Before the bind, which reads the motion and audio switches into the descriptor.
             source::carrySlotSwitches(slotSwitches_, action.slotId, action.toSlotId);
+            featureSettings_->carrySlotLightbar(QString::fromStdString(action.slotId),
+                                                QString::fromStdString(action.toSlotId));
             hub_->bind(QString::fromStdString(action.toSlotId),
                        QString::fromStdString(action.connId));
         }

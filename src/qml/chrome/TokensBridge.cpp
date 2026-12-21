@@ -203,7 +203,8 @@ void TokensBridge::recomputeBox() {
     const double effective = uiScaleOverride_ > 0.0 ? uiScaleOverride_ : systemTextScale_;
     const ui::BoxMetrics next = ui::computeBoxMetrics(effective);
     if (std::abs(next.scale - box_.scale) > 1e-4 || next.width != box_.width ||
-        next.controllerHeight != box_.controllerHeight || next.pcHeight != box_.pcHeight) {
+        next.controllerHeight != box_.controllerHeight ||
+        next.bindingHeight != box_.bindingHeight || next.pcHeight != box_.pcHeight) {
         box_ = next;
         emit scaleChanged();
     }

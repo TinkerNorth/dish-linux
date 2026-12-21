@@ -864,6 +864,7 @@ qt_add_qml_module(Dish
         src/qml/shared/BindingDraft.qml
         src/qml/shared/LinkVocabulary.qml
         src/qml/shared/ControllerDbVocabulary.qml
+        src/qml/shared/BindingContextMenu.qml
         src/qml/shared/ControllerContextMenu.qml
         src/qml/shared/PcContextMenu.qml
         src/qml/pages/HomePage.qml
@@ -873,6 +874,7 @@ qt_add_qml_module(Dish
         # Detail pages pushed via Qt.resolvedUrl, so they must be listed in the
         # module or the resolved URL maps to no registered component.
         src/qml/pages/PcDetailPage.qml
+        src/qml/pages/EditBindingPage.qml
         src/qml/pages/ControllerPage.qml
         src/qml/pages/CrashReportPage.qml
         src/qml/pages/DeadzoneSettingsPage.qml

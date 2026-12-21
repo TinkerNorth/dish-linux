@@ -343,6 +343,8 @@ QString deepLinkTargetToken(reducer::DeepLinkTarget target) {
     switch (target) {
     case reducer::DeepLinkTarget::Home:
         return QStringLiteral("home");
+    case reducer::DeepLinkTarget::BindingDetail:
+        return QStringLiteral("binding");
     case reducer::DeepLinkTarget::Controllers:
         return QStringLiteral("controllers");
     case reducer::DeepLinkTarget::ControllerDetail:
@@ -424,7 +426,8 @@ void fetchSnapshotThrough(dish::AppModel* model, const QString& connectionKey, i
 } // namespace
 
 AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
-    : QObject(parent), model_(model), slotModel_(this), connectionModel_(this) {
+    : QObject(parent), model_(model), slotModel_(this), bindingModel_(this),
+      connectionModel_(this) {
     QObject::connect(model_, &dish::AppModel::stateChanged, this, &AppViewModel::onStateChanged);
     QObject::connect(model_, &dish::AppModel::slotRatesChanged, this,
                      &AppViewModel::onSlotRatesChanged);
@@ -449,7 +452,10 @@ AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
     // pairing PIN/phase) into moonlightChanged(), while scanning toggles
     // emit moonlightScanningChanged() to avoid unnecessary row teardown.
     QObject::connect(model_->moonlight(), &source::moon::MoonlightManager::rowsChanged, this,
-                     [this] { emit moonlightChanged(); });
+                     [this] {
+                         refreshReadyPcCounts();
+                         emit moonlightChanged();
+                     });
     QObject::connect(model_->moonlight(), &source::moon::MoonlightManager::scanningChanged, this,
                      [this] {
                          refreshEmptySummaryText();
@@ -692,6 +698,7 @@ void AppViewModel::refreshEmptySummaryText() {
     const QString next = summaryTextFor(tallyConnections(model_->state().connections));
     if (next == summaryText_) { return; }
     summaryText_ = next;
+    refreshReadyPcCounts();
     emit stateChanged();
 }
 
@@ -728,12 +735,43 @@ void AppViewModel::publishSlotCounts(const MainUiState& st) {
     slotCount_ = static_cast<int>(st.slotList.size());
     defaultPadSlotId_ = defaultPadSlotIdFor(st.slotList);
     int bound = 0;
+    int unboundBindable = 0;
     for (const auto& s : st.slotList) {
-        if (s.boundConnectionId.has_value()) { ++bound; }
+        if (s.boundConnectionId.has_value()) {
+            ++bound;
+        } else if (s.bindable && !s.waitingForController) {
+            ++unboundBindable;
+        }
     }
     boundSlotCount_ = bound;
+    unboundBindableSlotCount_ = unboundBindable;
     streamingSlotCount_ = streamingSlotCountFor(st);
     updateTelemetryTimer();
+}
+
+void AppViewModel::refreshReadyPcCounts() {
+    int count = 0;
+    QString firstName;
+    for (const auto& r : model_->connections()->connections().value()) {
+        if (reducer::isLiveLink(r.live) || r.live == reducer::UiLinkState::Ready) {
+            ++count;
+            if (firstName.isEmpty()) { firstName = QString::fromStdString(r.label); }
+        }
+    }
+    for (const auto& moon : model_->moonlight()->rows()) {
+        const bool ready =
+            moon.paired &&
+            (moon.discovered || moon.link == source::moon::MoonlightLinkState::Live) &&
+            moon.phase != moonlight::HostPhase::Failed;
+        if (ready) {
+            ++count;
+            if (firstName.isEmpty()) { firstName = moon.name.isEmpty() ? moon.address : moon.name; }
+        }
+    }
+    if (count == readyPcCount_ && firstName == firstReadyPcName_) { return; }
+    readyPcCount_ = count;
+    firstReadyPcName_ = firstName;
+    emit readyPcsChanged();
 }
 
 void AppViewModel::publishPairingTarget(const MainUiState& st) {
@@ -790,6 +828,7 @@ void AppViewModel::onStateChanged() {
                 *model_->motionEnabledStore(), *model_->rumbleEnabledStore(),
                 *model_->micEnabledStore(), *model_->speakerEnabledStore()};
             source::carrySlotSwitches(stores, prev.id, migrated);
+            model_->featureSettings()->carrySlotLightbar(prevId, toId);
         }
         const std::optional<std::string> prevPick = model_->trackpadPickStore()->pickFor(prev.id);
         const std::optional<std::string> migratedPick =
@@ -803,6 +842,12 @@ void AppViewModel::onStateChanged() {
     lastSlotBound_ = std::move(nextBound);
 
     slotModel_.setState(st.slotList);
+    QList<models::ControllerSlot> boundOnly;
+    boundOnly.reserve(st.slotList.size());
+    for (const auto& s : st.slotList) {
+        if (s.boundConnectionId.has_value()) { boundOnly.append(s); }
+    }
+    bindingModel_.setState(boundOnly);
 
     // Best-effort: the sheet reads a rising online count as "a pair just landed".
     if (tally.live > lastOnlineCount_) { emit pairingSucceeded(); }
@@ -811,11 +856,19 @@ void AppViewModel::onStateChanged() {
     // Emit deadzonesChanged() only when the deadzone device list or values actually moved.
     emitDeadzonesIfChanged();
 
+    refreshReadyPcCounts();
     emit stateChanged();
 }
 
 void AppViewModel::onSlotRatesChanged() {
-    slotModel_.updateLiveRates(model_->state().slotList);
+    const auto& allSlots = model_->state().slotList;
+    slotModel_.updateLiveRates(allSlots);
+    QList<models::ControllerSlot> boundOnly;
+    boundOnly.reserve(allSlots.size());
+    for (const auto& s : allSlots) {
+        if (s.boundConnectionId.has_value()) { boundOnly.append(s); }
+    }
+    bindingModel_.updateLiveRates(boundOnly);
     emit slotRatesChanged();
 }
 
@@ -829,8 +882,9 @@ void AppViewModel::emitDeadzonesIfChanged() {
 void AppViewModel::onConnectionsChanged() {
     const auto rows = model_->connections()->connections().value();
     const bool hostsMoved = connectionModel_.setRows(rows);
-    // The slot model's bound-satellite join reads the same derived rows.
+    // The slot models' bound-satellite join reads the same derived rows.
     slotModel_.setConnectionRows(rows);
+    bindingModel_.setConnectionRows(rows);
 
     // Keyed on the id SET rather than the rows, so the per-second latency ticks
     // that also arrive here never churn the FOUND Repeater.
@@ -842,6 +896,7 @@ void AppViewModel::onConnectionsChanged() {
         emit discoveredChanged();
     }
     if (hostsMoved) { emit diagnosticsHostsChanged(); }
+    refreshReadyPcCounts();
 }
 
 void AppViewModel::onTelemetryTick() {
@@ -1530,6 +1585,107 @@ bool AppViewModel::addCustomConnection(const QString& rawAddress, const QString&
     return true;
 }
 
+void AppViewModel::cancelEditConnectionAddress() {
+    ++editAddressGen_;
+    model_->wifi()->cancelUpdateConnectionAddress();
+    if (editAddressBusy_ || !editAddressError_.isEmpty()) {
+        editAddressBusy_ = false;
+        editAddressError_.clear();
+        emit editAddressStateChanged();
+    }
+}
+
+void AppViewModel::clearEditConnectionAddressState() {
+    if (!editAddressBusy_ && !editAddressError_.isEmpty()) {
+        editAddressError_.clear();
+        emit editAddressStateChanged();
+    }
+}
+
+bool AppViewModel::editConnectionAddress(const QString& connectionId, const QString& rawAddress,
+                                         int udpPort, const QString& name) {
+    if (connectionId.isEmpty()) { return false; }
+    const bool isMoonlight = model_->moonlight()->knows(connectionId);
+    const auto parsed = net::parseCustomConnection(rawAddress.toStdString(),
+                                                   isMoonlight ? net::CustomTransport::Moonlight
+                                                               : net::CustomTransport::Satellite);
+    if (!parsed.ok) {
+        editAddressBusy_ = false;
+        switch (parsed.error) {
+        case net::CustomAddressError::Empty:
+            editAddressError_ = tr("Enter an address or hostname.");
+            break;
+        case net::CustomAddressError::InvalidScheme:
+            editAddressError_ = tr("Enter an address or hostname without http:// or https://.");
+            break;
+        case net::CustomAddressError::InvalidAddress:
+        case net::CustomAddressError::MalformedBrackets:
+            editAddressError_ = tr("Enter an IPv4 address or hostname, optionally with :port.");
+            break;
+        case net::CustomAddressError::InvalidPort:
+            editAddressError_ = tr("Port must be between 1 and 65535.");
+            break;
+        case net::CustomAddressError::BareIpv6:
+            editAddressError_ = tr("Satellite only accepts IPv4 addresses. Wrap IPv6 hosts in "
+                                   "brackets for Moonlight.");
+            break;
+        case net::CustomAddressError::SatelliteIpv6:
+            editAddressError_ = tr("Satellite only accepts IPv4 addresses or hostnames.");
+            break;
+        case net::CustomAddressError::None:
+            editAddressError_.clear();
+            break;
+        }
+        emit editAddressStateChanged();
+        return false;
+    }
+
+    if (!isMoonlight && (udpPort < 0 || udpPort > 65535)) {
+        editAddressBusy_ = false;
+        editAddressError_ = tr("UDP port must be between 1 and 65535.");
+        emit editAddressStateChanged();
+        return false;
+    }
+
+    const QString host = QString::fromStdString(parsed.host);
+    if (isMoonlight) {
+        const int httpPort = (parsed.port > 0 && parsed.port != 47984) ? parsed.port : 47989;
+        const QString err =
+            model_->moonlight()->updateHostAddress(connectionId, host, httpPort, name.trimmed());
+        editAddressBusy_ = false;
+        editAddressError_ = err;
+        emit editAddressStateChanged();
+        if (err.isEmpty()) {
+            emit editAddressSucceeded(connectionId, connectionId);
+            return true;
+        }
+        return false;
+    }
+
+    const std::uint64_t gen = ++editAddressGen_;
+    editAddressBusy_ = true;
+    editAddressError_.clear();
+    emit editAddressStateChanged();
+
+    const int httpPort = parsed.port > 0 ? parsed.port : models::kDefaultHttpPort;
+    const int effectiveUdpPort = udpPort > 0 ? udpPort : models::kDefaultUdpPort;
+    model_->wifi()->updateConnectionAddress(
+        connectionId, host, httpPort, effectiveUdpPort, name.trimmed(),
+        [this, gen, connectionId](const net::WifiConnectionManager::EditAddressResult& res) {
+            if (gen != editAddressGen_) { return; }
+            editAddressBusy_ = false;
+            if (res.ok) {
+                editAddressError_.clear();
+                emit editAddressStateChanged();
+                emit editAddressSucceeded(connectionId, res.newId);
+            } else {
+                editAddressError_ = res.errorMessage;
+                emit editAddressStateChanged();
+            }
+        });
+    return true;
+}
+
 QVariantMap AppViewModel::connectionDetail(const QString& connectionId) const {
     QVariantMap out;
     if (connectionId.isEmpty()) { return out; }
@@ -1540,6 +1696,10 @@ QVariantMap AppViewModel::connectionDetail(const QString& connectionId) const {
         out[QStringLiteral("kind")] = QStringLiteral("moonlight");
         out[QStringLiteral("label")] = moon->name.isEmpty() ? moon->address : moon->name;
         out[QStringLiteral("address")] = moon->address;
+        out[QStringLiteral("hostname")] = QString();
+        out[QStringLiteral("httpPort")] = moon->httpPort;
+        out[QStringLiteral("udpPort")] = 0;
+        out[QStringLiteral("canEditAddress")] = model_->moonlight()->isRemembered(connectionId);
         out[QStringLiteral("paired")] = moon->paired;
         out[QStringLiteral("discovered")] = moon->discovered;
         out[QStringLiteral("live")] = moon->link == source::moon::MoonlightLinkState::Live;
@@ -1574,13 +1734,38 @@ QVariantMap AppViewModel::connectionDetail(const QString& connectionId) const {
         return out;
     }
     const auto* conn = model_->wifi()->get(connectionId);
+    QString hostname;
+    int httpPort = models::kDefaultHttpPort;
+    bool rememberedSat = false;
+    for (const auto& r : model_->wifi()->remembered()) {
+        if (r.id == connectionId) {
+            hostname = r.hostname;
+            httpPort = r.httpPort;
+            rememberedSat = true;
+            break;
+        }
+    }
+    if (conn != nullptr) {
+        if (hostname.isEmpty()) { hostname = conn->server().hostname; }
+        httpPort = conn->server().httpPort;
+    }
+    const HostSessionFacts facts = conn != nullptr ? hostSessionFactsOf(*conn) : HostSessionFacts{};
     out[QStringLiteral("exists")] = true;
     out[QStringLiteral("connectionId")] = connectionId;
     out[QStringLiteral("kind")] = QStringLiteral("satellite");
     out[QStringLiteral("label")] = QString::fromStdString(summary->label);
     out[QStringLiteral("address")] = QString::fromStdString(summary->ip);
+    out[QStringLiteral("hostname")] = hostname;
+    out[QStringLiteral("httpPort")] = httpPort;
     out[QStringLiteral("udpPort")] = summary->udpPort;
+    out[QStringLiteral("canEditAddress")] = rememberedSat;
     out[QStringLiteral("live")] = reducer::isLiveLink(summary->live);
+    out[QStringLiteral("appliedEpoch")] = facts.appliedEpoch;
+    out[QStringLiteral("hostEpoch")] = facts.hostEpoch;
+    out[QStringLiteral("missedAcks")] = facts.missedAcks;
+    out[QStringLiteral("activeControllers")] = static_cast<int>(facts.activeControllers);
+    out[QStringLiteral("backendAvailable")] = static_cast<int>(facts.backendAvailable);
+    out[QStringLiteral("latencyOneWayMs")] = summary->latencyOneWayMs;
     out[QStringLiteral("linkState")] = tokens::linkStateToken(summary->live);
     out[QStringLiteral("chip")] = tokens::chipToken(summary->chip);
     out[QStringLiteral("dotColor")] = tokens::dotToken(summary->dotColor);
@@ -1653,6 +1838,8 @@ QVariantMap AppViewModel::slotDetail(const QString& slotId) const {
     out[QStringLiteral("hasRumble")] = slot->capabilities.hasRumble;
     out[QStringLiteral("hasTouchpad")] = slot->capabilities.hasTouchpad;
     out[QStringLiteral("hasLightbar")] = slot->capabilities.hasLightbar;
+    out[QStringLiteral("hasTriggerEffects")] = hw.hasTriggerEffects;
+    out[QStringLiteral("hasTriggerRumble")] = hw.hasTriggerRumble;
     out[QStringLiteral("hasExtendedButtons")] = hw.hasExtendedButtons;
     out[QStringLiteral("hasMicRoute")] = model_->slotCarriesMicSource(resolvedId);
     out[QStringLiteral("hasSpeakerRoute")] = model_->slotCarriesSpeakerSink(resolvedId);
@@ -1881,6 +2068,7 @@ void AppViewModel::onWakeState(const composer::WakeState& wake) {
     if (!reachMoved && !lidMoved) { return; }
     keepAwakeReach_ = token;
     keepAwakeLid_ = wake.lid;
+    refreshReadyPcCounts();
     emit stateChanged();
 }
 
@@ -2214,6 +2402,7 @@ QVariantList AppViewModel::capabilityForCandidate(const QString& slotId, int typ
     in.globalRumbleOn = model_->featureSettings()->rumbleEnabled();
     in.globalTouchpadOn = model_->featureSettings()->touchpadEnabled();
     in.globalLightbarOn = model_->featureSettings()->lightbarFollowGame();
+    in.userLightbarOn = lightbarEnabledFor(eff);
 
     const bool hostIsBluetooth = hostKind == QLatin1String("bluetooth");
     const bool hostIsMoonlight = hostKind == QLatin1String("moonlight");
@@ -2358,6 +2547,7 @@ QVariantList AppViewModel::canonicalCapabilitiesForCandidate(
     in.globalRumbleOn = model_->featureSettings()->rumbleEnabled();
     in.globalTouchpadOn = model_->featureSettings()->touchpadEnabled();
     in.globalLightbarOn = model_->featureSettings()->lightbarFollowGame();
+    in.userLightbarOn = lightbarEnabledFor(eff);
 
     const bool hostIsBluetooth = hostKind == QLatin1String("bluetooth");
     const bool hostIsMoonlight = hostKind == QLatin1String("moonlight");
@@ -2662,6 +2852,16 @@ bool AppViewModel::rumbleEnabledFor(const QString& slotId) const {
 void AppViewModel::setRumbleEnabled(const QString& slotId, bool on) {
     if (slotId.isEmpty()) { return; }
     model_->rumbleEnabledStore()->setEnabled(effectiveSlotId(slotId), on);
+}
+
+bool AppViewModel::lightbarEnabledFor(const QString& slotId) const {
+    if (slotId.isEmpty()) { return true; }
+    return model_->featureSettings()->slotLightbarFollowGame(effectiveSlotId(slotId));
+}
+
+void AppViewModel::setLightbarEnabled(const QString& slotId, bool followGame) {
+    if (slotId.isEmpty()) { return; }
+    model_->featureSettings()->setSlotLightbarFollowGame(effectiveSlotId(slotId), followGame);
 }
 
 bool AppViewModel::micEnabledFor(const QString& slotId) const {

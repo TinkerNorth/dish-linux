@@ -1114,6 +1114,47 @@ void MoonlightManager::setControllerType(const QString& uuid, int type) {
     emit rowsChanged();
 }
 
+QString MoonlightManager::updateHostAddress(const QString& uuid, const QString& address,
+                                            int httpPort, const QString& name) {
+    auto host = hostRepo_.get(uuid);
+    if (!host.has_value()) { return tr("That connection is no longer saved."); }
+    const QString trimmedAddress = address.trimmed();
+    if (trimmedAddress.isEmpty()) { return tr("Enter an address or hostname."); }
+    const int effectivePort = httpPort > 0 ? httpPort : 47989;
+    const QString trimmedName = name.trimmed();
+
+    for (const auto& existing : hostRepo_.all()) {
+        if (existing.uuid != uuid &&
+            existing.address.compare(trimmedAddress, Qt::CaseInsensitive) == 0 &&
+            existing.httpPort == effectivePort) {
+            return tr("Another saved connection already uses that address.");
+        }
+    }
+
+    ++epochs_[uuid];
+    cancelPairingWith(uuid);
+    if (auto* session = sessions_.take(uuid)) {
+        session->stop(/*handBackApp=*/false);
+        session->deleteLater();
+    }
+    probes_.remove(uuid);
+    appCache_.remove(uuid);
+
+    host->address = trimmedAddress;
+    host->httpPort = effectivePort;
+    if (!trimmedName.isEmpty()) { host->name = trimmedName; }
+    hostRepo_.put(uuid, *host);
+
+    if (auto it = discovered_.find(uuid); it != discovered_.end()) {
+        it->address = host->address;
+        it->httpPort = host->httpPort;
+        it->name = host->name;
+    }
+    emit rowsChanged();
+    probe(uuid);
+    return {};
+}
+
 MoonlightSession* MoonlightManager::session(const QString& uuid) const {
     return sessions_.value(uuid, nullptr);
 }

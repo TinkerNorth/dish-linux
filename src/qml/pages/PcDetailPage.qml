@@ -51,6 +51,7 @@ Kit.Page {
 
     readonly property var shellView: StackView.view
     readonly property var shellApi: page.shellView ? page.shellView.shellApi : null
+    readonly property bool wantsTelemetry: page.detail.live === true
     readonly property bool compactRows: page.availableWidth < Tokens.windowMedium
                                         || Tokens.textScale >= 1.5
 
@@ -119,6 +120,61 @@ Kit.Page {
             page.syncApps();
     }
 
+    function openEditAddressDialog() {
+        App.clearEditConnectionAddressState();
+        const hostBase = (page.detail.hostname && String(page.detail.hostname).length > 0)
+                         ? String(page.detail.hostname)
+                         : String(page.detail.address || "");
+        const defaultPort = page.isMoonlight ? 47989 : 9443;
+        const portVal = Number(page.detail.httpPort || defaultPort);
+        const formattedHost = (portVal > 0 && portVal !== defaultPort)
+                              ? (hostBase.indexOf(":") >= 0 && hostBase.indexOf("[") < 0
+                                 ? "[" + hostBase + "]:" + portVal
+                                 : hostBase + ":" + portVal)
+                              : hostBase;
+        editAddressField.text = formattedHost;
+        editNameField.text = String(page.detail.label || "");
+        editUdpPortField.text = page.detail.udpPort && Number(page.detail.udpPort) > 0
+                                ? String(page.detail.udpPort) : "9876";
+        editAddressDialog.open();
+        editAddressField.forceActiveFocus();
+    }
+
+    function submitEditAddress() {
+        if (App.editAddressBusy)
+            return;
+        let udpVal = 0;
+        if (!page.isMoonlight) {
+            const rawUdp = editUdpPortField.text.trim();
+            if (rawUdp.length > 0) {
+                if (!/^[0-9]+$/.test(rawUdp)) {
+                    App.editConnectionAddress(page.connectionId, editAddressField.text.trim(),
+                                              -1, editNameField.text.trim());
+                    return;
+                }
+                udpVal = parseInt(rawUdp, 10);
+            }
+        }
+        App.editConnectionAddress(page.connectionId,
+                                  editAddressField.text.trim(),
+                                  udpVal,
+                                  editNameField.text.trim());
+    }
+
+    function openBindController() {
+        if (!page.shellApi)
+            return;
+        const slotId = App.defaultPadSlotId;
+        if (slotId && slotId.length > 0) {
+            page.shellApi.pushDetail(Qt.resolvedUrl("EditBindingPage.qml"),
+                                     qsTr("Add a binding"),
+                                     { slotId: slotId,
+                                       seedHostId: page.connectionId });
+        } else {
+            page.shellApi.openSetupWizard("");
+        }
+    }
+
     Component.onCompleted: {
         page.refresh(true);
         if (page.isMoonlight && page.detail.paired) {
@@ -130,6 +186,10 @@ Kit.Page {
     Connections {
         target: App
         function onStateChanged() { page.refresh(false); }
+        function onTelemetryChanged() {
+            if (page.detail.live === true)
+                page.detail = App.connectionDetail(page.connectionId);
+        }
         function onMoonlightChanged() {
             if (!page.detail.exists || page.isMoonlight)
                 page.refresh(true);
@@ -137,6 +197,16 @@ Kit.Page {
         function onMoonlightAppsChanged(uuid) {
             if (uuid === page.connectionId && page.isMoonlight)
                 page.syncApps();
+        }
+        function onEditAddressSucceeded(oldConnectionId, newConnectionId) {
+            if (oldConnectionId !== page.connectionId)
+                return;
+            if (newConnectionId && newConnectionId.length > 0)
+                page.connectionId = newConnectionId;
+            editAddressDialog.close();
+            page.refresh(true);
+            if (page.shellApi)
+                page.shellApi.toast(qsTr("Address updated"), "success");
         }
     }
 
@@ -228,6 +298,11 @@ Kit.Page {
                                     onClicked: moonPairDialog.openFor(page.connectionId, page.detail.label)
                                 }
                                 Kit.OutlineButton {
+                                    visible: page.detail.canEditAddress === true
+                                    text: qsTr("Edit address")
+                                    onClicked: page.openEditAddressDialog()
+                                }
+                                Kit.OutlineButton {
                                     visible: !page.isMoonlight && page.detail.live
                                     text: qsTr("Disconnect")
                                     onClicked: App.disconnectConnection(page.connectionId)
@@ -288,12 +363,30 @@ Kit.Page {
                 }
             }
 
-            // ── Slots & Bound Controllers ────────────────────────────────────
+            // ── Slots & Active Bindings ──────────────────────────────────────
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: Tokens.s4
 
-                Kit.SectionHeader { glyph: "pad"; label: qsTr("Controller slots") }
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: page.compactRows ? 1 : 2
+                    columnSpacing: Tokens.s4
+                    rowSpacing: Tokens.s2
+
+                    Kit.SectionHeader {
+                        glyph: "pad"
+                        label: qsTr("Controller slots")
+                        Layout.fillWidth: true
+                    }
+
+                    Kit.OutlineButton {
+                        size: Kit.DishButton.Small
+                        text: qsTr("+ Bind a controller")
+                        Layout.alignment: page.compactRows ? Qt.AlignLeft : Qt.AlignRight
+                        onClicked: page.openBindController()
+                    }
+                }
 
                 Kit.Card {
                     Layout.fillWidth: true
@@ -347,11 +440,132 @@ Kit.Page {
                                 onClicked: {
                                     if (!page.shellApi)
                                         return;
-                                    page.shellApi.pushDetail(Qt.resolvedUrl("ControllerPage.qml"),
-                                                             padRow.padName,
+                                    page.shellApi.pushDetail(Qt.resolvedUrl("EditBindingPage.qml"),
+                                                             qsTr("Edit binding"),
                                                              { slotId: padRow.slotId,
                                                                slotName: padRow.padName });
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ── Live Connection Telemetry (compact leaf block when live) ─────
+            ColumnLayout {
+                visible: page.detail.live === true
+                Layout.fillWidth: true
+                spacing: Tokens.s4
+
+                Kit.SectionHeader { label: qsTr("Live telemetry") }
+
+                Kit.Card {
+                    Layout.fillWidth: true
+                    contentItem: ColumnLayout {
+                        spacing: Tokens.s3
+
+                        GridLayout {
+                            visible: !page.isMoonlight
+                            Layout.fillWidth: true
+                            columns: page.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s4
+                            rowSpacing: Tokens.s1
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("Latency")
+                                color: Theme.onSurface
+                                font.pixelSize: Tokens.textBase
+                            }
+                            Label {
+                                Layout.fillWidth: page.compactRows
+                                text: page.detail.latencyText && String(page.detail.latencyText).length > 0
+                                      ? String(page.detail.latencyText)
+                                      : qsTr("Measuring…")
+                                color: Theme.muted
+                                font.family: Tokens.monoFamily
+                                font.pixelSize: Tokens.textDetail
+                                font.features: ({ "tnum": 1 })
+                            }
+                        }
+
+                        GridLayout {
+                            visible: !page.isMoonlight
+                            Layout.fillWidth: true
+                            columns: page.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s4
+                            rowSpacing: Tokens.s1
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("Protocol")
+                                color: Theme.onSurface
+                                font.pixelSize: Tokens.textBase
+                            }
+                            Label {
+                                Layout.fillWidth: page.compactRows
+                                text: page.detail.settledProtocolVersion && Number(page.detail.settledProtocolVersion) > 0
+                                      ? qsTr("v%1").arg(page.detail.settledProtocolVersion)
+                                      : qsTr("—")
+                                color: Theme.muted
+                                font.family: Tokens.monoFamily
+                                font.pixelSize: Tokens.textDetail
+                            }
+                        }
+
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: page.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s4
+                            rowSpacing: Tokens.s1
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("Backend")
+                                color: Theme.onSurface
+                                font.pixelSize: Tokens.textBase
+                            }
+                            Label {
+                                Layout.fillWidth: page.compactRows
+                                text: {
+                                    const name = page.detail.backendId && String(page.detail.backendId).length > 0
+                                                 ? String(page.detail.backendId)
+                                                 : (page.isMoonlight ? qsTr("Moonlight") : qsTr("—"));
+                                    if (!page.isMoonlight && page.detail.backendAvailable !== undefined) {
+                                        if (Number(page.detail.backendAvailable) === 1)
+                                            return qsTr("%1 · Ready").arg(name);
+                                        if (Number(page.detail.backendAvailable) === 0)
+                                            return qsTr("%1 · Unavailable").arg(name);
+                                    }
+                                    return name;
+                                }
+                                color: Theme.muted
+                                font.family: Tokens.monoFamily
+                                font.pixelSize: Tokens.textDetail
+                            }
+                        }
+
+                        GridLayout {
+                            visible: !page.isMoonlight
+                            Layout.fillWidth: true
+                            columns: page.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s4
+                            rowSpacing: Tokens.s1
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("Session counters")
+                                color: Theme.onSurface
+                                font.pixelSize: Tokens.textBase
+                            }
+                            Label {
+                                Layout.fillWidth: page.compactRows
+                                text: page.telemetryCountersText()
+                                color: Theme.muted
+                                font.family: Tokens.monoFamily
+                                font.pixelSize: Tokens.textDetail
+                                font.features: ({ "tnum": 1 })
+                                wrapMode: Text.WordWrap
                             }
                         }
                     }
@@ -564,6 +778,112 @@ Kit.Page {
         }
     }
 
+    Kit.ContentDialog {
+        id: editAddressDialog
+        eyebrow: qsTr("Connection")
+        heading: qsTr("Edit address")
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        onClosed: App.cancelEditConnectionAddress()
+
+        ColumnLayout {
+            width: parent ? parent.width : 0
+            spacing: Tokens.s4
+
+            Kit.ErrorBanner {
+                Layout.fillWidth: true
+                text: App.editAddressError
+                showRetry: false
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: Tokens.s2
+
+                Label {
+                    text: qsTr("Address or hostname")
+                    color: Theme.onSurface
+                    font.pixelSize: Tokens.textDetail
+                    font.weight: Font.DemiBold
+                }
+
+                Kit.KitTextField {
+                    id: editAddressField
+                    Layout.fillWidth: true
+                    placeholderText: page.isMoonlight
+                                     ? qsTr("e.g. 192.168.1.40 or desktop.local")
+                                     : qsTr("e.g. 192.168.1.40 or gaming-pc.ts.net")
+                    enabled: !App.editAddressBusy
+                    onAccepted: page.submitEditAddress()
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: Tokens.s2
+
+                Label {
+                    text: qsTr("Display name")
+                    color: Theme.onSurface
+                    font.pixelSize: Tokens.textDetail
+                    font.weight: Font.DemiBold
+                }
+
+                Kit.KitTextField {
+                    id: editNameField
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Optional")
+                    enabled: !App.editAddressBusy
+                    onAccepted: page.submitEditAddress()
+                }
+            }
+
+            ColumnLayout {
+                visible: !page.isMoonlight
+                Layout.fillWidth: true
+                spacing: Tokens.s2
+
+                Label {
+                    text: qsTr("UDP port")
+                    color: Theme.onSurface
+                    font.pixelSize: Tokens.textDetail
+                    font.weight: Font.DemiBold
+                }
+
+                Kit.KitTextField {
+                    id: editUdpPortField
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("9876")
+                    enabled: !App.editAddressBusy
+                    onAccepted: page.submitEditAddress()
+                }
+            }
+
+            Kit.DishProgressBar {
+                visible: App.editAddressBusy
+                indeterminate: true
+                Layout.fillWidth: true
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Tokens.s3
+
+                Item { Layout.fillWidth: true }
+
+                Kit.OutlineButton {
+                    text: qsTr("Cancel")
+                    onClicked: editAddressDialog.close()
+                }
+
+                Kit.KitButton {
+                    text: App.editAddressBusy ? qsTr("Saving…") : qsTr("Save")
+                    enabled: !App.editAddressBusy && editAddressField.text.trim().length > 0
+                    onClicked: page.submitEditAddress()
+                }
+            }
+        }
+    }
+
     PairingDialog { id: pairDialog }
     MoonlightPairingDialog { id: moonPairDialog }
 
@@ -618,6 +938,24 @@ Kit.Page {
             return qsTr("%1 of %2 slots · %3 yours · %4 elsewhere")
                    .arg(total).arg(cap).arg(yours).arg(others);
         return qsTr("%1 of %2 slots in use").arg(yours).arg(cap);
+    }
+
+    function telemetryCountersText() {
+        const parts = [];
+        const active = page.detail.activeControllers !== undefined
+                       ? Number(page.detail.activeControllers) : -1;
+        if (active >= 0)
+            parts.push(qsTr("%n active", "", active));
+        const missed = page.detail.missedAcks !== undefined
+                       ? Number(page.detail.missedAcks) : 0;
+        parts.push(qsTr("%n missed ack(s)", "", missed));
+        const applied = page.detail.appliedEpoch !== undefined
+                        ? Number(page.detail.appliedEpoch) : -1;
+        const hostEp = page.detail.hostEpoch !== undefined
+                       ? Number(page.detail.hostEpoch) : -1;
+        if (applied >= 0 && hostEp >= 0)
+            parts.push(qsTr("epoch %1/%2").arg(applied).arg(hostEp));
+        return parts.join(" · ");
     }
 
     function mouseCapabilityText() {
