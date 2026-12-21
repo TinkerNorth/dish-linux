@@ -189,6 +189,10 @@ class WifiConnection : public QObject {
         return lastCapabilities_;
     }
     void setLastCapabilities(const models::CapabilitiesDto& caps);
+    // Driver-level backend availability from GET /api/server/capabilities, overridden to false if
+    // a PUT apply in the current session returned `backendUnavailable` before a fresh probe
+    // settles.
+    std::optional<bool> capabilitiesBackendAvailable() const;
 
     // ── Protocol version, per satellite ─────────────────────────────────────
     //
@@ -323,6 +327,8 @@ class WifiConnection : public QObject {
     std::uint16_t activeBitmap_ = 0;
     int otherSlots_ = 0;
     bool pointerRefused_ = false;
+    std::int8_t ackBackendAvailable_ = -1;
+    bool applyReportedBackendUnavailable_ = false;
     reducer::SessionModel sessionModel_{};
     reducer::PairingState pairingState_{};
     QString lastCloseReason_;

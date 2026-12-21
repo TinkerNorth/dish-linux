@@ -924,4 +924,17 @@ TEST_CASE("Performance and architecture guardrails stay intact", "[dish10][perf]
         readTextFile(root + QStringLiteral("/src/qml/pages/InputInspectorPage.qml"));
     CHECK_FALSE(inspectorQml.contains(QStringLiteral("model: page.sticks")));
     CHECK_FALSE(inspectorQml.contains(QStringLiteral("model: page.triggers")));
+
+    // Idle-bus backend availability guardrails: DiagnosticsPage renders "idle", PcDetailPage
+    // refreshes on diagnosticsHostsChanged, and AppViewModel folds via the reducer (never raw ack).
+    const QString diagPage =
+        readTextFile(root + QStringLiteral("/src/qml/pages/DiagnosticsPage.qml"));
+    CHECK(diagPage.contains(QStringLiteral("host.backend === \"idle\"")));
+    const QString pcDetailQml =
+        readTextFile(root + QStringLiteral("/src/qml/pages/PcDetailPage.qml"));
+    CHECK(pcDetailQml.contains(QStringLiteral("function onDiagnosticsHostsChanged()")));
+    const QString appVmCpp = readTextFile(root + QStringLiteral("/src/qml/AppViewModel.cpp"));
+    CHECK(appVmCpp.contains(QStringLiteral("reducer::satelliteBackendAvailabilityCode(")));
+    CHECK_FALSE(appVmCpp.contains(QStringLiteral(
+        "out[QStringLiteral(\"backendAvailable\")] = static_cast<int>(facts.backendAvailable)")));
 }

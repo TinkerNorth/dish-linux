@@ -115,6 +115,8 @@ void WifiConnection::teardownClient() {
     activeBitmap_ = 0;
     otherSlots_ = 0;
     pointerRefused_ = false;
+    ackBackendAvailable_ = -1;
+    applyReportedBackendUnavailable_ = false;
     // Session-scoped, so a reconnect must not show the old figure. Every teardown
     // path emits changed() right after, so no telemetryChanged is needed.
     latencyTenthsMs_ = 0;
@@ -234,7 +236,15 @@ void WifiConnection::setMouseControlGrant(bool granted, const QString& denyReaso
 
 void WifiConnection::setLastCapabilities(const models::CapabilitiesDto& caps) {
     lastCapabilities_ = caps;
-    if (caps.maxControllers > 0) { setMaxControllers(caps.maxControllers); }
+    if (caps.driverAvailable().has_value()) { applyReportedBackendUnavailable_ = false; }
+    if (caps.maxControllers > 0) { maxControllers_ = std::clamp(caps.maxControllers, 1, 16); }
+    emit telemetryChanged();
+}
+
+std::optional<bool> WifiConnection::capabilitiesBackendAvailable() const {
+    if (applyReportedBackendUnavailable_) { return false; }
+    if (lastCapabilities_.has_value()) { return lastCapabilities_->driverAvailable(); }
+    return std::nullopt;
 }
 
 QString WifiConnection::mouseControlStateToken() const {
@@ -333,14 +343,17 @@ void WifiConnection::publishAckTelemetry(const SatelliteClient& c) {
         rawBitmap >= 0 ? static_cast<std::uint16_t>(rawBitmap) : registeredBitmap();
     const int nextOther = proto::computeOtherSlots(totalActive, bitmap);
     const bool nextRefused = c.pointerRefused();
+    const std::int8_t nextAckBackend = c.backendAvailable();
     if (totalActive == totalActiveControllers_ && bitmap == activeBitmap_ &&
-        nextOther == otherSlots_ && nextRefused == pointerRefused_) {
+        nextOther == otherSlots_ && nextRefused == pointerRefused_ &&
+        nextAckBackend == ackBackendAvailable_) {
         return;
     }
     totalActiveControllers_ = totalActive;
     activeBitmap_ = bitmap;
     otherSlots_ = nextOther;
     pointerRefused_ = nextRefused;
+    ackBackendAvailable_ = nextAckBackend;
     emit telemetryChanged();
 }
 
@@ -471,7 +484,18 @@ bool WifiConnection::wantsMouseControl() const {
 void WifiConnection::applyResults(const QList<models::ControllerApplyDto>& results) {
     if (results.isEmpty()) { return; }
     std::map<int, const models::ControllerApplyDto*> byIdx;
-    for (const auto& r : results) { byIdx[r.ctrlIdx] = &r; }
+    bool sawBackendUnavailable = false;
+    bool sawLiveSlot = false;
+    for (const auto& r : results) {
+        byIdx[r.ctrlIdx] = &r;
+        if (r.resultCode == proto::kApplyBackendUnavailable) { sawBackendUnavailable = true; }
+        if (r.slotIsLive()) { sawLiveSlot = true; }
+    }
+    if (sawBackendUnavailable) {
+        applyReportedBackendUnavailable_ = true;
+    } else if (sawLiveSlot) {
+        applyReportedBackendUnavailable_ = false;
+    }
     QList<models::ControllerApplyDto> failures;
     for (auto& [slotId, b] : slots_) {
         const auto it = byIdx.find(b.controllerIndex);

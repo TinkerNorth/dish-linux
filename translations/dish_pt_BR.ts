@@ -1942,6 +1942,10 @@
         <translation>disponível</translation>
     </message>
     <message>
+        <source>idle</source>
+        <translation>inativo</translation>
+    </message>
+    <message>
         <source>unavailable</source>
         <translation>indisponível</translation>
     </message>
@@ -4782,8 +4786,16 @@
         <translation>%1 · Pronto</translation>
     </message>
     <message>
+        <source>Ready</source>
+        <translation>Pronto</translation>
+    </message>
+    <message>
         <source>%1 · Unavailable</source>
         <translation>%1 · Indisponível</translation>
+    </message>
+    <message>
+        <source>Unavailable</source>
+        <translation>Indisponível</translation>
     </message>
     <message>
         <source>Session counters</source>

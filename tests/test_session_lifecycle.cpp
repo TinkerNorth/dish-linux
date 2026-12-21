@@ -355,3 +355,46 @@ TEST_CASE("session: a destroyed connection announces nothing", "[session][teardo
     live.markDisconnected();
     CHECK(liveChanges == afterConnect + 1);
 }
+
+TEST_CASE("session: backendUnavailable apply marks backend unavailable until refreshed or ok",
+          "[session][backend]") {
+    auto conn = makeConn();
+    CHECK_FALSE(conn.capabilitiesBackendAvailable().has_value());
+
+    // Healthy capabilities arrive: driver available = true.
+    dish::models::CapabilitiesDto healthy;
+    healthy.backendId = QStringLiteral("vigem");
+    healthy.hasBackendBlock = true;
+    healthy.backendSupported = true;
+    healthy.backendAvailable = true;
+    SignalCounter telSpy(&conn, &WifiConnection::telemetryChanged);
+    conn.setLastCapabilities(healthy);
+    CHECK(conn.capabilitiesBackendAvailable() == std::optional<bool>(true));
+    CHECK(telSpy.count == 1);
+
+    // PUT apply returns backendUnavailable -> immediately flips to false.
+    conn.attachSlot(QStringLiteral("slot-A"), proto::kControllerTypeXbox, false, false, false);
+    conn.applyResults({apply(0, proto::kApplyBackendUnavailable)});
+    CHECK(conn.capabilitiesBackendAvailable() == std::optional<bool>(false));
+
+    // A legacy capabilities refresh omitting `backend` must not wipe the failure flag.
+    dish::models::CapabilitiesDto legacy;
+    legacy.serverVersion = QStringLiteral("1.0.0");
+    conn.setLastCapabilities(legacy);
+    CHECK(conn.capabilitiesBackendAvailable() == std::optional<bool>(false));
+
+    // A subsequent ok apply clears the failure latch (falling back to lastCapabilities).
+    conn.applyResults({apply(0, proto::kApplyOk)});
+    CHECK_FALSE(conn.capabilitiesBackendAvailable().has_value());
+
+    // Fresh healthy capabilities restore true.
+    conn.setLastCapabilities(healthy);
+    CHECK(conn.capabilitiesBackendAvailable() == std::optional<bool>(true));
+
+    // Session teardown clears the session-scoped apply failure latch while preserving cached caps.
+    conn.markConnecting();
+    conn.applyResults({apply(0, proto::kApplyBackendUnavailable)});
+    CHECK(conn.capabilitiesBackendAvailable() == std::optional<bool>(false));
+    conn.markDisconnected();
+    CHECK(conn.capabilitiesBackendAvailable() == std::optional<bool>(true));
+}

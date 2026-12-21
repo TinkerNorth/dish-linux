@@ -14,6 +14,7 @@
 #include "core/reducer/PathChoice.h"
 #include "core/reducer/ProtocolNegotiation.h"
 #include "core/reducer/SatelliteLinkState.h"
+#include "core/reducer/SessionDiagnostics.h"
 
 #include <QString>
 
@@ -160,6 +161,20 @@ inline QString micIndicatorToken(reducer::MicIndicatorState s) {
         return QStringLiteral("live");
     case reducer::MicIndicatorState::Muted:
         return QStringLiteral("muted");
+    }
+    return {};
+}
+
+inline QString hostBackendToken(reducer::HostBackend backend) {
+    switch (backend) {
+    case reducer::HostBackend::Unknown:
+        return QStringLiteral("unknown");
+    case reducer::HostBackend::Available:
+        return QStringLiteral("available");
+    case reducer::HostBackend::Idle:
+        return QStringLiteral("idle");
+    case reducer::HostBackend::Unavailable:
+        return QStringLiteral("unavailable");
     }
     return {};
 }

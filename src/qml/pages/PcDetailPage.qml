@@ -196,6 +196,10 @@ Kit.Page {
             if (page.detail.live === true)
                 page.detail = App.connectionDetail(page.connectionId);
         }
+        function onDiagnosticsHostsChanged() {
+            if (page.detail.exists && !page.isMoonlight)
+                page.detail = App.connectionDetail(page.connectionId);
+        }
         function onMoonlightChanged() {
             if (!page.detail.exists || page.isMoonlight)
                 page.refresh(true);
@@ -543,14 +547,17 @@ Kit.Page {
                             Label {
                                 Layout.fillWidth: page.compactRows
                                 text: {
-                                    const name = page.detail.backendId && String(page.detail.backendId).length > 0
+                                    const hasName = page.detail.backendId
+                                                    && String(page.detail.backendId).length > 0;
+                                    const name = hasName
                                                  ? String(page.detail.backendId)
                                                  : (page.isMoonlight ? qsTr("Moonlight") : qsTr("—"));
                                     if (!page.isMoonlight && page.detail.backendAvailable !== undefined) {
                                         if (Number(page.detail.backendAvailable) === 1)
-                                            return qsTr("%1 · Ready").arg(name);
+                                            return hasName ? qsTr("%1 · Ready").arg(name) : qsTr("Ready");
                                         if (Number(page.detail.backendAvailable) === 0)
-                                            return qsTr("%1 · Unavailable").arg(name);
+                                            return hasName ? qsTr("%1 · Unavailable").arg(name)
+                                                           : qsTr("Unavailable");
                                     }
                                     return name;
                                 }

@@ -1953,6 +1953,10 @@
         <translation>dostupno</translation>
     </message>
     <message>
+        <source>idle</source>
+        <translation>neaktivno</translation>
+    </message>
+    <message>
         <source>unavailable</source>
         <translation>nedostupno</translation>
     </message>
@@ -4801,8 +4805,16 @@
         <translation>%1 · Spreman</translation>
     </message>
     <message>
+        <source>Ready</source>
+        <translation>Spreman</translation>
+    </message>
+    <message>
         <source>%1 · Unavailable</source>
         <translation>%1 · Nedostupno</translation>
+    </message>
+    <message>
+        <source>Unavailable</source>
+        <translation>Nedostupno</translation>
     </message>
     <message>
         <source>Session counters</source>

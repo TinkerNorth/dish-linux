@@ -53,6 +53,8 @@ class ConnectionListModel : public QAbstractListModel {
         SettledProtocolRole,
         ServerVersionRole,
         BackendIdRole,
+        HostBackendRole,
+        BackendAvailableRole,
         HapticAudioAvailableRole,
     };
     Q_ENUM(Roles)

@@ -298,8 +298,10 @@ TEST_CASE("CapabilitiesDto parses the contract's capabilities example", "[models
     REQUIRE(c.serverVersion == "1.6.0");
     REQUIRE(c.maxControllers == 16);
     REQUIRE(c.backendId == "vigem");
+    REQUIRE(c.hasBackendBlock);
     REQUIRE(c.backendSupported);
     REQUIRE(c.backendAvailable);
+    REQUIRE(c.driverAvailable() == std::optional<bool>(true));
     REQUIRE_FALSE(c.backendErrorCode.has_value()); // null → unset
     REQUIRE(c.motionAvailable);
     REQUIRE(c.hasHostBlock);
@@ -325,9 +327,33 @@ TEST_CASE("CapabilitiesDto surfaces a backend errorCode", "[models][catalog]") {
     const auto c = CapabilitiesDto::fromJson(
         parse(R"({"backend":{"id":"vigem","supported":true,"available":false,
                   "errorCode":"DRIVER_MISSING"},"motion":{"available":false}})"));
+    REQUIRE(c.hasBackendBlock);
     REQUIRE_FALSE(c.backendAvailable);
+    REQUIRE(c.driverAvailable() == std::optional<bool>(false));
     REQUIRE(c.backendErrorCode.has_value());
     REQUIRE(*c.backendErrorCode == "DRIVER_MISSING");
+}
+
+TEST_CASE("CapabilitiesDto distinguishes macOS none stub from legacy satellites omitting backend",
+          "[models][catalog]") {
+    const auto macStub = CapabilitiesDto::fromJson(
+        parse(R"({"backend":{"id":"none","supported":false,"available":false}})"));
+    CHECK(macStub.backendId == "none");
+    CHECK(macStub.hasBackendBlock);
+    CHECK_FALSE(macStub.backendAvailable);
+    CHECK(macStub.driverAvailable() == std::optional<bool>(false));
+
+    const auto legacyOmitted =
+        CapabilitiesDto::fromJson(parse(R"({"protocolVersion":1,"serverVersion":"1.0.0"})"));
+    CHECK(legacyOmitted.backendId.isEmpty());
+    CHECK_FALSE(legacyOmitted.hasBackendBlock);
+    CHECK_FALSE(legacyOmitted.driverAvailable().has_value());
+
+    const auto legacyEmptyId =
+        CapabilitiesDto::fromJson(parse(R"({"backend":{"id":"","available":false}})"));
+    CHECK(legacyEmptyId.backendId.isEmpty());
+    CHECK_FALSE(legacyEmptyId.hasBackendBlock);
+    CHECK_FALSE(legacyEmptyId.driverAvailable().has_value());
 }
 
 TEST_CASE("CatalogDto parses controllerTypes + hostFeatures from the contract example",

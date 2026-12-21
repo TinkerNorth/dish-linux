@@ -96,6 +96,8 @@ std::vector<ConnectionRow> buildConnectionSummaries(
             row.settledProtocolVersion = conn->settledProtocolVersion;
             row.serverVersion = conn->serverVersion;
             row.backendId = conn->backendId;
+            row.hostBackend = conn->hostBackend;
+            row.backendAvailable = conn->backendAvailable;
             row.hapticAudioAvailable = conn->hapticAudioAvailable;
         }
         row.tier = reducer::linkTierFor(row.kind);

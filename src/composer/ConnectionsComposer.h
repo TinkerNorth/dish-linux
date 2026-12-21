@@ -14,6 +14,7 @@
 #include "core/reducer/LinkTier.h"
 #include "core/reducer/ProtocolNegotiation.h"
 #include "core/reducer/SatelliteLinkState.h"
+#include "core/reducer/SessionDiagnostics.h"
 
 #include <cstdint>
 #include <string>
@@ -46,6 +47,8 @@ struct SessionSnapshot {
     int settledProtocolVersion = 0;
     std::string serverVersion;
     std::string backendId;
+    reducer::HostBackend hostBackend = reducer::HostBackend::Unknown;
+    int backendAvailable = -1;
     bool hapticAudioAvailable = false;
 
     bool operator==(const SessionSnapshot& o) const {
@@ -58,6 +61,7 @@ struct SessionSnapshot {
                closeReason == o.closeReason && retryCountdownSec == o.retryCountdownSec &&
                settledProtocolVersion == o.settledProtocolVersion &&
                serverVersion == o.serverVersion && backendId == o.backendId &&
+               hostBackend == o.hostBackend && backendAvailable == o.backendAvailable &&
                hapticAudioAvailable == o.hapticAudioAvailable;
     }
     bool operator!=(const SessionSnapshot& o) const { return !(*this == o); }
@@ -112,6 +116,8 @@ struct ConnectionRow {
     int settledProtocolVersion = 0;
     std::string serverVersion;
     std::string backendId;
+    reducer::HostBackend hostBackend = reducer::HostBackend::Unknown;
+    int backendAvailable = -1;
     bool hapticAudioAvailable = false;
 
     bool operator==(const ConnectionRow& o) const {
@@ -126,6 +132,7 @@ struct ConnectionRow {
                closeReason == o.closeReason && retryCountdownSec == o.retryCountdownSec &&
                settledProtocolVersion == o.settledProtocolVersion &&
                serverVersion == o.serverVersion && backendId == o.backendId &&
+               hostBackend == o.hostBackend && backendAvailable == o.backendAvailable &&
                hapticAudioAvailable == o.hapticAudioAvailable;
     }
     bool operator!=(const ConnectionRow& o) const { return !(*this == o); }

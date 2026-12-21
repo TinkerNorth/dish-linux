@@ -331,6 +331,25 @@ TEST_CASE("diagnostics bundle: the session as this client saw it", "[diagnostics
     CHECK(received.contains(QStringLiteral("sessionClose")));
 }
 
+TEST_CASE("diagnostics bundle: idle heartbeat ack preserves the raw wire backendAvailable=false",
+          "[diagnostics][bundle]") {
+    BundleFixture fixture;
+    dish::composer::BundleSession session;
+    session.ack = dish::composer::BundleAck{/*backendAvailable=*/false, /*activeControllers=*/0,
+                                            /*epoch=*/3, /*activeBitmap=*/0x0000};
+    fixture.facts.hosts[0].session = session;
+    const QJsonObject ack = fixture.parsed()[QStringLiteral("hosts")]
+                                .toArray()[0]
+                                .toObject()[QStringLiteral("session")]
+                                .toObject()[QStringLiteral("ack")]
+                                .toObject();
+    CHECK(ack[QStringLiteral("backendAvailable")].isBool());
+    CHECK_FALSE(ack[QStringLiteral("backendAvailable")].toBool());
+    CHECK(ack[QStringLiteral("activeControllers")].toInt() == 0);
+    CHECK(ack[QStringLiteral("epoch")].toInt() == 3);
+    CHECK(ack[QStringLiteral("activeBitmap")].toString() == QStringLiteral("0000"));
+}
+
 TEST_CASE("diagnostics bundle: before the first ack and the first round trip, nulls",
           "[diagnostics][bundle]") {
     BundleFixture fixture;

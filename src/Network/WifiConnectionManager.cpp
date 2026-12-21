@@ -2185,6 +2185,9 @@ void WifiConnectionManager::syncSlot(const QString& id, const QString& slotId) {
                              }
                              c->adoptEpoch(resp.epoch);
                              c->applyResults(QList<models::ControllerApplyDto>{*resp.controller});
+                             if (resp.controller->resultCode == proto::kApplyBackendUnavailable) {
+                                 probeHostAudio(id, server);
+                             }
                              // The grant is only computed at session PUT, so a
                              // mouse-mode toggle needs the whole session converged.
                              if (c->wantsMouseControl() != c->mouseControlGranted()) {

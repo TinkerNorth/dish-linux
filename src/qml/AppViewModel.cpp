@@ -1777,7 +1777,10 @@ QVariantMap AppViewModel::connectionDetail(const QString& connectionId) const {
     out[QStringLiteral("hostEpoch")] = facts.hostEpoch;
     out[QStringLiteral("missedAcks")] = facts.missedAcks;
     out[QStringLiteral("activeControllers")] = static_cast<int>(facts.activeControllers);
-    out[QStringLiteral("backendAvailable")] = static_cast<int>(facts.backendAvailable);
+    out[QStringLiteral("backendAvailable")] = reducer::satelliteBackendAvailabilityCode(
+        facts.capsBackendAvailable, facts.backendAvailable, facts.activeControllers);
+    out[QStringLiteral("hostBackend")] = tokens::hostBackendToken(reducer::hostBackendOf(
+        facts.backendAvailable, facts.activeControllers, facts.capsBackendAvailable));
     out[QStringLiteral("latencyOneWayMs")] = summary->latencyOneWayMs;
     out[QStringLiteral("linkState")] = tokens::linkStateToken(summary->live);
     out[QStringLiteral("chip")] = tokens::chipToken(summary->chip);

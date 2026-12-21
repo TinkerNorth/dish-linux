@@ -263,9 +263,18 @@ struct CapabilitiesDto {
     QString serverVersion;
     int maxControllers = 16;
     QString backendId;
+    bool hasBackendBlock = false;
     bool backendSupported = false;
     bool backendAvailable = false;
     std::optional<QString> backendErrorCode;
+
+    // Driver-level virtual-controller availability from GET /api/server/capabilities:
+    // true when the host advertises an available backend, false when it reports one unavailable
+    // (missing driver or macOS "none" stub), and nullopt for legacy satellites omitting `backend`.
+    std::optional<bool> driverAvailable() const {
+        if (!hasBackendBlock && backendId.isEmpty()) { return std::nullopt; }
+        return backendAvailable;
+    }
     bool motionAvailable = false;
     // An older satellite omits the `host` block entirely, so the client must
     // fall back to catalog-era defaults rather than read four false entries as

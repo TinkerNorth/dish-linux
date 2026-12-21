@@ -18,6 +18,7 @@
 #include "core/reducer/ProtocolNegotiation.h"
 #include "qml/DiagnosticsMaps.h"
 #include "satellite_client_test_access.h"
+#include "wifi_connection_test_access.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -136,20 +137,32 @@ std::int64_t steadyNowUs() {
         .count();
 }
 
-// A session the satellite granted on epoch 4, whose first enriched ack says:
-// backend up, one controller, epoch 4, controller 0 active.
-void goLive(WifiConnection& conn) {
+// A session the satellite granted on epoch 4, with one sealed heartbeat ack.
+void goLiveWithAck(WifiConnection& conn, std::uint8_t backendAvailByte, std::uint8_t activeCount,
+                   std::uint16_t epoch = 4, std::uint16_t bitmap = 0x0001) {
     auto client = std::make_shared<SatelliteClient>();
     client->setConnectionParams(kToken, kKey, proto::kProtocolVersion);
     conn.markConnecting();
-    conn.markConnected(client, QStringLiteral("conn-1"), /*epoch=*/4,
+    conn.markConnected(client, QStringLiteral("conn-1"), /*epoch=*/static_cast<int>(epoch),
                        /*mouseControlGranted=*/true, {}, {}, {}, {});
     SatelliteClientTestAccess::armPing(*client, steadyNowUs() - kPingAgeUs);
-    const auto ack = dish::test::sealServerPacket(kToken, kKey, proto::kMsgHeartbeatAck,
-                                                  {0x01, 0x01, 0x00, 0x04, 0x00, 0x01}, 1);
+    const std::vector<std::uint8_t> payload{
+        backendAvailByte,
+        activeCount,
+        static_cast<std::uint8_t>((epoch >> 8U) & 0xFFU),
+        static_cast<std::uint8_t>(epoch & 0xFFU),
+        static_cast<std::uint8_t>((bitmap >> 8U) & 0xFFU),
+        static_cast<std::uint8_t>(bitmap & 0xFFU),
+    };
+    const auto ack =
+        dish::test::sealServerPacket(kToken, kKey, proto::kMsgHeartbeatAck, payload, 1);
     REQUIRE_FALSE(ack.empty());
     SatelliteClientTestAccess::processIncoming(*client, ack.data(), ack.size());
 }
+
+// A session the satellite granted on epoch 4, whose first enriched ack says:
+// backend up, one controller, epoch 4, controller 0 active.
+void goLive(WifiConnection& conn) { goLiveWithAck(conn, 0x01, 0x01, 4, 0x0001); }
 
 QStringList strings(const QVariant& list) { return list.toStringList(); }
 
@@ -282,7 +295,150 @@ TEST_CASE("a host that moved past the applied epoch and bitmap reads diverged",
     const QVariantMap row = hostDiagnosticsRow(f);
     CHECK(row.value("epoch").toString() == QStringLiteral("diverged"));
     CHECK(row.value("controllers").toString() == QStringLiteral("diverged"));
+    // activeControllers == 2 with ack backendAvailable == 0 is a live bus crash -> unavailable.
     CHECK(row.value("backend").toString() == QStringLiteral("unavailable"));
+}
+
+TEST_CASE("an idle healthy satellite reads backend idle rather than unavailable",
+          "[diagnostics][maps]") {
+    WifiConnection conn = connection();
+    dish::models::CapabilitiesDto caps;
+    caps.backendId = QStringLiteral("vigem");
+    caps.hasBackendBlock = true;
+    caps.backendSupported = true;
+    caps.backendAvailable = true;
+    conn.setLastCapabilities(caps);
+    goLiveWithAck(conn, /*backendAvailByte=*/0x00, /*activeCount=*/0x00, /*epoch=*/4,
+                  /*bitmap=*/0x0000);
+
+    const HostSessionFacts f = hostSessionFactsOf(conn);
+    // Raw wire ack byte stays 0; capabilities truth carries driver availability.
+    CHECK(f.backendAvailable == 0);
+    CHECK(f.activeControllers == 0);
+    CHECK(f.capsBackendAvailable == std::optional<bool>(true));
+    const QVariantMap row = hostDiagnosticsRow(f);
+    CHECK(row.value("backend").toString() == QStringLiteral("idle"));
+    CHECK(row.value("activeControllers").toInt() == 0);
+    conn.markDisconnected();
+}
+
+TEST_CASE("publishAckTelemetry signals on first idle ack and on live bus drop",
+          "[diagnostics][maps]") {
+    WifiConnection conn = connection();
+    auto client = std::make_shared<SatelliteClient>();
+    client->setConnectionParams(kToken, kKey, proto::kProtocolVersion);
+    conn.markConnecting();
+    conn.markConnected(client, QStringLiteral("conn-1"), /*epoch=*/4,
+                       /*mouseControlGranted=*/true, {}, {}, {}, {});
+    // Stop the background heartbeat thread and clear any ping stamp it already armed so
+    // publishLatency() never fires alongside publishAckTelemetry() during this unit test.
+    client->stopHeartbeat();
+    SatelliteClientTestAccess::armPing(*client, 0);
+
+    int telemetrySignals = 0;
+    QObject::connect(&conn, &WifiConnection::telemetryChanged, [&] { ++telemetrySignals; });
+
+    // First idle ack (backendAvailable: -1 -> 0, activeControllers: 0) must signal.
+    const auto idleAck = dish::test::sealServerPacket(kToken, kKey, proto::kMsgHeartbeatAck,
+                                                      {0x00, 0x00, 0x00, 0x04, 0x00, 0x00}, 1);
+    REQUIRE_FALSE(idleAck.empty());
+    SatelliteClientTestAccess::processIncoming(*client, idleAck.data(), idleAck.size());
+    dish::net::WifiConnectionTestAccess::tick(conn);
+    CHECK(telemetrySignals == 1);
+
+    // Repeating identical idle ack stays quiet.
+    const auto idleAck2 = dish::test::sealServerPacket(kToken, kKey, proto::kMsgHeartbeatAck,
+                                                       {0x00, 0x00, 0x00, 0x04, 0x00, 0x00}, 2);
+    SatelliteClientTestAccess::processIncoming(*client, idleAck2.data(), idleAck2.size());
+    dish::net::WifiConnectionTestAccess::tick(conn);
+    CHECK(telemetrySignals == 1);
+
+    // Active bus open (backendAvailable: 0 -> 1, active: 1).
+    const auto activeAck = dish::test::sealServerPacket(kToken, kKey, proto::kMsgHeartbeatAck,
+                                                        {0x01, 0x01, 0x00, 0x04, 0x00, 0x01}, 3);
+    SatelliteClientTestAccess::processIncoming(*client, activeAck.data(), activeAck.size());
+    dish::net::WifiConnectionTestAccess::tick(conn);
+    CHECK(telemetrySignals == 2);
+
+    // Live bus crash (backendAvailable: 1 -> 0 while active stays 1) must signal.
+    const auto crashAck = dish::test::sealServerPacket(kToken, kKey, proto::kMsgHeartbeatAck,
+                                                       {0x00, 0x01, 0x00, 0x04, 0x00, 0x01}, 4);
+    SatelliteClientTestAccess::processIncoming(*client, crashAck.data(), crashAck.size());
+    dish::net::WifiConnectionTestAccess::tick(conn);
+    CHECK(telemetrySignals == 3);
+    CHECK(hostDiagnosticsRow(hostSessionFactsOf(conn)).value("backend").toString() ==
+          QStringLiteral("unavailable"));
+
+    conn.markDisconnected();
+}
+
+TEST_CASE("missing driver, macOS none stub, legacy idle, and backendUnavailable apply map cleanly",
+          "[diagnostics][maps]") {
+    SECTION("missing driver on idle host reads unavailable") {
+        WifiConnection conn = connection();
+        dish::models::CapabilitiesDto caps;
+        caps.backendId = QStringLiteral("vigem");
+        caps.hasBackendBlock = true;
+        caps.backendSupported = true;
+        caps.backendAvailable = false;
+        conn.setLastCapabilities(caps);
+        goLiveWithAck(conn, 0x00, 0x00, 1, 0x0000);
+        const HostSessionFacts f = hostSessionFactsOf(conn);
+        CHECK(f.capsBackendAvailable == std::optional<bool>(false));
+        CHECK(hostDiagnosticsRow(f).value("backend").toString() == QStringLiteral("unavailable"));
+        conn.markDisconnected();
+    }
+
+    SECTION("macOS none stub on idle host reads unavailable") {
+        WifiConnection conn = connection();
+        dish::models::CapabilitiesDto caps;
+        caps.backendId = QStringLiteral("none");
+        caps.hasBackendBlock = true;
+        caps.backendSupported = false;
+        caps.backendAvailable = false;
+        conn.setLastCapabilities(caps);
+        goLiveWithAck(conn, 0x00, 0x00, 1, 0x0000);
+        const HostSessionFacts f = hostSessionFactsOf(conn);
+        CHECK(f.capsBackendAvailable == std::optional<bool>(false));
+        CHECK(hostDiagnosticsRow(f).value("backend").toString() == QStringLiteral("unavailable"));
+        conn.markDisconnected();
+    }
+
+    SECTION("legacy satellite omitting backend block reads idle when 0 active") {
+        WifiConnection conn = connection();
+        dish::models::CapabilitiesDto caps;
+        caps.serverVersion = QStringLiteral("1.0.0");
+        conn.setLastCapabilities(caps);
+        goLiveWithAck(conn, 0x00, 0x00, 1, 0x0000);
+        const HostSessionFacts f = hostSessionFactsOf(conn);
+        CHECK_FALSE(f.capsBackendAvailable.has_value());
+        CHECK(hostDiagnosticsRow(f).value("backend").toString() == QStringLiteral("idle"));
+        conn.markDisconnected();
+    }
+
+    SECTION("backendUnavailable apply overrides stale healthy capabilities until refreshed") {
+        WifiConnection conn = connection();
+        dish::models::CapabilitiesDto caps;
+        caps.backendId = QStringLiteral("vigem");
+        caps.hasBackendBlock = true;
+        caps.backendSupported = true;
+        caps.backendAvailable = true;
+        conn.setLastCapabilities(caps);
+        goLiveWithAck(conn, 0x00, 0x00, 1, 0x0000);
+        REQUIRE(hostDiagnosticsRow(hostSessionFactsOf(conn)).value("backend").toString() ==
+                QStringLiteral("idle"));
+
+        ControllerApplyDto failed;
+        failed.ctrlIdx = 0;
+        failed.resultCode = proto::kApplyBackendUnavailable;
+        failed.result = QStringLiteral("backendUnavailable");
+        conn.applyResults({failed});
+
+        const HostSessionFacts f = hostSessionFactsOf(conn);
+        CHECK(f.capsBackendAvailable == std::optional<bool>(false));
+        CHECK(hostDiagnosticsRow(f).value("backend").toString() == QStringLiteral("unavailable"));
+        conn.markDisconnected();
+    }
 }
 
 TEST_CASE("a host card names the host by its link, beside the session's own row",

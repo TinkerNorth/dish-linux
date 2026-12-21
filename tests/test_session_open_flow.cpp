@@ -753,3 +753,47 @@ TEST_CASE("pairing: a pair's 409 that names no lower version ends the attempt in
     CHECK(rig.pairingFailures == std::vector<QString>{QStringLiteral("versionMismatch")});
     CHECK(rig.errors() == 1);
 }
+
+TEST_CASE("controller sync: backendUnavailable triggers a fresh capabilities probe and marks "
+          "backend unavailable",
+          "[wifi][session][backend]") {
+    ManagerRig rig;
+    REQUIRE(rig.listener.listening());
+    bool driverBroken = false;
+    rig.listener.respond = [&](const SeenRequest& r) -> PairingAnswer {
+        if (r.path == kCapabilitiesPath) {
+            const QJsonObject backend{{QStringLiteral("id"), QStringLiteral("vigem")},
+                                      {QStringLiteral("supported"), true},
+                                      {QStringLiteral("available"), !driverBroken}};
+            return PairingAnswer{200, QJsonObject{{QStringLiteral("backend"), backend}}};
+        }
+        if (r.method == "PUT" && r.path == kSlotControllerPath) {
+            driverBroken = true;
+            const QJsonObject ctrl{{QStringLiteral("ctrlIdx"), 0},
+                                   {QStringLiteral("result"), QStringLiteral("backendUnavailable")},
+                                   {QStringLiteral("appliedType"), 0}};
+            return PairingAnswer{200, QJsonObject{{QStringLiteral("epoch"), 2},
+                                                  {QStringLiteral("controller"), ctrl}}};
+        }
+        return dish::test::grantingEverything(r);
+    };
+    keyed(rig);
+
+    rig.wifi->connectTo(rig.server, ConnectIntent::UserInitiated);
+    REQUIRE(spinFor([&] {
+        const auto* conn = connection(rig);
+        return conn != nullptr && conn->state() == SessionState::Live &&
+               rig.listener.seen(kCapabilitiesPath) >= 1 &&
+               conn->capabilitiesBackendAvailable() == std::optional<bool>(true);
+    }));
+
+    WifiConnection* conn = connection(rig);
+    REQUIRE(conn != nullptr);
+    const int capsBefore = rig.listener.seen(kCapabilitiesPath);
+    conn->attachSlot(kSlot, dish::proto::kControllerTypeXbox, false, false, false);
+
+    REQUIRE(spinFor([&] { return rig.listener.seen(kCapabilitiesPath) > capsBefore; }));
+    CHECK(conn->capabilitiesBackendAvailable() == std::optional<bool>(false));
+    REQUIRE(conn->lastCapabilities().has_value());
+    CHECK_FALSE(conn->lastCapabilities()->backendAvailable);
+}

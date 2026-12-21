@@ -201,10 +201,13 @@ namespace {
 // The one backend the host is actually using, named separately from the list below it: a host may
 // know of several and be running only this one.
 void readActiveBackend(const QJsonObject& obj, CapabilitiesDto& c) {
-    const auto backend = obj.value(QLatin1String("backend")).toObject();
+    const auto backendVal = obj.value(QLatin1String("backend"));
+    if (!backendVal.isObject()) { return; }
+    const auto backend = backendVal.toObject();
     c.backendId = optString(backend, "id");
     c.backendSupported = boolOr(backend, "supported", false);
     c.backendAvailable = boolOr(backend, "available", false);
+    c.hasBackendBlock = !c.backendId.isEmpty();
     if (auto ec = optString(backend, "errorCode"); !ec.isEmpty()) { c.backendErrorCode = ec; }
 }
 
