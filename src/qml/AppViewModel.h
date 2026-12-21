@@ -198,6 +198,8 @@ class AppViewModel : public QObject {
     Q_PROPERTY(int slotCount READ slotCount NOTIFY stateChanged)
     // The pad the setup wizard adopts when nothing seeded it; empty with no pads.
     Q_PROPERTY(QString defaultPadSlotId READ defaultPadSlotId NOTIFY stateChanged)
+    // Preferred unbound connected bindable pad for "+ Bind a controller" on PcDetailPage.
+    Q_PROPERTY(QString defaultUnboundPadSlotId READ defaultUnboundPadSlotId NOTIFY stateChanged)
     Q_PROPERTY(int boundSlotCount READ boundSlotCount NOTIFY stateChanged)
     Q_PROPERTY(int unboundBindableSlotCount READ unboundBindableSlotCount NOTIFY stateChanged)
     // Bound and the link Connected, the same composer::streamingSlotCount rule
@@ -381,6 +383,7 @@ class AppViewModel : public QObject {
 
     int slotCount() const { return slotCount_; }
     QString defaultPadSlotId() const { return defaultPadSlotId_; }
+    QString defaultUnboundPadSlotId() const { return defaultUnboundPadSlotId_; }
     int boundSlotCount() const { return boundSlotCount_; }
     int unboundBindableSlotCount() const { return unboundBindableSlotCount_; }
     int streamingSlotCount() const { return streamingSlotCount_; }
@@ -988,6 +991,7 @@ class AppViewModel : public QObject {
     bool busy_ = false;
     int slotCount_ = 0;
     QString defaultPadSlotId_;
+    QString defaultUnboundPadSlotId_;
     int boundSlotCount_ = 0;
     int unboundBindableSlotCount_ = 0;
     int streamingSlotCount_ = 0;

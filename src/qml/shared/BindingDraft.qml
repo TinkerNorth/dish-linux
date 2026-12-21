@@ -123,9 +123,11 @@ QtObject {
         if (row.verdict === "unavailable" && row.hasFailingLayer && row.failingLayer === "link") {
             if (row.feature === "mouse")
                 return { text: "", id: "" };
+            if (row.typeOk !== true || row.hostOk !== true)
+                return { text: "", id: "" };
             if (draft.desiredPath === "direct")
                 return { text: qsTr("Switch to Standard"), id: "switchStandard" };
-            if (draft.padClaimable)
+            if (draft.padClaimable && !draft.hostIsMoonlight)
                 return { text: qsTr("Switch to Direct"), id: "switchDirect" };
             return { text: "", id: "" };
         }

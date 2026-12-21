@@ -774,6 +774,48 @@ TEST_CASE("D-84: Bluetooth, honest Flatpak, Cancel, Home and Connections IA inva
     const QString editBindingCancelQml =
         readTextFile(root + QStringLiteral("/src/qml/pages/EditBindingPage.qml"));
     CHECK(editBindingCancelQml.contains(QStringLiteral("if (reasonToken === \"cancelled\")")));
+    // N-14: untouched EditBindingPage (including seedHostId) must not prompt on Back;
+    // catalog refreshes must not overwrite user's unsaved Emulate as pick.
+    CHECK(editBindingCancelQml.contains(
+        QStringLiteral("page.userEditedDraft && page.dirty && !App.applyInFlight")));
+    CHECK(editBindingCancelQml.contains(
+        QStringLiteral("if (page.userEditedDraft && bindingDraft.type >= 0)")));
+
+    // BindingDraft link-switch quick-fixes require typeOk + hostOk and never offer Direct on
+    // Moonlight.
+    const QString draftQml =
+        readTextFile(root + QStringLiteral("/src/qml/shared/BindingDraft.qml"));
+    CHECK(draftQml.contains(QStringLiteral("if (row.typeOk !== true || row.hostOk !== true)")));
+    CHECK(draftQml.contains(QStringLiteral("if (draft.padClaimable && !draft.hostIsMoonlight)")));
+
+    // PcDetailPage offers Copy address, rejects explicit "0" UDP port, and prefers unbound pads.
+    CHECK(detailQml.contains(QStringLiteral("qsTr(\"Copy address\")")));
+    CHECK(detailQml.contains(QStringLiteral("qsTr(\"Address copied.\")")));
+    CHECK(detailQml.contains(QStringLiteral("if (udpVal <= 0 || udpVal > 65535)")));
+    CHECK(detailQml.contains(QStringLiteral("App.defaultUnboundPadSlotId")));
+
+    // HomePage BindingContextMenu shares exact fixKind/recoveryKind dispatch with BindingCard.
+    const QString homeCtxQml = readTextFile(root + QStringLiteral("/src/qml/pages/HomePage.qml"));
+    CHECK(homeCtxQml.contains(QStringLiteral("function runBindingFixAction(data)")));
+    CHECK(homeCtxQml.contains(QStringLiteral("function runBindingPrimaryAction(data)")));
+    CHECK_FALSE(homeCtxQml.contains(QStringLiteral("runBindingFixById")));
+
+    // BindingStrip uses updated "Edit binding" accessible label.
+    const QString stripQml = readTextFile(root + QStringLiteral("/src/qml/kit/BindingStrip.qml"));
+    CHECK(stripQml.contains(QStringLiteral("Accessible.name: qsTr(\"Edit binding\")")));
+    CHECK_FALSE(stripQml.contains(QStringLiteral("qsTr(\"Configure binding\")")));
+
+    // ControllersPage hardwareStatus stays hardware-only (Checking... lives only in bindingRowFor).
+    const QString ctrlsPageQml =
+        readTextFile(root + QStringLiteral("/src/qml/pages/ControllersPage.qml"));
+    const qsizetype hwPos = ctrlsPageQml.indexOf(QStringLiteral("function hardwareStatus(row)"));
+    REQUIRE(hwPos >= 0);
+    CHECK_FALSE(ctrlsPageQml.mid(hwPos).contains(QStringLiteral("qsTr(\"Checking…\")")));
+
+    // AppViewModel routes Moonlight address edits through AppModel::updateMoonlightHostAddress.
+    CHECK(appVmCpp.contains(QStringLiteral("model_->updateMoonlightHostAddress(")));
+    const QString appModelCpp = readTextFile(root + QStringLiteral("/src/AppModel.cpp"));
+    CHECK(appModelCpp.contains(QStringLiteral("QString AppModel::updateMoonlightHostAddress(")));
 
     // 4. D-84.2 Action button vs CapabilityChip separation + D-88 BindingCard / ControllerCard IA.
     const QString tokensH = readTextFile(root + QStringLiteral("/src/UI/DishTokens.h"));

@@ -1111,3 +1111,100 @@ TEST_CASE("quitting the app on a host nobody paired reports the refusal",
     CHECK(sawResult);
     CHECK_FALSE(ok);
 }
+
+TEST_CASE("updateHostAddress validates conflicts, refreshes httpsPort, and preserves cert pin",
+          "[moonlight][lifecycle][edit-address][d88]") {
+    auto settings = test::makeSharedSettings();
+    repository::MoonlightHostRepository repo(settings);
+    const QString uuidA = QStringLiteral("host-a");
+    const QString uuidB = QStringLiteral("host-b");
+    auto hostA = pairedHost(uuidA);
+    hostA.address = QStringLiteral("192.0.2.10");
+    hostA.httpPort = 47989;
+    hostA.httpsPort = 47984;
+    repo.upsert(hostA);
+
+    auto hostB = pairedHost(uuidB);
+    hostB.address = QStringLiteral("192.0.2.20");
+    hostB.httpPort = 47989;
+    hostB.httpsPort = 47984;
+    repo.upsert(hostB);
+
+    MoonlightManager manager(settings);
+
+    // Pure validation catches conflict without mutating stored host or bindings.
+    REQUIRE(manager.bindController(QStringLiteral("pad-a"), uuidA, moonproto::kControllerTypeAuto,
+                                   plainPad()) == 0);
+    CHECK_FALSE(
+        manager.validateHostAddressUpdate(uuidA, QStringLiteral("192.0.2.20"), 47989).isEmpty());
+    CHECK(manager.boundSlots(uuidA) == QStringList{QStringLiteral("pad-a")});
+
+    // Unbind prior to update (matching AppModel::updateMoonlightHostAddress) and change HTTP port:
+    // httpsPort shifts with the standard -5 Sunshine offset while serverCertPem is preserved.
+    manager.unbindController(QStringLiteral("pad-a"));
+    const QString err = manager.updateHostAddress(uuidA, QStringLiteral("192.0.2.30"), 48000,
+                                                  QStringLiteral("Den Sunshine"));
+    CHECK(err.isEmpty());
+    const auto updated = repo.get(uuidA);
+    REQUIRE(updated.has_value());
+    CHECK(updated->address == QStringLiteral("192.0.2.30"));
+    CHECK(updated->httpPort == 48000);
+    CHECK(updated->httpsPort == 47995);
+    CHECK(updated->name == QStringLiteral("Den Sunshine"));
+    CHECK(updated->serverCertPem == kAnchor);
+
+    // Returning to default HTTP port 47989 restores default HTTPS port 47984.
+    CHECK(manager.updateHostAddress(uuidA, QStringLiteral("192.0.2.31"), 47989).isEmpty());
+    const auto restored = repo.get(uuidA);
+    REQUIRE(restored.has_value());
+    CHECK(restored->httpPort == 47989);
+    CHECK(restored->httpsPort == 47984);
+
+    // Plaintext /serverinfo probe launched by updateHostAddress adopts and persists an explicit
+    // <HttpsPort> even when the -5 default offset does not match the host's real TLS listener.
+    InfoHost explicitPortHost(httpAnswer(200, QStringLiteral("<?xml version=\"1.0\"?>"
+                                                             "<root status_code=\"200\">"
+                                                             "<hostname>CustomTLS</hostname>"
+                                                             "<uniqueid>%1</uniqueid>"
+                                                             "<appversion>7.1.431</appversion>"
+                                                             "<state>SUNSHINE_SERVER_FREE</state>"
+                                                             "<PairStatus>1</PairStatus>"
+                                                             "<currentgame>0</currentgame>"
+                                                             "</root>")
+                                                  .arg(uuidA)
+                                                  .toUtf8()));
+    REQUIRE(explicitPortHost.listening());
+    const QByteArray explicitReply =
+        httpAnswer(200, QStringLiteral("<?xml version=\"1.0\"?>"
+                                       "<root status_code=\"200\">"
+                                       "<hostname>CustomTLS</hostname>"
+                                       "<uniqueid>%1</uniqueid>"
+                                       "<appversion>7.1.431</appversion>"
+                                       "<HttpsPort>%2</HttpsPort>"
+                                       "<state>SUNSHINE_SERVER_FREE</state>"
+                                       "<PairStatus>1</PairStatus>"
+                                       "<currentgame>0</currentgame>"
+                                       "</root>")
+                            .arg(uuidA)
+                            .arg(explicitPortHost.httpsPort())
+                            .toUtf8());
+    InfoHost advertisingHost(explicitReply);
+    REQUIRE(advertisingHost.listening());
+    auto hostWithFixtureCert = repo.get(uuidA);
+    REQUIRE(hostWithFixtureCert.has_value());
+    hostWithFixtureCert->serverCertPem = explicitPortHost.certPem();
+    repo.put(uuidA, *hostWithFixtureCert);
+
+    bool settled = false;
+    const auto conn =
+        QObject::connect(&manager, &MoonlightManager::probeFinished, [&](const QString& id) {
+            if (id == uuidA) { settled = true; }
+        });
+    CHECK(manager.updateHostAddress(uuidA, QStringLiteral("127.0.0.1"), advertisingHost.port())
+              .isEmpty());
+    REQUIRE(spinUntil([&] { return settled; }));
+    QObject::disconnect(conn);
+    const auto healed = repo.get(uuidA);
+    REQUIRE(healed.has_value());
+    CHECK(healed->httpsPort == explicitPortHost.httpsPort());
+}

@@ -978,6 +978,19 @@ void WifiConnectionManager::applyUpdatedConnectionAddress(std::uint64_t generati
         return;
     }
 
+    // Capture the old session identity and credentials BEFORE store_->updateSatelliteAddress
+    // moves or deletes `oldId`'s key (when newId != oldId), so DELETE /session still runs on
+    // success without tearing anything down if validation fails.
+    const auto oldCreds = credentialsFor(oldId);
+    std::optional<models::DiscoveredServer> oldLiveServer;
+    std::optional<QString> oldLiveCid;
+    if (auto* oldConn = connections_.value(oldId, nullptr)) {
+        if (const auto cid = oldConn->connectionId(); cid.has_value()) {
+            oldLiveServer = oldConn->server();
+            oldLiveCid = cid;
+        }
+    }
+
     const bool preserveOldPin = anyOtherSatelliteUsesIp(oldRow->ip, oldId);
     const auto res = store_->updateSatelliteAddress(oldId, resolvedIp, hostname, httpPort, udpPort,
                                                     customName, preserveOldPin);
@@ -1000,6 +1013,13 @@ void WifiConnectionManager::applyUpdatedConnectionAddress(std::uint64_t generati
         updatedRow.has_value() ? updatedRow->toDiscovered() : oldRow->toDiscovered();
 
     disconnect(oldId);
+    if (res.newId != oldId && oldLiveCid.has_value() && oldLiveServer.has_value() &&
+        oldCreds.has_value()) {
+        // When newId != oldId, store_->updateSatelliteAddress already moved oldId's key to
+        // res.newId, so disconnect(oldId)'s releaseSession could no longer read oldId's proof.
+        http_->deleteSession(oldLiveServer->ip, oldLiveServer->httpPort, *oldLiveCid, deviceId_,
+                             oldCreds->proof, [](int, bool, const QString&) {});
+    }
     heldByUser_.remove(oldId);
     heldByUser_.remove(res.newId);
     retryAttempts_.remove(oldId);
@@ -1007,6 +1027,10 @@ void WifiConnectionManager::applyUpdatedConnectionAddress(std::uint64_t generati
 
     if (res.newId != oldId) {
         retireConnection(oldId);
+        // Create the new WifiConnection BEFORE emitting connectionIdMigrated so
+        // ConnectionHub::bind(slotId, res.newId) finds it and attaches migrated slots
+        // prior to connectResolved opening PUT /session.
+        ensureConnection(updatedServer);
         emit connectionIdMigrated(oldId, res.newId);
     } else if (auto* existing = connections_.value(oldId, nullptr)) {
         existing->updateServer(updatedServer);

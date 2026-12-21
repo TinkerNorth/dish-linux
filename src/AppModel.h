@@ -385,6 +385,11 @@ class AppModel : public QObject {
     // ConnectionCoordinator::forgetConnection, and it unbinds first for the
     // same reason: the routes have to go before the session they point at.
     void forgetMoonlightHost(const QString& hostUuid);
+    // Updates a remembered Moonlight host's address/port/name safely: unbinds
+    // active slots (clearing SlotRouter::moonlightRoutes_) BEFORE tearing down
+    // the session, updates the host record, and re-binds saved slots on success.
+    QString updateMoonlightHostAddress(const QString& hostUuid, const QString& address,
+                                       int httpPort, const QString& name);
 
     bool discoveryActive() const { return discoveryActive_; }
     void setDiscoverySurfaceActive(bool active);

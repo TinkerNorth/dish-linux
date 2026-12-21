@@ -483,8 +483,8 @@
         <translation>Edit ›</translation>
     </message>
     <message>
-        <source>Configure binding</source>
-        <translation>Configure binding</translation>
+        <source>Edit binding</source>
+        <translation>Edit binding</translation>
     </message>
     <message numerus="yes">
         <source>Show %n more binding settings</source>
@@ -1457,10 +1457,6 @@
     <message>
         <source>Waiting · %1</source>
         <translation>Waiting · %1</translation>
-    </message>
-    <message>
-        <source>Checking…</source>
-        <translation>Checking…</translation>
     </message>
     <message>
         <source>Not connected</source>
@@ -4702,6 +4698,14 @@
         <translation>Address updated</translation>
     </message>
     <message>
+        <source>Copy address</source>
+        <translation>Copy address</translation>
+    </message>
+    <message>
+        <source>Address copied.</source>
+        <translation>Address copied.</translation>
+    </message>
+    <message>
         <source>Edit address</source>
         <translation>Edit address</translation>
     </message>
@@ -6871,6 +6875,10 @@
     <message>
         <source>The Moonlight session ended.</source>
         <translation>The Moonlight session ended.</translation>
+    </message>
+    <message>
+        <source>That connection is no longer saved.</source>
+        <translation>That connection is no longer saved.</translation>
     </message>
     <message>
         <source>Controller</source>

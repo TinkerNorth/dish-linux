@@ -85,12 +85,10 @@ Kit.Page {
             || (!bindingDraft.hostIsBluetooth && bindingDraft.hostId.length > 0
                 && bindingDraft.type !== page.initialType))
 
-    // Unbound controllers with a smart pre-selection let the user tap Back
-    // freely without a confirmation prompt unless they explicitly edited the
-    // draft; bound edits always guard unsaved changes (N-14).
+    // Only guard navigation when the user explicitly edited the draft (N-14),
+    // so an untouched page opened with a smart default or seedHostId leaves cleanly.
     readonly property bool blocksLeave:
-        (page.detail.bound === true ? page.dirty : (page.userEditedDraft && page.dirty))
-        && !App.applyInFlight
+        page.userEditedDraft && page.dirty && !App.applyInFlight
 
     title: page.headerTitle
 
@@ -277,6 +275,14 @@ Kit.Page {
         const nextTypes = App.emulateTypesForHost(hostId);
         if (!page.typesEqual(page.types, nextTypes))
             page.types = nextTypes;
+        if (page.userEditedDraft && bindingDraft.type >= 0) {
+            const existingName = page.typeNameFor(bindingDraft.type);
+            if (existingName.length > 0) {
+                bindingDraft.typeName = existingName;
+                bindingDraft.sanitize();
+                return;
+            }
+        }
         let picked = App.emulateCurrentTypeForHost(hostId, page.slotId);
         if (picked < 0 && page.types.length > 0)
             picked = page.types[0].type;

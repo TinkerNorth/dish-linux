@@ -245,7 +245,12 @@ Kit.Page {
                                     slotId: bindCell.slotId,
                                     name: bindCell.name,
                                     fixText: bindCell.statusInfo.fix,
-                                    primaryText: bindCell.statusInfo.recovery
+                                    fixKind: bindCell.statusInfo.fixKind,
+                                    primaryText: bindCell.statusInfo.recovery,
+                                    recoveryKind: bindCell.statusInfo.recoveryKind,
+                                    boundConnectionId: bindCell.boundConnectionId,
+                                    boundLabel: bindCell.boundLabel,
+                                    isMoonlightBinding: bindCell.isMoonlightBinding
                                 });
                             }
                         }
@@ -258,11 +263,11 @@ Kit.Page {
     BindingContextMenu {
         id: bindingContextMenu
         shellApi: page.shellApi
-        onFixRequested: function (slotId) {
-            page.runBindingFixById(slotId);
+        onFixRequested: function (bindingData) {
+            page.runBindingFixAction(bindingData);
         }
-        onPrimaryRequested: function (slotId) {
-            page.runBindingPrimaryById(slotId);
+        onPrimaryRequested: function (bindingData) {
+            page.runBindingPrimaryAction(bindingData);
         }
     }
 
@@ -470,96 +475,77 @@ Kit.Page {
     }
 
     function runBindingFix(row) {
-        const info = row.statusInfo;
-        if (info.fixKind === "pair") {
-            if (row.isMoonlightBinding)
-                moonPairDialog.openFor(row.boundConnectionId, row.boundLabel);
-            else
-                pairDialog.openFor(row.boundConnectionId, row.boundLabel);
-            return;
-        }
-        if (info.fixKind === "reconnect") {
-            if (row.boundConnectionId.length > 0)
-                App.reconnectConnection(row.boundConnectionId);
-            return;
-        }
-        if (info.fixKind === "openPc") {
-            if (page.shellApi && row.boundConnectionId.length > 0) {
-                page.shellApi.pushDetail(Qt.resolvedUrl("PcDetailPage.qml"),
-                                         row.boundLabel,
-                                         { connectionId: row.boundConnectionId });
-            }
-            return;
-        }
-        if (info.fixKind === "openController") {
-            page.openController(row.slotId, row.name);
-            return;
-        }
-        page.openEditBinding(row.slotId, row.name);
+        page.runBindingFixAction({
+            slotId: row.slotId,
+            name: row.name,
+            fixKind: row.statusInfo.fixKind,
+            boundConnectionId: row.boundConnectionId,
+            boundLabel: row.boundLabel,
+            isMoonlightBinding: row.isMoonlightBinding
+        });
     }
 
     function runBindingPrimary(row) {
-        const info = row.statusInfo;
-        if (info.recoveryKind === "retryDirect") {
-            App.setSlotPath(row.slotId, "direct");
-            return;
-        }
-        if (info.recoveryKind === "reconnect") {
-            if (row.boundConnectionId.length > 0)
-                App.reconnectConnection(row.boundConnectionId);
-            return;
-        }
-        page.openEditBinding(row.slotId, row.name);
+        page.runBindingPrimaryAction({
+            slotId: row.slotId,
+            name: row.name,
+            recoveryKind: row.statusInfo.recoveryKind,
+            boundConnectionId: row.boundConnectionId
+        });
     }
 
-    function runBindingFixById(slotId) {
-        const det = App.slotDetail(slotId);
-        if (!det.exists)
+    function runBindingFixAction(data) {
+        if (!data)
             return;
-        if (det.directFailure && String(det.directFailure).length > 0) {
-            page.openController(det.slotId, det.name || "");
+        const slotId = String(data.slotId || "");
+        const name = String(data.name || "");
+        const fixKind = String(data.fixKind || "");
+        const connId = String(data.boundConnectionId || "");
+        const boundLabel = String(data.boundLabel || "");
+        const isMoonlight = data.isMoonlightBinding === true;
+        if (fixKind === "pair") {
+            if (isMoonlight)
+                moonPairDialog.openFor(connId, boundLabel);
+            else
+                pairDialog.openFor(connId, boundLabel);
             return;
         }
-        const connId = det.boundConnectionId || "";
-        if (connId.length > 0) {
-            const pc = App.connectionDetail(connId);
-            if (pc.chip === "needsPairing" || pc.sessionFailure === "authRejected") {
-                if (pc.kind === "moonlight")
-                    moonPairDialog.openFor(connId, pc.label || det.boundLabel || "");
-                else
-                    pairDialog.openFor(connId, pc.label || det.boundLabel || "");
-                return;
-            }
-            if (!det.streaming && pc.kind !== "moonlight") {
+        if (fixKind === "reconnect") {
+            if (connId.length > 0)
                 App.reconnectConnection(connId);
-                return;
-            }
-            if (pc.sessionFailure && String(pc.sessionFailure).length > 0 && page.shellApi) {
+            return;
+        }
+        if (fixKind === "openPc") {
+            if (page.shellApi && connId.length > 0) {
                 page.shellApi.pushDetail(Qt.resolvedUrl("PcDetailPage.qml"),
-                                         pc.label || det.boundLabel || "",
+                                         boundLabel,
                                          { connectionId: connId });
-                return;
             }
+            return;
         }
-        page.openEditBinding(det.slotId, det.name || "");
+        if (fixKind === "openController") {
+            page.openController(slotId, name);
+            return;
+        }
+        page.openEditBinding(slotId, name);
     }
 
-    function runBindingPrimaryById(slotId) {
-        const det = App.slotDetail(slotId);
-        if (!det.exists)
+    function runBindingPrimaryAction(data) {
+        if (!data)
             return;
-        if (det.directFailure && String(det.directFailure).length > 0) {
-            App.setSlotPath(det.slotId, "direct");
+        const slotId = String(data.slotId || "");
+        const name = String(data.name || "");
+        const recoveryKind = String(data.recoveryKind || "");
+        const connId = String(data.boundConnectionId || "");
+        if (recoveryKind === "retryDirect") {
+            App.setSlotPath(slotId, "direct");
             return;
         }
-        const connId = det.boundConnectionId || "";
-        if (connId.length > 0) {
-            const pc = App.connectionDetail(connId);
-            if (pc.sessionFailure && pc.sessionFailure !== "busy" && pc.sessionFailure !== "authRejected") {
+        if (recoveryKind === "reconnect") {
+            if (connId.length > 0)
                 App.reconnectConnection(connId);
-                return;
-            }
+            return;
         }
-        page.openEditBinding(det.slotId, det.name || "");
+        page.openEditBinding(slotId, name);
     }
 }

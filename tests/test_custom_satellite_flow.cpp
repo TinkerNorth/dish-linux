@@ -20,6 +20,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <QByteArray>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
@@ -1016,4 +1017,83 @@ TEST_CASE("P2 TLS-verified 401 on moved hostname refreshes live connection IP fo
     CHECK_FALSE(
         rig.store->facade().pins().pinnedFingerprint(QStringLiteral("100.64.0.92")).has_value());
     rig.wifi->disconnect(savedId);
+}
+
+TEST_CASE("legacy satellite updateConnectionAddress sends DELETE /session and preserves attached "
+          "slots across id migration",
+          "[wifi][edit-address][d88]") {
+    ManagerRig rig;
+    REQUIRE(rig.listener.listening());
+    rig.listener.respond = dish::test::grantingEverything;
+
+    // Legacy IP-only row (no machineId): changing UDP port migrates id wifi:127.0.0.1:9911 ->
+    // wifi:127.0.0.1:9922.
+    DiscoveredServer legacy;
+    legacy.name = QStringLiteral("Legacy Box");
+    legacy.ip = QStringLiteral("127.0.0.1");
+    legacy.httpPort = rig.listener.port();
+    legacy.pairPort = rig.listener.port();
+    legacy.udpPort = 9911;
+    const QString oldId = legacy.id();
+    REQUIRE(oldId == QStringLiteral("wifi:127.0.0.1:9911"));
+
+    rig.store->remember(legacy);
+    rig.store->setSharedKey(dish::test::kFixtureSharedKey, oldId);
+
+    ConnectionHub hub(rig.wifi.get(), rig.store.get());
+    // Mirror AppModel's connectionIdMigrated handler so hub_->bind(slot, newId) runs on migration.
+    QObject::connect(rig.wifi.get(), &WifiConnectionManager::connectionIdMigrated, rig.wifi.get(),
+                     [&hub](const QString& fromId, const QString& toId) {
+                         const auto current = hub.bindings();
+                         for (auto it = current.cbegin(); it != current.cend(); ++it) {
+                             if (it.value() != fromId) { continue; }
+                             hub.unbind(it.key());
+                             hub.bind(it.key(), toId);
+                         }
+                     });
+
+    rig.wifi->connectTo(legacy, ConnectIntent::UserInitiated);
+    REQUIRE(spinFor([&] {
+        auto* c = rig.wifi->get(oldId);
+        return c != nullptr && c->state() == SessionState::Live;
+    }));
+
+    hub.bind(QStringLiteral("sdl:0"), oldId);
+    REQUIRE(rig.wifi->get(oldId)->desiredDescriptors().size() == 1);
+
+    const std::size_t reqBeforeEdit = rig.listener.requests().size();
+    std::optional<WifiConnectionManager::EditAddressResult> editRes;
+    rig.wifi->updateConnectionAddress(
+        oldId, QStringLiteral("127.0.0.1"), rig.listener.port(), 9922, QStringLiteral("Legacy 2"),
+        [&](const WifiConnectionManager::EditAddressResult& r) { editRes = r; });
+
+    REQUIRE(spinFor([&] { return editRes.has_value(); }));
+    REQUIRE(editRes->ok);
+    const QString newId = QStringLiteral("wifi:127.0.0.1:9922");
+    CHECK(editRes->newId == newId);
+
+    // Wait for BOTH DELETE /api/connections/c-1 AND the new PUT /api/connections to land.
+    REQUIRE(spinFor([&] {
+        auto* c = rig.wifi->get(newId);
+        bool sawDelete = false;
+        bool sawPutWithSlot = false;
+        const auto& reqs = rig.listener.requests();
+        for (std::size_t i = reqBeforeEdit; i < reqs.size(); ++i) {
+            if (reqs[i].method == "DELETE" &&
+                reqs[i].path == QStringLiteral("/api/connections/c-1")) {
+                sawDelete = true;
+            }
+            if (reqs[i].method == "PUT" && reqs[i].path == QStringLiteral("/api/connections") &&
+                reqs[i].body.value(QStringLiteral("controllers")).toArray().size() == 1) {
+                sawPutWithSlot = true;
+            }
+        }
+        return c != nullptr && c->state() == SessionState::Live && sawDelete && sawPutWithSlot;
+    }));
+
+    CHECK(hub.bindings().value(QStringLiteral("sdl:0")) == newId);
+    auto* migratedConn = rig.wifi->get(newId);
+    REQUIRE(migratedConn != nullptr);
+    CHECK(migratedConn->desiredDescriptors().size() == 1);
+    rig.wifi->disconnect(newId);
 }

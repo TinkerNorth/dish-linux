@@ -319,8 +319,6 @@ Kit.Page {
 
     // Hardware status ONLY (D-88: never duplicates binding/session faults here).
     function hardwareStatus(row) {
-        if (row.registering)
-            return { tone: "primary", text: qsTr("Checking…"), fix: "", action: "" };
         if (row.claimInProgress)
             return { tone: "primary", text: qsTr("Switching to Direct…"), fix: "", action: "" };
         if (row.waitingForController)

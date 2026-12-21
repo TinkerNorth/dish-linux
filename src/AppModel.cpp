@@ -688,6 +688,27 @@ void AppModel::forgetMoonlightHost(const QString& hostUuid) {
     rebuild();
 }
 
+QString AppModel::updateMoonlightHostAddress(const QString& hostUuid, const QString& address,
+                                             int httpPort, const QString& name) {
+    if (hostUuid.isEmpty()) { return tr("That connection is no longer saved."); }
+    if (const QString err = moonlight_->validateHostAddressUpdate(hostUuid, address, httpPort);
+        !err.isEmpty()) {
+        return err;
+    }
+    // UNBIND BEFORE UPDATING, for the same reason forgetMoonlightHost does:
+    // SlotRouter::moonlightRoutes_ holds lambdas that captured the live session
+    // by raw pointer and are read on the input threads. Clearing routes before
+    // updateHostAddress stops/deletes the session prevents a use-after-free,
+    // and re-binding afterward preserves every active controller binding.
+    const QStringList activeSlots = moonlight_->boundSlots(hostUuid);
+    for (const auto& slotId : activeSlots) { unbindMoonlightSlot(slotId); }
+
+    const QString err = moonlight_->updateHostAddress(hostUuid, address, httpPort, name);
+    for (const auto& slotId : activeSlots) { bindMoonlightSlot(slotId, hostUuid); }
+    rebuild();
+    return err;
+}
+
 std::optional<models::ConnectionSummary> AppModel::moonlightSummary(const QString& uuid) const {
     const auto row = moonlight_->row(uuid);
     if (!row) { return std::nullopt; }

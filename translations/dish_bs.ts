@@ -487,8 +487,8 @@
         <translation>Uredi ›</translation>
     </message>
     <message>
-        <source>Configure binding</source>
-        <translation>Podesi povezivanje</translation>
+        <source>Edit binding</source>
+        <translation>Uredi povezivanje</translation>
     </message>
     <message numerus="yes">
         <source>Show %n more binding settings</source>
@@ -1468,10 +1468,6 @@
     <message>
         <source>Waiting · %1</source>
         <translation>Čekanje · %1</translation>
-    </message>
-    <message>
-        <source>Checking…</source>
-        <translation>Provjera…</translation>
     </message>
     <message>
         <source>Not connected</source>
@@ -4721,6 +4717,14 @@
         <translation>Adresa ažurirana</translation>
     </message>
     <message>
+        <source>Copy address</source>
+        <translation>Kopiraj adresu</translation>
+    </message>
+    <message>
+        <source>Address copied.</source>
+        <translation>Adresa kopirana.</translation>
+    </message>
+    <message>
         <source>Edit address</source>
         <translation>Uredi adresu</translation>
     </message>
@@ -6911,6 +6915,10 @@
     <message>
         <source>The Moonlight session ended.</source>
         <translation>Moonlight sesija je završena.</translation>
+    </message>
+    <message>
+        <source>That connection is no longer saved.</source>
+        <translation>Ta veza više nije sačuvana.</translation>
     </message>
     <message>
         <source>Couldn’t switch %1 to Direct mode — keeping it on Standard.</source>

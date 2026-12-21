@@ -450,4 +450,21 @@ TEST_CASE(
     CHECK_FALSE(store.satelliteSharedKey(legacyOldId).has_value());
     CHECK(store.pins().pinnedFingerprint("192.168.1.88") == QStringLiteral("fp-legacy"));
     CHECK_FALSE(store.pins().pinnedFingerprint("192.168.1.77").has_value());
+
+    // Unguarded stale pin at target IP (no other remembered host uses it): moving host replaces
+    // the stale pin with its own trusted pin instead of dropping its own pin.
+    store.pins().pin("100.80.1.99", "fp-stale-orphan");
+    const auto replacedStale = store.updateSatelliteAddress(
+        midId("m1"), QStringLiteral("100.80.1.99"), QString(), 9443, 9876, QString());
+    REQUIRE(replacedStale.ok);
+    CHECK(store.pins().pinnedFingerprint("100.80.1.99") == QStringLiteral("fp-den"));
+    CHECK_FALSE(store.pins().pinnedFingerprint("100.80.1.50").has_value());
+
+    // preserveOldPin=true migrates to the new IP while keeping the old IP pin intact.
+    const auto preservedOld = store.updateSatelliteAddress(
+        midId("m1"), QStringLiteral("100.80.1.101"), QString(), 9443, 9876, QString(),
+        /*preserveOldPin=*/true);
+    REQUIRE(preservedOld.ok);
+    CHECK(store.pins().pinnedFingerprint("100.80.1.101") == QStringLiteral("fp-den"));
+    CHECK(store.pins().pinnedFingerprint("100.80.1.99") == QStringLiteral("fp-den"));
 }

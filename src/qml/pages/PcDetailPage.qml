@@ -153,6 +153,11 @@ Kit.Page {
                     return;
                 }
                 udpVal = parseInt(rawUdp, 10);
+                if (udpVal <= 0 || udpVal > 65535) {
+                    App.editConnectionAddress(page.connectionId, editAddressField.text.trim(),
+                                              -1, editNameField.text.trim());
+                    return;
+                }
             }
         }
         App.editConnectionAddress(page.connectionId,
@@ -164,7 +169,8 @@ Kit.Page {
     function openBindController() {
         if (!page.shellApi)
             return;
-        const slotId = App.defaultPadSlotId;
+        const slotId = App.defaultUnboundPadSlotId.length > 0
+                       ? App.defaultUnboundPadSlotId : App.defaultPadSlotId;
         if (slotId && slotId.length > 0) {
             page.shellApi.pushDetail(Qt.resolvedUrl("EditBindingPage.qml"),
                                      qsTr("Add a binding"),
@@ -296,6 +302,15 @@ Kit.Page {
                                     visible: page.isMoonlight && !page.detail.paired
                                     text: qsTr("Pair")
                                     onClicked: moonPairDialog.openFor(page.connectionId, page.detail.label)
+                                }
+                                Kit.OutlineButton {
+                                    visible: (page.detail.address || "").length > 0
+                                    text: qsTr("Copy address")
+                                    onClicked: {
+                                        App.copyToClipboard(page.detail.address);
+                                        if (page.shellApi)
+                                            page.shellApi.toast(qsTr("Address copied."), "success");
+                                    }
                                 }
                                 Kit.OutlineButton {
                                     visible: page.detail.canEditAddress === true

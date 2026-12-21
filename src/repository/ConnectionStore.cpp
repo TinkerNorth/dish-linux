@@ -208,13 +208,20 @@ ConnectionStore::updateSatelliteAddress(const QString& oldId, const QString& new
     if (oldRow->ip != updated.ip) {
         const auto oldPin = pins_->pinnedFingerprint(oldRow->ip);
         const auto targetPin = pins_->pinnedFingerprint(updated.ip);
-        if (otherRememberedUsesIp(updated.ip, oldId) && oldPin.has_value() &&
-            targetPin.has_value() && targetPin->compare(*oldPin, Qt::CaseInsensitive) != 0) {
+        const bool targetGuarded = otherRememberedUsesIp(updated.ip, oldId);
+        if (targetGuarded && oldPin.has_value() && targetPin.has_value() &&
+            targetPin->compare(*oldPin, Qt::CaseInsensitive) != 0) {
             return {false, {}, QStringLiteral("pinConflict")};
         }
-        // Migrate the TLS pin before removing/replacing the row so sibling checks
-        // exclude `oldId` cleanly and never disturb pins owned by other hosts.
-        migratePinOnAddressChange(oldRow->ip, updated.ip, oldId, preserveOldPin);
+        // When no other remembered satellite guards `updated.ip`, explicitly write
+        // this host's trusted pin (replacing any unguarded stale pin at `updated.ip`),
+        // then drop `oldRow->ip` only when no sibling still depends on it.
+        if (oldPin.has_value() && (!targetGuarded || !targetPin.has_value())) {
+            pins_->pin(updated.ip, *oldPin);
+        }
+        if (!preserveOldPin && !otherRememberedUsesIp(oldRow->ip, oldId)) {
+            pins_->forget(oldRow->ip);
+        }
     }
 
     if (newId != oldId) {

@@ -483,8 +483,8 @@
         <translation>Editar ›</translation>
     </message>
     <message>
-        <source>Configure binding</source>
-        <translation>Configurar vínculo</translation>
+        <source>Edit binding</source>
+        <translation>Editar vinculación</translation>
     </message>
     <message numerus="yes">
         <source>Show %n more binding settings</source>
@@ -1457,10 +1457,6 @@
     <message>
         <source>Waiting · %1</source>
         <translation>Esperando · %1</translation>
-    </message>
-    <message>
-        <source>Checking…</source>
-        <translation>Comprobando…</translation>
     </message>
     <message>
         <source>Not connected</source>
@@ -4702,6 +4698,14 @@
         <translation>Dirección actualizada</translation>
     </message>
     <message>
+        <source>Copy address</source>
+        <translation>Copiar dirección</translation>
+    </message>
+    <message>
+        <source>Address copied.</source>
+        <translation>Dirección copiada.</translation>
+    </message>
+    <message>
         <source>Edit address</source>
         <translation>Editar dirección</translation>
     </message>
@@ -6883,6 +6887,10 @@
     <message>
         <source>The Moonlight session ended.</source>
         <translation>La sesión de Moonlight ha terminado.</translation>
+    </message>
+    <message>
+        <source>That connection is no longer saved.</source>
+        <translation>Esa conexión ya no está guardada.</translation>
     </message>
     <message>
         <source>Couldn’t switch %1 to Direct mode — keeping it on Standard.</source>

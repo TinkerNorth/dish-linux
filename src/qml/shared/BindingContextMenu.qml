@@ -21,14 +21,31 @@ Item {
     property string menuSlotId: ""
     property string menuSlotName: ""
     property string menuFixText: ""
+    property string menuFixKind: ""
     property string menuPrimaryText: ""
+    property string menuRecoveryKind: ""
+    property string menuBoundConnectionId: ""
+    property string menuBoundLabel: ""
+    property bool menuIsMoonlightBinding: false
 
     property string pendingUnbindSlotId: ""
     property string pendingUnbindName: ""
     property string pendingUnbindHostLabel: ""
 
-    signal fixRequested(string slotId)
-    signal primaryRequested(string slotId)
+    signal fixRequested(var bindingData)
+    signal primaryRequested(var bindingData)
+
+    function currentActionData() {
+        return {
+            slotId: root.menuSlotId,
+            name: root.menuSlotName,
+            fixKind: root.menuFixKind,
+            recoveryKind: root.menuRecoveryKind,
+            boundConnectionId: root.menuBoundConnectionId,
+            boundLabel: root.menuBoundLabel,
+            isMoonlightBinding: root.menuIsMoonlightBinding
+        };
+    }
 
     function openFor(cardItem, menuX, menuY, bindingData) {
         if (!bindingData)
@@ -36,7 +53,12 @@ Item {
         root.menuSlotId = String(bindingData.slotId || "");
         root.menuSlotName = String(bindingData.name || "");
         root.menuFixText = String(bindingData.fixText || "");
+        root.menuFixKind = String(bindingData.fixKind || "");
         root.menuPrimaryText = String(bindingData.primaryText || "");
+        root.menuRecoveryKind = String(bindingData.recoveryKind || "");
+        root.menuBoundConnectionId = String(bindingData.boundConnectionId || "");
+        root.menuBoundLabel = String(bindingData.boundLabel || "");
+        root.menuIsMoonlightBinding = bindingData.isMoonlightBinding === true;
         menu.popupAt(cardItem, menuX, menuY);
     }
 
@@ -133,7 +155,7 @@ Item {
                 color: fixItem.highlighted ? Theme.primaryHover : "transparent"
                 radius: Tokens.radiusChip
             }
-            onTriggered: root.fixRequested(root.menuSlotId)
+            onTriggered: root.fixRequested(root.currentActionData())
         }
 
         MenuItem {
@@ -152,7 +174,7 @@ Item {
                 color: primaryItem.highlighted ? Theme.primaryHover : "transparent"
                 radius: Tokens.radiusChip
             }
-            onTriggered: root.primaryRequested(root.menuSlotId)
+            onTriggered: root.primaryRequested(root.currentActionData())
         }
 
         MenuItem {

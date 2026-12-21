@@ -729,11 +729,24 @@ QString defaultPadSlotIdFor(const QList<models::ControllerSlot>& slotList) {
     return index < 0 ? QString() : candidates[static_cast<std::size_t>(index)]->id;
 }
 
+QString defaultUnboundPadSlotIdFor(const QList<models::ControllerSlot>& slotList) {
+    std::vector<const models::ControllerSlot*> candidates;
+    std::vector<bool> hostBuiltIn;
+    for (const auto& s : slotList) {
+        if (!s.bindable || s.waitingForController || s.boundConnectionId.has_value()) { continue; }
+        candidates.push_back(&s);
+        hostBuiltIn.push_back(s.hostBuiltIn);
+    }
+    const int index = reducer::defaultPadIndex(hostBuiltIn);
+    return index < 0 ? QString() : candidates[static_cast<std::size_t>(index)]->id;
+}
+
 } // namespace
 
 void AppViewModel::publishSlotCounts(const MainUiState& st) {
     slotCount_ = static_cast<int>(st.slotList.size());
     defaultPadSlotId_ = defaultPadSlotIdFor(st.slotList);
+    defaultUnboundPadSlotId_ = defaultUnboundPadSlotIdFor(st.slotList);
     int bound = 0;
     int unboundBindable = 0;
     for (const auto& s : st.slotList) {
@@ -1651,7 +1664,7 @@ bool AppViewModel::editConnectionAddress(const QString& connectionId, const QStr
     if (isMoonlight) {
         const int httpPort = (parsed.port > 0 && parsed.port != 47984) ? parsed.port : 47989;
         const QString err =
-            model_->moonlight()->updateHostAddress(connectionId, host, httpPort, name.trimmed());
+            model_->updateMoonlightHostAddress(connectionId, host, httpPort, name.trimmed());
         editAddressBusy_ = false;
         editAddressError_ = err;
         emit editAddressStateChanged();

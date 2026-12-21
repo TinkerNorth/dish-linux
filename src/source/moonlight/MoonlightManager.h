@@ -162,6 +162,9 @@ class MoonlightManager : public QObject {
 
     void setLastApp(const QString& uuid, const QString& appId, const QString& appName);
     void setControllerType(const QString& uuid, int type);
+    // Pure validation of an address/port update; empty string means valid.
+    QString validateHostAddressUpdate(const QString& uuid, const QString& address,
+                                      int httpPort) const;
     // Updates a remembered Moonlight host's address, HTTP port, and optional
     // display name while keeping its pinned server certificate intact. Returns
     // an empty string on success or a localized error message.
