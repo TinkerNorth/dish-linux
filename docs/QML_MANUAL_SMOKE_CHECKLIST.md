@@ -66,7 +66,8 @@ test, but there are several window managers, and they disagree.
       and confirm the detailed caption returns when it fits.
 - [ ] Start one session, then two. Collapse the header controls by keyboard.
       Check for a chevron and only an armed mic control. Verify the accessible
-      summary, mute state, expanded per-PC actions and focus. End all sessions
+      summary, mute state, expanded per-PC actions and focus. On distribution
+      Qt, confirm the toggle is checked when expanded and clear when compact. End all sessions
       and check the accessory disappears even with a reachable PC.
 - [ ] **Binding draft.** Open Edit binding from Home or Open binding from
       Controllers. Change the destination or emulation type and go back.

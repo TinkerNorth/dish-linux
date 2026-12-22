@@ -119,7 +119,7 @@ Components live in `src/qml/kit/`.
 | `SlotMeter` | `Item` | Adaptive occupancy meter: discrete 6 px rounded segments for `maxSlots <= 4`, proportional bar for `5..16`. |
 | `BindingCard` | `Item` | The 340 × 266 box at default scale shows a route, battery, status and four rows. Pair the slot with Emulate as, then show To PC, From PC and Rates. Give the values their full width. When the detailed rate caption cannot fit, use Rates and keep the full labels and readings in the tooltip and spoken description. Edit binding and the card surface open the same editor. Recovery commands live in the context menu. |
 | `BindingDirection` | `RowLayout` | One line of active feature glyphs. Overflow replaces whole glyphs with an ellipsis. The tooltip and accessible description include every localized feature. |
-| `SessionDisclosure` | `DishButton` | A labelled chevron with expanded state and a spoken summary. The shell owns compact mode and the session controls. |
+| `SessionDisclosure` | `DishButton` | A labelled chevron with a spoken summary. The accessible toggle is checked while expanded, including on distribution Qt versions before 6.12. The shell owns compact mode and the session controls. |
 | `ControllerCard` | `Item` | Controllers shows hardware status, supported features and binding state. Its actions are Bind and Open binding. `empty` shows Add a controller. At 1.0× the box is 340 × 218 (`Tokens.cardWidth` and `Tokens.controllerCardHeight`). |
 | `PcCard` | `Item` | Dish 1.0 fixed-box (`340 × 174` at 1.0x, scaling via `Tokens.cardWidth` / `pcCardHeight`) unified Satellite/Moonlight PC card (`P0`–`P29`). |
 | `DirectOfferCard` | `Card` | Quiet Direct USB upgrade offer and hidraw udev/Flatpak recovery callout card for `ControllersPage`. |

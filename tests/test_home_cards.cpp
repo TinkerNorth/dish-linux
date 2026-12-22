@@ -80,6 +80,11 @@ TEST_CASE("Compact session controls keep disclosure and microphone without a rea
     CHECK(shell.contains(QStringLiteral("shell.sessionCompact")));
     CHECK(shell.contains(QStringLiteral("shell.hasSessions")));
     CHECK(shell.contains(QStringLiteral("micChip")));
+    const auto toggle = qmlSource(QStringLiteral("kit/SessionDisclosure.qml"));
+    // Accessible.expanded is unavailable on the distribution Qt before 6.12.
+    CHECK_FALSE(toggle.contains(QStringLiteral("Accessible.expanded:")));
+    CHECK(toggle.contains(QStringLiteral("Accessible.checkable: true")));
+    CHECK(toggle.contains(QStringLiteral("Accessible.checked: !disclosure.compactMode")));
     CHECK(shell.contains(QStringLiteral("onNonLatencyChanged()")));
     const auto flyout = qmlSource(QStringLiteral("SessionPopover.qml"));
     CHECK(flyout.count(QStringLiteral("Accessible.description: row.label")) == 4);

@@ -12,7 +12,9 @@ DishButton {
     required property string summary
     text: disclosure.compactMode ? qsTr("Expand session controls") : qsTr("Collapse session controls")
     Accessible.description: disclosure.summary
-    Accessible.expanded: !disclosure.compactMode
+    // Distribution builds support Qt 6.7+. Expose expansion as a toggle.
+    Accessible.checkable: true
+    Accessible.checked: !disclosure.compactMode
     implicitWidth: Math.max(Tokens.minTouch, disclosure.implicitHeight)
     leftPadding: Tokens.s0
     rightPadding: Tokens.s0
