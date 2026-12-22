@@ -70,7 +70,7 @@ It adds no behaviour of its own.
 | `readyPcCount` | `int` | `readyPcsChanged` | Ready or live Satellites plus paired Moonlight PCs that are discovered or live and have no failure. |
 | `firstReadyPcName` | `string` | `readyPcsChanged` | The shell names a single ready PC and counts several. |
 | `boundSlotCount` | `int` | `stateChanged` | Slots currently bound to a connection. |
-| `streamingSlotCount` | `int` | `stateChanged` | Slots bound **and** whose link is `Connected`. The same pure `composer::streamingSlotCount` rule the wake controller keys its hold on, so the header, the streaming pill and the quit confirm cannot disagree. |
+| `streamingSlotCount` | `int` | `stateChanged` | Slots whose `live` role is true. The header, streaming pill, quit confirmation and wake controller all use `composer::streamingSlotCount`. |
 | `firstOnlineName` | `string` | `stateChanged` | Label of the first `Connected` connection; empty when none. |
 | `foundCount` | `int` | `discoveredChanged` | Size of the FOUND list, after the one-spot exclusion below. |
 | `keepAwakeReach` | `string` | `stateChanged` | How far the hold currently reaches: `off`, `system` (the machine only), `display` (machine and screen). Derived by `composer::WakeStateComposer` from the preferences, the streaming count and controller activity, so it reports what is actually being asked for. Drives the streaming pill's suffix and the quit confirm's body. |
@@ -267,7 +267,7 @@ Republished at the inspector's 33 ms poll while an inspection is armed (see
 | `pairingSucceeded` | | One-shot: a connection reached `Connected` after a pair. The pairing sheet may close on it. Best effort. |
 | `pairingFailed` | `string serverId, string reasonToken` | A forward PIN was rejected. `reasonToken` is `"wrongPin"` / `"versionMismatch"` / `"unreachable"` / `"pending"`. Match `serverId` against the sheet's own target before showing anything; the sheet stays open and marks the field inline. `errorMessage` also fires, and that duplication is intended. |
 | `applyChanged` | | Any apply field moved. |
-| `applyFinished` | `bool ok, string reasonToken, bool directFellBack` | Terminal, fired exactly once per run. `reasonToken` is `""` on success, else `"slotGone"` / `"hostUnreachable"` / `"bindRejected"` / `"cancelled"`. `directFellBack` means the Direct claim did not land and the pad streams over Standard: raise a **warning**, never an error. |
+| `applyFinished` | `bool ok, string reasonToken, bool directFellBack` | Terminal, fired exactly once per run. `reasonToken` is `""` on success, a `bindingFailure` token on a controller refusal, or `"slotGone"` / `"hostUnreachable"` / `"cancelled"`. `directFellBack` means the Direct claim did not land and the pad streams over Standard. Raise a warning in this case. |
 | `rawInputCaptured` | `string slotId, int kind, int index, int value` | A raw joystick input was observed for the slot currently capturing. `kind` is `0` axis, `1` button, `2` hat; `index` is the raw source index; `value` is the axis int16, `1` for a button, or the `SDL_HAT_*` bitmask for a hat. Fires only for the capturing slot. |
 | `diagnosticsLogChanged` | | The flight recorder logged something. Re-pull `diagnosticsLog()`. |
 | `controllerDbChanged` | | `controllerDb` or `controllerDbChecksEnabled` moved. |
@@ -285,7 +285,7 @@ Republished at the inspector's 33 ms poll while an inspection is armed (see
 
 | Method | Args | Effect |
 |---|---|---|
-| `slotDetail(slotId)` | `string` → `map` | Controller identity, path, hardware capabilities, audio routes and current binding. Check `exists` first. |
+| `slotDetail(slotId)` | `string` → `map` | Controller identity, path, hardware capabilities, audio routes and current binding. Check `exists` first. `streaming` and `bindingFailure` match the slot's `live` and `bindingFailure` roles. |
 | `lightbarEnabledFor(slotId)` | `string` → `bool` | Per-controller Follow game preference, initially true. Forwarding also requires the global `lightbarFollowGame` switch. |
 | `setLightbarEnabled(slotId, followGame)` | `string, bool` | Save this controller's light bar choice immediately. |
 | `bindSlot(slotId, connectionId)` | `string, string` | Bind a slot to a connection. |
@@ -493,29 +493,25 @@ App.applyBinding(slotId, connectionId, type, desiredPath,
 App.cancelApply()
 ```
 
-`applyBinding` is the only write either binding surface makes. The setup
-wizard's first four pages call no setter at all; every answer lands in the
-draft and travels with this one call. It:
+`applyBinding` commits the draft from the setup wizard or the binding editor.
 
-1. re-resolves the slot id, and fails immediately with `"slotGone"` if the pad
-   went away;
-2. switches the USB path only if it actually differs, budgeting **20 s**. A
-   claim that times out is a fallback to Standard, not a failure: the run
-   continues and `directFellBack` comes back true;
-3. writes the type, motion and touchpad mode, then binds, budgeting **8 s**.
-   The touchpad mode is the host's, shared by every pad bound there: `-1`
-   (`BindingDraft.touchpadKeep`) leaves it alone, for a binding that carries
-   neither the touchpad nor the mouse;
-4. emits `applyChanged()` on every move and `applyFinished(...)` exactly once.
+1. Resolve the current slot id. Return `"slotGone"` immediately if the pad
+   went away.
+2. Allow **20 s** for a USB path change. If a Direct claim times out,
+   continue on Standard and report `directFellBack`.
+3. Save the selected type, motion and touchpad mode before binding. The Xbox
+   type is `0`. A type of `-1` leaves the saved selection alone.
+   The touchpad mode applies to every pad on the same PC.
+   `BindingDraft.touchpadKeep` leaves it unchanged.
+4. Allow **8 s** for Satellite to accept that slot's descriptor. A retry
+   sends the same descriptor again after a refusal. Moonlight saves the
+   binding locally and has no controller acknowledgement.
+5. Emit `applyChanged()` on every move and `applyFinished(...)` exactly once.
 
-`cancelApply()` is accepted only while `applyCancellable`. Aborting a claim
-drops back to Standard, which is safe. The REST round trip cannot be
-half-applied and offers no escape.
-
-On success, pop to Home and toast. On failure, **stay**: the draft is intact,
-the reason goes in a toast, and the primary action is live again. The wire
-renders as `transmitting`, never `live`, until success, because showing a
-connection that never existed is worse than showing none.
+`cancelApply()` is accepted only while `applyCancellable`. It restores the
+previous binding and reverts any Direct claim started by the cancelled run.
+On failure, keep the draft open and offer a retry. Home shows Checking
+while a connected Satellite is applying the controller.
 
 ### Bluetooth, licenses, onboarding, links, settings, updates, crash report
 
@@ -600,9 +596,10 @@ telemetry tick.
 | `boundConnectionId` | `string` | The bound connection id; `""` when unbound. |
 | `boundLabel` | `string` | Bound server label; `""` when unbound. |
 | `emulateName` | `string` | Resolved emulation-type short name for the "as DualShock 4" suffix. Empty means omit the suffix. |
-| `live` | `bool` | The bound session is `Connected`. |
+| `live` | `bool` | The bound session is connected and Satellite confirmed a live virtual controller for this slot. Moonlight uses the live control stream. |
+| `bindingFailure` | `string` | The current controller refusal, one of `"backendUnavailable"`, `"busy"`, `"replugFailed"` or `"bindRejected"`. Empty while pending, after success or when disconnected. A failed type change can leave the previous virtual controller live. |
 | `dotColor` | `string` | `"success"` / `"warning"` / `"muted"`. |
-| `registering` | `bool` | An attach is in flight. Render the busy card instead of chips and actions. |
+| `registering` | `bool` | A connected Satellite has yet to answer this controller's attach. Show Checking until the reply arrives. |
 | `bindable` | `bool` | The slot can carry a binding. `false` for the card of a Steam Controller receiver, which stands for the receiver and not for a pad: it carries the path control only, and each connected controller has a card of its own for its binding and type pick. Offer no bind entry, no wizard pick and no "not bound" state on it. |
 
 ### Hardware

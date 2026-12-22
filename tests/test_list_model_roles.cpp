@@ -97,7 +97,7 @@ m::ControllerSlot populatedSlot() {
     s.bluetooth = false;
     s.remappable = true;
     s.emulateName = QStringLiteral("DualSense");
-    s.registering = false;
+    s.bindingResult = dish::proto::kApplyOk;
     s.verifiedModel = true;
     s.micArmed = true;
     s.micMuted = false;

@@ -379,7 +379,7 @@ Kit.Page {
         if (reasonToken === "backendUnavailable")
             return qsTr("The host’s virtual controller driver isn’t ready. Check Satellite on the PC and try again.");
         if (reasonToken === "replugFailed")
-            return qsTr("Couldn’t switch the USB controller cleanly. Replug the controller and try again.");
+            return qsTr("The PC couldn’t switch controller types. The previous type is still active.");
         if (reasonToken === "busy")
             return qsTr("The PC is busy right now (all slots or capacity are in use). Try again in a moment.");
         if (reasonToken === "hostUnreachable")
@@ -535,7 +535,8 @@ Kit.Page {
             // Persistent apply failure banner with Try again
             Kit.ErrorBanner {
                 Layout.fillWidth: true
-                text: page.applyErrorMessage
+                text: page.applyErrorMessage || (page.detail.bindingFailure && !page.dirty
+                      ? page.failureMessage(page.detail.bindingFailure) : "")
                 retryText: qsTr("Try again")
                 showRetry: true
                 onRetryRequested: page.commitBinding()
@@ -929,7 +930,8 @@ Kit.Page {
 
                 Kit.KitButton {
                     text: page.detail.bound === true ? qsTr("Apply") : qsTr("Bind")
-                    enabled: (page.detail.bound === true ? page.dirty : bindingDraft.complete)
+                    enabled: (page.detail.bound === true
+                              ? (page.dirty || !!page.detail.bindingFailure) : bindingDraft.complete)
                              && !page.sessionBlocked
                              && !App.applyInFlight
                     onClicked: page.commitBinding()

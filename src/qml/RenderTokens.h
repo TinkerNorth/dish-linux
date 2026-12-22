@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "core/reducer/ApplyBindingMachine.h"
 #include "core/reducer/ConnectionRows.h"
 #include "core/reducer/DirectClaimFailure.h"
 #include "core/reducer/LinkTier.h"
@@ -19,6 +20,32 @@
 #include <QString>
 
 namespace dish::qml::tokens {
+
+inline QString applyFailureToken(const reducer::ApplyFailure failure) {
+    switch (failure) {
+    case reducer::ApplyFailure::SlotGone:
+        return QStringLiteral("slotGone");
+    case reducer::ApplyFailure::HostUnreachable:
+    case reducer::ApplyFailure::PathClaimTimeout:
+        return QStringLiteral("hostUnreachable");
+    case reducer::ApplyFailure::BindRejected:
+        return QStringLiteral("bindRejected");
+    case reducer::ApplyFailure::BackendUnavailable:
+        return QStringLiteral("backendUnavailable");
+    case reducer::ApplyFailure::ReplugFailed:
+        return QStringLiteral("replugFailed");
+    case reducer::ApplyFailure::NoSlots:
+        return QStringLiteral("busy");
+    case reducer::ApplyFailure::Cancelled:
+        return QStringLiteral("cancelled");
+    }
+    return {};
+}
+
+inline QString bindingFailureToken(const std::optional<std::uint8_t> result) {
+    const auto reason = reducer::bindingFailure(result);
+    return reason ? applyFailureToken(*reason) : QString();
+}
 
 inline QString linkStateToken(reducer::UiLinkState s) {
     switch (s) {

@@ -76,6 +76,7 @@ m::ControllerSlot richSlot() {
     cs.label = QStringLiteral("Living Room");
     cs.live = m::LinkState::Connected;
     s.boundStatus = cs;
+    s.bindingResult = dish::proto::kApplyOk;
     s.capabilities.hasMotion = true;
     s.capabilities.hasLightbar = true;
     s.capabilities.batteryLevel = 80;
@@ -106,7 +107,8 @@ TEST_CASE("SlotListModel: roleNames covers every Roles enumerator", "[slotmodel]
     SlotListModel model;
     const auto names = model.roleNames();
     // One entry per declared role: a role added without a name drifts this count.
-    REQUIRE(names.size() == 58);
+    REQUIRE(names.size() == 59);
+    REQUIRE(names.value(SlotListModel::BindingFailureRole) == QByteArray("bindingFailure"));
     REQUIRE(names.value(SlotListModel::HasRumbleRole) == QByteArray("hasRumble"));
     REQUIRE(names.value(SlotListModel::HasTriggerEffectsRole) == QByteArray("hasTriggerEffects"));
     REQUIRE(names.value(SlotListModel::HasTriggerRumbleRole) == QByteArray("hasTriggerRumble"));
@@ -196,6 +198,43 @@ TEST_CASE("SlotListModel: data maps a bound rich pad's roles", "[slotmodel][data
     REQUIRE(roleOf(model, 0, SlotListModel::MotionHzShownRole).toBool());
     REQUIRE(roleOf(model, 0, SlotListModel::PollHzRole).toInt() == 1000);
     REQUIRE(roleOf(model, 0, SlotListModel::PollHzShownRole).toBool());
+}
+
+TEST_CASE("a connected PC is not a streaming binding while its controller PUT is pending",
+          "[slotmodel][binding-confirmation]") {
+    SlotListModel model;
+    auto slot = richSlot();
+    slot.bindingResult.reset();
+    model.setState({slot});
+    CHECK(roleOf(model, 0, SlotListModel::RegisteringRole).toBool());
+    CHECK_FALSE(roleOf(model, 0, SlotListModel::LiveRole).toBool());
+    CHECK(roleOf(model, 0, SlotListModel::DotColorRole).toString() == "warning");
+    CHECK(roleOf(model, 0, SlotListModel::BindingFailureRole).toString().isEmpty());
+    slot.bindingResult = dish::proto::kApplyBackendUnavailable;
+    model.setState({slot});
+    CHECK_FALSE(roleOf(model, 0, SlotListModel::LiveRole).toBool());
+    CHECK_FALSE(roleOf(model, 0, SlotListModel::RegisteringRole).toBool());
+    CHECK(roleOf(model, 0, SlotListModel::BindingFailureRole).toString() == "backendUnavailable");
+    slot.bindingResult = dish::proto::kApplyReplugFailed;
+    model.setState({slot});
+    CHECK(roleOf(model, 0, SlotListModel::LiveRole).toBool());
+    CHECK(roleOf(model, 0, SlotListModel::BindingFailureRole).toString() == "replugFailed");
+    slot.bindingResult = dish::proto::kApplyOk;
+    model.setState({slot});
+    CHECK(roleOf(model, 0, SlotListModel::LiveRole).toBool());
+    CHECK(roleOf(model, 0, SlotListModel::BindingFailureRole).toString().isEmpty());
+}
+
+TEST_CASE("a Moonlight binding needs no Satellite controller reply",
+          "[slotmodel][binding-confirmation]") {
+    SlotListModel model;
+    auto slot = richSlot();
+    slot.isMoonlightBinding = true;
+    slot.bindingResult.reset();
+    model.setState({slot});
+    CHECK(roleOf(model, 0, SlotListModel::LiveRole).toBool());
+    CHECK_FALSE(roleOf(model, 0, SlotListModel::RegisteringRole).toBool());
+    CHECK(roleOf(model, 0, SlotListModel::BindingFailureRole).toString().isEmpty());
 }
 
 TEST_CASE("SlotListModel: data maps an unbound plain pad's off-state roles", "[slotmodel][data]") {

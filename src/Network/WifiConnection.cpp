@@ -128,7 +128,10 @@ void WifiConnection::teardownClient() {
     resetHostControllerAudio();
     // A dropped session leaves no virtual pads applied, so streams must gate off
     // until the next PUT re-applies them.
-    for (auto& [slotId, b] : slots_) { b.registered = false; }
+    for (auto& [slotId, b] : slots_) {
+        b.registered = false;
+        b.lastApply.reset();
+    }
 }
 
 void WifiConnection::markConnected(const std::shared_ptr<SatelliteClient>& client,
@@ -444,7 +447,12 @@ void WifiConnection::attachSlot(const QString& slotId, int controllerType, bool 
         it->second.hasHapticAudio = hasHapticAudio;
         it->second.hasExtendedButtons = hasExtendedButtons;
         it->second.touchpadMode = touchpadMode;
-        if (changed && state_ == SessionState::Live) { emit slotChanged(slotId); }
+        const auto& prior = it->second.lastApply;
+        const bool retry = prior.has_value() && !prior->ok();
+        if (changed || retry) {
+            it->second.lastApply.reset();
+            if (state_ == SessionState::Live) { emit slotChanged(slotId); }
+        }
     }
     emit changed();
 }
@@ -472,6 +480,14 @@ WifiConnection::descriptorFor(const QString& slotId) const {
     const auto it = slots_.find(slotId);
     if (it == slots_.end()) { return std::nullopt; }
     return descriptorOf(it->second);
+}
+
+std::optional<std::uint8_t> WifiConnection::slotApplyResult(const QString& slotId) const {
+    const auto it = slots_.find(slotId);
+    if (it == slots_.end()) { return std::nullopt; }
+    const auto& reply = it->second.lastApply;
+    if (!reply.has_value()) { return std::nullopt; }
+    return reply->resultCode;
 }
 
 QList<models::ControllerDescriptor> WifiConnection::desiredDescriptors() const {
@@ -521,8 +537,7 @@ void WifiConnection::applyResults(const QList<models::ControllerApplyDto>& resul
         // rather than killing a working pad over a type the driver could not
         // switch to.
         b.registered = r.slotIsLive();
-        b.appliedType = r.appliedType;
-        b.applyResult = r.result;
+        b.lastApply = r;
         if (!r.ok()) { failures.append(r); }
     }
     emit changed();
@@ -535,8 +550,12 @@ std::vector<WifiConnection::SlotReport> WifiConnection::slotReports() const {
     std::vector<SlotReport> reports;
     reports.reserve(slots_.size());
     for (const auto& [slotId, b] : slots_) {
-        reports.push_back(SlotReport{slotId, b.controllerIndex, b.controllerType, b.appliedType,
-                                     b.applyResult, b.touchpadMode});
+        const auto& reply = b.lastApply;
+        const std::optional<int> type =
+            reply ? std::optional<int>(reply->appliedType) : std::nullopt;
+        const auto result = reply ? reply->result : QString();
+        reports.push_back(
+            SlotReport{slotId, b.controllerIndex, b.controllerType, type, result, b.touchpadMode});
     }
     return reports;
 }

@@ -2714,8 +2714,8 @@
         <translation>El controlador virtual del host no está listo. Comprueba Satellite en el PC e inténtalo de nuevo.</translation>
     </message>
     <message>
-        <source>Couldn’t switch the USB controller cleanly. Replug the controller and try again.</source>
-        <translation>No se pudo cambiar el mando USB limpiamente. Vuelve a conectarlo e inténtalo de nuevo.</translation>
+        <source>The PC couldn’t switch controller types. The previous type is still active.</source>
+        <translation>El PC no pudo cambiar el tipo de mando. El tipo anterior sigue activo.</translation>
     </message>
     <message>
         <source>The PC is busy right now (all slots or capacity are in use). Try again in a moment.</source>

@@ -2714,8 +2714,8 @@
         <translation>Le pilote de manette virtuelle de l’hôte n’est pas prêt. Vérifiez Satellite sur le PC et réessayez.</translation>
     </message>
     <message>
-        <source>Couldn’t switch the USB controller cleanly. Replug the controller and try again.</source>
-        <translation>Impossible de basculer proprement la manette USB. Rebranchez-la et réessayez.</translation>
+        <source>The PC couldn’t switch controller types. The previous type is still active.</source>
+        <translation>Le PC n’a pas pu changer le type de manette. Le type précédent reste actif.</translation>
     </message>
     <message>
         <source>The PC is busy right now (all slots or capacity are in use). Try again in a moment.</source>

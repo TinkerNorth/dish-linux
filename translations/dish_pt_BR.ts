@@ -2714,8 +2714,8 @@
         <translation>O driver de controle virtual do host não está pronto. Verifique o Satellite no PC e tente novamente.</translation>
     </message>
     <message>
-        <source>Couldn’t switch the USB controller cleanly. Replug the controller and try again.</source>
-        <translation>Não foi possível alternar o controle USB corretamente. Reconecte o controle e tente novamente.</translation>
+        <source>The PC couldn’t switch controller types. The previous type is still active.</source>
+        <translation>O PC não conseguiu mudar o tipo de controle. O tipo anterior continua ativo.</translation>
     </message>
     <message>
         <source>The PC is busy right now (all slots or capacity are in use). Try again in a moment.</source>

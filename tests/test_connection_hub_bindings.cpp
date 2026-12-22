@@ -9,11 +9,13 @@
 #include "Network/ConnectionStore.h"
 #include "Network/WifiConnectionManager.h"
 
+#include "ManagerRig.h"
 #include "QSettingsFixture.h"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <QHash>
+#include <QJsonObject>
 #include <QSettings>
 #include <QString>
 
@@ -30,6 +32,17 @@ namespace {
 constexpr int kRebinds = 500;
 const QString kSlot = QStringLiteral("sdl:3");
 const QString kSatellite = QStringLiteral("mid:m1");
+const QString kControllerPath = QStringLiteral("/api/connections/c-1/controllers/0");
+
+dish::test::PairingAnswer rejectFirstBinding(const dish::test::ManagerRig& rig,
+                                             const dish::test::SeenRequest& request) {
+    if (request.path != kControllerPath) { return dish::test::grantingEverything(request); }
+    const bool first = rig.listener.seen(kControllerPath) == 1;
+    const auto result = first ? QStringLiteral("backendUnavailable") : QStringLiteral("ok");
+    const QJsonObject controller{{QStringLiteral("ctrlIdx"), 0},
+                                 {QStringLiteral("result"), result}};
+    return {200, QJsonObject{{QStringLiteral("controller"), controller}}};
+}
 
 // The hub as AppModel builds it, over an in-memory store, so no socket opens.
 struct HubUnderTest {
@@ -78,4 +91,46 @@ TEST_CASE("a receive thread reading the bindings while the UI thread rebinds see
     receiver.join();
 
     CHECK(unpublished.load() == 0);
+}
+
+TEST_CASE("retrying a rejected binding asks the live satellite to apply the same pad again",
+          "[hub][binding-confirmation]") {
+    dish::test::ManagerRig rig;
+    REQUIRE(rig.listener.listening());
+    ConnectionHub hub(rig.wifi.get(), rig.store.get());
+    const auto id = rig.server.id();
+    rig.store->setSharedKey(dish::test::kFixtureSharedKey, id);
+    rig.listener.respond = [&rig](const auto& request) { return rejectFirstBinding(rig, request); };
+    rig.wifi->connectTo(rig.server, dish::net::ConnectIntent::UserInitiated);
+    auto* const conn = rig.wifi->get(id);
+    REQUIRE(conn != nullptr);
+    REQUIRE(dish::test::spinFor([&] { return conn->state() == dish::net::SessionState::Live; }));
+
+    rig.listener.hold();
+    hub.bind(kSlot, id);
+    REQUIRE(dish::test::spinFor([&] { return rig.listener.seen(kControllerPath) == 1; }));
+    CHECK_FALSE(conn->slotApplyResult(kSlot).has_value());
+    CHECK_FALSE(conn->sendTarget().has_value());
+    rig.listener.release();
+    REQUIRE(dish::test::spinFor([&] { return rig.errors() == 1; }));
+    CHECK_FALSE(conn->sendTarget().has_value());
+    CHECK(conn->slotApplyResult(kSlot) == dish::proto::kApplyBackendUnavailable);
+    rig.listener.hold();
+    hub.bind(kSlot, id);
+    CHECK_FALSE(conn->slotApplyResult(kSlot).has_value());
+    rig.listener.release();
+    REQUIRE(dish::test::spinFor([&] { return conn->sendTarget().has_value(); }));
+    CHECK(conn->slotApplyResult(kSlot) == dish::proto::kApplyOk);
+    hub.bind(kSlot, id);
+    CHECK(rig.listener.seen(kControllerPath) == 2);
+    CHECK(conn->slotApplyResult(kSlot) == dish::proto::kApplyOk);
+    rig.listener.hold();
+    conn->attachSlot(kSlot, dish::proto::kControllerTypePlayStation, false, false, false);
+    CHECK_FALSE(conn->slotApplyResult(kSlot).has_value());
+    rig.listener.release();
+    REQUIRE(dish::test::spinFor([&] { return conn->slotApplyResult(kSlot).has_value(); }));
+    rig.wifi->disconnectByUser(id);
+    CHECK_FALSE(conn->slotApplyResult(kSlot).has_value());
+    hub.unbind(kSlot);
+    CHECK_FALSE(conn->slotApplyResult(kSlot).has_value());
 }

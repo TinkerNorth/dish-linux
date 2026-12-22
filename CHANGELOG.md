@@ -31,6 +31,14 @@ the repos share a version number.
 
 ### Fixed
 
+- Home and the binding editor wait for Satellite to confirm each controller
+  before showing success. If the PC refuses a binding, you can retry it
+  without changing its settings or reconnecting the PC. Changing the
+  emulation type back to Xbox now saves that choice.
+
+- Renewing a connection while sending input no longer risks reusing a
+  packet counter.
+
 - A connected PC with no active controllers now reports an idle virtual
   controller bus. Dish still reports a missing driver or a closed bus with
   active controllers. Late replies from a previous connection can no longer

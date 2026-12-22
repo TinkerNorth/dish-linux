@@ -2714,8 +2714,8 @@
         <translation>The host’s virtual controller driver isn’t ready. Check Satellite on the PC and try again.</translation>
     </message>
     <message>
-        <source>Couldn’t switch the USB controller cleanly. Replug the controller and try again.</source>
-        <translation>Couldn’t switch the USB controller cleanly. Replug the controller and try again.</translation>
+        <source>The PC couldn’t switch controller types. The previous type is still active.</source>
+        <translation>The PC couldn’t switch controller types. The previous type is still active.</translation>
     </message>
     <message>
         <source>The PC is busy right now (all slots or capacity are in use). Try again in a moment.</source>

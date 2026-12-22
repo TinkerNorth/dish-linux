@@ -2727,8 +2727,8 @@
         <translation>Drajver virtuelnog kontrolera na domaćinu nije spreman. Provjerite Satellite na računaru i pokušajte ponovo.</translation>
     </message>
     <message>
-        <source>Couldn’t switch the USB controller cleanly. Replug the controller and try again.</source>
-        <translation>Nije moguće čisto prebaciti USB kontroler. Ponovo priključite kontroler i pokušajte ponovo.</translation>
+        <source>The PC couldn’t switch controller types. The previous type is still active.</source>
+        <translation>Računar nije mogao promijeniti tip kontrolera. Prethodni tip je i dalje aktivan.</translation>
     </message>
     <message>
         <source>The PC is busy right now (all slots or capacity are in use). Try again in a moment.</source>

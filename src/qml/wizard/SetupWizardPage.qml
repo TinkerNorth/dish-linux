@@ -284,7 +284,8 @@ Kit.Page {
         if (reasonToken === "hostUnreachable")
             return qsTr("Couldn’t reach %1. Make sure it’s on and on your network.")
                      .arg(wizard.draft.hostName);
-        if (reasonToken === "bindRejected")
+        if (reasonToken === "bindRejected" || reasonToken === "replugFailed"
+                || reasonToken === "busy" || reasonToken === "backendUnavailable")
             return qsTr("%1 refused the binding. Try again.").arg(wizard.draft.hostName);
         // A cancel is the user's own answer; a toast about it is noise.
         return "";

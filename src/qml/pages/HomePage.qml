@@ -205,6 +205,7 @@ Kit.Page {
                         required property int bindingHostCapacity
                         required property int satMaxControllers
                         required property string satSessionFailure
+                        required property string bindingFailure
 
                         readonly property var statusInfo: page.bindingStatus(bindCell)
                         readonly property var slotInfo: page.bindingSlotInfo(bindCell)
@@ -332,7 +333,7 @@ Kit.Page {
 
     function bindingSlotInfo(row) {
         const cap = page.effectiveCapacity(row);
-        if (row.satSessionFailure === "busy") {
+        if (row.satSessionFailure === "busy" || row.bindingFailure === "busy") {
             return {
                 text: qsTr("PC full · %1 of %2").arg(cap).arg(cap),
                 muted: false
@@ -404,7 +405,7 @@ Kit.Page {
                 recoveryKind: "editBinding"
             };
         }
-        if (row.satSessionFailure === "busy") {
+        if (row.satSessionFailure === "busy" || row.bindingFailure === "busy") {
             return {
                 tone: "error",
                 text: qsTr("PC full"),
@@ -424,6 +425,17 @@ Kit.Page {
                 recovery: qsTr("Try again"),
                 recoveryFilled: false,
                 recoveryKind: "reconnect"
+            };
+        }
+        if (row.bindingFailure.length > 0) {
+            return {
+                tone: "error",
+                text: qsTr("Failed"),
+                fix: qsTr("See why"),
+                fixKind: "editBinding",
+                recovery: qsTr("Try again"),
+                recoveryFilled: false,
+                recoveryKind: "retryBinding"
             };
         }
         if (row.satLinkState === "unstable") {
@@ -539,6 +551,12 @@ Kit.Page {
         const connId = String(data.boundConnectionId || "");
         if (recoveryKind === "retryDirect") {
             App.setSlotPath(slotId, "direct");
+            return;
+        }
+        if (recoveryKind === "retryBinding") {
+            const slot = App.slotDetail(slotId);
+            if (slot.exists && slot.boundConnectionId === connId && slot.bindingFailure)
+                App.bindSlot(slot.slotId, connId);
             return;
         }
         if (recoveryKind === "reconnect") {

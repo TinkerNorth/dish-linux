@@ -1357,6 +1357,7 @@ void AppModel::crossReferenceBindings(QList<models::ControllerSlot>& next) {
             satOrdinals.insert(cid, nextOrdinal);
             s.bindingSlotOrdinal = nextOrdinal;
             const auto* conn = wifi_->get(cid);
+            if (conn != nullptr && s.connected()) { s.bindingResult = conn->slotApplyResult(s.id); }
             s.bindingHostCapacity =
                 conn != nullptr ? std::clamp(conn->maxControllers(), 1, 16) : 16;
             // Server-localized catalog text; left empty, and the suffix
@@ -1388,15 +1389,11 @@ void AppModel::republishRouting() {
     router_->republish(slotIds);
 }
 
-void AppModel::republishStreamingCount(const QHash<QString, QString>& bindings) {
+void AppModel::republishStreamingCount() {
     // The composer's distinct-until-changed plus the inhibitor's idempotent
     // acquire/release keep a noisy hub feed that doesn't move the count from
     // ever touching the OS power portal.
-    QHash<QString, models::LinkState> connectionStates;
-    for (const auto& summary : state_.connections) {
-        connectionStates.insert(summary.id, summary.live);
-    }
-    const int nextStreaming = composer::streamingSlotCount(bindings, connectionStates);
+    const int nextStreaming = composer::streamingSlotCount(state_.slotList);
     // A session opening is activity: the pad the user is about to pick up has
     // not reported yet, so the idle window must not already be running down.
     if (nextStreaming > streamingSlotCount_.value()) {
@@ -1453,7 +1450,7 @@ void AppModel::rebuild() {
     syncInputRateDevices();
     state_.busy = anySessionLinking();
     republishRouting();
-    republishStreamingCount(hub_->bindings());
+    republishStreamingCount();
     republishTrayMetrics();
     dropMuteForDepartedSlots();
     scheduleMoonlightReattach();

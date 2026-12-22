@@ -104,6 +104,7 @@ class SlotListModel : public QAbstractListModel {
         SatOtherSlotsRole,
         SatSessionFailureRole,
         SatCloseReasonRole,
+        BindingFailureRole,
     };
     Q_ENUM(Roles)
 

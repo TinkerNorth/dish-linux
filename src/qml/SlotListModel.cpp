@@ -46,8 +46,7 @@ QString directFailureToken(const std::optional<reducer::DirectClaimFailure>& fai
 
 QString dotColorToken(const models::ControllerSlot& s) {
     if (!s.boundStatus.has_value()) { return QStringLiteral("muted"); }
-    return s.boundStatus->live == models::LinkState::Connected ? QStringLiteral("success")
-                                                               : QStringLiteral("warning");
+    return s.streaming() ? QStringLiteral("success") : QStringLiteral("warning");
 }
 
 } // namespace
@@ -152,7 +151,9 @@ std::optional<QVariant> SlotListModel::identityFieldFor(const models::Controller
     case BoundLabelRole:
         return s.boundStatus.has_value() ? s.boundStatus->label : QString();
     case LiveRole:
-        return s.boundStatus.has_value() && s.boundStatus->live == models::LinkState::Connected;
+        return s.streaming();
+    case BindingFailureRole:
+        return tokens::bindingFailureToken(s.bindingResult);
     case DotColorRole:
         return dotColorToken(s);
     case UsbDirectRole:
@@ -170,7 +171,7 @@ std::optional<QVariant> SlotListModel::identityFieldFor(const models::Controller
     case BindingHostCapacityRole:
         return s.bindingHostCapacity;
     case RegisteringRole:
-        return s.registering;
+        return s.registering();
     case BindableRole:
         return s.bindable;
     default:
@@ -283,6 +284,7 @@ QHash<int, QByteArray> SlotListModel::roleNames() const {
         {RemappableRole, "remappable"},
         {EmulateNameRole, "emulateName"},
         {RegisteringRole, "registering"},
+        {BindingFailureRole, "bindingFailure"},
         {BindableRole, "bindable"},
         {HasMotionRole, "hasMotion"},
         {HasLightbarRole, "hasLightbar"},
@@ -355,6 +357,7 @@ const QList<int>& SlotListModel::allRoleIds() {
         RemappableRole,
         EmulateNameRole,
         RegisteringRole,
+        BindingFailureRole,
         BindableRole,
         HasMotionRole,
         HasLightbarRole,

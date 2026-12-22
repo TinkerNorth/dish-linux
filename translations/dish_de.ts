@@ -2714,8 +2714,8 @@
         <translation>Der virtuelle Controller-Treiber des Hosts ist nicht bereit. Prüfe Satellite auf dem PC und versuche es erneut.</translation>
     </message>
     <message>
-        <source>Couldn’t switch the USB controller cleanly. Replug the controller and try again.</source>
-        <translation>Der USB-Controller konnte nicht sauber umgeschaltet werden. Stecke ihn neu ein und versuche es erneut.</translation>
+        <source>The PC couldn’t switch controller types. The previous type is still active.</source>
+        <translation>Der PC konnte den Controllertyp nicht wechseln. Der bisherige Typ ist weiterhin aktiv.</translation>
     </message>
     <message>
         <source>The PC is busy right now (all slots or capacity are in use). Try again in a moment.</source>

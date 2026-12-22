@@ -202,8 +202,7 @@ class AppViewModel : public QObject {
     Q_PROPERTY(QString defaultUnboundPadSlotId READ defaultUnboundPadSlotId NOTIFY stateChanged)
     Q_PROPERTY(int boundSlotCount READ boundSlotCount NOTIFY stateChanged)
     Q_PROPERTY(int unboundBindableSlotCount READ unboundBindableSlotCount NOTIFY stateChanged)
-    // Bound and the link Connected, the same composer::streamingSlotCount rule
-    // the wake controller inhibits the display on.
+    // The same confirmed streams the wake controller inhibits the display on.
     Q_PROPERTY(int streamingSlotCount READ streamingSlotCount NOTIFY stateChanged)
     Q_PROPERTY(int readyPcCount READ readyPcCount NOTIFY readyPcsChanged)
     Q_PROPERTY(QString firstReadyPcName READ firstReadyPcName NOTIFY readyPcsChanged)
@@ -948,7 +947,6 @@ class AppViewModel : public QObject {
     void refreshEmptySummaryText();
     QString moonlightCustomError(const QString& host, int httpPort,
                                  reducer::TransportFailure failure, int httpStatus) const;
-    static int streamingSlotCountFor(const dish::MainUiState& st);
     void publishSlotCounts(const dish::MainUiState& st);
     void refreshReadyPcCounts();
     void publishPairingTarget(const dish::MainUiState& st);

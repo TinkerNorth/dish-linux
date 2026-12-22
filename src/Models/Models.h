@@ -485,9 +485,22 @@ struct ControllerSlot {
     bool isMoonlightBinding = false;
     int bindingSlotOrdinal = 0;
     int bindingHostCapacity = 0;
-    // SDL saw the device but the slot hasn't settled; the card renders the busy
-    // state instead of chips and actions.
-    bool registering = false;
+    std::optional<std::uint8_t> bindingResult;
+
+    bool connected() const {
+        return boundStatus.has_value() && boundStatus->live == LinkState::Connected;
+    }
+
+    bool registering() const {
+        return connected() && !isMoonlightBinding && !bindingResult.has_value();
+    }
+
+    bool streaming() const {
+        if (!connected()) { return false; }
+        if (isMoonlightBinding) { return true; }
+        return bindingResult.has_value() && proto::applyResultSlotIsLive(*bindingResult);
+    }
+
     ControllerCapabilities capabilities;
     // A USB-direct (raw-HID) synthetic rather than an SDL pad. Direct streams
     // continuously, so its gamepad Hz reads live rather than as a "~peak".

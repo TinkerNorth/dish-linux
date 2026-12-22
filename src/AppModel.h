@@ -456,7 +456,7 @@ class AppModel : public QObject {
                                   std::vector<reducer::PresentSlot>& presentPads);
     void crossReferenceBindings(QList<models::ControllerSlot>& next);
     void republishRouting();
-    void republishStreamingCount(const QHash<QString, QString>& bindings);
+    void republishStreamingCount();
     void republishTrayMetrics();
     bool anySessionLinking() const;
     void dropMuteForDepartedSlots();

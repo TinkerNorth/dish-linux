@@ -50,6 +50,10 @@ test, but there are several window managers, and they disagree.
 - [ ] **Binding draft.** Open Edit binding from Home or Open binding from
       Controllers. Change the destination or emulation type and go back.
       Discard keeps the original binding. Apply updates Home.
+- [ ] **Binding refusal.** Keep the PC connected and have Satellite refuse a
+      controller. Verify that the editor shows the reason and Home shows a
+      failed binding. Restore the driver and select Try again. Verify that the
+      binding starts streaming only after Satellite accepts the controller.
 - [ ] **Hardware.** Bind an unbound controller from its card. In controller
       details change its light bar setting. Check a second controller keeps
       its own setting and the global switch can turn both off.

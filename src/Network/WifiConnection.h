@@ -164,10 +164,8 @@ class WifiConnection : public QObject {
         // Protocol 4: the pad sources the extended-buttons word.
         bool hasExtendedButtons = false;
         bool registered = false;
-        // What the host's last apply said for this slot's index: the type it materialised and its
-        // result word. Empty before any apply named the index.
-        std::optional<int> appliedType;
-        QString applyResult;
+        // The previous pad can keep sending while its replacement awaits an answer.
+        std::optional<models::ControllerApplyDto> lastApply;
     };
 
     // One slot of the session as the support report reads it: what this client asked for and
@@ -244,6 +242,7 @@ class WifiConnection : public QObject {
     void detachSlot(const QString& slotId);
 
     std::optional<models::ControllerDescriptor> descriptorFor(const QString& slotId) const;
+    std::optional<std::uint8_t> slotApplyResult(const QString& slotId) const;
     // The controllers[] for a session PUT.
     QList<models::ControllerDescriptor> desiredDescriptors() const;
     QString slotIdForIndex(int ctrlIdx) const;

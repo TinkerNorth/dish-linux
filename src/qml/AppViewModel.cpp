@@ -278,23 +278,6 @@ QString applyStepToken(reducer::ApplyStepState s) {
     return {};
 }
 
-// PathClaimTimeout never reaches here: a claim that times out is a fallback
-// (directFellBack), not a failure. The arm only keeps the switch total.
-QString applyFailureToken(reducer::ApplyFailure f) {
-    switch (f) {
-    case reducer::ApplyFailure::SlotGone:
-        return QStringLiteral("slotGone");
-    case reducer::ApplyFailure::HostUnreachable:
-    case reducer::ApplyFailure::PathClaimTimeout:
-        return QStringLiteral("hostUnreachable");
-    case reducer::ApplyFailure::BindRejected:
-        return QStringLiteral("bindRejected");
-    case reducer::ApplyFailure::Cancelled:
-        return QStringLiteral("cancelled");
-    }
-    return {};
-}
-
 // ── Updater vocabulary → QML tokens ──────────────────────────────────────────
 
 QString updatePhaseToken(reducer::UpdatePhase phase) {
@@ -702,18 +685,6 @@ void AppViewModel::refreshEmptySummaryText() {
     emit stateChanged();
 }
 
-// The same pure composer::streamingSlotCount the wake controller keys the display on, fed from
-// this slice's bindings against its links.
-int AppViewModel::streamingSlotCountFor(const MainUiState& st) {
-    QHash<QString, QString> bindings;
-    for (const auto& s : st.slotList) {
-        if (s.boundConnectionId.has_value()) { bindings.insert(s.id, *s.boundConnectionId); }
-    }
-    QHash<QString, models::LinkState> links;
-    for (const auto& c : st.connections) { links.insert(c.id, c.live); }
-    return composer::streamingSlotCount(bindings, links);
-}
-
 namespace {
 
 // Over the slots that can carry a binding: a receiver's card is never the pad to set up.
@@ -758,7 +729,7 @@ void AppViewModel::publishSlotCounts(const MainUiState& st) {
     }
     boundSlotCount_ = bound;
     unboundBindableSlotCount_ = unboundBindable;
-    streamingSlotCount_ = streamingSlotCountFor(st);
+    streamingSlotCount_ = composer::streamingSlotCount(st.slotList);
     updateTelemetryTimer();
 }
 
@@ -1818,22 +1789,12 @@ QVariantMap AppViewModel::slotDetail(const QString& slotId) const {
         return out;
     }
     const auto hw = model_->slotHardware(resolvedId);
-    bool streaming =
-        slot->boundStatus.has_value() && slot->boundStatus->live == models::LinkState::Connected;
-    const QString moonlightHost = model_->moonlightBoundHostFor(resolvedId);
-    if (!moonlightHost.isEmpty()) {
-        for (const auto& row : model_->moonlight()->rows()) {
-            if (row.uuid == moonlightHost && row.link == source::moon::MoonlightLinkState::Live) {
-                streaming = true;
-                break;
-            }
-        }
-    }
     out[QStringLiteral("exists")] = true;
     out[QStringLiteral("slotId")] = slot->id;
     out[QStringLiteral("name")] = slot->name;
     out[QStringLiteral("bound")] = slot->boundConnectionId.has_value();
-    out[QStringLiteral("streaming")] = streaming;
+    out[QStringLiteral("streaming")] = slot->streaming();
+    out[QStringLiteral("bindingFailure")] = tokens::bindingFailureToken(slot->bindingResult);
     out[QStringLiteral("boundConnectionId")] = slot->boundConnectionId.value_or(QString());
     out[QStringLiteral("boundLabel")] =
         slot->boundStatus.has_value() ? slot->boundStatus->label : QString();
@@ -3009,8 +2970,8 @@ void AppViewModel::beginApplyBind() {
     // would re-attach the slot once per setting. The type goes straight into the
     // store because AppModel::setSlotControllerType needs an existing binding
     // and would bind a second time.
-    if (applyType_ > 0 || (applyIsMoonlight_ && applyType_ != -1)) {
-        model_->rememberControllerType(applyConnectionId_, applySlotId_, applyType_);
+    if (const auto selected = reducer::selectedBindingType(applyType_)) {
+        model_->rememberControllerType(applyConnectionId_, applySlotId_, *selected);
     }
     setMotionEnabled(applySlotId_, applyMotionOn_);
     if (const auto choice = touchpadChoiceForDraftMode(applyTouchpadMode_)) {
@@ -3106,7 +3067,7 @@ void AppViewModel::cancelApply() {
 
     emit applyChanged();
     emit applyFinished(false,
-                       apply_.failure.has_value() ? applyFailureToken(*apply_.failure)
+                       apply_.failure.has_value() ? tokens::applyFailureToken(*apply_.failure)
                                                   : QStringLiteral("cancelled"),
                        apply_.directFellBack);
 }
@@ -3144,7 +3105,7 @@ void AppViewModel::dispatchApply(const reducer::ApplyEvent& event) {
     case reducer::ApplyPhase::Failed:
     case reducer::ApplyPhase::Cancelled:
         emit applyFinished(false,
-                           apply_.failure.has_value() ? applyFailureToken(*apply_.failure)
+                           apply_.failure.has_value() ? tokens::applyFailureToken(*apply_.failure)
                                                       : QStringLiteral("bindRejected"),
                            apply_.directFellBack);
         break;
@@ -3179,9 +3140,7 @@ void AppViewModel::checkBindReadback(const models::ControllerSlot& slot) {
         dispatchApply(reducer::apply_event::BindRejected{/*unreachable=*/false});
         return;
     }
-    const bool live =
-        slot.boundStatus.has_value() && slot.boundStatus->live == models::LinkState::Connected;
-    if (live) { dispatchApply(reducer::apply_event::BindAccepted{}); }
+    if (slot.connected()) { dispatchApply(reducer::apply_event::BindReadback{slot.bindingResult}); }
 }
 
 void AppViewModel::onApplyTick() {
