@@ -427,11 +427,13 @@ bool SatelliteClient::sendEncryptedParts(std::uint16_t msgType, const std::uint8
     // keystream, so past 2^32-1 the session goes silent instead. The proactive
     // re-key re-PUTs long before that.
     const int sock = sock_.load(std::memory_order_acquire);
-    if (sock >= 0 && materialSeq_.generation() == generation) {
+    if (sock >= 0) {
         const auto ctr =
             reducer::wireSendCounter(sendCounter_.fetch_add(1, std::memory_order_acq_rel));
         unsigned long long cipherLen = 0;
-        if (ctr.has_value()) {
+        // Check after the draw. If it observed the reset, its acquire also
+        // observes the re-key's opening write. Drop that draw with the old snapshot.
+        if (ctr.has_value() && materialSeq_.generation() == generation) {
             putU32Be(packet.data() + 4, *ctr);
             if (wire::encryptPacket(m.key.data(), wire::kDirClientToServer, *ctr, tokenBe, inner,
                                     innerLen, inner, &cipherLen)) {
