@@ -16,8 +16,33 @@ Kit.CardGrid {
 
     ListModel { id: cards }
 
+    // Repeater learns its role names from the first ListModel entry. Seed
+    // both transports even when only one kind of PC has been saved so far.
+    function cardFields(row) {
+        return {
+            pcKey: row.pcKey,
+            connectionId: row.connectionId,
+            kind: row.kind,
+            label: row.label,
+            ip: row.ip,
+            liveLink: row.liveLink,
+            linkState: row.linkState,
+            latencyText: row.latencyText || "",
+            maxControllers: row.maxControllers,
+            otherSlots: row.otherSlots,
+            compat: row.compat || "",
+            pointerRefused: row.pointerRefused === true,
+            yourSlots: row.yourSlots,
+            chip: row.chip || "",
+            dotColor: row.dotColor || "",
+            sessionFailure: row.sessionFailure || "",
+            mouseControlState: row.mouseControlState || "",
+            appName: row.appName || ""
+        };
+    }
+
     function refresh() {
-        const rows = App.savedConnectionCards(page.availableOnly);
+        const rows = App.savedConnectionCards(page.availableOnly).map(page.cardFields);
         const keep = new Set(rows.map(row => row.pcKey));
         for (let i = cards.count - 1; i >= 0; --i) {
             if (!keep.has(cards.get(i).pcKey))

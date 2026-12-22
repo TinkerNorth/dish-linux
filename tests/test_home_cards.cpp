@@ -44,6 +44,14 @@ TEST_CASE("Home shares both inventories and pins creation outside the scroll vie
     CHECK_FALSE(saved.contains(QStringLiteral("cards.clear()")));
 }
 
+TEST_CASE("A late Satellite or Moonlight PC still has all its card roles", "[home][inventory]") {
+    const auto saved = qmlSource(QStringLiteral("pages/SavedConnectionGrid.qml"));
+    CHECK(saved.contains(QStringLiteral("map(page.cardFields)")));
+    CHECK(saved.contains(QStringLiteral("latencyText: row.latencyText")));
+    CHECK(saved.contains(QStringLiteral("appName: row.appName")));
+    CHECK(saved.contains(QStringLiteral("cards.setProperty(i, \"latencyText\"")));
+}
+
 TEST_CASE("The binding surface only edits and keeps both directions and the two measured rates",
           "[home][binding]") {
     const auto home = qmlSource(QStringLiteral("pages/HomePage.qml"));

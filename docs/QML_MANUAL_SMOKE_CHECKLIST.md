@@ -53,6 +53,9 @@ test, but there are several window managers, and they disagree.
       see it leave Home while keeping its place in Connections. Disconnect it,
       check it comes last and verify the same menus work from either place.
       Use Tab and arrows to check focus survives a change of order.
+- [ ] In Connections start with only a Moonlight PC saved. Pair a Satellite
+      and watch its status and latency update. Repeat with the Satellite
+      saved first and check the Moonlight session label. Verify both on Home.
 - [ ] Toggle motion, rumble and microphone. Verify both direction rows, input
       and motion rates and latency. Disconnect the PC and verify Paused and
       the reason replace live measurements. Open Edit binding from the card

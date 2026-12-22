@@ -287,7 +287,9 @@ Republished at the inspector's 33 ms poll while an inspection is armed (see
 Moonlight rows keyed by `pcKey` (transport and connection ID). Pass false to
 keep inventory order. Home passes true to omit full live PCs and order the
 rest by confirmed local binding count, then ready and disconnected PCs.
-Move retained rows in place. `connectionModel.nonLatencyChanged` updates the
+Move retained rows in place. Populate both transports' fields in the first
+list entry so a later PC can expose every role to the delegate.
+`connectionModel.nonLatencyChanged` updates the
 inventory. `connectionModel.latencyChanged` only patches a Satellite's
 `latencyText` via `latencyTextFor(connectionId)`.
 
