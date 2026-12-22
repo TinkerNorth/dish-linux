@@ -105,7 +105,8 @@ PairResponse PairResponse::fromStatusJson(const QJsonObject& obj) {
 
 ControllerApplyDto ControllerApplyDto::fromJson(const QJsonObject& obj) {
     ControllerApplyDto d;
-    d.ctrlIdx = intOr(obj, "ctrlIdx", 0);
+    constexpr int kMissingControllerIndex = -1;
+    d.ctrlIdx = intOr(obj, "ctrlIdx", kMissingControllerIndex);
     d.result = optString(obj, "result");
     d.resultCode = proto::applyResultFromName(d.result.toStdString());
     d.appliedType = intOr(obj, "appliedType", proto::kControllerTypeXbox);
@@ -201,10 +202,13 @@ namespace {
 // The one backend the host is actually using, named separately from the list below it: a host may
 // know of several and be running only this one.
 void readActiveBackend(const QJsonObject& obj, CapabilitiesDto& c) {
-    const auto backend = obj.value(QLatin1String("backend")).toObject();
+    const auto backendVal = obj.value(QLatin1String("backend"));
+    if (!backendVal.isObject()) { return; }
+    const auto backend = backendVal.toObject();
     c.backendId = optString(backend, "id");
     c.backendSupported = boolOr(backend, "supported", false);
     c.backendAvailable = boolOr(backend, "available", false);
+    c.hasBackendBlock = !c.backendId.isEmpty();
     if (auto ec = optString(backend, "errorCode"); !ec.isEmpty()) { c.backendErrorCode = ec; }
 }
 

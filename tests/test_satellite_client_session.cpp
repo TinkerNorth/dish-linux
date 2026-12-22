@@ -58,12 +58,60 @@ TEST_CASE("setConnectionParams resets reconcile/close state to -1", "[satellite]
     SatelliteClient c;
     c.setConnectionParams(token4(), key32(), dish::proto::kProtocolVersion);
     // -1 is the "no enriched ack / close-notify seen yet" sentinel.
+    REQUIRE_FALSE(c.latestHeartbeatAck().has_value());
     REQUIRE(c.serverEpoch() == -1);
     REQUIRE(c.serverBitmap() == -1);
     REQUIRE(c.backendAvailable() == -1);
     REQUIRE(c.activeControllerCount() == -1);
     REQUIRE(c.sessionCloseReason() == -1);
     REQUIRE(c.isAlive());
+}
+
+TEST_CASE("latestHeartbeatAck publishes a single atomic snapshot and resets on rekey and close",
+          "[satellite][session][heartbeat]") {
+    SatelliteClient c;
+    c.setConnectionParams(token4(), key32(), dish::proto::kProtocolVersion);
+    CHECK_FALSE(c.latestHeartbeatAck().has_value());
+
+    // Enriched ack: backend=1, active=2, epoch=0x0102, bitmap=0x0005.
+    const auto ack = dish::test::sealServerPacket(token4(), key32(), dish::proto::kMsgHeartbeatAck,
+                                                  {0x01, 0x02, 0x01, 0x02, 0x00, 0x05}, 1);
+    REQUIRE_FALSE(ack.empty());
+    SatelliteClientTestAccess::processIncoming(c, ack.data(), ack.size());
+
+    const auto snap = c.latestHeartbeatAck();
+    REQUIRE(snap.has_value());
+    CHECK(snap->backendAvailable);
+    CHECK(snap->totalActiveControllers == 2U);
+    CHECK(snap->epoch == 0x0102U);
+    CHECK(snap->activeBitmap == 0x0005U);
+    CHECK(c.backendAvailable() == 1);
+    CHECK(c.activeControllerCount() == 2);
+    CHECK(c.serverEpoch() == 0x0102);
+    CHECK(c.serverBitmap() == 0x0005);
+
+    // Re-key via setConnectionParams resets the packed ack to absent.
+    c.setConnectionParams(token4(), key32(), dish::proto::kProtocolVersion);
+    CHECK_FALSE(c.latestHeartbeatAck().has_value());
+    CHECK(c.backendAvailable() == -1);
+    CHECK(c.activeControllerCount() == -1);
+    CHECK(c.serverEpoch() == -1);
+    CHECK(c.serverBitmap() == -1);
+
+    // Populate again, then closeSocket() must also clear latestHeartbeatAck().
+    const auto idleAck = dish::test::sealServerPacket(
+        token4(), key32(), dish::proto::kMsgHeartbeatAck, {0x00, 0x00, 0x00, 0x07, 0x00, 0x00}, 1);
+    SatelliteClientTestAccess::processIncoming(c, idleAck.data(), idleAck.size());
+    REQUIRE(c.latestHeartbeatAck().has_value());
+    CHECK_FALSE(c.latestHeartbeatAck()->backendAvailable);
+    CHECK(c.latestHeartbeatAck()->epoch == 7U);
+
+    c.closeSocket();
+    CHECK_FALSE(c.latestHeartbeatAck().has_value());
+    CHECK(c.backendAvailable() == -1);
+    CHECK(c.activeControllerCount() == -1);
+    CHECK(c.serverEpoch() == -1);
+    CHECK(c.serverBitmap() == -1);
 }
 
 TEST_CASE("setConnectionParams starts the latency window empty", "[satellite][latency]") {

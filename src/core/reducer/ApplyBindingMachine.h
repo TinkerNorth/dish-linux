@@ -17,6 +17,8 @@
 
 #pragma once
 
+#include "core/model/Protocol.h"
+
 #include <optional>
 #include <type_traits>
 #include <variant>
@@ -32,6 +34,9 @@ enum class ApplyFailure : std::uint8_t {
     PathClaimTimeout,
     HostUnreachable,
     BindRejected,
+    BackendUnavailable,
+    ReplugFailed,
+    NoSlots,
     Cancelled
 };
 
@@ -57,6 +62,9 @@ struct PathSettled {
 }; // pathPhase left `claiming`
 struct PathTimedOut {}; // 20 s
 struct BindAccepted {};
+struct BindReadback {
+    std::optional<std::uint8_t> result;
+};
 struct BindRejected {
     bool unreachable = false;
 };
@@ -70,8 +78,14 @@ struct Tick {
 
 using ApplyEvent =
     std::variant<apply_event::Start, apply_event::PathSettled, apply_event::PathTimedOut,
-                 apply_event::BindAccepted, apply_event::BindRejected, apply_event::BindTimedOut,
-                 apply_event::SlotVanished, apply_event::Cancel, apply_event::Tick>;
+                 apply_event::BindAccepted, apply_event::BindReadback, apply_event::BindRejected,
+                 apply_event::BindTimedOut, apply_event::SlotVanished, apply_event::Cancel,
+                 apply_event::Tick>;
+
+inline std::optional<int> selectedBindingType(const int type) {
+    if (type < 0) { return std::nullopt; }
+    return type;
+}
 
 // True while the run is still moving (and therefore still cancel-/tick-able).
 inline bool applyInFlight(const ApplyState& s) {
@@ -174,6 +188,29 @@ inline ApplyState onBindFailed(const ApplyState& s, const ApplyFailure failure) 
     return next;
 }
 
+inline std::optional<ApplyFailure> bindingFailure(const std::optional<std::uint8_t> result) {
+    if (!result.has_value()) { return std::nullopt; }
+    switch (*result) {
+    case proto::kApplyOk:
+        return std::nullopt;
+    case proto::kApplyBackendUnavailable:
+        return ApplyFailure::BackendUnavailable;
+    case proto::kApplyReplugFailed:
+        return ApplyFailure::ReplugFailed;
+    case proto::kApplyNoSlots:
+        return ApplyFailure::NoSlots;
+    default:
+        return ApplyFailure::BindRejected;
+    }
+}
+
+inline ApplyState onBindReadback(const ApplyState& s, const apply_event::BindReadback& ev) {
+    if (!ev.result.has_value()) { return s; }
+    const auto failure = bindingFailure(ev.result);
+    if (failure) { return onBindFailed(s, *failure); }
+    return onBindAccepted(s);
+}
+
 // The pad went away mid-apply, as a Direct claim retiring the framework slot id does. Terminal
 // from any live phase; a run that already finished keeps its result.
 inline ApplyState onSlotVanished(const ApplyState& s) {
@@ -218,6 +255,8 @@ inline ApplyState reduceApply(const ApplyState& s, const ApplyEvent& e) {
                 return onPathTimedOut(s);
             } else if constexpr (std::is_same_v<E, apply_event::BindAccepted>) {
                 return onBindAccepted(s);
+            } else if constexpr (std::is_same_v<E, apply_event::BindReadback>) {
+                return onBindReadback(s, ev);
             } else if constexpr (std::is_same_v<E, apply_event::BindRejected>) {
                 return onBindFailed(s, ev.unreachable ? ApplyFailure::HostUnreachable
                                                       : ApplyFailure::BindRejected);

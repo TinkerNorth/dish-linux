@@ -13,6 +13,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace dish::reducer {
@@ -72,12 +73,49 @@ inline Streaming streamingOf(int hostBitmap, int controllerIndex) {
     return active ? Streaming::Yes : Streaming::No;
 }
 
-// The ack's backend byte: whether the host can create virtual controllers.
-enum class HostBackend : std::uint8_t { Unknown, Available, Unavailable };
+// The host's virtual-controller backend state, combining GET /api/server/capabilities (driver
+// presence) with MSG_HEARTBEAT_ACK byte 0 (`isBusOpen()`) and `totalActiveControllers`.
+// Satellite opens its virtual-pad bus lazily on first plug and closes it when active == 0, so a
+// healthy idle host sends ack byte 0 with active == 0 (`HostBackend::Idle`, not `Unavailable`).
+enum class HostBackend : std::uint8_t { Unknown, Available, Idle, Unavailable };
 
-inline HostBackend hostBackendOf(int backendAvailable) {
-    if (!ackArrived(backendAvailable)) { return HostBackend::Unknown; }
-    return backendAvailable != 0 ? HostBackend::Available : HostBackend::Unavailable;
+inline HostBackend hostBackendOf(int ackBackendAvailable, int activeControllers,
+                                 std::optional<bool> capsBackendAvailable = std::nullopt) {
+    if (capsBackendAvailable.has_value() && !*capsBackendAvailable) {
+        return HostBackend::Unavailable;
+    }
+    if (!ackArrived(ackBackendAvailable)) { return HostBackend::Unknown; }
+    if (ackBackendAvailable > 0) { return HostBackend::Available; }
+    if (activeControllers > 0) { return HostBackend::Unavailable; }
+    if (activeControllers == 0) { return HostBackend::Idle; }
+    return HostBackend::Unknown;
+}
+
+// Whether the satellite host's virtual-controller driver can materialize pads right now.
+// Returns false when capabilities (or a recent backendUnavailable apply) say the driver is
+// unavailable OR the live bus dropped while controllers are active (ack == 0 && active > 0);
+// true when capabilities report available, the bus is open (ack > 0), or the host is cleanly idle
+// with its lazy bus closed (ack == 0 && active == 0); nullopt when neither capabilities nor an
+// enriched ack has answered yet.
+inline std::optional<bool> isSatelliteBackendAvailable(std::optional<bool> capsBackendAvailable,
+                                                       int ackBackendAvailable,
+                                                       int ackActiveControllers) {
+    if (capsBackendAvailable.has_value() && !*capsBackendAvailable) { return false; }
+    if (ackBackendAvailable == 0 && ackActiveControllers > 0) { return false; }
+    if (capsBackendAvailable.value_or(false) || ackBackendAvailable > 0 ||
+        (ackBackendAvailable == 0 && ackActiveControllers == 0)) {
+        return true;
+    }
+    return std::nullopt;
+}
+
+// Tri-state int encoding for QML: 1 = ready, 0 = unavailable, -1 = unknown.
+inline int satelliteBackendAvailabilityCode(std::optional<bool> capsBackendAvailable,
+                                            int ackBackendAvailable, int ackActiveControllers) {
+    const auto avail = isSatelliteBackendAvailable(capsBackendAvailable, ackBackendAvailable,
+                                                   ackActiveControllers);
+    if (!avail.has_value()) { return -1; }
+    return *avail ? 1 : 0;
 }
 
 // A capability a descriptor's caps word can advertise, in wire-bit order.

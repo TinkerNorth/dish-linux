@@ -604,14 +604,6 @@ Kit.Page {
                         }
                     }
                 }
-
-                Kit.RowButton {
-                    Layout.fillWidth: true
-                    title: qsTr("Dead zones & motion")
-                    subtitle: qsTr("Per-device stick / trigger dead zones and gyro forwarding.")
-                    onClicked: settingsPage.pushDetail("DeadzoneSettingsPage.qml",
-                                                       qsTr("Dead zones & motion"))
-                }
             }
 
             // ── 6. Updates and controller database (D-79 Flatpak suppression)

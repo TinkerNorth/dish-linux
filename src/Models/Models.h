@@ -263,9 +263,18 @@ struct CapabilitiesDto {
     QString serverVersion;
     int maxControllers = 16;
     QString backendId;
+    bool hasBackendBlock = false;
     bool backendSupported = false;
     bool backendAvailable = false;
     std::optional<QString> backendErrorCode;
+
+    // Driver-level virtual-controller availability from GET /api/server/capabilities:
+    // true when the host advertises an available backend, false when it reports one unavailable
+    // (missing driver or macOS "none" stub), and nullopt for legacy satellites omitting `backend`.
+    std::optional<bool> driverAvailable() const {
+        if (!hasBackendBlock && backendId.isEmpty()) { return std::nullopt; }
+        return backendAvailable;
+    }
     bool motionAvailable = false;
     // An older satellite omits the `host` block entirely, so the client must
     // fall back to catalog-era defaults rather than read four false entries as
@@ -403,6 +412,11 @@ struct ControllerCapabilities {
     // additionally requires a path that can drive them (CAP_RUMBLE is never
     // advertised for a Direct claim — no output write path exists yet).
     bool hasRumble = false;
+    bool hasTriggerEffects = false;
+    bool hasTriggerRumble = false;
+    bool hasMicRoute = false;
+    bool hasSpeakerRoute = false;
+    bool hasHapticRoute = false;
 
     // For a wireless pad this is the controller's own charge; for a wired or
     // unknown one on the SDL path it is the HOST machine's battery, and for a
@@ -468,9 +482,25 @@ struct ControllerSlot {
     // Empty when unbound or the catalog offers no name, and the row then omits
     // the suffix rather than guessing.
     QString emulateName;
-    // SDL saw the device but the slot hasn't settled; the card renders the busy
-    // state instead of chips and actions.
-    bool registering = false;
+    bool isMoonlightBinding = false;
+    int bindingSlotOrdinal = 0;
+    int bindingHostCapacity = 0;
+    std::optional<std::uint8_t> bindingResult;
+
+    bool connected() const {
+        return boundStatus.has_value() && boundStatus->live == LinkState::Connected;
+    }
+
+    bool registering() const {
+        return connected() && !isMoonlightBinding && !bindingResult.has_value();
+    }
+
+    bool streaming() const {
+        if (!connected()) { return false; }
+        if (isMoonlightBinding) { return true; }
+        return bindingResult.has_value() && proto::applyResultSlotIsLive(*bindingResult);
+    }
+
     ControllerCapabilities capabilities;
     // A USB-direct (raw-HID) synthetic rather than an SDL pad. Direct streams
     // continuously, so its gamepad Hz reads live rather than as a "~peak".

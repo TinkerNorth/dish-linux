@@ -76,6 +76,7 @@ m::ControllerSlot richSlot() {
     cs.label = QStringLiteral("Living Room");
     cs.live = m::LinkState::Connected;
     s.boundStatus = cs;
+    s.bindingResult = dish::proto::kApplyOk;
     s.capabilities.hasMotion = true;
     s.capabilities.hasLightbar = true;
     s.capabilities.batteryLevel = 80;
@@ -106,8 +107,23 @@ TEST_CASE("SlotListModel: roleNames covers every Roles enumerator", "[slotmodel]
     SlotListModel model;
     const auto names = model.roleNames();
     // One entry per declared role: a role added without a name drifts this count.
-    REQUIRE(names.size() == 45);
+    REQUIRE(names.size() == 59);
+    REQUIRE(names.value(SlotListModel::BindingFailureRole) == QByteArray("bindingFailure"));
     REQUIRE(names.value(SlotListModel::HasRumbleRole) == QByteArray("hasRumble"));
+    REQUIRE(names.value(SlotListModel::HasTriggerEffectsRole) == QByteArray("hasTriggerEffects"));
+    REQUIRE(names.value(SlotListModel::HasTriggerRumbleRole) == QByteArray("hasTriggerRumble"));
+    REQUIRE(names.value(SlotListModel::HasMicRouteRole) == QByteArray("hasMicRoute"));
+    REQUIRE(names.value(SlotListModel::HasSpeakerRouteRole) == QByteArray("hasSpeakerRoute"));
+    REQUIRE(names.value(SlotListModel::HasHapticRouteRole) == QByteArray("hasHapticRoute"));
+    REQUIRE(names.value(SlotListModel::IsMoonlightBindingRole) == QByteArray("isMoonlightBinding"));
+    REQUIRE(names.value(SlotListModel::BindingSlotOrdinalRole) == QByteArray("bindingSlotOrdinal"));
+    REQUIRE(names.value(SlotListModel::BindingHostCapacityRole) ==
+            QByteArray("bindingHostCapacity"));
+    REQUIRE(names.value(SlotListModel::SatMaxControllersRole) == QByteArray("satMaxControllers"));
+    REQUIRE(names.value(SlotListModel::SatYourSlotsRole) == QByteArray("satYourSlots"));
+    REQUIRE(names.value(SlotListModel::SatOtherSlotsRole) == QByteArray("satOtherSlots"));
+    REQUIRE(names.value(SlotListModel::SatSessionFailureRole) == QByteArray("satSessionFailure"));
+    REQUIRE(names.value(SlotListModel::SatCloseReasonRole) == QByteArray("satCloseReason"));
     REQUIRE(names.value(SlotListModel::UsbIdRole) == QByteArray("usbId"));
     REQUIRE(names.value(SlotListModel::MicArmedRole) == QByteArray("micArmed"));
     REQUIRE(names.value(SlotListModel::MicMutedRole) == QByteArray("micMuted"));
@@ -182,6 +198,43 @@ TEST_CASE("SlotListModel: data maps a bound rich pad's roles", "[slotmodel][data
     REQUIRE(roleOf(model, 0, SlotListModel::MotionHzShownRole).toBool());
     REQUIRE(roleOf(model, 0, SlotListModel::PollHzRole).toInt() == 1000);
     REQUIRE(roleOf(model, 0, SlotListModel::PollHzShownRole).toBool());
+}
+
+TEST_CASE("a connected PC is not a streaming binding while its controller PUT is pending",
+          "[slotmodel][binding-confirmation]") {
+    SlotListModel model;
+    auto slot = richSlot();
+    slot.bindingResult.reset();
+    model.setState({slot});
+    CHECK(roleOf(model, 0, SlotListModel::RegisteringRole).toBool());
+    CHECK_FALSE(roleOf(model, 0, SlotListModel::LiveRole).toBool());
+    CHECK(roleOf(model, 0, SlotListModel::DotColorRole).toString() == "warning");
+    CHECK(roleOf(model, 0, SlotListModel::BindingFailureRole).toString().isEmpty());
+    slot.bindingResult = dish::proto::kApplyBackendUnavailable;
+    model.setState({slot});
+    CHECK_FALSE(roleOf(model, 0, SlotListModel::LiveRole).toBool());
+    CHECK_FALSE(roleOf(model, 0, SlotListModel::RegisteringRole).toBool());
+    CHECK(roleOf(model, 0, SlotListModel::BindingFailureRole).toString() == "backendUnavailable");
+    slot.bindingResult = dish::proto::kApplyReplugFailed;
+    model.setState({slot});
+    CHECK(roleOf(model, 0, SlotListModel::LiveRole).toBool());
+    CHECK(roleOf(model, 0, SlotListModel::BindingFailureRole).toString() == "replugFailed");
+    slot.bindingResult = dish::proto::kApplyOk;
+    model.setState({slot});
+    CHECK(roleOf(model, 0, SlotListModel::LiveRole).toBool());
+    CHECK(roleOf(model, 0, SlotListModel::BindingFailureRole).toString().isEmpty());
+}
+
+TEST_CASE("a Moonlight binding needs no Satellite controller reply",
+          "[slotmodel][binding-confirmation]") {
+    SlotListModel model;
+    auto slot = richSlot();
+    slot.isMoonlightBinding = true;
+    slot.bindingResult.reset();
+    model.setState({slot});
+    CHECK(roleOf(model, 0, SlotListModel::LiveRole).toBool());
+    CHECK_FALSE(roleOf(model, 0, SlotListModel::RegisteringRole).toBool());
+    CHECK(roleOf(model, 0, SlotListModel::BindingFailureRole).toString().isEmpty());
 }
 
 TEST_CASE("SlotListModel: data maps an unbound plain pad's off-state roles", "[slotmodel][data]") {

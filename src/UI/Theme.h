@@ -70,6 +70,7 @@ struct BoxMetrics {
     double scale;
     int width;
     int controllerHeight;
+    int bindingHeight;
     int pcHeight;
     int controlHeight;
     int bandHeight;
@@ -145,6 +146,8 @@ inline BoxMetrics computeBoxMetrics(double rawScale) noexcept {
     const int row = lhBody + 4;
     const int head = lhName + 2 + lhDetail;
     const int controller =
+        kBorder + kPad + head + 8 + band + 4 + 2 * row + 12 + control + kPad + kBorder;
+    const int binding =
         kBorder + kPad + head + 8 + band + 4 + 3 * row + 12 + control + kPad + kBorder;
     const int pc = kBorder + kPad + head + 8 + band + 4 + 2 * row + kPad + kBorder;
     const int width =
@@ -154,6 +157,7 @@ inline BoxMetrics computeBoxMetrics(double rawScale) noexcept {
         s,
         width,
         controller,
+        binding,
         pc,
         control,
         band,

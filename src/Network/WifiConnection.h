@@ -164,10 +164,8 @@ class WifiConnection : public QObject {
         // Protocol 4: the pad sources the extended-buttons word.
         bool hasExtendedButtons = false;
         bool registered = false;
-        // What the host's last apply said for this slot's index: the type it materialised and its
-        // result word. Empty before any apply named the index.
-        std::optional<int> appliedType;
-        QString applyResult;
+        // The previous pad can keep sending while its replacement awaits an answer.
+        std::optional<models::ControllerApplyDto> lastApply;
     };
 
     // One slot of the session as the support report reads it: what this client asked for and
@@ -189,6 +187,14 @@ class WifiConnection : public QObject {
         return lastCapabilities_;
     }
     void setLastCapabilities(const models::CapabilitiesDto& caps);
+    // Clears both cached offline capabilities metadata and session-scoped driver availability
+    // (used when a saved entry is retargeted to a new address under the same connection id).
+    void clearCachedCapabilities();
+    // Session-scoped driver-level backend availability from GET /api/server/capabilities,
+    // overridden to false while a PUT apply in the current session has latched
+    // `backendUnavailable`, and reset on teardown / reconnect so stale state never leaks across
+    // sessions.
+    std::optional<bool> capabilitiesBackendAvailable() const;
 
     // ── Protocol version, per satellite ─────────────────────────────────────
     //
@@ -236,6 +242,7 @@ class WifiConnection : public QObject {
     void detachSlot(const QString& slotId);
 
     std::optional<models::ControllerDescriptor> descriptorFor(const QString& slotId) const;
+    std::optional<std::uint8_t> slotApplyResult(const QString& slotId) const;
     // The controllers[] for a session PUT.
     QList<models::ControllerDescriptor> desiredDescriptors() const;
     QString slotIdForIndex(int ctrlIdx) const;
@@ -320,9 +327,12 @@ class WifiConnection : public QObject {
     QString mouseControlDenyReason_;
     int maxControllers_ = 16;
     int totalActiveControllers_ = 0;
-    std::uint16_t activeBitmap_ = 0;
+    std::optional<std::uint16_t> activeBitmap_;
     int otherSlots_ = 0;
     bool pointerRefused_ = false;
+    std::int8_t ackBackendAvailable_ = -1;
+    std::optional<bool> probedBackendAvailable_;
+    bool applyReportedBackendUnavailable_ = false;
     reducer::SessionModel sessionModel_{};
     reducer::PairingState pairingState_{};
     QString lastCloseReason_;

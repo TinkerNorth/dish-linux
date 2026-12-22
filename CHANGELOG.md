@@ -20,9 +20,33 @@ the repos share a version number.
 
 ### Changed
 
+- Home shows your bindings, with a shortcut to any controllers ready to
+  bind. Open a binding to change its PC or emulation type. Controller
+  settings, including the light bar, take effect immediately. Connections
+  shows each PC's active slots, live statistics and saved address.
+
 - **The README's table of apps says where Dish for iOS is.** Its first
   release is an unsigned IPA on GitHub and is not on the App Store yet; the
   table said "Not yet released".
+
+### Fixed
+
+- The PC card now warns when Satellite reports a driver failure. Connections,
+  PC details, the session list and Edit binding count only controllers
+  Satellite has confirmed. Pending and refused bindings no longer fill slots.
+
+- Home and the binding editor wait for Satellite to confirm each controller
+  before showing success. If the PC refuses a binding, you can retry it
+  without changing its settings or reconnecting the PC. Changing the
+  emulation type back to Xbox now saves that choice.
+
+- Renewing a connection while sending input no longer risks reusing a
+  packet counter.
+
+- A connected PC with no active controllers now reports an idle virtual
+  controller bus. Dish still reports a missing driver or a closed bus with
+  active controllers. Late replies from a previous connection can no longer
+  overwrite the current session's driver status.
 
 ## [2.9.0] - 2026-12-01
 

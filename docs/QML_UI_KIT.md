@@ -77,7 +77,7 @@ meaning anything.
 
 ## Component inventory
 
-40 `.qml` files in `src/qml/kit/`.
+Components live in `src/qml/kit/`.
 
 ### Primitives
 
@@ -98,7 +98,7 @@ meaning anything.
 | `CapabilityChip` | `Rectangle` | `text`, `tone ∈ Present \| Absent \| Low \| Ok \| Warn \| Neutral`. Always renders: an absent capability is drawn, never hidden. |
 | `Eyebrow` | `Text` | `mutedTone`. The mono, tracked, uppercase micro-label. |
 | `SectionHeader` | `Row` | `label` (natural case in, uppercase out via `font.capitalization`, never an uppercase string) and an optional `glyph`. |
-| `BrandGlyph` | `Image` | `glyph`, `glyphForToken(token)`, `tinted`, `accessibleName`. Palette-tinted per C8. |
+| `BrandGlyph` | `Item` | `glyph`, `glyphForToken(token)`, `tinted`, `accessibleName`. The item reserves the logical size and its child image rasterizes at the screen scale. Palette-tinted per C8. |
 | `AppMark` | `BrandGlyph` | The identity mark, `dish-logo` (the window icon as a glyph): the rail head and Home's rail entry. `busy` pulses opacity, the one sanctioned brand transient. |
 | `LiveStat` | `Text` | `live`, `rateText(hz, measured)`, `latencyText(ms, samples)`, `roundTripText(ms, samples)`. **The only rate and latency formatter in the app.** `~` means derived or estimated; a sub-millisecond latency reads `"<1 ms"`, never `"~0.0 ms"`, mirroring `reducer::formatLatencyMs`, which is what the models render. A measured round trip (the Diagnostics page's session window) reads one decimal and no `~`. |
 | `DishProgressBar` | `Rectangle` | `indeterminate`, `value`. Track `Theme.surfaceDim`, height fixed at 3, no caller-settable height. Static filled track under `Tokens.reducedMotion`. |
@@ -117,7 +117,8 @@ meaning anything.
 | `NotificationToastHost` | `Item` | `show(message, severity)`, tones `error \| warning \| success` only. A stray `"info"` maps to `success` and warns. The only elevated surface in the app. |
 | `ActivatableCard` | `FocusScope` | Desktop keyboard-activatable card with outer focus ring, Return/Space activation, and right-click/Menu context signal. |
 | `SlotMeter` | `Item` | Adaptive occupancy meter: discrete 6 px rounded segments for `maxSlots <= 4`, proportional bar for `5..16`. |
-| `ControllerCard` | `Item` | Dish 1.0 fixed-box (`340 × 242` at 1.0x, scaling via `Tokens.cardWidth` / `controllerCardHeight`) desktop controller card (`C0`–`C32`). |
+| `BindingCard` | `Item` | Home shows a controller and destination, status, Emulate as, Slot, Rates and Edit binding. Supply a recovery action to pair it with the compact edit button. `empty` shows Add a binding. At 1.0× the box is 340 × 242 (`Tokens.cardWidth` and `Tokens.bindingCardHeight`). |
+| `ControllerCard` | `Item` | Controllers shows hardware status, supported features and binding state. Its actions are Bind and Open binding. `empty` shows Add a controller. At 1.0× the box is 340 × 218 (`Tokens.cardWidth` and `Tokens.controllerCardHeight`). |
 | `PcCard` | `Item` | Dish 1.0 fixed-box (`340 × 174` at 1.0x, scaling via `Tokens.cardWidth` / `pcCardHeight`) unified Satellite/Moonlight PC card (`P0`–`P29`). |
 | `DirectOfferCard` | `Card` | Quiet Direct USB upgrade offer and hidraw udev/Flatpak recovery callout card for `ControllersPage`. |
 | `DishToolTip` | `ToolTip` | The only tooltip. **Declare it, never attach it**. |
@@ -134,7 +135,7 @@ meaning anything.
 | `CapabilityTable` | `Item` | The four-layer matrix. `rows` come from the caller, per C3. Check for available, cross for unavailable, em dash in `Theme.mutedStrong` for pending. Every layer chip shows its true state and the first failing one is heavier. |
 | `WizardBanner` | `Item` | The pad slot, wire and host slot, plus the stage markers and the stage-3 sub-step dots. `compact` for a short window. |
 | `StepList` | `Column` | The apply overlay's steps: done, active with a rotating ring, pending hollow, failed. |
-| `ApplyOverlay` | `ContentDialog` | `steps`, `cancellable`, `slowHint`, `cancelRequested()`. Two callers: the wizard's Review page and Configure binding. |
+| `ApplyOverlay` | `ContentDialog` | `steps`, `cancellable`, `slowHint`, `cancelRequested()`. Two callers: the wizard's Review page and Edit binding. |
 | `ContentDialog` | `Popup` | The dialog shell. See below. |
 | `ConfirmDialog` | `ContentDialog` | Plus `bodyText` and `bulletLines`. **Reject has default focus.** The discard confirm, Forget host, Forget controller, and the keep-awake quit confirm. |
 | `BlockerDialog` | `ContentDialog` | The two **terminal** blockers only: `ConnectionLost` and `ControllerUnplugged`. An unsteady link is an inline `ErrorBanner`, not a modal. |
@@ -188,7 +189,7 @@ A page extends `Kit.Page`. Its default content is a padded `Column`, so just
 declare children and they stack.
 
 ```qml
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
 import "../kit" as Kit
@@ -213,8 +214,8 @@ The tree:
 
 | Kind | Files |
 |---|---|
-| Destinations | `pages/HomePage.qml` · `ControllersPage.qml` · `ConnectionsPage.qml` · `DonatePage.qml` · `SettingsPage.qml` |
-| Pushed details | `pages/ConfigureBindingPage.qml` · `ControlsRemapPage.qml` · `DeadzoneSettingsPage.qml` · `DiagnosticsPage.qml` · `InputInspectorPage.qml` · `LicensesPage.qml` |
+| Destinations | `pages/HomePage.qml` · `ControllersPage.qml` · `ConnectionsPage.qml` · `SettingsPage.qml` |
+| Pushed details | `pages/EditBindingPage.qml` · `ControllerPage.qml` · `PcDetailPage.qml` · `DonatePage.qml` · `ControlsRemapPage.qml` · `DeadzoneSettingsPage.qml` · `DiagnosticsPage.qml` · `InputInspectorPage.qml` · `LicensesPage.qml` |
 | Shared dialog | `pages/PairingDialog.qml` |
 | Setup wizard | `wizard/SetupWizardPage.qml` plus `WizardInputPage` · `WizardDestinationPage` · `WizardTypePage` · `WizardFeelPage` · `WizardReviewPage` |
 | Binding draft | `shared/BindingDraft.qml`, the one draft type; both binding editors instantiate it |
@@ -250,7 +251,6 @@ Collapsed, each entry has to be identifiable from its picture alone at
 | Home | `dish-logo` (the app mark, `Kit.AppMark`'s asset) |
 | Controllers | `pad` |
 | Connections | `satellite` |
-| Support Dish | a heart text glyph in `Theme.pulse` |
 | Settings | `gear` |
 | Rail head (collapse toggle) | `rail` |
 
@@ -318,7 +318,7 @@ non-colour metric. All values are `CONSTANT` except `reducedMotion`.
 | Glyph rungs (px) | `glyphSm` 16 · `glyphMd` 20 · `glyphLg` 28 · `glyphXl` 40 · `glyphHero` 76 |
 | Durations (ms) | `durFast` 120 · `durNormal` 200 · `durBusy` 1100 · `durToast` 4000 |
 | Shell metrics (px) | `railCompact` 48 · `railExpanded` 236 · `navItemHeight` 40 · `hitRow` 44 · `minTouch` 32 · `dotSize` 8 |
-| Breakpoints (px) | `minWindowWidth` 900 · `minWindowHeight` 620 · `narrowBreakpoint` 860 · `stackBreakpoint` 760 · `wideBreakpoint` 980 |
+| Breakpoints (px) | `minWindowWidth` 640 · `minWindowHeight` 560 · `narrowBreakpoint` 860 · `stackBreakpoint` 760 · `wideBreakpoint` 980 |
 | Other | `disabledOpacity` 0.55 · `reducedMotion` |
 
 `s0` is **flush**, not "unset": a seam the design draws with a divider or a

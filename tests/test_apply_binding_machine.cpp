@@ -110,6 +110,31 @@ TEST_CASE("apply machine: an accepted bind succeeds", "[apply][machine]") {
     REQUIRE_FALSE(s.failure.has_value());
 }
 
+TEST_CASE("the binding draft can switch a previously confirmed type back to Xbox",
+          "[apply][machine][binding-confirmation][type-choice]") {
+    CHECK(dish::reducer::selectedBindingType(dish::proto::kControllerTypeXbox) == 0);
+    CHECK(dish::reducer::selectedBindingType(dish::proto::kControllerTypePlayStation) == 1);
+    CHECK_FALSE(dish::reducer::selectedBindingType(-1).has_value());
+}
+
+TEST_CASE("the binding step waits for its own controller result and reports the reason",
+          "[apply][machine][binding-confirmation]") {
+    namespace proto = dish::proto;
+    const auto waiting = reduceApply(binding(), ev::BindReadback{std::nullopt});
+    CHECK(waiting.phase == ApplyPhase::Binding);
+    CHECK(reduceApply(waiting, ev::BindReadback{proto::kApplyOk}).phase == ApplyPhase::Succeeded);
+    CHECK(reduceApply(waiting, ev::BindReadback{proto::kApplyReplugFailed}).failure ==
+          ApplyFailure::ReplugFailed);
+    CHECK(reduceApply(waiting, ev::BindReadback{proto::kApplyBackendUnavailable}).failure ==
+          ApplyFailure::BackendUnavailable);
+    CHECK(reduceApply(waiting, ev::BindReadback{proto::kApplyNoSlots}).failure ==
+          ApplyFailure::NoSlots);
+    CHECK(reduceApply(waiting, ev::BindReadback{proto::kApplyUnknown}).failure ==
+          ApplyFailure::BindRejected);
+    CHECK(reduceApply(waiting, ev::BindReadback{proto::kApplyInvalidType}).failure ==
+          ApplyFailure::BindRejected);
+}
+
 TEST_CASE("apply machine: a rejected bind reports the satellite refusing it", "[apply][machine]") {
     const auto s = reduceApply(binding(), ev::BindRejected{/*unreachable=*/false});
     REQUIRE(s.phase == ApplyPhase::Failed);

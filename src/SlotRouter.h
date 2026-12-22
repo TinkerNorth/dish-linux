@@ -230,6 +230,7 @@ class SlotRouter final : public input::GamepadInputProcessor::InputSink,
         // The SDL pad's mailbox, for the Standard path.
         std::optional<DeviceIndex> padIndex;
         bool rumbleOn = true;
+        bool lightbarOn = true;
         // The slot's lane counters, which outlive every table: recorded on the receive thread.
         diagnostics::PadOutputCounters* counters = nullptr;
         // The slot's ledger of the owner's state surfaces, which outlives every table too.

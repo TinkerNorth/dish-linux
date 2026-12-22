@@ -385,6 +385,11 @@ class AppModel : public QObject {
     // ConnectionCoordinator::forgetConnection, and it unbinds first for the
     // same reason: the routes have to go before the session they point at.
     void forgetMoonlightHost(const QString& hostUuid);
+    // Updates a remembered Moonlight host's address/port/name safely: unbinds
+    // active slots (clearing SlotRouter::moonlightRoutes_) BEFORE tearing down
+    // the session, updates the host record, and re-binds saved slots on success.
+    QString updateMoonlightHostAddress(const QString& hostUuid, const QString& address,
+                                       int httpPort, const QString& name);
 
     bool discoveryActive() const { return discoveryActive_; }
     void setDiscoverySurfaceActive(bool active);
@@ -451,11 +456,12 @@ class AppModel : public QObject {
                                   std::vector<reducer::PresentSlot>& presentPads);
     void crossReferenceBindings(QList<models::ControllerSlot>& next);
     void republishRouting();
-    void republishStreamingCount(const QHash<QString, QString>& bindings);
+    void republishStreamingCount();
     void republishTrayMetrics();
     bool anySessionLinking() const;
     void dropMuteForDepartedSlots();
     void onHubChanged();
+    void onConnectionIdMigrated(const QString& oldId, const QString& newId);
     // A connection's host grant for controller audio moved: every slot bound there re-folds its
     // descriptor, since the three audio caps are folded from the grant. Queued behind the
     // manager's signal, because the reset at teardown can land inside a rebuild and a bind

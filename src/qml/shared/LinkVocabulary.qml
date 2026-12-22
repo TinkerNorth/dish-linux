@@ -87,6 +87,8 @@ QtObject {
             return qsTr("Online");
         case "unstable":
             return qsTr("Unsteady");
+        case "driverUnavailable":
+            return qsTranslate("ConnectionsPage", "Driver unavailable");
         }
         return token;
     }
@@ -97,6 +99,7 @@ QtObject {
             return Kit.CapabilityChip.Ok;
         case "connecting":
         case "unstable":
+        case "driverUnavailable":
         case "needsPairing":
             return Kit.CapabilityChip.Warn;
         case "ready":

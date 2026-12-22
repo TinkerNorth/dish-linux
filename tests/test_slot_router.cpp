@@ -373,6 +373,20 @@ TEST_CASE("a session's light-bar colour lands only while it follows the game", "
     rig.features().setLightbarMode(dish::LightbarMode::FollowGame);
     rig.satellite(0).sendToDish(dish::proto::kMsgLightbar, colour.data(), colour.size());
     CHECK(hp::pumpUntil([&] { return rig.router().lightbarsRouted() >= 1; }));
+
+    // Per-controller light-bar override (D-88): turning off this slot suppresses delivery
+    // once the route table republishes, while turning it back on restores delivery.
+    const std::uint64_t routedBeforeSlotOff = rig.router().lightbarsRouted();
+    rig.features().setSlotLightbarFollowGame(padId, false);
+    rig.router().republish({padId});
+    rig.satellite(0).sendToDish(dish::proto::kMsgLightbar, colour.data(), colour.size());
+    std::this_thread::sleep_for(std::chrono::milliseconds(kQuietMs));
+    CHECK(rig.router().lightbarsRouted() == routedBeforeSlotOff);
+
+    rig.features().setSlotLightbarFollowGame(padId, true);
+    rig.router().republish({padId});
+    rig.satellite(0).sendToDish(dish::proto::kMsgLightbar, colour.data(), colour.size());
+    CHECK(hp::pumpUntil([&] { return rig.router().lightbarsRouted() > routedBeforeSlotOff; }));
 }
 
 namespace {

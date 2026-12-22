@@ -29,6 +29,7 @@ inline constexpr std::size_t kMaxDeepLinkNameLength = 128;
 
 enum class DeepLinkTarget : std::uint8_t {
     Home,
+    BindingDetail,
     Controllers,
     ControllerDetail,
     Connections,
@@ -211,6 +212,13 @@ inline std::optional<DeepLink> parseDeepLink(std::string_view rawUri) {
         if (!cleanPath.empty()) { return std::nullopt; }
         return DeepLink{DeepLinkTarget::Home, {}, {}, "auto", {}, 0};
     }
+    if (route == "bindings") {
+        if (cleanPath.empty()) { return DeepLink{DeepLinkTarget::Home, {}, {}, "auto", {}, 0}; }
+        if (cleanPath.find('/') != std::string_view::npos) { return std::nullopt; }
+        const auto decoded = detail::percentDecode(cleanPath, /*plusAsSpace=*/false);
+        if (!decoded.has_value() || !detail::isSafeObjectId(*decoded)) { return std::nullopt; }
+        return DeepLink{DeepLinkTarget::BindingDetail, *decoded, {}, "auto", {}, 0};
+    }
     if (route == "controllers") {
         if (cleanPath.empty()) {
             return DeepLink{DeepLinkTarget::Controllers, {}, {}, "auto", {}, 0};
@@ -245,14 +253,15 @@ inline std::optional<DeepLink> parseDeepLink(std::string_view rawUri) {
         if (!cleanPath.empty()) { return std::nullopt; }
         return DeepLink{DeepLinkTarget::Scan, {}, {}, "auto", {}, 0};
     }
-    if (route == "controller" || route == "pc") {
+    if (route == "binding" || route == "controller" || route == "pc") {
         if (cleanPath.empty() || cleanPath.find('/') != std::string_view::npos) {
             return std::nullopt;
         }
         const auto decoded = detail::percentDecode(cleanPath, /*plusAsSpace=*/false);
         if (!decoded.has_value() || !detail::isSafeObjectId(*decoded)) { return std::nullopt; }
-        const DeepLinkTarget target =
-            route == "controller" ? DeepLinkTarget::ControllerDetail : DeepLinkTarget::PcDetail;
+        const DeepLinkTarget target = route == "binding"      ? DeepLinkTarget::BindingDetail
+                                      : route == "controller" ? DeepLinkTarget::ControllerDetail
+                                                              : DeepLinkTarget::PcDetail;
         return DeepLink{target, *decoded, {}, "auto", {}, 0};
     }
     if (route == "custom-connection") {

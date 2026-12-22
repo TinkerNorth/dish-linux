@@ -11,6 +11,7 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -108,6 +109,55 @@ inline constexpr int computeOtherSlots(int totalActiveControllers,
 // After the 4-byte inner type+len header: backendAvailable(1) +
 // totalActiveControllers(1) + epoch(u16 BE) + activeBitmap(u16 BE).
 inline constexpr int kHeartbeatAckPayloadBytes = 6;
+
+// Single-word atomic snapshot packing for MSG_HEARTBEAT_ACK so the receive thread publishes all
+// four fields in one release store and GUI/telemetry readers observe a tear-free tuple (preventing
+// e.g. a false (backendAvailable=0, totalActiveControllers=1) live-bus-crash read during an
+// idle<->active transition).
+// Bit layout:
+//   bit  63    : present (1 once an enriched ack has landed, 0 before / after reset)
+//   bit  40    : backendAvailable (0 or 1)
+//   bits 32..39: totalActiveControllers (uint8)
+//   bits 16..31: epoch (uint16)
+//   bits  0..15: activeBitmap (uint16)
+inline constexpr std::uint64_t kPackedHeartbeatAckPresentBit = std::uint64_t{1} << 63U;
+inline constexpr unsigned kPackedHeartbeatAckBackendShift = 40U;
+inline constexpr unsigned kPackedHeartbeatAckActiveShift = 32U;
+inline constexpr unsigned kPackedHeartbeatAckEpochShift = 16U;
+
+struct PackedHeartbeatAckFields {
+    bool backendAvailable = false;
+    std::uint8_t totalActiveControllers = 0;
+    std::uint16_t epoch = 0;
+    std::uint16_t activeBitmap = 0;
+
+    bool operator==(const PackedHeartbeatAckFields&) const = default;
+};
+
+inline constexpr std::uint64_t packHeartbeatAck(bool backendAvailable,
+                                                std::uint8_t totalActiveControllers,
+                                                std::uint16_t epoch,
+                                                std::uint16_t activeBitmap) noexcept {
+    return kPackedHeartbeatAckPresentBit |
+           (static_cast<std::uint64_t>(backendAvailable ? 1U : 0U)
+            << kPackedHeartbeatAckBackendShift) |
+           (static_cast<std::uint64_t>(totalActiveControllers) << kPackedHeartbeatAckActiveShift) |
+           (static_cast<std::uint64_t>(epoch) << kPackedHeartbeatAckEpochShift) |
+           static_cast<std::uint64_t>(activeBitmap);
+}
+
+inline constexpr std::optional<PackedHeartbeatAckFields>
+unpackHeartbeatAck(std::uint64_t packed) noexcept {
+    if ((packed & kPackedHeartbeatAckPresentBit) == 0U) { return std::nullopt; }
+    PackedHeartbeatAckFields f;
+    f.backendAvailable = ((packed >> kPackedHeartbeatAckBackendShift) & std::uint64_t{1}) != 0U;
+    f.totalActiveControllers =
+        static_cast<std::uint8_t>((packed >> kPackedHeartbeatAckActiveShift) & std::uint64_t{0xFF});
+    f.epoch = static_cast<std::uint16_t>((packed >> kPackedHeartbeatAckEpochShift) &
+                                         std::uint64_t{0xFFFF});
+    f.activeBitmap = static_cast<std::uint16_t>(packed & std::uint64_t{0xFFFF});
+    return f;
+}
 
 // INPUT after the 1-byte ctrlIdx: the 12-byte XUSB report (wButtons u16, LT, RT,
 // LX LY RX RY i16, all LE), and on a session settled at protocol 4 the

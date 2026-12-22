@@ -96,6 +96,7 @@ class AppViewModel : public QObject {
     // Owned children with pointers stable for the app lifetime, so QML binds
     // once. Not named `slots`: moc strips that token as the Q_SLOTS keyword.
     Q_PROPERTY(dish::qml::SlotListModel* slotModel READ slotModel CONSTANT)
+    Q_PROPERTY(dish::qml::SlotListModel* bindingModel READ bindingModel CONSTANT)
     Q_PROPERTY(dish::qml::ConnectionListModel* connectionModel READ connectionModel CONSTANT)
 
     // ── Settings: appearance + diagnostics ───────────────────────────────────
@@ -142,6 +143,8 @@ class AppViewModel : public QObject {
         bool customConnectionBusy READ customConnectionBusy NOTIFY customConnectionStateChanged)
     Q_PROPERTY(QString customConnectionError READ customConnectionError NOTIFY
                    customConnectionStateChanged)
+    Q_PROPERTY(bool editAddressBusy READ editAddressBusy NOTIFY editAddressStateChanged)
+    Q_PROPERTY(QString editAddressError READ editAddressError NOTIFY editAddressStateChanged)
 
     // ── Moonlight hosts (Sunshine / Apollo / Wolf) ───────────────────────────
     // A sibling of the satellite pool: each entry has uuid, name, address,
@@ -195,10 +198,14 @@ class AppViewModel : public QObject {
     Q_PROPERTY(int slotCount READ slotCount NOTIFY stateChanged)
     // The pad the setup wizard adopts when nothing seeded it; empty with no pads.
     Q_PROPERTY(QString defaultPadSlotId READ defaultPadSlotId NOTIFY stateChanged)
+    // Preferred unbound connected bindable pad for "+ Bind a controller" on PcDetailPage.
+    Q_PROPERTY(QString defaultUnboundPadSlotId READ defaultUnboundPadSlotId NOTIFY stateChanged)
     Q_PROPERTY(int boundSlotCount READ boundSlotCount NOTIFY stateChanged)
-    // Bound and the link Connected, the same composer::streamingSlotCount rule
-    // the wake controller inhibits the display on.
+    Q_PROPERTY(int unboundBindableSlotCount READ unboundBindableSlotCount NOTIFY stateChanged)
+    // The same confirmed streams the wake controller inhibits the display on.
     Q_PROPERTY(int streamingSlotCount READ streamingSlotCount NOTIFY stateChanged)
+    Q_PROPERTY(int readyPcCount READ readyPcCount NOTIFY readyPcsChanged)
+    Q_PROPERTY(QString firstReadyPcName READ firstReadyPcName NOTIFY readyPcsChanged)
     Q_PROPERTY(QString firstOnlineName READ firstOnlineName NOTIFY stateChanged)
     Q_PROPERTY(int foundCount READ foundCount NOTIFY discoveredChanged)
     // How far the hold currently reaches: "off" | "system" | "display".
@@ -310,6 +317,7 @@ class AppViewModel : public QObject {
     QString pairingServerId() const { return pairingServerId_; }
 
     SlotListModel* slotModel() { return &slotModel_; }
+    SlotListModel* bindingModel() { return &bindingModel_; }
     ConnectionListModel* connectionModel() { return &connectionModel_; }
 
     int themeMode() const;
@@ -374,8 +382,12 @@ class AppViewModel : public QObject {
 
     int slotCount() const { return slotCount_; }
     QString defaultPadSlotId() const { return defaultPadSlotId_; }
+    QString defaultUnboundPadSlotId() const { return defaultUnboundPadSlotId_; }
     int boundSlotCount() const { return boundSlotCount_; }
+    int unboundBindableSlotCount() const { return unboundBindableSlotCount_; }
     int streamingSlotCount() const { return streamingSlotCount_; }
+    int readyPcCount() const { return readyPcCount_; }
+    QString firstReadyPcName() const { return firstReadyPcName_; }
     QString firstOnlineName() const { return firstOnlineName_; }
     int foundCount() const;
     QString keepAwakeReach() const { return keepAwakeReach_; }
@@ -505,6 +517,15 @@ class AppViewModel : public QObject {
     Q_INVOKABLE void clearCustomConnectionState();
     bool customConnectionBusy() const { return customConnectionBusy_; }
     QString customConnectionError() const { return customConnectionError_; }
+
+    // Inline address editor on PcDetailPage (D-88): updates a remembered
+    // Satellite or Moonlight connection while preserving/migrating TLS pins.
+    Q_INVOKABLE bool editConnectionAddress(const QString& connectionId, const QString& rawAddress,
+                                           int udpPort = 0, const QString& name = QString());
+    Q_INVOKABLE void cancelEditConnectionAddress();
+    Q_INVOKABLE void clearEditConnectionAddressState();
+    bool editAddressBusy() const { return editAddressBusy_; }
+    QString editAddressError() const { return editAddressError_; }
     // Detail snapshots for PcDetailPage and ControllerPage (D-70).
     Q_INVOKABLE QVariantMap connectionDetail(const QString& connectionId) const;
     Q_INVOKABLE QVariantMap slotDetail(const QString& slotId) const;
@@ -676,6 +697,9 @@ class AppViewModel : public QObject {
     Q_INVOKABLE bool motionEnabledFor(const QString& slotId) const;
     Q_INVOKABLE bool rumbleEnabledFor(const QString& slotId) const;
     Q_INVOKABLE void setRumbleEnabled(const QString& slotId, bool on);
+    // Per-controller light-bar override (D-88), combined with global lightbarFollowGame.
+    Q_INVOKABLE bool lightbarEnabledFor(const QString& slotId) const;
+    Q_INVOKABLE void setLightbarEnabled(const QString& slotId, bool followGame);
     // Controller audio, persisted per slot like motion. Mic defaults OFF
     // (privacy: capture is opt-in per binding), speaker ON.
     Q_INVOKABLE bool micEnabledFor(const QString& slotId) const;
@@ -840,6 +864,9 @@ class AppViewModel : public QObject {
     void discoveryActiveChanged();
     void customConnectionStateChanged();
     void customConnectionSucceeded(const QString& transport, bool pairingStarted);
+    void editAddressStateChanged();
+    void editAddressSucceeded(const QString& oldConnectionId, const QString& newConnectionId);
+    void readyPcsChanged();
     void reversePairingChanged();
     void emulateStateChanged();
     void deadzonesChanged();
@@ -920,8 +947,8 @@ class AppViewModel : public QObject {
     void refreshEmptySummaryText();
     QString moonlightCustomError(const QString& host, int httpPort,
                                  reducer::TransportFailure failure, int httpStatus) const;
-    static int streamingSlotCountFor(const dish::MainUiState& st);
     void publishSlotCounts(const dish::MainUiState& st);
+    void refreshReadyPcCounts();
     void publishPairingTarget(const dish::MainUiState& st);
     void onConnectionsChanged();
     // The composer's derived intent, so the pill cannot claim a hold the
@@ -951,6 +978,7 @@ class AppViewModel : public QObject {
 
     dish::AppModel* model_;
     SlotListModel slotModel_;
+    SlotListModel bindingModel_;
     ConnectionListModel connectionModel_;
     QTimer* telemetryTimer_;
 
@@ -961,8 +989,12 @@ class AppViewModel : public QObject {
     bool busy_ = false;
     int slotCount_ = 0;
     QString defaultPadSlotId_;
+    QString defaultUnboundPadSlotId_;
     int boundSlotCount_ = 0;
+    int unboundBindableSlotCount_ = 0;
     int streamingSlotCount_ = 0;
+    int readyPcCount_ = 0;
+    QString firstReadyPcName_;
     QString firstOnlineName_;
     QString keepAwakeReach_ = QStringLiteral("off");
     bool keepAwakeLid_ = false;
@@ -981,6 +1013,9 @@ class AppViewModel : public QObject {
     bool customConnectionBusy_ = false;
     QString customConnectionError_;
     std::uint64_t customConnectionGen_ = 0;
+    bool editAddressBusy_ = false;
+    QString editAddressError_;
+    std::uint64_t editAddressGen_ = 0;
 
     // Empty when no capture is running. The rawJoystickInput relay filters to it
     // so only the capturing slot's page sees the event.

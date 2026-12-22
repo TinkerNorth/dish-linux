@@ -86,6 +86,7 @@ Button {
                 width: Tokens.glyphSm
                 height: Tokens.glyphSm
                 glyph: control.iconGlyph.length > 0 ? control.iconGlyph : "gear"
+                tintColor: control.foreground
                 anchors.verticalCenter: parent.verticalCenter
             }
 

@@ -141,7 +141,7 @@ Item {
                 size: DishButton.Small
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                Accessible.name: qsTr("Configure binding")
+                Accessible.name: qsTr("Edit binding")
                 onClicked: strip.editRequested()
             }
         }

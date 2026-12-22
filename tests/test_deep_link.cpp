@@ -30,6 +30,7 @@ TEST_CASE("parseDeepLink: accepts all allowlisted static destinations", "[deepli
     REQUIRE(homeUpper.has_value());
     CHECK(homeUpper->target == DeepLinkTarget::Home);
 
+    CHECK(parseDeepLink("dish://bindings")->target == DeepLinkTarget::Home);
     CHECK(parseDeepLink("dish://controllers")->target == DeepLinkTarget::Controllers);
     CHECK(parseDeepLink("dish://connections/")->target == DeepLinkTarget::Connections);
     CHECK(parseDeepLink("dish://settings")->target == DeepLinkTarget::Settings);
@@ -61,6 +62,17 @@ TEST_CASE("parseDeepLink: decodes controller(s)/<id> and pc/connections/<id> saf
     REQUIRE(connPlural.has_value());
     CHECK(connPlural->target == DeepLinkTarget::PcDetail);
     CHECK(connPlural->id == "host-uuid-1234");
+
+    // D-88 read-only binding deep link: dish://binding/<id> and dish://bindings/<id>.
+    const auto binding = parseDeepLink("dish://binding/sdl%3A0-dualsense");
+    REQUIRE(binding.has_value());
+    CHECK(binding->target == DeepLinkTarget::BindingDetail);
+    CHECK(binding->id == "sdl:0-dualsense");
+
+    const auto bindingPlural = parseDeepLink("dish://bindings/sdl%3A0-dualsense/");
+    REQUIRE(bindingPlural.has_value());
+    CHECK(bindingPlural->target == DeepLinkTarget::BindingDetail);
+    CHECK(bindingPlural->id == "sdl:0-dualsense");
 }
 
 TEST_CASE("parseDeepLink: custom-connection prefills address/host, transport/protocol, and name",
@@ -162,6 +174,12 @@ TEST_CASE("parseDeepLink: rejects unknown, mutating, malformed, or unsafe URIs",
     // Authority tricks, path traversal, nested paths, and missing ids.
     CHECK_FALSE(parseDeepLink("dish://user@home").has_value());
     CHECK_FALSE(parseDeepLink("dish://home:8080").has_value());
+    CHECK_FALSE(parseDeepLink("dish://binding").has_value());
+    CHECK_FALSE(parseDeepLink("dish://binding/").has_value());
+    CHECK_FALSE(parseDeepLink("dish://binding/..").has_value());
+    CHECK_FALSE(parseDeepLink("dish://bindings/..").has_value());
+    CHECK_FALSE(parseDeepLink("dish://binding/a/b").has_value());
+    CHECK_FALSE(parseDeepLink("dish://bindings/a/b").has_value());
     CHECK_FALSE(parseDeepLink("dish://controller").has_value());
     CHECK_FALSE(parseDeepLink("dish://controller/").has_value());
     CHECK_FALSE(parseDeepLink("dish://controller/..").has_value());

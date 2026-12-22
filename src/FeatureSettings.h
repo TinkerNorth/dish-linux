@@ -6,6 +6,7 @@
 #include "core/input/PumpPacing.h"
 
 #include <QObject>
+#include <QSet>
 #include <QSettings>
 #include <QString>
 
@@ -47,6 +48,14 @@ class FeatureSettings : public QObject {
 
     bool lightbarFollowGame() const { return lightbarFollowGame_.load(std::memory_order_relaxed); }
 
+    // Per-controller light-bar override (D-88). Defaults to true (FollowGame);
+    // combined with global lightbarFollowGame() in SlotRouter::liveRoute() +
+    // lock-free hot receive paths. Main-thread only.
+    bool slotLightbarFollowGame(const QString& slotId) const;
+    void setSlotLightbarFollowGame(const QString& slotId, bool followGame);
+    void forgetSlotLightbar(const QString& slotId);
+    void carrySlotLightbar(const QString& fromSlotId, const QString& toSlotId);
+
     bool motionEnabled() const { return motionEnabledAtomic_.load(std::memory_order_relaxed); }
     void setMotionEnabled(bool enabled);
 
@@ -65,9 +74,11 @@ class FeatureSettings : public QObject {
 
   private:
     void load();
+    void saveSlotLightbarOverrides();
 
     std::unique_ptr<QSettings> settings_;
     LightbarMode lightbarMode_ = LightbarMode::FollowGame;
+    QSet<QString> lightbarDisabledSlots_;
     bool motionEnabled_ = true;
     bool rumbleEnabled_ = true;
     bool touchpadEnabled_ = true;

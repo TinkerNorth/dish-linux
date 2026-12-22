@@ -46,8 +46,7 @@ QString directFailureToken(const std::optional<reducer::DirectClaimFailure>& fai
 
 QString dotColorToken(const models::ControllerSlot& s) {
     if (!s.boundStatus.has_value()) { return QStringLiteral("muted"); }
-    return s.boundStatus->live == models::LinkState::Connected ? QStringLiteral("success")
-                                                               : QStringLiteral("warning");
+    return s.streaming() ? QStringLiteral("success") : QStringLiteral("warning");
 }
 
 } // namespace
@@ -123,6 +122,16 @@ SlotListModel::satelliteFieldFor(const models::ControllerSlot& s,
                    : QString();
     case SatLatencySamplesRole:
         return row != nullptr ? row->latencySamples : 0;
+    case SatMaxControllersRole:
+        return row != nullptr ? row->maxControllers : 0;
+    case SatYourSlotsRole:
+        return row != nullptr ? row->yourSlots : 0;
+    case SatOtherSlotsRole:
+        return row != nullptr ? row->otherSlots : 0;
+    case SatSessionFailureRole:
+        return row != nullptr ? QString::fromStdString(row->sessionFailure) : QString();
+    case SatCloseReasonRole:
+        return row != nullptr ? QString::fromStdString(row->closeReason) : QString();
     default:
         return std::nullopt;
     }
@@ -142,7 +151,9 @@ std::optional<QVariant> SlotListModel::identityFieldFor(const models::Controller
     case BoundLabelRole:
         return s.boundStatus.has_value() ? s.boundStatus->label : QString();
     case LiveRole:
-        return s.boundStatus.has_value() && s.boundStatus->live == models::LinkState::Connected;
+        return s.streaming();
+    case BindingFailureRole:
+        return tokens::bindingFailureToken(s.bindingResult);
     case DotColorRole:
         return dotColorToken(s);
     case UsbDirectRole:
@@ -153,8 +164,14 @@ std::optional<QVariant> SlotListModel::identityFieldFor(const models::Controller
         return s.remappable;
     case EmulateNameRole:
         return s.emulateName;
+    case IsMoonlightBindingRole:
+        return s.isMoonlightBinding;
+    case BindingSlotOrdinalRole:
+        return s.bindingSlotOrdinal;
+    case BindingHostCapacityRole:
+        return s.bindingHostCapacity;
     case RegisteringRole:
-        return s.registering;
+        return s.registering();
     case BindableRole:
         return s.bindable;
     default:
@@ -174,6 +191,16 @@ std::optional<QVariant> SlotListModel::capabilityFieldFor(const models::Controll
         return s.capabilities.hasTouchpad;
     case HasRumbleRole:
         return s.capabilities.hasRumble;
+    case HasTriggerEffectsRole:
+        return s.capabilities.hasTriggerEffects;
+    case HasTriggerRumbleRole:
+        return s.capabilities.hasTriggerRumble;
+    case HasMicRouteRole:
+        return s.capabilities.hasMicRoute;
+    case HasSpeakerRouteRole:
+        return s.capabilities.hasSpeakerRoute;
+    case HasHapticRouteRole:
+        return s.capabilities.hasHapticRoute;
     case UsbIdRole:
         return tokens::usbIdToken(s.vendorId, s.productId);
     case VerifiedModelRole:
@@ -257,6 +284,7 @@ QHash<int, QByteArray> SlotListModel::roleNames() const {
         {RemappableRole, "remappable"},
         {EmulateNameRole, "emulateName"},
         {RegisteringRole, "registering"},
+        {BindingFailureRole, "bindingFailure"},
         {BindableRole, "bindable"},
         {HasMotionRole, "hasMotion"},
         {HasLightbarRole, "hasLightbar"},
@@ -290,13 +318,27 @@ QHash<int, QByteArray> SlotListModel::roleNames() const {
         {UsbIdRole, "usbId"},
         {MicArmedRole, "micArmed"},
         {MicMutedRole, "micMuted"},
+        {HasTriggerEffectsRole, "hasTriggerEffects"},
+        {HasTriggerRumbleRole, "hasTriggerRumble"},
+        {HasMicRouteRole, "hasMicRoute"},
+        {HasSpeakerRouteRole, "hasSpeakerRoute"},
+        {HasHapticRouteRole, "hasHapticRoute"},
+        {IsMoonlightBindingRole, "isMoonlightBinding"},
+        {BindingSlotOrdinalRole, "bindingSlotOrdinal"},
+        {BindingHostCapacityRole, "bindingHostCapacity"},
+        {SatMaxControllersRole, "satMaxControllers"},
+        {SatYourSlotsRole, "satYourSlots"},
+        {SatOtherSlotsRole, "satOtherSlots"},
+        {SatSessionFailureRole, "satSessionFailure"},
+        {SatCloseReasonRole, "satCloseReason"},
     };
 }
 
 const QList<int>& SlotListModel::joinRoleIds() {
     static const QList<int> kJoinRoles{
-        SatIpRole,    SatLinkStateRole,   SatChipRole,           SatDotColorRole,
-        SatGlyphRole, SatLatencyTextRole, SatLatencySamplesRole,
+        SatIpRole,        SatLinkStateRole,   SatChipRole,           SatDotColorRole,
+        SatGlyphRole,     SatLatencyTextRole, SatLatencySamplesRole, SatMaxControllersRole,
+        SatYourSlotsRole, SatOtherSlotsRole,  SatSessionFailureRole, SatCloseReasonRole,
     };
     return kJoinRoles;
 }
@@ -315,6 +357,7 @@ const QList<int>& SlotListModel::allRoleIds() {
         RemappableRole,
         EmulateNameRole,
         RegisteringRole,
+        BindingFailureRole,
         BindableRole,
         HasMotionRole,
         HasLightbarRole,
@@ -348,6 +391,19 @@ const QList<int>& SlotListModel::allRoleIds() {
         UsbIdRole,
         MicArmedRole,
         MicMutedRole,
+        HasTriggerEffectsRole,
+        HasTriggerRumbleRole,
+        HasMicRouteRole,
+        HasSpeakerRouteRole,
+        HasHapticRouteRole,
+        IsMoonlightBindingRole,
+        BindingSlotOrdinalRole,
+        BindingHostCapacityRole,
+        SatMaxControllersRole,
+        SatYourSlotsRole,
+        SatOtherSlotsRole,
+        SatSessionFailureRole,
+        SatCloseReasonRole,
     };
     return kRoles;
 }

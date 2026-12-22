@@ -23,6 +23,13 @@
     <file alias="bluetooth-pairing-animated.svg">brand/bluetooth-pairing-animated.svg</file>
     <file alias="bluetooth-searching.svg">brand/bluetooth-searching.svg</file>
     <file alias="bluetooth-searching-animated.svg">brand/bluetooth-searching-animated.svg</file>
+    <file alias="cap-lightbar.svg">brand/cap-lightbar.svg</file>
+    <file alias="cap-mic.svg">brand/cap-mic.svg</file>
+    <file alias="cap-motion.svg">brand/cap-motion.svg</file>
+    <file alias="cap-rumble.svg">brand/cap-rumble.svg</file>
+    <file alias="cap-speaker.svg">brand/cap-speaker.svg</file>
+    <file alias="cap-touchpad.svg">brand/cap-touchpad.svg</file>
+    <file alias="cap-trigger-effects.svg">brand/cap-trigger-effects.svg</file>
     <file alias="dish.svg">brand/dish.svg</file>
     <!-- The app MARK (satellite dish in a gear): the identity glyph, distinct
          from `dish.svg`, the plain dish silhouette the wire vocabulary draws. -->
@@ -35,6 +42,7 @@
     <file alias="dish-receiving-animated.svg">brand/dish-receiving-animated.svg</file>
     <file alias="dish-scanning-animated.svg">brand/dish-scanning-animated.svg</file>
     <file alias="gear.svg">brand/gear.svg</file>
+    <file alias="link.svg">brand/link.svg</file>
     <file alias="pad.svg">brand/pad.svg</file>
     <!-- The rail collapse control. Linux draws no title bar of its own, so the
          toggle lives at the rail head and needs a glyph of its own. -->
@@ -47,5 +55,6 @@
     <file alias="satellite-master.svg">brand/satellite-master.svg</file>
     <file alias="satellite-off.svg">brand/satellite-off.svg</file>
     <file alias="satellite-orbiting-animated.svg">brand/satellite-orbiting-animated.svg</file>
+    <file alias="tune.svg">brand/tune.svg</file>
   </qresource>
 </RCC>

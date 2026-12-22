@@ -24,6 +24,29 @@
         <translation>Set up Dish</translation>
     </message>
     <message>
+        <source>Edit binding</source>
+        <translation>Edit binding</translation>
+    </message>
+    <message>
+        <source>Add a binding</source>
+        <translation>Add a binding</translation>
+    </message>
+    <message>
+        <source>That binding wasn’t found.</source>
+        <translation>That binding wasn’t found.</translation>
+    </message>
+    <message>
+        <source>Ready · %1</source>
+        <translation>Ready · %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n PC(s) ready</source>
+        <translation>
+            <numerusform>%n PC ready</numerusform>
+            <numerusform>%n PCs ready</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Streaming to %1</source>
         <translation>Streaming to %1</translation>
     </message>
@@ -93,8 +116,8 @@
         <translation>Collapse navigation</translation>
     </message>
     <message>
-        <source>Set up</source>
-        <translation>Set up</translation>
+        <source>Add a controller</source>
+        <translation>Add a controller</translation>
     </message>
     <message>
         <source>Dish %1</source>
@@ -169,7 +192,97 @@
     </message>
 </context>
 <context>
+    <name>BindingCard</name>
+    <message>
+        <source>No active bindings</source>
+        <translation>No active bindings</translation>
+    </message>
+    <message>
+        <source>Connect a controller to a PC to start playing.</source>
+        <translation>Connect a controller to a PC to start playing.</translation>
+    </message>
+    <message>
+        <source>Add a binding</source>
+        <translation>Add a binding</translation>
+    </message>
+    <message>
+        <source>Emulate as %1. Slot %2. Rates %3.</source>
+        <translation>Emulate as %1. Slot %2. Rates %3.</translation>
+    </message>
+    <message>
+        <source>Emulate as</source>
+        <translation>Emulate as</translation>
+    </message>
+    <message>
+        <source>Slot</source>
+        <translation>Slot</translation>
+    </message>
+    <message>
+        <source>Rates</source>
+        <translation>Rates</translation>
+    </message>
+    <message>
+        <source>Edit binding</source>
+        <translation>Edit binding</translation>
+    </message>
+</context>
+<context>
+    <name>BindingContextMenu</name>
+    <message>
+        <source>Edit binding</source>
+        <translation>Edit binding</translation>
+    </message>
+    <message>
+        <source>Unbound from %1</source>
+        <translation>Unbound from %1</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Undo</translation>
+    </message>
+    <message>
+        <source>Binding removed</source>
+        <translation>Binding removed</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Open</translation>
+    </message>
+    <message>
+        <source>Unbind</source>
+        <translation>Unbind</translation>
+    </message>
+    <message>
+        <source>its PC</source>
+        <translation>its PC</translation>
+    </message>
+    <message>
+        <source>Unbind %1?</source>
+        <translation>Unbind %1?</translation>
+    </message>
+    <message>
+        <source>Streaming from this controller to %1 will stop immediately.</source>
+        <translation>Streaming from this controller to %1 will stop immediately.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancel</translation>
+    </message>
+</context>
+<context>
     <name>BindingDraft</name>
+    <message>
+        <source>Switch to Standard</source>
+        <translation>Switch to Standard</translation>
+    </message>
+    <message>
+        <source>Switch to Direct</source>
+        <translation>Switch to Direct</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Allow</translation>
+    </message>
     <message>
         <source>Buttons &amp; sticks</source>
         <translation>Buttons &amp; sticks</translation>
@@ -370,8 +483,8 @@
         <translation>Edit ›</translation>
     </message>
     <message>
-        <source>Configure binding</source>
-        <translation>Configure binding</translation>
+        <source>Edit binding</source>
+        <translation>Edit binding</translation>
     </message>
     <message numerus="yes">
         <source>Show %n more binding settings</source>
@@ -492,6 +605,10 @@
     <message>
         <source>Connections</source>
         <translation>Connections</translation>
+    </message>
+    <message>
+        <source>Driver unavailable</source>
+        <translation>Driver unavailable</translation>
     </message>
     <message numerus="yes">
         <source>%n online</source>
@@ -736,26 +853,6 @@
         <translation>Wired or Bluetooth.</translation>
     </message>
     <message>
-        <source>Sends to %1. Emulate as %2. Rates %3.</source>
-        <translation>Sends to %1. Emulate as %2. Rates %3.</translation>
-    </message>
-    <message>
-        <source>Sends to</source>
-        <translation>Sends to</translation>
-    </message>
-    <message>
-        <source>Emulate as</source>
-        <translation>Emulate as</translation>
-    </message>
-    <message>
-        <source>Rates</source>
-        <translation>Rates</translation>
-    </message>
-    <message>
-        <source>Configure binding</source>
-        <translation>Configure binding</translation>
-    </message>
-    <message>
         <source>No controllers yet</source>
         <translation>No controllers yet</translation>
     </message>
@@ -763,12 +860,40 @@
         <source>Add a controller</source>
         <translation>Add a controller</translation>
     </message>
+    <message>
+        <source>Sticks &amp; buttons</source>
+        <translation>Sticks &amp; buttons</translation>
+    </message>
+    <message>
+        <source>Not bound</source>
+        <translation>Not bound</translation>
+    </message>
+    <message>
+        <source>Supports %1. Binding %2.</source>
+        <translation>Supports %1. Binding %2.</translation>
+    </message>
+    <message>
+        <source>Supports</source>
+        <translation>Supports</translation>
+    </message>
+    <message>
+        <source>Binding</source>
+        <translation>Binding</translation>
+    </message>
 </context>
 <context>
     <name>ControllerContextMenu</name>
     <message>
         <source>Controller</source>
         <translation>Controller</translation>
+    </message>
+    <message>
+        <source>Edit binding</source>
+        <translation>Edit binding</translation>
+    </message>
+    <message>
+        <source>Add a binding</source>
+        <translation>Add a binding</translation>
     </message>
     <message>
         <source>Unbound from %1</source>
@@ -787,16 +912,16 @@
         <translation>Open</translation>
     </message>
     <message>
-        <source>Configure binding…</source>
-        <translation>Configure binding…</translation>
+        <source>Switch</source>
+        <translation>Switch</translation>
     </message>
     <message>
-        <source>Bind…</source>
-        <translation>Bind…</translation>
+        <source>Open binding</source>
+        <translation>Open binding</translation>
     </message>
     <message>
-        <source>Configure controls…</source>
-        <translation>Configure controls…</translation>
+        <source>Bind</source>
+        <translation>Bind</translation>
     </message>
     <message>
         <source>Configure controls</source>
@@ -877,112 +1002,12 @@
         <translation>Verified model</translation>
     </message>
     <message>
-        <source>Auto (Match controller)</source>
-        <translation>Auto (Match controller)</translation>
-    </message>
-    <message>
-        <source>PlayStation if motion-capable, otherwise Xbox.</source>
-        <translation>PlayStation if motion-capable, otherwise Xbox.</translation>
-    </message>
-    <message>
-        <source>Xbox</source>
-        <translation>Xbox</translation>
-    </message>
-    <message>
-        <source>Broadest Windows game compatibility.</source>
-        <translation>Broadest Windows game compatibility.</translation>
-    </message>
-    <message>
-        <source>PlayStation</source>
-        <translation>PlayStation</translation>
-    </message>
-    <message>
-        <source>Carries gyro and touchpad over Moonlight.</source>
-        <translation>Carries gyro and touchpad over Moonlight.</translation>
-    </message>
-    <message>
-        <source>Nintendo</source>
-        <translation>Nintendo</translation>
-    </message>
-    <message>
-        <source>Nintendo Switch Pro layout.</source>
-        <translation>Nintendo Switch Pro layout.</translation>
-    </message>
-    <message>
-        <source>The host’s virtual controller driver isn’t ready. Check Satellite on the PC and try again.</source>
-        <translation>The host’s virtual controller driver isn’t ready. Check Satellite on the PC and try again.</translation>
-    </message>
-    <message>
-        <source>Couldn’t switch the USB controller cleanly. Replug the controller and try again.</source>
-        <translation>Couldn’t switch the USB controller cleanly. Replug the controller and try again.</translation>
-    </message>
-    <message>
-        <source>The PC is busy right now (all slots or capacity are in use). Try again in a moment.</source>
-        <translation>The PC is busy right now (all slots or capacity are in use). Try again in a moment.</translation>
-    </message>
-    <message>
-        <source>Couldn’t reach %1. Make sure it’s online and try again.</source>
-        <translation>Couldn’t reach %1. Make sure it’s online and try again.</translation>
-    </message>
-    <message>
-        <source>%1 rejected the binding request. Try again or pick another controller type.</source>
-        <translation>%1 rejected the binding request. Try again or pick another controller type.</translation>
-    </message>
-    <message>
-        <source>This controller was disconnected before the binding finished.</source>
-        <translation>This controller was disconnected before the binding finished.</translation>
-    </message>
-    <message>
-        <source>Couldn’t apply the binding. Try again.</source>
-        <translation>Couldn’t apply the binding. Try again.</translation>
-    </message>
-    <message>
-        <source>Unbound from %1</source>
-        <translation>Unbound from %1</translation>
-    </message>
-    <message>
-        <source>Undo</source>
-        <translation>Undo</translation>
-    </message>
-    <message>
-        <source>Binding removed</source>
-        <translation>Binding removed</translation>
-    </message>
-    <message>
-        <source>Binding applied (using Standard USB mode)</source>
-        <translation>Binding applied (using Standard USB mode)</translation>
-    </message>
-    <message>
-        <source>Binding applied</source>
-        <translation>Binding applied</translation>
-    </message>
-    <message>
         <source>This controller was unplugged or turned off.</source>
         <translation>This controller was unplugged or turned off.</translation>
     </message>
     <message>
         <source>Back</source>
         <translation>Back</translation>
-    </message>
-    <message>
-        <source>Try again</source>
-        <translation>Try again</translation>
-    </message>
-    <message>
-        <source>Sending to %1</source>
-        <translation>Sending to %1</translation>
-    </message>
-    <message>
-        <source>Ready to bind</source>
-        <translation>Ready to bind</translation>
-    </message>
-    <message>
-        <source>Emulate as %1</source>
-        <translation>Emulate as %1</translation>
-    </message>
-    <message>
-        <source>Open PC</source>
-        <translation>Open PC</translation>
     </message>
     <message>
         <source>motion %1</source>
@@ -1003,58 +1028,6 @@
     <message>
         <source>Direct uses raw HID over USB for native polling, touchpad, gyro, and adaptive features. Standard uses SDL.</source>
         <translation>Direct uses raw HID over USB for native polling, touchpad, gyro, and adaptive features. Standard uses SDL.</translation>
-    </message>
-    <message>
-        <source>Sends to</source>
-        <translation>Sends to</translation>
-    </message>
-    <message>
-        <source>No PCs saved yet. Add a Satellite or Moonlight PC to start binding.</source>
-        <translation>No PCs saved yet. Add a Satellite or Moonlight PC to start binding.</translation>
-    </message>
-    <message>
-        <source>Online</source>
-        <translation>Online</translation>
-    </message>
-    <message>
-        <source>Offline</source>
-        <translation>Offline</translation>
-    </message>
-    <message>
-        <source>Satellite · %1 · %2 of %3 slots</source>
-        <translation>Satellite · %1 · %2 of %3 slots</translation>
-    </message>
-    <message>
-        <source>Ready</source>
-        <translation>Ready</translation>
-    </message>
-    <message>
-        <source>Pair needed</source>
-        <translation>Pair needed</translation>
-    </message>
-    <message>
-        <source>Moonlight · %1 · %2 of 4 slots</source>
-        <translation>Moonlight · %1 · %2 of 4 slots</translation>
-    </message>
-    <message>
-        <source>%1 is at capacity (%2 slots). Applying will unbind %3.</source>
-        <translation>%1 is at capacity (%2 slots). Applying will unbind %3.</translation>
-    </message>
-    <message>
-        <source>Emulate as</source>
-        <translation>Emulate as</translation>
-    </message>
-    <message>
-        <source>Last used on %1</source>
-        <translation>Last used on %1</translation>
-    </message>
-    <message>
-        <source>Retry</source>
-        <translation>Retry</translation>
-    </message>
-    <message>
-        <source>What reaches your game</source>
-        <translation>What reaches your game</translation>
     </message>
     <message>
         <source>This controller</source>
@@ -1121,6 +1094,66 @@
         <translation>Microphone</translation>
     </message>
     <message>
+        <source>Trigger rumble</source>
+        <translation>Trigger rumble</translation>
+    </message>
+    <message>
+        <source>Adaptive triggers</source>
+        <translation>Adaptive triggers</translation>
+    </message>
+    <message>
+        <source>Light bar</source>
+        <translation>Light bar</translation>
+    </message>
+    <message>
+        <source>Extended buttons</source>
+        <translation>Extended buttons</translation>
+    </message>
+    <message>
+        <source>Haptic audio</source>
+        <translation>Haptic audio</translation>
+    </message>
+    <message>
+        <source>Edit binding</source>
+        <translation>Edit binding</translation>
+    </message>
+    <message>
+        <source>Add a binding</source>
+        <translation>Add a binding</translation>
+    </message>
+    <message>
+        <source>Streaming · %1</source>
+        <translation>Streaming · %1</translation>
+    </message>
+    <message>
+        <source>Waiting · %1</source>
+        <translation>Waiting · %1</translation>
+    </message>
+    <message>
+        <source>Not bound</source>
+        <translation>Not bound</translation>
+    </message>
+    <message>
+        <source>%1 · Emulate as %2</source>
+        <translation>%1 · Emulate as %2</translation>
+    </message>
+    <message>
+        <source>Open binding ›</source>
+        <translation>Open binding ›</translation>
+    </message>
+    <message>
+        <source>Let games set this controller’s light bar colour, or keep it off.</source>
+        <translation>Let games set this controller’s light bar colour, or keep it off.</translation>
+    </message>
+    <message>
+        <source>Light bar is currently turned off globally in Settings &gt; Forwarded features.</source>
+        <translation>Light bar is currently turned off globally in Settings &gt; Forwarded features.</translation>
+    </message>
+    <message>
+        <source>Follow game</source>
+        <translation>Follow game</translation>
+    </message>
+    <message>
         <source>Opt-in per controller. Streams this controller’s built-in microphone to the PC.</source>
         <translation>Opt-in per controller. Streams this controller’s built-in microphone to the PC.</translation>
     </message>
@@ -1141,16 +1174,40 @@
         <translation>Mute mic</translation>
     </message>
     <message>
+        <source>Hardware capabilities</source>
+        <translation>Hardware capabilities</translation>
+    </message>
+    <message>
+        <source>Sticks &amp; buttons</source>
+        <translation>Sticks &amp; buttons</translation>
+    </message>
+    <message>
+        <source>Tuning &amp; hardware tools</source>
+        <translation>Tuning &amp; hardware tools</translation>
+    </message>
+    <message>
+        <source>Dead zones</source>
+        <translation>Dead zones</translation>
+    </message>
+    <message>
+        <source>Inspect live axes, triggers, buttons, and test hardware feedback.</source>
+        <translation>Inspect live axes, triggers, buttons, and test hardware feedback.</translation>
+    </message>
+    <message>
         <source>Speaker</source>
         <translation>Speaker</translation>
     </message>
     <message>
-        <source>Play game audio through this controller’s speaker.</source>
-        <translation>Play game audio through this controller’s speaker.</translation>
+        <source>Speaker &amp; haptics</source>
+        <translation>Speaker &amp; haptics</translation>
     </message>
     <message>
-        <source>Dead zones &amp; motion</source>
-        <translation>Dead zones &amp; motion</translation>
+        <source>Play game audio and haptic waveforms through this controller.</source>
+        <translation>Play game audio and haptic waveforms through this controller.</translation>
+    </message>
+    <message>
+        <source>Play game audio through this controller’s speaker.</source>
+        <translation>Play game audio through this controller’s speaker.</translation>
     </message>
     <message>
         <source>Adjust stick and trigger dead zones.</source>
@@ -1169,10 +1226,6 @@
         <translation>Check buttons &amp; sticks</translation>
     </message>
     <message>
-        <source>Inspect live axes, triggers, and buttons on this controller.</source>
-        <translation>Inspect live axes, triggers, and buttons on this controller.</translation>
-    </message>
-    <message>
         <source>Controller inspector</source>
         <translation>Controller inspector</translation>
     </message>
@@ -1189,64 +1242,8 @@
         <translation>Diagnostics</translation>
     </message>
     <message>
-        <source>Unbind</source>
-        <translation>Unbind</translation>
-    </message>
-    <message>
-        <source>Discard</source>
-        <translation>Discard</translation>
-    </message>
-    <message>
-        <source>Apply</source>
-        <translation>Apply</translation>
-    </message>
-    <message>
         <source>Bind</source>
         <translation>Bind</translation>
-    </message>
-    <message>
-        <source>Controller connection</source>
-        <translation>Controller connection</translation>
-    </message>
-    <message>
-        <source>Destination PC</source>
-        <translation>Destination PC</translation>
-    </message>
-    <message>
-        <source>Still waiting for the kernel to hand over the controller…</source>
-        <translation>Still waiting for the kernel to hand over the controller…</translation>
-    </message>
-    <message>
-        <source>Unbind %1?</source>
-        <translation>Unbind %1?</translation>
-    </message>
-    <message>
-        <source>Streaming from this controller to %1 will stop immediately.</source>
-        <translation>Streaming from this controller to %1 will stop immediately.</translation>
-    </message>
-    <message>
-        <source>its PC</source>
-        <translation>its PC</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>Cancel</translation>
-    </message>
-    <message>
-        <source>Unsaved changes</source>
-        <translation>Unsaved changes</translation>
-    </message>
-    <message>
-        <source>Discard binding edits?</source>
-        <translation>Discard binding edits?</translation>
-    </message>
-    <message>
-        <source>Your changes to USB access mode, Destination, or Emulate as haven’t been applied yet.</source>
-        <translation>Your changes to USB access mode, Destination, or Emulate as haven’t been applied yet.</translation>
-    </message>
-    <message>
-        <source>Keep editing</source>
-        <translation>Keep editing</translation>
     </message>
     <message>
         <source>Battery: wired</source>
@@ -1287,14 +1284,6 @@
     <message>
         <source>The controller disconnected during the Direct claim. Replug to retry.</source>
         <translation>The controller disconnected during the Direct claim. Replug to retry.</translation>
-    </message>
-    <message>
-        <source>Manage connections</source>
-        <translation>Manage connections</translation>
-    </message>
-    <message>
-        <source>Custom connection</source>
-        <translation>Custom connection</translation>
     </message>
 </context>
 <context>
@@ -1338,24 +1327,44 @@
         <translation>Standard</translation>
     </message>
     <message>
+        <source>Open binding</source>
+        <translation>Open binding</translation>
+    </message>
+    <message>
+        <source>Motion</source>
+        <translation>Motion</translation>
+    </message>
+    <message>
+        <source>Touchpad</source>
+        <translation>Touchpad</translation>
+    </message>
+    <message>
+        <source>Rumble</source>
+        <translation>Rumble</translation>
+    </message>
+    <message>
+        <source>Adaptive triggers</source>
+        <translation>Adaptive triggers</translation>
+    </message>
+    <message>
+        <source>Light bar</source>
+        <translation>Light bar</translation>
+    </message>
+    <message>
+        <source>Microphone</source>
+        <translation>Microphone</translation>
+    </message>
+    <message>
+        <source>Speaker</source>
+        <translation>Speaker</translation>
+    </message>
+    <message>
         <source>Not bound</source>
         <translation>Not bound</translation>
     </message>
     <message>
-        <source>—</source>
-        <translation>—</translation>
-    </message>
-    <message>
-        <source>Configure binding</source>
-        <translation>Configure binding</translation>
-    </message>
-    <message>
         <source>Bind</source>
         <translation>Bind</translation>
-    </message>
-    <message>
-        <source>Open</source>
-        <translation>Open</translation>
     </message>
     <message>
         <source>Direct USB access needs a udev rule</source>
@@ -1418,6 +1427,14 @@
         <translation>Controller</translation>
     </message>
     <message>
+        <source>Edit binding</source>
+        <translation>Edit binding</translation>
+    </message>
+    <message>
+        <source>Add a binding</source>
+        <translation>Add a binding</translation>
+    </message>
+    <message>
         <source>Wired</source>
         <translation>Wired</translation>
     </message>
@@ -1434,64 +1451,60 @@
         <translation>%1%</translation>
     </message>
     <message>
-        <source>Idle</source>
-        <translation>Idle</translation>
+        <source>Streaming · %1</source>
+        <translation>Streaming · %1</translation>
     </message>
     <message>
-        <source>Gyro %1 Hz</source>
-        <translation>Gyro %1 Hz</translation>
+        <source>Checking… · %1</source>
+        <translation>Checking… · %1</translation>
     </message>
     <message>
-        <source>Poll %1 Hz</source>
-        <translation>Poll %1 Hz</translation>
+        <source>Waiting · %1</source>
+        <translation>Waiting · %1</translation>
     </message>
     <message>
-        <source>Live</source>
-        <translation>Live</translation>
+        <source>Not connected</source>
+        <translation>Not connected</translation>
     </message>
     <message>
-        <source>Registering controller…</source>
-        <translation>Registering controller…</translation>
+        <source>Needs permission</source>
+        <translation>Needs permission</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Allow</translation>
+    </message>
+    <message>
+        <source>Needs Direct</source>
+        <translation>Needs Direct</translation>
+    </message>
+    <message>
+        <source>Switch</source>
+        <translation>Switch</translation>
+    </message>
+    <message>
+        <source>Replug controller</source>
+        <translation>Replug controller</translation>
+    </message>
+    <message>
+        <source>Layout guessed</source>
+        <translation>Layout guessed</translation>
+    </message>
+    <message>
+        <source>Direct available</source>
+        <translation>Direct available</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Connected</translation>
     </message>
     <message>
         <source>Switching to Direct…</source>
         <translation>Switching to Direct…</translation>
     </message>
     <message>
-        <source>Turn on paired controller</source>
-        <translation>Turn on paired controller</translation>
-    </message>
-    <message>
-        <source>Replug to finish switching</source>
-        <translation>Replug to finish switching</translation>
-    </message>
-    <message>
-        <source>Details</source>
-        <translation>Details</translation>
-    </message>
-    <message>
         <source>Standard mode stuck</source>
         <translation>Standard mode stuck</translation>
-    </message>
-    <message>
-        <source>Direct needs attention</source>
-        <translation>Direct needs attention</translation>
-    </message>
-    <message>
-        <source>Streaming</source>
-        <translation>Streaming</translation>
-    </message>
-    <message>
-        <source>Connecting…</source>
-        <translation>Connecting…</translation>
-    </message>
-    <message>
-        <source>Pairing required</source>
-        <translation>Pairing required</translation>
-    </message>
-    <message>
-        <source>Bound · PC offline</source>
-        <translation>Bound · PC offline</translation>
     </message>
 </context>
 <context>
@@ -1931,6 +1944,10 @@
     <message>
         <source>available</source>
         <translation>available</translation>
+    </message>
+    <message>
+        <source>idle</source>
+        <translation>idle</translation>
     </message>
     <message>
         <source>unavailable</source>
@@ -2627,6 +2644,305 @@
     </message>
 </context>
 <context>
+    <name>EditBindingPage</name>
+    <message>
+        <source>Edit binding</source>
+        <translation>Edit binding</translation>
+    </message>
+    <message>
+        <source>Add a binding</source>
+        <translation>Add a binding</translation>
+    </message>
+    <message>
+        <source>Binding</source>
+        <translation>Binding</translation>
+    </message>
+    <message>
+        <source>Controller disconnected</source>
+        <translation>Controller disconnected</translation>
+    </message>
+    <message>
+        <source>Bluetooth</source>
+        <translation>Bluetooth</translation>
+    </message>
+    <message>
+        <source>USB</source>
+        <translation>USB</translation>
+    </message>
+    <message>
+        <source>Direct</source>
+        <translation>Direct</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>Standard</translation>
+    </message>
+    <message>
+        <source>Verified model</source>
+        <translation>Verified model</translation>
+    </message>
+    <message>
+        <source>Auto (Match controller)</source>
+        <translation>Auto (Match controller)</translation>
+    </message>
+    <message>
+        <source>PlayStation if motion-capable, otherwise Xbox.</source>
+        <translation>PlayStation if motion-capable, otherwise Xbox.</translation>
+    </message>
+    <message>
+        <source>Xbox</source>
+        <translation>Xbox</translation>
+    </message>
+    <message>
+        <source>Broadest Windows game compatibility.</source>
+        <translation>Broadest Windows game compatibility.</translation>
+    </message>
+    <message>
+        <source>PlayStation</source>
+        <translation>PlayStation</translation>
+    </message>
+    <message>
+        <source>Carries gyro and touchpad over Moonlight.</source>
+        <translation>Carries gyro and touchpad over Moonlight.</translation>
+    </message>
+    <message>
+        <source>Nintendo</source>
+        <translation>Nintendo</translation>
+    </message>
+    <message>
+        <source>Nintendo Switch Pro layout.</source>
+        <translation>Nintendo Switch Pro layout.</translation>
+    </message>
+    <message>
+        <source>The host’s virtual controller driver isn’t ready. Check Satellite on the PC and try again.</source>
+        <translation>The host’s virtual controller driver isn’t ready. Check Satellite on the PC and try again.</translation>
+    </message>
+    <message>
+        <source>The PC couldn’t switch controller types. The previous type is still active.</source>
+        <translation>The PC couldn’t switch controller types. The previous type is still active.</translation>
+    </message>
+    <message>
+        <source>The PC is busy right now (all slots or capacity are in use). Try again in a moment.</source>
+        <translation>The PC is busy right now (all slots or capacity are in use). Try again in a moment.</translation>
+    </message>
+    <message>
+        <source>Couldn’t reach %1. Make sure it’s online and try again.</source>
+        <translation>Couldn’t reach %1. Make sure it’s online and try again.</translation>
+    </message>
+    <message>
+        <source>%1 rejected the binding request. Try again or pick another controller type.</source>
+        <translation>%1 rejected the binding request. Try again or pick another controller type.</translation>
+    </message>
+    <message>
+        <source>This controller was disconnected before the binding finished.</source>
+        <translation>This controller was disconnected before the binding finished.</translation>
+    </message>
+    <message>
+        <source>Couldn’t apply the binding. Try again.</source>
+        <translation>Couldn’t apply the binding. Try again.</translation>
+    </message>
+    <message>
+        <source>Unbound from %1</source>
+        <translation>Unbound from %1</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Undo</translation>
+    </message>
+    <message>
+        <source>Binding removed</source>
+        <translation>Binding removed</translation>
+    </message>
+    <message>
+        <source>Controller</source>
+        <translation>Controller</translation>
+    </message>
+    <message>
+        <source>Binding applied (using Standard USB mode)</source>
+        <translation>Binding applied (using Standard USB mode)</translation>
+    </message>
+    <message>
+        <source>Binding applied</source>
+        <translation>Binding applied</translation>
+    </message>
+    <message>
+        <source>This controller was unplugged or turned off.</source>
+        <translation>This controller was unplugged or turned off.</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Back</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Try again</translation>
+    </message>
+    <message>
+        <source>%1 · Sending to %2</source>
+        <translation>%1 · Sending to %2</translation>
+    </message>
+    <message>
+        <source>Open PC</source>
+        <translation>Open PC</translation>
+    </message>
+    <message>
+        <source>Controller settings ›</source>
+        <translation>Controller settings ›</translation>
+    </message>
+    <message>
+        <source>motion %1</source>
+        <translation>motion %1</translation>
+    </message>
+    <message>
+        <source>Switching USB access mode to Direct when you apply.</source>
+        <translation>Switching USB access mode to Direct when you apply.</translation>
+    </message>
+    <message>
+        <source>Switching USB access mode to Standard when you apply.</source>
+        <translation>Switching USB access mode to Standard when you apply.</translation>
+    </message>
+    <message>
+        <source>Revert</source>
+        <translation>Revert</translation>
+    </message>
+    <message>
+        <source>Destination</source>
+        <translation>Destination</translation>
+    </message>
+    <message>
+        <source>Manage connections</source>
+        <translation>Manage connections</translation>
+    </message>
+    <message>
+        <source>No PCs saved yet. Add a Satellite or Moonlight PC to start binding.</source>
+        <translation>No PCs saved yet. Add a Satellite or Moonlight PC to start binding.</translation>
+    </message>
+    <message>
+        <source>Custom connection</source>
+        <translation>Custom connection</translation>
+    </message>
+    <message>
+        <source>Online</source>
+        <translation>Online</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>Offline</translation>
+    </message>
+    <message>
+        <source>Satellite · %1 · %2 of %3 slots</source>
+        <translation>Satellite · %1 · %2 of %3 slots</translation>
+    </message>
+    <message>
+        <source>Ready</source>
+        <translation>Ready</translation>
+    </message>
+    <message>
+        <source>Pair needed</source>
+        <translation>Pair needed</translation>
+    </message>
+    <message>
+        <source>Moonlight · %1 · %2 of 4 slots</source>
+        <translation>Moonlight · %1 · %2 of 4 slots</translation>
+    </message>
+    <message>
+        <source>%1 is at capacity (%2 slots). Applying will unbind %3.</source>
+        <translation>%1 is at capacity (%2 slots). Applying will unbind %3.</translation>
+    </message>
+    <message>
+        <source>Emulate as</source>
+        <translation>Emulate as</translation>
+    </message>
+    <message>
+        <source>Last used on %1</source>
+        <translation>Last used on %1</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>Retry</translation>
+    </message>
+    <message>
+        <source>What reaches your game</source>
+        <translation>What reaches your game</translation>
+    </message>
+    <message>
+        <source>Unbind</source>
+        <translation>Unbind</translation>
+    </message>
+    <message>
+        <source>Discard</source>
+        <translation>Discard</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>Apply</translation>
+    </message>
+    <message>
+        <source>Bind</source>
+        <translation>Bind</translation>
+    </message>
+    <message>
+        <source>Controller connection</source>
+        <translation>Controller connection</translation>
+    </message>
+    <message>
+        <source>Destination PC</source>
+        <translation>Destination PC</translation>
+    </message>
+    <message>
+        <source>Still waiting for the kernel to hand over the controller…</source>
+        <translation>Still waiting for the kernel to hand over the controller…</translation>
+    </message>
+    <message>
+        <source>Unbind %1?</source>
+        <translation>Unbind %1?</translation>
+    </message>
+    <message>
+        <source>Streaming from this controller to %1 will stop immediately.</source>
+        <translation>Streaming from this controller to %1 will stop immediately.</translation>
+    </message>
+    <message>
+        <source>its PC</source>
+        <translation>its PC</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>Unsaved changes</source>
+        <translation>Unsaved changes</translation>
+    </message>
+    <message>
+        <source>Discard binding edits?</source>
+        <translation>Discard binding edits?</translation>
+    </message>
+    <message>
+        <source>Your changes to Destination or Emulate as haven’t been applied yet.</source>
+        <translation>Your changes to Destination or Emulate as haven’t been applied yet.</translation>
+    </message>
+    <message>
+        <source>Keep editing</source>
+        <translation>Keep editing</translation>
+    </message>
+    <message>
+        <source>Battery: wired</source>
+        <translation>Battery: wired</translation>
+    </message>
+    <message>
+        <source>Battery: full</source>
+        <translation>Battery: full</translation>
+    </message>
+    <message>
+        <source>Battery: %1%, charging</source>
+        <translation>Battery: %1%, charging</translation>
+    </message>
+    <message>
+        <source>Battery: %1%</source>
+        <translation>Battery: %1%</translation>
+    </message>
+</context>
+<context>
     <name>ErrorBanner</name>
     <message>
         <source>Retry</source>
@@ -2777,17 +3093,6 @@
         <source>Home</source>
         <translation>Home</translation>
     </message>
-    <message>
-        <source>Plug in a controller and add a PC to get started</source>
-        <translation>Plug in a controller and add a PC to get started</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n controller(s) streaming</source>
-        <translation>
-            <numerusform>%n controller streaming</numerusform>
-            <numerusform>%n controllers streaming</numerusform>
-        </translation>
-    </message>
     <message numerus="yes">
         <source>%n PC(s) online</source>
         <translation>
@@ -2800,117 +3105,12 @@
         <translation>Idle</translation>
     </message>
     <message>
-        <source>Controllers</source>
-        <translation>Controllers</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n connected</source>
-        <translation>
-            <numerusform>%n connected</numerusform>
-            <numerusform>%n connected</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>None connected</source>
-        <translation>None connected</translation>
-    </message>
-    <message>
-        <source>Set up</source>
-        <translation>Set up</translation>
-    </message>
-    <message>
-        <source>Not bound</source>
-        <translation>Not bound</translation>
-    </message>
-    <message>
-        <source>—</source>
-        <translation>—</translation>
-    </message>
-    <message>
-        <source>Configure binding</source>
-        <translation>Configure binding</translation>
-    </message>
-    <message>
-        <source>Bind</source>
-        <translation>Bind</translation>
-    </message>
-    <message>
-        <source>Details</source>
-        <translation>Details</translation>
-    </message>
-    <message>
-        <source>PCs</source>
-        <translation>PCs</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n online</source>
-        <translation>
-            <numerusform>%n online</numerusform>
-            <numerusform>%n online</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n paired</source>
-        <translation>
-            <numerusform>%n paired</numerusform>
-            <numerusform>%n paired</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>None paired</source>
-        <translation>None paired</translation>
-    </message>
-    <message>
-        <source>Satellite</source>
-        <translation>Satellite</translation>
-    </message>
-    <message>
-        <source>Moonlight</source>
-        <translation>Moonlight</translation>
-    </message>
-    <message>
         <source>Streaming</source>
         <translation>Streaming</translation>
     </message>
     <message>
-        <source>Starting…</source>
-        <translation>Starting…</translation>
-    </message>
-    <message>
-        <source>Couldn’t connect</source>
-        <translation>Couldn’t connect</translation>
-    </message>
-    <message>
-        <source>Not paired</source>
-        <translation>Not paired</translation>
-    </message>
-    <message>
-        <source>Paired</source>
-        <translation>Paired</translation>
-    </message>
-    <message>
         <source>Pair</source>
         <translation>Pair</translation>
-    </message>
-    <message>
-        <source>Open</source>
-        <translation>Open</translation>
-    </message>
-    <message>
-        <source>%1 · %2 of 4</source>
-        <translation>%1 · %2 of 4</translation>
-    </message>
-    <message>
-        <source>%1 of 4 slots</source>
-        <translation>%1 of 4 slots</translation>
-    </message>
-    <message>
-        <source>Mouse control not supported</source>
-        <translation>Mouse control not supported</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>Cancel</translation>
     </message>
     <message>
         <source>events/s %1   sends/s %2</source>
@@ -2925,24 +3125,49 @@
         <translation>Controller</translation>
     </message>
     <message>
-        <source>PC</source>
-        <translation>PC</translation>
+        <source>Connect a controller to a PC to start playing</source>
+        <translation>Connect a controller to a PC to start playing</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n binding(s) streaming</source>
+        <translation>
+            <numerusform>%n binding streaming</numerusform>
+            <numerusform>%n bindings streaming</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n binding(s)</source>
+        <translation>
+            <numerusform>%n binding</numerusform>
+            <numerusform>%n bindings</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n controller(s) ready to bind</source>
+        <translation>
+            <numerusform>%n controller ready to bind</numerusform>
+            <numerusform>%n controllers ready to bind</numerusform>
+        </translation>
     </message>
     <message>
-        <source>Bluetooth</source>
-        <translation>Bluetooth</translation>
+        <source>Bindings</source>
+        <translation>Bindings</translation>
     </message>
     <message>
-        <source>USB</source>
-        <translation>USB</translation>
+        <source>+ Add a binding</source>
+        <translation>+ Add a binding</translation>
     </message>
     <message>
-        <source>Direct</source>
-        <translation>Direct</translation>
+        <source>→ %1</source>
+        <translation>→ %1</translation>
     </message>
     <message>
-        <source>Standard</source>
-        <translation>Standard</translation>
+        <source>Default</source>
+        <translation>Default</translation>
+    </message>
+    <message>
+        <source>Edit binding</source>
+        <translation>Edit binding</translation>
     </message>
     <message>
         <source>Wired</source>
@@ -2961,191 +3186,88 @@
         <translation>%1%</translation>
     </message>
     <message>
-        <source>Gyro %1 Hz</source>
-        <translation>Gyro %1 Hz</translation>
+        <source>PC full · %1 of %2</source>
+        <translation>PC full · %1 of %2</translation>
     </message>
     <message>
-        <source>Poll %1 Hz</source>
-        <translation>Poll %1 Hz</translation>
+        <source>%1 of %2</source>
+        <translation>%1 of %2</translation>
+    </message>
+    <message>
+        <source>Waiting</source>
+        <translation>Waiting</translation>
+    </message>
+    <message>
+        <source>Paused</source>
+        <translation>Paused</translation>
+    </message>
+    <message>
+        <source>%1 Hz</source>
+        <translation>%1 Hz</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>Checking…</translation>
+    </message>
+    <message>
+        <source>Can’t read controller</source>
+        <translation>Can’t read controller</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Allow</translation>
+    </message>
+    <message>
+        <source>See why</source>
+        <translation>See why</translation>
+    </message>
+    <message>
+        <source>Needs pairing</source>
+        <translation>Needs pairing</translation>
+    </message>
+    <message>
+        <source>Bind elsewhere</source>
+        <translation>Bind elsewhere</translation>
+    </message>
+    <message>
+        <source>PC full</source>
+        <translation>PC full</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Failed</translation>
+    </message>
+    <message>
+        <source>Stopped responding</source>
+        <translation>Stopped responding</translation>
+    </message>
+    <message>
+        <source>Waiting for controller</source>
+        <translation>Waiting for controller</translation>
+    </message>
+    <message>
+        <source>Waiting for PC</source>
+        <translation>Waiting for PC</translation>
+    </message>
+    <message>
+        <source>Layout guessed</source>
+        <translation>Layout guessed</translation>
     </message>
     <message>
         <source>Live</source>
         <translation>Live</translation>
     </message>
     <message>
-        <source>Registering controller…</source>
-        <translation>Registering controller…</translation>
-    </message>
-    <message>
         <source>Switching to Direct…</source>
         <translation>Switching to Direct…</translation>
-    </message>
-    <message>
-        <source>Turn on paired controller</source>
-        <translation>Turn on paired controller</translation>
-    </message>
-    <message>
-        <source>Replug to finish switching</source>
-        <translation>Replug to finish switching</translation>
-    </message>
-    <message>
-        <source>Standard mode stuck</source>
-        <translation>Standard mode stuck</translation>
-    </message>
-    <message>
-        <source>Retry</source>
-        <translation>Retry</translation>
-    </message>
-    <message>
-        <source>USB permission needed</source>
-        <translation>USB permission needed</translation>
-    </message>
-    <message>
-        <source>Fix</source>
-        <translation>Fix</translation>
-    </message>
-    <message>
-        <source>Direct busy (another app)</source>
-        <translation>Direct busy (another app)</translation>
-    </message>
-    <message>
-        <source>Dropped during claim</source>
-        <translation>Dropped during claim</translation>
-    </message>
-    <message>
-        <source>Direct failed · Standard</source>
-        <translation>Direct failed · Standard</translation>
-    </message>
-    <message>
-        <source>Connecting…</source>
-        <translation>Connecting…</translation>
-    </message>
-    <message>
-        <source>Pairing required</source>
-        <translation>Pairing required</translation>
-    </message>
-    <message>
-        <source>Link unstable</source>
-        <translation>Link unstable</translation>
-    </message>
-    <message>
-        <source>Bound · PC offline</source>
-        <translation>Bound · PC offline</translation>
-    </message>
-    <message>
-        <source>Connect</source>
-        <translation>Connect</translation>
-    </message>
-    <message>
-        <source>Receiver ready</source>
-        <translation>Receiver ready</translation>
-    </message>
-    <message>
-        <source>PC is busy</source>
-        <translation>PC is busy</translation>
     </message>
     <message>
         <source>Try again</source>
         <translation>Try again</translation>
     </message>
     <message>
-        <source>Host identity changed</source>
-        <translation>Host identity changed</translation>
-    </message>
-    <message>
-        <source>Inspect</source>
-        <translation>Inspect</translation>
-    </message>
-    <message>
-        <source>Update required</source>
-        <translation>Update required</translation>
-    </message>
-    <message>
-        <source>How to update</source>
-        <translation>How to update</translation>
-    </message>
-    <message>
-        <source>Unstable</source>
-        <translation>Unstable</translation>
-    </message>
-    <message>
-        <source>Disconnect</source>
-        <translation>Disconnect</translation>
-    </message>
-    <message>
-        <source>Connected</source>
-        <translation>Connected</translation>
-    </message>
-    <message>
-        <source>Disconnected</source>
-        <translation>Disconnected</translation>
-    </message>
-    <message>
         <source>Reconnect</source>
         <translation>Reconnect</translation>
-    </message>
-    <message>
-        <source>Offline</source>
-        <translation>Offline</translation>
-    </message>
-    <message>
-        <source>%1 of %2 · %3 yours · %4 elsewhere</source>
-        <translation>%1 of %2 · %3 yours · %4 elsewhere</translation>
-    </message>
-    <message>
-        <source>%1 of %2 slots</source>
-        <translation>%1 of %2 slots</translation>
-    </message>
-    <message>
-        <source>0 of %1 slots</source>
-        <translation>0 of %1 slots</translation>
-    </message>
-    <message>
-        <source>Blocked by elevated window</source>
-        <translation>Blocked by elevated window</translation>
-    </message>
-    <message>
-        <source>Mouse control on</source>
-        <translation>Mouse control on</translation>
-    </message>
-    <message>
-        <source>Mouse control is off</source>
-        <translation>Mouse control is off</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n found</source>
-        <translation>
-            <numerusform>%n found</numerusform>
-            <numerusform>%n found</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Manage connections</source>
-        <translation>Manage connections</translation>
-    </message>
-    <message>
-        <source>Looking for PCs on your network…</source>
-        <translation>Looking for PCs on your network…</translation>
-    </message>
-    <message>
-        <source>Add a connection</source>
-        <translation>Add a connection</translation>
-    </message>
-    <message>
-        <source>Found</source>
-        <translation>Found</translation>
-    </message>
-    <message>
-        <source>Found on network</source>
-        <translation>Found on network</translation>
-    </message>
-    <message>
-        <source>Not available</source>
-        <translation>Not available</translation>
-    </message>
-    <message>
-        <source>Custom connection</source>
-        <translation>Custom connection</translation>
     </message>
 </context>
 <context>
@@ -4576,6 +4698,26 @@
         <translation>Connect</translation>
     </message>
     <message>
+        <source>Add a binding</source>
+        <translation>Add a binding</translation>
+    </message>
+    <message>
+        <source>Address updated</source>
+        <translation>Address updated</translation>
+    </message>
+    <message>
+        <source>Copy address</source>
+        <translation>Copy address</translation>
+    </message>
+    <message>
+        <source>Address copied.</source>
+        <translation>Address copied.</translation>
+    </message>
+    <message>
+        <source>Edit address</source>
+        <translation>Edit address</translation>
+    </message>
+    <message>
         <source>This PC is busy right now (all slots or session capacity are in use). Wait a moment and try again.</source>
         <translation>This PC is busy right now (all slots or session capacity are in use). Wait a moment and try again.</translation>
     </message>
@@ -4596,6 +4738,10 @@
         <translation>Controller slots</translation>
     </message>
     <message>
+        <source>+ Bind a controller</source>
+        <translation>+ Bind a controller</translation>
+    </message>
+    <message>
         <source>No controllers from this device are bound to this PC yet.</source>
         <translation>No controllers from this device are bound to this PC yet.</translation>
     </message>
@@ -4606,6 +4752,58 @@
     <message>
         <source>Bound to this PC</source>
         <translation>Bound to this PC</translation>
+    </message>
+    <message>
+        <source>Edit binding</source>
+        <translation>Edit binding</translation>
+    </message>
+    <message>
+        <source>Live telemetry</source>
+        <translation>Live telemetry</translation>
+    </message>
+    <message>
+        <source>Latency</source>
+        <translation>Latency</translation>
+    </message>
+    <message>
+        <source>Measuring…</source>
+        <translation>Measuring…</translation>
+    </message>
+    <message>
+        <source>Protocol</source>
+        <translation>Protocol</translation>
+    </message>
+    <message>
+        <source>v%1</source>
+        <translation>v%1</translation>
+    </message>
+    <message>
+        <source>—</source>
+        <translation>—</translation>
+    </message>
+    <message>
+        <source>Backend</source>
+        <translation>Backend</translation>
+    </message>
+    <message>
+        <source>%1 · Ready</source>
+        <translation>%1 · Ready</translation>
+    </message>
+    <message>
+        <source>Ready</source>
+        <translation>Ready</translation>
+    </message>
+    <message>
+        <source>%1 · Unavailable</source>
+        <translation>%1 · Unavailable</translation>
+    </message>
+    <message>
+        <source>Unavailable</source>
+        <translation>Unavailable</translation>
+    </message>
+    <message>
+        <source>Session counters</source>
+        <translation>Session counters</translation>
     </message>
     <message>
         <source>Host capabilities</source>
@@ -4687,6 +4885,42 @@
         <translation>Cancel</translation>
     </message>
     <message>
+        <source>Address or hostname</source>
+        <translation>Address or hostname</translation>
+    </message>
+    <message>
+        <source>e.g. 192.168.1.40 or desktop.local</source>
+        <translation>e.g. 192.168.1.40 or desktop.local</translation>
+    </message>
+    <message>
+        <source>e.g. 192.168.1.40 or gaming-pc.ts.net</source>
+        <translation>e.g. 192.168.1.40 or gaming-pc.ts.net</translation>
+    </message>
+    <message>
+        <source>Display name</source>
+        <translation>Display name</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>Optional</translation>
+    </message>
+    <message>
+        <source>UDP port</source>
+        <translation>UDP port</translation>
+    </message>
+    <message>
+        <source>9876</source>
+        <translation>9876</translation>
+    </message>
+    <message>
+        <source>Saving…</source>
+        <translation>Saving…</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Save</translation>
+    </message>
+    <message>
         <source>Streaming via Moonlight</source>
         <translation>Streaming via Moonlight</translation>
     </message>
@@ -4749,6 +4983,24 @@
     <message>
         <source>%1 of %2 slots in use</source>
         <translation>%1 of %2 slots in use</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n active</source>
+        <translation>
+            <numerusform>%n active</numerusform>
+            <numerusform>%n active</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n missed ack(s)</source>
+        <translation>
+            <numerusform>%n missed ack</numerusform>
+            <numerusform>%n missed acks</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>epoch %1/%2</source>
+        <translation>epoch %1/%2</translation>
     </message>
     <message>
         <source>Not supported on Moonlight</source>
@@ -5280,14 +5532,6 @@
     <message>
         <source>70-dish-hidraw.rules is installed. Supported USB controllers can use Direct raw-HID mode.</source>
         <translation>70-dish-hidraw.rules is installed. Supported USB controllers can use Direct raw-HID mode.</translation>
-    </message>
-    <message>
-        <source>Dead zones &amp; motion</source>
-        <translation>Dead zones &amp; motion</translation>
-    </message>
-    <message>
-        <source>Per-device stick / trigger dead zones and gyro forwarding.</source>
-        <translation>Per-device stick / trigger dead zones and gyro forwarding.</translation>
     </message>
     <message>
         <source>Updates and controller database</source>
@@ -5847,34 +6091,6 @@
     <message>
         <source>The scan keeps running while you read.</source>
         <translation>The scan keeps running while you read.</translation>
-    </message>
-    <message>
-        <source>Found</source>
-        <translation>Found</translation>
-    </message>
-    <message>
-        <source>Needs pairing</source>
-        <translation>Needs pairing</translation>
-    </message>
-    <message>
-        <source>Offline</source>
-        <translation>Offline</translation>
-    </message>
-    <message>
-        <source>Ready</source>
-        <translation>Ready</translation>
-    </message>
-    <message>
-        <source>Connecting…</source>
-        <translation>Connecting…</translation>
-    </message>
-    <message>
-        <source>Online</source>
-        <translation>Online</translation>
-    </message>
-    <message>
-        <source>Unsteady</source>
-        <translation>Unsteady</translation>
     </message>
     <message>
         <source>0 slots free — one pad will be unbound</source>
@@ -6649,6 +6865,10 @@
         <translation>The Moonlight session ended.</translation>
     </message>
     <message>
+        <source>That connection is no longer saved.</source>
+        <translation>That connection is no longer saved.</translation>
+    </message>
+    <message>
         <source>Controller</source>
         <translation>Controller</translation>
     </message>
@@ -6671,6 +6891,22 @@
     <message>
         <source>This Steam Deck&apos;s controls</source>
         <translation>This Steam Deck&apos;s controls</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>PlayStation</source>
+        <translation>PlayStation</translation>
+    </message>
+    <message>
+        <source>Nintendo</source>
+        <translation>Nintendo</translation>
+    </message>
+    <message>
+        <source>Xbox</source>
+        <translation>Xbox</translation>
     </message>
     <message>
         <source>Controller disconnected — its binding was removed.</source>
@@ -6795,6 +7031,18 @@
         <source>Could not resolve %1. Check the hostname and your network.</source>
         <translation>Could not resolve %1. Check the hostname and your network.</translation>
     </message>
+    <message>
+        <source>That connection is no longer saved.</source>
+        <translation>That connection is no longer saved.</translation>
+    </message>
+    <message>
+        <source>Another saved connection already uses that address.</source>
+        <translation>Another saved connection already uses that address.</translation>
+    </message>
+    <message>
+        <source>Another saved PC already uses a different security certificate at that address.</source>
+        <translation>Another saved PC already uses a different security certificate at that address.</translation>
+    </message>
 </context>
 <context>
     <name>dish::qml::AppViewModel</name>
@@ -6846,6 +7094,10 @@
     <message>
         <source>UDP port must be between 1 and 65535.</source>
         <translation>UDP port must be between 1 and 65535.</translation>
+    </message>
+    <message>
+        <source>Enter an address or hostname.</source>
+        <translation>Enter an address or hostname.</translation>
     </message>
     <message>
         <source>https://github.com/sponsors/TinkerNorth</source>
@@ -6999,6 +7251,21 @@
     <message>
         <source>System</source>
         <translation>System</translation>
+    </message>
+</context>
+<context>
+    <name>dish::source::moon::MoonlightManager</name>
+    <message>
+        <source>That connection is no longer saved.</source>
+        <translation>That connection is no longer saved.</translation>
+    </message>
+    <message>
+        <source>Enter an address or hostname.</source>
+        <translation>Enter an address or hostname.</translation>
+    </message>
+    <message>
+        <source>Another saved connection already uses that address.</source>
+        <translation>Another saved connection already uses that address.</translation>
     </message>
 </context>
 </TS>

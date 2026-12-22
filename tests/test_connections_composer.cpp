@@ -314,3 +314,21 @@ TEST_CASE("composer transform: compat is part of row identity", "[composer][tran
     c.tier = LinkTier::Fast;
     CHECK(a != c);
 }
+
+TEST_CASE("composer transform: hostBackend and backendAvailable carry onto the row and key diff",
+          "[composer][transform][backend]") {
+    auto live = session("mid:a", SessionPresence::Live, "10.0.0.1", 9876, "Pc");
+    live.backendId = "vigem";
+    live.hostBackend = dish::reducer::HostBackend::Idle;
+    live.backendAvailable = 1;
+    const auto rows = buildConnectionSummaries({live}, {}, {}, {}, {});
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0].backendId == "vigem");
+    CHECK(rows[0].hostBackend == dish::reducer::HostBackend::Idle);
+    CHECK(rows[0].backendAvailable == 1);
+
+    auto degraded = rows[0];
+    degraded.hostBackend = dish::reducer::HostBackend::Unavailable;
+    degraded.backendAvailable = 0;
+    CHECK(rows[0] != degraded);
+}

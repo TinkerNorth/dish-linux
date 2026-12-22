@@ -106,6 +106,18 @@ class WifiConnectionManager : public QObject {
     void connectCustomAddress(const QString& host, int httpPort, int udpPort,
                               CustomConnectCallback done, const QString& customName = QString());
     void cancelCustomAddress();
+
+    struct EditAddressResult {
+        bool ok = false;
+        QString newId;
+        QString errorMessage;
+    };
+    using EditAddressCallback = std::function<void(const EditAddressResult&)>;
+    // Updates an existing remembered satellite's IP/hostname, ports, and optional
+    // name while migrating its TLS cert pin cleanly and reconnecting.
+    void updateConnectionAddress(const QString& oldId, const QString& host, int httpPort,
+                                 int udpPort, const QString& name, EditAddressCallback done);
+    void cancelUpdateConnectionAddress();
     void setHostLookupForTest(HostLookupFn fn) { hostLookupForTest_ = std::move(fn); }
     void applyDiscoveryForTest(const QList<models::DiscoveredServer>& servers);
 
@@ -180,6 +192,9 @@ class WifiConnectionManager : public QObject {
     // raised from pairAndConnect: a background reconnect must never pop an error
     // into a sheet the user did not open.
     void pairingFailed(const QString& connectionId, const QString& reasonToken);
+    // Fired when editing a legacy satellite's address changes its derived id so
+    // upper layers can migrate active bindings and per-host preferences cleanly.
+    void connectionIdMigrated(const QString& oldId, const QString& newId);
 
   private:
     WifiConnection* ensureConnection(const models::DiscoveredServer& server);
@@ -259,28 +274,39 @@ class WifiConnectionManager : public QObject {
     void convergeLateSlots(WifiConnection* conn, const std::vector<reducer::DesiredSlot>& sent);
     // GET-then-maybe-rePUT, fired when the enriched ack drifts.
     void reconcile(WifiConnection* conn, const models::DiscoveredServer& server);
+    void onReconcileReply(const QString& id, const std::shared_ptr<SatelliteClient>& client,
+                          std::uint64_t generation, const models::SessionViewDto& view);
     // Re-PUT for a fresh token/salt/key on the SAME socket, so there is no state
     // blip visible to the UI.
     void rekey(WifiConnection* conn, const models::DiscoveredServer& server);
 
     // The rekey PUT's reply, in three steps: is this still the session that asked, does the reply
     // carry material, and adopt it. The same steps dish-windows names the same way.
-    void onRekeyReply(const QString& id, const std::shared_ptr<SatelliteClient>& client,
-                      const std::array<std::uint8_t, 32>& pairingKey,
+    struct RekeyRequest;
+    void onRekeyReply(const RekeyRequest& request, const std::array<std::uint8_t, 32>& pairingKey,
                       const models::SessionResponse& resp, bool pinMismatch);
-    void adoptRekey(WifiConnection* c, const QString& id,
-                    const std::shared_ptr<SatelliteClient>& client,
+    void adoptRekey(WifiConnection* c, const RekeyRequest& request,
                     const models::SessionResponse& resp, const SessionMaterial& material);
-    // Reads GET /api/server/capabilities for the host's controller-audio
-    // verdict and folds it into the connection (reducer/HostAudioVerdict.h).
-    // Fired after EVERY successful session PUT — connect, reconnect-after-death
-    // and the proactive re-key alike — because the verdict is live host state
-    // and a fresh session is exactly when it may have moved. Probing only from
-    // a UI surface was dish-android's mistake: an auto-reconnected session then
-    // streams with the verdict stuck at the conservative default.
-    void probeHostAudio(const QString& id, const models::DiscoveredServer& server);
+    // Controller audio and driver availability can change between sessions or on a failed plug.
+    void probeHostCapabilities(const QString& id, const models::DiscoveredServer& server);
+    void onHostCapabilities(const QString& id, const std::shared_ptr<SatelliteClient>& client,
+                            std::uint64_t generation, const models::CapabilitiesDto& caps);
+    struct SlotRequest {
+        QString id;
+        QString connectionId;
+        QString slotId;
+        int index;
+        std::uint64_t generation;
+        std::shared_ptr<SatelliteClient> client;
+    };
+    void clearSessionRequests(const QString& id);
+    SlotRequest beginSlotRequest(const WifiConnection& conn, const QString& connectionId,
+                                 const QString& slotId, int index);
+    WifiConnection* currentSlotTarget(const SlotRequest& request) const;
     void syncSlot(const QString& id, const QString& slotId);
+    void onSlotSynced(const SlotRequest& request, const models::ControllerPutResponse& resp);
     void deleteSlot(const QString& id, int ctrlIdx);
+    void onSlotDeleted(const SlotRequest& request, const models::ControllerPutResponse& resp);
     void handleServerClose(WifiConnection* conn, const models::DiscoveredServer& server,
                            std::uint8_t reason);
     // Never runs for UserInitiated; a user tap resets the curve.
@@ -311,6 +337,10 @@ class WifiConnectionManager : public QObject {
     void startCustomSatelliteProbe(std::uint64_t generation, const QString& resolvedIp,
                                    const QString& hostname, const QString& customName, int httpPort,
                                    int udpPort, CustomConnectCallback done);
+    void applyUpdatedConnectionAddress(std::uint64_t generation, const QString& oldId,
+                                       const QString& resolvedIp, const QString& hostname,
+                                       int httpPort, int udpPort, const QString& customName,
+                                       const EditAddressCallback& done);
     bool finishCustomSuccess(const QString& id, bool pairingStarted);
     bool finishCustomFailure(const QString& id, const QString& errorMessage);
     struct CustomTarget {
@@ -396,6 +426,7 @@ class WifiConnectionManager : public QObject {
     };
     std::uint64_t customAttemptGen_ = 0;
     std::optional<CustomAttempt> customAttempt_;
+    std::uint64_t editAddressGen_ = 0;
     // Manual custom connections created without prior remembered/paired state; kept
     // reachable across handoff to PairingDialog and dropped if pairing is cancelled.
     QSet<QString> transientCustomConnections_;
@@ -418,7 +449,12 @@ class WifiConnectionManager : public QObject {
     // at launch every remembered satellite reconnects, and Forget is the lasting way out.
     QSet<QString> heldByUser_;
     // Single-flight guard: the ack ticks every second but the GET can take longer.
-    QSet<QString> reconcileInFlight_;
+    QHash<QString, std::uint64_t> reconcileInFlight_;
+    // An index and even a connection id can be reused while the previous reply is in flight.
+    std::uint64_t nextRequestGeneration_ = 0;
+    QHash<QString, std::uint64_t> pendingCapabilities_;
+    // Retain completed revisions too. A retry may finish while an older renewal is outstanding.
+    QHash<QString, QHash<int, std::uint64_t>> latestSlotRequests_;
 
     ReversePairingPhase reversePhase_ = ReversePairingPhase::Idle;
     QString reversePin_;

@@ -59,6 +59,20 @@ class ConnectionStore {
     // without touching the cert pin at `upgraded.ip`.
     void upgradeLegacyIpRow(const QString& oldId, const models::DiscoveredServer& upgraded);
 
+    struct UpdateAddressResult {
+        bool ok = false;
+        QString newId;
+        // "" on success, else "notFound" | "conflict" | "pinConflict".
+        QString errorToken;
+    };
+    // Updates an existing remembered satellite's IP/hostname, ports, and optional display name.
+    // Migrates the TLS cert pin cleanly on IP change without overwriting an existing conflicting
+    // pin, and migrates the shared pairing key when a legacy row's derived id changes.
+    UpdateAddressResult updateSatelliteAddress(const QString& oldId, const QString& newIp,
+                                               const QString& newHostname, int newHttpPort,
+                                               int newUdpPort, const QString& newName,
+                                               bool preserveOldPin = false);
+
     // Re-point ONLY already-remembered rows from a fresh scan. Never adds an
     // un-remembered satellite; a beacon without a machineId never re-points.
     void refreshFromDiscovery(const QList<models::DiscoveredServer>& discovered);

@@ -59,6 +59,10 @@ struct HostSessionFacts {
     // Kept in the client's own units: small signed counts, -1 before the ack.
     std::int8_t backendAvailable = -1;
     std::int8_t activeControllers = -1;
+    // Driver-level backend availability from GET /api/server/capabilities (or false when a PUT
+    // apply returned backendUnavailable); nullopt before capabilities arrive or on legacy
+    // satellites omitting `backend`.
+    std::optional<bool> capsBackendAvailable;
     int missedAcks = 0;
     bool mouseControlGranted = false;
     reducer::HostAudioVerdict audio;

@@ -20,6 +20,7 @@ using tokens::chipToken;
 using tokens::compatToken;
 using tokens::dotToken;
 using tokens::glyphToken;
+using tokens::hostBackendToken;
 using tokens::linkStateToken;
 using tokens::tierToken;
 
@@ -93,6 +94,10 @@ QVariant ConnectionListModel::rowValue(const composer::ConnectionRow& r, int rol
         return QString::fromStdString(r.serverVersion);
     case BackendIdRole:
         return QString::fromStdString(r.backendId);
+    case HostBackendRole:
+        return hostBackendToken(r.hostBackend);
+    case BackendAvailableRole:
+        return r.backendAvailable;
     case HapticAudioAvailableRole:
         return r.hapticAudioAvailable;
     default:
@@ -127,6 +132,8 @@ QHash<int, QByteArray> ConnectionListModel::roleNames() const {
         {SettledProtocolRole, "settledProtocolVersion"},
         {ServerVersionRole, "serverVersion"},
         {BackendIdRole, "backendId"},
+        {HostBackendRole, "hostBackend"},
+        {BackendAvailableRole, "backendAvailable"},
         {HapticAudioAvailableRole, "hapticAudioAvailable"},
     };
 }
@@ -158,6 +165,8 @@ const QList<int>& ConnectionListModel::allRoleIds() {
         SettledProtocolRole,
         ServerVersionRole,
         BackendIdRole,
+        HostBackendRole,
+        BackendAvailableRole,
         HapticAudioAvailableRole,
     };
     return kRoles;

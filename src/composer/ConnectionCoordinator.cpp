@@ -98,6 +98,18 @@ void ConnectionCoordinator::refreshSessions() {
             s.serverVersion = caps->serverVersion.toStdString();
             s.backendId = caps->backendId.toStdString();
         }
+        const auto capsAvail = conn->capabilitiesBackendAvailable();
+        int ackAvail = -1;
+        int ackActive = -1;
+        if (const auto client = conn->client()) {
+            if (const auto ack = client->latestHeartbeatAck()) {
+                ackAvail = ack->backendAvailable ? 1 : 0;
+                ackActive = static_cast<int>(ack->totalActiveControllers);
+            }
+        }
+        s.hostBackend = reducer::hostBackendOf(ackAvail, ackActive, capsAvail);
+        s.backendAvailable =
+            reducer::satelliteBackendAvailabilityCode(capsAvail, ackAvail, ackActive);
         s.hapticAudioAvailable = conn->hostHapticAudioAvailable();
         next.push_back(std::move(s));
         // Mark the id stale too, so a remembered row at the same id keeps

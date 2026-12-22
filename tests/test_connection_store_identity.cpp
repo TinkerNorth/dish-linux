@@ -395,3 +395,76 @@ TEST_CASE("upgradeLegacyIpRow refuses to overwrite an existing target row or del
         if (r.id == idB) { CHECK(r.ip == QStringLiteral("100.64.0.2")); }
     }
 }
+
+TEST_CASE(
+    "updateSatelliteAddress migrates pins, ports, and legacy keys without corrupting siblings",
+    "[cstore][edit-address][d88]") {
+    ConnectionStore store(makeSharedSettings());
+    store.rememberSatellite(server("m1", "192.168.1.20", QStringLiteral("Den PC"), 9876));
+    store.setSatelliteSharedKey(midId("m1"), kKeyAA);
+    store.pins().pin("192.168.1.20", "fp-den");
+
+    // Stable machineId row: IP, hostname, custom ports, and name update in place; TLS pin migrates.
+    const auto moved = store.updateSatelliteAddress(midId("m1"), QStringLiteral("100.80.1.50"),
+                                                    QStringLiteral("den.ts.net"), 9444, 9900,
+                                                    QStringLiteral("Den Tailscale"));
+    REQUIRE(moved.ok);
+    CHECK(moved.newId == midId("m1"));
+    CHECK(store.satelliteSharedKey(midId("m1")) == kKeyAA);
+    CHECK(store.pins().pinnedFingerprint("100.80.1.50") == QStringLiteral("fp-den"));
+    CHECK_FALSE(store.pins().pinnedFingerprint("192.168.1.20").has_value());
+    {
+        const auto rows = store.remembered();
+        REQUIRE(rows.size() == 1);
+        CHECK(rows[0].ip == QStringLiteral("100.80.1.50"));
+        CHECK(rows[0].hostname == QStringLiteral("den.ts.net"));
+        CHECK(rows[0].httpPort == 9444);
+        CHECK(rows[0].udpPort == 9900);
+        CHECK(rows[0].name == QStringLiteral("Den Tailscale"));
+    }
+
+    // Add a second host with a distinct pin; refusing to overwrite its conflicting pin protects
+    // TLS.
+    store.rememberSatellite(server("m2", "100.80.1.60", QStringLiteral("Lab PC"), 9876));
+    store.setSatelliteSharedKey(midId("m2"), kKeyBB);
+    store.pins().pin("100.80.1.60", "fp-lab");
+    const auto pinCollision = store.updateSatelliteAddress(
+        midId("m1"), QStringLiteral("100.80.1.60"), QString(), 9443, 9876, QString());
+    CHECK_FALSE(pinCollision.ok);
+    CHECK(pinCollision.errorToken == QStringLiteral("pinConflict"));
+    CHECK(store.pins().pinnedFingerprint("100.80.1.50") == QStringLiteral("fp-den"));
+    CHECK(store.pins().pinnedFingerprint("100.80.1.60") == QStringLiteral("fp-lab"));
+
+    // Legacy IP-only row (no machineId): editing address migrates derived id, shared key, and pin.
+    const auto legacy = server("", "192.168.1.77", QStringLiteral("Legacy PC"), 9876);
+    const QString legacyOldId = legacy.id();
+    store.rememberSatellite(legacy);
+    store.setSatelliteSharedKey(legacyOldId, kKeyBB);
+    store.pins().pin("192.168.1.77", "fp-legacy");
+
+    const auto legacyMoved = store.updateSatelliteAddress(
+        legacyOldId, QStringLiteral("192.168.1.88"), QString(), 9443, 9878, QString());
+    REQUIRE(legacyMoved.ok);
+    CHECK(legacyMoved.newId == QStringLiteral("wifi:192.168.1.88:9878"));
+    CHECK(store.satelliteSharedKey(legacyMoved.newId) == kKeyBB);
+    CHECK_FALSE(store.satelliteSharedKey(legacyOldId).has_value());
+    CHECK(store.pins().pinnedFingerprint("192.168.1.88") == QStringLiteral("fp-legacy"));
+    CHECK_FALSE(store.pins().pinnedFingerprint("192.168.1.77").has_value());
+
+    // Unguarded stale pin at target IP (no other remembered host uses it): moving host replaces
+    // the stale pin with its own trusted pin instead of dropping its own pin.
+    store.pins().pin("100.80.1.99", "fp-stale-orphan");
+    const auto replacedStale = store.updateSatelliteAddress(
+        midId("m1"), QStringLiteral("100.80.1.99"), QString(), 9443, 9876, QString());
+    REQUIRE(replacedStale.ok);
+    CHECK(store.pins().pinnedFingerprint("100.80.1.99") == QStringLiteral("fp-den"));
+    CHECK_FALSE(store.pins().pinnedFingerprint("100.80.1.50").has_value());
+
+    // preserveOldPin=true migrates to the new IP while keeping the old IP pin intact.
+    const auto preservedOld = store.updateSatelliteAddress(
+        midId("m1"), QStringLiteral("100.80.1.101"), QString(), 9443, 9876, QString(),
+        /*preserveOldPin=*/true);
+    REQUIRE(preservedOld.ok);
+    CHECK(store.pins().pinnedFingerprint("100.80.1.101") == QStringLiteral("fp-den"));
+    CHECK(store.pins().pinnedFingerprint("100.80.1.99") == QStringLiteral("fp-den"));
+}

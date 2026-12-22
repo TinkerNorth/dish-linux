@@ -172,6 +172,7 @@ Kit.Page {
 
     function backendText(host) {
         const word = host.backend === "available" ? qsTr("available")
+                   : host.backend === "idle" ? qsTr("idle")
                    : host.backend === "unavailable" ? qsTr("unavailable")
                    : qsTr("unknown");
         return host.activeControllers >= 0

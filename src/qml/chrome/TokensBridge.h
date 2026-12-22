@@ -175,6 +175,7 @@ class TokensBridge : public QObject {
     Q_PROPERTY(qreal textScale READ textScale NOTIFY scaleChanged)
     Q_PROPERTY(int cardWidth READ cardWidth NOTIFY scaleChanged)
     Q_PROPERTY(int controllerCardHeight READ controllerCardHeight NOTIFY scaleChanged)
+    Q_PROPERTY(int bindingCardHeight READ bindingCardHeight NOTIFY scaleChanged)
     Q_PROPERTY(int pcCardHeight READ pcCardHeight NOTIFY scaleChanged)
     Q_PROPERTY(int cardControlHeight READ cardControlHeight NOTIFY scaleChanged)
     Q_PROPERTY(int cardBandHeight READ cardBandHeight NOTIFY scaleChanged)
@@ -295,6 +296,7 @@ class TokensBridge : public QObject {
     qreal textScale() const { return box_.scale; }
     int cardWidth() const { return box_.width; }
     int controllerCardHeight() const { return box_.controllerHeight; }
+    int bindingCardHeight() const { return box_.bindingHeight; }
     int pcCardHeight() const { return box_.pcHeight; }
     int cardControlHeight() const { return box_.controlHeight; }
     int cardBandHeight() const { return box_.bandHeight; }

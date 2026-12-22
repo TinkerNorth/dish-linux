@@ -102,7 +102,7 @@ QVariant roleOf(const ConnectionListModel& model, int row, int role) {
 TEST_CASE("ConnectionListModel: roleNames covers every Roles enumerator", "[connmodel][roles]") {
     ConnectionListModel model;
     const auto names = model.roleNames();
-    REQUIRE(names.size() == 26);
+    REQUIRE(names.size() == 28);
     REQUIRE(names.value(ConnectionListModel::IdRole) == QByteArray("connectionId"));
     REQUIRE(names.value(ConnectionListModel::TierRole) == QByteArray("tier"));
     REQUIRE(names.value(ConnectionListModel::CompatRole) == QByteArray("compat"));
@@ -110,6 +110,9 @@ TEST_CASE("ConnectionListModel: roleNames covers every Roles enumerator", "[conn
     REQUIRE(names.value(ConnectionListModel::LiveLinkRole) == QByteArray("liveLink"));
     REQUIRE(names.value(ConnectionListModel::LatencyTextRole) == QByteArray("latencyText"));
     REQUIRE(names.value(ConnectionListModel::LatencySamplesRole) == QByteArray("latencySamples"));
+    REQUIRE(names.value(ConnectionListModel::HostBackendRole) == QByteArray("hostBackend"));
+    REQUIRE(names.value(ConnectionListModel::BackendAvailableRole) ==
+            QByteArray("backendAvailable"));
     QSet<QByteArray> unique;
     for (const auto& n : names) { unique.insert(n); }
     REQUIRE(unique.size() == names.size());
@@ -291,4 +294,60 @@ TEST_CASE("ConnectionListModel: quiet re-push is silent and latency ticks target
     CHECK(removeSpy.firstRow == 0);
     CHECK(removeSpy.lastRow == 0);
     CHECK(roleOf(model, 0, ConnectionListModel::IdRole).toString() == QStringLiteral("conn-2"));
+}
+
+TEST_CASE("a live Satellite warns of a driver failure without losing the disconnect action",
+          "[connmodel][backend][occupancy]") {
+    ConnectionListModel model;
+    cm::SessionSnapshot pc;
+    pc.id = "mid:pc";
+    pc.ip = "192.168.1.50";
+    pc.backendAvailable = 0;
+    for (const auto state : {rd::SessionPresence::Live, rd::SessionPresence::Faltering}) {
+        pc.presence = state;
+        REQUIRE(model.setRows(cm::buildConnectionSummaries({pc}, {}, {}, {}, {})));
+        CHECK(roleOf(model, 0, ConnectionListModel::LiveLinkRole).toBool());
+        CHECK(roleOf(model, 0, ConnectionListModel::DotColorRole).toString() ==
+              QStringLiteral("warning"));
+        CHECK(roleOf(model, 0, ConnectionListModel::ChipRole).toString() ==
+              QStringLiteral("driverUnavailable"));
+    }
+
+    pc.presence = rd::SessionPresence::Live;
+    SECTION("an idle bus clears the warning") {
+        pc.hostBackend = rd::HostBackend::Idle;
+        pc.backendAvailable = 1;
+    }
+    SECTION("a new session has no verdict yet") { pc.backendAvailable = -1; }
+    SECTION("an inactive PC keeps its link state") { pc.presence = rd::SessionPresence::Idle; }
+    REQUIRE(model.setRows(cm::buildConnectionSummaries({pc}, {}, {}, {}, {})));
+    CHECK(roleOf(model, 0, ConnectionListModel::ChipRole).toString() !=
+          QStringLiteral("driverUnavailable"));
+    CHECK(roleOf(model, 0, ConnectionListModel::DotColorRole).toString() !=
+          QStringLiteral("warning"));
+}
+
+TEST_CASE("ConnectionListModel: hostBackend and backendAvailable vend tokens and emit targeted "
+          "dataChanged",
+          "[connmodel][backend]") {
+    ConnectionListModel model;
+    auto row = connectedRow("conn-1");
+    row.hostBackend = rd::HostBackend::Idle;
+    row.backendAvailable = 1;
+    model.setRows({row});
+
+    CHECK(roleOf(model, 0, ConnectionListModel::HostBackendRole).toString() ==
+          QStringLiteral("idle"));
+    CHECK(roleOf(model, 0, ConnectionListModel::BackendAvailableRole).toInt() == 1);
+
+    RowSpy spy(&model);
+    row.hostBackend = rd::HostBackend::Unavailable;
+    row.backendAvailable = 0;
+    CHECK(model.setRows({row}));
+    CHECK(spy.changes == 1);
+    CHECK(spy.changedRoles == QList<int>{ConnectionListModel::HostBackendRole,
+                                         ConnectionListModel::BackendAvailableRole});
+    CHECK(roleOf(model, 0, ConnectionListModel::HostBackendRole).toString() ==
+          QStringLiteral("unavailable"));
+    CHECK(roleOf(model, 0, ConnectionListModel::BackendAvailableRole).toInt() == 0);
 }

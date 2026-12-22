@@ -298,6 +298,7 @@ Kit.Page {
                         required property string ip
                         required property string linkState
                         required property string chip
+                        required property string dotColor
                         required property bool liveLink
                         required property string latencyText
                         required property int latencySamples
@@ -310,9 +311,6 @@ Kit.Page {
                         required property string sessionFailure
 
                         readonly property var statusInfo: page.satelliteStatus(satCell)
-                        readonly property int effectiveYours:
-                            Math.max(satCell.yourSlots,
-                                     page.boundCountFor(satCell.connectionId, App.boundSlotCount))
 
                         width: savedFlow.width > 0
                                ? Math.min(Tokens.cardWidth, savedFlow.width) : Tokens.cardWidth
@@ -327,18 +325,18 @@ Kit.Page {
                             glyphName: "satellite"
                             statusTone: satCell.statusInfo.tone
                             statusText: satCell.statusInfo.text
-                            latencyText: satCell.latencySamples > 0
-                                         && (satCell.linkState === "connected" || satCell.chip === "unstable")
+                            latencyText: satCell.liveLink && satCell.latencySamples > 0
+                                         && satCell.chip !== "driverUnavailable"
                                          ? satCell.latencyText : ""
                             updateReady: satCell.compat === "older"
                             actionText: satCell.statusInfo.action
                             actionFilled: satCell.statusInfo.filled
                             maxSlots: satCell.maxControllers
-                            yourSlots: satCell.effectiveYours
+                            yourSlots: satCell.yourSlots
                             otherSlots: satCell.otherSlots
                             slotsBlocked: satCell.sessionFailure === "busy"
                             sessionText: page.satelliteSessionText(satCell.maxControllers,
-                                                                   satCell.effectiveYours,
+                                                                   satCell.yourSlots,
                                                                    satCell.otherSlots,
                                                                    satCell.liveLink)
                             pointerText: page.satellitePointerText(satCell.mouseControlState,
@@ -656,10 +654,6 @@ Kit.Page {
     MoonlightPairingDialog { id: moonPairDialog }
     CustomConnectionDialog { id: customDialog }
 
-    function boundCountFor(connectionId, epoch) {
-        return App.hostBoundSlotCount(connectionId);
-    }
-
     function openPc(connectionId, label) {
         if (!page.shellApi)
             return;
@@ -679,6 +673,8 @@ Kit.Page {
             return { tone: "warning", text: qsTr("Pairing required"), action: qsTr("Pair"), filled: true };
         if (row.linkState === "connecting")
             return { tone: "warning", text: qsTr("Connecting…"), action: qsTr("Cancel"), filled: false };
+        if (row.chip === "driverUnavailable")
+            return { tone: row.dotColor, text: qsTr("Driver unavailable"), action: qsTr("Disconnect"), filled: false };
         if (row.linkState === "unstable")
             return { tone: "warning", text: qsTr("Unstable"), action: qsTr("Disconnect"), filled: false };
         if (row.liveLink)

@@ -31,6 +31,13 @@ class ConnectionStore {
     void upgradeLegacyIpRow(const QString& oldId, const models::DiscoveredServer& upgraded) {
         facade_->upgradeLegacyIpRow(oldId, upgraded);
     }
+    repository::ConnectionStore::UpdateAddressResult
+    updateSatelliteAddress(const QString& oldId, const QString& newIp, const QString& newHostname,
+                           int newHttpPort, int newUdpPort, const QString& newName,
+                           bool preserveOldPin = false) {
+        return facade_->updateSatelliteAddress(oldId, newIp, newHostname, newHttpPort, newUdpPort,
+                                               newName, preserveOldPin);
+    }
     // Re-points already-remembered rows only, never adds one. Called on every
     // discovery completion so a satellite that moved to a new DHCP lease relearns
     // its persisted IP without needing a successful session first.

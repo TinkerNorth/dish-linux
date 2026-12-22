@@ -526,6 +526,15 @@ void MoonlightManager::onPlainServerInfo(const QString& uuid, const ProbeTarget&
         return;
     }
     result.appVersion = QString::fromStdString(info->appVersion);
+    int effectiveHttpsPort = target.httpsPort;
+    if (info->httpsPort > 0 && info->httpsPort != target.httpsPort) {
+        effectiveHttpsPort = info->httpsPort;
+        if (auto stored = hostRepo_.get(uuid);
+            stored.has_value() && stored->httpsPort != effectiveHttpsPort) {
+            stored->httpsPort = effectiveHttpsPort;
+            hostRepo_.put(uuid, *stored);
+        }
+    }
     result.identityChanged =
         moonlight::hostIdentityChanged(target.rememberedUuid.toStdString(), info->uuid);
     if (!target.remembered || result.identityChanged) {
@@ -540,7 +549,7 @@ void MoonlightManager::onPlainServerInfo(const QString& uuid, const ProbeTarget&
     // Not answered yet: the plaintext half says the host is there, and whether the pairing
     // stands is the mutual-TLS half's to say.
     http_->getTls(
-        target.address, target.httpsPort, QStringLiteral("/serverinfo"), QUrlQuery(),
+        target.address, effectiveHttpsPort, QStringLiteral("/serverinfo"), QUrlQuery(),
         target.serverCertPem,
         [this, uuid, address = target.address, epoch](int tlsStatus, const QByteArray& tlsBody) {
             onTlsServerInfo(uuid, address, epoch, tlsStatus, tlsBody);
@@ -1112,6 +1121,65 @@ void MoonlightManager::setControllerType(const QString& uuid, int type) {
     host->controllerType = moonlight::migrateControllerType(type);
     hostRepo_.upsert(*host);
     emit rowsChanged();
+}
+
+QString MoonlightManager::validateHostAddressUpdate(const QString& uuid, const QString& address,
+                                                    int httpPort) const {
+    const auto host = hostRepo_.get(uuid);
+    if (!host.has_value()) { return tr("That connection is no longer saved."); }
+    const QString trimmedAddress = address.trimmed();
+    if (trimmedAddress.isEmpty()) { return tr("Enter an address or hostname."); }
+    const int effectivePort = httpPort > 0 ? httpPort : 47989;
+
+    for (const auto& existing : hostRepo_.all()) {
+        if (existing.uuid != uuid &&
+            existing.address.compare(trimmedAddress, Qt::CaseInsensitive) == 0 &&
+            existing.httpPort == effectivePort) {
+            return tr("Another saved connection already uses that address.");
+        }
+    }
+    return {};
+}
+
+QString MoonlightManager::updateHostAddress(const QString& uuid, const QString& address,
+                                            int httpPort, const QString& name) {
+    if (const QString err = validateHostAddressUpdate(uuid, address, httpPort); !err.isEmpty()) {
+        return err;
+    }
+    auto host = hostRepo_.get(uuid);
+    if (!host.has_value()) { return tr("That connection is no longer saved."); }
+    const QString trimmedAddress = address.trimmed();
+    const int effectivePort = httpPort > 0 ? httpPort : 47989;
+    const QString trimmedName = name.trimmed();
+
+    ++epochs_[uuid];
+    cancelPairingWith(uuid);
+    if (auto* session = sessions_.take(uuid)) {
+        session->stop(/*handBackApp=*/false);
+        session->deleteLater();
+    }
+    probes_.remove(uuid);
+    appCache_.remove(uuid);
+
+    const bool portChanged = effectivePort != host->httpPort;
+    host->address = trimmedAddress;
+    host->httpPort = effectivePort;
+    if (portChanged) {
+        // Sunshine/Moonlight shifts HTTPS by -5 from HTTP (47989 -> 47984); the
+        // follow-up /serverinfo probe also adopts any explicit <HttpsPort> the host advertises.
+        host->httpsPort = (effectivePort == 47989) ? 47984 : std::max(1, effectivePort - 5);
+    }
+    if (!trimmedName.isEmpty()) { host->name = trimmedName; }
+    hostRepo_.put(uuid, *host);
+
+    if (auto it = discovered_.find(uuid); it != discovered_.end()) {
+        it->address = host->address;
+        it->httpPort = host->httpPort;
+        it->name = host->name;
+    }
+    emit rowsChanged();
+    probe(uuid);
+    return {};
 }
 
 MoonlightSession* MoonlightManager::session(const QString& uuid) const {

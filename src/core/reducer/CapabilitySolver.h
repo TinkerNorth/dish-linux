@@ -78,7 +78,7 @@ struct CapabilityInputs {
     bool globalLightbarOn = true;
 
     // Per-controller switches drive Off, never Unavailable.
-    bool userMotionOn = true, userRumbleOn = true;
+    bool userMotionOn = true, userRumbleOn = true, userLightbarOn = true;
     bool userMicOn = false, userSpeakerOn = true;
     int userTouchpadMode = 0; // 0=off 1=pad 2=mouse
 };
@@ -218,7 +218,7 @@ inline bool userEnabled(const CapabilityInputs& in, CapFeature f) {
     case CapFeature::TriggerRumble:
         return in.globalRumbleOn && in.userRumbleOn;
     case CapFeature::Lightbar:
-        return in.globalLightbarOn;
+        return in.globalLightbarOn && in.userLightbarOn;
     case CapFeature::Touchpad:
         return in.globalTouchpadOn && in.userTouchpadMode == 1;
     case CapFeature::Mouse:

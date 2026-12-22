@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "core/reducer/ApplyBindingMachine.h"
 #include "core/reducer/ConnectionRows.h"
 #include "core/reducer/DirectClaimFailure.h"
 #include "core/reducer/LinkTier.h"
@@ -14,10 +15,37 @@
 #include "core/reducer/PathChoice.h"
 #include "core/reducer/ProtocolNegotiation.h"
 #include "core/reducer/SatelliteLinkState.h"
+#include "core/reducer/SessionDiagnostics.h"
 
 #include <QString>
 
 namespace dish::qml::tokens {
+
+inline QString applyFailureToken(const reducer::ApplyFailure failure) {
+    switch (failure) {
+    case reducer::ApplyFailure::SlotGone:
+        return QStringLiteral("slotGone");
+    case reducer::ApplyFailure::HostUnreachable:
+    case reducer::ApplyFailure::PathClaimTimeout:
+        return QStringLiteral("hostUnreachable");
+    case reducer::ApplyFailure::BindRejected:
+        return QStringLiteral("bindRejected");
+    case reducer::ApplyFailure::BackendUnavailable:
+        return QStringLiteral("backendUnavailable");
+    case reducer::ApplyFailure::ReplugFailed:
+        return QStringLiteral("replugFailed");
+    case reducer::ApplyFailure::NoSlots:
+        return QStringLiteral("busy");
+    case reducer::ApplyFailure::Cancelled:
+        return QStringLiteral("cancelled");
+    }
+    return {};
+}
+
+inline QString bindingFailureToken(const std::optional<std::uint8_t> result) {
+    const auto reason = reducer::bindingFailure(result);
+    return reason ? applyFailureToken(*reason) : QString();
+}
 
 inline QString linkStateToken(reducer::UiLinkState s) {
     switch (s) {
@@ -55,6 +83,8 @@ inline QString chipToken(reducer::StatusChipKey c) {
         return QStringLiteral("online");
     case reducer::StatusChipKey::Unstable:
         return QStringLiteral("unstable");
+    case reducer::StatusChipKey::DriverUnavailable:
+        return QStringLiteral("driverUnavailable");
     }
     return {};
 }
@@ -160,6 +190,20 @@ inline QString micIndicatorToken(reducer::MicIndicatorState s) {
         return QStringLiteral("live");
     case reducer::MicIndicatorState::Muted:
         return QStringLiteral("muted");
+    }
+    return {};
+}
+
+inline QString hostBackendToken(reducer::HostBackend backend) {
+    switch (backend) {
+    case reducer::HostBackend::Unknown:
+        return QStringLiteral("unknown");
+    case reducer::HostBackend::Available:
+        return QStringLiteral("available");
+    case reducer::HostBackend::Idle:
+        return QStringLiteral("idle");
+    case reducer::HostBackend::Unavailable:
+        return QStringLiteral("unavailable");
     }
     return {};
 }
