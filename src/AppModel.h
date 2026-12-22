@@ -461,6 +461,7 @@ class AppModel : public QObject {
     bool anySessionLinking() const;
     void dropMuteForDepartedSlots();
     void onHubChanged();
+    void onConnectionIdMigrated(const QString& oldId, const QString& newId);
     // A connection's host grant for controller audio moved: every slot bound there re-folds its
     // descriptor, since the three audio caps are folded from the grant. Queued behind the
     // manager's signal, because the reset at teardown can land inside a rebuild and a bind

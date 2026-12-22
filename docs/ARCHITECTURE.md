@@ -469,7 +469,7 @@ pavucontrol / `wpctl`). On the default stereo profile the node SDL sees is
 and the host reduces the lanes to rumble instead; switch the profile and the
 next audio hotplug event re-resolves.
 
-The host's live verdict is a third layer: `WifiConnectionManager::probeHostAudio`
+The host's live verdict is a third layer: `WifiConnectionManager::probeHostCapabilities`
 reads `GET /api/server/capabilities` after every session PUT and folds it via
 [`HostAudioVerdict`](../src/core/reducer/HostAudioVerdict.h) into per-session
 connection state: conservative "no audio" until a probe answers, reset with
@@ -531,6 +531,30 @@ advertised, so the effect lands somewhere rather than being silently dropped.
 Do not add Observables, `tr()`, or QML to that path. Everything around it
 (device hotplug, capability, capture mode, path switching) is modelled state and
 goes through the kernel.
+
+## Session diagnostics
+
+`SatelliteClient` publishes the enriched heartbeat acknowledgement as one
+atomic snapshot of the bus flag, active controller count, epoch and bitmap.
+The receive thread does one store. Each consumer reads once so an idle flag
+cannot be paired with the active count from another heartbeat. The snapshot
+is empty before the first enriched acknowledgement and after reset or close.
+Saved diagnostic reports preserve the original wire values.
+
+[`SessionDiagnostics.h`](../src/core/reducer/SessionDiagnostics.h) derives
+the bus state and driver availability separately. A closed bus with zero
+active controllers is idle. A closed bus with active controllers is a failure.
+A negative driver probe or an explicit `backendUnavailable` controller result
+takes precedence over idle. An apply failure lasts until a live apply succeeds
+without a backend failure in the same batch, or the session ends.
+
+`WifiConnection` keeps display metadata across disconnects but clears the live
+driver verdict. Retargeting an address also clears the cached capabilities.
+`WifiConnectionManager` accepts a capabilities reply only for the live client
+that requested it and only for its latest probe. A failed apply and recovery
+both prompt a fresh probe. The loopback tests in
+[`test_session_open_flow.cpp`](../tests/test_session_open_flow.cpp) hold and
+reorder replies to exercise these transitions.
 
 ## One front-end
 

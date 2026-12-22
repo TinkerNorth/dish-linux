@@ -154,6 +154,18 @@ class FakePairingListener : public QObject {
         held_.erase(held);
     }
 
+    // Lets the newest held answer to one request (method and path) through first: how a test
+    // exercises out-of-order HTTP delivery where a fresher probe finishes ahead of an older one.
+    void releaseLast(const QByteArray& method, const QString& path) {
+        for (auto it = held_.rbegin(); it != held_.rend(); ++it) {
+            if (it->method == method && it->path == path) {
+                if (it->sock) { write(it->sock, it->answer); }
+                held_.erase(std::next(it).base());
+                return;
+            }
+        }
+    }
+
   private:
     // Long enough that the client has read the first part on its own before the rest exists.
     static constexpr int kSplitPauseMs = 100;

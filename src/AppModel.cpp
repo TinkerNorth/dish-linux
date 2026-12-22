@@ -218,25 +218,8 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
     // rebuilds, and the grant's reset at teardown can land inside a rebuild.
     QObject::connect(wifi_, &net::WifiConnectionManager::hostControllerAudioChanged, this,
                      &AppModel::onHostControllerAudioChanged, Qt::QueuedConnection);
-    QObject::connect(
-        wifi_, &net::WifiConnectionManager::connectionIdMigrated, this,
-        [this](const QString& oldId, const QString& newId) {
-            if (oldId.isEmpty() || newId.isEmpty() || oldId == newId) { return; }
-            if (const auto pick = touchpadModeStore_.modeFor(oldId.toStdString())) {
-                touchpadModeStore_.setMode(newId.toStdString(), *pick);
-            }
-            const auto currentBindings = hub_->bindings();
-            for (auto it = currentBindings.cbegin(); it != currentBindings.cend(); ++it) {
-                if (it.value() != oldId) { continue; }
-                const QString slotId = it.key();
-                if (const auto savedType = rememberedTypeForConnection(oldId, slotId)) {
-                    rememberControllerType(newId, slotId, *savedType);
-                }
-                hub_->unbind(slotId);
-                hub_->bind(slotId, newId);
-            }
-            forgetRememberedTypesForConnection(oldId);
-        });
+    QObject::connect(wifi_, &net::WifiConnectionManager::connectionIdMigrated, this,
+                     &AppModel::onConnectionIdMigrated);
 
     autoReconnectTimer_->setInterval(15'000);
     QObject::connect(autoReconnectTimer_, &QTimer::timeout, this,
@@ -776,6 +759,24 @@ void AppModel::clearPairingTarget() {
 void AppModel::onHubChanged() {
     state_.connections = hub_->connections();
     rebuild();
+}
+
+void AppModel::onConnectionIdMigrated(const QString& oldId, const QString& newId) {
+    if (oldId.isEmpty() || newId.isEmpty() || oldId == newId) { return; }
+    if (const auto pick = touchpadModeStore_.modeFor(oldId.toStdString())) {
+        touchpadModeStore_.setMode(newId.toStdString(), *pick);
+    }
+    const auto currentBindings = hub_->bindings();
+    for (auto it = currentBindings.cbegin(); it != currentBindings.cend(); ++it) {
+        if (it.value() != oldId) { continue; }
+        const QString& slotId = it.key();
+        if (const auto savedType = rememberedTypeForConnection(oldId, slotId)) {
+            rememberControllerType(newId, slotId, *savedType);
+        }
+        hub_->unbind(slotId);
+        hub_->bind(slotId, newId);
+    }
+    forgetRememberedTypesForConnection(oldId);
 }
 
 void AppModel::onHostControllerAudioChanged(const QString& connId) {

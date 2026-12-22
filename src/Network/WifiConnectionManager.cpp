@@ -634,6 +634,7 @@ void WifiConnectionManager::retireConnection(const QString& id) {
     lastFailure_.remove(id);
     heldByUser_.remove(id);
     reconcileInFlight_.remove(id);
+    capabilitiesProbeGen_.remove(id);
     transientCustomConnections_.remove(id);
     if (auto* taken = connections_.take(id)) {
         const QSignalBlocker block(taken);
@@ -970,7 +971,7 @@ void WifiConnectionManager::applyUpdatedConnectionAddress(std::uint64_t generati
                                                           const QString& resolvedIp,
                                                           const QString& hostname, int httpPort,
                                                           int udpPort, const QString& customName,
-                                                          EditAddressCallback done) {
+                                                          const EditAddressCallback& done) {
     if (generation != editAddressGen_) { return; }
     const auto oldRow = rememberedRowFor(oldId);
     if (!oldRow.has_value()) {
@@ -1033,6 +1034,7 @@ void WifiConnectionManager::applyUpdatedConnectionAddress(std::uint64_t generati
         ensureConnection(updatedServer);
         emit connectionIdMigrated(oldId, res.newId);
     } else if (auto* existing = connections_.value(oldId, nullptr)) {
+        existing->clearCachedCapabilities();
         existing->updateServer(updatedServer);
     }
 
@@ -1065,12 +1067,12 @@ void WifiConnectionManager::updateConnectionAddress(const QString& oldId, const 
             return;
         }
         applyUpdatedConnectionAddress(gen, oldId, trimmed, QString(), effectiveHttpPort,
-                                      effectiveUdpPort, trimmedName, std::move(done));
+                                      effectiveUdpPort, trimmedName, done);
         return;
     }
 
     auto onLookup = [this, gen, oldId, trimmed, trimmedName, effectiveHttpPort, effectiveUdpPort,
-                     done = std::move(done)](const QStringList& addrs, const QString&) mutable {
+                     done = std::move(done)](const QStringList& addrs, const QString&) {
         if (gen != editAddressGen_) { return; }
         std::vector<std::string> stdAddrs;
         stdAddrs.reserve(static_cast<std::size_t>(addrs.size()));
@@ -1081,7 +1083,7 @@ void WifiConnectionManager::updateConnectionAddress(const QString& oldId, const 
         case ResolvedAddressVerdict::AcceptedPrivateIpv4:
             applyUpdatedConnectionAddress(gen, oldId, QString::fromStdString(policy.resolvedIpv4),
                                           trimmed, effectiveHttpPort, effectiveUdpPort, trimmedName,
-                                          std::move(done));
+                                          done);
             return;
         case ResolvedAddressVerdict::RefusedNonLocalIpv4:
             if (done) {
@@ -2004,7 +2006,7 @@ void WifiConnectionManager::startSession(WifiConnection* conn,
             if (auto* c = connections_.value(id, nullptr)) { rekey(c, server); }
         });
     conn->applyResults(resp.controllers);
-    probeHostAudio(id, server);
+    probeHostCapabilities(id, server);
     finishCustomSuccess(id, /*pairingStarted=*/false);
 }
 
@@ -2030,7 +2032,9 @@ void WifiConnectionManager::reconcile(WifiConnection* conn,
     if (!connId.has_value()) { return; }
     auto client = conn->client();
     if (!client) { return; }
-    if (!reducer::reconcileNeeded(client->serverEpoch(), client->serverBitmap(),
+    const auto ack = client->latestHeartbeatAck();
+    if (!ack.has_value()) { return; }
+    if (!reducer::reconcileNeeded(static_cast<int>(ack->epoch), static_cast<int>(ack->activeBitmap),
                                   conn->lastAppliedEpoch(), conn->registeredBitmap())) {
         return;
     }
@@ -2081,9 +2085,10 @@ void WifiConnectionManager::adoptRekey(WifiConnection* c, const QString& id,
     client->setConnectionParams(material.token, material.sessionKey, negotiated.settledVersion);
     // Otherwise the next enriched ack would read as drift.
     c->adoptEpoch(resp.epoch);
+    c->applyResults(resp.controllers);
     // The satellite could have been upgraded or re-switched under the live session, same reason
     // the protocol version re-settles above.
-    probeHostAudio(id, c->server());
+    probeHostCapabilities(id, c->server());
 }
 
 // Failures stay silent: heartbeat death and terminal-auth already surface them, and a session that
@@ -2128,20 +2133,30 @@ void WifiConnectionManager::rekey(WifiConnection* conn, const models::Discovered
         });
 }
 
-void WifiConnectionManager::probeHostAudio(const QString& id,
-                                           const models::DiscoveredServer& server) {
-    // Unauthenticated read; a failure keeps the conservative "no audio"
-    // default rather than surfacing anything, because the absence of a verdict
-    // and a verdict of no are deliberately the same state.
-    http_->getCapabilities(
-        server.ip, server.httpPort, [this, id](const models::CapabilitiesDto& caps) {
-            auto* c = connections_.value(id, nullptr);
-            if (c == nullptr || c->state() != SessionState::Live) { return; }
-            if (!caps.reachable || caps.httpStatus < 200 || caps.httpStatus > 299) { return; }
-            c->setLastCapabilities(caps);
-            const auto verdict = reducer::resolveHostControllerAudio(caps);
-            c->setHostControllerAudio(verdict.mic, verdict.speaker, verdict.hapticAudio);
-        });
+void WifiConnectionManager::probeHostCapabilities(const QString& id,
+                                                  const models::DiscoveredServer& server) {
+    const WifiConnection* conn = connections_.value(id, nullptr);
+    if (conn == nullptr || conn->state() != SessionState::Live) { return; }
+    const auto client = conn->client();
+    if (!client) { return; }
+    const std::uint64_t gen = ++capabilitiesProbeGen_[id];
+    http_->getCapabilities(server.ip, server.httpPort,
+                           [this, id, client, gen](const models::CapabilitiesDto& caps) {
+                               onHostCapabilities(id, client, gen, caps);
+                           });
+}
+
+void WifiConnectionManager::onHostCapabilities(const QString& id,
+                                               const std::shared_ptr<SatelliteClient>& client,
+                                               const std::uint64_t generation,
+                                               const models::CapabilitiesDto& caps) {
+    auto* const conn = connections_.value(id, nullptr);
+    if (conn == nullptr || conn->state() != SessionState::Live) { return; }
+    if (conn->client() != client || capabilitiesProbeGen_.value(id) != generation) { return; }
+    if (!caps.reachable || caps.httpStatus < 200 || caps.httpStatus > 299) { return; }
+    conn->setLastCapabilities(caps);
+    const auto verdict = reducer::resolveHostControllerAudio(caps);
+    conn->setHostControllerAudio(verdict.mic, verdict.speaker, verdict.hapticAudio);
 }
 
 bool WifiConnectionManager::fetchConnectionDiagnostics(const QString& id, int timeoutMs,
@@ -2165,35 +2180,42 @@ void WifiConnectionManager::syncSlot(const QString& id, const QString& slotId) {
     if (conn == nullptr || conn->state() != SessionState::Live) { return; }
     const auto connId = conn->connectionId();
     if (!connId.has_value()) { return; }
+    const auto client = conn->client();
+    if (!client) { return; }
     const auto descriptor = conn->descriptorFor(slotId);
     if (!descriptor.has_value()) { return; }
     const auto creds = credentialsFor(id);
     if (!creds.has_value()) { return; }
     const models::DiscoveredServer server = conn->server();
-    http_->putController(server.ip, server.httpPort, *connId, deviceId_, creds->proof, *descriptor,
-                         [this, id, server](const models::ControllerPutResponse& resp) {
-                             auto* c = connections_.value(id, nullptr);
-                             if (c == nullptr) { return; }
-                             if (resp.unauthorized()) {
-                                 onTerminalAuthFailure(c, id, ConnectIntent::RetryAfterDeath);
-                                 return;
-                             }
-                             if (!resp.controller.has_value()) {
-                                 // 404: the session died under us, and the alive-poll
-                                 // and close-notify paths own recovery.
-                                 return;
-                             }
-                             c->adoptEpoch(resp.epoch);
-                             c->applyResults(QList<models::ControllerApplyDto>{*resp.controller});
-                             if (resp.controller->resultCode == proto::kApplyBackendUnavailable) {
-                                 probeHostAudio(id, server);
-                             }
-                             // The grant is only computed at session PUT, so a
-                             // mouse-mode toggle needs the whole session converged.
-                             if (c->wantsMouseControl() != c->mouseControlGranted()) {
-                                 reconcile(c, server);
-                             }
-                         });
+    http_->putController(
+        server.ip, server.httpPort, *connId, deviceId_, creds->proof, *descriptor,
+        [this, id, sentConnId = *connId, client](const models::ControllerPutResponse& resp) {
+            onSlotSynced(id, client, sentConnId, resp);
+        });
+}
+
+void WifiConnectionManager::onSlotSynced(const QString& id,
+                                         const std::shared_ptr<SatelliteClient>& client,
+                                         const QString& sentConnId,
+                                         const models::ControllerPutResponse& resp) {
+    auto* const conn = connections_.value(id, nullptr);
+    if (conn == nullptr || conn->state() != SessionState::Live) { return; }
+    if (conn->connectionId() != sentConnId || conn->client() != client) { return; }
+    if (resp.unauthorized()) {
+        onTerminalAuthFailure(conn, id, ConnectIntent::RetryAfterDeath);
+        return;
+    }
+    if (!resp.controller.has_value()) { return; }
+    const bool wasUnavailable = conn->capabilitiesBackendAvailable() == std::optional<bool>(false);
+    const bool failed = resp.controller->resultCode == proto::kApplyBackendUnavailable;
+    const bool recovered = wasUnavailable && resp.controller->slotIsLive();
+    conn->adoptEpoch(resp.epoch);
+    conn->applyResults({*resp.controller});
+    if (failed || recovered) { probeHostCapabilities(id, conn->server()); }
+    // Only a session PUT computes the mouse grant.
+    if (conn->wantsMouseControl() != conn->mouseControlGranted()) {
+        reconcile(conn, conn->server());
+    }
 }
 
 void WifiConnectionManager::deleteSlot(const QString& id, int ctrlIdx) {
@@ -2385,6 +2407,7 @@ void WifiConnectionManager::forget(const QString& id) {
     lastFailure_.remove(id);
     heldByUser_.remove(id);
     reconcileInFlight_.remove(id);
+    capabilitiesProbeGen_.remove(id);
     if (auto* taken = connections_.take(id)) {
         taken->deleteLater();
         emit poolChanged();

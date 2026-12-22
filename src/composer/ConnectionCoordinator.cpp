@@ -99,9 +99,14 @@ void ConnectionCoordinator::refreshSessions() {
             s.backendId = caps->backendId.toStdString();
         }
         const auto capsAvail = conn->capabilitiesBackendAvailable();
-        const auto client = conn->client();
-        const int ackAvail = client ? static_cast<int>(client->backendAvailable()) : -1;
-        const int ackActive = client ? static_cast<int>(client->activeControllerCount()) : -1;
+        int ackAvail = -1;
+        int ackActive = -1;
+        if (const auto client = conn->client()) {
+            if (const auto ack = client->latestHeartbeatAck()) {
+                ackAvail = ack->backendAvailable ? 1 : 0;
+                ackActive = static_cast<int>(ack->totalActiveControllers);
+            }
+        }
         s.hostBackend = reducer::hostBackendOf(ackAvail, ackActive, capsAvail);
         s.backendAvailable =
             reducer::satelliteBackendAvailabilityCode(capsAvail, ackAvail, ackActive);

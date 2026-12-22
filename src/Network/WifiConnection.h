@@ -189,9 +189,13 @@ class WifiConnection : public QObject {
         return lastCapabilities_;
     }
     void setLastCapabilities(const models::CapabilitiesDto& caps);
-    // Driver-level backend availability from GET /api/server/capabilities, overridden to false if
-    // a PUT apply in the current session returned `backendUnavailable` before a fresh probe
-    // settles.
+    // Clears both cached offline capabilities metadata and session-scoped driver availability
+    // (used when a saved entry is retargeted to a new address under the same connection id).
+    void clearCachedCapabilities();
+    // Session-scoped driver-level backend availability from GET /api/server/capabilities,
+    // overridden to false while a PUT apply in the current session has latched
+    // `backendUnavailable`, and reset on teardown / reconnect so stale state never leaks across
+    // sessions.
     std::optional<bool> capabilitiesBackendAvailable() const;
 
     // ── Protocol version, per satellite ─────────────────────────────────────
@@ -328,6 +332,7 @@ class WifiConnection : public QObject {
     int otherSlots_ = 0;
     bool pointerRefused_ = false;
     std::int8_t ackBackendAvailable_ = -1;
+    std::optional<bool> probedBackendAvailable_;
     bool applyReportedBackendUnavailable_ = false;
     reducer::SessionModel sessionModel_{};
     reducer::PairingState pairingState_{};

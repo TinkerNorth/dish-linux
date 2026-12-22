@@ -190,3 +190,35 @@ TEST_CASE("computeOtherSlots isolates peer occupancy from HEARTBEAT_ACK without 
     REQUIRE(proto::computeOtherSlots(1, 0x0007u) == 0); // clamped at 0
     REQUIRE(proto::computeOtherSlots(16, 0x0003u) == 14);
 }
+
+TEST_CASE("packHeartbeatAck and unpackHeartbeatAck round-trip every field without tearing",
+          "[udp][heartbeat]") {
+    // Bit 63 clear means absent (initial / reset).
+    CHECK_FALSE(proto::unpackHeartbeatAck(0U).has_value());
+    CHECK_FALSE(proto::unpackHeartbeatAck(0x7FFFFFFFFFFFFFFFULL).has_value());
+
+    // Idle healthy host: backendAvailable=false, totalActiveControllers=0, epoch=4, bitmap=0.
+    const std::uint64_t idle = proto::packHeartbeatAck(false, 0U, 4U, 0x0000U);
+    CHECK((idle & proto::kPackedHeartbeatAckPresentBit) != 0U);
+    CHECK(((idle >> 40U) & 1U) == 0U);
+    const auto idleOut = proto::unpackHeartbeatAck(idle);
+    REQUIRE(idleOut.has_value());
+    CHECK_FALSE(idleOut->backendAvailable);
+    CHECK(idleOut->totalActiveControllers == 0U);
+    CHECK(idleOut->epoch == 4U);
+    CHECK(idleOut->activeBitmap == 0x0000U);
+
+    // Active host with extreme field values across all bit ranges.
+    const std::uint64_t active = proto::packHeartbeatAck(true, 255U, 0xABCDU, 0x8001U);
+    CHECK((active & proto::kPackedHeartbeatAckPresentBit) != 0U);
+    CHECK(((active >> 40U) & 1U) == 1U);
+    CHECK(((active >> 32U) & 0xFFU) == 255U);
+    CHECK(((active >> 16U) & 0xFFFFU) == 0xABCDU);
+    CHECK((active & 0xFFFFU) == 0x8001U);
+    const auto activeOut = proto::unpackHeartbeatAck(active);
+    REQUIRE(activeOut.has_value());
+    CHECK(activeOut->backendAvailable);
+    CHECK(activeOut->totalActiveControllers == 255U);
+    CHECK(activeOut->epoch == 0xABCDU);
+    CHECK(activeOut->activeBitmap == 0x8001U);
+}

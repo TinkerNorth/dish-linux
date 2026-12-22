@@ -302,14 +302,14 @@ TEST_CASE("a host that moved past the applied epoch and bitmap reads diverged",
 TEST_CASE("an idle healthy satellite reads backend idle rather than unavailable",
           "[diagnostics][maps]") {
     WifiConnection conn = connection();
+    goLiveWithAck(conn, /*backendAvailByte=*/0x00, /*activeCount=*/0x00, /*epoch=*/4,
+                  /*bitmap=*/0x0000);
     dish::models::CapabilitiesDto caps;
     caps.backendId = QStringLiteral("vigem");
     caps.hasBackendBlock = true;
     caps.backendSupported = true;
     caps.backendAvailable = true;
     conn.setLastCapabilities(caps);
-    goLiveWithAck(conn, /*backendAvailByte=*/0x00, /*activeCount=*/0x00, /*epoch=*/4,
-                  /*bitmap=*/0x0000);
 
     const HostSessionFacts f = hostSessionFactsOf(conn);
     // Raw wire ack byte stays 0; capabilities truth carries driver availability.
@@ -376,13 +376,13 @@ TEST_CASE("missing driver, macOS none stub, legacy idle, and backendUnavailable 
           "[diagnostics][maps]") {
     SECTION("missing driver on idle host reads unavailable") {
         WifiConnection conn = connection();
+        goLiveWithAck(conn, 0x00, 0x00, 1, 0x0000);
         dish::models::CapabilitiesDto caps;
         caps.backendId = QStringLiteral("vigem");
         caps.hasBackendBlock = true;
         caps.backendSupported = true;
         caps.backendAvailable = false;
         conn.setLastCapabilities(caps);
-        goLiveWithAck(conn, 0x00, 0x00, 1, 0x0000);
         const HostSessionFacts f = hostSessionFactsOf(conn);
         CHECK(f.capsBackendAvailable == std::optional<bool>(false));
         CHECK(hostDiagnosticsRow(f).value("backend").toString() == QStringLiteral("unavailable"));
@@ -391,13 +391,13 @@ TEST_CASE("missing driver, macOS none stub, legacy idle, and backendUnavailable 
 
     SECTION("macOS none stub on idle host reads unavailable") {
         WifiConnection conn = connection();
+        goLiveWithAck(conn, 0x00, 0x00, 1, 0x0000);
         dish::models::CapabilitiesDto caps;
         caps.backendId = QStringLiteral("none");
         caps.hasBackendBlock = true;
         caps.backendSupported = false;
         caps.backendAvailable = false;
         conn.setLastCapabilities(caps);
-        goLiveWithAck(conn, 0x00, 0x00, 1, 0x0000);
         const HostSessionFacts f = hostSessionFactsOf(conn);
         CHECK(f.capsBackendAvailable == std::optional<bool>(false));
         CHECK(hostDiagnosticsRow(f).value("backend").toString() == QStringLiteral("unavailable"));
@@ -406,25 +406,25 @@ TEST_CASE("missing driver, macOS none stub, legacy idle, and backendUnavailable 
 
     SECTION("legacy satellite omitting backend block reads idle when 0 active") {
         WifiConnection conn = connection();
+        goLiveWithAck(conn, 0x00, 0x00, 1, 0x0000);
         dish::models::CapabilitiesDto caps;
         caps.serverVersion = QStringLiteral("1.0.0");
         conn.setLastCapabilities(caps);
-        goLiveWithAck(conn, 0x00, 0x00, 1, 0x0000);
         const HostSessionFacts f = hostSessionFactsOf(conn);
         CHECK_FALSE(f.capsBackendAvailable.has_value());
         CHECK(hostDiagnosticsRow(f).value("backend").toString() == QStringLiteral("idle"));
         conn.markDisconnected();
     }
 
-    SECTION("backendUnavailable apply overrides stale healthy capabilities until refreshed") {
+    SECTION("backendUnavailable apply overrides healthy capabilities and survives passive probes") {
         WifiConnection conn = connection();
+        goLiveWithAck(conn, 0x00, 0x00, 1, 0x0000);
         dish::models::CapabilitiesDto caps;
         caps.backendId = QStringLiteral("vigem");
         caps.hasBackendBlock = true;
         caps.backendSupported = true;
         caps.backendAvailable = true;
         conn.setLastCapabilities(caps);
-        goLiveWithAck(conn, 0x00, 0x00, 1, 0x0000);
         REQUIRE(hostDiagnosticsRow(hostSessionFactsOf(conn)).value("backend").toString() ==
                 QStringLiteral("idle"));
 
@@ -433,6 +433,9 @@ TEST_CASE("missing driver, macOS none stub, legacy idle, and backendUnavailable 
         failed.resultCode = proto::kApplyBackendUnavailable;
         failed.result = QStringLiteral("backendUnavailable");
         conn.applyResults({failed});
+
+        // A passive capabilities probe returning available=true must not clear the apply latch.
+        conn.setLastCapabilities(caps);
 
         const HostSessionFacts f = hostSessionFactsOf(conn);
         CHECK(f.capsBackendAvailable == std::optional<bool>(false));

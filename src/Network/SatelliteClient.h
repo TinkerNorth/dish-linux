@@ -427,14 +427,30 @@ class SatelliteClient {
     bool isOpen() const { return sock_.load(std::memory_order_acquire) >= 0; }
     bool isAlive() const { return connectionAlive_.load(std::memory_order_relaxed); }
     int missedAcks() const { return missedAcks_.load(std::memory_order_relaxed); }
-    // Poll alternative to the ack handler. -1 until the first enriched ack.
-    std::int32_t serverEpoch() const { return serverEpoch_.load(std::memory_order_relaxed); }
-    std::int32_t serverBitmap() const { return serverBitmap_.load(std::memory_order_relaxed); }
+    // Tear-free snapshot of the latest enriched heartbeat ack; nullopt before the first ack, after
+    // setConnectionParams() reset, or after closeSocket().
+    std::optional<HeartbeatAck> latestHeartbeatAck() const {
+        const auto unpacked = proto::unpackHeartbeatAck(latestAck_.load(std::memory_order_acquire));
+        if (!unpacked.has_value()) { return std::nullopt; }
+        return HeartbeatAck{unpacked->backendAvailable, unpacked->totalActiveControllers,
+                            unpacked->epoch, unpacked->activeBitmap};
+    }
+    // Poll alternatives derived from latestHeartbeatAck(). -1 until the first enriched ack.
+    std::int32_t serverEpoch() const {
+        const auto ack = latestHeartbeatAck();
+        return ack.has_value() ? static_cast<std::int32_t>(ack->epoch) : -1;
+    }
+    std::int32_t serverBitmap() const {
+        const auto ack = latestHeartbeatAck();
+        return ack.has_value() ? static_cast<std::int32_t>(ack->activeBitmap) : -1;
+    }
     std::int8_t backendAvailable() const {
-        return backendAvailable_.load(std::memory_order_relaxed);
+        const auto ack = latestHeartbeatAck();
+        return ack.has_value() ? static_cast<std::int8_t>(ack->backendAvailable ? 1 : 0) : -1;
     }
     std::int8_t activeControllerCount() const {
-        return activeControllerCount_.load(std::memory_order_relaxed);
+        const auto ack = latestHeartbeatAck();
+        return ack.has_value() ? static_cast<std::int8_t>(ack->totalActiveControllers) : -1;
     }
     // -1 if no SESSION_CLOSE arrived. Non-negative is terminal immediately, so
     // the alive-poll need not wait out the heartbeat death count.
@@ -546,10 +562,9 @@ class SatelliteClient {
 
     std::atomic<int> missedAcks_{0};
     std::atomic<bool> connectionAlive_{true};
-    std::atomic<std::int32_t> serverEpoch_{-1};
-    std::atomic<std::int32_t> serverBitmap_{-1};
-    std::atomic<std::int8_t> backendAvailable_{-1};
-    std::atomic<std::int8_t> activeControllerCount_{-1};
+    // Packed {present, backendAvailable, totalActiveControllers, epoch, activeBitmap} published in
+    // one release store (proto::packHeartbeatAck) so readers never see a torn tuple.
+    std::atomic<std::uint64_t> latestAck_{0};
     std::atomic<std::int32_t> sessionCloseReason_{-1};
     std::atomic<bool> pointerRefused_{false};
 

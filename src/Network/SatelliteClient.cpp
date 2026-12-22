@@ -106,6 +106,7 @@ bool SatelliteClient::openSocket(const std::string& ip, int port) {
 void SatelliteClient::closeSocket() {
     stopHeartbeat();
     stopReceiveLoop();
+    latestAck_.store(0, std::memory_order_release);
     holdSendGate();
     const int s = sock_.exchange(-1, std::memory_order_acq_rel);
     releaseSendGate();
@@ -136,10 +137,7 @@ void SatelliteClient::setConnectionParams(const std::array<std::uint8_t, 4>& tok
     }
     missedAcks_.store(0, std::memory_order_relaxed);
     connectionAlive_.store(true, std::memory_order_relaxed);
-    serverEpoch_.store(-1, std::memory_order_relaxed);
-    serverBitmap_.store(-1, std::memory_order_relaxed);
-    backendAvailable_.store(-1, std::memory_order_relaxed);
-    activeControllerCount_.store(-1, std::memory_order_relaxed);
+    latestAck_.store(0, std::memory_order_release);
     sessionCloseReason_.store(-1, std::memory_order_relaxed);
     pointerRefused_.store(false, std::memory_order_relaxed);
     // A stale in-flight stamp must not pair with the new session's first ack.
@@ -580,11 +578,9 @@ void SatelliteClient::onHeartbeatAck(const std::uint8_t* body, std::size_t bodyL
 
     const auto ack = parseHeartbeatAck(body, bodyLen);
     if (!ack) { return; }
-    backendAvailable_.store(ack->backendAvailable ? 1 : 0, std::memory_order_relaxed);
-    activeControllerCount_.store(static_cast<std::int8_t>(ack->totalActiveControllers),
-                                 std::memory_order_relaxed);
-    serverEpoch_.store(static_cast<std::int32_t>(ack->epoch), std::memory_order_relaxed);
-    serverBitmap_.store(static_cast<std::int32_t>(ack->activeBitmap), std::memory_order_relaxed);
+    latestAck_.store(proto::packHeartbeatAck(ack->backendAvailable, ack->totalActiveControllers,
+                                             ack->epoch, ack->activeBitmap),
+                     std::memory_order_release);
     callHandler(handlers_->ack, ack);
 }
 

@@ -356,7 +356,8 @@ TEST_CASE("session: a destroyed connection announces nothing", "[session][teardo
     CHECK(liveChanges == afterConnect + 1);
 }
 
-TEST_CASE("session: backendUnavailable apply marks backend unavailable until refreshed or ok",
+TEST_CASE("session: backendUnavailable apply survives passive capabilities probes and clears only "
+          "on live apply or session reset",
           "[session][backend]") {
     auto conn = makeConn();
     CHECK_FALSE(conn.capabilitiesBackendAvailable().has_value());
@@ -372,29 +373,79 @@ TEST_CASE("session: backendUnavailable apply marks backend unavailable until ref
     CHECK(conn.capabilitiesBackendAvailable() == std::optional<bool>(true));
     CHECK(telSpy.count == 1);
 
-    // PUT apply returns backendUnavailable -> immediately flips to false.
+    // PUT apply returns backendUnavailable -> immediately latches false.
     conn.attachSlot(QStringLiteral("slot-A"), proto::kControllerTypeXbox, false, false, false);
     conn.applyResults({apply(0, proto::kApplyBackendUnavailable)});
     CHECK(conn.capabilitiesBackendAvailable() == std::optional<bool>(false));
 
-    // A legacy capabilities refresh omitting `backend` must not wipe the failure flag.
+    // A passive GET /api/server/capabilities returning available=true (e.g. an earlier in-flight
+    // probe or Windows HIDMaestro reporting installed) must NOT clear the runtime apply latch.
+    dish::models::CapabilitiesDto passiveHealthy = healthy;
+    passiveHealthy.backendId = QStringLiteral("hidmaestro");
+    conn.setLastCapabilities(passiveHealthy);
+    CHECK(conn.capabilitiesBackendAvailable() == std::optional<bool>(false));
+    REQUIRE(conn.lastCapabilities().has_value());
+    CHECK(conn.lastCapabilities()->backendId == QStringLiteral("hidmaestro"));
+
+    // A legacy capabilities refresh omitting `backend` also keeps the latch intact.
     dish::models::CapabilitiesDto legacy;
     legacy.serverVersion = QStringLiteral("1.0.0");
     conn.setLastCapabilities(legacy);
     CHECK(conn.capabilitiesBackendAvailable() == std::optional<bool>(false));
 
-    // A subsequent ok apply clears the failure latch (falling back to lastCapabilities).
+    // A mixed apply batch containing backendUnavailable alongside ok still latches false.
+    conn.applyResults({apply(0, proto::kApplyOk), apply(1, proto::kApplyBackendUnavailable)});
+    CHECK(conn.capabilitiesBackendAvailable() == std::optional<bool>(false));
+
+    // A subsequent live slot apply with no backendUnavailable clears the latch.
     conn.applyResults({apply(0, proto::kApplyOk)});
     CHECK_FALSE(conn.capabilitiesBackendAvailable().has_value());
 
-    // Fresh healthy capabilities restore true.
-    conn.setLastCapabilities(healthy);
-    CHECK(conn.capabilitiesBackendAvailable() == std::optional<bool>(true));
-
-    // Session teardown clears the session-scoped apply failure latch while preserving cached caps.
+    // Session teardown resets BOTH probedBackendAvailable_ and applyReportedBackendUnavailable_
+    // so a dead session never publishes stale Unavailable, while lastCapabilities() stays cached
+    // for offline diagnostics bundles.
+    dish::models::CapabilitiesDto broken;
+    broken.backendId = QStringLiteral("vigem");
+    broken.hasBackendBlock = true;
+    broken.backendSupported = true;
+    broken.backendAvailable = false;
     conn.markConnecting();
-    conn.applyResults({apply(0, proto::kApplyBackendUnavailable)});
+    conn.setLastCapabilities(broken);
     CHECK(conn.capabilitiesBackendAvailable() == std::optional<bool>(false));
     conn.markDisconnected();
+    CHECK_FALSE(conn.capabilitiesBackendAvailable().has_value());
+    REQUIRE(conn.lastCapabilities().has_value());
+    CHECK(conn.lastCapabilities()->backendId == QStringLiteral("vigem"));
+
+    // markConnecting() also clears any pre-connect probed availability so a reconnected legacy
+    // host never inherits stale false from an earlier session.
+    conn.setLastCapabilities(broken);
+    CHECK(conn.capabilitiesBackendAvailable() == std::optional<bool>(false));
+    conn.markConnecting();
+    CHECK_FALSE(conn.capabilitiesBackendAvailable().has_value());
+    conn.markDisconnected();
+
+    // clearCachedCapabilities() wipes both offline metadata and session-scoped availability.
+    conn.setLastCapabilities(broken);
+    conn.clearCachedCapabilities();
+    CHECK_FALSE(conn.lastCapabilities().has_value());
+    CHECK_FALSE(conn.capabilitiesBackendAvailable().has_value());
+}
+
+TEST_CASE("session: a live slot apply immediately heals probedBackendAvailable == false",
+          "[session][backend]") {
+    auto conn = makeConn();
+    dish::models::CapabilitiesDto broken;
+    broken.backendId = QStringLiteral("vigem");
+    broken.hasBackendBlock = true;
+    broken.backendSupported = true;
+    broken.backendAvailable = false;
+    conn.setLastCapabilities(broken);
+    CHECK(conn.capabilitiesBackendAvailable() == std::optional<bool>(false));
+
+    // Driver was reinstalled mid-session and PUT succeeded: immediately heals to true even before
+    // any background capabilities refresh returns.
+    conn.attachSlot(QStringLiteral("slot-A"), proto::kControllerTypeXbox, false, false, false);
+    conn.applyResults({apply(0, proto::kApplyOk)});
     CHECK(conn.capabilitiesBackendAvailable() == std::optional<bool>(true));
 }

@@ -3607,10 +3607,10 @@ bundleCapabilitiesOf(const models::CapabilitiesDto& caps,
 }
 
 std::optional<composer::BundleAck> bundleAckOf(const net::SatelliteClient& client) {
-    if (!reducer::ackArrived(client.serverEpoch())) { return std::nullopt; }
-    return composer::BundleAck{
-        client.backendAvailable() > 0, static_cast<int>(client.activeControllerCount()),
-        static_cast<int>(client.serverEpoch()), static_cast<std::uint16_t>(client.serverBitmap())};
+    const auto ack = client.latestHeartbeatAck();
+    if (!ack.has_value()) { return std::nullopt; }
+    return composer::BundleAck{ack->backendAvailable, static_cast<int>(ack->totalActiveControllers),
+                               static_cast<int>(ack->epoch), ack->activeBitmap};
 }
 
 std::optional<composer::BundleRtt> bundleRttOf(const net::SatelliteClient& client) {

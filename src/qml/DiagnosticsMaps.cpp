@@ -328,10 +328,12 @@ HostSessionFacts hostSessionFactsOf(const net::WifiConnection& conn) {
     const auto client = conn.client();
     if (!client) { return facts; }
     facts.live = true;
-    facts.hostEpoch = client->serverEpoch();
-    facts.hostBitmap = client->serverBitmap();
-    facts.backendAvailable = client->backendAvailable();
-    facts.activeControllers = client->activeControllerCount();
+    if (const auto ack = client->latestHeartbeatAck()) {
+        facts.hostEpoch = static_cast<int>(ack->epoch);
+        facts.hostBitmap = static_cast<int>(ack->activeBitmap);
+        facts.backendAvailable = static_cast<std::int8_t>(ack->backendAvailable ? 1 : 0);
+        facts.activeControllers = static_cast<std::int8_t>(ack->totalActiveControllers);
+    }
     facts.missedAcks = client->missedAcks();
     facts.latency = client->latencySummary();
     return facts;

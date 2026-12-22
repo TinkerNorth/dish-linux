@@ -15,19 +15,24 @@
 #include "core/model/Protocol.h"
 #include "core/net/Tofu.h"
 #include "core/reducer/ProtocolNegotiation.h"
+#include "core/reducer/Reconcile.h"
 
 #include "FakePairingListener.h"
 #include "ManagerRig.h"
+#include "satellite_client_test_access.h"
+#include "wifi_connection_test_access.h"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <QByteArray>
 #include <QHostAddress>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <vector>
 
 using dish::net::ConnectIntent;
@@ -754,28 +759,146 @@ TEST_CASE("pairing: a pair's 409 that names no lower version ends the attempt in
     CHECK(rig.errors() == 1);
 }
 
+namespace {
+
+constexpr int kPreviousSlotLimit = 4;
+constexpr int kStaleEpoch = 77;
+
+bool isSlotPut(const SeenRequest& request) {
+    return request.method == "PUT" && request.path == kSlotControllerPath;
+}
+
+PairingAnswer slotResult(const QString& result, const int epoch = 2) {
+    const QJsonObject controller{{QStringLiteral("ctrlIdx"), 0},
+                                 {QStringLiteral("result"), result},
+                                 {QStringLiteral("appliedType"), 0}};
+    return {200, QJsonObject{{QStringLiteral("epoch"), epoch},
+                             {QStringLiteral("controller"), controller}}};
+}
+
+PairingAnswer driverReport(const bool available, const QString& id = QStringLiteral("vigem")) {
+    QJsonObject backend{{QStringLiteral("id"), id},
+                        {QStringLiteral("supported"), true},
+                        {QStringLiteral("available"), available}};
+    if (!available) {
+        backend.insert(QStringLiteral("errorCode"), QStringLiteral("DRIVER_MISSING"));
+    }
+    return {200, QJsonObject{{QStringLiteral("backend"), backend}}};
+}
+
+PairingAnswer failureAtPlug(const ManagerRig& rig, const SeenRequest& request) {
+    if (request.path == kCapabilitiesPath) {
+        return driverReport(rig.listener.seen(kSlotControllerPath) == 0);
+    }
+    if (isSlotPut(request)) { return slotResult(QStringLiteral("backendUnavailable")); }
+    return dish::test::grantingEverything(request);
+}
+
+PairingAnswer recoveryAtPlug(const ManagerRig& rig, const SeenRequest& request) {
+    if (request.path == kCapabilitiesPath) {
+        return driverReport(rig.listener.seen(kSlotControllerPath) > 0);
+    }
+    if (isSlotPut(request)) { return slotResult(QStringLiteral("ok")); }
+    return dish::test::grantingEverything(request);
+}
+
+PairingAnswer grantNumberedSession(const ManagerRig& rig, const SeenRequest& request) {
+    auto response = dish::test::grantingEverything(request);
+    if (request.method == "PUT" && request.path == kSessionPath) {
+        const int session = rig.listener.seen(kSessionPath);
+        response.body.insert(QStringLiteral("connectionId"), QStringLiteral("c-%1").arg(session));
+    }
+    return response;
+}
+
+PairingAnswer recoveryAtReconnect(const ManagerRig& rig, const SeenRequest& request) {
+    if (request.path != kCapabilitiesPath) { return grantNumberedSession(rig, request); }
+    const bool recovered = rig.listener.seen(kCapabilitiesPath) > 1;
+    auto response = driverReport(recovered);
+    const auto version = recovered ? QStringLiteral("2.4.0") : QStringLiteral("2.0.0");
+    response.body.insert(QStringLiteral("serverVersion"), version);
+    return response;
+}
+
+PairingAnswer switchedDriver(const ManagerRig& rig, const SeenRequest& request) {
+    if (request.path != kCapabilitiesPath) { return failureAtPlug(rig, request); }
+    const bool switched = rig.listener.seen(kCapabilitiesPath) > 1;
+    const auto driver = switched ? QStringLiteral("hidmaestro") : QStringLiteral("vigem");
+    const auto version = switched ? QStringLiteral("2.5.0") : QStringLiteral("2.1.0");
+    auto response = driverReport(true, driver);
+    response.body.insert(QStringLiteral("serverVersion"), version);
+    return response;
+}
+
+PairingAnswer rejectedSlot(const SeenRequest& request) {
+    if (!isSlotPut(request)) { return dish::test::grantingEverything(request); }
+    return {401, QJsonObject{{QStringLiteral("error"), QStringLiteral("unauthorized")},
+                             {QStringLiteral("code"), QStringLiteral("BAD_PROOF")}}};
+}
+
+PairingAnswer staleSlotFailure(const ManagerRig& rig, const SeenRequest& request) {
+    if (request.path == kCapabilitiesPath) { return driverReport(true); }
+    if (isSlotPut(request)) {
+        return slotResult(QStringLiteral("backendUnavailable"), kStaleEpoch);
+    }
+    return grantNumberedSession(rig, request);
+}
+
+PairingAnswer missingDriverOnPreviousHost(const SeenRequest& request) {
+    if (request.path != kCapabilitiesPath) { return dish::test::grantingEverything(request); }
+    auto response = driverReport(false);
+    response.body.insert(QStringLiteral("maxControllers"), kPreviousSlotLimit);
+    return response;
+}
+
+void holdSlotPut(ManagerRig& rig, WifiConnection& conn) {
+    rig.listener.hold();
+    conn.attachSlot(kSlot, dish::proto::kControllerTypeXbox, false, false, false);
+    REQUIRE(spinFor([&] { return rig.listener.seen(kSlotControllerPath) == 1; }));
+}
+
+PairingAnswer renewingWithoutDriver(const SeenRequest& request) {
+    auto response = dish::test::grantingEverything(request);
+    if (request.path != kSessionPath) { return response; }
+    const auto controllers = request.body.value(QStringLiteral("controllers")).toArray();
+    if (controllers.isEmpty()) { return response; }
+    const QJsonObject failed{{QStringLiteral("ctrlIdx"), 0},
+                             {QStringLiteral("result"), QStringLiteral("backendUnavailable")}};
+    response.body.insert(QStringLiteral("epoch"), 2);
+    response.body.insert(QStringLiteral("controllers"), QJsonArray{failed});
+    return response;
+}
+
+} // namespace
+
+TEST_CASE("session renewal reports a failed controller even when capabilities omit the driver",
+          "[wifi][session][backend]") {
+    ManagerRig rig;
+    REQUIRE(rig.listener.listening());
+    rig.listener.respond = renewingWithoutDriver;
+    keyed(rig);
+    rig.wifi->connectTo(rig.server, ConnectIntent::UserInitiated);
+    REQUIRE(spinFor([&] { return inState(rig, SessionState::Live); }));
+    auto* const conn = connection(rig);
+    conn->attachSlot(kSlot, dish::proto::kControllerTypeXbox, false, false, false);
+    REQUIRE(spinFor([&] { return rig.listener.seen(kSlotControllerPath) == 1; }));
+
+    const auto client = conn->client();
+    REQUIRE(client != nullptr);
+    dish::net::SatelliteClientTestAccess::seedSendCounter(*client,
+                                                          dish::reducer::kCounterRepushThreshold);
+    dish::net::WifiConnectionTestAccess::tick(*conn);
+    REQUIRE(spinFor([&] { return conn->lastAppliedEpoch() == 2; }));
+    CHECK(conn->capabilitiesBackendAvailable() == std::optional<bool>(false));
+}
+
 TEST_CASE("controller sync: backendUnavailable triggers a fresh capabilities probe and marks "
           "backend unavailable",
           "[wifi][session][backend]") {
     ManagerRig rig;
     REQUIRE(rig.listener.listening());
-    bool driverBroken = false;
-    rig.listener.respond = [&](const SeenRequest& r) -> PairingAnswer {
-        if (r.path == kCapabilitiesPath) {
-            const QJsonObject backend{{QStringLiteral("id"), QStringLiteral("vigem")},
-                                      {QStringLiteral("supported"), true},
-                                      {QStringLiteral("available"), !driverBroken}};
-            return PairingAnswer{200, QJsonObject{{QStringLiteral("backend"), backend}}};
-        }
-        if (r.method == "PUT" && r.path == kSlotControllerPath) {
-            driverBroken = true;
-            const QJsonObject ctrl{{QStringLiteral("ctrlIdx"), 0},
-                                   {QStringLiteral("result"), QStringLiteral("backendUnavailable")},
-                                   {QStringLiteral("appliedType"), 0}};
-            return PairingAnswer{200, QJsonObject{{QStringLiteral("epoch"), 2},
-                                                  {QStringLiteral("controller"), ctrl}}};
-        }
-        return dish::test::grantingEverything(r);
+    rig.listener.respond = [&rig](const SeenRequest& request) {
+        return failureAtPlug(rig, request);
     };
     keyed(rig);
 
@@ -787,13 +910,239 @@ TEST_CASE("controller sync: backendUnavailable triggers a fresh capabilities pro
                conn->capabilitiesBackendAvailable() == std::optional<bool>(true);
     }));
 
-    WifiConnection* conn = connection(rig);
+    auto* const conn = connection(rig);
     REQUIRE(conn != nullptr);
     const int capsBefore = rig.listener.seen(kCapabilitiesPath);
-    conn->attachSlot(kSlot, dish::proto::kControllerTypeXbox, false, false, false);
-
+    holdSlotPut(rig, *conn);
+    rig.listener.releaseFirst("PUT", kSlotControllerPath);
     REQUIRE(spinFor([&] { return rig.listener.seen(kCapabilitiesPath) > capsBefore; }));
     CHECK(conn->capabilitiesBackendAvailable() == std::optional<bool>(false));
     REQUIRE(conn->lastCapabilities().has_value());
-    CHECK_FALSE(conn->lastCapabilities()->backendAvailable);
+    CHECK(conn->lastCapabilities()->backendAvailable);
+
+    rig.listener.release();
+    REQUIRE(spinFor([&] {
+        const auto& caps = conn->lastCapabilities();
+        return caps.has_value() && !caps->backendAvailable;
+    }));
+    CHECK(conn->capabilitiesBackendAvailable() == std::optional<bool>(false));
+}
+
+TEST_CASE("capabilities probe: stale Session 1 reply is ignored after reconnect to Session 2",
+          "[wifi][session][backend]") {
+    ManagerRig rig;
+    REQUIRE(rig.listener.listening());
+    rig.listener.respond = [&rig](const SeenRequest& request) {
+        return recoveryAtReconnect(rig, request);
+    };
+    keyed(rig);
+
+    rig.listener.hold();
+
+    rig.wifi->connectTo(rig.server, ConnectIntent::UserInitiated);
+    REQUIRE(spinFor([&] { return rig.listener.seen(kSessionPath) == 1; }));
+    rig.listener.releaseFirst("PUT", kSessionPath);
+    REQUIRE(spinFor([&] {
+        return inState(rig, SessionState::Live) && rig.listener.seen(kCapabilitiesPath) == 1;
+    }));
+
+    rig.wifi->disconnectByUser(rig.server.id());
+    CHECK(inState(rig, SessionState::Idle));
+
+    rig.wifi->connectTo(rig.server, ConnectIntent::UserInitiated);
+    REQUIRE(spinFor([&] { return rig.listener.seen(kSessionPath) == 2; }));
+    rig.listener.releaseLast("PUT", kSessionPath);
+    REQUIRE(spinFor([&] {
+        return inState(rig, SessionState::Live) && rig.listener.seen(kCapabilitiesPath) == 2;
+    }));
+    rig.listener.releaseLast("GET", kCapabilitiesPath);
+    REQUIRE(spinFor([&] {
+        const auto* c = connection(rig);
+        return c != nullptr && c->capabilitiesBackendAvailable() == std::optional<bool>(true) &&
+               c->lastCapabilities().has_value() &&
+               c->lastCapabilities()->serverVersion == QStringLiteral("2.4.0");
+    }));
+
+    rig.listener.release();
+    settle(kNothingFollowsMs);
+    const auto* conn = connection(rig);
+    REQUIRE(conn != nullptr);
+    CHECK(conn->capabilitiesBackendAvailable() == std::optional<bool>(true));
+    REQUIRE(conn->lastCapabilities().has_value());
+    CHECK(conn->lastCapabilities()->serverVersion == QStringLiteral("2.4.0"));
+}
+
+TEST_CASE("capabilities probe: out-of-order earlier probe generation is ignored within one session",
+          "[wifi][session][backend]") {
+    ManagerRig rig;
+    REQUIRE(rig.listener.listening());
+    rig.listener.respond = [&rig](const SeenRequest& request) {
+        return switchedDriver(rig, request);
+    };
+    keyed(rig);
+
+    rig.listener.hold();
+    rig.wifi->connectTo(rig.server, ConnectIntent::UserInitiated);
+    REQUIRE(spinFor([&] { return rig.listener.seen(kSessionPath) == 1; }));
+    rig.listener.releaseFirst("PUT", kSessionPath);
+    REQUIRE(spinFor([&] {
+        return inState(rig, SessionState::Live) && rig.listener.seen(kCapabilitiesPath) == 1;
+    }));
+
+    auto* const conn = connection(rig);
+    REQUIRE(conn != nullptr);
+    conn->attachSlot(kSlot, dish::proto::kControllerTypeXbox, false, false, false);
+    REQUIRE(spinFor([&] { return rig.listener.seen(kSlotControllerPath) == 1; }));
+    rig.listener.releaseFirst("PUT", kSlotControllerPath);
+    REQUIRE(spinFor([&] { return rig.listener.seen(kCapabilitiesPath) == 2; }));
+
+    rig.listener.releaseLast("GET", kCapabilitiesPath);
+    REQUIRE(spinFor([&] {
+        return conn->lastCapabilities().has_value() &&
+               conn->lastCapabilities()->serverVersion == QStringLiteral("2.5.0");
+    }));
+    CHECK(conn->lastCapabilities()->backendId == QStringLiteral("hidmaestro"));
+    CHECK(conn->capabilitiesBackendAvailable() == std::optional<bool>(false));
+
+    rig.listener.release();
+    settle(kNothingFollowsMs);
+    CHECK(conn->lastCapabilities()->serverVersion == QStringLiteral("2.5.0"));
+    CHECK(conn->lastCapabilities()->backendId == QStringLiteral("hidmaestro"));
+    CHECK(conn->capabilitiesBackendAvailable() == std::optional<bool>(false));
+}
+
+TEST_CASE("controller sync: late reply after disconnect or session swap is ignored",
+          "[wifi][session][backend]") {
+    SECTION("late 401 reply after disconnect does not drop key or park Stale") {
+        ManagerRig rig;
+        REQUIRE(rig.listener.listening());
+        rig.listener.respond = rejectedSlot;
+        keyed(rig);
+
+        rig.wifi->connectTo(rig.server, ConnectIntent::UserInitiated);
+        REQUIRE(spinFor([&] { return inState(rig, SessionState::Live); }));
+
+        auto* const conn = connection(rig);
+        REQUIRE(conn != nullptr);
+        holdSlotPut(rig, *conn);
+
+        rig.wifi->disconnectByUser(rig.server.id());
+        REQUIRE(inState(rig, SessionState::Idle));
+
+        const int capsBefore = rig.listener.seen(kCapabilitiesPath);
+        rig.listener.release();
+        settle(kNothingFollowsMs);
+
+        CHECK(inState(rig, SessionState::Idle));
+        CHECK(rig.store->sharedKey(rig.server.id()).has_value());
+        CHECK(conn->lastAppliedEpoch() == -1);
+        CHECK_FALSE(conn->capabilitiesBackendAvailable().has_value());
+        CHECK(rig.listener.seen(kCapabilitiesPath) == capsBefore);
+    }
+
+    SECTION("late backendUnavailable reply from Session 1 does not taint Session 2") {
+        ManagerRig rig;
+        REQUIRE(rig.listener.listening());
+        rig.listener.respond = [&rig](const SeenRequest& request) {
+            return staleSlotFailure(rig, request);
+        };
+        keyed(rig);
+
+        rig.wifi->connectTo(rig.server, ConnectIntent::UserInitiated);
+        REQUIRE(spinFor([&] { return inState(rig, SessionState::Live); }));
+        auto* const conn = connection(rig);
+        REQUIRE(conn != nullptr);
+        REQUIRE(conn->connectionId() == QStringLiteral("c-1"));
+
+        holdSlotPut(rig, *conn);
+        rig.wifi->disconnectByUser(rig.server.id());
+        rig.wifi->connectTo(rig.server, ConnectIntent::UserInitiated);
+        REQUIRE(spinFor([&] { return rig.listener.seen(kSessionPath) == 2; }));
+        rig.listener.releaseLast("PUT", kSessionPath);
+        REQUIRE(spinFor([&] {
+            return inState(rig, SessionState::Live) &&
+                   conn->connectionId() == QStringLiteral("c-2") &&
+                   rig.listener.seen(kCapabilitiesPath) >= 2;
+        }));
+        rig.listener.releaseLast("GET", kCapabilitiesPath);
+        REQUIRE(spinFor(
+            [&] { return conn->capabilitiesBackendAvailable() == std::optional<bool>(true); }));
+
+        const int capsBefore = rig.listener.seen(kCapabilitiesPath);
+        rig.listener.release();
+        settle(kNothingFollowsMs);
+
+        CHECK(conn->connectionId() == QStringLiteral("c-2"));
+        CHECK(conn->lastAppliedEpoch() == 1);
+        CHECK(conn->capabilitiesBackendAvailable() == std::optional<bool>(true));
+        CHECK(rig.listener.seen(kCapabilitiesPath) == capsBefore);
+    }
+}
+
+TEST_CASE("controller sync: live slot recovery from unavailable capabilities heals immediately and "
+          "re-probes capabilities",
+          "[wifi][session][backend]") {
+    ManagerRig rig;
+    REQUIRE(rig.listener.listening());
+    rig.listener.respond = [&rig](const SeenRequest& request) {
+        return recoveryAtPlug(rig, request);
+    };
+    keyed(rig);
+
+    rig.wifi->connectTo(rig.server, ConnectIntent::UserInitiated);
+    REQUIRE(spinFor([&] {
+        const auto* c = connection(rig);
+        return c != nullptr && c->state() == SessionState::Live &&
+               c->capabilitiesBackendAvailable() == std::optional<bool>(false);
+    }));
+
+    auto* const conn = connection(rig);
+    REQUIRE(conn != nullptr);
+    const int capsBefore = rig.listener.seen(kCapabilitiesPath);
+    holdSlotPut(rig, *conn);
+
+    rig.listener.releaseFirst("PUT", kSlotControllerPath);
+    REQUIRE(spinFor([&] { return rig.listener.seen(kCapabilitiesPath) > capsBefore; }));
+    CHECK(conn->capabilitiesBackendAvailable() == std::optional<bool>(true));
+
+    rig.listener.release();
+    REQUIRE(spinFor([&] {
+        return conn->lastCapabilities().has_value() && conn->lastCapabilities()->backendAvailable;
+    }));
+    CHECK(conn->capabilitiesBackendAvailable() == std::optional<bool>(true));
+    CHECK_FALSE(conn->lastCapabilities()->backendErrorCode.has_value());
+}
+
+TEST_CASE("same-id address edit clears stale cached capabilities and backend availability",
+          "[wifi][session][backend]") {
+    ManagerRig rig;
+    REQUIRE(rig.listener.listening());
+    rig.listener.respond = missingDriverOnPreviousHost;
+    keyed(rig);
+
+    rig.wifi->connectTo(rig.server, ConnectIntent::UserInitiated);
+    REQUIRE(spinFor([&] {
+        const auto* c = connection(rig);
+        return c != nullptr && c->state() == SessionState::Live &&
+               c->capabilitiesBackendAvailable() == std::optional<bool>(false);
+    }));
+
+    REQUIRE(connection(rig)->maxControllers() == kPreviousSlotLimit);
+
+    rig.listener.hold();
+    std::optional<WifiConnectionManager::EditAddressResult> result;
+    rig.wifi->updateConnectionAddress(rig.server.id(), rig.server.ip, rig.server.httpPort,
+                                      rig.server.udpPort + 1, QStringLiteral("Renamed PC"),
+                                      [&result](const auto& out) { result = out; });
+    REQUIRE(spinFor([&] { return result.has_value(); }));
+    REQUIRE(result->ok);
+    CHECK(result->newId == rig.server.id());
+
+    const auto* conn = connection(rig);
+    REQUIRE(conn != nullptr);
+    CHECK_FALSE(conn->lastCapabilities().has_value());
+    CHECK(conn->maxControllers() == dish::models::CapabilitiesDto{}.maxControllers);
+    CHECK_FALSE(conn->capabilitiesBackendAvailable().has_value());
+    rig.listener.release();
+    rig.wifi->disconnectByUser(rig.server.id());
 }
