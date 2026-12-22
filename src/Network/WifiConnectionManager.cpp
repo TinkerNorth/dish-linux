@@ -634,7 +634,7 @@ void WifiConnectionManager::retireConnection(const QString& id) {
     lastFailure_.remove(id);
     heldByUser_.remove(id);
     reconcileInFlight_.remove(id);
-    capabilitiesProbeGen_.remove(id);
+    clearSessionRequests(id);
     transientCustomConnections_.remove(id);
     if (auto* taken = connections_.take(id)) {
         const QSignalBlocker block(taken);
@@ -1986,6 +1986,7 @@ void WifiConnectionManager::startSession(WifiConnection* conn,
     retryAttempts_.remove(id);
     lastFailure_.remove(id);
 
+    clearSessionRequests(id);
     conn->markConnected(
         client, connectionId, resp.epoch, resp.mouseControl.granted,
         /*onDead=*/
@@ -2082,6 +2083,7 @@ void WifiConnectionManager::adoptRekey(WifiConnection* c, const QString& id,
     const auto negotiated = reducer::settleAccepted(resp.protocolVersion);
     c->setSettledProtocolVersion(negotiated.settledVersion, negotiated.satelliteBehind);
     c->setProtocolCompat(reducer::compatForOutcome(negotiated));
+    clearSessionRequests(id);
     client->setConnectionParams(material.token, material.sessionKey, negotiated.settledVersion);
     // Otherwise the next enriched ack would read as drift.
     c->adoptEpoch(resp.epoch);
@@ -2097,8 +2099,8 @@ void WifiConnectionManager::onRekeyReply(const QString& id,
                                          const std::shared_ptr<SatelliteClient>& client,
                                          const std::array<std::uint8_t, 32>& pairingKey,
                                          const models::SessionResponse& resp, bool pinMismatch) {
-    auto* c = connections_.value(id, nullptr);
-    if (c == nullptr) { return; }
+    auto* const c = connections_.value(id, nullptr);
+    if (c == nullptr || c->state() != SessionState::Live || c->client() != client) { return; }
 
     using reducer::RestVerdict;
     const RestVerdict verdict = reducer::classifyRest(restReplyOf(resp, pinMismatch));
@@ -2106,9 +2108,6 @@ void WifiConnectionManager::onRekeyReply(const QString& id,
         onTerminalAuthFailure(c, id, ConnectIntent::RetryAfterDeath);
         return;
     }
-    // If a death and reconnect replaced the session mid-flight, applying this material would re-arm
-    // the dead client and stamp a stale epoch onto the new session.
-    if (c->state() != SessionState::Live || c->client() != client) { return; }
     if (verdict != RestVerdict::Ok) { return; }
 
     // Missing or malformed material leaves the live session on its current key.
@@ -2139,7 +2138,8 @@ void WifiConnectionManager::probeHostCapabilities(const QString& id,
     if (conn == nullptr || conn->state() != SessionState::Live) { return; }
     const auto client = conn->client();
     if (!client) { return; }
-    const std::uint64_t gen = ++capabilitiesProbeGen_[id];
+    const std::uint64_t gen = ++nextRequestGeneration_;
+    pendingCapabilities_.insert(id, gen);
     http_->getCapabilities(server.ip, server.httpPort,
                            [this, id, client, gen](const models::CapabilitiesDto& caps) {
                                onHostCapabilities(id, client, gen, caps);
@@ -2152,7 +2152,8 @@ void WifiConnectionManager::onHostCapabilities(const QString& id,
                                                const models::CapabilitiesDto& caps) {
     auto* const conn = connections_.value(id, nullptr);
     if (conn == nullptr || conn->state() != SessionState::Live) { return; }
-    if (conn->client() != client || capabilitiesProbeGen_.value(id) != generation) { return; }
+    if (conn->client() != client || pendingCapabilities_.value(id) != generation) { return; }
+    pendingCapabilities_.remove(id);
     if (!caps.reachable || caps.httpStatus < 200 || caps.httpStatus > 299) { return; }
     conn->setLastCapabilities(caps);
     const auto verdict = reducer::resolveHostControllerAudio(caps);
@@ -2175,63 +2176,92 @@ bool WifiConnectionManager::fetchConnectionDiagnostics(const QString& id, int ti
     return true;
 }
 
+void WifiConnectionManager::clearSessionRequests(const QString& id) {
+    pendingCapabilities_.remove(id);
+    pendingSlots_.remove(id);
+}
+
+WifiConnectionManager::SlotRequest
+WifiConnectionManager::beginSlotRequest(const WifiConnection& conn, const QString& connectionId,
+                                        const QString& slotId, const int index) {
+    const std::uint64_t generation = ++nextRequestGeneration_;
+    pendingSlots_[conn.id()].insert(index, generation);
+    return {conn.id(), connectionId, slotId, index, generation, conn.client()};
+}
+
+WifiConnection* WifiConnectionManager::takeSlotReply(const SlotRequest& request) {
+    auto pending = pendingSlots_.find(request.id);
+    if (pending == pendingSlots_.end()) { return nullptr; }
+    if (pending->value(request.index) != request.generation) { return nullptr; }
+    pending->remove(request.index);
+    auto* const conn = connections_.value(request.id, nullptr);
+    if (conn == nullptr || conn->state() != SessionState::Live) { return nullptr; }
+    if (conn->client() != request.client || conn->connectionId() != request.connectionId) {
+        return nullptr;
+    }
+    if (conn->slotIdForIndex(request.index) != request.slotId) { return nullptr; }
+    return conn;
+}
+
 void WifiConnectionManager::syncSlot(const QString& id, const QString& slotId) {
-    auto* conn = connections_.value(id, nullptr);
+    const auto* const conn = connections_.value(id, nullptr);
     if (conn == nullptr || conn->state() != SessionState::Live) { return; }
     const auto connId = conn->connectionId();
     if (!connId.has_value()) { return; }
-    const auto client = conn->client();
-    if (!client) { return; }
     const auto descriptor = conn->descriptorFor(slotId);
     if (!descriptor.has_value()) { return; }
     const auto creds = credentialsFor(id);
     if (!creds.has_value()) { return; }
+    const auto request = beginSlotRequest(*conn, *connId, slotId, descriptor->ctrlIdx);
     const models::DiscoveredServer server = conn->server();
-    http_->putController(
-        server.ip, server.httpPort, *connId, deviceId_, creds->proof, *descriptor,
-        [this, id, sentConnId = *connId, client](const models::ControllerPutResponse& resp) {
-            onSlotSynced(id, client, sentConnId, resp);
-        });
+    http_->putController(server.ip, server.httpPort, *connId, deviceId_, creds->proof, *descriptor,
+                         [this, request](const models::ControllerPutResponse& resp) {
+                             onSlotSynced(request, resp);
+                         });
 }
 
-void WifiConnectionManager::onSlotSynced(const QString& id,
-                                         const std::shared_ptr<SatelliteClient>& client,
-                                         const QString& sentConnId,
+void WifiConnectionManager::onSlotSynced(const SlotRequest& request,
                                          const models::ControllerPutResponse& resp) {
-    auto* const conn = connections_.value(id, nullptr);
-    if (conn == nullptr || conn->state() != SessionState::Live) { return; }
-    if (conn->connectionId() != sentConnId || conn->client() != client) { return; }
+    auto* const conn = takeSlotReply(request);
+    if (conn == nullptr) { return; }
     if (resp.unauthorized()) {
-        onTerminalAuthFailure(conn, id, ConnectIntent::RetryAfterDeath);
+        onTerminalAuthFailure(conn, request.id, ConnectIntent::RetryAfterDeath);
         return;
     }
-    if (!resp.controller.has_value()) { return; }
+    if (!resp.controller.has_value() || resp.controller->ctrlIdx != request.index) { return; }
     const bool wasUnavailable = conn->capabilitiesBackendAvailable() == std::optional<bool>(false);
+    const bool preApplyProbe = pendingCapabilities_.contains(request.id);
     const bool failed = resp.controller->resultCode == proto::kApplyBackendUnavailable;
-    const bool recovered = wasUnavailable && resp.controller->slotIsLive();
+    const bool refresh = resp.controller->slotIsLive() && (wasUnavailable || preApplyProbe);
     conn->adoptEpoch(resp.epoch);
     conn->applyResults({*resp.controller});
-    if (failed || recovered) { probeHostCapabilities(id, conn->server()); }
+    if (failed || refresh) { probeHostCapabilities(request.id, conn->server()); }
     // Only a session PUT computes the mouse grant.
     if (conn->wantsMouseControl() != conn->mouseControlGranted()) {
         reconcile(conn, conn->server());
     }
 }
 
-void WifiConnectionManager::deleteSlot(const QString& id, int ctrlIdx) {
-    auto* conn = connections_.value(id, nullptr);
-    if (conn == nullptr) { return; }
+void WifiConnectionManager::deleteSlot(const QString& id, const int ctrlIdx) {
+    const auto* const conn = connections_.value(id, nullptr);
+    if (conn == nullptr || conn->state() != SessionState::Live) { return; }
     const auto connId = conn->connectionId();
     if (!connId.has_value()) { return; }
     const auto creds = credentialsFor(id);
     if (!creds.has_value()) { return; }
+    const auto request = beginSlotRequest(*conn, *connId, {}, ctrlIdx);
     const models::DiscoveredServer server = conn->server();
     http_->deleteController(server.ip, server.httpPort, *connId, ctrlIdx, deviceId_, creds->proof,
-                            [this, id](const models::ControllerPutResponse& resp) {
-                                auto* c = connections_.value(id, nullptr);
-                                if (c == nullptr) { return; }
-                                if (!resp.error.has_value()) { c->adoptEpoch(resp.epoch); }
+                            [this, request](const models::ControllerPutResponse& resp) {
+                                onSlotDeleted(request, resp);
                             });
+}
+
+void WifiConnectionManager::onSlotDeleted(const SlotRequest& request,
+                                          const models::ControllerPutResponse& resp) {
+    auto* const conn = takeSlotReply(request);
+    if (conn == nullptr || resp.error.has_value()) { return; }
+    conn->adoptEpoch(resp.epoch);
 }
 
 void WifiConnectionManager::handleServerClose(WifiConnection* conn,
@@ -2407,7 +2437,7 @@ void WifiConnectionManager::forget(const QString& id) {
     lastFailure_.remove(id);
     heldByUser_.remove(id);
     reconcileInFlight_.remove(id);
-    capabilitiesProbeGen_.remove(id);
+    clearSessionRequests(id);
     if (auto* taken = connections_.take(id)) {
         taken->deleteLater();
         emit poolChanged();

@@ -290,10 +290,22 @@ class WifiConnectionManager : public QObject {
     void probeHostCapabilities(const QString& id, const models::DiscoveredServer& server);
     void onHostCapabilities(const QString& id, const std::shared_ptr<SatelliteClient>& client,
                             std::uint64_t generation, const models::CapabilitiesDto& caps);
+    struct SlotRequest {
+        QString id;
+        QString connectionId;
+        QString slotId;
+        int index;
+        std::uint64_t generation;
+        std::shared_ptr<SatelliteClient> client;
+    };
+    void clearSessionRequests(const QString& id);
+    SlotRequest beginSlotRequest(const WifiConnection& conn, const QString& connectionId,
+                                 const QString& slotId, int index);
+    WifiConnection* takeSlotReply(const SlotRequest& request);
     void syncSlot(const QString& id, const QString& slotId);
-    void onSlotSynced(const QString& id, const std::shared_ptr<SatelliteClient>& client,
-                      const QString& sentConnId, const models::ControllerPutResponse& resp);
+    void onSlotSynced(const SlotRequest& request, const models::ControllerPutResponse& resp);
     void deleteSlot(const QString& id, int ctrlIdx);
+    void onSlotDeleted(const SlotRequest& request, const models::ControllerPutResponse& resp);
     void handleServerClose(WifiConnection* conn, const models::DiscoveredServer& server,
                            std::uint8_t reason);
     // Never runs for UserInitiated; a user tap resets the curve.
@@ -437,9 +449,10 @@ class WifiConnectionManager : public QObject {
     QSet<QString> heldByUser_;
     // Single-flight guard: the ack ticks every second but the GET can take longer.
     QSet<QString> reconcileInFlight_;
-    // Monotonic per-connection generation for GET /api/server/capabilities probes so an earlier
-    // in-flight or previous-session reply can never overwrite fresher host capabilities.
-    QHash<QString, std::uint64_t> capabilitiesProbeGen_;
+    // An index and even a connection id can be reused while the previous reply is in flight.
+    std::uint64_t nextRequestGeneration_ = 0;
+    QHash<QString, std::uint64_t> pendingCapabilities_;
+    QHash<QString, QHash<int, std::uint64_t>> pendingSlots_;
 
     ReversePairingPhase reversePhase_ = ReversePairingPhase::Idle;
     QString reversePin_;

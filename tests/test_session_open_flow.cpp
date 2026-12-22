@@ -1146,3 +1146,164 @@ TEST_CASE("same-id address edit clears stale cached capabilities and backend ava
     rig.listener.release();
     rig.wifi->disconnectByUser(rig.server.id());
 }
+
+namespace {
+
+void requestRenewal(WifiConnection& conn) {
+    const auto client = conn.client();
+    REQUIRE(client != nullptr);
+    dish::net::SatelliteClientTestAccess::seedSendCounter(*client,
+                                                          dish::reducer::kCounterRepushThreshold);
+    dish::net::WifiConnectionTestAccess::tick(conn);
+}
+
+PairingAnswer delayedSlotFailure(const ManagerRig& rig, const SeenRequest& request) {
+    if (request.path == kCapabilitiesPath) { return driverReport(true); }
+    if (isSlotPut(request)) {
+        const bool first = rig.listener.seen(kSlotControllerPath) == 1;
+        if (first) { return slotResult(QStringLiteral("backendUnavailable"), kStaleEpoch); }
+        return slotResult(QStringLiteral("ok"));
+    }
+    auto response = dish::test::grantingEverything(request);
+    if (request.path != kSessionPath || rig.listener.seen(kSessionPath) == 1) { return response; }
+    const auto live = slotResult(QStringLiteral("ok")).body.value(QStringLiteral("controller"));
+    response.body.insert(QStringLiteral("epoch"), 2);
+    response.body.insert(QStringLiteral("controllers"), QJsonArray{live});
+    return response;
+}
+
+PairingAnswer delayedRemoval(const SeenRequest& request) {
+    if (isSlotPut(request)) { return slotResult(QStringLiteral("ok")); }
+    if (request.method == "DELETE" && request.path == kSlotControllerPath) {
+        return {200, QJsonObject{{QStringLiteral("epoch"), kStaleEpoch}}};
+    }
+    return dish::test::grantingEverything(request);
+}
+
+PairingAnswer rejectedRenewal(const ManagerRig& rig, const SeenRequest& request) {
+    if (request.path == kSessionPath && rig.listener.seen(kSessionPath) == 2) {
+        return {401, QJsonObject{{QStringLiteral("code"), QStringLiteral("BAD_PROOF")}}};
+    }
+    return dish::test::grantingEverything(request);
+}
+
+WifiConnection* connectBackend(ManagerRig& rig) {
+    REQUIRE(rig.listener.listening());
+    keyed(rig);
+    rig.wifi->connectTo(rig.server, ConnectIntent::UserInitiated);
+    REQUIRE(spinFor([&] {
+        return inState(rig, SessionState::Live) && rig.listener.seen(kCapabilitiesPath) == 1;
+    }));
+    return connection(rig);
+}
+
+} // namespace
+
+TEST_CASE("a delayed slot failure cannot replace a newer live result at the same index",
+          "[wifi][session][backend][delayed]") {
+    ManagerRig rig;
+    rig.listener.respond = [&rig](const SeenRequest& request) {
+        return delayedSlotFailure(rig, request);
+    };
+    auto* const conn = connectBackend(rig);
+    REQUIRE(spinFor([&] { return conn->capabilitiesBackendAvailable() == true; }));
+    holdSlotPut(rig, *conn);
+
+    SECTION("renewal retained the connection id and client") {
+        const auto client = conn->client();
+        requestRenewal(*conn);
+        REQUIRE(spinFor([&] { return rig.listener.seen(kSessionPath) == 2; }));
+        rig.listener.releaseLast("PUT", kSessionPath);
+        REQUIRE(spinFor([&] { return conn->lastAppliedEpoch() == 2; }));
+        CHECK(conn->client() == client);
+        CHECK(conn->connectionId() == QStringLiteral("c-1"));
+    }
+    SECTION("a new pad took the index") {
+        conn->detachSlot(kSlot);
+        conn->attachSlot(QStringLiteral("sdl:2"), dish::proto::kControllerTypeXbox, false, false,
+                         false);
+        REQUIRE(spinFor([&] { return rig.listener.seen(kSlotControllerPath) == 2; }));
+        rig.listener.releaseLast("PUT", kSlotControllerPath);
+        REQUIRE(spinFor([&] { return conn->lastAppliedEpoch() == 2; }));
+    }
+    SECTION("the same pad changed its descriptor") {
+        conn->attachSlot(kSlot, dish::proto::kControllerTypeXbox, false, true, false);
+        REQUIRE(spinFor([&] { return rig.listener.seen(kSlotControllerPath) == 2; }));
+        rig.listener.releaseLast("PUT", kSlotControllerPath);
+        REQUIRE(spinFor([&] { return conn->lastAppliedEpoch() == 2; }));
+    }
+
+    REQUIRE(conn->registeredBitmap() == 1U);
+    rig.listener.release();
+    settle(kNothingFollowsMs);
+    CHECK(conn->lastAppliedEpoch() == 2);
+    CHECK(conn->registeredBitmap() == 1U);
+    CHECK(conn->capabilitiesBackendAvailable() == true);
+}
+
+TEST_CASE("a delayed slot removal cannot change the replacement controller's epoch",
+          "[wifi][session][backend][delayed]") {
+    ManagerRig rig;
+    rig.listener.respond = delayedRemoval;
+    auto* const conn = connectBackend(rig);
+    conn->attachSlot(kSlot, dish::proto::kControllerTypeXbox, false, false, false);
+    REQUIRE(spinFor([&] { return conn->registeredBitmap() == 1U; }));
+    rig.listener.hold();
+    conn->detachSlot(kSlot);
+    REQUIRE(spinFor([&] { return rig.listener.seen(kSlotControllerPath) == 2; }));
+    conn->attachSlot(QStringLiteral("sdl:2"), dish::proto::kControllerTypeXbox, false, false,
+                     false);
+    REQUIRE(spinFor([&] { return rig.listener.seen(kSlotControllerPath) == 3; }));
+    rig.listener.releaseLast("PUT", kSlotControllerPath);
+    REQUIRE(spinFor([&] { return conn->registeredBitmap() == 1U; }));
+    rig.listener.release();
+    settle(kNothingFollowsMs);
+    CHECK(conn->lastAppliedEpoch() == 2);
+}
+
+TEST_CASE("a successful plug supersedes a pending negative capabilities probe",
+          "[wifi][session][backend][delayed]") {
+    ManagerRig rig;
+    rig.listener.respond = [&rig](const SeenRequest& request) {
+        return recoveryAtPlug(rig, request);
+    };
+    REQUIRE(rig.listener.listening());
+    keyed(rig);
+    rig.listener.hold();
+    rig.wifi->connectTo(rig.server, ConnectIntent::UserInitiated);
+    REQUIRE(spinFor([&] { return rig.listener.seen(kSessionPath) == 1; }));
+    rig.listener.releaseFirst("PUT", kSessionPath);
+    REQUIRE(spinFor([&] { return rig.listener.seen(kCapabilitiesPath) == 1; }));
+    auto* const conn = connection(rig);
+    REQUIRE(conn != nullptr);
+    holdSlotPut(rig, *conn);
+    rig.listener.releaseFirst("PUT", kSlotControllerPath);
+    REQUIRE(spinFor([&] { return conn->registeredBitmap() == 1U; }));
+    rig.listener.release();
+    settle(kNothingFollowsMs);
+    CHECK(rig.listener.seen(kCapabilitiesPath) == 2);
+    CHECK(conn->capabilitiesBackendAvailable() == true);
+    REQUIRE(conn->lastCapabilities().has_value());
+    CHECK(conn->lastCapabilities()->backendAvailable);
+}
+
+TEST_CASE("a delayed renewal refusal cannot revoke a freshly connected session",
+          "[wifi][session][backend][delayed]") {
+    ManagerRig rig;
+    rig.listener.respond = [&rig](const SeenRequest& request) {
+        return rejectedRenewal(rig, request);
+    };
+    auto* const conn = connectBackend(rig);
+    rig.listener.hold();
+    requestRenewal(*conn);
+    REQUIRE(spinFor([&] { return rig.listener.seen(kSessionPath) == 2; }));
+    rig.wifi->disconnectByUser(rig.server.id());
+    rig.wifi->connectTo(rig.server, ConnectIntent::UserInitiated);
+    REQUIRE(spinFor([&] { return rig.listener.seen(kSessionPath) == 3; }));
+    rig.listener.releaseLast("PUT", kSessionPath);
+    REQUIRE(spinFor([&] { return inState(rig, SessionState::Live); }));
+    rig.listener.release();
+    settle(kNothingFollowsMs);
+    CHECK(inState(rig, SessionState::Live));
+    CHECK(rig.store->sharedKey(rig.server.id()).has_value());
+}

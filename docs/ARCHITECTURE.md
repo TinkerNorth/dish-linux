@@ -551,8 +551,14 @@ without a backend failure in the same batch, or the session ends.
 `WifiConnection` keeps display metadata across disconnects but clears the live
 driver verdict. Retargeting an address also clears the cached capabilities.
 `WifiConnectionManager` accepts a capabilities reply only for the live client
-that requested it and only for its latest probe. A failed apply and recovery
-both prompt a fresh probe. The loopback tests in
+that requested it and only for its latest probe. A failed apply, recovery
+or a live slot overtaking a pending probe prompts a fresh read.
+
+Controller PUT and DELETE replies share a sequence per PC and controller index.
+The latest request must still own the index when its reply arrives. Renewing
+the session discards outstanding controller requests even when the connection
+id and client stay the same. A renewal refusal can revoke only the session
+that requested it. The loopback tests in
 [`test_session_open_flow.cpp`](../tests/test_session_open_flow.cpp) hold and
 reorder replies to exercise these transitions.
 
