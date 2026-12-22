@@ -291,6 +291,7 @@ Popup {
                                     visible: row.kind === "satellite" && !row.live
                                              && row.linkState !== "connecting"
                                     size: Kit.DishButton.Small
+                                    Accessible.description: row.label
                                     text: qsTr("Reconnect")
                                     onClicked: App.reconnectConnection(row.connectionId)
                                 }
@@ -298,6 +299,7 @@ Popup {
                                 Kit.OutlineButton {
                                     visible: row.linkState === "connecting"
                                     size: Kit.DishButton.Small
+                                    Accessible.description: row.label
                                     text: qsTr("Cancel")
                                     onClicked: App.disconnectConnection(row.connectionId)
                                 }
@@ -305,12 +307,14 @@ Popup {
                                 Kit.OutlineButton {
                                     visible: row.kind === "satellite" && row.live
                                     size: Kit.DishButton.Small
+                                    Accessible.description: row.label
                                     text: qsTr("Disconnect")
                                     onClicked: App.disconnectConnection(row.connectionId)
                                 }
 
                                 Kit.OutlineButton {
                                     size: Kit.DishButton.Small
+                                    Accessible.description: row.label
                                     text: qsTr("Open")
                                     onClicked: {
                                         popover.close();

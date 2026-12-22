@@ -335,6 +335,10 @@ Item {
         function onStateChanged() { shell.refreshSessions(); }
         function onMoonlightChanged() { shell.refreshSessions(); }
     }
+    Connections {
+        target: App.connectionModel
+        function onNonLatencyChanged() { shell.refreshSessions(); }
+    }
 
     Shortcut {
         sequence: "F6"
