@@ -48,11 +48,12 @@ Flow {
         return result;
     }
 
-    function syncRovingFocus() {
+    function syncRovingFocus(preserveFocus) {
         const cards = grid.visibleCards();
         if (cards.length === 0)
             return;
-        const clamped = Math.max(0, Math.min(grid.activeIndex, cards.length - 1));
+        const focused = preserveFocus ? cards.findIndex(card => card.target.activeFocus) : -1;
+        const clamped = focused >= 0 ? focused : Math.max(0, Math.min(grid.activeIndex, cards.length - 1));
         if (clamped !== grid.activeIndex)
             grid.activeIndex = clamped;
         const kPolicy = "cardFocusPolicy";
@@ -139,7 +140,8 @@ Flow {
         return bestIdx;
     }
 
-    onChildrenChanged: Qt.callLater(function () { grid.syncRovingFocus(); })
+    onChildrenChanged: Qt.callLater(grid.syncRovingFocus, true)
+    onVisibleChildrenChanged: Qt.callLater(grid.syncRovingFocus, true)
     Component.onCompleted: Qt.callLater(function () { grid.syncRovingFocus(); })
 
     Keys.onPressed: function (event) {

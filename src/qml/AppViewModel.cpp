@@ -3,6 +3,7 @@
 
 #include "qml/AppViewModel.h"
 
+#include "qml/HomeCards.h"
 #include "qml/RenderTokens.h"
 
 #include "AppModel.h"
@@ -1861,10 +1862,10 @@ QVariantList AppViewModel::liveSessionEntries() const {
     };
     std::vector<Entry> items;
     for (const auto& r : model_->connections()->connections().value()) {
-        const bool show = reducer::isLiveLink(r.live) ||
-                          r.live == reducer::UiLinkState::Connecting ||
-                          r.live == reducer::UiLinkState::Stale || !r.sessionFailure.empty() ||
-                          !r.boundSlotId.empty();
+        const bool interrupted = r.live == reducer::UiLinkState::Stale || !r.sessionFailure.empty();
+        const bool recovering = r.retryCountdownSec > 0 || (interrupted && !r.boundSlotId.empty());
+        const bool show =
+            reducer::isLiveLink(r.live) || r.live == reducer::UiLinkState::Connecting || recovering;
         if (!show) { continue; }
         int sev = 0;
         if (r.live == reducer::UiLinkState::Stale || !r.sessionFailure.empty()) {
@@ -1894,7 +1895,7 @@ QVariantList AppViewModel::liveSessionEntries() const {
         const bool live = moon.link == source::moon::MoonlightLinkState::Live;
         const bool linking = moon.link == source::moon::MoonlightLinkState::Linking;
         const bool failed = moon.link == source::moon::MoonlightLinkState::Failed;
-        if (!live && !linking && !failed) { continue; }
+        if (!live && !linking && !(failed && hostBoundSlotCount(moon.uuid) > 0)) { continue; }
         QVariantMap m;
         m[QStringLiteral("connectionId")] = moon.uuid;
         m[QStringLiteral("kind")] = QStringLiteral("moonlight");
@@ -2779,6 +2780,69 @@ void AppViewModel::setTouchpadMode(const QString& connectionId, const QString& m
     const auto pick = touchpadPickForChoice(mode);
     if (!pick.has_value()) { return; } // unrecognised mode, forward-compat no-op
     model_->touchpadModeStore()->setMode(connectionId.toStdString(), *pick);
+}
+
+QVariantMap AppViewModel::bindingFeatures(const QString& slotId) const {
+    const auto* slot = slotById(slotId);
+    if (slot == nullptr) { return {}; }
+    const QString moon = model_->moonlightBoundHostFor(slotId);
+    const bool isMoon = !moon.isEmpty();
+    const QString hostId = isMoon ? moon : slot->boundConnectionId.value_or(QString());
+    if (hostId.isEmpty()) { return {}; }
+    const QString kind = isMoon ? QStringLiteral("moonlight") : QStringLiteral("satellite");
+    const int type = isMoon ? model_->moonlightBindingType(hostId, slotId)
+                            : model_->currentTypeForConnection(hostId, slotId);
+    const QString path = slot->usbDirect ? QStringLiteral("direct") : QStringLiteral("standard");
+    const int touchpad = touchpadRoutingFor(slotId) == QLatin1String("pad") ? 1 : 0;
+    const bool micLive = slot->micArmed && !slot->micMuted;
+    const auto rows = canonicalCapabilitiesForCandidate(
+        slotId, type, kind, hostId, path, motionEnabledFor(slotId), rumbleEnabledFor(slotId),
+        touchpad, micEnabledFor(slotId), speakerEnabledFor(slotId));
+    return activeDirections(rows, micLive);
+}
+
+QVariantList AppViewModel::savedConnectionCards(const bool availableOnly) const {
+    QList<ConnectionCard> cards;
+    const auto names = connectionModel_.roleNames();
+    for (int i = 0; i < connectionModel_.count(); ++i) {
+        const auto index = connectionModel_.index(i);
+        QVariantMap row;
+        for (auto role = names.cbegin(); role != names.cend(); ++role) {
+            row.insert(QString::fromLatin1(role.value()), connectionModel_.data(index, role.key()));
+        }
+        const auto link = row.value(QStringLiteral("linkState")).toString();
+        if (link == QLatin1String("found")) { continue; }
+        const auto id = row.value(QStringLiteral("connectionId")).toString();
+        row[QStringLiteral("pcKey")] = QStringLiteral("satellite:") + id;
+        row[QStringLiteral("kind")] = QStringLiteral("satellite");
+        const bool live = row.value(QStringLiteral("liveLink")).toBool();
+        const bool ready = link == QLatin1String("ready");
+        const int active = row.value(QStringLiteral("yourSlots")).toInt();
+        const int other = row.value(QStringLiteral("otherSlots")).toInt();
+        const int capacity = row.value(QStringLiteral("maxControllers")).toInt();
+        const bool busy = row.value(QStringLiteral("sessionFailure")) == QStringLiteral("busy");
+        cards.append({row, live, ready, active, other, capacity, busy});
+    }
+    for (const auto& host : model_->moonlight()->rows()) {
+        if (!host.paired) { continue; }
+        const bool live = host.link == source::moon::MoonlightLinkState::Live;
+        const bool ready = host.discovered && host.phase != moonlight::HostPhase::Failed;
+        QVariantMap row;
+        row[QStringLiteral("connectionId")] = host.uuid;
+        row[QStringLiteral("pcKey")] = QStringLiteral("moonlight:") + host.uuid;
+        row[QStringLiteral("kind")] = QStringLiteral("moonlight");
+        row[QStringLiteral("label")] = host.name.isEmpty() ? host.address : host.name;
+        row[QStringLiteral("ip")] = host.address;
+        row[QStringLiteral("liveLink")] = live;
+        row[QStringLiteral("linkState")] = moonlightLinkToken(host.link);
+        row[QStringLiteral("appName")] = host.lastAppName;
+        const int bound = hostBoundSlotCount(host.uuid);
+        row[QStringLiteral("yourSlots")] = bound;
+        row[QStringLiteral("otherSlots")] = 0;
+        row[QStringLiteral("maxControllers")] = kMoonlightSlotCapacity;
+        cards.append({row, live, ready, host.controllers, 0, kMoonlightSlotCapacity, false});
+    }
+    return connectionCards(std::move(cards), availableOnly);
 }
 
 QString AppViewModel::touchpadRoutingFor(const QString& slotId) const {

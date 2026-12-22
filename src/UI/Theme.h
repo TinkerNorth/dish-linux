@@ -148,7 +148,7 @@ inline BoxMetrics computeBoxMetrics(double rawScale) noexcept {
     const int controller =
         kBorder + kPad + head + 8 + band + 4 + 2 * row + 12 + control + kPad + kBorder;
     const int binding =
-        kBorder + kPad + head + 8 + band + 4 + 3 * row + 12 + control + kPad + kBorder;
+        kBorder + kPad + head + 8 + band + 4 + 4 * row + 12 + control + kPad + kBorder;
     const int pc = kBorder + kPad + head + 8 + band + 4 + 2 * row + kPad + kBorder;
     const int width =
         4 * static_cast<int>(std::ceil(

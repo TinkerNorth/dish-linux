@@ -45,8 +45,22 @@ test, but there are several window managers, and they disagree.
 
 ## Bindings, controllers and PCs
 
-- [ ] **Empty Home.** With no bindings, use Add a binding. Ready PC and
-      controller shortcuts open Connections and Controllers respectively.
+- [ ] Start with no saved PCs, bindings or controllers. Open Setup from the
+      large Add a binding action. Connect a controller and confirm the action
+      moves to the top right and stays there while scrolling.
+- [ ] With multiple PCs, check active bindings, available controllers and
+      available connections in order. Check the busiest PC leads. Fill it and
+      see it leave Home while keeping its place in Connections. Disconnect it,
+      check it comes last and verify the same menus work from either place.
+      Use Tab and arrows to check focus survives a change of order.
+- [ ] Toggle motion, rumble and microphone. Verify both direction rows, input
+      and motion rates and latency. Disconnect the PC and verify Paused and
+      the reason replace live measurements. Open Edit binding from the card
+      or its button. Use Shift+F10 to reach available recovery actions.
+- [ ] Start one session, then two. Collapse the header controls by keyboard.
+      Check for a chevron and only an armed mic control. Verify the accessible
+      summary, mute state, expanded per-PC actions and focus. End all sessions
+      and check the accessory disappears even with a reachable PC.
 - [ ] **Binding draft.** Open Edit binding from Home or Open binding from
       Controllers. Change the destination or emulation type and go back.
       Discard keeps the original binding. Apply updates Home.

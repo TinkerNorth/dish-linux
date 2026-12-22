@@ -217,16 +217,11 @@ Item {
         }
         return false;
     }
-    readonly property bool sessionPillVisible: App.streamingSlotCount > 0
-                                               || shell.sessionEntries.length > 0
-    readonly property bool readyPcPillVisible: !shell.sessionPillVisible && App.readyPcCount > 0
-    readonly property string readyPcPillLabel: {
-        if (App.readyPcCount === 1 && App.firstReadyPcName.length > 0)
-            return qsTr("Ready · %1").arg(App.firstReadyPcName);
-        return qsTr("%n PC(s) ready", "", App.readyPcCount);
-    }
+    readonly property bool hasSessions: shell.sessionEntries.length > 0
+    property bool sessionCompact: false
+    onHasSessionsChanged: if (!shell.hasSessions) shell.sessionCompact = false
     readonly property string sessionPillLabel: {
-        if (!shell.sessionPillVisible)
+        if (!shell.hasSessions)
             return "";
         const n = shell.sessionEntries.length;
         const streaming = App.streamingSlotCount > 0;
@@ -271,7 +266,7 @@ Item {
                                         || railConnections.activeFocus || railAdd.activeFocus
                                         || railSettings.activeFocus
     readonly property bool headerFocused: backChevron.activeFocus || sessionPill.activeFocus
-                                          || readyPcPill.activeFocus
+                                          || sessionDisclosure.activeFocus
                                           || micChip.activeFocus || updatePill.activeFocus
     readonly property var activeFocusTarget: shell.Window.activeFocusItem
     readonly property bool textInputFocused: {
@@ -304,8 +299,8 @@ Item {
             return backChevron;
         if (sessionPill.visible && sessionPill.enabled)
             return sessionPill;
-        if (readyPcPill.visible && readyPcPill.enabled)
-            return readyPcPill;
+        if (sessionDisclosure.visible && sessionDisclosure.enabled)
+            return sessionDisclosure;
         if (micChip.visible && micChip.enabled)
             return micChip;
         if (updatePill.visible && updatePill.enabled)
@@ -793,85 +788,32 @@ Item {
 
                         Flow {
                             id: headerPillsFlow
-                            visible: shell.sessionPillVisible || shell.readyPcPillVisible
-                                     || App.micIndicator !== "hidden"
+                            visible: shell.hasSessions
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             Layout.alignment: Qt.AlignVCenter
                             spacing: Tokens.s3
 
-                            // Calm N-1 idle PC readiness pill (S0): switches to Connections.
-                            AbstractButton {
-                                id: readyPcPill
-                                visible: shell.readyPcPillVisible
-                                leftPadding: Tokens.s4
-                                rightPadding: Tokens.s4
-                                implicitWidth: readyPcPillRow.implicitWidth + readyPcPill.leftPadding
-                                               + readyPcPill.rightPadding
-                                implicitHeight: Math.max(Tokens.minTouch - Tokens.s2,
-                                                         readyPcPillRow.implicitHeight + Tokens.s3)
-                                width: headerPillsFlow.width > 0
-                                       ? Math.min(readyPcPill.implicitWidth, headerPillsFlow.width)
-                                       : readyPcPill.implicitWidth
-                                hoverEnabled: true
-                                focusPolicy: Qt.StrongFocus
-
-                                Accessible.role: Accessible.Button
-                                Accessible.name: shell.readyPcPillLabel
-
-                                onClicked: shell.requestNavigation(function () { shell.selectDestination(2); })
-
-                                background: Rectangle {
-                                    radius: Tokens.radiusPill
-                                    color: readyPcPill.down ? Theme.pressWash
-                                         : readyPcPill.hovered ? Theme.hoverWash
-                                         : Theme.surface
-                                    border.width: readyPcPill.visualFocus ? 2 : 1
-                                    border.color: readyPcPill.visualFocus ? Theme.focusRing
-                                                : Theme.highContrast ? Theme.outlineStrong
-                                                : Theme.outlineSubtle
-
-                                    HoverHandler { cursorShape: Qt.PointingHandCursor }
-                                }
-
-                                contentItem: RowLayout {
-                                    id: readyPcPillRow
-                                    spacing: Tokens.s3
-
-                                    Kit.StatusDot {
-                                        Layout.alignment: Qt.AlignVCenter
-                                        token: "primary"
-                                    }
-
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        text: shell.readyPcPillLabel
-                                        font.pixelSize: Tokens.textDetail
-                                        font.weight: Font.Medium
-                                        color: Theme.onSurface
-                                        elide: Text.ElideRight
-                                    }
-
-                                    Label {
-                                        text: "›"
-                                        font.family: Tokens.sansFamily
-                                        font.pixelSize: Tokens.textDetail
-                                        color: Theme.muted
-                                        Accessible.ignored: true
-                                    }
+                            Kit.SessionDisclosure {
+                                id: sessionDisclosure
+                                visible: shell.hasSessions
+                                compactMode: shell.sessionCompact
+                                summary: shell.sessionPillLabel
+                                onClicked: {
+                                    sessionPopover.close();
+                                    shell.sessionCompact = !shell.sessionCompact;
                                 }
                             }
 
                             // Multi-PC header session pill (S0-S9): opens SessionPopover.
                             AbstractButton {
                                 id: sessionPill
-                                visible: shell.sessionPillVisible
+                                visible: shell.hasSessions && !shell.sessionCompact
                                 leftPadding: Tokens.s4
                                 rightPadding: Tokens.s4
                                 implicitWidth: pillRow.implicitWidth + sessionPill.leftPadding
                                                + sessionPill.rightPadding
-                                implicitHeight: Math.max(Tokens.minTouch - Tokens.s2,
+                                implicitHeight: Math.max(Tokens.minTouch,
                                                          pillRow.implicitHeight + Tokens.s3)
                                 width: headerPillsFlow.width > 0
                                        ? Math.min(sessionPill.implicitWidth, headerPillsFlow.width)
@@ -882,6 +824,7 @@ Item {
                                 Accessible.role: Accessible.Button
                                 Accessible.name: shell.sessionPillLabel
 
+                                onVisibleChanged: if (!sessionPill.visible) sessionPopover.close()
                                 onClicked: sessionPopover.opened ? sessionPopover.close() : sessionPopover.open()
 
                                 background: Rectangle {
@@ -953,12 +896,12 @@ Item {
                             AbstractButton {
                                 id: micChip
                                 readonly property bool live: App.micIndicator === "live"
-                                visible: App.micIndicator !== "hidden"
+                                visible: shell.hasSessions && App.micIndicator !== "hidden"
                                 leftPadding: Tokens.s4
                                 rightPadding: Tokens.s4
-                                implicitWidth: micChipText.implicitWidth + micChip.leftPadding
+                                implicitWidth: shell.sessionCompact ? Tokens.minTouch : micChipText.implicitWidth + micChip.leftPadding
                                                + micChip.rightPadding
-                                implicitHeight: Math.max(Tokens.minTouch - Tokens.s2,
+                                implicitHeight: Math.max(Tokens.minTouch,
                                                          micChipText.implicitHeight + Tokens.s3)
                                 width: headerPillsFlow.width > 0
                                        ? Math.min(micChip.implicitWidth, headerPillsFlow.width)
@@ -981,17 +924,34 @@ Item {
 
                                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                                 }
-                                contentItem: Text {
-                                    id: micChipText
-                                    text: micChip.live ? qsTr("Mic live") : qsTr("Mic muted")
-                                    font.family: Tokens.monoFamily
-                                    font.pixelSize: Tokens.textCaption
-                                    font.letterSpacing: Tokens.sectionLetterSpacing
-                                    font.capitalization: Font.AllUppercase
-                                    color: micChip.live ? Theme.micChipLive : Theme.mutedStrong
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                    elide: Text.ElideRight
+                                Accessible.checked: micChip.live
+                                contentItem: Item {
+                                    Text {
+                                        anchors.fill: parent
+                                        visible: !shell.sessionCompact
+                                        id: micChipText
+                                        text: micChip.live ? qsTr("Mic live") : qsTr("Mic muted")
+                                        font.family: Tokens.monoFamily
+                                        font.pixelSize: Tokens.textCaption
+                                        font.letterSpacing: Tokens.sectionLetterSpacing
+                                        font.capitalization: Font.AllUppercase
+                                        color: micChip.live ? Theme.micChipLive : Theme.mutedStrong
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                        elide: Text.ElideRight
+                                    }
+                                    Kit.BrandGlyph {
+                                        visible: shell.sessionCompact
+                                        anchors.centerIn: parent
+                                        width: Tokens.glyphSm
+                                        height: Tokens.glyphSm
+                                        glyph: "cap-mic"
+                                        tintColor: micChip.live ? Theme.micChipLive : Theme.mutedStrong
+                                    }
+                                    Kit.DishToolTip {
+                                        visible: shell.sessionCompact && (micChip.hovered || micChip.visualFocus)
+                                        text: micChip.Accessible.name
+                                    }
                                 }
                             }
                         }

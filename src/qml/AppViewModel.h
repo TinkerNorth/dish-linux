@@ -680,6 +680,9 @@ class AppViewModel : public QObject {
     // picked one, because that is what the runtime forwards then.
     Q_INVOKABLE QString touchpadModeFor(const QString& connectionId) const;
     Q_INVOKABLE void setTouchpadMode(const QString& connectionId, const QString& mode);
+    // Home and saved inventories share the same live projections.
+    Q_INVOKABLE QVariantMap bindingFeatures(const QString& slotId) const;
+    Q_INVOKABLE QVariantList savedConnectionCards(bool availableOnly) const;
     // "off" | "pad" | "mouse": what the slot's binding declares, from the
     // runtime's own answer (a satellite descriptor, or a Moonlight arrival), so
     // the binding strip cannot show another routing.

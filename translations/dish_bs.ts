@@ -36,18 +36,6 @@
         <translation>To povezivanje nije pronađeno.</translation>
     </message>
     <message>
-        <source>Ready · %1</source>
-        <translation>Spreman · %1</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n PC(s) ready</source>
-        <translation>
-            <numerusform>%n računar spreman</numerusform>
-            <numerusform>%n računara spremna</numerusform>
-            <numerusform>%n računara spremno</numerusform>
-        </translation>
-    </message>
-    <message>
         <source>Streaming to %1</source>
         <translation>Striming na %1</translation>
     </message>
@@ -210,20 +198,24 @@
         <translation>Dodaj povezivanje</translation>
     </message>
     <message>
-        <source>Emulate as %1. Slot %2. Rates %3.</source>
-        <translation>Emuliraj kao %1. Mjesto %2. Brzine %3.</translation>
-    </message>
-    <message>
         <source>Emulate as</source>
         <translation>Emuliraj kao</translation>
     </message>
     <message>
-        <source>Slot</source>
-        <translation>Mjesto</translation>
-    </message>
-    <message>
         <source>Rates</source>
         <translation>Brzine</translation>
+    </message>
+    <message>
+        <source>Emulate as %1. Slot %2.</source>
+        <translation>Emuliraj kao %1. Mjesto %2.</translation>
+    </message>
+    <message>
+        <source>To PC</source>
+        <translation>Na PC</translation>
+    </message>
+    <message>
+        <source>From PC</source>
+        <translation>Sa PC-a</translation>
     </message>
     <message>
         <source>Edit binding</source>
@@ -271,6 +263,13 @@
     <message>
         <source>Cancel</source>
         <translation>Otkaži</translation>
+    </message>
+</context>
+<context>
+    <name>BindingDirection</name>
+    <message>
+        <source>No feedback</source>
+        <translation>Nema povratnih informacija</translation>
     </message>
 </context>
 <context>
@@ -3158,18 +3157,6 @@
             <numerusform>%n povezivanja</numerusform>
         </translation>
     </message>
-    <message numerus="yes">
-        <source>%n controller(s) ready to bind</source>
-        <translation>
-            <numerusform>%n kontroler spreman za povezivanje</numerusform>
-            <numerusform>%n kontrolera spremna za povezivanje</numerusform>
-            <numerusform>%n kontrolera spremno za povezivanje</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Bindings</source>
-        <translation>Povezivanja</translation>
-    </message>
     <message>
         <source>+ Add a binding</source>
         <translation>+ Dodaj povezivanje</translation>
@@ -3181,6 +3168,18 @@
     <message>
         <source>Default</source>
         <translation>Zadano</translation>
+    </message>
+    <message>
+        <source>Motion</source>
+        <translation>Pokret</translation>
+    </message>
+    <message>
+        <source>Available controllers</source>
+        <translation>Dostupni kontroleri</translation>
+    </message>
+    <message>
+        <source>Available connections</source>
+        <translation>Dostupne veze</translation>
     </message>
     <message>
         <source>Edit binding</source>
@@ -3243,12 +3242,20 @@
         <translation>Potrebno uparivanje</translation>
     </message>
     <message>
+        <source>Active bindings</source>
+        <translation>Aktivna povezivanja</translation>
+    </message>
+    <message>
         <source>Bind elsewhere</source>
         <translation>Poveži drugdje</translation>
     </message>
     <message>
         <source>PC full</source>
         <translation>Računar pun</translation>
+    </message>
+    <message>
+        <source>Input / Motion</source>
+        <translation>Unos / Pokret</translation>
     </message>
     <message>
         <source>Failed</source>
@@ -5190,6 +5197,17 @@
     <message>
         <source>Preview file</source>
         <translation>Pregled datoteke</translation>
+    </message>
+</context>
+<context>
+    <name>SessionDisclosure</name>
+    <message>
+        <source>Expand session controls</source>
+        <translation>Proširi kontrole sesije</translation>
+    </message>
+    <message>
+        <source>Collapse session controls</source>
+        <translation>Skupi kontrole sesije</translation>
     </message>
 </context>
 <context>

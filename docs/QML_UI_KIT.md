@@ -117,7 +117,9 @@ Components live in `src/qml/kit/`.
 | `NotificationToastHost` | `Item` | `show(message, severity)`, tones `error \| warning \| success` only. A stray `"info"` maps to `success` and warns. The only elevated surface in the app. |
 | `ActivatableCard` | `FocusScope` | Desktop keyboard-activatable card with outer focus ring, Return/Space activation, and right-click/Menu context signal. |
 | `SlotMeter` | `Item` | Adaptive occupancy meter: discrete 6 px rounded segments for `maxSlots <= 4`, proportional bar for `5..16`. |
-| `BindingCard` | `Item` | Home shows a controller and destination, status, Emulate as, Slot, Rates and Edit binding. Supply a recovery action to pair it with the compact edit button. `empty` shows Add a binding. At 1.0× the box is 340 × 242 (`Tokens.cardWidth` and `Tokens.bindingCardHeight`). |
+| `BindingCard` | `Item` | The 340 × 266 box at default scale shows a route, battery, status and four rows. Pair the slot with Emulate as, then show To PC, From PC and Rates. Edit binding and the card surface open the same editor. Recovery commands live in the context menu. |
+| `BindingDirection` | `RowLayout` | One line of active feature glyphs. Overflow replaces whole glyphs with an ellipsis. The tooltip and accessible description include every localized feature. |
+| `SessionDisclosure` | `DishButton` | A labelled chevron with expanded state and a spoken summary. The shell owns compact mode and the session controls. |
 | `ControllerCard` | `Item` | Controllers shows hardware status, supported features and binding state. Its actions are Bind and Open binding. `empty` shows Add a controller. At 1.0× the box is 340 × 218 (`Tokens.cardWidth` and `Tokens.controllerCardHeight`). |
 | `PcCard` | `Item` | Dish 1.0 fixed-box (`340 × 174` at 1.0x, scaling via `Tokens.cardWidth` / `pcCardHeight`) unified Satellite/Moonlight PC card (`P0`–`P29`). |
 | `DirectOfferCard` | `Card` | Quiet Direct USB upgrade offer and hidraw udev/Flatpak recovery callout card for `ControllersPage`. |

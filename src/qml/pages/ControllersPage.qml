@@ -73,109 +73,10 @@ Kit.Page {
                 }
             }
 
-            Kit.CardGrid {
-                id: ctrlFlow
+            ControllerGrid {
+                id: controllers
                 Layout.fillWidth: true
-
-                Kit.ControllerCard {
-                    visible: App.slotCount === 0
-                    empty: true
-                    width: ctrlFlow.width > 0
-                           ? Math.min(Tokens.cardWidth, ctrlFlow.width) : Tokens.cardWidth
-                    onPrimaryActionClicked: if (page.shellApi) page.shellApi.openSetupWizard("")
-                }
-
-                Repeater {
-                    model: App.slotModel
-                    delegate: Item {
-                        id: ctrlCell
-                        required property string slotId
-                        required property string name
-                        required property bool bound
-                        required property string boundLabel
-                        required property bool live
-                        required property bool registering
-                        required property bool bindable
-                        required property bool bluetooth
-                        required property bool remappable
-                        required property int batteryLevel
-                        required property int batteryStatus
-                        required property bool batteryKnown
-                        required property bool batteryLow
-                        required property string pathPhase
-                        required property bool pathSupported
-                        required property bool claimInProgress
-                        required property string directFailure
-                        required property bool waitingForController
-                        required property string satLinkState
-                        required property bool verifiedModel
-                        required property bool hasMotion
-                        required property bool hasTouchpad
-                        required property bool hasRumble
-                        required property bool hasTriggerRumble
-                        required property bool hasTriggerEffects
-                        required property bool hasLightbar
-                        required property bool hasMicRoute
-                        required property bool hasSpeakerRoute
-                        required property bool hasHapticRoute
-
-                        readonly property var statusInfo: page.hardwareStatus(ctrlCell)
-                        readonly property var capStrip: page.capabilityGlyphsFor(ctrlCell)
-                        readonly property var bindingInfo: page.bindingRowFor(ctrlCell)
-                        readonly property bool canSwitchDirect:
-                            ctrlCell.pathSupported && !ctrlCell.bluetooth
-                            && ctrlCell.pathPhase !== "direct" && !ctrlCell.claimInProgress
-                            && ctrlCell.directFailure !== "permissionDenied"
-
-                        width: ctrlFlow.width > 0
-                               ? Math.min(Tokens.cardWidth, ctrlFlow.width) : Tokens.cardWidth
-                        height: ctrlCard.height
-
-                        Kit.ControllerCard {
-                            id: ctrlCard
-                            width: parent.width
-                            name: ctrlCell.name
-                            connectionDetail: (ctrlCell.bluetooth ? qsTr("Bluetooth") : qsTr("USB"))
-                                              + " · "
-                                              + (ctrlCell.pathPhase === "direct" ? qsTr("Direct")
-                                                                                 : qsTr("Standard"))
-                            batteryText: ctrlCell.batteryKnown
-                                         && !(ctrlCell.bluetooth && ctrlCell.batteryStatus === 4)
-                                         ? page.shortBatteryText(ctrlCell.batteryLevel, ctrlCell.batteryStatus)
-                                         : ""
-                            batteryLevel: ctrlCell.batteryLevel
-                            batteryLow: ctrlCell.batteryLow
-                            batteryCharging: ctrlCell.batteryStatus === 2
-                            statusTone: ctrlCell.statusInfo.tone
-                            statusText: ctrlCell.statusInfo.text
-                            fixText: ctrlCell.statusInfo.fix
-                            capabilityGlyphs: ctrlCell.capStrip.glyphs
-                            supportsSummaryText: ctrlCell.capStrip.summary
-                            bindingText: ctrlCell.bindingInfo.text
-                            bindingTone: ctrlCell.bindingInfo.tone
-                            bindingActive: ctrlCell.bindingInfo.active
-                            primaryActionText: !ctrlCell.bindable || ctrlCell.waitingForController
-                                               ? ""
-                                               : ctrlCell.bound ? qsTr("Open binding") : qsTr("Bind")
-                            primaryActionFilled: !ctrlCell.bound && ctrlCell.bindable
-                                                 && !ctrlCell.waitingForController
-
-                            onCardActivated: page.openController(ctrlCell.slotId, ctrlCell.name)
-                            onPrimaryActionClicked: page.openEditBinding(ctrlCell.slotId, ctrlCell.name, ctrlCell.bound)
-                            onFixClicked: page.runHardwareFix(ctrlCell)
-                            onContextMenuRequested: function (menuX, menuY) {
-                                ctrlContextMenu.openFor(ctrlCard, menuX, menuY, {
-                                    slotId: ctrlCell.slotId,
-                                    name: ctrlCell.name,
-                                    bound: ctrlCell.bound,
-                                    remappable: ctrlCell.remappable,
-                                    bindable: ctrlCell.bindable && !ctrlCell.waitingForController,
-                                    canSwitchDirect: ctrlCell.canSwitchDirect
-                                });
-                            }
-                        }
-                    }
-                }
+                shellApi: page.shellApi
             }
         }
 
@@ -206,17 +107,12 @@ Kit.Page {
             secondaryActionText: page.directOfferFailure.length > 0 ? qsTr("Controller details") : ""
             onActionClicked: {
                 if (page.directOfferFailure === "permissionDenied")
-                    page.openController(page.directOfferSlotId, page.directOfferName);
+                    controllers.openController(page.directOfferSlotId, page.directOfferName);
                 else
                     App.setSlotPath(page.directOfferSlotId, "direct");
             }
-            onSecondaryActionClicked: page.openController(page.directOfferSlotId, page.directOfferName)
+            onSecondaryActionClicked: controllers.openController(page.directOfferSlotId, page.directOfferName)
         }
-    }
-
-    ControllerContextMenu {
-        id: ctrlContextMenu
-        shellApi: page.shellApi
     }
 
     footer: Item {
@@ -245,104 +141,4 @@ Kit.Page {
         }
     }
 
-    function openController(slotId, name) {
-        if (!page.shellApi)
-            return;
-        page.shellApi.pushDetail(Qt.resolvedUrl("ControllerPage.qml"),
-                                 name.length > 0 ? name : qsTr("Controller"),
-                                 { slotId: slotId, slotName: name });
-    }
-
-    function openEditBinding(slotId, name, bound) {
-        if (!page.shellApi)
-            return;
-        page.shellApi.pushDetail(Qt.resolvedUrl("EditBindingPage.qml"),
-                                 bound ? qsTr("Edit binding") : qsTr("Add a binding"),
-                                 { slotId: slotId, slotName: name });
-    }
-
-    function shortBatteryText(level, status) {
-        if (status === 4)
-            return qsTr("Wired");
-        if (status === 2)
-            return qsTr("%1% ↑").arg(level);
-        if (status === 3)
-            return qsTr("Full");
-        return qsTr("%1%").arg(level);
-    }
-
-    // Canonical FEATURES order (controller-card.json / model/common.py).
-    function capabilityGlyphsFor(row) {
-        const glyphs = [];
-        const labels = [];
-        if (row.hasMotion) {
-            glyphs.push({ glyph: "cap-motion", label: qsTr("Motion") });
-            labels.push(qsTr("Motion"));
-        }
-        if (row.hasTouchpad) {
-            glyphs.push({ glyph: "cap-touchpad", label: qsTr("Touchpad") });
-            labels.push(qsTr("Touchpad"));
-        }
-        if (row.hasRumble || row.hasTriggerRumble) {
-            glyphs.push({ glyph: "cap-rumble", label: qsTr("Rumble") });
-            labels.push(qsTr("Rumble"));
-        }
-        if (row.hasTriggerEffects) {
-            glyphs.push({ glyph: "cap-trigger-effects", label: qsTr("Adaptive triggers") });
-            labels.push(qsTr("Adaptive triggers"));
-        }
-        if (row.hasLightbar) {
-            glyphs.push({ glyph: "cap-lightbar", label: qsTr("Light bar") });
-            labels.push(qsTr("Light bar"));
-        }
-        if (row.hasMicRoute) {
-            glyphs.push({ glyph: "cap-mic", label: qsTr("Microphone") });
-            labels.push(qsTr("Microphone"));
-        }
-        if (row.hasSpeakerRoute || row.hasHapticRoute) {
-            glyphs.push({ glyph: "cap-speaker", label: qsTr("Speaker") });
-            labels.push(qsTr("Speaker"));
-        }
-        return { glyphs: glyphs, summary: labels.join(", ") };
-    }
-
-    // V-14 finite-first Binding row.
-    function bindingRowFor(row) {
-        if (!row.bound)
-            return { text: qsTr("Not bound"), tone: "", active: false };
-        if (row.live)
-            return { text: qsTr("Streaming · %1").arg(row.boundLabel), tone: "success", active: true };
-        if (row.satLinkState === "connecting" || row.registering)
-            return { text: qsTr("Checking… · %1").arg(row.boundLabel), tone: "muted", active: false };
-        return { text: qsTr("Waiting · %1").arg(row.boundLabel), tone: "muted", active: false };
-    }
-
-    // Hardware status ONLY (D-88: never duplicates binding/session faults here).
-    function hardwareStatus(row) {
-        if (row.claimInProgress)
-            return { tone: "primary", text: qsTr("Switching to Direct…"), fix: "", action: "" };
-        if (row.waitingForController)
-            return { tone: "muted", text: qsTr("Not connected"), fix: "", action: "" };
-        if (row.directFailure === "permissionDenied")
-            return { tone: "error", text: qsTr("Needs permission"), fix: qsTr("Allow"), action: "openController" };
-        if (row.directFailure.length > 0)
-            return { tone: "warning", text: qsTr("Needs Direct"), fix: qsTr("Switch"), action: "switchDirect" };
-        if (row.pathPhase === "needsReplug")
-            return { tone: "warning", text: qsTr("Replug controller"), fix: "", action: "" };
-        if (row.pathPhase === "restoreStuck")
-            return { tone: "warning", text: qsTr("Standard mode stuck"), fix: qsTr("Switch"), action: "switchDirect" };
-        if (row.pathPhase === "direct" && !row.verifiedModel)
-            return { tone: "warning", text: qsTr("Layout guessed"), fix: "", action: "" };
-        if (row.pathSupported && !row.bluetooth && row.pathPhase !== "direct")
-            return { tone: "primary", text: qsTr("Direct available"), fix: qsTr("Switch"), action: "switchDirect" };
-        return { tone: "success", text: qsTr("Connected"), fix: "", action: "" };
-    }
-
-    function runHardwareFix(row) {
-        if (row.statusInfo.action === "switchDirect") {
-            App.setSlotPath(row.slotId, "direct");
-            return;
-        }
-        page.openController(row.slotId, row.name);
-    }
 }

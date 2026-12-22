@@ -15,6 +15,8 @@ set(DISH_KIT_FACE_QML_FILES
 
 set(DISH_KIT_QML_FILES
     src/qml/kit/SectionHeader.qml
+    src/qml/kit/BindingDirection.qml
+    src/qml/kit/SessionDisclosure.qml
     src/qml/kit/KitButton.qml
     src/qml/kit/OutlineButton.qml
     # The installer's text-only action; kit member because a link row is a

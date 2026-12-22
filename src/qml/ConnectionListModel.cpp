@@ -172,6 +172,14 @@ const QList<int>& ConnectionListModel::allRoleIds() {
     return kRoles;
 }
 
+QString ConnectionListModel::latencyTextFor(const QString& connectionId) const {
+    const auto id = connectionId.toStdString();
+    for (const auto& row : rows_) {
+        if (row.id == id) { return rowValue(row, LatencyTextRole).toString(); }
+    }
+    return {};
+}
+
 bool ConnectionListModel::setRows(const std::vector<composer::ConnectionRow>& rows) {
     const int oldCount = static_cast<int>(rows_.size());
     const int newCount = static_cast<int>(rows.size());
@@ -224,7 +232,8 @@ bool ConnectionListModel::setRows(const std::vector<composer::ConnectionRow>& ro
     }
 
     // 3. Patch surviving rows with targeted role-level dataChanged.
-    bool roleUpdated = false;
+    bool latencyMoved = false;
+    bool factsChanged = false;
     for (int i = 0; i < newCount; ++i) {
         const auto idx = static_cast<std::size_t>(i);
         if (freshlyInserted[idx] || rows_[idx] == rows[idx]) { continue; }
@@ -235,12 +244,20 @@ bool ConnectionListModel::setRows(const std::vector<composer::ConnectionRow>& ro
         rows_[idx] = rows[idx];
         if (!changed.isEmpty()) {
             emit dataChanged(index(i), index(i), changed);
-            roleUpdated = true;
+            for (const int role : std::as_const(changed)) {
+                if (role == LatencyTextRole || role == LatencySamplesRole) {
+                    latencyMoved = true;
+                } else {
+                    factsChanged = true;
+                }
+            }
         }
     }
 
     if (oldCount != newCount) { emit countChanged(); }
-    return structureMoved || roleUpdated;
+    if (structureMoved || factsChanged) { emit nonLatencyChanged(); }
+    if (latencyMoved) { emit latencyChanged(); }
+    return structureMoved || factsChanged || latencyMoved;
 }
 
 } // namespace dish::qml

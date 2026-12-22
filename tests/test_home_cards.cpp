@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 Dish contributors.
+
+#include "qml/HomeCards.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <QFile>
+#include <QString>
+
+namespace {
+
+QString qmlSource(const QString& path) {
+    QFile file(QStringLiteral(DISH_REPO_ROOT "/src/qml/") + path);
+    REQUIRE(file.open(QIODevice::ReadOnly | QIODevice::Text));
+    return QString::fromUtf8(file.readAll());
+}
+
+} // namespace
+
+TEST_CASE("Home shares both inventories and pins creation outside the scroll view",
+          "[home][inventory]") {
+    const auto home = qmlSource(QStringLiteral("pages/HomePage.qml"));
+    const auto controllers = qmlSource(QStringLiteral("pages/ControllersPage.qml"));
+    const auto connections = qmlSource(QStringLiteral("pages/ConnectionsPage.qml"));
+    const auto bindings = home.indexOf(QStringLiteral("Active bindings"));
+    const auto pads = home.indexOf(QStringLiteral("Available controllers"));
+    const auto pcs = home.indexOf(QStringLiteral("Available connections"));
+    CHECK(bindings >= 0);
+    CHECK(pads > bindings);
+    CHECK(pcs > pads);
+    CHECK(home.contains(QStringLiteral("ControllerGrid {")));
+    CHECK(controllers.contains(QStringLiteral("ControllerGrid {")));
+    CHECK(home.contains(QStringLiteral("SavedConnectionGrid {")));
+    CHECK(connections.contains(QStringLiteral("SavedConnectionGrid {")));
+    CHECK(home.contains(QStringLiteral("header: Item")));
+    CHECK(home.contains(QStringLiteral("visible: !page.emptyHome")));
+    CHECK(home.contains(QStringLiteral("visible: page.emptyHome")));
+    CHECK_FALSE(home.contains(QStringLiteral("readyControllersPill")));
+    const auto grid = qmlSource(QStringLiteral("kit/CardGrid.qml"));
+    const auto saved = qmlSource(QStringLiteral("pages/SavedConnectionGrid.qml"));
+    CHECK(grid.contains(QStringLiteral("onVisibleChildrenChanged")));
+    CHECK(saved.contains(QStringLiteral("cards.move(j, i, 1)")));
+    CHECK_FALSE(saved.contains(QStringLiteral("cards.clear()")));
+}
+
+TEST_CASE("The binding surface only edits and keeps both directions and the two measured rates",
+          "[home][binding]") {
+    const auto home = qmlSource(QStringLiteral("pages/HomePage.qml"));
+    const auto card = qmlSource(QStringLiteral("kit/BindingCard.qml"));
+    CHECK(home.contains(QStringLiteral("motionHz")));
+    CHECK(home.contains(QStringLiteral("gamepadHz")));
+    CHECK(home.contains(QStringLiteral("App.bindingFeatures(")));
+    CHECK(card.contains(QStringLiteral("To PC")));
+    CHECK(card.contains(QStringLiteral("From PC")));
+    CHECK(card.contains(QStringLiteral("Edit binding")));
+    CHECK_FALSE(card.contains(QStringLiteral("fixClicked")));
+    CHECK_FALSE(card.contains(QStringLiteral("fixActionRequested")));
+    CHECK_FALSE(card.contains(QStringLiteral("recoveryActionText")));
+    CHECK_FALSE(card.contains(QStringLiteral("primaryActionLabel")));
+}
+
+TEST_CASE("Compact session controls keep disclosure and microphone without a readiness pill",
+          "[home][sessions]") {
+    const auto shell = qmlSource(QStringLiteral("AppShell.qml"));
+    CHECK_FALSE(shell.contains(QStringLiteral("readyPcPill")));
+    CHECK_FALSE(shell.contains(QStringLiteral("idlePcReadyPill")));
+    CHECK(shell.contains(QStringLiteral("SessionDisclosure {")));
+    CHECK(shell.contains(QStringLiteral("shell.sessionCompact")));
+    CHECK(shell.contains(QStringLiteral("shell.hasSessions")));
+    CHECK(shell.contains(QStringLiteral("micChip")));
+}
+
+namespace {
+using dish::qml::ConnectionCard;
+
+QVariantMap feature(const QString& key, const QString& verdict = QStringLiteral("available")) {
+    return {{QStringLiteral("feature"), key}, {QStringLiteral("verdict"), verdict}};
+}
+} // namespace
+
+TEST_CASE("Home ranks live routes across transports without counting peers or stale occupancy",
+          "[home][inventory]") {
+    const QList<ConnectionCard> cards{
+        {{{QStringLiteral("id"), 1}}, false, false, 4, 0, 4, false},
+        {{{QStringLiteral("id"), 2}}, true, true, 1, 8, 16, false},
+        {{{QStringLiteral("id"), 3}}, false, true, 0, 0, 4, false},
+        {{{QStringLiteral("id"), 4}}, true, true, 3, 0, 4, false},
+        {{{QStringLiteral("id"), 5}}, true, true, 0, 4, 4, false},
+        {{{QStringLiteral("id"), 6}}, true, true, 1, 0, 4, false},
+        {{{QStringLiteral("id"), 7}}, true, true, 0, 0, 16, true},
+        {{{QStringLiteral("id"), 8}}, true, true, 0, 0, 0, false},
+    };
+    const auto rows = dish::qml::connectionCards(cards, true);
+    QList<int> ids;
+    for (const auto& row : rows) { ids.append(row.toMap().value(QStringLiteral("id")).toInt()); }
+    CHECK(ids == QList<int>{4, 2, 6, 3, 8, 1});
+    const auto all = dish::qml::connectionCards(cards, false);
+    REQUIRE(all.size() == cards.size());
+    for (qsizetype i = 0; i < all.size(); ++i) { CHECK(all[i].toMap() == cards[i].data); }
+    CHECK(dish::qml::connectionCards({}, true).isEmpty());
+}
+
+TEST_CASE("Directions exclude disabled features, connection controls and a locally muted mic",
+          "[home][features]") {
+    const QVariantList rows{
+        feature(QStringLiteral("motion"), QStringLiteral("off")),
+        feature(QStringLiteral("mic")),
+        feature(QStringLiteral("mouse")),
+        feature(QStringLiteral("lightbar"), QStringLiteral("unavailable")),
+        feature(QStringLiteral("speaker"), QStringLiteral("pending")),
+        feature(QStringLiteral("gamepad")),
+        feature(QStringLiteral("touchpad")),
+        feature(QStringLiteral("rumble")),
+        feature(QStringLiteral("hapticAudio")),
+    };
+    const auto outgoing = QStringLiteral("toPc");
+    const auto incoming = QStringLiteral("fromPc");
+    const auto muted = dish::qml::activeDirections(rows, false);
+    CHECK(muted.value(outgoing).toStringList() ==
+          QStringList{QStringLiteral("gamepad"), QStringLiteral("touchpad")});
+    CHECK(muted.value(incoming).toStringList() ==
+          QStringList{QStringLiteral("rumble"), QStringLiteral("hapticAudio")});
+    const auto armed = dish::qml::activeDirections(rows, true);
+    CHECK(armed.value(outgoing).toStringList().last() == QStringLiteral("mic"));
+    CHECK(dish::qml::activeDirections({}, true).value(incoming).toStringList().isEmpty());
+}

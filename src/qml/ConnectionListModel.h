@@ -61,6 +61,7 @@ class ConnectionListModel : public QAbstractListModel {
 
     explicit ConnectionListModel(QObject* parent = nullptr);
 
+    Q_INVOKABLE QString latencyTextFor(const QString& connectionId) const;
     int rowCount(const QModelIndex& parent = {}) const override;
     int count() const { return static_cast<int>(rows_.size()); }
     QVariant data(const QModelIndex& index, int role) const override;
@@ -73,6 +74,8 @@ class ConnectionListModel : public QAbstractListModel {
 
   signals:
     void countChanged();
+    void latencyChanged();
+    void nonLatencyChanged();
 
   private:
     static QVariant rowValue(const composer::ConnectionRow& r, int role);

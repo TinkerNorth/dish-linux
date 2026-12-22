@@ -699,7 +699,12 @@ Item {
 
                 Specimen {
                     width: gallery.bodyWidth
-                    Eyebrow { text: qsTranslate("HomePage", "Bindings") }
+                    Eyebrow { text: qsTranslate("HomePage", "Active bindings") }
+                    Row {
+                        spacing: Tokens.s3
+                        SessionDisclosure { compactMode: false; summary: qsTranslate("HomePage", "Streaming") }
+                        SessionDisclosure { compactMode: true; summary: qsTranslate("HomePage", "Streaming") }
+                    }
                     CardGrid {
                         width: parent.width
                         BindingCard { empty: true }
@@ -727,7 +732,6 @@ Item {
                                 batteryText: bindingExample.modelData.live ? "72%" : ""
                                 statusTone: bindingExample.modelData.tone
                                 statusText: bindingExample.modelData.status
-                                fixText: bindingExample.modelData.fix || ""
                                 emulateAsText: "Xbox 360"
                                 slotText: bindingExample.modelData.full
                                           ? qsTranslate("HomePage", "PC full · %1 of %2").arg(16).arg(16)
@@ -736,10 +740,14 @@ Item {
                                             : qsTranslate("HomePage", "Waiting")
                                 slotMuted: !bindingExample.modelData.live && !bindingExample.modelData.full
                                 ratesPaused: !bindingExample.modelData.live
+                                directions: bindingExample.modelData.live ? ({
+                                    toPc: ["gamepad", "motion", "touchpad", "extendedButtons", "mic"],
+                                    fromPc: ["rumble", "triggerEffects", "lightbar", "speaker", "hapticAudio"]
+                                }) : ({})
+                                rateLabel: bindingExample.modelData.live ? qsTranslate("HomePage", "Input / Motion")
+                                                  : qsTranslate("BindingCard", "Rates")
                                 ratesText: bindingExample.ratesPaused ? qsTranslate("HomePage", "Paused")
-                                                                      : "500 Hz · 4 ms"
-                                recoveryActionText: bindingExample.modelData.action || ""
-                                recoveryActionFilled: bindingExample.modelData.full === true
+                                                                      : "500 Hz · 250 Hz · 4 ms"
                             }
                         }
                     }
