@@ -7,14 +7,16 @@
 //
 // The root id must NOT be named `glyph`: an id shadows a same-named property in
 // its own component scope, so `"qrc:/brand/" + glyph` would concatenate the
-// Image OBJECT and every glyph in the app would silently render nothing.
+// item and every glyph in the app would silently render nothing.
 
 import QtQuick
 import QtQuick.Window
 import Dish.Chrome
 
-Image {
+Item {
     id: root
+    implicitWidth: Tokens.glyphSm
+    implicitHeight: Tokens.glyphSm
 
     // Bare brand asset name, e.g. "satellite-connected" (no dir, no ".svg").
     property string glyph: "satellite"
@@ -34,17 +36,18 @@ Image {
     // so scrolling pays zero per-glyph GPU offscreen FBO passes or effect washout.
     readonly property string tintToken: String(root.tintColor).replace("#", "")
 
-    source: root.asset.length === 0 ? ""
-          : root.tinted ? ("image://brand/" + root.asset + "/" + root.tintToken)
-          : ("qrc:/brand/" + root.asset + ".svg")
-    // Request the exact target device px so the SVG rasterises crisp.
-    sourceSize.width: Math.max(1, Math.ceil(Math.max(root.width, root.implicitWidth)
-                                            * Math.max(1.0, Screen.devicePixelRatio)))
-    sourceSize.height: Math.max(1, Math.ceil(Math.max(root.height, root.implicitHeight)
-                                             * Math.max(1.0, Screen.devicePixelRatio)))
-    fillMode: Image.PreserveAspectFit
-    smooth: true
-    cache: true
+    // Image derives its implicit size from the raster. Only the outer item can size that raster.
+    Image {
+        anchors.fill: parent
+        source: root.asset.length === 0 ? ""
+              : root.tinted ? ("image://brand/" + root.asset + "/" + root.tintToken)
+              : ("qrc:/brand/" + root.asset + ".svg")
+        sourceSize.width: Math.max(1, Math.ceil(root.width * Math.max(1.0, Screen.devicePixelRatio)))
+        sourceSize.height: Math.max(1, Math.ceil(root.height * Math.max(1.0, Screen.devicePixelRatio)))
+        fillMode: Image.PreserveAspectFit
+        smooth: true
+        cache: true
+    }
 
     Accessible.role: Accessible.Graphic
     Accessible.name: root.accessibleName

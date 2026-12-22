@@ -65,6 +65,10 @@ It adds no behaviour of its own.
 | `connectionCount` | `int` | `stateChanged` | Total remembered plus live connections. |
 | `slotCount` | `int` | `stateChanged` | Rows in `slotModel`, mirrored so a binding never pokes the model for a count. |
 | `defaultPadSlotId` | `string` | `stateChanged` | The pad the setup wizard adopts when nothing seeded it; empty with no pads. |
+| `defaultUnboundPadSlotId` | `string` | `stateChanged` | Preferred connected, bindable controller without a binding, or an empty string. The PC details page uses this for “Bind a controller”. |
+| `unboundBindableSlotCount` | `int` | `stateChanged` | Number of those controllers. Home links to Controllers when this is positive. |
+| `readyPcCount` | `int` | `readyPcsChanged` | Ready or live Satellites plus paired Moonlight PCs that are discovered or live and have no failure. |
+| `firstReadyPcName` | `string` | `readyPcsChanged` | The shell names a single ready PC and counts several. |
 | `boundSlotCount` | `int` | `stateChanged` | Slots currently bound to a connection. |
 | `streamingSlotCount` | `int` | `stateChanged` | Slots bound **and** whose link is `Connected`. The same pure `composer::streamingSlotCount` rule the wake controller keys its hold on, so the header, the streaming pill and the quit confirm cannot disagree. |
 | `firstOnlineName` | `string` | `stateChanged` | Label of the first `Connected` connection; empty when none. |
@@ -93,6 +97,7 @@ Sampled about once a second off the input processor.
 | Property | Type | NOTIFY | Meaning |
 |---|---|---|---|
 | `slotModel` | `SlotListModel*` | CONSTANT | One row per controller slot. See below. |
+| `bindingModel` | `SlotListModel*` | CONSTANT | The same roles as `slotModel`, filtered to slots with a destination. Home keeps waiting bindings visible. |
 | `connectionModel` | `ConnectionListModel*` | CONSTANT | One row per derived connection. See below. |
 
 The property is `slotModel`, not `slots`: `slots` is the `Q_SLOTS` keyword and
@@ -107,6 +112,8 @@ moc strips it.
 | `pairingActive` | `bool` | `stateChanged` | The model parked a pairing target. Open the pairing sheet on the rising edge, and call `clearPairingTarget()` before showing it. |
 | `pairingServerName` | `string` | `stateChanged` | Display name of the parked target; empty when `!pairingActive`. |
 | `pairingServerId` | `string` | `stateChanged` | Stable id of the parked target. Capture it, with the name, **before** `clearPairingTarget()`; the sheet needs it for both pairing paths. |
+| `editAddressBusy` | `bool` | `editAddressStateChanged` | A saved Satellite address change is in progress. |
+| `editAddressError` | `string` | `editAddressStateChanged` | Localized error beside the address editor, empty on success. |
 | `reversePairingPhase` | `string` | `reversePairingChanged` | `"idle"` / `"awaiting"` / `"approved"` / `"declined"` / `"timedout"`. |
 | `reversePairingPin` | `string` | `reversePairingChanged` | The 4-digit PIN to show while `awaiting`. Stays set on the terminal phases so the sheet can keep showing it; cleared on the next `requestReversePairing` or `cancelReversePairing`. |
 | `reversePairingServerName` | `string` | `reversePairingChanged` | Name, or ip when unnamed, of the server being reverse-paired. Empty when `idle`. |
@@ -228,6 +235,10 @@ Republished at the inspector's 33 ms poll while an inspection is armed (see
 | Signal | Args | Meaning |
 |---|---|---|
 | `stateChanged` | | Header, slot, connection or pairing state moved. |
+| `readyPcsChanged` | | The count or first name in the ready PC list changed. |
+| `editAddressStateChanged` | | Address validation, progress or error changed. |
+| `editAddressSucceeded` | `string oldConnectionId, string newConnectionId` | Follow the new id when the address changed the saved identity. The ids can be equal. |
+| `diagnosticsHostsChanged` | | Refresh the Satellite telemetry on Diagnostics and PC details. |
 | `slotRatesChanged` | | 1 Hz live input rates (`gamepadHz`/`motionHz`/`directPollHz`) moved without structural slot/connection changes. |
 | `telemetryChanged` | | Telemetry numbers moved (about 1 Hz). |
 | `errorMessage` | `string message` | Transient one-shot failure. The shell's toast host listens; pages do not need to. |
@@ -274,6 +285,9 @@ Republished at the inspector's 33 ms poll while an inspection is armed (see
 
 | Method | Args | Effect |
 |---|---|---|
+| `slotDetail(slotId)` | `string` → `map` | Controller identity, path, hardware capabilities, audio routes and current binding. Check `exists` first. |
+| `lightbarEnabledFor(slotId)` | `string` → `bool` | Per-controller Follow game preference, initially true. Forwarding also requires the global `lightbarFollowGame` switch. |
+| `setLightbarEnabled(slotId, followGame)` | `string, bool` | Save this controller's light bar choice immediately. |
 | `bindSlot(slotId, connectionId)` | `string, string` | Bind a slot to a connection. |
 | `unbindSlot(slotId)` | `string` | Unbind the slot. |
 | `setSlotPath(slotId, choice)` | `string, string` | Force the slot's USB input path: `"standard"` (SDL owns the pad), `"direct"` (raw-HID claim), `"auto"` (clear the override and let the resolution policy decide). No-op when the slot has no resolvable `(vid, pid)`. The slot roles refresh on the next `stateChanged`. Gate the control on the `pathSupported` role. |
@@ -301,6 +315,10 @@ because the slot-keyed reads vend nothing before a binding exists.
 
 | Method | Args | Effect |
 |---|---|---|
+| `connectionDetail(connectionId)` | `string` → `map` | PC identity, address, `canEditAddress`, slot occupancy, capabilities and live telemetry. Satellite details include the `hostBackend` and `backendAvailable` roles described below. |
+| `editConnectionAddress(connectionId, rawAddress, udpPort, name)` | `string, string, int = 0, string = ""` → `bool` | Edit a saved Satellite or Moonlight PC. A zero UDP argument selects the Satellite default. False means rejection. Listen for `editAddressSucceeded` and `editAddressStateChanged` for completion. |
+| `cancelEditConnectionAddress()` | | Cancel the pending edit and clear the error. |
+| `clearEditConnectionAddressState()` | | Clear the address editor error while idle. |
 | `startDiscovery()` | | Begin a satellite discovery scan. |
 | `isScanning()` | → `bool` | Point-in-time scan flag. Prefer the reactive `scanning` property for bindings. |
 | `discoveredServers()` | → `list` | The FOUND list as an explicit re-pull. Prefer the reactive property. |
@@ -538,11 +556,12 @@ Read by the Diagnostics page (Settings, then Diagnostics) and its input
 inspector. Every row is tokens and numbers, shaped in
 [`DiagnosticsMaps.h`](../src/qml/DiagnosticsMaps.h); the page localizes. The
 ack-fed numbers read `-1` until a session's first enriched heartbeat ack, and
-every ack answer reads `unknown` until then.
+epoch and controller agreement read `unknown` until then. An explicit driver
+failure can arrive before the first heartbeat.
 
 | Method | Returns / effect |
 |---|---|
-| `diagnosticsHosts()` | One card per remembered or live satellite, in Connections order: `{ id, label, ip, udpPort, chip, dotColor, live, offeredProtocol, settledProtocol, compat, appliedEpoch, hostEpoch, epoch, confirmedControllers, hostControllers, controllers, backend, activeControllers, missedAcks, rttSamples, rttCapacity, rttP50Ms, rttP99Ms, oneWayMs, mouseControl, hostMic, hostSpeaker, hostHaptics }`. `chip`, `dotColor` and `compat` are the Connections row's tokens. `epoch` compares the host's epoch with the one this client applied and `controllers` the host's active controller indices with the ones it confirmed, each `unknown` / `inStep` / `diverged`. `backend` is `unknown` / `available` / `unavailable`. The round trips are the session's 64-ping window; `oneWayMs` is half the median. Re-pull on `telemetryChanged`. |
+| `diagnosticsHosts()` | One card per remembered or live satellite, in Connections order: `{ id, label, ip, udpPort, chip, dotColor, live, offeredProtocol, settledProtocol, compat, appliedEpoch, hostEpoch, epoch, confirmedControllers, hostControllers, controllers, backend, activeControllers, missedAcks, rttSamples, rttCapacity, rttP50Ms, rttP99Ms, oneWayMs, mouseControl, hostMic, hostSpeaker, hostHaptics }`. `chip`, `dotColor` and `compat` are the Connections row's tokens. `epoch` compares the host's epoch with the one this client applied and `controllers` the host's active controller indices with the ones it confirmed, each `unknown` / `inStep` / `diverged`. `backend` uses the `hostBackend` vocabulary below. The round trips are the session's 64-ping window; `oneWayMs` is half the median. Re-pull on `telemetryChanged`. |
 | `bindingDiagnostics(slotId)` | `{ bound: false }` for an unbound slot, `{}` for an unknown one, else `{ bound, hostKind, hostId, hostLabel, declared, controllerIndex, type, advertised, touchpadMode, confirmed, streaming, touchpadPick, capabilities, solvedType, typeName }`. `hostKind` is `satellite` or `moonlight`. The wire side (`declared` and the fields after it) is a satellite descriptor's: `advertised` is its caps as `capabilityForCandidate` feature tokens plus `hapticAudio` and `extendedButtons`, `touchpadMode` the declared mode (`off` / `ds4` / `mouse`), `confirmed` whether the host applied it, `streaming` `unknown` / `yes` / `no` off the host's bitmap; a Moonlight binding reports nothing back, so it reads undeclared. `capabilities` is `capabilityForCandidate` solved for the binding's own stored type (`solvedType`; for a Moonlight binding the pick stored for the pad on that host, never the host's last pick), path, toggles and touchpad pick (`touchpadPick`, `0` off / `1` pad / `2` mouse). `typeName` is a satellite type's catalog short name, which a type-layer reason names; a Moonlight type is named from `solvedType` by the Moonlight type table. |
 | `diagnosticsLog()` | The flight recorder, oldest first, at most 200 events for this run: `{ atMs, kind, subject, from, to, path, failure, host }`. `kind` is `linkAppeared` / `linkChanged` / `linkRemoved` / `padAttached` / `padDetached` / `padNeedsReplug` / `padRestoreStuck` / `padDirectFailed` / `padBound` / `padUnbound`; `subject` is the host's label or the pad's name. `from` and `to` are chip tokens (a link that appeared has only `to`), `path` is `usbStandard` / `usbDirect` / `bluetooth`, `failure` a `directFailure` token, `host` the label a pad was bound to or left. `atMs` is wall-clock milliseconds. |
 | `copyToClipboard(text)` | Put the text on the clipboard. |
@@ -593,6 +612,8 @@ telemetry tick.
 | `usbDirect` | `bool` | The slot is a USB-direct raw-HID synthetic. |
 | `bluetooth` | `bool` | The pad is connected over Bluetooth, classic or BLE, classified at attach from the device path. Swap the card's glyph family to the `bluetooth*` set and show the Bluetooth transport chip. Always `false` for a USB-direct synthetic, and a Bluetooth slot is never `pathSupported`. |
 | `remappable` | `bool` | A raw-joystick SDL pad whose DirectInput routing may be remapped. `false` for synthetics, the virtual slot, and SDL-recognised game controllers, which use SDL's own mapping. Gate the Configure-controls entry on this. |
+| `hasTriggerEffects` / `hasTriggerRumble` | `bool` | Adaptive trigger effects and trigger motors are separate hardware capabilities. |
+| `hasMicRoute` / `hasSpeakerRoute` / `hasHapticRoute` | `bool` | Local microphone, speaker and haptic audio routes for the current transport. |
 | `hasMotion` | `bool` | The hardware has a gyro or accelerometer. |
 | `hasLightbar` | `bool` | The hardware has an RGB LED. Show the Lightbar chip only when true. |
 | `hasTouchpad` | `bool` | The pad reports a touch surface. Gates **both** the touchpad and the mouse capability rows, because mouse is a routing of the touchpad. |
@@ -630,14 +651,17 @@ formatting for the whole app.
 
 ### The bound-satellite join
 
-The Home signal-path row's right cell and its wire latency, joined per slot by
-`boundConnectionId` against the derived connection rows. Same token vocabulary
-as `ConnectionListModel`, so the satellite cell renders identically to a
-Connections row by construction. All empty or zero for an unbound slot, or for
-a binding whose row has vanished; render the ghost Bind action card then.
+Binding and controller cards join each slot to its destination by
+`boundConnectionId`. The Satellite fields are empty or zero when no row matches.
 
 | Role | Type | Meaning |
 |---|---|---|
+| `isMoonlightBinding` | `bool` | This destination is a Moonlight PC. |
+| `bindingSlotOrdinal` | `int` | One-based slot position, zero until known. |
+| `bindingHostCapacity` | `int` | Slot limit for this destination. Moonlight has four slots. |
+| `satMaxControllers` | `int` | Satellite controller limit. |
+| `satYourSlots` / `satOtherSlots` | `int` | Occupancy for this client and for other clients. |
+| `satSessionFailure` / `satCloseReason` | `string` | Current session failure and last close reason tokens. |
 | `satIp` | `string` | Bound satellite ip. |
 | `satLinkState` | `string` | Link-state token. |
 | `satChip` | `string` | Status-chip key. |
@@ -668,6 +692,8 @@ Same minimal-signal behaviour as the slot model.
 | `latencyText` | `string` | Pre-formatted one-way latency, for example `"~3.4 ms"`. Median heartbeat RTT halved, over a sliding 64-ping window, refreshed about 1 Hz. `""` until a live session has samples, and `"<1 ms"` below the millisecond, never `"~0.0 ms"`. |
 | `latencySamples` | `int` | RTT samples in the window, 0 to 64. Gate the latency caption on `linkState === "connected" && latencySamples > 0`. |
 | `tier` | `string` | The link-tier token, `fastest` for every satellite row (`core/reducer/LinkTier.h`). Resolve the word and tone through `LinkVocabulary.tierText/tierTone`. |
+| `hostBackend` | `string` | Bus status for Diagnostics. `unknown` before an enriched heartbeat, `available` when open, `idle` when closed with zero active controllers, `unavailable` on a driver failure or a closed bus with active controllers. |
+| `backendAvailable` | `int` | Driver availability for PC details. `1` includes healthy idle, `0` means a confirmed failure, `-1` means no evidence yet. [Session diagnostics](ARCHITECTURE.md#session-diagnostics) describes precedence. |
 | `compat` | `string` | The protocol chip token from the last session negotiation: `unknown` (never negotiated), `current` (settled at this build's version), `satelliteUpdateAvailable` (works at an older protocol, amber), `satelliteUpdateRequired` / `dishUpdateRequired` (the ranges do not overlap, red). `unknown` and `current` render no chip; resolve the rest through `LinkVocabulary.compatText/compatTone`. |
 
 The token vocabularies above are produced by
@@ -700,10 +726,15 @@ read makes `qmllint`'s `missing-property` gate fire.
 success or cancel always lands on Home. The wizard's result is a Home row, so it
 must never strand the user in Settings.
 
-The five destinations, in rail order, are Home, Controllers and Connections at
-the top, then Support Dish and Settings pinned to the footer. Between the two
-groups sits the Set up action, which is an action and not a destination.
-`selectDestination(2)` is Connections.
+D-88 uses four destinations in order. Home (0) shows binding cards only,
+Controllers (1) owns hardware, Connections (2) owns PCs, and Settings (3)
+holds device-wide preferences including Support Dish.
+
+Open `EditBindingPage.qml` from Home, Bind or Open binding on a controller,
+or an active binding on a PC. Its draft uses the leave guard and Bind or
+Apply. Controller settings open `ControllerPage.qml`, where changes take
+effect immediately. `PcDetailPage.qml` edits the connection independently
+and can start a binding with this PC already selected.
 
 ### Per-page header
 
@@ -716,11 +747,8 @@ readonly property string headerSub     // falls back to empty
 readonly property string headerDot     // a StatusDot token; empty draws no dot
 ```
 
-The streaming pill is the shell's own and is present on every page whenever
-`App.streamingSlotCount > 0`, with a suffix taken from `App.keepAwakeLid` and
-`App.keepAwakeReach`. Do
-not add a second one. The **Configure** button beside it is the shell's too; it
-routes through `requestNavigation` to the Settings destination.
+The shell owns the live session pill. In its absence a ready PC pill links
+to Connections. Home links to Controllers for connected, unbound controllers.
 
 ### Leave guard
 

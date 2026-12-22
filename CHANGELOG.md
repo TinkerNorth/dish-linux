@@ -20,9 +20,21 @@ the repos share a version number.
 
 ### Changed
 
+- Home shows your bindings, with a shortcut to any controllers ready to
+  bind. Open a binding to change its PC or emulation type. Controller
+  settings, including the light bar, take effect immediately. Connections
+  shows each PC's active slots, live statistics and saved address.
+
 - **The README's table of apps says where Dish for iOS is.** Its first
   release is an unsigned IPA on GitHub and is not on the App Store yet; the
   table said "Not yet released".
+
+### Fixed
+
+- A connected PC with no active controllers now reports an idle virtual
+  controller bus. Dish still reports a missing driver or a closed bus with
+  active controllers. Late replies from a previous connection can no longer
+  overwrite the current session's driver status.
 
 ## [2.9.0] - 2026-12-01
 

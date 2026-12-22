@@ -35,7 +35,8 @@ Item {
     readonly property bool autoCollapsed:
         Tokens.textScale > 0 && Tokens.shouldCollapseRail(Math.round(shell.width))
     readonly property bool collapsed: shell.autoCollapsed || App.railCollapsed
-    readonly property bool compactHeader: contentCol.width < Tokens.windowMedium
+    readonly property real contentWidth: Math.max(0, shell.width - rail.Layout.preferredWidth)
+    readonly property bool compactHeader: shell.contentWidth < Tokens.windowMedium
                                           || Tokens.textScale >= 1.5
 
     // The header title fallback when the page declares no headerTitle.
@@ -713,7 +714,6 @@ Item {
 
         // ---- Content column: per-page header + StackView. ----
         ColumnLayout {
-            id: contentCol
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: Tokens.s0
@@ -786,8 +786,8 @@ Item {
                             Layout.fillWidth: shell.compactHeader || !headerPillsFlow.visible
                             Layout.minimumWidth: 0
                             Layout.maximumWidth: (!shell.compactHeader && headerPillsFlow.visible)
-                                                 ? Math.max(160, Math.round(contentCol.width * 0.45))
-                                                 : contentCol.width
+                                                 ? Math.max(160, Math.round(shell.contentWidth * 0.45))
+                                                 : shell.contentWidth
                             Layout.alignment: Qt.AlignVCenter
                         }
 

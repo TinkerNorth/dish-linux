@@ -75,6 +75,9 @@ fi
 if grep -q 'Error decoding:' "${log}"; then
     fail "the app cannot decode its brand SVGs; the Qt SVG image plugin is missing or unloadable"
 fi
+if grep -qE 'Binding loop detected|Detected recursive rearrange' "${log}"; then
+    fail "a QML binding or layout depends on its own output"
+fi
 # The bundled controller database is a resource compiled into the static
 # dish_core. A binary that lost it still starts, with no controller list and
 # "bundled version 0" on the Diagnostics page, so only its own start-up line

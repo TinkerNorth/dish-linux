@@ -883,6 +883,18 @@ TEST_CASE("D-84: Bluetooth, honest Flatpak, Cancel, Home and Connections IA inva
     CHECK(connQml.contains(QStringLiteral("action: qsTr(\"Cancel\")")));
 }
 
+TEST_CASE("The kit gallery shows the binding and controller cards, including their empty states",
+          "[dish10][gallery]") {
+    const QString root = QStringLiteral(DISH_REPO_ROOT);
+    const QString gallery = readTextFile(root + QStringLiteral("/src/qml/kit/KitGallery.qml"));
+    for (const auto* card : {"BindingCard", "ControllerCard"}) {
+        INFO(card);
+        const auto declaration = QString::fromLatin1(card) + QStringLiteral(" {");
+        CHECK(gallery.count(declaration) >= 2);
+        CHECK(gallery.contains(declaration + QStringLiteral(" empty: true }")));
+    }
+}
+
 TEST_CASE("Performance and architecture guardrails stay intact", "[dish10][perf]") {
     const QString root = QStringLiteral(DISH_REPO_ROOT);
 

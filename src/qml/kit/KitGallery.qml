@@ -9,6 +9,8 @@
 // QtQuick.Controls is imported under a namespace because an unqualified
 // `Page` would be ambiguous between Controls' Page and this directory's.
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls as QC
 import Dish.Chrome
@@ -41,6 +43,8 @@ Item {
         { "feature": "rumble", "inOk": true, "linkOk": false, "typeOk": true, "hostOk": true,
           "verdict": "unavailable", "failingLayer": "link", "hasFailingLayer": true,
           "name": qsTr("Rumble"),
+          "actionText": qsTranslate("BindingDraft", "Switch to Standard"),
+          "actionId": "switchStandard",
           "why": qsTr("Direct mode can’t drive it — switch the connection to Standard.") },
         { "feature": "motion", "inOk": true, "linkOk": true, "typeOk": true, "hostOk": true,
           "verdict": "off", "failingLayer": "input", "hasFailingLayer": false,
@@ -48,6 +52,16 @@ Item {
         { "feature": "touchpad", "inOk": false, "linkOk": false, "typeOk": false, "hostOk": false,
           "verdict": "pending", "failingLayer": "input", "hasFailingLayer": false,
           "name": qsTr("Touchpad"), "why": qsTr("Waiting on a destination.") }
+    ]
+
+    readonly property var demoFeatures: [
+        { glyph: "cap-motion", label: qsTranslate("ControllersPage", "Motion") },
+        { glyph: "cap-touchpad", label: qsTranslate("ControllersPage", "Touchpad") },
+        { glyph: "cap-rumble", label: qsTranslate("ControllersPage", "Rumble") },
+        { glyph: "cap-trigger-effects", label: qsTranslate("ControllersPage", "Adaptive triggers") },
+        { glyph: "cap-lightbar", label: qsTranslate("ControllersPage", "Light bar") },
+        { glyph: "cap-mic", label: qsTranslate("ControllersPage", "Microphone") },
+        { glyph: "cap-speaker", label: qsTranslate("ControllersPage", "Speaker") }
     ]
 
     readonly property var demoChips: [
@@ -680,6 +694,110 @@ Item {
                         compact: true
                         showHeader: false
                         rows: gallery.demoCapRows
+                    }
+                }
+
+                Specimen {
+                    width: gallery.bodyWidth
+                    Eyebrow { text: qsTranslate("HomePage", "Bindings") }
+                    CardGrid {
+                        width: parent.width
+                        BindingCard { empty: true }
+                        Repeater {
+                            model: [
+                                { status: qsTranslate("HomePage", "Streaming"), tone: "success",
+                                  live: true },
+                                { status: qsTranslate("HomePage", "Checking…"), tone: "primary" },
+                                { status: qsTranslate("HomePage", "Waiting for controller"),
+                                  tone: "muted" },
+                                { status: qsTranslate("HomePage", "Stopped responding"),
+                                  tone: "warning", fix: qsTranslate("HomePage", "Reconnect") },
+                                { status: qsTranslate("HomePage", "Needs pairing"), tone: "error",
+                                  fix: qsTranslate("HomePage", "Pair"),
+                                  action: qsTranslate("HomePage", "Bind elsewhere") },
+                                { status: qsTranslate("HomePage", "PC full"), tone: "error",
+                                  fix: qsTranslate("HomePage", "See why"), full: true,
+                                  action: qsTranslate("HomePage", "Bind elsewhere") }
+                            ]
+                            delegate: BindingCard {
+                                id: bindingExample
+                                required property var modelData
+                                name: "DualSense"
+                                routeDetail: qsTranslate("HomePage", "→ %1").arg("ORION-PC")
+                                batteryText: bindingExample.modelData.live ? "72%" : ""
+                                statusTone: bindingExample.modelData.tone
+                                statusText: bindingExample.modelData.status
+                                fixText: bindingExample.modelData.fix || ""
+                                emulateAsText: "Xbox 360"
+                                slotText: bindingExample.modelData.full
+                                          ? qsTranslate("HomePage", "PC full · %1 of %2").arg(16).arg(16)
+                                          : bindingExample.modelData.live
+                                            ? qsTranslate("HomePage", "%1 of %2").arg(1).arg(16)
+                                            : qsTranslate("HomePage", "Waiting")
+                                slotMuted: !bindingExample.modelData.live && !bindingExample.modelData.full
+                                ratesPaused: !bindingExample.modelData.live
+                                ratesText: bindingExample.ratesPaused ? qsTranslate("HomePage", "Paused")
+                                                                      : "500 Hz · 4 ms"
+                                recoveryActionText: bindingExample.modelData.action || ""
+                                recoveryActionFilled: bindingExample.modelData.full === true
+                            }
+                        }
+                    }
+                }
+
+                Specimen {
+                    width: gallery.bodyWidth
+                    Eyebrow { text: qsTranslate("ControllersPage", "Controllers") }
+                    CardGrid {
+                        width: parent.width
+                        ControllerCard { empty: true }
+                        Repeater {
+                            model: [
+                                { status: qsTranslate("ControllersPage", "Connected"), tone: "success",
+                                  binding: qsTranslate("ControllersPage", "Streaming · %1").arg("ORION-PC"),
+                                  live: true },
+                                { status: qsTranslate("ControllersPage", "Direct available"), tone: "primary",
+                                  fix: qsTranslate("ControllersPage", "Switch") },
+                                { status: qsTranslate("ControllersPage", "Needs Direct"), tone: "warning",
+                                  fix: qsTranslate("ControllersPage", "Switch"),
+                                  binding: qsTranslate("ControllersPage", "Checking… · %1").arg("ORION-PC") },
+                                { status: qsTranslate("ControllersPage", "Needs permission"), tone: "error",
+                                  fix: qsTranslate("ControllersPage", "Allow"),
+                                  binding: qsTranslate("ControllersPage", "Waiting · %1").arg("ORION-PC") },
+                                { status: qsTranslate("ControllersPage", "Layout guessed"), tone: "warning",
+                                  basic: true },
+                                { status: qsTranslate("ControllersPage", "Not connected"), tone: "muted",
+                                  offline: true }
+                            ]
+                            delegate: ControllerCard {
+                                id: controllerExample
+                                required property var modelData
+                                name: controllerExample.modelData.basic ? "ZeroPad Arcade Stick" : "DualSense"
+                                connectionDetail: qsTranslate("ControllersPage", "USB") + " · "
+                                                  + (controllerExample.modelData.live
+                                                     ? qsTranslate("ControllersPage", "Direct")
+                                                     : qsTranslate("ControllersPage", "Standard"))
+                                batteryText: controllerExample.modelData.live ? "12%" : ""
+                                batteryLow: controllerExample.modelData.live === true
+                                statusTone: controllerExample.modelData.tone
+                                statusText: controllerExample.modelData.status
+                                fixText: controllerExample.modelData.fix || ""
+                                capabilityGlyphs: controllerExample.modelData.basic ? [] : gallery.demoFeatures
+                                supportsSummaryText: controllerExample.capabilityGlyphs.map(
+                                    feature => feature.label).join(", ")
+                                bindingText: controllerExample.modelData.binding
+                                             || qsTranslate("ControllersPage", "Not bound")
+                                bindingActive: controllerExample.modelData.live === true
+                                bindingTone: controllerExample.bindingActive ? "success"
+                                             : controllerExample.modelData.binding ? "muted" : ""
+                                primaryActionFilled: !controllerExample.modelData.binding
+                                                     && !controllerExample.modelData.offline
+                                primaryActionText: controllerExample.modelData.offline ? ""
+                                                   : controllerExample.primaryActionFilled
+                                                     ? qsTranslate("ControllersPage", "Bind")
+                                                     : qsTranslate("ControllersPage", "Open binding")
+                            }
+                        }
                     }
                 }
 

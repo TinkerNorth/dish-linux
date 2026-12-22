@@ -17,7 +17,7 @@ test, but there are several window managers, and they disagree.
 - [ ] **Decorations.** The WM's own title bar appears, with working minimize,
       maximize and close. Dish draws no second title bar.
 - [ ] **Minimum size.** Drag the window as small as it will go. It stops at
-      900x620 with nothing clipped.
+      640 × 560 with nothing clipped.
 - [ ] **Tiling WM.** Under a tiling WM (sway, i3, Hyprland) the window fills
       its tile, the rail and content both reflow, and nothing is clipped.
 - [ ] **Wayland and X11.** Launch under both. The body is opaque in both, the
@@ -32,8 +32,8 @@ test, but there are several window managers, and they disagree.
       icon strip and expands it back to 236 px. Collapsed, the toggle is still
       reachable and is the only way back. The choice survives a restart.
 - [ ] **Collapsed tooltips.** With the rail collapsed, hovering each entry
-      shows its label after about half a second. All five entries (Home,
-      Controllers, Connections, Support Dish, Settings) are distinguishable
+      shows its label after about half a second. All four entries (Home,
+      Controllers, Connections, Settings) are distinguishable
       from their icon alone.
 - [ ] **F6.** Moves focus between the rail and the content pane.
 - [ ] **Ctrl+,** opens Settings.
@@ -43,6 +43,22 @@ test, but there are several window managers, and they disagree.
 - [ ] **Header.** Every destination and every pushed detail page shows a title,
       and a sub-line with a status dot where it has one to show.
 
+## Bindings, controllers and PCs
+
+- [ ] **Empty Home.** With no bindings, use Add a binding. Ready PC and
+      controller shortcuts open Connections and Controllers respectively.
+- [ ] **Binding draft.** Open Edit binding from Home or Open binding from
+      Controllers. Change the destination or emulation type and go back.
+      Discard keeps the original binding. Apply updates Home.
+- [ ] **Hardware.** Bind an unbound controller from its card. In controller
+      details change its light bar setting. Check a second controller keeps
+      its own setting and the global switch can turn both off.
+- [ ] **PC.** Copy a saved address, edit it, reconnect and check the active
+      slots and telemetry. Bind a controller starts with this PC selected.
+- [ ] **Cards.** At each text scale from 1.00× through 2.25×, check empty,
+      live, waiting, warning and recovery cards for clipping. Use Tab and
+      Enter to reach the main action and the separate fix buttons.
+
 ## Setup wizard
 
 Six steps over three stages: Input, Destination, then Type, Session, Feel and
@@ -51,11 +67,8 @@ for a Moonlight destination and is skipped for a satellite, so a satellite
 binding walks five pages. Needs a real pad and a reachable satellite; the
 Moonlight items also need a host running Sunshine, Apollo or Wolf.
 
-- [ ] **Entry points.** The rail's `Set up` action, Home's `+ Add` card, and an
-      unbound pad's `Bind…` all open the wizard, and all of them land on
-      Home's stack so cancelling returns to Home.
-- [ ] **Seeded pad.** Opening from an unbound pad's `Bind…` pre-answers the
-      Input step and starts on Destination. Back to Input still works.
+- [ ] **Entry points.** The rail's Add a controller and Home's Add a binding
+      open the wizard. Cancelling returns to Home.
 - [ ] **Banner fills in.** The pad, wire and host slots of the banner fill as
       answers land, and the stage markers advance.
 - [ ] **Nothing writes early.** With a satellite destination, walk Input,
@@ -99,6 +112,10 @@ page. Needs a pad, and a satellite for the Hosts items.
       controllers, Round trip, Missed heartbeats and Mouse control, and a live
       host also shows the "Controller audio" row with Mic, Speaker and haptic
       audio chips. The figures move while a pad streams.
+- [ ] **Idle bus.** Connect to a healthy Satellite with no active pads.
+      Check Virtual controllers reads idle. Bind a controller, verify the
+      open bus, then unbind the last controller and verify idle returns.
+      A PC that reports a missing driver still reads unavailable.
 - [ ] **Controller list.** The Controllers section lists every connected pad
       with its connection, path and input rate, a Bluetooth pad as Bluetooth and
       a claimed one as USB direct, plus its battery when it reports one. A pad
@@ -237,19 +254,14 @@ Apollo or Wolf host on the same network, and a pad for the binding items.
 
 ## Controller audio
 
-Needs a pad with a microphone or speaker (a DualSense over USB direct or
-Bluetooth) and a host that carries audio.
+Needs a USB controller with an audio route and a PC that carries audio.
 
-- [ ] **Switches.** The "Configure binding" page for a bound pad (opened from
-      its row on Home or Controllers), and the wizard's Feel step, show "Microphone" ("The pad's mic carries your voice to the
-      host. Off sends nothing.") and "Controller sound" ("Audio from the host
-      plays on the pad's speaker or headset."). Each only appears where the pad
-      and host can carry it. Microphone starts off, Controller sound starts on.
-- [ ] **Settings persist.** Turn Microphone on and apply. Reopen the binding
-      page and see whether the switch is still on. The switches are stored per
-      pad in the code, so a second pad should be unaffected.
-- [ ] **Live mute on the binding page.** With the microphone armed, a button
-      reads `Mic live`. Clicking it changes it to `Mic muted` and mutes the pad.
+- [ ] **Switches.** Open controller details. Microphone starts off and
+      Speaker starts on. A Bluetooth-only connection offers neither.
+- [ ] **Settings persist.** Turn Microphone on and reopen controller details.
+      The change takes effect immediately and affects only that controller.
+- [ ] **Live mute.** With the microphone armed, click Mute mic. Check that
+      the status changes and Unmute mic restores the original state.
 - [ ] **App-wide mic chip.** With an armed microphone, a "Mic live" chip
       appears in the header on every destination. Clicking it reads "Mic
       muted" and mutes every armed pad, and clicking again unmutes them. With no
