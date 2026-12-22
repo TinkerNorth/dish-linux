@@ -102,8 +102,11 @@ std::vector<ConnectionRow> buildConnectionSummaries(
         }
         row.tier = reducer::linkTierFor(row.kind);
         row.glyph = reducer::glyphForConnection(row.kind, live);
-        row.dotColor = reducer::dotColorForState(live);
-        row.chip = reducer::statusChipKey(live);
+        const bool driverUnavailable = reducer::isLiveLink(live) && row.backendAvailable == 0;
+        row.dotColor =
+            driverUnavailable ? reducer::DotColor::Warning : reducer::dotColorForState(live);
+        row.chip = driverUnavailable ? reducer::StatusChipKey::DriverUnavailable
+                                     : reducer::statusChipKey(live);
         out.push_back(std::move(row));
     }
 

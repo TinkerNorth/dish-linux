@@ -322,6 +322,42 @@ TEST_CASE("an idle healthy satellite reads backend idle rather than unavailable"
     conn.markDisconnected();
 }
 
+TEST_CASE("before the first heartbeat only the current confirmed controllers occupy slots",
+          "[diagnostics][occupancy]") {
+    auto conn = connection();
+    const auto client = std::make_shared<SatelliteClient>();
+    client->setConnectionParams(kToken, kKey, proto::kProtocolVersion);
+    conn.markConnecting();
+    conn.markConnected(client, QStringLiteral("conn-1"), 4, true, {}, {}, {}, {});
+    attachDualSense(conn);
+    CHECK(conn.yourSlots() == 0);
+    conn.applyResults({applied(0)});
+    dish::net::WifiConnectionTestAccess::tick(conn);
+    REQUIRE(conn.yourSlots() == 1);
+
+    SECTION("the last controller leaves") { conn.detachSlot(kSlot); }
+    SECTION("Satellite refuses the controller") {
+        auto refusal = applied(0);
+        refusal.resultCode = proto::kApplyBackendUnavailable;
+        conn.applyResults({refusal});
+    }
+    CHECK(conn.yourSlots() == 0);
+    CHECK(conn.otherSlots() == 0);
+    conn.markDisconnected();
+}
+
+TEST_CASE("a heartbeat reporting zero local slots supersedes an earlier successful apply",
+          "[diagnostics][occupancy]") {
+    auto conn = connection();
+    goLiveWithAck(conn, 0x01, 2, 4, 0x0000);
+    attachDualSense(conn);
+    conn.applyResults({applied(0)});
+    dish::net::WifiConnectionTestAccess::tick(conn);
+    CHECK(conn.yourSlots() == 0);
+    CHECK(conn.otherSlots() == 2);
+    conn.markDisconnected();
+}
+
 TEST_CASE("publishAckTelemetry signals on first idle ack and on live bus drop",
           "[diagnostics][maps]") {
     WifiConnection conn = connection();

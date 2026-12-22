@@ -38,7 +38,7 @@
 | Runs in the background / window closed | ⚠️ Moonlight sessions stay up (foreground service) · satellite streaming stops when the app leaves the screen, by design: the phone is the pad | ✅ tray | ✅ menu-bar item | ❌ a backgrounded Dish does not stream | ✅ tray |
 | Survives PC sleep and resume | – | ✅ Satellite · ❌ Moonlight | ✅ Satellite and Moonlight | n/r | ✅ Satellite · ❌ Moonlight |
 | Keep-awake is user-configurable | ❌ (always on while streaming) | ✅ | ✅ off, while playing, or while connected | ✅ Keep screen on setting while a session is up | ✅ |
-| Diagnostics screen | ✅ | ✅ (rumble-only bench, see §5) | ✅ page with session facts, inspector and bench | ✅ page with session facts and flight recorder, no inspector | ✅ includes idle bus and driver failure as separate states, see §5b |
+| Diagnostics screen | ✅ | ✅ (rumble-only bench, see §5) | ✅ page with session facts, inspector and bench | ✅ page with session facts and flight recorder, no inspector | ✅ distinguishes an idle bus from a driver failure. The PC card and details share the driver verdict and show confirmed occupancy. See §5b |
 | Link-tier cue on host rows (Fastest / Fast / Basic) | ✅ (on the section header) | ✅ | ✅ a satellite reads Fastest, a Moonlight host Fast | n/r | ✅ |
 | Protocol chip ("Satellite update recommended / required", "Dish update required") | ✅ | ✅ | ✅ | n/r | ✅ |
 | App-wide microphone chip with mute-all | ✅ | ✅ | ✅ header chip, one click mutes every armed mic | n/r | ✅ |

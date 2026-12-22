@@ -114,7 +114,7 @@ void WifiConnection::teardownClient() {
     mouseControlGranted_ = false;
     mouseControlDenyReason_.clear();
     totalActiveControllers_ = 0;
-    activeBitmap_ = 0;
+    activeBitmap_.reset();
     otherSlots_ = 0;
     pointerRefused_ = false;
     ackBackendAvailable_ = -1;
@@ -283,10 +283,7 @@ QString WifiConnection::mouseControlStateToken() const {
 }
 
 int WifiConnection::yourSlots() const {
-    if (state_ == SessionState::Live || state_ == SessionState::Faltering) {
-        const int ackYours = static_cast<int>(std::popcount(activeBitmap_));
-        if (ackYours > 0) { return ackYours; }
-    }
+    if (activeBitmap_) { return std::popcount(*activeBitmap_); }
     int registered = 0;
     for (const auto& [slotId, b] : slots_) {
         if (b.registered) { ++registered; }
@@ -355,8 +352,8 @@ void WifiConnection::applyPairingEvent(const reducer::PairEvent& event) {
 void WifiConnection::publishAckTelemetry(const SatelliteClient& c) {
     const auto ack = c.latestHeartbeatAck();
     const int totalActive = ack.has_value() ? static_cast<int>(ack->totalActiveControllers) : 0;
-    const std::uint16_t bitmap = ack.has_value() ? ack->activeBitmap : registeredBitmap();
-    const int nextOther = proto::computeOtherSlots(totalActive, bitmap);
+    const auto bitmap = ack ? std::optional{ack->activeBitmap} : std::nullopt;
+    const int nextOther = proto::computeOtherSlots(totalActive, bitmap.value_or(0));
     const bool nextRefused = c.pointerRefused();
     const std::int8_t nextAckBackend =
         ack.has_value() ? static_cast<std::int8_t>(ack->backendAvailable ? 1 : 0) : -1;

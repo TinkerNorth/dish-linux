@@ -83,6 +83,8 @@ inline QString chipToken(reducer::StatusChipKey c) {
         return QStringLiteral("online");
     case reducer::StatusChipKey::Unstable:
         return QStringLiteral("unstable");
+    case reducer::StatusChipKey::DriverUnavailable:
+        return QStringLiteral("driverUnavailable");
     }
     return {};
 }

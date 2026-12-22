@@ -327,7 +327,7 @@ class WifiConnection : public QObject {
     QString mouseControlDenyReason_;
     int maxControllers_ = 16;
     int totalActiveControllers_ = 0;
-    std::uint16_t activeBitmap_ = 0;
+    std::optional<std::uint16_t> activeBitmap_;
     int otherSlots_ = 0;
     bool pointerRefused_ = false;
     std::int8_t ackBackendAvailable_ = -1;

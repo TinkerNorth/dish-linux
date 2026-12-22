@@ -541,6 +541,12 @@ cannot be paired with the active count from another heartbeat. The snapshot
 is empty before the first enriched acknowledgement and after reset or close.
 Saved diagnostic reports preserve the original wire values.
 
+`WifiConnection` counts registered controllers until Satellite sends an
+enriched heartbeat acknowledgement. From then on, the active bitmap gives
+the local count, including zero. The total minus that count gives occupancy
+elsewhere. Both counts reset on disconnect. Local binding requests can still
+be pending or refused, so they cannot establish Satellite occupancy.
+
 [`SessionDiagnostics.h`](../src/core/reducer/SessionDiagnostics.h) derives
 the bus state and driver availability separately. A closed bus with zero
 active controllers is idle. A closed bus with active controllers is a failure.

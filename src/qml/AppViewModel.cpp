@@ -1758,8 +1758,7 @@ QVariantMap AppViewModel::connectionDetail(const QString& connectionId) const {
     out[QStringLiteral("dotColor")] = tokens::dotToken(summary->dotColor);
     out[QStringLiteral("compat")] = tokens::compatToken(summary->compat);
     out[QStringLiteral("maxControllers")] = summary->maxControllers;
-    out[QStringLiteral("yourSlots")] =
-        std::max(summary->yourSlots, hostBoundSlotCount(connectionId));
+    out[QStringLiteral("yourSlots")] = summary->yourSlots;
     out[QStringLiteral("otherSlots")] = summary->otherSlots;
     out[QStringLiteral("mouseControlState")] = QString::fromStdString(summary->mouseControlState);
     out[QStringLiteral("pointerRefused")] = summary->pointerRefused;
@@ -1887,8 +1886,7 @@ QVariantList AppViewModel::liveSessionEntries() const {
                 ? QString::fromStdString(reducer::formatLatencyMs(r.latencyOneWayMs))
                 : QString();
         m[QStringLiteral("sessionFailure")] = QString::fromStdString(r.sessionFailure);
-        m[QStringLiteral("yourSlots")] =
-            std::max(r.yourSlots, hostBoundSlotCount(QString::fromStdString(r.id)));
+        m[QStringLiteral("yourSlots")] = r.yourSlots;
         m[QStringLiteral("maxControllers")] = r.maxControllers;
         items.push_back(Entry{sev, std::move(m)});
     }

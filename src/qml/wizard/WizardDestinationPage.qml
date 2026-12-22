@@ -67,36 +67,6 @@ ColumnLayout {
 
     // ── Row copy ────────────────────────────────────────────────────────────
 
-    function chipTextFor(chip) {
-        switch (chip) {
-        case "found":
-            return qsTr("Found");
-        case "needsPairing":
-            return qsTr("Needs pairing");
-        case "offline":
-            return qsTr("Offline");
-        case "ready":
-            return qsTr("Ready");
-        case "connecting":
-            return qsTr("Connecting…");
-        case "online":
-            return qsTr("Online");
-        case "unstable":
-            return qsTr("Unsteady");
-        }
-        return "";
-    }
-
-    function chipToneFor(chip) {
-        if (chip === "online")
-            return Kit.CapabilityChip.Ok;
-        if (chip === "needsPairing" || chip === "connecting" || chip === "unstable")
-            return Kit.CapabilityChip.Warn;
-        if (chip === "ready")
-            return Kit.CapabilityChip.Present;
-        return Kit.CapabilityChip.Neutral;
-    }
-
     // Never assert a slot NUMBER before bindSlot allocates one. The zero case is
     // its own message: it states a consequence rather than counting anything.
     function slotsFreeText(connectionId) {
@@ -273,8 +243,8 @@ ColumnLayout {
             title: rememberedRow.label
             subtitle: page.rowSubText(rememberedRow.ip, "", rememberedRow.connectionId)
             dotToken: rememberedRow.dotColor
-            chipText: page.chipTextFor(rememberedRow.chip)
-            chipTone: page.chipToneFor(rememberedRow.chip)
+            chipText: linkVocab.chipText(rememberedRow.chip)
+            chipTone: linkVocab.chipTone(rememberedRow.chip)
 
             onPicked: page.pick(rememberedRow.connectionId, rememberedRow.label,
                                 rememberedRow.needsPin)

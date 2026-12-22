@@ -296,6 +296,37 @@ TEST_CASE("ConnectionListModel: quiet re-push is silent and latency ticks target
     CHECK(roleOf(model, 0, ConnectionListModel::IdRole).toString() == QStringLiteral("conn-2"));
 }
 
+TEST_CASE("a live Satellite warns of a driver failure without losing the disconnect action",
+          "[connmodel][backend][occupancy]") {
+    ConnectionListModel model;
+    cm::SessionSnapshot pc;
+    pc.id = "mid:pc";
+    pc.ip = "192.168.1.50";
+    pc.backendAvailable = 0;
+    for (const auto state : {rd::SessionPresence::Live, rd::SessionPresence::Faltering}) {
+        pc.presence = state;
+        REQUIRE(model.setRows(cm::buildConnectionSummaries({pc}, {}, {}, {}, {})));
+        CHECK(roleOf(model, 0, ConnectionListModel::LiveLinkRole).toBool());
+        CHECK(roleOf(model, 0, ConnectionListModel::DotColorRole).toString() ==
+              QStringLiteral("warning"));
+        CHECK(roleOf(model, 0, ConnectionListModel::ChipRole).toString() ==
+              QStringLiteral("driverUnavailable"));
+    }
+
+    pc.presence = rd::SessionPresence::Live;
+    SECTION("an idle bus clears the warning") {
+        pc.hostBackend = rd::HostBackend::Idle;
+        pc.backendAvailable = 1;
+    }
+    SECTION("a new session has no verdict yet") { pc.backendAvailable = -1; }
+    SECTION("an inactive PC keeps its link state") { pc.presence = rd::SessionPresence::Idle; }
+    REQUIRE(model.setRows(cm::buildConnectionSummaries({pc}, {}, {}, {}, {})));
+    CHECK(roleOf(model, 0, ConnectionListModel::ChipRole).toString() !=
+          QStringLiteral("driverUnavailable"));
+    CHECK(roleOf(model, 0, ConnectionListModel::DotColorRole).toString() !=
+          QStringLiteral("warning"));
+}
+
 TEST_CASE("ConnectionListModel: hostBackend and backendAvailable vend tokens and emit targeted "
           "dataChanged",
           "[connmodel][backend]") {

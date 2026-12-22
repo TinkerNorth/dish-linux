@@ -316,6 +316,7 @@ because the slot-keyed reads vend nothing before a binding exists.
 | Method | Args | Effect |
 |---|---|---|
 | `connectionDetail(connectionId)` | `string` → `map` | PC identity, address, `canEditAddress`, slot occupancy, capabilities and live telemetry. Satellite details include the `hostBackend` and `backendAvailable` roles described below. |
+| `liveSessionEntries()` | → `list` | Session popover rows in descending severity. `yourSlots` matches the PC card and details. Moonlight uses local bindings because it sends no occupancy report. |
 | `editConnectionAddress(connectionId, rawAddress, udpPort, name)` | `string, string, int = 0, string = ""` → `bool` | Edit a saved Satellite or Moonlight PC. A zero UDP argument selects the Satellite default. False means rejection. Listen for `editAddressSucceeded` and `editAddressStateChanged` for completion. |
 | `cancelEditConnectionAddress()` | | Cancel the pending edit and clear the error. |
 | `clearEditConnectionAddressState()` | | Clear the address editor error while idle. |
@@ -460,7 +461,7 @@ vends a sentence; QML localizes.
 
 | Method | Returns |
 |---|---|
-| `hostBoundSlotCount(connectionId)` | Pads already bound to that host. |
+| `hostBoundSlotCount(connectionId)` | Local bindings, including requests awaiting confirmation. Used for displacement checks and Moonlight occupancy. |
 | `hostSlotCapacity()` | `4`. Compose "\<n\> slots free" in QML, and **never assert a slot number before `applyBinding` allocates one**. |
 | `displacedSlotName(connectionId)` | The pad a bind would push off a full host; `""` when there is room. |
 | `resolveSlotIdForBind(slotId)` | The slot id re-resolved by `(vid, pid)`; `""` when the pad is gone. A Direct claim **retires** the framework slot id and publishes a synthetic twin, so an id a page opened with can be stale by the time the user presses Bind. |
@@ -681,7 +682,7 @@ Same minimal-signal behaviour as the slot model.
 | `ip` | `string` | IPv4 address. |
 | `udpPort` | `int` | UDP stream port. |
 | `linkState` | `string` | `"found"` / `"stale"` / `"saved"` / `"ready"` / `"connecting"` / `"connected"` / `"unstable"`. |
-| `chip` | `string` | Status-chip key: `"found"` / `"needsPairing"` / `"offline"` / `"ready"` / `"connecting"` / `"online"` / `"unstable"`. Localize the chip text yourself. |
+| `chip` | `string` | Status key for `"found"` / `"needsPairing"` / `"offline"` / `"ready"` / `"connecting"` / `"online"` / `"unstable"` / `"driverUnavailable"`. A live PC with `backendAvailable == 0` shows the driver warning and keeps Disconnect available. |
 | `dotColor` | `string` | `"success"` / `"primary"` / `"warning"` / `"muted"`. |
 | `glyph` | `string` | `"satelliteBase"` / `"satelliteConnected"` / `"satelliteOff"`. |
 | `boundSlotId` | `string` | Slot bound to this connection; `""` when unbound. |
@@ -690,7 +691,8 @@ Same minimal-signal behaviour as the slot model.
 | `latencySamples` | `int` | RTT samples in the window, 0 to 64. Gate the latency caption on `linkState === "connected" && latencySamples > 0`. |
 | `tier` | `string` | The link-tier token, `fastest` for every satellite row (`core/reducer/LinkTier.h`). Resolve the word and tone through `LinkVocabulary.tierText/tierTone`. |
 | `hostBackend` | `string` | Bus status for Diagnostics. `unknown` before an enriched heartbeat, `available` when open, `idle` when closed with zero active controllers, `unavailable` on a driver failure or a closed bus with active controllers. |
-| `backendAvailable` | `int` | Driver availability for PC details. `1` includes healthy idle, `0` means a confirmed failure, `-1` means no evidence yet. [Session diagnostics](ARCHITECTURE.md#session-diagnostics) describes precedence. |
+| `backendAvailable` | `int` | Driver availability for the PC card and details. `1` includes healthy idle, `0` means a confirmed failure, `-1` means no evidence yet. [Session diagnostics](ARCHITECTURE.md#session-diagnostics) describes precedence. |
+| `yourSlots` / `otherSlots` | `int` | Controllers Satellite confirms for this client and the aggregate number in use elsewhere. [Session diagnostics](ARCHITECTURE.md#session-diagnostics) describes the first heartbeat. |
 | `compat` | `string` | The protocol chip token from the last session negotiation: `unknown` (never negotiated), `current` (settled at this build's version), `satelliteUpdateAvailable` (works at an older protocol, amber), `satelliteUpdateRequired` / `dishUpdateRequired` (the ranges do not overlap, red). `unknown` and `current` render no chip; resolve the rest through `LinkVocabulary.compatText/compatTone`. |
 
 The token vocabularies above are produced by

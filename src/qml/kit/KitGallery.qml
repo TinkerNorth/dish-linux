@@ -803,6 +803,33 @@ Item {
 
                 Specimen {
                     width: gallery.bodyWidth
+                    Eyebrow { text: qsTranslate("ConnectionsPage", "Connections") }
+                    CardGrid {
+                        width: parent.width
+                        PcCard { empty: true }
+                        Repeater {
+                            model: [
+                                { status: qsTranslate("ConnectionsPage", "Connected"), tone: "success" },
+                                { status: qsTranslate("ConnectionsPage", "Driver unavailable"), tone: "warning" }
+                            ]
+                            delegate: PcCard {
+                                id: pcExample
+                                required property var modelData
+                                name: "ORION-PC"
+                                kindLabel: qsTranslate("ConnectionsPage", "Satellite")
+                                address: "192.168.1.50"
+                                statusTone: pcExample.modelData.tone
+                                statusText: pcExample.modelData.status
+                                actionText: qsTranslate("ConnectionsPage", "Disconnect")
+                                sessionText: qsTranslate("ConnectionsPage", "0 of %1 slots").arg(pcExample.maxSlots)
+                                pointerText: qsTranslate("ConnectionsPage", "Mouse control on")
+                            }
+                        }
+                    }
+                }
+
+                Specimen {
+                    width: gallery.bodyWidth
                     Eyebrow { text: qsTr("BindingStrip") }
                     BindingStrip {
                         width: parent.width

@@ -59,6 +59,11 @@ test, but there are several window managers, and they disagree.
       its own setting and the global switch can turn both off.
 - [ ] **PC.** Copy a saved address, edit it, reconnect and check the active
       slots and telemetry. Bind a controller starts with this PC selected.
+- [ ] **Satellite slots.** Connect with an idle driver. Check the card shows
+      Connected and zero slots in use. Have Satellite refuse a controller
+      with `backendUnavailable`. Check the card and details show Driver
+      unavailable and Disconnect still works. Verify the PC card, details,
+      session popover and Edit binding agree on the count through recovery.
 - [ ] **Cards.** At each text scale from 1.00× through 2.25×, check empty,
       live, waiting, warning and recovery cards for clipping. Use Tab and
       Enter to reach the main action and the separate fix buttons.

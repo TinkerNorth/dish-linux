@@ -700,6 +700,7 @@ Kit.Page {
                             required property string ip
                             required property bool liveLink
                             required property string dotColor
+                            required property string chip
                             required property string latencyText
                             required property int maxControllers
                             required property int yourSlots
@@ -709,13 +710,13 @@ Kit.Page {
                             dotToken: satOpt.dotColor
                             selected: bindingDraft.hostId === satOpt.connectionId
                             title: satOpt.label
-                            badgeText: satOpt.liveLink ? qsTr("Online") : qsTr("Offline")
-                            badgeTone: satOpt.liveLink ? Kit.CapabilityChip.Present
-                                                       : Kit.CapabilityChip.Warn
+                            badgeText: satOpt.chip === "driverUnavailable" ? linkWords.chipText(satOpt.chip)
+                                       : satOpt.liveLink ? qsTr("Online") : qsTr("Offline")
+                            badgeTone: satOpt.liveLink && satOpt.chip !== "driverUnavailable"
+                                       ? Kit.CapabilityChip.Present : Kit.CapabilityChip.Warn
                             body: {
                                 const cap = Math.max(1, satOpt.maxControllers);
-                                const used = Math.max(satOpt.yourSlots + satOpt.otherSlots,
-                                                      App.hostBoundSlotCount(satOpt.connectionId));
+                                const used = satOpt.yourSlots + satOpt.otherSlots;
                                 const linkDetail = satOpt.latencyText.length > 0
                                                    ? satOpt.ip + " · " + satOpt.latencyText
                                                    : satOpt.ip;

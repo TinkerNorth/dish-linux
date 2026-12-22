@@ -883,11 +883,28 @@ TEST_CASE("D-84: Bluetooth, honest Flatpak, Cancel, Home and Connections IA inva
     CHECK(connQml.contains(QStringLiteral("action: qsTr(\"Cancel\")")));
 }
 
-TEST_CASE("The kit gallery shows the binding and controller cards, including their empty states",
-          "[dish10][gallery]") {
+TEST_CASE("Satellite occupancy flows unchanged to the PC card, detail, session and editor",
+          "[dish10][occupancy]") {
+    const QString root = QStringLiteral(DISH_REPO_ROOT);
+    const auto card = readTextFile(root + QStringLiteral("/src/qml/pages/ConnectionsPage.qml"));
+    CHECK(card.contains(QStringLiteral("yourSlots: satCell.yourSlots")));
+    CHECK(card.contains(QStringLiteral("row.chip === \"driverUnavailable\"")));
+    CHECK(card.contains(QStringLiteral("yourSlots: moonCell.pcBoundYours")));
+    const auto editor = readTextFile(root + QStringLiteral("/src/qml/pages/EditBindingPage.qml"));
+    CHECK(editor.contains(QStringLiteral("const used = satOpt.yourSlots + satOpt.otherSlots;")));
+    const auto viewModel = readTextFile(root + QStringLiteral("/src/qml/AppViewModel.cpp"));
+    CHECK(viewModel.contains(
+        QStringLiteral("[QStringLiteral(\"yourSlots\")] = summary->yourSlots;")));
+    CHECK(viewModel.contains(QStringLiteral("[QStringLiteral(\"yourSlots\")] = r.yourSlots;")));
+    CHECK(viewModel.count(
+              QStringLiteral("[QStringLiteral(\"yourSlots\")] = hostBoundSlotCount(")) == 2);
+}
+
+TEST_CASE("The kit gallery shows binding, controller and PC cards with their empty states",
+          "[dish10][gallery][occupancy]") {
     const QString root = QStringLiteral(DISH_REPO_ROOT);
     const QString gallery = readTextFile(root + QStringLiteral("/src/qml/kit/KitGallery.qml"));
-    for (const auto* card : {"BindingCard", "ControllerCard"}) {
+    for (const auto* card : {"BindingCard", "ControllerCard", "PcCard"}) {
         INFO(card);
         const auto declaration = QString::fromLatin1(card) + QStringLiteral(" {");
         CHECK(gallery.count(declaration) >= 2);

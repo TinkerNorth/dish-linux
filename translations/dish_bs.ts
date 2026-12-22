@@ -611,6 +611,10 @@
         <source>Connections</source>
         <translation>Veze</translation>
     </message>
+    <message>
+        <source>Driver unavailable</source>
+        <translation>Drajver nije dostupan</translation>
+    </message>
     <message numerus="yes">
         <source>%n online</source>
         <translation>
@@ -6113,34 +6117,6 @@
     <message>
         <source>The scan keeps running while you read.</source>
         <translation>Skeniranje se nastavlja dok čitate.</translation>
-    </message>
-    <message>
-        <source>Found</source>
-        <translation>Pronađen</translation>
-    </message>
-    <message>
-        <source>Needs pairing</source>
-        <translation>Potrebno uparivanje</translation>
-    </message>
-    <message>
-        <source>Offline</source>
-        <translation>Van veze</translation>
-    </message>
-    <message>
-        <source>Ready</source>
-        <translation>Spreman</translation>
-    </message>
-    <message>
-        <source>Connecting…</source>
-        <translation>Povezivanje…</translation>
-    </message>
-    <message>
-        <source>Online</source>
-        <translation>Na vezi</translation>
-    </message>
-    <message>
-        <source>Unsteady</source>
-        <translation>Nestabilan</translation>
     </message>
     <message>
         <source>0 slots free — one pad will be unbound</source>

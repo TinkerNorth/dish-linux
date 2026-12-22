@@ -606,6 +606,10 @@
         <source>Connections</source>
         <translation>Verbindungen</translation>
     </message>
+    <message>
+        <source>Driver unavailable</source>
+        <translation>Treiber nicht verfügbar</translation>
+    </message>
     <message numerus="yes">
         <source>%n online</source>
         <translation>
@@ -6087,34 +6091,6 @@
     <message>
         <source>The scan keeps running while you read.</source>
         <translation>Die Suche läuft weiter, während du liest.</translation>
-    </message>
-    <message>
-        <source>Found</source>
-        <translation>Gefunden</translation>
-    </message>
-    <message>
-        <source>Needs pairing</source>
-        <translation>Kopplung nötig</translation>
-    </message>
-    <message>
-        <source>Offline</source>
-        <translation>Offline</translation>
-    </message>
-    <message>
-        <source>Ready</source>
-        <translation>Bereit</translation>
-    </message>
-    <message>
-        <source>Connecting…</source>
-        <translation>Verbindet…</translation>
-    </message>
-    <message>
-        <source>Online</source>
-        <translation>Online</translation>
-    </message>
-    <message>
-        <source>Unsteady</source>
-        <translation>Instabil</translation>
     </message>
     <message>
         <source>0 slots free — one pad will be unbound</source>

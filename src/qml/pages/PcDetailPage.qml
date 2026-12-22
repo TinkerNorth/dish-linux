@@ -40,6 +40,8 @@ Kit.Page {
             return "muted";
         if (page.detail.sessionFailure && page.detail.sessionFailure.length > 0)
             return page.detail.sessionFailure === "busy" ? "warning" : "error";
+        if (page.detail.chip === "driverUnavailable")
+            return page.detail.dotColor;
         if (page.detail.live)
             return "success";
         if (page.detail.linkState === "connecting" || page.detail.linkState === "unstable")
@@ -927,6 +929,8 @@ Kit.Page {
             return qsTr("Satellite update required");
         if (page.detail.chip === "needsPairing" || page.detail.sessionFailure === "authRejected")
             return qsTr("Pairing required");
+        if (page.detail.chip === "driverUnavailable")
+            return qsTranslate("ConnectionsPage", "Driver unavailable");
         if (page.detail.live)
             return page.detail.latencyText && page.detail.latencyText.length > 0
                    ? qsTr("Connected · %1").arg(page.detail.latencyText)

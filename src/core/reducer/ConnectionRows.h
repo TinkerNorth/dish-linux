@@ -23,7 +23,7 @@ enum class ConnectionGlyph : std::uint8_t { SatelliteBase, SatelliteConnected, S
 // Semantic colour tokens the UI resolves against the theme.
 enum class DotColor : std::uint8_t { Success, Primary, Warning, Muted };
 
-// One key per LinkState, the chip vocabulary shared across the Dish clients.
+// A live link can still have a failed virtual controller driver.
 enum class StatusChipKey : std::uint8_t {
     Found,
     NeedsPairing,
@@ -31,7 +31,8 @@ enum class StatusChipKey : std::uint8_t {
     Ready,
     Connecting,
     Online,
-    Unstable
+    Unstable,
+    DriverUnavailable
 };
 
 // The UI formats the detail line from the (ip, udpPort) args under its own
