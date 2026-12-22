@@ -62,6 +62,9 @@ TEST_CASE("The binding surface only edits and keeps both directions and the two 
     CHECK(card.contains(QStringLiteral("To PC")));
     CHECK(card.contains(QStringLiteral("From PC")));
     CHECK(card.contains(QStringLiteral("Edit binding")));
+    CHECK(card.contains(QStringLiteral("rateTitle.width >= rateLabelMetrics.advanceWidth")));
+    CHECK(card.count(QStringLiteral("Layout.minimumWidth: implicitWidth")) >= 2);
+    CHECK(card.contains(QStringLiteral("rateHover.hovered && rateTitle.text !== card.rateLabel")));
     CHECK_FALSE(card.contains(QStringLiteral("fixClicked")));
     CHECK_FALSE(card.contains(QStringLiteral("fixActionRequested")));
     CHECK_FALSE(card.contains(QStringLiteral("recoveryActionText")));

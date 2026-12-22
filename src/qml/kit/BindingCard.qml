@@ -315,12 +315,23 @@ Item {
 
                 RowLayout {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     Layout.preferredHeight: Tokens.cardRowHeight
                     spacing: Tokens.s6
 
-                    Label {
-                        Layout.preferredWidth: Math.max(Tokens.cardLabelWidth, implicitWidth)
+                    TextMetrics {
+                        id: rateLabelMetrics
+                        font: rateTitle.font
                         text: card.rateLabel
+                    }
+                    Label {
+                        id: rateTitle
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: Layout.preferredWidth
+                        Layout.minimumWidth: 0
+                        Layout.preferredWidth: Math.max(Tokens.cardLabelWidth, Math.ceil(rateLabelMetrics.advanceWidth))
+                        text: rateTitle.width >= rateLabelMetrics.advanceWidth
+                              ? card.rateLabel : qsTr("Rates")
                         color: Theme.muted
                         font.pixelSize: Tokens.cardFontDetail
                         maximumLineCount: 1
@@ -328,17 +339,21 @@ Item {
                         lineHeightMode: Text.FixedHeight
                         lineHeight: Tokens.cardLineHeightDetail
                         Accessible.ignored: true
+                        HoverHandler { id: rateHover }
+                        DishToolTip {
+                            visible: rateHover.hovered && rateTitle.text !== card.rateLabel
+                            text: card.rateLabel + " " + card.ratesText
+                        }
                     }
                     Label {
                         Layout.fillWidth: true
-                        Layout.minimumWidth: 0
+                        Layout.minimumWidth: implicitWidth
                         text: card.ratesText
                         color: card.ratesPaused ? Theme.muted : Theme.onSurface
                         font.family: Tokens.sansFamily
                         font.pixelSize: card.ratesPaused ? Tokens.cardFontBody : Tokens.cardFontDetail
                         font.features: ({ "tnum": 1 })
                         maximumLineCount: 1
-                        elide: Text.ElideRight
                         lineHeightMode: Text.FixedHeight
                         lineHeight: card.ratesPaused ? Tokens.cardLineHeightBody : Tokens.cardLineHeightDetail
                         Accessible.ignored: true

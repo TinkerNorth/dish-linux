@@ -60,6 +60,10 @@ test, but there are several window managers, and they disagree.
       and motion rates and latency. Disconnect the PC and verify Paused and
       the reason replace live measurements. Open Edit binding from the card
       or its button. Use Shift+F10 to reach available recovery actions.
+- [ ] With Spanish selected, check long input and motion readings alongside
+      latency at default scale and 2.25×. At narrow widths check the Rates
+      caption, full tooltip and screen-reader description. Widen the window
+      and confirm the detailed caption returns when it fits.
 - [ ] Start one session, then two. Collapse the header controls by keyboard.
       Check for a chevron and only an armed mic control. Verify the accessible
       summary, mute state, expanded per-PC actions and focus. End all sessions
