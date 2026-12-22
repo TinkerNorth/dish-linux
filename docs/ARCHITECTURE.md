@@ -555,9 +555,15 @@ that requested it and only for its latest probe. A failed apply, recovery
 or a live slot overtaking a pending probe prompts a fresh read.
 
 Controller PUT and DELETE replies share a sequence per PC and controller index.
-The latest request must still own the index when its reply arrives. Renewing
-the session discards outstanding controller requests even when the connection
-id and client stay the same. A renewal refusal can revoke only the session
+The latest request must still own the index when its reply arrives. An
+unreadable controller result ends that slot's pending apply with an unknown
+failure and leaves the session epoch alone.
+
+A session renewal snapshots the owner, descriptor and request revision of
+each index. When the answer arrives, only unchanged slots take its results.
+Dish sends the latest descriptor for any changed slot and removes slots that
+disappeared. Renewing also retires the earlier reconciliation GET, even if the
+client and connection id stay the same. A refusal can revoke only the session
 that requested it. The loopback tests in
 [`test_session_open_flow.cpp`](../tests/test_session_open_flow.cpp) hold and
 reorder replies to exercise these transitions.

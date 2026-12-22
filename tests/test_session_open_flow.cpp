@@ -19,6 +19,7 @@
 
 #include "FakePairingListener.h"
 #include "ManagerRig.h"
+#include "ServerPacket.h"
 #include "satellite_client_test_access.h"
 #include "wifi_connection_test_access.h"
 
@@ -30,6 +31,7 @@
 #include <QJsonObject>
 #include <QString>
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -73,9 +75,22 @@ std::function<PairingAnswer(const SeenRequest&)> answeringSessions(int status, Q
     };
 }
 
+bool isSlotPut(const SeenRequest& request) {
+    return request.method == "PUT" && request.path == kSlotControllerPath;
+}
+
+PairingAnswer slotResult(const QString& result, const int epoch = 2) {
+    const QJsonObject controller{{QStringLiteral("ctrlIdx"), 0},
+                                 {QStringLiteral("result"), result},
+                                 {QStringLiteral("appliedType"), 0}};
+    return {200, QJsonObject{{QStringLiteral("epoch"), epoch},
+                             {QStringLiteral("controller"), controller}}};
+}
+
 // A satellite whose probe grants the controller speaker and nothing else; everything else is
 // granted as grantingEverything grants it.
 PairingAnswer grantingTheSpeaker(const SeenRequest& r) {
+    if (isSlotPut(r)) { return slotResult(QStringLiteral("ok")); }
     if (r.path == kCapabilitiesPath) {
         const QJsonObject controllerAudio{{QStringLiteral("enabled"), true},
                                           {QStringLiteral("mic"), false},
@@ -213,6 +228,7 @@ TEST_CASE("session open: a probe that grants the speaker re-sends the slot with 
                      rig.wifi.get(), [conn](const QString&) { refoldSpeakerCap(*conn); });
 
     REQUIRE(spinFor([&] { return slotPuts(rig).size() >= 2; }));
+    REQUIRE(spinFor([&] { return conn->slotApplyResult(kSlot) == dish::proto::kApplyOk; }));
     const std::vector<SeenRequest> puts = slotPuts(rig);
     // Before the grant: the slot the late-slot converge sent, without the cap.
     CHECK_FALSE(claimsTheSpeaker(puts.front()));
@@ -764,18 +780,6 @@ namespace {
 constexpr int kPreviousSlotLimit = 4;
 constexpr int kStaleEpoch = 77;
 
-bool isSlotPut(const SeenRequest& request) {
-    return request.method == "PUT" && request.path == kSlotControllerPath;
-}
-
-PairingAnswer slotResult(const QString& result, const int epoch = 2) {
-    const QJsonObject controller{{QStringLiteral("ctrlIdx"), 0},
-                                 {QStringLiteral("result"), result},
-                                 {QStringLiteral("appliedType"), 0}};
-    return {200, QJsonObject{{QStringLiteral("epoch"), epoch},
-                             {QStringLiteral("controller"), controller}}};
-}
-
 PairingAnswer driverReport(const bool available, const QString& id = QStringLiteral("vigem")) {
     QJsonObject backend{{QStringLiteral("id"), id},
                         {QStringLiteral("supported"), true},
@@ -1306,4 +1310,244 @@ TEST_CASE("a delayed renewal refusal cannot revoke a freshly connected session",
     settle(kNothingFollowsMs);
     CHECK(inState(rig, SessionState::Live));
     CHECK(rig.store->sharedKey(rig.server.id()).has_value());
+}
+
+namespace {
+
+const QString kOtherSlot = QStringLiteral("sdl:2");
+constexpr int kFreshSlotEpoch = 4;
+
+PairingAnswer holdingOldTopology(const ManagerRig& rig, const SeenRequest& request) {
+    if (isSlotPut(request)) {
+        const bool first = slotPuts(rig).size() == 1;
+        return slotResult(QStringLiteral("ok"), first ? 2 : kFreshSlotEpoch);
+    }
+    if (request.path == kCapabilitiesPath) { return driverReport(true); }
+    if (request.method == "DELETE" && request.path == kSlotControllerPath) {
+        return {200, QJsonObject{{QStringLiteral("epoch"), 3}}};
+    }
+    return renewingWithoutDriver(request);
+}
+
+void replaceDuringRenewal(ManagerRig& rig, WifiConnection& conn) {
+    conn.detachSlot(kSlot);
+    conn.attachSlot(kOtherSlot, dish::proto::kControllerTypeXbox, false, false, false);
+    REQUIRE(spinFor([&] { return slotPuts(rig).size() == 2; }));
+}
+
+PairingAnswer driftReply(const SeenRequest& request, const bool rejected) {
+    if (request.method != "GET" || request.path != kGrantedSessionPath) {
+        return dish::test::grantingEverything(request);
+    }
+    if (rejected) {
+        return {401, QJsonObject{{QStringLiteral("code"), QStringLiteral("BAD_PROOF")}}};
+    }
+    auto response = dish::test::grantingEverything(request);
+    response.body.insert(QStringLiteral("epoch"), kStaleEpoch);
+    return response;
+}
+
+void startReconcile(ManagerRig& rig, WifiConnection& conn) {
+    const auto client = conn.client();
+    REQUIRE(client != nullptr);
+    constexpr std::array<std::uint8_t, 4> token{0x10, 0x20, 0x30, 0x40};
+    constexpr std::array<std::uint8_t, 32> key{0x5A};
+    client->setConnectionParams(token, key, dish::proto::kProtocolVersion);
+    const auto ack = dish::test::sealServerPacket(token, key, dish::proto::kMsgHeartbeatAck,
+                                                  {0, 0, 0, kStaleEpoch, 0, 0}, 1);
+    REQUIRE_FALSE(ack.empty());
+    dish::net::SatelliteClientTestAccess::processIncoming(*client, ack.data(), ack.size());
+    dish::net::WifiConnectionTestAccess::tick(conn);
+    REQUIRE(spinFor([&] { return rig.listener.seen(kGrantedSessionPath) == 1; }));
+}
+
+void releaseRenewal(ManagerRig& rig) {
+    REQUIRE(spinFor([&] { return rig.listener.seen(kSessionPath) == 2; }));
+    rig.listener.releaseLast("PUT", kSessionPath);
+    REQUIRE(spinFor([&] { return rig.listener.seen(kCapabilitiesPath) == 2; }));
+}
+
+PairingAnswer slotReply(const SeenRequest& request, const PairingAnswer& response) {
+    if (isSlotPut(request)) { return response; }
+    return dish::test::grantingEverything(request);
+}
+
+} // namespace
+
+TEST_CASE("a held renewal only applies results to the owner and descriptor it sent",
+          "[wifi][session][backend][overlap]") {
+    ManagerRig rig;
+    rig.listener.respond = [&rig](const SeenRequest& request) {
+        return holdingOldTopology(rig, request);
+    };
+    auto* const conn = connectBackend(rig);
+    REQUIRE(spinFor([&] { return conn->capabilitiesBackendAvailable() == true; }));
+    conn->attachSlot(kSlot, dish::proto::kControllerTypeXbox, false, false, false);
+    REQUIRE(spinFor([&] { return conn->slotApplyResult(kSlot) == dish::proto::kApplyOk; }));
+    rig.listener.hold();
+    requestRenewal(*conn);
+    REQUIRE(spinFor([&] { return rig.listener.seen(kSessionPath) == 2; }));
+
+    SECTION("a new controller took the same index with an identical descriptor") {
+        replaceDuringRenewal(rig, *conn);
+    }
+    SECTION("a new controller was already confirmed before the renewal landed") {
+        replaceDuringRenewal(rig, *conn);
+        rig.listener.releaseLast("PUT", kSlotControllerPath);
+        REQUIRE(
+            spinFor([&] { return conn->slotApplyResult(kOtherSlot) == dish::proto::kApplyOk; }));
+    }
+    SECTION("the same controller changed only its advertised capabilities") {
+        conn->attachSlot(kSlot, dish::proto::kControllerTypeXbox, false, true, false);
+        REQUIRE(spinFor([&] { return slotPuts(rig).size() == 2; }));
+    }
+
+    const QString owner = conn->slotIdForIndex(0);
+    const auto before = conn->slotApplyResult(owner);
+    releaseRenewal(rig);
+    CHECK(conn->slotApplyResult(owner) == before);
+    CHECK(conn->capabilitiesBackendAvailable() != false);
+    CHECK(rig.errors() == 0);
+    REQUIRE(spinFor([&] { return slotPuts(rig).size() == 3; }, kNothingFollowsMs));
+    const auto current = conn->descriptorFor(owner);
+    REQUIRE(current.has_value());
+    const auto puts = slotPuts(rig);
+    CHECK(puts.back().body == current->toJson());
+    rig.listener.releaseLast("PUT", kSlotControllerPath);
+    REQUIRE(spinFor([&] { return conn->lastAppliedEpoch() == kFreshSlotEpoch; }));
+    rig.listener.release();
+    settle(kNothingFollowsMs);
+    CHECK(conn->registeredBitmap() == 1U);
+    CHECK(conn->slotApplyResult(owner) == dish::proto::kApplyOk);
+    CHECK(conn->lastAppliedEpoch() == kFreshSlotEpoch);
+}
+
+TEST_CASE("a held renewal deletes a removed slot without reporting its old failure",
+          "[wifi][session][backend][overlap]") {
+    ManagerRig rig;
+    rig.listener.respond = [&rig](const SeenRequest& request) {
+        return holdingOldTopology(rig, request);
+    };
+    auto* const conn = connectBackend(rig);
+    REQUIRE(spinFor([&] { return conn->capabilitiesBackendAvailable() == true; }));
+    conn->attachSlot(kSlot, dish::proto::kControllerTypeXbox, false, false, false);
+    REQUIRE(spinFor([&] { return conn->slotApplyResult(kSlot) == dish::proto::kApplyOk; }));
+    rig.listener.hold();
+    requestRenewal(*conn);
+    REQUIRE(spinFor([&] { return rig.listener.seen(kSessionPath) == 2; }));
+    conn->detachSlot(kSlot);
+    REQUIRE(spinFor([&] { return rig.listener.seen(kSlotControllerPath) == 2; }));
+    releaseRenewal(rig);
+    CHECK(conn->capabilitiesBackendAvailable() != false);
+    REQUIRE(
+        spinFor([&] { return rig.listener.seen(kSlotControllerPath) == 3; }, kNothingFollowsMs));
+    rig.listener.release();
+    REQUIRE(spinFor([&] { return conn->lastAppliedEpoch() == 3; }));
+    CHECK(conn->registeredBitmap() == 0U);
+}
+
+TEST_CASE("a stale reconcile cannot revise or revoke a renewed or replacement session",
+          "[wifi][session][backend][overlap]") {
+    ManagerRig rig;
+    bool rejected = true;
+    rig.listener.respond = [&rejected](const SeenRequest& request) {
+        return driftReply(request, rejected);
+    };
+    auto* const conn = connectBackend(rig);
+    const auto client = conn->client();
+    rig.listener.hold();
+
+    SECTION("a refusal arrived after a reconnect") {
+        startReconcile(rig, *conn);
+        rig.wifi->disconnectByUser(rig.server.id());
+        rig.wifi->connectTo(rig.server, ConnectIntent::UserInitiated);
+        releaseRenewal(rig);
+        REQUIRE(conn->client() != client);
+    }
+    SECTION("a refusal arrived after renewal on the same socket") {
+        startReconcile(rig, *conn);
+        requestRenewal(*conn);
+        releaseRenewal(rig);
+        REQUIRE(conn->client() == client);
+    }
+    SECTION("a successful view arrived after renewal on the same socket") {
+        rejected = false;
+        startReconcile(rig, *conn);
+        requestRenewal(*conn);
+        releaseRenewal(rig);
+        REQUIRE(conn->client() == client);
+    }
+
+    rig.listener.release();
+    settle(kNothingFollowsMs);
+    CHECK(inState(rig, SessionState::Live));
+    CHECK(conn->lastAppliedEpoch() == 1);
+    CHECK(rig.store->sharedKey(rig.server.id()).has_value());
+}
+
+TEST_CASE("a current reconcile still accepts matching state and handles terminal auth",
+          "[wifi][session][backend][overlap]") {
+    ManagerRig rig;
+    bool rejected = false;
+    rig.listener.respond = [&rejected](const SeenRequest& request) {
+        return driftReply(request, rejected);
+    };
+    auto* const conn = connectBackend(rig);
+    SECTION("a matching view adopts its epoch") {
+        startReconcile(rig, *conn);
+        REQUIRE(spinFor([&] { return conn->lastAppliedEpoch() == kStaleEpoch; }));
+        CHECK(inState(rig, SessionState::Live));
+    }
+    SECTION("a refusal revokes the live credential") {
+        rejected = true;
+        startReconcile(rig, *conn);
+        REQUIRE(spinFor([&] { return !rig.store->sharedKey(rig.server.id()).has_value(); }));
+        CHECK_FALSE(inState(rig, SessionState::Live));
+    }
+}
+
+TEST_CASE("an unreadable controller reply ends the pending apply on its own slot",
+          "[wifi][session][backend][overlap]") {
+    ManagerRig rig;
+    PairingAnswer answer{200, QJsonObject{{QStringLiteral("epoch"), kStaleEpoch}}};
+    SECTION("no controller in the response") {}
+    SECTION("controller is malformed") {
+        answer.body.insert(QStringLiteral("controller"), QStringLiteral("invalid"));
+    }
+    SECTION("controller has no apply result") {
+        answer.body.insert(QStringLiteral("controller"),
+                           QJsonObject{{QStringLiteral("ctrlIdx"), 0}});
+    }
+    SECTION("controller is for another index") {
+        answer.body.insert(QStringLiteral("controller"),
+                           QJsonObject{{QStringLiteral("ctrlIdx"), 1},
+                                       {QStringLiteral("result"), QStringLiteral("ok")}});
+    }
+    SECTION("controller omits its index on slot zero") {
+        answer.body.insert(QStringLiteral("controller"),
+                           QJsonObject{{QStringLiteral("result"), QStringLiteral("ok")}});
+    }
+    SECTION("a malformed index cannot stand in for slot zero") {
+        answer.body.insert(QStringLiteral("controller"),
+                           QJsonObject{{QStringLiteral("ctrlIdx"), QStringLiteral("broken")},
+                                       {QStringLiteral("result"), QStringLiteral("ok")}});
+    }
+    SECTION("server rejected a request despite an apparent success in the body") {
+        answer = slotResult(QStringLiteral("ok"), kStaleEpoch);
+        answer.status = 503;
+    }
+
+    rig.listener.respond = [&answer](const SeenRequest& request) {
+        return slotReply(request, answer);
+    };
+    auto* const conn = connectBackend(rig);
+    holdSlotPut(rig, *conn);
+    CHECK_FALSE(conn->slotApplyResult(kSlot).has_value());
+    rig.listener.release();
+    REQUIRE(spinFor([&] { return conn->slotApplyResult(kSlot).has_value(); }));
+    CHECK(conn->slotApplyResult(kSlot) == dish::proto::kApplyUnknown);
+    CHECK(conn->registeredBitmap() == 0U);
+    CHECK(conn->lastAppliedEpoch() == 1);
+    CHECK(inState(rig, SessionState::Live));
+    CHECK(rig.errors() == 1);
 }

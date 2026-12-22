@@ -274,17 +274,18 @@ class WifiConnectionManager : public QObject {
     void convergeLateSlots(WifiConnection* conn, const std::vector<reducer::DesiredSlot>& sent);
     // GET-then-maybe-rePUT, fired when the enriched ack drifts.
     void reconcile(WifiConnection* conn, const models::DiscoveredServer& server);
+    void onReconcileReply(const QString& id, const std::shared_ptr<SatelliteClient>& client,
+                          std::uint64_t generation, const models::SessionViewDto& view);
     // Re-PUT for a fresh token/salt/key on the SAME socket, so there is no state
     // blip visible to the UI.
     void rekey(WifiConnection* conn, const models::DiscoveredServer& server);
 
     // The rekey PUT's reply, in three steps: is this still the session that asked, does the reply
     // carry material, and adopt it. The same steps dish-windows names the same way.
-    void onRekeyReply(const QString& id, const std::shared_ptr<SatelliteClient>& client,
-                      const std::array<std::uint8_t, 32>& pairingKey,
+    struct RekeyRequest;
+    void onRekeyReply(const RekeyRequest& request, const std::array<std::uint8_t, 32>& pairingKey,
                       const models::SessionResponse& resp, bool pinMismatch);
-    void adoptRekey(WifiConnection* c, const QString& id,
-                    const std::shared_ptr<SatelliteClient>& client,
+    void adoptRekey(WifiConnection* c, const RekeyRequest& request,
                     const models::SessionResponse& resp, const SessionMaterial& material);
     // Controller audio and driver availability can change between sessions or on a failed plug.
     void probeHostCapabilities(const QString& id, const models::DiscoveredServer& server);
@@ -301,7 +302,7 @@ class WifiConnectionManager : public QObject {
     void clearSessionRequests(const QString& id);
     SlotRequest beginSlotRequest(const WifiConnection& conn, const QString& connectionId,
                                  const QString& slotId, int index);
-    WifiConnection* takeSlotReply(const SlotRequest& request);
+    WifiConnection* currentSlotTarget(const SlotRequest& request) const;
     void syncSlot(const QString& id, const QString& slotId);
     void onSlotSynced(const SlotRequest& request, const models::ControllerPutResponse& resp);
     void deleteSlot(const QString& id, int ctrlIdx);
@@ -448,11 +449,12 @@ class WifiConnectionManager : public QObject {
     // at launch every remembered satellite reconnects, and Forget is the lasting way out.
     QSet<QString> heldByUser_;
     // Single-flight guard: the ack ticks every second but the GET can take longer.
-    QSet<QString> reconcileInFlight_;
+    QHash<QString, std::uint64_t> reconcileInFlight_;
     // An index and even a connection id can be reused while the previous reply is in flight.
     std::uint64_t nextRequestGeneration_ = 0;
     QHash<QString, std::uint64_t> pendingCapabilities_;
-    QHash<QString, QHash<int, std::uint64_t>> pendingSlots_;
+    // Retain completed revisions too. A retry may finish while an older renewal is outstanding.
+    QHash<QString, QHash<int, std::uint64_t>> latestSlotRequests_;
 
     ReversePairingPhase reversePhase_ = ReversePairingPhase::Idle;
     QString reversePin_;

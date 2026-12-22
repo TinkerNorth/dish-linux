@@ -105,7 +105,8 @@ PairResponse PairResponse::fromStatusJson(const QJsonObject& obj) {
 
 ControllerApplyDto ControllerApplyDto::fromJson(const QJsonObject& obj) {
     ControllerApplyDto d;
-    d.ctrlIdx = intOr(obj, "ctrlIdx", 0);
+    constexpr int kMissingControllerIndex = -1;
+    d.ctrlIdx = intOr(obj, "ctrlIdx", kMissingControllerIndex);
     d.result = optString(obj, "result");
     d.resultCode = proto::applyResultFromName(d.result.toStdString());
     d.appliedType = intOr(obj, "appliedType", proto::kControllerTypeXbox);

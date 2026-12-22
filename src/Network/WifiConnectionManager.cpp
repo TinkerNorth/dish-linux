@@ -16,6 +16,7 @@
 #include "core/reducer/CloseNotify.h"
 #include "core/reducer/ForegroundDiscovery.h"
 #include "core/reducer/HostAudioVerdict.h"
+#include "core/reducer/LateSlotConverge.h"
 #include "core/reducer/ProtocolNegotiation.h"
 #include "core/reducer/Reconcile.h"
 #include "core/reducer/RestOutcome.h"
@@ -27,6 +28,7 @@
 #include <QDateTime>
 #include <QHostAddress>
 #include <QHostInfo>
+#include <QMap>
 #include <QSet>
 #include <QSignalBlocker>
 #include <QTimer>
@@ -633,7 +635,6 @@ void WifiConnectionManager::retireConnection(const QString& id) {
     retryAttempts_.remove(id);
     lastFailure_.remove(id);
     heldByUser_.remove(id);
-    reconcileInFlight_.remove(id);
     clearSessionRequests(id);
     transientCustomConnections_.remove(id);
     if (auto* taken = connections_.take(id)) {
@@ -2028,10 +2029,10 @@ void WifiConnectionManager::convergeLateSlots(WifiConnection* conn,
 void WifiConnectionManager::reconcile(WifiConnection* conn,
                                       const models::DiscoveredServer& server) {
     const QString id = conn->id();
-    if (conn->state() != SessionState::Live) { return; }
+    if (conn->state() != SessionState::Live || reconcileInFlight_.contains(id)) { return; }
     const auto connId = conn->connectionId();
     if (!connId.has_value()) { return; }
-    auto client = conn->client();
+    const auto client = conn->client();
     if (!client) { return; }
     const auto ack = client->latestHeartbeatAck();
     if (!ack.has_value()) { return; }
@@ -2039,81 +2040,145 @@ void WifiConnectionManager::reconcile(WifiConnection* conn,
                                   conn->lastAppliedEpoch(), conn->registeredBitmap())) {
         return;
     }
-    if (reconcileInFlight_.contains(id)) { return; }
-    reconcileInFlight_.insert(id);
     const auto creds = credentialsFor(id);
-    if (!creds.has_value()) {
-        reconcileInFlight_.remove(id);
-        return;
-    }
+    if (!creds.has_value()) { return; }
+    const std::uint64_t generation = ++nextRequestGeneration_;
+    reconcileInFlight_.insert(id, generation);
     http_->getSession(server.ip, server.httpPort, *connId, deviceId_, creds->proof,
-                      [this, id, server](const models::SessionViewDto& view) {
-                          reconcileInFlight_.remove(id);
-                          auto* c = connections_.value(id, nullptr);
-                          if (c == nullptr || c->state() != SessionState::Live) { return; }
-                          if (view.unauthorized()) {
-                              onTerminalAuthFailure(c, id, ConnectIntent::RetryAfterDeath);
-                              return;
-                          }
-                          if (!view.reachable || view.httpStatus < 200 || view.httpStatus > 299) {
-                              return;
-                          }
-                          if (view.connectionId == c->connectionId() &&
-                              c->matchesAppliedView(view)) {
-                              // Benign drift, e.g. our own standalone PUT raced an ack.
-                              c->adoptEpoch(view.epoch);
-                              return;
-                          }
-                          // Tear the UDP tuple down first, since the converging PUT
-                          // rotates the token and key.
-                          c->markDisconnected();
-                          c->markConnecting();
-                          openSession(c, server, ConnectIntent::RetryAfterDeath);
+                      [this, id, client, generation](const models::SessionViewDto& view) {
+                          onReconcileReply(id, client, generation, view);
                       });
 }
 
-// Same socket, fresh token and key, counters back to 1, so the hot path never blips. connectionId
-// is stable across PUTs, so the id and slot state carry over.
-void WifiConnectionManager::adoptRekey(WifiConnection* c, const QString& id,
-                                       const std::shared_ptr<SatelliteClient>& client,
+void WifiConnectionManager::onReconcileReply(const QString& id,
+                                             const std::shared_ptr<SatelliteClient>& client,
+                                             const std::uint64_t generation,
+                                             const models::SessionViewDto& view) {
+    if (reconcileInFlight_.value(id) != generation) { return; }
+    reconcileInFlight_.remove(id);
+    auto* const conn = connections_.value(id, nullptr);
+    if (conn == nullptr || conn->state() != SessionState::Live || conn->client() != client) {
+        return;
+    }
+    if (view.unauthorized()) {
+        onTerminalAuthFailure(conn, id, ConnectIntent::RetryAfterDeath);
+        return;
+    }
+    if (!view.reachable || view.httpStatus < 200 || view.httpStatus > 299) { return; }
+    if (view.connectionId == conn->connectionId() && conn->matchesAppliedView(view)) {
+        conn->adoptEpoch(view.epoch);
+        return;
+    }
+    // The converging PUT rotates the token and key, so retire the UDP tuple first.
+    const auto server = conn->server();
+    conn->markDisconnected();
+    conn->markConnecting();
+    openSession(conn, server, ConnectIntent::RetryAfterDeath);
+}
+
+namespace {
+
+struct RenewalSlot {
+    QString owner;
+    reducer::DescriptorSlot descriptor;
+    std::uint64_t revision;
+
+    bool matches(const RenewalSlot& other) const {
+        const bool sameOwner = owner == other.owner;
+        const bool unchanged = revision == other.revision;
+        return sameOwner && unchanged && descriptor.sameDescriptorAs(other.descriptor);
+    }
+};
+
+using RenewalSlots = QMap<int, RenewalSlot>;
+
+RenewalSlots renewalSlots(const WifiConnection& conn,
+                          const QList<models::ControllerDescriptor>& descriptors,
+                          const QHash<int, std::uint64_t>& revisions) {
+    RenewalSlots snapshot;
+    for (const auto& slot : descriptors) {
+        const int index = slot.ctrlIdx;
+        const reducer::DescriptorSlot descriptor{static_cast<std::uint8_t>(index), slot.type,
+                                                 slot.caps, slot.touchpadMode};
+        snapshot.insert(index, {conn.slotIdForIndex(index), descriptor, revisions.value(index)});
+    }
+    return snapshot;
+}
+
+struct RenewalPlan {
+    QList<models::ControllerApplyDto> accepted;
+    QList<int> removed;
+    QList<QString> resync;
+};
+
+RenewalPlan planRenewal(const RenewalSlots& sent, const RenewalSlots& current,
+                        const QList<models::ControllerApplyDto>& replies) {
+    RenewalPlan plan;
+    QSet<int> unchanged;
+    for (auto it = current.cbegin(); it != current.cend(); ++it) {
+        const auto prior = sent.constFind(it.key());
+        if (prior != sent.cend() && prior->matches(it.value())) {
+            unchanged.insert(it.key());
+        } else {
+            plan.resync.append(it->owner);
+        }
+    }
+    for (auto it = sent.cbegin(); it != sent.cend(); ++it) {
+        if (!current.contains(it.key())) { plan.removed.append(it.key()); }
+    }
+    for (const auto& reply : replies) {
+        if (unchanged.contains(reply.ctrlIdx)) { plan.accepted.append(reply); }
+    }
+    return plan;
+}
+
+} // namespace
+
+struct WifiConnectionManager::RekeyRequest {
+    QString id;
+    std::shared_ptr<SatelliteClient> client;
+    RenewalSlots sent;
+};
+
+// A renewal keeps the socket and connection id, but the slot at any index can have changed.
+void WifiConnectionManager::adoptRekey(WifiConnection* c, const RekeyRequest& request,
                                        const models::SessionResponse& resp,
                                        const SessionMaterial& material) {
-    // A re-PUT settles again: the satellite could have been upgraded under a live session, and the
-    // frame shape must follow the answer it just gave, not the one it gave at connect.
     const auto negotiated = reducer::settleAccepted(resp.protocolVersion);
     c->setSettledProtocolVersion(negotiated.settledVersion, negotiated.satelliteBehind);
     c->setProtocolCompat(reducer::compatForOutcome(negotiated));
-    clearSessionRequests(id);
-    client->setConnectionParams(material.token, material.sessionKey, negotiated.settledVersion);
-    // Otherwise the next enriched ack would read as drift.
+    const auto current =
+        renewalSlots(*c, c->desiredDescriptors(), latestSlotRequests_.value(request.id));
+    const auto plan = planRenewal(request.sent, current, resp.controllers);
+    clearSessionRequests(request.id);
+    request.client->setConnectionParams(material.token, material.sessionKey,
+                                        negotiated.settledVersion);
     c->adoptEpoch(resp.epoch);
-    c->applyResults(resp.controllers);
-    // The satellite could have been upgraded or re-switched under the live session, same reason
-    // the protocol version re-settles above.
-    probeHostCapabilities(id, c->server());
+    c->applyResults(plan.accepted);
+    probeHostCapabilities(request.id, c->server());
+    for (const int index : plan.removed) { deleteSlot(request.id, index); }
+    for (const auto& owner : plan.resync) { syncSlot(request.id, owner); }
 }
 
-// Failures stay silent: heartbeat death and terminal-auth already surface them, and a session that
-// truly exhausts self-heals via the death retry.
-void WifiConnectionManager::onRekeyReply(const QString& id,
-                                         const std::shared_ptr<SatelliteClient>& client,
+// A failed renewal leaves the existing session active until heartbeat death or terminal auth.
+void WifiConnectionManager::onRekeyReply(const RekeyRequest& request,
                                          const std::array<std::uint8_t, 32>& pairingKey,
                                          const models::SessionResponse& resp, bool pinMismatch) {
-    auto* const c = connections_.value(id, nullptr);
-    if (c == nullptr || c->state() != SessionState::Live || c->client() != client) { return; }
+    auto* const c = connections_.value(request.id, nullptr);
+    if (c == nullptr || c->state() != SessionState::Live || c->client() != request.client) {
+        return;
+    }
 
     using reducer::RestVerdict;
     const RestVerdict verdict = reducer::classifyRest(restReplyOf(resp, pinMismatch));
     if (verdict == RestVerdict::Unauthorized) {
-        onTerminalAuthFailure(c, id, ConnectIntent::RetryAfterDeath);
+        onTerminalAuthFailure(c, request.id, ConnectIntent::RetryAfterDeath);
         return;
     }
     if (verdict != RestVerdict::Ok) { return; }
-
-    // Missing or malformed material leaves the live session on its current key.
     const auto material = sessionMaterialFrom(resp, pairingKey);
     if (!material.has_value()) { return; }
-    adoptRekey(c, id, client, resp, *material);
+    adoptRekey(c, request, resp, *material);
 }
 
 void WifiConnectionManager::rekey(WifiConnection* conn, const models::DiscoveredServer& server) {
@@ -2123,13 +2188,15 @@ void WifiConnectionManager::rekey(WifiConnection* conn, const models::Discovered
     const QString id = conn->id();
     const auto creds = credentialsFor(id);
     if (!creds.has_value()) { return; }
-    const auto pairingKey = creds->pairingKey;
-    http_->putSession(
-        server.ip, server.httpPort, deviceId_, deviceName_, creds->proof,
-        conn->desiredDescriptors(), conn->wantsMouseControl(), conn->offeredProtocolVersion(),
-        [this, id, client, pairingKey](const models::SessionResponse& resp, bool pinMismatch) {
-            onRekeyReply(id, client, pairingKey, resp, pinMismatch);
-        });
+    const auto descriptors = conn->desiredDescriptors();
+    const auto sent = renewalSlots(*conn, descriptors, latestSlotRequests_.value(id));
+    const RekeyRequest request{id, client, sent};
+    http_->putSession(server.ip, server.httpPort, deviceId_, deviceName_, creds->proof, descriptors,
+                      conn->wantsMouseControl(), conn->offeredProtocolVersion(),
+                      [this, request, pairingKey = creds->pairingKey](
+                          const models::SessionResponse& resp, bool pinMismatch) {
+                          onRekeyReply(request, pairingKey, resp, pinMismatch);
+                      });
 }
 
 void WifiConnectionManager::probeHostCapabilities(const QString& id,
@@ -2177,23 +2244,22 @@ bool WifiConnectionManager::fetchConnectionDiagnostics(const QString& id, int ti
 }
 
 void WifiConnectionManager::clearSessionRequests(const QString& id) {
+    reconcileInFlight_.remove(id);
     pendingCapabilities_.remove(id);
-    pendingSlots_.remove(id);
+    latestSlotRequests_.remove(id);
 }
 
 WifiConnectionManager::SlotRequest
 WifiConnectionManager::beginSlotRequest(const WifiConnection& conn, const QString& connectionId,
                                         const QString& slotId, const int index) {
     const std::uint64_t generation = ++nextRequestGeneration_;
-    pendingSlots_[conn.id()].insert(index, generation);
+    latestSlotRequests_[conn.id()].insert(index, generation);
     return {conn.id(), connectionId, slotId, index, generation, conn.client()};
 }
 
-WifiConnection* WifiConnectionManager::takeSlotReply(const SlotRequest& request) {
-    auto pending = pendingSlots_.find(request.id);
-    if (pending == pendingSlots_.end()) { return nullptr; }
-    if (pending->value(request.index) != request.generation) { return nullptr; }
-    pending->remove(request.index);
+WifiConnection* WifiConnectionManager::currentSlotTarget(const SlotRequest& request) const {
+    const auto latest = latestSlotRequests_.value(request.id).value(request.index);
+    if (latest != request.generation) { return nullptr; }
     auto* const conn = connections_.value(request.id, nullptr);
     if (conn == nullptr || conn->state() != SessionState::Live) { return nullptr; }
     if (conn->client() != request.client || conn->connectionId() != request.connectionId) {
@@ -2220,21 +2286,46 @@ void WifiConnectionManager::syncSlot(const QString& id, const QString& slotId) {
                          });
 }
 
+namespace {
+
+const models::ControllerApplyDto* slotReplyFor(const models::ControllerPutResponse& resp,
+                                               const int index) {
+    if (!resp.reachable || resp.httpStatus < 200 || resp.httpStatus > 299) { return nullptr; }
+    if (resp.error.has_value() || !resp.controller.has_value()) { return nullptr; }
+    if (resp.controller->ctrlIdx != index || resp.controller->result.isEmpty()) { return nullptr; }
+    return &*resp.controller;
+}
+
+models::ControllerApplyDto unreadableSlotResult(const int index) {
+    models::ControllerApplyDto failed;
+    failed.ctrlIdx = index;
+    failed.resultCode = proto::kApplyUnknown;
+    const auto name = proto::applyResultName(failed.resultCode);
+    failed.result = QString::fromLatin1(name.data(), static_cast<qsizetype>(name.size()));
+    return failed;
+}
+
+} // namespace
+
 void WifiConnectionManager::onSlotSynced(const SlotRequest& request,
                                          const models::ControllerPutResponse& resp) {
-    auto* const conn = takeSlotReply(request);
+    auto* const conn = currentSlotTarget(request);
     if (conn == nullptr) { return; }
     if (resp.unauthorized()) {
         onTerminalAuthFailure(conn, request.id, ConnectIntent::RetryAfterDeath);
         return;
     }
-    if (!resp.controller.has_value() || resp.controller->ctrlIdx != request.index) { return; }
+    const auto* const result = slotReplyFor(resp, request.index);
+    if (result == nullptr) {
+        conn->applyResults({unreadableSlotResult(request.index)});
+        return;
+    }
     const bool wasUnavailable = conn->capabilitiesBackendAvailable() == std::optional<bool>(false);
     const bool preApplyProbe = pendingCapabilities_.contains(request.id);
-    const bool failed = resp.controller->resultCode == proto::kApplyBackendUnavailable;
-    const bool refresh = resp.controller->slotIsLive() && (wasUnavailable || preApplyProbe);
+    const bool failed = result->resultCode == proto::kApplyBackendUnavailable;
+    const bool refresh = result->slotIsLive() && (wasUnavailable || preApplyProbe);
     conn->adoptEpoch(resp.epoch);
-    conn->applyResults({*resp.controller});
+    conn->applyResults({*result});
     if (failed || refresh) { probeHostCapabilities(request.id, conn->server()); }
     // Only a session PUT computes the mouse grant.
     if (conn->wantsMouseControl() != conn->mouseControlGranted()) {
@@ -2259,7 +2350,7 @@ void WifiConnectionManager::deleteSlot(const QString& id, const int ctrlIdx) {
 
 void WifiConnectionManager::onSlotDeleted(const SlotRequest& request,
                                           const models::ControllerPutResponse& resp) {
-    auto* const conn = takeSlotReply(request);
+    auto* const conn = currentSlotTarget(request);
     if (conn == nullptr || resp.error.has_value()) { return; }
     conn->adoptEpoch(resp.epoch);
 }
@@ -2436,7 +2527,6 @@ void WifiConnectionManager::forget(const QString& id) {
     retryAttempts_.remove(id);
     lastFailure_.remove(id);
     heldByUser_.remove(id);
-    reconcileInFlight_.remove(id);
     clearSessionRequests(id);
     if (auto* taken = connections_.take(id)) {
         taken->deleteLater();
