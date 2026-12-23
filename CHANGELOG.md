@@ -22,6 +22,7 @@ the repos share a version number.
 
 - Add a binding stays beside the Home title while you scroll. Connections
   and Setup show the network search above the list, even with many saved PCs.
+  Found on network appears with the first result.
 - Home keeps paused bindings visible and shows unbound controllers and
   saved PCs with space for another binding. Each binding shows what travels
   in both directions, the slot, input and motion rates, and latency. Open

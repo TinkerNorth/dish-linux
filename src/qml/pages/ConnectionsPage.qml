@@ -274,11 +274,12 @@ Kit.Page {
 
         // ── Found on network (unpaired Satellite + Moonlight hosts) ──────────
         ColumnLayout {
-            visible: !page.emptyEverywhere
+            visible: !page.emptyEverywhere && (page.foundCount > 0 || !page.discoveryLive)
             Layout.fillWidth: true
             spacing: Tokens.s4
 
             GridLayout {
+                visible: page.foundCount > 0
                 Layout.fillWidth: true
                 columns: bodyColumn.compactRows ? 1 : 2
                 columnSpacing: Tokens.s4

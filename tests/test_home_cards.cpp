@@ -75,6 +75,20 @@ TEST_CASE("One labelled discovery indicator stays above Connections and the dest
     CHECK_FALSE(destination.contains(QStringLiteral("Kit.DishProgressBar {")));
 }
 
+TEST_CASE("Discovery hides the empty results section until the first PC arrives",
+          "[home][discovery]") {
+    const auto page = qmlSource(QStringLiteral("pages/ConnectionsPage.qml"));
+    const auto heading = page.indexOf(QStringLiteral("qsTr(\"Found on network\")"));
+    REQUIRE(heading >= 0);
+    const auto section = page.lastIndexOf(QStringLiteral("ColumnLayout {"), heading);
+    REQUIRE(section >= 0);
+    const auto beforeHeading = page.mid(section, heading - section);
+    CHECK(beforeHeading.contains(QStringLiteral(
+        "visible: !page.emptyEverywhere && (page.foundCount > 0 || !page.discoveryLive)")));
+    CHECK(beforeHeading.contains(QStringLiteral("visible: page.foundCount > 0")));
+    CHECK(page.contains(QStringLiteral("visible: page.foundCount === 0 && !page.discoveryLive")));
+}
+
 TEST_CASE("A late Satellite or Moonlight PC still has all its card roles", "[home][inventory]") {
     const auto saved = qmlSource(QStringLiteral("pages/SavedConnectionGrid.qml"));
     CHECK(saved.contains(QStringLiteral("map(page.cardFields)")));

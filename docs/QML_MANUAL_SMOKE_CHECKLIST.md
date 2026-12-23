@@ -53,8 +53,10 @@ test, but there are several window managers, and they disagree.
       and a spoken name. Check that no second action appears on empty Home.
 - [ ] Open Connections with no PCs, then with enough paired PCs to scroll.
       Check that one labelled scan bar stays above the list as results arrive
-      and while scrolling. Check reduced motion and the idle state. Repeat in
-      Setup on Destination, and verify the indicator goes away on the next
+      and while scrolling. With only paired PCs, check that the heading and
+      count appear with the first new PC. With no results, wait for the search
+      to finish before expecting the empty message. Check reduced motion.
+      Repeat in Setup on Destination and verify the bar goes away on the next
       step, on Back and on other pages.
 - [ ] With multiple PCs, check active bindings, available controllers and
       available connections in order. Check the busiest PC leads. Fill it and
