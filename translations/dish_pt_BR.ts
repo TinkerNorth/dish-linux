@@ -36,17 +36,6 @@
         <translation>Esse vínculo não foi encontrado.</translation>
     </message>
     <message>
-        <source>Ready · %1</source>
-        <translation>Pronto · %1</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n PC(s) ready</source>
-        <translation>
-            <numerusform>%n PC pronto</numerusform>
-            <numerusform>%n PCs prontos</numerusform>
-        </translation>
-    </message>
-    <message>
         <source>Streaming to %1</source>
         <translation>Transmitindo para %1</translation>
     </message>
@@ -206,20 +195,24 @@
         <translation>Adicionar vínculo</translation>
     </message>
     <message>
-        <source>Emulate as %1. Slot %2. Rates %3.</source>
-        <translation>Emular como %1. Slot %2. Taxas %3.</translation>
-    </message>
-    <message>
         <source>Emulate as</source>
         <translation>Emular como</translation>
     </message>
     <message>
-        <source>Slot</source>
-        <translation>Slot</translation>
-    </message>
-    <message>
         <source>Rates</source>
         <translation>Taxas</translation>
+    </message>
+    <message>
+        <source>Emulate as %1. Slot %2.</source>
+        <translation>Emular como %1. Slot %2.</translation>
+    </message>
+    <message>
+        <source>To PC</source>
+        <translation>Para o PC</translation>
+    </message>
+    <message>
+        <source>From PC</source>
+        <translation>Do PC</translation>
     </message>
     <message>
         <source>Edit binding</source>
@@ -267,6 +260,13 @@
     <message>
         <source>Cancel</source>
         <translation>Cancelar</translation>
+    </message>
+</context>
+<context>
+    <name>BindingDirection</name>
+    <message>
+        <source>No feedback</source>
+        <translation>Sem retorno</translation>
     </message>
 </context>
 <context>
@@ -3142,17 +3142,6 @@
             <numerusform>%n vínculos</numerusform>
         </translation>
     </message>
-    <message numerus="yes">
-        <source>%n controller(s) ready to bind</source>
-        <translation>
-            <numerusform>%n controle pronto para vincular</numerusform>
-            <numerusform>%n controles prontos para vincular</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Bindings</source>
-        <translation>Vínculos</translation>
-    </message>
     <message>
         <source>+ Add a binding</source>
         <translation>+ Adicionar vínculo</translation>
@@ -3164,6 +3153,18 @@
     <message>
         <source>Default</source>
         <translation>Padrão</translation>
+    </message>
+    <message>
+        <source>Motion</source>
+        <translation>Movimento</translation>
+    </message>
+    <message>
+        <source>Available controllers</source>
+        <translation>Controles disponíveis</translation>
+    </message>
+    <message>
+        <source>Available connections</source>
+        <translation>Conexões disponíveis</translation>
     </message>
     <message>
         <source>Edit binding</source>
@@ -3226,12 +3227,20 @@
         <translation>Parear novamente</translation>
     </message>
     <message>
+        <source>Active bindings</source>
+        <translation>Vínculos ativos</translation>
+    </message>
+    <message>
         <source>Bind elsewhere</source>
         <translation>Vincular em outro</translation>
     </message>
     <message>
         <source>PC full</source>
         <translation>PC cheio</translation>
+    </message>
+    <message>
+        <source>Input / Motion</source>
+        <translation>Entrada / Movimento</translation>
     </message>
     <message>
         <source>Failed</source>
@@ -5168,6 +5177,17 @@
     <message>
         <source>Preview file</source>
         <translation>Visualizar arquivo</translation>
+    </message>
+</context>
+<context>
+    <name>SessionDisclosure</name>
+    <message>
+        <source>Expand session controls</source>
+        <translation>Expandir controles da sessão</translation>
+    </message>
+    <message>
+        <source>Collapse session controls</source>
+        <translation>Recolher controles da sessão</translation>
     </message>
 </context>
 <context>

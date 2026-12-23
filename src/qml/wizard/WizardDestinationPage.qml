@@ -31,7 +31,7 @@ ColumnLayout {
                                                                      : qsTr("Continue ›")
     readonly property string hint: page.hostCount > 0
                                    ? qsTr("Picking an unpaired host asks for its PIN.")
-                                   : qsTr("The scan keeps running while you read.")
+                                   : page.discoveryLive ? qsTr("The scan keeps running while you read.") : ""
     readonly property bool modalOpen: pairSheet.visible || customDialog.visible
 
     function primaryActivated() {
@@ -51,6 +51,8 @@ ColumnLayout {
 
     // ── Page state ──────────────────────────────────────────────────────────
     readonly property var moonlightRows: App.moonlightHosts
+    readonly property bool discoveryLive: App.discoveryActive || App.scanning || App.moonlightScanning
+    readonly property string discoveryLabel: qsTr("Looking for PCs on your network…")
     readonly property int hostCount: App.connectionModel.count + App.discoveredServers.length
                                      + page.moonlightRows.length
     property bool selectedNeedsPairing: false
@@ -171,20 +173,13 @@ ColumnLayout {
         Layout.fillWidth: true
     }
     Label {
-        text: page.hostCount > 0 ? qsTr("Pick the PC this controller should drive.")
-                                 : qsTr("Looking for PCs on your network…")
+        visible: page.hostCount > 0
+        text: qsTr("Pick the PC this controller should drive.")
         color: Theme.muted
         font.pixelSize: Tokens.textSummary
         lineHeight: 1.5
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
-    }
-
-    Kit.DishProgressBar {
-        visible: App.discoveryActive || App.scanning || App.moonlightScanning
-        indeterminate: true
-        Layout.fillWidth: true
-        Layout.topMargin: Tokens.s2
     }
 
     // ── The list ────────────────────────────────────────────────────────────

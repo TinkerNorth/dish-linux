@@ -20,10 +20,15 @@ the repos share a version number.
 
 ### Changed
 
-- Home shows your bindings, with a shortcut to any controllers ready to
-  bind. Open a binding to change its PC or emulation type. Controller
-  settings, including the light bar, take effect immediately. Connections
-  shows each PC's active slots, live statistics and saved address.
+- Add a binding stays beside the Home title while you scroll. Connections
+  and Setup show the network search above the list, even with many saved PCs.
+  Found on network appears with the first result.
+- Home keeps paused bindings visible and shows unbound controllers and
+  saved PCs with space for another binding. Each binding shows what travels
+  in both directions, the slot, input and motion rates, and latency. Open
+  a binding to edit it. Collapse session controls to save header space.
+- Controller settings, including the light bar, take effect immediately.
+  Connections shows each PC's active slots, live statistics and saved address.
 
 - **The README's table of apps says where Dish for iOS is.** Its first
   release is an unsigned IPA on GitHub and is not on the App Store yet; the

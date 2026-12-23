@@ -18,6 +18,7 @@ endif()
 include(Catch)
 
 set(DISH_TEST_SOURCES
+    test_home_cards.cpp
     # Owns the one QCoreApplication for the session; see the file header for
     # why a function-local static is not equivalent.
     main.cpp

@@ -36,17 +36,6 @@
         <translation>Diese Zuordnung wurde nicht gefunden.</translation>
     </message>
     <message>
-        <source>Ready · %1</source>
-        <translation>Bereit · %1</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n PC(s) ready</source>
-        <translation>
-            <numerusform>%n PC bereit</numerusform>
-            <numerusform>%n PCs bereit</numerusform>
-        </translation>
-    </message>
-    <message>
         <source>Streaming to %1</source>
         <translation>Streaming auf %1</translation>
     </message>
@@ -206,20 +195,24 @@
         <translation>Zuordnung hinzufügen</translation>
     </message>
     <message>
-        <source>Emulate as %1. Slot %2. Rates %3.</source>
-        <translation>Emulieren als %1. Platz %2. Raten %3.</translation>
-    </message>
-    <message>
         <source>Emulate as</source>
         <translation>Emulieren als</translation>
     </message>
     <message>
-        <source>Slot</source>
-        <translation>Platz</translation>
-    </message>
-    <message>
         <source>Rates</source>
         <translation>Raten</translation>
+    </message>
+    <message>
+        <source>Emulate as %1. Slot %2.</source>
+        <translation>Emulieren als %1. Platz %2.</translation>
+    </message>
+    <message>
+        <source>To PC</source>
+        <translation>An PC</translation>
+    </message>
+    <message>
+        <source>From PC</source>
+        <translation>Vom PC</translation>
     </message>
     <message>
         <source>Edit binding</source>
@@ -267,6 +260,13 @@
     <message>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
+    </message>
+</context>
+<context>
+    <name>BindingDirection</name>
+    <message>
+        <source>No feedback</source>
+        <translation>Keine Rückmeldung</translation>
     </message>
 </context>
 <context>
@@ -3142,17 +3142,6 @@
             <numerusform>%n Zuordnungen</numerusform>
         </translation>
     </message>
-    <message numerus="yes">
-        <source>%n controller(s) ready to bind</source>
-        <translation>
-            <numerusform>%n Controller bereit zum Zuordnen</numerusform>
-            <numerusform>%n Controller bereit zum Zuordnen</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Bindings</source>
-        <translation>Zuordnungen</translation>
-    </message>
     <message>
         <source>+ Add a binding</source>
         <translation>+ Zuordnung hinzufügen</translation>
@@ -3164,6 +3153,18 @@
     <message>
         <source>Default</source>
         <translation>Standard</translation>
+    </message>
+    <message>
+        <source>Motion</source>
+        <translation>Bewegung</translation>
+    </message>
+    <message>
+        <source>Available controllers</source>
+        <translation>Verfügbare Controller</translation>
+    </message>
+    <message>
+        <source>Available connections</source>
+        <translation>Verfügbare Verbindungen</translation>
     </message>
     <message>
         <source>Edit binding</source>
@@ -3226,12 +3227,20 @@
         <translation>Kopplung nötig</translation>
     </message>
     <message>
+        <source>Active bindings</source>
+        <translation>Aktive Zuordnungen</translation>
+    </message>
+    <message>
         <source>Bind elsewhere</source>
         <translation>Anderswo zuordnen</translation>
     </message>
     <message>
         <source>PC full</source>
         <translation>PC voll</translation>
+    </message>
+    <message>
+        <source>Input / Motion</source>
+        <translation>Eingabe / Bewegung</translation>
     </message>
     <message>
         <source>Failed</source>
@@ -5168,6 +5177,17 @@
     <message>
         <source>Preview file</source>
         <translation>Datei ansehen</translation>
+    </message>
+</context>
+<context>
+    <name>SessionDisclosure</name>
+    <message>
+        <source>Expand session controls</source>
+        <translation>Sitzungssteuerung ausklappen</translation>
+    </message>
+    <message>
+        <source>Collapse session controls</source>
+        <translation>Sitzungssteuerung einklappen</translation>
     </message>
 </context>
 <context>

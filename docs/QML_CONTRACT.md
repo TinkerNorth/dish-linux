@@ -66,9 +66,9 @@ It adds no behaviour of its own.
 | `slotCount` | `int` | `stateChanged` | Rows in `slotModel`, mirrored so a binding never pokes the model for a count. |
 | `defaultPadSlotId` | `string` | `stateChanged` | The pad the setup wizard adopts when nothing seeded it; empty with no pads. |
 | `defaultUnboundPadSlotId` | `string` | `stateChanged` | Preferred connected, bindable controller without a binding, or an empty string. The PC details page uses this for “Bind a controller”. |
-| `unboundBindableSlotCount` | `int` | `stateChanged` | Number of those controllers. Home links to Controllers when this is positive. |
+| `unboundBindableSlotCount` | `int` | `stateChanged` | Number of those controllers. Home shows Available controllers when positive. |
 | `readyPcCount` | `int` | `readyPcsChanged` | Ready or live Satellites plus paired Moonlight PCs that are discovered or live and have no failure. |
-| `firstReadyPcName` | `string` | `readyPcsChanged` | The shell names a single ready PC and counts several. |
+| `firstReadyPcName` | `string` | `readyPcsChanged` | Name of the first ready PC, independent of live sessions. |
 | `boundSlotCount` | `int` | `stateChanged` | Slots currently bound to a connection. |
 | `streamingSlotCount` | `int` | `stateChanged` | Slots whose `live` role is true. The header, streaming pill, quit confirmation and wake controller all use `composer::streamingSlotCount`. |
 | `firstOnlineName` | `string` | `stateChanged` | Label of the first `Connected` connection; empty when none. |
@@ -280,6 +280,25 @@ Republished at the inspector's 33 ms poll while an inspection is armed (see
 | `benchChanged` | | A bench run started, stepped, ended or was answered, or the microphone test's level moved. Re-pull `benchState()`. |
 
 ## `App` methods
+
+### Home and session controls
+
+`savedConnectionCards(availableOnly)` returns saved Satellite and paired
+Moonlight rows keyed by `pcKey` (transport and connection ID). Pass false to
+keep inventory order. Home passes true to omit full live PCs and order the
+rest by confirmed local binding count, then ready and disconnected PCs.
+Move retained rows in place. Populate both transports' fields in the first
+list entry so a later PC can expose every role to the delegate.
+`connectionModel.nonLatencyChanged` updates the
+inventory. `connectionModel.latencyChanged` only patches a Satellite's
+`latencyText` via `latencyTextFor(connectionId)`.
+
+For a live binding, `bindingFeatures(slotId)` returns `toPc` and `fromPc`
+feature keys using the current route and binding settings. The mic requires
+an armed, unmuted input. A waiting card keeps the reason and hides live values.
+
+`liveSessionEntries()` includes live, connecting and recovering sessions.
+A remembered PC alone never creates a session.
 
 ### Slots and bindings
 
@@ -746,8 +765,8 @@ readonly property string headerSub     // falls back to empty
 readonly property string headerDot     // a StatusDot token; empty draws no dot
 ```
 
-The shell owns the live session pill. In its absence a ready PC pill links
-to Connections. Home links to Controllers for connected, unbound controllers.
+The shell owns the session summary, the compact chevron and the armed mic control.
+It hides these controls when no session is live or recovering.
 
 ### Leave guard
 

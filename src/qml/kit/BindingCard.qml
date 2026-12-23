@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// Dish 1.0 Desktop Binding Card (D-88, D-75, binding-card.json).
-// Fixed deterministic box: 340 x 242 px at 1.00x, scaling via Tokens.cardWidth / bindingCardHeight.
+// Dish 1.0 Desktop Binding Card (D-89, D-75, binding-card.json).
+// Fixed deterministic box: 340 x 266 px at 1.00x, scaling via Tokens.cardWidth / bindingCardHeight.
 
 pragma ComponentBehavior: Bound
 
@@ -14,7 +14,7 @@ import Dish.Chrome
 Item {
     id: card
 
-    // Empty-state variant (B0) in the exact same 340 x 242 box.
+    // Empty-state variant (B0) in the exact same 340 x 266 box.
     property bool empty: false
     property string emptyTitle: qsTr("No active bindings")
     property string emptyHint: qsTr("Connect a controller to a PC to start playing.")
@@ -28,21 +28,17 @@ Item {
     property string statusText: ""
     // "success" | "primary" | "warning" | "error" | "muted"
     property string statusTone: "muted"
-    property string fixText: ""
     property string emulateAsText: ""
     property string slotText: ""
     property bool slotMuted: false
+    property var directions: ({})
+    property string rateLabel: qsTr("Rates")
     property string ratesText: ""
+    readonly property bool paused: card.ratesPaused
     property bool ratesPaused: false
-    // Optional leading recovery CTA (e.g. "Bind elsewhere" / "Try again") paired with
-    // the 32 px icon-only Edit binding button. When empty, the bar holds a full-width
-    // words-only "Edit binding" button (Basic face K2).
-    property string recoveryActionText: ""
-    property bool recoveryActionFilled: false
     property bool cardEnabled: true
 
     signal cardActivated()
-    signal fixClicked()
     signal primaryActionClicked()
     signal editClicked()
     signal contextMenuRequested(real menuX, real menuY, bool fromKeyboard)
@@ -128,10 +124,9 @@ Item {
             cardEnabled: card.cardEnabled
             accessibleName: [card.name, card.routeDetail, card.batteryText, card.statusText]
                             .filter(function (part) { return part.length > 0; }).join(", ")
-            accessibleDescription: qsTr("Emulate as %1. Slot %2. Rates %3.")
-                                   .arg(card.emulateAsText)
-                                   .arg(card.slotText)
-                                   .arg(card.ratesText)
+            accessibleDescription: qsTr("Emulate as %1. Slot %2.").arg(card.emulateAsText).arg(card.slotText)
+                                   + " " + sent.description + ". " + received.description
+                                   + ". " + card.rateLabel + " " + card.ratesText
             onActivated: card.cardActivated()
             onContextMenuRequested: function (menuX, menuY, fromKeyboard) {
                 card.contextMenuRequested(menuX, menuY, fromKeyboard);
@@ -162,7 +157,7 @@ Item {
                         Label {
                             Layout.fillWidth: true
                             text: card.name
-                            color: Theme.onSurface
+                            color: card.paused ? Theme.muted : Theme.onSurface
                             font.pixelSize: Tokens.cardFontName
                             font.weight: Font.DemiBold
                             maximumLineCount: 1
@@ -253,20 +248,11 @@ Item {
                             Accessible.ignored: true
                         }
 
-                        DishButton {
-                            visible: card.fixText.length > 0
-                            variant: DishButton.Outline
-                            onTint: card.tintedBand
-                            text: card.fixText
-                            Accessible.description: card.statusText
-                            onClicked: card.fixClicked()
-                        }
                     }
                 }
 
                 Item { Layout.preferredHeight: Tokens.s2 }
 
-                // 3 live fact rows (24 px each at 1.0x)
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.preferredHeight: Tokens.cardRowHeight
@@ -287,7 +273,7 @@ Item {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         text: card.emulateAsText
-                        color: Theme.onSurface
+                        color: card.paused ? Theme.muted : Theme.onSurface
                         font.pixelSize: Tokens.cardFontBody
                         maximumLineCount: 1
                         elide: Text.ElideRight
@@ -295,30 +281,11 @@ Item {
                         lineHeight: Tokens.cardLineHeightBody
                         Accessible.ignored: true
                     }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: Tokens.cardRowHeight
-                    spacing: Tokens.s6
-
                     Label {
-                        Layout.preferredWidth: Tokens.cardLabelWidth
-                        text: qsTr("Slot")
-                        color: Theme.muted
-                        font.pixelSize: Tokens.cardFontDetail
-                        maximumLineCount: 1
-                        elide: Text.ElideRight
-                        lineHeightMode: Text.FixedHeight
-                        lineHeight: Tokens.cardLineHeightDetail
-                        Accessible.ignored: true
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
+                        Layout.minimumWidth: implicitWidth
                         text: card.slotText
                         color: card.slotMuted ? Theme.muted : Theme.onSurface
-                        font.pixelSize: Tokens.cardFontBody
+                        font.pixelSize: Tokens.textDetail
                         font.features: ({ "tnum": 1 })
                         maximumLineCount: 1
                         elide: Text.ElideRight
@@ -328,14 +295,43 @@ Item {
                     }
                 }
 
+                BindingDirection {
+                    id: sent
+                    labelWidth: Tokens.cardLabelWidth
+                    rowHeight: Tokens.cardRowHeight
+                    caption: qsTr("To PC")
+                    paused: card.paused
+                    features: card.directions.toPc || []
+                }
+
+                BindingDirection {
+                    id: received
+                    labelWidth: Tokens.cardLabelWidth
+                    rowHeight: Tokens.cardRowHeight
+                    caption: qsTr("From PC")
+                    paused: card.paused
+                    features: card.directions.fromPc || []
+                }
+
                 RowLayout {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     Layout.preferredHeight: Tokens.cardRowHeight
                     spacing: Tokens.s6
 
+                    TextMetrics {
+                        id: rateLabelMetrics
+                        font: rateTitle.font
+                        text: card.rateLabel
+                    }
                     Label {
-                        Layout.preferredWidth: Tokens.cardLabelWidth
-                        text: qsTr("Rates")
+                        id: rateTitle
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: Layout.preferredWidth
+                        Layout.minimumWidth: 0
+                        Layout.preferredWidth: Math.max(Tokens.cardLabelWidth, Math.ceil(rateLabelMetrics.advanceWidth))
+                        text: rateTitle.width >= rateLabelMetrics.advanceWidth
+                              ? card.rateLabel : qsTr("Rates")
                         color: Theme.muted
                         font.pixelSize: Tokens.cardFontDetail
                         maximumLineCount: 1
@@ -343,17 +339,21 @@ Item {
                         lineHeightMode: Text.FixedHeight
                         lineHeight: Tokens.cardLineHeightDetail
                         Accessible.ignored: true
+                        HoverHandler { id: rateHover }
+                        DishToolTip {
+                            visible: rateHover.hovered && rateTitle.text !== card.rateLabel
+                            text: card.rateLabel + " " + card.ratesText
+                        }
                     }
                     Label {
                         Layout.fillWidth: true
-                        Layout.minimumWidth: 0
+                        Layout.minimumWidth: implicitWidth
                         text: card.ratesText
                         color: card.ratesPaused ? Theme.muted : Theme.onSurface
-                        font.family: card.ratesPaused ? Tokens.sansFamily : Tokens.monoFamily
+                        font.family: Tokens.sansFamily
                         font.pixelSize: card.ratesPaused ? Tokens.cardFontBody : Tokens.cardFontDetail
                         font.features: ({ "tnum": 1 })
                         maximumLineCount: 1
-                        elide: Text.ElideRight
                         lineHeightMode: Text.FixedHeight
                         lineHeight: card.ratesPaused ? Tokens.cardLineHeightBody : Tokens.cardLineHeightDetail
                         Accessible.ignored: true
@@ -362,39 +362,12 @@ Item {
 
                 Item { Layout.preferredHeight: Tokens.s6 }
 
-                // Action bar (32 px at 1.0x): recovery CTA + 32 px Edit icon, OR full-width Edit binding
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.preferredHeight: Tokens.cardControlHeight
                     spacing: Tokens.s4
 
                     DishButton {
-                        visible: card.recoveryActionText.length > 0
-                        Layout.fillWidth: true
-                        variant: card.recoveryActionFilled ? DishButton.Primary : DishButton.Outline
-                        text: card.recoveryActionText
-                        Accessible.description: card.name
-                        onClicked: card.primaryActionClicked()
-                    }
-
-                    DishButton {
-                        id: editIconBtn
-                        visible: card.recoveryActionText.length > 0
-                        variant: DishButton.Outline
-                        iconOnly: true
-                        iconGlyph: "tune"
-                        text: qsTr("Edit binding")
-                        Accessible.description: card.name
-                        onClicked: card.editClicked()
-
-                        DishToolTip {
-                            visible: editIconBtn.hovered || editIconBtn.visualFocus
-                            text: qsTr("Edit binding")
-                        }
-                    }
-
-                    DishButton {
-                        visible: card.recoveryActionText.length === 0
                         Layout.fillWidth: true
                         variant: DishButton.Outline
                         text: qsTr("Edit binding")

@@ -117,7 +117,9 @@ Components live in `src/qml/kit/`.
 | `NotificationToastHost` | `Item` | `show(message, severity)`, tones `error \| warning \| success` only. A stray `"info"` maps to `success` and warns. The only elevated surface in the app. |
 | `ActivatableCard` | `FocusScope` | Desktop keyboard-activatable card with outer focus ring, Return/Space activation, and right-click/Menu context signal. |
 | `SlotMeter` | `Item` | Adaptive occupancy meter: discrete 6 px rounded segments for `maxSlots <= 4`, proportional bar for `5..16`. |
-| `BindingCard` | `Item` | Home shows a controller and destination, status, Emulate as, Slot, Rates and Edit binding. Supply a recovery action to pair it with the compact edit button. `empty` shows Add a binding. At 1.0× the box is 340 × 242 (`Tokens.cardWidth` and `Tokens.bindingCardHeight`). |
+| `BindingCard` | `Item` | The 340 × 266 box at default scale shows a route, battery, status and four rows. Pair the slot with Emulate as, then show To PC, From PC and Rates. Give the values their full width. When the detailed rate caption cannot fit, use Rates and keep the full labels and readings in the tooltip and spoken description. Edit binding and the card surface open the same editor. Recovery commands live in the context menu. |
+| `BindingDirection` | `RowLayout` | One line of active feature glyphs. Overflow replaces whole glyphs with an ellipsis. The tooltip and accessible description include every localized feature. |
+| `SessionDisclosure` | `DishButton` | A labelled chevron with a spoken summary. The accessible toggle is checked while expanded, including on distribution Qt versions before 6.12. The shell owns compact mode and the session controls. |
 | `ControllerCard` | `Item` | Controllers shows hardware status, supported features and binding state. Its actions are Bind and Open binding. `empty` shows Add a controller. At 1.0× the box is 340 × 218 (`Tokens.cardWidth` and `Tokens.controllerCardHeight`). |
 | `PcCard` | `Item` | Dish 1.0 fixed-box (`340 × 174` at 1.0x, scaling via `Tokens.cardWidth` / `pcCardHeight`) unified Satellite/Moonlight PC card (`P0`–`P29`). |
 | `DirectOfferCard` | `Card` | Quiet Direct USB upgrade offer and hidraw udev/Flatpak recovery callout card for `ControllersPage`. |
@@ -233,6 +235,16 @@ Every new `.qml` must be listed in `qt_add_qml_module(... QML_FILES ...)` in
 per-page header over a `StackView`. Collapsed, the rail is a 48 px icon strip
 headed by the collapse toggle; expanded it is a 236 px labelled pane, and the
 state persists through `App.railCollapsed`.
+
+Home supplies `headerAddBinding` only when it has inventory. The title row
+keeps this action at its trailing edge as sessions wrap, with an accessible
+plus when the localized label would crowd the title. F6 reaches the action.
+
+Connections and the Destination step of Setup supply a localized
+`headerProgress` while searching. The shell shows one labelled
+`DishProgressBar` in the fixed header above the scrolling results. Keep
+pairing, address probes, update checks, control capture and other local
+waits next to the action or field they describe.
 
 Overlays are in-scene: dialogs are `Kit.ContentDialog` popups over a scrim, and
 transient errors land in the one `NotificationToastHost` the shell drops. No
