@@ -47,7 +47,15 @@ test, but there are several window managers, and they disagree.
 
 - [ ] Start with no saved PCs, bindings or controllers. Open Setup from the
       large Add a binding action. Connect a controller and confirm the action
-      moves to the top right and stays there while scrolling.
+      appears on the Home title row immediately and stays there while scrolling.
+      Use F6, Tab and Return to open Setup. At 640 × 560 and 2.25× text, verify
+      the title, action and session controls fit. A plus alone has a tooltip
+      and a spoken name. Check that no second action appears on empty Home.
+- [ ] Open Connections with no PCs, then with enough paired PCs to scroll.
+      Check that one labelled scan bar stays above the list as results arrive
+      and while scrolling. Check reduced motion and the idle state. Repeat in
+      Setup on Destination, and verify the indicator goes away on the next
+      step, on Back and on other pages.
 - [ ] With multiple PCs, check active bindings, available controllers and
       available connections in order. Check the busiest PC leads. Fill it and
       see it leave Home while keeping its place in Connections. Disconnect it,

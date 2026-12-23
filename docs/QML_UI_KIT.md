@@ -236,6 +236,16 @@ per-page header over a `StackView`. Collapsed, the rail is a 48 px icon strip
 headed by the collapse toggle; expanded it is a 236 px labelled pane, and the
 state persists through `App.railCollapsed`.
 
+Home supplies `headerAddBinding` only when it has inventory. The title row
+keeps this action at its trailing edge as sessions wrap, with an accessible
+plus when the localized label would crowd the title. F6 reaches the action.
+
+Connections and the Destination step of Setup supply a localized
+`headerProgress` while searching. The shell shows one labelled
+`DishProgressBar` in the fixed header above the scrolling results. Keep
+pairing, address probes, update checks, control capture and other local
+waits next to the action or field they describe.
+
 Overlays are in-scene: dialogs are `Kit.ContentDialog` popups over a scrim, and
 transient errors land in the one `NotificationToastHost` the shell drops. No
 extra OS windows.

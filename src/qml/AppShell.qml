@@ -195,6 +195,8 @@ Item {
     readonly property string headerTitle: _cur && _cur.headerTitle !== undefined
                                           ? _cur.headerTitle : currentTitle
     readonly property string headerSub: _cur && _cur.headerSub !== undefined ? _cur.headerSub : ""
+    readonly property string headerProgress: _cur && _cur.headerProgress !== undefined
+                                             ? _cur.headerProgress : ""
     readonly property string headerDot: _cur && _cur.headerDot !== undefined ? _cur.headerDot : ""
 
     readonly property int troubleSessionCount: {
@@ -265,7 +267,8 @@ Item {
                                         || railControllers.activeFocus
                                         || railConnections.activeFocus || railAdd.activeFocus
                                         || railSettings.activeFocus
-    readonly property bool headerFocused: backChevron.activeFocus || sessionPill.activeFocus
+    readonly property bool headerFocused: backChevron.activeFocus || addBinding.activeFocus
+                                          || sessionPill.activeFocus
                                           || sessionDisclosure.activeFocus
                                           || micChip.activeFocus || updatePill.activeFocus
     readonly property var activeFocusTarget: shell.Window.activeFocusItem
@@ -297,6 +300,8 @@ Item {
     function headerFirstFocusTarget() {
         if (backChevron.visible && backChevron.enabled)
             return backChevron;
+        if (addBinding.visible && addBinding.enabled)
+            return addBinding;
         if (sessionPill.visible && sessionPill.enabled)
             return sessionPill;
         if (sessionDisclosure.visible && sessionDisclosure.enabled)
@@ -770,28 +775,62 @@ Item {
                     }
 
                     GridLayout {
+                        id: titleRow
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        columns: shell.compactHeader ? 1 : 2
+                        readonly property bool stacked: shell.compactHeader
+                        columns: (titleRow.stacked ? 1 : 2) + (addBinding.visible ? 1 : 0)
                         columnSpacing: Tokens.s4
                         rowSpacing: Tokens.s2
 
                         Label {
+                            id: titleLabel
                             text: shell.headerTitle
                             color: Theme.onSurface
                             font.pixelSize: Tokens.textTitle
                             font.bold: true
                             elide: Text.ElideRight
                             Layout.fillWidth: shell.compactHeader || !headerPillsFlow.visible
-                            Layout.minimumWidth: 0
+                            Layout.minimumWidth: addBinding.visible ? implicitWidth : 0
                             Layout.maximumWidth: (!shell.compactHeader && headerPillsFlow.visible)
                                                  ? Math.max(160, Math.round(shell.contentWidth * 0.45))
                                                  : shell.contentWidth
                             Layout.alignment: Qt.AlignVCenter
                         }
 
+                        // Keep the Home action in the title row when sessions wrap below it.
+                        Kit.OutlineButton {
+                            id: addBinding
+                            readonly property string label: shell._cur && shell._cur.headerAddBinding !== undefined
+                                                            ? shell._cur.headerAddBinding : ""
+                            readonly property bool plusOnly: titleRow.width < titleLabel.implicitWidth
+                                + titleRow.columnSpacing + labelMetrics.advanceWidth + leftPadding + rightPadding
+                            visible: label.length > 0
+                            Layout.row: 0
+                            Layout.column: titleRow.stacked || !shell.hasSessions ? 1 : 2
+                            Layout.minimumWidth: Math.max(Tokens.minTouch, implicitWidth)
+                            Layout.minimumHeight: Tokens.minTouch
+                            size: Kit.DishButton.Small
+                            text: addBinding.plusOnly ? "+" : addBinding.label
+                            Accessible.name: addBinding.label
+                            onClicked: shell.openSetupWizard("")
+
+                            TextMetrics {
+                                id: labelMetrics
+                                font: addBinding.font
+                                text: addBinding.label
+                            }
+                            Kit.DishToolTip {
+                                visible: addBinding.plusOnly && (addBinding.hovered || addBinding.visualFocus)
+                                text: addBinding.label
+                            }
+                        }
+
                         Flow {
                             id: headerPillsFlow
+                            Layout.row: titleRow.stacked ? 1 : 0
+                            Layout.column: titleRow.stacked ? 0 : 1
+                            Layout.columnSpan: titleRow.stacked && addBinding.visible ? 2 : 1
                             visible: shell.hasSessions
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
@@ -970,14 +1009,37 @@ Item {
                 }
 
                 RowLayout {
-                    visible: shell.headerSub.length > 0
+                    Layout.fillWidth: true
+                    visible: shell.headerSub.length > 0 || shell.headerProgress.length > 0
                     spacing: Tokens.s4
+
+                    // Page-wide discovery stays here as the inventory scrolls.
+                    Label {
+                        id: progressLabel
+                        visible: shell.headerProgress.length > 0
+                        text: shell.headerProgress
+                        Accessible.ignored: true
+                        color: Theme.muted
+                        font.pixelSize: Tokens.textDetail
+                        wrapMode: Text.WordWrap
+                        Layout.maximumWidth: Math.max(0, titleRow.width - Tokens.glyphXl - Tokens.s4)
+                    }
+                    Kit.DishProgressBar {
+                        visible: progressLabel.visible
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: Tokens.glyphXl
+                        Layout.maximumWidth: Tokens.cardWidth
+                        Accessible.role: Accessible.ProgressBar
+                        Accessible.name: shell.headerProgress
+                    }
 
                     Kit.StatusDot {
                         token: shell.headerDot
-                        visible: shell.headerDot.length > 0
+                        visible: shell.headerDot.length > 0 && shell.headerSub.length > 0
                     }
                     Label {
+                        visible: shell.headerSub.length > 0
+                        Layout.minimumWidth: 0
                         text: shell.headerSub
                         color: Theme.muted
                         font.pixelSize: Tokens.textSummary

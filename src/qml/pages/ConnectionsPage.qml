@@ -24,12 +24,12 @@ Kit.Page {
     readonly property bool scanningAny: App.scanning || App.moonlightScanning
     readonly property bool discoveryLive: App.discoveryActive || page.scanningAny
     readonly property bool emptyEverywhere: page.savedCount === 0 && page.foundCount === 0
-    readonly property bool emptyScanning: page.emptyEverywhere && page.discoveryLive
     readonly property string headerTitle: qsTr("Connections")
+    readonly property string headerProgress: page.discoveryLive
+        ? (page.totalPcCount === 0 ? qsTr("Looking for PCs on your network…") : qsTr("Searching…"))
+        : ""
     readonly property string headerSub: page.savedCount === 0
-        ? (page.emptyScanning
-           ? qsTr("Looking for PCs on your network…")
-           : qsTr("%n found", "", page.foundCount))
+        ? (page.discoveryLive ? "" : qsTr("%n found", "", page.foundCount))
         : qsTr("%n online", "", App.onlineCount) + " · "
           + qsTr("%n paired", "", page.savedCount)
     readonly property string headerDot: page.savedCount === 0 ? "muted"
@@ -218,19 +218,12 @@ Kit.Page {
 
             Label {
                 Layout.fillWidth: true
-                text: page.emptyScanning
-                      ? qsTr("Looking for PCs on your network…")
-                      : qsTr("No PCs found yet")
+                visible: !page.discoveryLive
+                text: qsTr("No PCs found yet")
                 color: Theme.onSurface
                 font.pixelSize: Tokens.textBase
                 font.weight: Font.DemiBold
                 wrapMode: Text.WordWrap
-            }
-
-            Kit.DishProgressBar {
-                visible: page.emptyScanning
-                indeterminate: true
-                Layout.fillWidth: true
             }
 
             Label {
@@ -297,19 +290,9 @@ Kit.Page {
                     Layout.fillWidth: true
                 }
                 Kit.LiveStat {
-                    live: page.discoveryLive
-                    text: page.discoveryLive
-                          ? qsTr("Searching…")
-                          : qsTr("%n found", "", page.foundCount)
+                    text: qsTr("%n found", "", page.foundCount)
                     Layout.alignment: bodyColumn.compactRows ? Qt.AlignLeft : Qt.AlignRight
                 }
-            }
-
-            Kit.DishProgressBar {
-                visible: page.discoveryLive
-                indeterminate: true
-                Layout.fillWidth: true
-                Layout.maximumWidth: Tokens.contentMaxReading
             }
 
             GridLayout {

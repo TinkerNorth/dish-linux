@@ -33,8 +33,8 @@ TEST_CASE("Home shares both inventories and pins creation outside the scroll vie
     CHECK(controllers.contains(QStringLiteral("ControllerGrid {")));
     CHECK(home.contains(QStringLiteral("SavedConnectionGrid {")));
     CHECK(connections.contains(QStringLiteral("SavedConnectionGrid {")));
-    CHECK(home.contains(QStringLiteral("header: Item")));
-    CHECK(home.contains(QStringLiteral("visible: !page.emptyHome")));
+    CHECK_FALSE(home.contains(QStringLiteral("header: Item")));
+    CHECK(home.contains(QStringLiteral("headerAddBinding: page.emptyHome ?")));
     CHECK(home.contains(QStringLiteral("visible: page.emptyHome")));
     CHECK_FALSE(home.contains(QStringLiteral("readyControllersPill")));
     const auto grid = qmlSource(QStringLiteral("kit/CardGrid.qml"));
@@ -42,6 +42,37 @@ TEST_CASE("Home shares both inventories and pins creation outside the scroll vie
     CHECK(grid.contains(QStringLiteral("onVisibleChildrenChanged")));
     CHECK(saved.contains(QStringLiteral("cards.move(j, i, 1)")));
     CHECK_FALSE(saved.contains(QStringLiteral("cards.clear()")));
+}
+
+TEST_CASE("Home creation stays in the title row with a keyboard target and a compact label",
+          "[home][header]") {
+    const auto shell = qmlSource(QStringLiteral("AppShell.qml"));
+    const auto title = shell.indexOf(QStringLiteral("text: shell.headerTitle"));
+    const auto action = shell.indexOf(QStringLiteral("id: addBinding"));
+    const auto sub = shell.indexOf(QStringLiteral("text: shell.headerSub"));
+    CHECK(title >= 0);
+    CHECK(action > title);
+    CHECK(sub > action);
+    CHECK(shell.contains(QStringLiteral("shell._cur.headerAddBinding")));
+    CHECK(shell.contains(QStringLiteral("addBinding.activeFocus")));
+    CHECK(shell.contains(QStringLiteral("addBinding.visible && addBinding.enabled")));
+    CHECK(shell.contains(QStringLiteral("Accessible.name: addBinding.label")));
+    CHECK(shell.contains(QStringLiteral("addBinding.plusOnly")));
+}
+
+TEST_CASE("One labelled discovery indicator stays above Connections and the destination list",
+          "[home][discovery][header]") {
+    const auto shell = qmlSource(QStringLiteral("AppShell.qml"));
+    const auto connections = qmlSource(QStringLiteral("pages/ConnectionsPage.qml"));
+    const auto wizard = qmlSource(QStringLiteral("wizard/SetupWizardPage.qml"));
+    const auto destination = qmlSource(QStringLiteral("wizard/WizardDestinationPage.qml"));
+    CHECK(shell.count(QStringLiteral("Kit.DishProgressBar {")) == 1);
+    CHECK(shell.contains(QStringLiteral("Accessible.name: shell.headerProgress")));
+    CHECK(shell.contains(QStringLiteral("text: shell.headerProgress")));
+    CHECK(connections.contains(QStringLiteral("headerProgress: page.discoveryLive")));
+    CHECK_FALSE(connections.contains(QStringLiteral("Kit.DishProgressBar {")));
+    CHECK(wizard.contains(QStringLiteral("wizard.step === 1 && destinationPage.discoveryLive")));
+    CHECK_FALSE(destination.contains(QStringLiteral("Kit.DishProgressBar {")));
 }
 
 TEST_CASE("A late Satellite or Moonlight PC still has all its card roles", "[home][inventory]") {
