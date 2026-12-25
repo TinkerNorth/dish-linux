@@ -632,6 +632,16 @@ AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
                      &AppViewModel::benchChanged);
     QObject::connect(model_->diagnosticsHandoff(), &source::DiagnosticsHandoff::handedOff, this,
                      &AppViewModel::diagnosticsMailHandedOff);
+    QObject::connect(model_, &dish::AppModel::raiseWindowRequested, this,
+                     [this] { emit showWindowRequested(QString()); });
+    if (auto* screen = model_->screenManager()) {
+        QObject::connect(screen, &source::screen::ScreenSessionManager::stateChanged, this,
+                         &AppViewModel::screenStateChanged);
+        QObject::connect(screen, &source::screen::ScreenSessionManager::frameAvailable, this,
+                         &AppViewModel::screenFrameAvailable);
+        QObject::connect(screen, &source::screen::ScreenSessionManager::statsChanged, this,
+                         &AppViewModel::screenStatsChanged);
+    }
     snapshotGateway_ = std::make_unique<source::ConnectionSnapshotGateway>(
         [model = model_](const QString& key, int timeoutMs,
                          const source::ConnectionSnapshotGateway::RawReply& reply) {
@@ -4093,6 +4103,113 @@ bool AppViewModel::sendReport(const QString& category, const QString& categoryWo
         diagnostics::reportMailBody(text.toStdString(), summary.toStdString()));
     mail.attachmentPath = path;
     return model_->diagnosticsHandoff()->send(mail);
+}
+
+QVariantList AppViewModel::playCards() const {
+    return model_->screenManager() != nullptr ? model_->screenManager()->playCards()
+                                              : QVariantList{};
+}
+
+bool AppViewModel::playSurfaceOpen() const {
+    return model_->screenManager() != nullptr && model_->screenManager()->playSurfaceOpen();
+}
+
+QString AppViewModel::playSurfaceConnectionId() const {
+    return model_->screenManager() != nullptr ? model_->screenManager()->playSurfaceConnectionId()
+                                              : QString();
+}
+
+QString AppViewModel::playSurfaceTitle() const {
+    return model_->screenManager() != nullptr ? model_->screenManager()->playSurfaceTitle()
+                                              : QString();
+}
+
+QString AppViewModel::playSurfaceStatus() const {
+    return model_->screenManager() != nullptr ? model_->screenManager()->playSurfaceStatus()
+                                              : QString();
+}
+
+QString AppViewModel::playSurfaceStats() const {
+    return model_->screenManager() != nullptr ? model_->screenManager()->playSurfaceStats()
+                                              : QString();
+}
+
+QVariantMap AppViewModel::screenSectionFor(const QString& connectionId) const {
+    return model_->screenManager() != nullptr
+               ? model_->screenManager()->screenSectionFor(connectionId)
+               : QVariantMap{{QStringLiteral("visible"), false}};
+}
+
+QString AppViewModel::screenCastTvName(const QString& connectionId) const {
+    return model_->screenManager() != nullptr ? model_->screenManager()->castTvNameFor(connectionId)
+                                              : QString();
+}
+
+bool AppViewModel::screenCastSentBySelf(const QString& connectionId) const {
+    return model_->screenManager() != nullptr &&
+           model_->screenManager()->castSentBySelfFor(connectionId);
+}
+
+void AppViewModel::playScreenApp(const QString& connectionId, const QString& appId) {
+    if (model_->screenManager() != nullptr) {
+        model_->screenManager()->playApp(connectionId, appId);
+    }
+}
+
+void AppViewModel::showScreenHere(const QString& connectionId) {
+    if (model_->screenManager() != nullptr) {
+        model_->screenManager()->showScreenHere(connectionId);
+    }
+}
+
+void AppViewModel::showScreenOn(const QString& connectionId, const QString& target) {
+    if (model_->screenManager() != nullptr) {
+        model_->screenManager()->showScreenOn(connectionId, target);
+    }
+}
+
+void AppViewModel::stopScreen(const QString& connectionId) {
+    if (model_->screenManager() != nullptr) { model_->screenManager()->stopScreen(connectionId); }
+}
+
+void AppViewModel::toggleSoundHere(const QString& connectionId) {
+    if (model_->screenManager() != nullptr) {
+        model_->screenManager()->toggleSoundHere(connectionId);
+    }
+}
+
+void AppViewModel::setScreenSoundRoute(const QString& connectionId, const QString& route) {
+    if (model_->screenManager() != nullptr) {
+        model_->screenManager()->setSoundRoute(connectionId, route);
+    }
+}
+
+void AppViewModel::closeScreenApp(const QString& connectionId, const QString& appId) {
+    if (model_->screenManager() != nullptr) {
+        model_->screenManager()->closeApp(connectionId, appId);
+    }
+}
+
+void AppViewModel::refreshScreenTargets(const QString& connectionId) {
+    if (model_->screenManager() != nullptr) {
+        model_->screenManager()->refreshTargets(connectionId);
+    }
+}
+
+void AppViewModel::leavePlaySurface() {
+    if (model_->screenManager() != nullptr) { model_->screenManager()->leavePlaySurface(); }
+}
+
+void AppViewModel::setPlaySurfaceVisible(bool visible) {
+    if (model_->screenManager() != nullptr) {
+        model_->screenManager()->setPlaySurfaceVisible(visible);
+    }
+}
+
+void AppViewModel::cancelPendingPlay(const QString& connectionId) {
+    if (model_->screenManager() != nullptr) {
+        model_->screenManager()->cancelPendingPlay(connectionId);
+    }
 }
 
 } // namespace dish::qml

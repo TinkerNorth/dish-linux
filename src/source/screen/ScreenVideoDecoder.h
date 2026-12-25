@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 Dish contributors.
+//
+// All-GPU LGPL Linux hardware + software video decoder for Protocol 6 screen
+// streaming (built on LGPL libavcodec + libavutil, zero GPL codecs).
+//
+// Runtime-probed priority ladder across Linux GPUs and SoCs:
+//   1. Vulkan Video  (AV_HWDEVICE_TYPE_VULKAN — AMD RADV/Steam Deck, Intel ANV, NVIDIA 555+, NVK)
+//   2. VA-API        (AV_HWDEVICE_TYPE_VAAPI  — AMD Mesa, Intel iHD/i965, nvidia-vaapi-driver;
+//                     exports zero-copy AV_PIX_FMT_DRM_PRIME DMA-BUF descriptors)
+//   3. NVDEC / CUDA  (AV_HWDEVICE_TYPE_CUDA   — native NVIDIA proprietary via runtime dlopen
+//                     of libnvcuvid.so.1)
+//   4. V4L2-M2M      (h264_v4l2m2m / hevc_v4l2m2m — ARM Linux SBCs: RPi, Rockchip, Qualcomm, MTK)
+//   5. LGPL CPU SW   (h264 / hevc, AV_CODEC_FLAG_LOW_DELAY, FF_THREAD_SLICE)
+//
+// Always runtime-validates decoders (opens actual AVCodecContext) before
+// advertising codecs in viewer.video[] so Fedora ffmpeg-free or partial-HW
+// hosts never claim a codec they cannot decode.
+
+#pragma once
+
+#include "core/screen/DecoderLoad.h"
+#include "core/screen/StreamClock.h"
+#include "core/screen/ViewerLink.h"
+#include "source/screen/ScreenMediaSocket.h"
+#include "source/screen/VideoFrameSurface.h"
+
+#include <atomic>
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace dish::source::screen {
+
+enum class VideoCodecId : std::uint8_t {
+    H264,
+    Hevc,
+};
+
+enum class DecoderBackend : std::uint8_t {
+    Vulkan,
+    Vaapi,
+    Cuda,
+    V4l2M2m,
+    Software,
+};
+
+constexpr const char* videoCodecWireName(VideoCodecId codec) noexcept {
+    return codec == VideoCodecId::Hevc ? "hevc" : "h264";
+}
+
+constexpr const char* decoderBackendName(DecoderBackend backend) noexcept {
+    switch (backend) {
+    case DecoderBackend::Vulkan:
+        return "vulkan";
+    case DecoderBackend::Vaapi:
+        return "vaapi";
+    case DecoderBackend::Cuda:
+        return "cuda";
+    case DecoderBackend::V4l2M2m:
+        return "v4l2-m2m";
+    case DecoderBackend::Software:
+        return "software";
+    }
+    return "software";
+}
+
+struct ProbedVideoCodec {
+    VideoCodecId codec = VideoCodecId::H264;
+    std::string wireName;
+    std::vector<DecoderBackend> backends; // Ordered highest-priority first
+};
+
+struct VideoCapabilities {
+    std::vector<ProbedVideoCodec> codecs;
+    std::vector<std::string> advertisedCodecs; // For POST /api/screen viewer.video[]
+
+    bool supports(VideoCodecId codec) const noexcept {
+        for (const auto& entry : codecs) {
+            if (entry.codec == codec && !entry.backends.empty()) { return true; }
+        }
+        return false;
+    }
+
+    const ProbedVideoCodec* find(VideoCodecId codec) const noexcept {
+        for (const auto& entry : codecs) {
+            if (entry.codec == codec) { return &entry; }
+        }
+        return nullptr;
+    }
+};
+
+// Runtime-probes available LGPL hardware and software video decoders by opening
+// actual codec contexts. Never advertises an unopenable codec.
+VideoCapabilities probeVideoCapabilities();
+
+// Parses "hevc" / "h265" / "h264" / "avc" into VideoCodecId.
+std::optional<VideoCodecId> videoCodecFromWireName(std::string_view wireName) noexcept;
+
+// Dedicated VideoDecode thread pulling assembled frames from DecoderLink,
+// decoding with lowest-latency settings along the priority ladder, updating
+// DecoderLoad (M6 BEHIND + M7 decode10us + 2 s stall watchdog + backend
+// fallback), and publishing into VideoFrameExchange with zero TrackedMutex locks.
+class ScreenVideoDecoder {
+  public:
+    struct Callbacks {
+        void* context = nullptr;
+        void (*requestRecoveryWake)(void* context) = nullptr;
+        void (*onFatalDecoderFailure)(void* context) = nullptr;
+    };
+
+    ScreenVideoDecoder(VideoCodecId codec, const std::vector<DecoderBackend>& ladder,
+                       std::uint32_t expectedFps, dish::screen::DecoderLink& link,
+                       const dish::screen::StreamClock& clock, VideoFrameExchange& exchange,
+                       const Callbacks& callbacks);
+    ~ScreenVideoDecoder();
+
+    ScreenVideoDecoder(const ScreenVideoDecoder&) = delete;
+    ScreenVideoDecoder& operator=(const ScreenVideoDecoder&) = delete;
+
+    bool start();
+    void stop();
+
+    // Non-blocking wake called by ScreenMediaReceiver::wakes.frameReady.
+    void wake() const noexcept { signalWakeFd(wakeFd_); }
+
+    DecoderBackend activeBackend() const noexcept {
+        return activeBackend_.load(std::memory_order_acquire);
+    }
+
+    bool failed() const noexcept { return failed_.load(std::memory_order_acquire); }
+
+  private:
+    struct Impl;
+
+    void run() noexcept;
+    bool openAtLadderIndex(std::size_t index) noexcept;
+    void closeCodec() noexcept;
+    bool fallbackToNextBackend() noexcept;
+
+    VideoCodecId codec_ = VideoCodecId::H264;
+    std::vector<DecoderBackend> ladder_;
+    std::size_t ladderIndex_ = 0U;
+    std::uint32_t expectedFps_ = 60U;
+    dish::screen::DecoderLink& link_;
+    const dish::screen::StreamClock& clock_;
+    VideoFrameExchange& exchange_;
+    Callbacks callbacks_{};
+
+    int wakeFd_ = -1;
+    std::atomic<bool> stopping_{false};
+    std::atomic<bool> failed_{false};
+    std::atomic<DecoderBackend> activeBackend_{DecoderBackend::Software};
+    std::thread thread_;
+    Impl* impl_ = nullptr;
+};
+
+} // namespace dish::source::screen

@@ -30,20 +30,36 @@ struct WakeState {
 };
 
 inline WakeState deriveWakeState(int streamingSlotCount, bool controllerActive,
-                                 const reducer::KeepAwakePreferences& prefs) {
-    const reducer::KeepAwakeHold hold =
-        reducer::deriveKeepAwakeHold(prefs, streamingSlotCount, controllerActive);
+                                 const reducer::KeepAwakePreferences& prefs,
+                                 bool screenPictureAwake = false) {
+    const reducer::KeepAwakeHold hold = reducer::deriveKeepAwakeHold(
+        prefs, streamingSlotCount, controllerActive, screenPictureAwake);
     return WakeState{hold.reach, streamingSlotCount, hold.lid};
 }
 
+namespace detail {
+struct DefaultScreenPictureAwake {
+    arch::Observable<bool> off{false};
+};
+} // namespace detail
+
 class WakeStateComposer
-    : public arch::Composer<WakeState, int, bool, reducer::KeepAwakePreferences> {
+    : private detail::DefaultScreenPictureAwake,
+      public arch::Composer<WakeState, int, bool, reducer::KeepAwakePreferences, bool> {
   public:
     WakeStateComposer(const arch::Observable<int>& streamingSlotCount,
                       const arch::Observable<bool>& controllerActive,
                       const arch::Observable<reducer::KeepAwakePreferences>& preferences)
-        : arch::Composer<WakeState, int, bool, reducer::KeepAwakePreferences>(
-              streamingSlotCount, controllerActive, preferences, deriveWakeState) {}
+        : arch::Composer<WakeState, int, bool, reducer::KeepAwakePreferences, bool>(
+              streamingSlotCount, controllerActive, preferences, off, deriveWakeState) {}
+
+    WakeStateComposer(const arch::Observable<int>& streamingSlotCount,
+                      const arch::Observable<bool>& controllerActive,
+                      const arch::Observable<reducer::KeepAwakePreferences>& preferences,
+                      const arch::Observable<bool>& screenPictureAwake)
+        : arch::Composer<WakeState, int, bool, reducer::KeepAwakePreferences, bool>(
+              streamingSlotCount, controllerActive, preferences, screenPictureAwake,
+              deriveWakeState) {}
 };
 
 } // namespace dish::composer

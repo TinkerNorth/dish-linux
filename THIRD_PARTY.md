@@ -44,6 +44,7 @@ today.
 | [OpenSSL libcrypto](#9-openssl-libcrypto) | system | `Apache-2.0` | Dynamically linked against the system libcrypto for the Moonlight-host crypto. | Keep the notice; nothing bundled |
 | [sentry-native](#sentry-native) | 0.17.6 | `MIT` | Official release builds only, the Flatpak included: built from the hash-pinned release bundle and statically linked into `dish`. Absent from source and PR builds. | Keep the copyright and permission notice |
 | [libcurl](#libcurl) | system | `curl` | Official release builds only: dynamically linked against the system libcurl (the runtime's, in the Flatpak) as sentry-native's transport. | Keep the notice; nothing bundled |
+| [FFmpeg (LGPL)](#ffmpeg-libavcodec-libavutil) | system | `LGPL-2.1-or-later` | Optional dynamic link against system `libavcodec` and `libavutil` (strictly LGPL decoders, runtime-probed; zero GPL codecs) for Protocol 6 screen video decoding. | Notice, LGPL text, relink freedom (shared library) |
 
 Three further items are reuse of published facts rather than of code, and are
 covered in [section 6](#6-reused-facts-not-reused-code): SDL's default Switch Pro
@@ -324,6 +325,19 @@ Except as contained in this notice, the name of a copyright holder shall not
 be used in advertising or otherwise to promote the sale, use or other dealings
 in this Software without prior written authorization of the copyright holder.
 ```
+
+### FFmpeg (`libavcodec`, `libavutil`)
+
+FFmpeg `libavcodec` and `libavutil`. SPDX `LGPL-2.1-or-later`. Upstream:
+<https://ffmpeg.org/>.
+
+Optionally dynamically linked for Protocol 6 hardware (Vulkan Video, VA-API,
+NVDEC/CUDA via runtime-loaded `libnvcuvid.so.1`, V4L2-M2M) and software video
+decoding (`src/source/screen/ScreenVideoDecoder.*`). Only LGPL decoder APIs are
+used and every codec is runtime-probed before advertising; zero GPL codecs or
+GPL-licensed FFmpeg components are built or required. Native low-latency audio
+also optionally resolves `libpipewire-0.3.so.0` (MIT) at run time via `dlopen`
+with zero link-time dependency, falling back to SDL2.
 
 ## 4. Catch2
 

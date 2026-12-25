@@ -26,7 +26,7 @@ QMap<QString, models::RememberedScreenGrant> RememberedScreenGrantRepository::re
     for (const auto& entry : doc.array()) {
         if (!entry.isObject()) { continue; }
         auto g = models::RememberedScreenGrant::fromJson(entry.toObject());
-        if (!g.id.isEmpty()) { out.insert(g.id, std::move(g)); }
+        if (!g.id.isEmpty()) { out.insert(g.id, g); }
     }
     return out;
 }
@@ -70,7 +70,7 @@ void RememberedScreenGrantRepository::put(const QString& id,
     if (const auto it = entries.constFind(id); it != entries.cend() && it.value() == normalized) {
         return;
     }
-    entries.insert(id, std::move(normalized));
+    entries.insert(id, normalized);
     writeEntries(entries);
 }
 

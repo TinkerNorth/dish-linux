@@ -165,7 +165,8 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
       featureSettings_(new FeatureSettings(this)), autoReconnectTimer_(new QTimer(this)),
       inhibitor_(std::move(inhibitor)),
       controllerActivity_([this] { return processor_.actuationCount(); }),
-      wakeComposer_(streamingSlotCount_, controllerActivity_.state(), keepAwakeStore_.state()),
+      wakeComposer_(streamingSlotCount_, controllerActivity_.state(), keepAwakeStore_.state(),
+                    screenPictureAwake_),
       wakeController_(wakeComposer_.state(), inhibitor_.get()),
       themeController_(themeStore_.state()), crashController_(crashStore_.state(), &crashBackend_),
       tray_(source::makeSystemTrayIcon()),
@@ -509,10 +510,37 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
     machine_ = source::readMachineIdentity();
     diagnosticsHandoff_ = new source::DiagnosticsHandoff(this);
 
+    source::screen::ScreenSessionManager::HostHooks screenHooks;
+    screenHooks.bindUnboundPads = [this](const QString& connectionId)
+        -> std::vector<source::screen::ScreenSessionManager::BoundPadRecord> {
+        std::vector<source::screen::ScreenSessionManager::BoundPadRecord> bound;
+        for (const auto& slot : state_.slotList) {
+            if (slot.boundConnectionId.has_value() || slot.waitingForController || !slot.bindable) {
+                continue;
+            }
+            const int chosenType = currentTypeForConnection(connectionId, slot.id);
+            setSlotControllerType(slot.id, chosenType);
+            hub_->bind(slot.id, connectionId);
+            bound.push_back({slot.id, slot.name});
+        }
+        return bound;
+    };
+    screenHooks.unbindPads = [this](const std::vector<QString>& slotIds) {
+        for (const QString& slotId : slotIds) { hub_->unbind(slotId); }
+    };
+    screenHooks.raiseWindow = [this] { emit raiseWindowRequested(); };
+    screenManager_ = std::make_unique<source::screen::ScreenSessionManager>(
+        wifi_, &notifications_, &priority_, std::move(screenHooks), this);
+    screenPictureAwakeSub_ = screenManager_->screenPictureAwake().subscribe(
+        [this](bool awake) { screenPictureAwake_.set(awake); }, true);
+
     rebuild();
 }
 
 AppModel::~AppModel() {
+    screenPictureAwakeSub_ = arch::Observable<bool>::Subscription{};
+    if (screenManager_ != nullptr) { screenManager_->shutdown(); }
+    screenManager_.reset();
     benchClock_.reset();
     bench_.reset();
     // Order matters. Stop the input thread first so no further SDL report races

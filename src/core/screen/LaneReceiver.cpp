@@ -91,7 +91,7 @@ void LaneReceiver::echoAndCheckLate(std::uint32_t sendTimeUs, std::uint64_t nowU
         lateClockOrigin_ = offset;
         hasLateOrigin_ = true;
     }
-    const std::int64_t delay = static_cast<std::int64_t>(clockDiff32(offset, lateClockOrigin_));
+    const auto delay = static_cast<std::int64_t>(clockDiff32(offset, lateClockOrigin_));
     oneWayBaseline_.add(delay, nowUs);
     const std::int64_t baseline = oneWayBaseline_.value(nowUs).value_or(delay);
     const std::uint64_t latenessUs =

@@ -57,6 +57,8 @@ set(DISH_KIT_QML_FILES
     src/qml/kit/BindingCard.qml
     src/qml/kit/ControllerCard.qml
     src/qml/kit/PcCard.qml
+    src/qml/kit/AppTile.qml
+    src/qml/kit/PlayCard.qml
     src/qml/kit/DirectOfferCard.qml
     # The shared loading/error/empty states every page binds. See
     # ARCHITECTURE.md §7 "bind all the states".

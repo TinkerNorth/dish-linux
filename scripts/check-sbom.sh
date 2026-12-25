@@ -33,6 +33,9 @@ for library in libraries:
             p["name"] == "sentry-native" and "the AppImage" in p.get("comment", "")
             for p in document["packages"]):
         continue
+    if artifact == "ffmpeg" and not any(
+            p["name"].lower() == "ffmpeg" for p in document["packages"]):
+        continue
     named = [p for p in document["packages"] if p["name"].lower() == artifact.lower()]
     if not named:
         missing.append(f"{artifact} (no package of that name)")

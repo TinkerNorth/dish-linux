@@ -158,7 +158,11 @@ find_package(Qt6 6.7 REQUIRED COMPONENTS Core Gui Network DBus Svg Quick Qml Qui
 qt_standard_project_setup(REQUIRES 6.7)
 # Optional: without qttools the .ts → .qm step is skipped and every qsTr()
 # falls back to its English source string, which still builds a working app.
-find_package(Qt6 6.7 QUIET OPTIONAL_COMPONENTS LinguistTools)
+# GuiPrivate is also optional: when present, ScreenVideoItem renders via direct
+# QRhi textures + Vulkan/EGL DMA-BUF zero-copy; otherwise it falls back cleanly
+# to public QNativeInterface + QImage upload using the same .qsb shader.
+set(QT_NO_PRIVATE_MODULE_WARNING ON)
+find_package(Qt6 6.7 QUIET OPTIONAL_COMPONENTS LinguistTools GuiPrivate)
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SODIUM REQUIRED IMPORTED_TARGET libsodium)
@@ -173,9 +177,51 @@ pkg_check_modules(OPUS   REQUIRED IMPORTED_TARGET opus)
 # Only libcrypto is used; the TLS client itself is Qt Network's.
 find_package(OpenSSL REQUIRED)
 
+# Optional LGPL FFmpeg (libavcodec + libavutil) for Protocol 6 hardware &
+# software screen video decoding. Runtime-probed so partial/ffmpeg-free installs
+# gracefully advertise only decoders that actually open.
+pkg_check_modules(AVCODEC QUIET IMPORTED_TARGET libavcodec)
+pkg_check_modules(AVUTIL  QUIET IMPORTED_TARGET libavutil)
+if(AVCODEC_FOUND AND AVUTIL_FOUND)
+    set(DISH_HAS_FFMPEG ON)
+    message(STATUS "dish: LGPL FFmpeg video decode enabled (libavcodec ${AVCODEC_VERSION}, libavutil ${AVUTIL_VERSION})")
+else()
+    set(DISH_HAS_FFMPEG OFF)
+    message(STATUS "dish: libavcodec/libavutil not found — screen video decode disabled (audio-only)")
+endif()
+
+# Optional PipeWire headers for zero-link-dependency runtime dlopen() 5 ms
+# screen audio playback (falls back seamlessly to SDL2 callback mode).
+pkg_check_modules(PIPEWIRE QUIET IMPORTED_TARGET libpipewire-0.3)
+
+# Optional Vulkan header for Vulkan DMA-BUF zero-copy rendering in ScreenVideoItem.
+include(CheckIncludeFile)
+check_include_file("vulkan/vulkan.h" DISH_HAS_VULKAN_HEADERS)
+
 # The vendored ENet fork (MIT), the transport Moonlight hosts speak on the
 # control stream. See THIRD_PARTY.md.
 add_subdirectory(third_party/enet)
+
+# Pure C bridge for PipeWire runtime dlopen() (compiled with C warnings only,
+# zero link-time dependency on libpipewire-0.3.so.0). Kept in its own
+# subdirectory so clang-tidy's compilation database never picks C flags for
+# C++ headers in src/source/screen/.
+add_library(dish_pw_bridge STATIC
+    src/source/screen/pipewire/PipeWireBridge.h
+    src/source/screen/pipewire/PipeWireBridge.c)
+target_include_directories(dish_pw_bridge PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+if(PIPEWIRE_FOUND)
+    target_compile_definitions(dish_pw_bridge PRIVATE DISH_HAS_PIPEWIRE_HEADERS=1)
+    target_include_directories(dish_pw_bridge SYSTEM PRIVATE ${PIPEWIRE_INCLUDE_DIRS})
+    message(STATUS "dish: PipeWire runtime-dlopen 5 ms audio bridge enabled (headers ${PIPEWIRE_VERSION})")
+endif()
+if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(dish_pw_bridge PRIVATE -Wall -Wextra)
+    if(DISH_ENABLE_WARNINGS)
+        target_compile_options(dish_pw_bridge PRIVATE -Werror)
+    endif()
+endif()
+target_link_libraries(dish_pw_bridge PRIVATE ${CMAKE_DL_LIBS} dish_hardened dish_optimized)
 
 
 # --------------------------------------------------------------------------
@@ -536,6 +582,22 @@ set(DISH_CORE_SOURCES
     src/source/notification/DishNotifications.cpp
     src/source/notification/DesktopNotifier.h
     src/source/notification/DesktopNotifier.cpp
+    # Protocol 6 screen & sound streaming IO edge: raw POSIX UDP media socket,
+    # all-GPU LGPL FFmpeg decoder, wait-free triple-buffered frame exchange,
+    # 5 ms PipeWire/SDL2 audio output, sound-alone MPRIS2, and coordinator.
+    src/source/screen/ScreenMediaSocket.h
+    src/source/screen/ScreenMediaSocket.cpp
+    src/source/screen/ScreenMediaReceiver.h
+    src/source/screen/ScreenMediaReceiver.cpp
+    src/source/screen/VideoFrameSurface.h
+    src/source/screen/ScreenVideoDecoder.h
+    src/source/screen/ScreenVideoDecoder.cpp
+    src/source/screen/ScreenAudioOutput.h
+    src/source/screen/ScreenAudioOutput.cpp
+    src/source/screen/ScreenMpris.h
+    src/source/screen/ScreenMpris.cpp
+    src/source/screen/ScreenSessionManager.h
+    src/source/screen/ScreenSessionManager.cpp
     src/source/inputrate/SlotInputRates.h
     src/source/input/ControllerActivitySource.h
     src/source/inputrate/InputRateStore.h
@@ -742,6 +804,10 @@ if(NOT DISH_SENTRY_DSN STREQUAL "")
     target_compile_definitions(dish_core PRIVATE DISH_HAS_SENTRY=1)
     target_link_libraries(dish_core PRIVATE sentry::sentry)
 endif()
+if(DISH_HAS_FFMPEG)
+    target_compile_definitions(dish_core PUBLIC DISH_HAS_FFMPEG=1)
+    target_link_libraries(dish_core PRIVATE PkgConfig::AVCODEC PkgConfig::AVUTIL)
+endif()
 target_link_libraries(dish_core
     PUBLIC
         Qt6::Core Qt6::Network
@@ -765,7 +831,9 @@ target_link_libraries(dish_core
         # transport. PRIVATE: no dish_core header exposes an OpenSSL or ENet
         # type across the library boundary.
         OpenSSL::Crypto
-        dish_enet)
+        dish_enet
+        dish_pw_bridge
+        ${CMAKE_DL_LIBS})
 
 # AppViewModel and the two role models live here, but their QML identities are
 # declared from the Dish target (src/qml/chrome/ForeignTypes.h). qmltyperegistrar
@@ -785,8 +853,10 @@ set(DISH_UI_SOURCES
     src/UI/common/ExternalLink.h
     src/UI/common/ExternalLink.cpp
     src/main.cpp
-    # Brand glyphs, the bundled UI face and the license manifest, via AUTORCC.
-    resources/icons.qrc)
+    # Brand glyphs, the bundled UI face, precompiled video shaders and the
+    # license manifest, via AUTORCC.
+    resources/icons.qrc
+    resources/shaders.qrc)
 
 qt_add_executable(Dish ${DISH_UI_SOURCES})
 set_target_properties(Dish PROPERTIES OUTPUT_NAME dish)
@@ -811,12 +881,21 @@ endif()
 target_sources(Dish PRIVATE
     src/qml/QmlEntryPoint.h
     src/qml/QmlEntryPoint.cpp
+    src/qml/ScreenVideoItem.h
+    src/qml/ScreenVideoItem.cpp
     src/qml/chrome/ThemeBridge.h
     src/qml/chrome/ThemeBridge.cpp
     src/qml/chrome/TokensBridge.h
     src/qml/chrome/TokensBridge.cpp
     # QML_FOREIGN declarations for dish_core's view-model types; see the header.
     src/qml/chrome/ForeignTypes.h)
+if(Qt6GuiPrivate_FOUND)
+    target_compile_definitions(Dish PRIVATE DISH_HAS_QRHI=1)
+    target_link_libraries(Dish PRIVATE Qt6::GuiPrivate)
+endif()
+if(DISH_HAS_VULKAN_HEADERS)
+    target_compile_definitions(Dish PRIVATE DISH_HAS_VULKAN_HEADERS=1)
+endif()
 
 # DISH_KIT_QML_FILES: the canonical design-kit file list, kept in its own file
 # so the kit reads as a unit rather than as lines lost in this one.
@@ -888,6 +967,7 @@ qt_add_qml_module(Dish
     QML_FILES
         src/qml/Main.qml
         src/qml/AppShell.qml
+        src/qml/ScreenPlaySurface.qml
         src/qml/SessionPopover.qml
         src/qml/UpdatePill.qml
         src/qml/UpdatePopover.qml
@@ -939,7 +1019,9 @@ endif()
 
 # qmltyperegistrar's generated .cpp #includes the bridge headers by BASENAME,
 # so their directory has to be on the include path for it to compile.
-target_include_directories(Dish PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/qml/chrome)
+target_include_directories(Dish PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/qml
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/qml/chrome)
 
 # Bytecode only by default (DISH_QML_AOT_CPP=OFF), so distro .deb/.rpm packages
 # and Flatpak (mutable org.kde.Platform runtime) depend on Qt's public ABI only:
@@ -951,6 +1033,7 @@ if(DISH_QML_AOT_CPP)
         src/UI/common/ExternalLink.cpp
         src/main.cpp
         src/qml/QmlEntryPoint.cpp
+        src/qml/ScreenVideoItem.cpp
         src/qml/chrome/ThemeBridge.cpp
         src/qml/chrome/TokensBridge.cpp)
     get_target_property(_dish_warn_opts dish_warnings INTERFACE_COMPILE_OPTIONS)

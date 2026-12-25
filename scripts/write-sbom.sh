@@ -101,6 +101,7 @@ upstream = [  # dpkg package name pattern -> the upstream name licenses.json use
     (r"^libopus\d+$", "opus", "BSD-3-Clause"),
     (r"^libssl\d", "openssl", "Apache-2.0"),
     (r"^libcurl\d", "libcurl", "curl"),
+    (r"^libav(codec|util)\d+$", "ffmpeg", "LGPL-2.1-or-later"),
 ]
 for line in open(bundled_path, encoding="utf-8"):
     file_name, owner, pkg_version = (line.rstrip("\n").split("\t") + ["", ""])[:3]

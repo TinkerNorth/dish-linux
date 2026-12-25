@@ -122,6 +122,8 @@ Components live in `src/qml/kit/`.
 | `SessionDisclosure` | `DishButton` | A labelled chevron with a spoken summary. The accessible toggle is checked while expanded, including on distribution Qt versions before 6.12. The shell owns compact mode and the session controls. |
 | `ControllerCard` | `Item` | Controllers shows hardware status, supported features and binding state. Its actions are Bind and Open binding. `empty` shows Add a controller. At 1.0× the box is 340 × 218 (`Tokens.cardWidth` and `Tokens.controllerCardHeight`). |
 | `PcCard` | `Item` | Dish 1.0 fixed-box (`340 × 174` at 1.0x, scaling via `Tokens.cardWidth` / `pcCardHeight`) unified Satellite/Moonlight PC card (`P0`–`P29`). |
+| `AppTile` | `AbstractButton` | D-91 desktop app tile (`Tokens.appTileHeight`, 76 px at 1.0x): 24 px `BrandGlyph`, two-line caption slot, 8 px `Theme.success` running dot, and `Theme.primaryFill` + `16 × 3` `Theme.primary` foot bar when selected. |
+| `PlayCard` | `Item` | D-91 / D-94 fixed-box (`340 × 206` at 1.0x, scaling via `Tokens.playCardHeight`) desktop Play card with `PcCard` header, status band with glyph-only `Sound here` / `Stop` or fix action, and fixed 3-column `AppTile` row. |
 | `DirectOfferCard` | `Card` | Quiet Direct USB upgrade offer and hidraw udev/Flatpak recovery callout card for `ControllersPage`. |
 | `DishToolTip` | `ToolTip` | The only tooltip. **Declare it, never attach it**. |
 | `SelectRow` | `AbstractButton` | `selected`, `title`, `subtitle`, `glyph`, `dotToken`, `chipText`, `chipTone`, `picked()`. The one selectable radio row: pad picker, host picker, type card, bind destination. Selected is a 1 px `Theme.primary` border plus `Theme.primaryFill`. |

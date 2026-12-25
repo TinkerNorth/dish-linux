@@ -94,10 +94,24 @@ inline constexpr bool controllerActiveAt(std::int64_t lastInputMs, std::int64_t 
     return nowMs - lastInputMs < timeoutMs;
 }
 
+// 10-minute still-picture lapse (D-91 / D-94): while a PC's picture is actively
+// showing and changing on this device, the display stays awake regardless of
+// KeepAwakePreferences. After 10 minutes with no new decoded picture, the hold
+// lapses until a new picture arrives. Sound alone never holds the display.
+inline constexpr std::int64_t kScreenPictureStillLapseMs = 10LL * 60LL * 1000LL;
+
+inline constexpr bool screenPictureAwakeAt(bool showingPicture, bool surfaceVisible,
+                                           std::int64_t lastFrameMs, std::int64_t nowMs) {
+    if (!showingPicture || !surfaceVisible) { return false; }
+    if (nowMs <= lastFrameMs) { return true; }
+    return (nowMs - lastFrameMs) < kScreenPictureStillLapseMs;
+}
+
 // The one rule the inhibitor is driven from.
 inline constexpr KeepAwakeReach deriveKeepAwakeReach(const KeepAwakePreferences& prefs,
-                                                     int streamingSlotCount,
-                                                     bool controllerActive) {
+                                                     int streamingSlotCount, bool controllerActive,
+                                                     bool screenPictureAwake = false) {
+    if (screenPictureAwake) { return KeepAwakeReach::SystemAndDisplay; }
     if (prefs.mode == KeepAwakeMode::Off) { return KeepAwakeReach::None; }
     if (streamingSlotCount <= 0) { return KeepAwakeReach::None; }
     if (prefs.mode == KeepAwakeMode::WhileControllerActive && !controllerActive) {
@@ -109,8 +123,10 @@ inline constexpr KeepAwakeReach deriveKeepAwakeReach(const KeepAwakePreferences&
 // The reach plus the lid: the lid opt-in widens a hold, like the display one,
 // and never creates one.
 inline constexpr KeepAwakeHold deriveKeepAwakeHold(const KeepAwakePreferences& prefs,
-                                                   int streamingSlotCount, bool controllerActive) {
-    const KeepAwakeReach reach = deriveKeepAwakeReach(prefs, streamingSlotCount, controllerActive);
+                                                   int streamingSlotCount, bool controllerActive,
+                                                   bool screenPictureAwake = false) {
+    const KeepAwakeReach reach =
+        deriveKeepAwakeReach(prefs, streamingSlotCount, controllerActive, screenPictureAwake);
     const bool holdsTheMachine = reach != KeepAwakeReach::None;
     const bool holdsTheLid = prefs.keepAwakeWithLidClosed && holdsTheMachine;
     return KeepAwakeHold{reach, holdsTheLid};

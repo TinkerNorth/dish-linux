@@ -312,7 +312,8 @@ set(DISH_TEST_SOURCES
     test_performance_guards.cpp
     test_screen_wire.cpp
     test_screen_core.cpp
-    test_screen_decisions.cpp)
+    test_screen_decisions.cpp
+    test_screen_decoder.cpp)
 
 add_executable(DishTests ${DISH_TEST_SOURCES})
 target_link_libraries(DishTests

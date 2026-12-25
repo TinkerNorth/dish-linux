@@ -299,6 +299,15 @@ class AppViewModel : public QObject {
     Q_PROPERTY(QVariantMap inputSnapshot READ inputSnapshot NOTIFY inputSnapshotChanged)
     Q_PROPERTY(QVariantMap stickTest READ stickTest NOTIFY stickTestChanged)
 
+    // ── Protocol 6: Play cards, PC Screen & sound, Play surface ──────────────
+    Q_PROPERTY(QVariantList playCards READ playCards NOTIFY screenStateChanged)
+    Q_PROPERTY(bool playSurfaceOpen READ playSurfaceOpen NOTIFY screenStateChanged)
+    Q_PROPERTY(
+        QString playSurfaceConnectionId READ playSurfaceConnectionId NOTIFY screenStateChanged)
+    Q_PROPERTY(QString playSurfaceTitle READ playSurfaceTitle NOTIFY screenStateChanged)
+    Q_PROPERTY(QString playSurfaceStatus READ playSurfaceStatus NOTIFY screenStateChanged)
+    Q_PROPERTY(QString playSurfaceStats READ playSurfaceStats NOTIFY screenStatsChanged)
+
   public:
     explicit AppViewModel(dish::AppModel* model, QObject* parent = nullptr);
 
@@ -836,6 +845,29 @@ class AppViewModel : public QObject {
     Q_INVOKABLE bool captureController(const QString& slotId);
     QVariantMap controllerCapture() const;
 
+    // ── Protocol 6: Play, screen and sound ───────────────────────────────────
+    QVariantList playCards() const;
+    bool playSurfaceOpen() const;
+    QString playSurfaceConnectionId() const;
+    QString playSurfaceTitle() const;
+    QString playSurfaceStatus() const;
+    QString playSurfaceStats() const;
+
+    Q_INVOKABLE QVariantMap screenSectionFor(const QString& connectionId) const;
+    Q_INVOKABLE QString screenCastTvName(const QString& connectionId) const;
+    Q_INVOKABLE bool screenCastSentBySelf(const QString& connectionId) const;
+    Q_INVOKABLE void playScreenApp(const QString& connectionId, const QString& appId);
+    Q_INVOKABLE void showScreenHere(const QString& connectionId);
+    Q_INVOKABLE void showScreenOn(const QString& connectionId, const QString& target);
+    Q_INVOKABLE void stopScreen(const QString& connectionId);
+    Q_INVOKABLE void toggleSoundHere(const QString& connectionId);
+    Q_INVOKABLE void setScreenSoundRoute(const QString& connectionId, const QString& route);
+    Q_INVOKABLE void closeScreenApp(const QString& connectionId, const QString& appId);
+    Q_INVOKABLE void refreshScreenTargets(const QString& connectionId);
+    Q_INVOKABLE void leavePlaySurface();
+    Q_INVOKABLE void setPlaySurfaceVisible(bool visible);
+    Q_INVOKABLE void cancelPendingPlay(const QString& connectionId);
+
   signals:
     // Folds AppModel's stateChanged and the coordinator's connectionsChanged.
     void stateChanged();
@@ -936,6 +968,9 @@ class AppViewModel : public QObject {
     void diagnosticsMailHandedOff(bool viaMailClient, const QString& fileName);
     void reportReadyChanged();
     void controllerCaptureChanged();
+    void screenStateChanged();
+    void screenFrameAvailable();
+    void screenStatsChanged();
 
   private slots:
     void onBluezRadioEvent();

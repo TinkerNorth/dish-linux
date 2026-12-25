@@ -131,7 +131,10 @@ ApplicationWindow {
     // pauses continuous foreground LAN discovery cleanly.
     readonly property bool foregroundVisible: root.visible
                                             && root.visibility !== Window.Minimized
-    onForegroundVisibleChanged: App.setWindowVisible(root.foregroundVisible)
+    onForegroundVisibleChanged: {
+        App.setWindowVisible(root.foregroundVisible);
+        App.setPlaySurfaceVisible(root.foregroundVisible);
+    }
 
     Connections {
         target: App
@@ -254,6 +257,20 @@ ApplicationWindow {
         }
 
         initialItem: AppShell { id: shell }
+    }
+
+    // Clean ScreenPlaySurface seam (Part 1 host; D-94 Part 2 moves this into
+    // a dedicated Window with full desktop chrome).
+    Loader {
+        id: playSurfaceLoader
+        anchors.fill: parent
+        active: App.playSurfaceOpen
+        visible: active
+        sourceComponent: Component {
+            ScreenPlaySurface {
+                onStopRequested: App.leavePlaySurface()
+            }
+        }
     }
 
     Kit.ConfirmDialog {

@@ -35,6 +35,7 @@ CONF
         qt6-base-dev qt6-base-dev-tools qt6-declarative-dev qt6-svg-dev \
         qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools \
         libsodium-dev libsdl2-dev libssl-dev libopus-dev libdbus-1-dev \
+        libavcodec-dev libavutil-dev libpipewire-0.3-dev \
         libcurl4-openssl-dev curl \
         dpkg-dev fakeroot file gzip \
         librsvg2-bin desktop-file-utils appstream lintian
@@ -45,6 +46,7 @@ rpm)
         gcc-c++ cmake ninja-build pkgconf-pkg-config rpm-build \
         qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtsvg-devel qt6-qttools-devel \
         libsodium-devel SDL2-devel openssl-devel opus-devel dbus-devel \
+        libavcodec-free-devel libavutil-free-devel pipewire-devel \
         libcurl-devel \
         librsvg2-tools desktop-file-utils libappstream-glib gzip \
         rpm-sign gnupg2
@@ -66,6 +68,7 @@ CONF
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         build-essential cmake ninja-build pkg-config git ca-certificates pipx \
         libsodium-dev libssl-dev libopus-dev libpulse-dev libudev-dev libusb-1.0-0-dev \
+        libavcodec-dev libavutil-dev libpipewire-0.3-dev \
         libcurl4-openssl-dev libdbus-1-dev \
         libgl1-mesa-dev libegl1-mesa-dev libfontconfig1-dev libxkbcommon-dev libx11-dev \
         libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \

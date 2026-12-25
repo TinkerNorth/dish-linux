@@ -70,9 +70,11 @@ TEST_CASE("the input, USB reader, receive and Moonlight transport threads ask fo
     CHECK(priorityRequestFor(ThreadRole::UsbReader) == PriorityRequest::High);
     CHECK(priorityRequestFor(ThreadRole::Receive) == PriorityRequest::High);
     CHECK(priorityRequestFor(ThreadRole::MoonlightRx) == PriorityRequest::High);
+    CHECK(priorityRequestFor(ThreadRole::MediaReceive) == PriorityRequest::High);
+    CHECK(priorityRequestFor(ThreadRole::ScreenAudio) == PriorityRequest::High);
     for (const ThreadRole role :
          {ThreadRole::Gui, ThreadRole::Heartbeat, ThreadRole::Playout, ThreadRole::AudioCapture,
-          ThreadRole::Update, ThreadRole::Other}) {
+          ThreadRole::VideoDecode, ThreadRole::Update, ThreadRole::Other}) {
         CHECK(priorityRequestFor(role) == PriorityRequest::None);
     }
 }

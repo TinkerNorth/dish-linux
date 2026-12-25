@@ -828,6 +828,34 @@ the OS.
 The window body is always the themed solid `Theme.background`, so no desktop can
 show through a rounded corner on a compositing WM.
 
+### Protocol 6 screen, sound and apps (D-91 / D-94)
+
+| Property / Method | Signature | Meaning |
+|---|---|---|
+| `playCards` | `list` (`NOTIFY screenStateChanged`) | Desktop Play cards for Home's top Play section (`connectionId`, `name`, `address`, `statusText`, `statusTone`, `statusSpinner`, `tilesEnabled`, `tiles[]`, `showSoundHere`, `soundHereOn`, `soundHereDisabled`, `soundOffEverywhere`, `showStop`, `actionsEnabled`, `fixText`, `fixFilled`, `canShowHere`, `canSoundWithScreen`). |
+| `playSurfaceOpen` | `bool` (`NOTIFY screenStateChanged`) | True while a local video stream is active on this device. |
+| `playSurfaceConnectionId` | `string` (`NOTIFY screenStateChanged`) | Connection id driving the active Play surface, or empty. |
+| `playSurfaceTitle` | `string` (`NOTIFY screenStateChanged`) | `<App> · <PC>` (or `<PC>`) heading for the Play surface. |
+| `playSurfaceStatus` | `string` (`NOTIFY screenStateChanged`) | Transient pill status (`Starting…`, `Closing…`, `Stopped responding`) or empty when healthy. |
+| `playSurfaceStats` | `string` (`NOTIFY screenStatsChanged`) | Tabular mono readout (`1920 × 1080 · 60 fps · 14 ms`) while showing locally. |
+| `screenSectionFor(connId)` | `QVariantMap` | PC detail `Screen and sound` projection (`visible`, `allowed`, `screenWord`, `screenHint`, `statusText`, `statusTone`, `apps[]`, `currentShowOn`, `targets[]`, `scanningTargets`, `soundSupported`, `currentSound`, `offerSoundHere`, `offerSoundOff`, `showingHere`, `pictureStats`). |
+| `playScreenApp(connId, appId)` | `void` | Sends sparse `POST /api/screen` for the app (binding connected unbound pads with an actionable `Undo` toast when the card stays in view). |
+| `showScreenHere(connId)` | `void` | Brings the PC's picture to this device (`video: "self"`). |
+| `showScreenOn(connId, target)` | `void` | Routes the PC's picture to a Cast target (`video: "cast:..."`). |
+| `stopScreen(connId)` | `void` | Stops the picture (`video: "none"`). |
+| `toggleSoundHere(connId)` | `void` | Toggles PC sound between this device (`audio: "self"`) and the picture (`audio: "picture"`). |
+| `setScreenSoundRoute(connId, route)` | `void` | Explicit `audio` route (`"picture"`, `"self"`, `"none"`). |
+| `closeScreenApp(connId, appId)` | `void` | Sends `DELETE /api/screen/apps/{id}`. |
+| `refreshScreenTargets(connId)` | `void` | Fetches `GET /api/screen/targets` to refresh Cast targets. |
+| `leavePlaySurface()` | `void` | Stops local picture (`video: "none"`) and its attached sound. |
+| `setPlaySurfaceVisible(visible)` | `void` | Suspends or resumes the 10-minute still-picture display-wake hold. |
+| `cancelPendingPlay(connId)` | `void` | Cancels a tile press queued while the PC was connecting/disconnected. |
+| `triggerToastAction(token)` | `void` | Invokes a one-shot per-toast action callback (e.g., `Undo`) registered on `DishNotifications`. |
+
+Signals: `screenStateChanged()`, `screenFrameAvailable()`, `screenStatsChanged()`, `toastRequested(message, severity, actionLabel, actionToken)`.
+
+`ScreenVideoItem` (`QQuickItem`, registered in `Dish.Chrome`) renders live decoded frames from `ScreenSessionManager::frameExchange()` aspect-fitted onto `Theme.pictureGround` (`#000000`) via precompiled BT.709 NV12/P010 `.qsb` shaders and zero-copy DMA-BUF (EGL/Vulkan) or `QRhiTexture` upload.
+
 ## Examples
 
 Stream a telemetry value:

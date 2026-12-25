@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 Dish contributors.
+//
+// Low-latency 48 kHz stereo 5 ms (240 frames) screen-sound audio playback.
+// Uses a lock-free SPSC PlaybackBuffer pulled by ThreadRole::ScreenAudio:
+//   1. Native PipeWire via runtime dlopen("libpipewire-0.3.so.0") with
+//      PW_KEY_NODE_LATENCY = "240/48000".
+//   2. Seamless fallback to SDL2 callback-mode default device (covers Flatpak
+//      pipewire-pulse, PulseAudio, ALSA with zero extra link dependencies).
+// Detects audio device removal / sink loss and triggers onDeviceLost() so the
+// coordinator writes POST /api/screen {"audio":"none"} (never "picture").
+
+#pragma once
+
+#include "core/screen/PlaybackBuffer.h"
+#include "core/screen/SoundDecoder.h"
+#include "core/screen/ViewerLink.h"
+#include "source/screen/pipewire/PipeWireBridge.h"
+#include "source/screen/ScreenMediaSocket.h"
+#include "source/system/ThreadPriority.h"
+
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <thread>
+
+namespace dish::source::screen {
+
+enum class AudioOutputBackend : std::uint8_t {
+    None,
+    PipeWire,
+    Sdl2,
+    ManualTest, // Headless deterministic test mode (pullSamples driven directly)
+};
+
+constexpr const char* audioOutputBackendName(AudioOutputBackend backend) noexcept {
+    switch (backend) {
+    case AudioOutputBackend::None:
+        return "none";
+    case AudioOutputBackend::PipeWire:
+        return "pipewire";
+    case AudioOutputBackend::Sdl2:
+        return "sdl2";
+    case AudioOutputBackend::ManualTest:
+        return "manual";
+    }
+    return "none";
+}
+
+class ScreenAudioOutput {
+  public:
+    using DeviceLostCallback = std::function<void()>;
+
+    ScreenAudioOutput(dish::screen::SoundLink& link, DeviceLostCallback onDeviceLost = {},
+                      PriorityRequester* priority = nullptr);
+    ~ScreenAudioOutput();
+
+    ScreenAudioOutput(const ScreenAudioOutput&) = delete;
+    ScreenAudioOutput& operator=(const ScreenAudioOutput&) = delete;
+
+    // Starts the decode pump and opens PipeWire (or SDL2 fallback).
+    // If `headlessManual` is true, skips OS audio device open so unit tests and
+    // DishLockLawTests can drive pullSamples() directly on ThreadRole::ScreenAudio.
+    bool start(bool headlessManual = false);
+    void stop();
+
+    // Non-blocking wake called by ScreenMediaReceiver::wakes.soundReady.
+    void wake() const noexcept { signalWakeFd(wakeFd_); }
+
+    // Hot-path audio callback entrypoint (runs on ThreadRole::ScreenAudio with
+    // zero locks and zero heap allocations).
+    void pullSamples(std::int16_t* dstInterleavedStereo, std::size_t frames) noexcept;
+
+    AudioOutputBackend backend() const noexcept { return backend_.load(std::memory_order_acquire); }
+    std::uint32_t underruns() const noexcept { return playback_.timesDry(); }
+
+  private:
+    void decodeLoop() noexcept;
+    bool openBackend(bool headlessManual) noexcept;
+    void closeBackend() noexcept;
+    void handleDeviceLost() noexcept;
+
+    static void pipeWirePullThunk(void* userdata, std::int16_t* dst, std::size_t frames) noexcept;
+    static void pipeWireLostThunk(void* userdata) noexcept;
+    static void sdlAudioCallback(void* userdata, std::uint8_t* stream, int len) noexcept;
+
+    dish::screen::SoundLink& link_;
+    DeviceLostCallback onDeviceLost_;
+    PriorityRequester* priority_ = nullptr;
+
+    dish::screen::PlaybackBuffer playback_;
+    dish::screen::SoundDecoder decoder_;
+    int wakeFd_ = -1;
+    std::atomic<bool> stopping_{false};
+    std::atomic<bool> deviceLostNotified_{false};
+    std::atomic<AudioOutputBackend> backend_{AudioOutputBackend::None};
+    std::thread decodeThread_;
+
+    DishPipeWireStream* pwStream_ = nullptr;
+    std::uint32_t sdlDeviceId_ = 0U;
+    bool sdlAudioInited_ = false;
+    int initialSdlPlaybackCount_ = -1;
+};
+
+} // namespace dish::source::screen

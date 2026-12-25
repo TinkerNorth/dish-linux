@@ -14,12 +14,25 @@
 #include "core/moonlight/MoonlightSessionMachine.h"
 #include "core/moonlight/MoonlightTelemetry.h"
 #include "core/moonlight/MoonlightTouchDiffer.h"
+#include "core/screen/MediaCrypto.h"
+#include "core/screen/ScreenWire.h"
+#include "core/screen/StreamClock.h"
+#include "core/screen/ViewerLink.h"
 #include "core/thread/TrackedMutex.h"
 #include "repository/MoonlightHostRepository.h"
 #include "source/moonlight/MoonlightManager.h"
 #include "source/moonlight/MoonlightSession.h"
+#include "source/screen/ScreenAudioOutput.h"
+#include "source/screen/ScreenMediaReceiver.h"
+#include "source/screen/ScreenMediaSocket.h"
+#include "source/screen/ScreenVideoDecoder.h"
+#include "source/screen/VideoFrameSurface.h"
 
 #include <catch2/catch_test_macros.hpp>
+
+#include <opus/opus.h>
+#include <sodium.h>
+#include <unistd.h>
 
 #include <QSslSocket>
 #include <QString>
@@ -30,8 +43,10 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cstring>
 #include <functional>
 #include <map>
+#include <memory>
 #include <set>
 #include <span>
 #include <sstream>
@@ -77,6 +92,12 @@ constexpr std::array<LockName, 0> kReceiveMayAcquire{};
 constexpr std::array<LockName, 0> kAudioCaptureMayAcquire{};
 
 constexpr std::array<LockName, 0> kMoonlightRxMayAcquire{};
+
+constexpr std::array<LockName, 0> kMediaReceiveMayAcquire{};
+
+constexpr std::array<LockName, 0> kVideoDecodeMayAcquire{};
+
+constexpr std::array<LockName, 0> kScreenAudioMayAcquire{};
 
 // The Linux sendto is MSG_DONTWAIT and carries no marker. A Direct pad's hidraw write holds
 // hid.write on the claim's output worker, off every role here, and the rig's fake gateway never
@@ -681,4 +702,206 @@ TEST_CASE("lock law 7: Moonlight hot paths take zero locks on SdlInput, UsbReade
     INFO("cycle: " << joined(cycle));
     CHECK_FALSE(cyclic);
     expectExactly("Moonlight order law", edges, kOrderMayNest);
+}
+
+TEST_CASE("lock law 8: Protocol 6 media hot paths take zero locks on MediaReceive, VideoDecode and "
+          "ScreenAudio",
+          "[lockstats][laws][screen]") {
+    namespace scr = dish::screen;
+    namespace sscr = dish::source::screen;
+
+    REQUIRE(sodium_init() >= 0);
+    lockstats::reset();
+
+    const int rxSock = sscr::openMediaSocket();
+    const int txSock = sscr::openMediaSocket();
+    REQUIRE(rxSock >= 0);
+    REQUIRE(txSock >= 0);
+
+    const auto txPeer = sscr::makeIpv4Peer("127.0.0.1", sscr::mediaSocketPort(txSock));
+    const auto rxPeer = sscr::makeIpv4Peer("127.0.0.1", sscr::mediaSocketPort(rxSock));
+    REQUIRE(txPeer.has_value());
+    REQUIRE(rxPeer.has_value());
+
+    scr::PairingKey pairing{};
+    pairing.fill(0x19U);
+    scr::StreamSalt streamSalt{};
+    streamSalt.fill(0x28U);
+    scr::ViewerSalt viewerSalt;
+    std::fill_n(viewerSalt.data(), viewerSalt.size(), std::uint8_t{0x37U});
+    constexpr std::uint32_t kStreamId = 0x51C00108U;
+
+    scr::StreamKeys keys;
+    keys.up = scr::deriveMediaKey(pairing, streamSalt, viewerSalt, scr::Direction::ClientToHost,
+                                  kStreamId);
+    keys.down = scr::deriveMediaKey(pairing, streamSalt, viewerSalt, scr::Direction::HostToClient,
+                                    kStreamId);
+
+    scr::StreamOffer offer;
+    offer.streamId = kStreamId;
+    offer.cipher = scr::MediaCipher::ChaCha20Poly1305;
+    offer.maxFrameBytes = 65536U;
+    offer.reportEveryFrames = 1U;
+    offer.frameIntervalUs = 16'667U;
+
+    scr::StreamClock clock;
+    scr::DecoderLink decLink;
+    decLink.takesKeyframe.store(true, std::memory_order_release);
+    scr::SoundLink sndLink;
+    scr::ViewerCounters counters;
+    sscr::VideoFrameExchange exchange;
+
+    sscr::ScreenAudioOutput audioOut(sndLink);
+    REQUIRE(audioOut.start(/*headlessManual=*/true));
+
+    const sscr::VideoCapabilities caps = sscr::probeVideoCapabilities();
+    const sscr::ProbedVideoCodec* h264 = caps.find(sscr::VideoCodecId::H264);
+    const bool hasSwH264 =
+        h264 != nullptr && std::find(h264->backends.begin(), h264->backends.end(),
+                                     sscr::DecoderBackend::Software) != h264->backends.end();
+
+    std::unique_ptr<sscr::ScreenVideoDecoder> decoder;
+    if (hasSwH264) {
+        sscr::ScreenVideoDecoder::Callbacks decCbs;
+        decoder = std::make_unique<sscr::ScreenVideoDecoder>(
+            sscr::VideoCodecId::H264,
+            std::vector<sscr::DecoderBackend>{sscr::DecoderBackend::Software}, 60U, decLink, clock,
+            exchange, decCbs);
+        REQUIRE(decoder->start());
+    }
+
+    struct WakeCtx {
+        sscr::ScreenVideoDecoder* dec;
+        sscr::ScreenAudioOutput* aud;
+    } wakeCtx{decoder.get(), &audioOut};
+
+    sscr::ScreenMediaReceiver::Wakes wakes;
+    wakes.context = &wakeCtx;
+    wakes.frameReady = [](void* c) {
+        auto* ctx = static_cast<WakeCtx*>(c);
+        if (ctx->dec != nullptr) { ctx->dec->wake(); }
+    };
+    wakes.soundReady = [](void* c) { static_cast<WakeCtx*>(c)->aud->wake(); };
+
+    sscr::ScreenMediaReceiver receiver(rxSock, *txPeer, offer, keys, clock, decLink, sndLink,
+                                       counters, wakes);
+    REQUIRE(receiver.start());
+
+    scr::MediaSeal hostDown;
+    REQUIRE(hostDown.arm(scr::MediaCipher::ChaCha20Poly1305, keys.down, kStreamId));
+
+    int opusErr = 0;
+    OpusEncoder* opusEnc = opus_encoder_create(static_cast<opus_int32>(scr::kSoundRateHz),
+                                               static_cast<int>(scr::kSoundChannels),
+                                               OPUS_APPLICATION_RESTRICTED_LOWDELAY, &opusErr);
+    REQUIRE(opusEnc != nullptr);
+    REQUIRE(opusErr == OPUS_OK);
+
+    // Valid 16x16 H.264 Baseline Annex-B I_PCM IDR frame.
+    std::vector<std::uint8_t> h264Frame = {
+        0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0xC0, 0x0A, 0xDD, 0xC4, 0x00, 0x00, 0x00, 0x01,
+        0x68, 0xCE, 0x38, 0x80, 0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x86, 0x80,
+    };
+    h264Frame.insert(h264Frame.end(), 256U, 0x80U);
+    h264Frame.insert(h264Frame.end(), 64U, 0x60U);
+    h264Frame.insert(h264Frame.end(), 64U, 0xA0U);
+    h264Frame.push_back(0x80U);
+
+    std::array<std::int16_t, scr::kSoundPacketFrames * scr::kSoundChannels> silentPcm{};
+    std::array<std::uint8_t, 256> opusPkt{};
+    const int opusLen =
+        opus_encode(opusEnc, silentPcm.data(), static_cast<int>(scr::kSoundPacketFrames),
+                    opusPkt.data(), static_cast<opus_int32>(opusPkt.size()));
+    REQUIRE(opusLen > 0);
+
+    std::atomic<std::uint64_t> audioCallbacks{0};
+    {
+        const Worker audioPull(dt::ThreadRole::ScreenAudio, 5ms, [&](std::uint32_t) {
+            std::array<std::int16_t, scr::kSoundPacketFrames * scr::kSoundChannels> outPcm{};
+            audioOut.pullSamples(outPcm.data(), scr::kSoundPacketFrames);
+            audioCallbacks.fetch_add(1, std::memory_order_relaxed);
+        });
+
+        std::uint64_t pktNo = 1ULL;
+        std::array<std::uint8_t, 1500> inner{};
+        std::array<std::uint8_t, 1600> dgram{};
+        for (std::uint32_t i = 1U; i <= 40U; ++i) {
+            scr::VideoHeader vh;
+            vh.flags = scr::kVideoFlagKeyframe;
+            vh.frame = i;
+            vh.refFrame = 0U;
+            vh.frameBytes = static_cast<std::uint32_t>(h264Frame.size());
+            vh.dataShards = 1U;
+            vh.parityShards = 0U;
+            vh.shard = 0U;
+            vh.sendTimeUs = static_cast<std::uint32_t>(clock.nowUs());
+            vh.captureAgeUs = 0U;
+            const std::size_t vOff = scr::encodeVideoHeader(vh, inner);
+            std::memcpy(inner.data() + vOff, h264Frame.data(), h264Frame.size());
+            const std::size_t vLen =
+                hostDown.seal(pktNo++, inner.data(), vOff + h264Frame.size(), dgram.data());
+            const ssize_t vSent =
+                ::sendto(txSock, dgram.data(), vLen, 0, reinterpret_cast<const sockaddr*>(&*rxPeer),
+                         sizeof(*rxPeer));
+            static_cast<void>(vSent);
+
+            scr::AudioHeader ah;
+            ah.seq = i;
+            ah.sendTimeUs = static_cast<std::uint32_t>(clock.nowUs());
+            ah.captureAgeUs = 0U;
+            const std::span<const std::uint8_t> opusSpan(opusPkt.data(),
+                                                         static_cast<std::size_t>(opusLen));
+            const std::size_t aOff =
+                scr::encodeAudio(ah, opusSpan, std::span<const std::uint8_t>{}, inner);
+            const std::size_t aLen = hostDown.seal(pktNo++, inner.data(), aOff, dgram.data());
+            const ssize_t aSent =
+                ::sendto(txSock, dgram.data(), aLen, 0, reinterpret_cast<const sockaddr*>(&*rxPeer),
+                         sizeof(*rxPeer));
+            static_cast<void>(aSent);
+
+            if (!hasSwH264) {
+                const dt::ScopedThreadRole decRole(dt::ThreadRole::VideoDecode);
+                scr::ReadyFrame rf;
+                if (decLink.ready.pop(&rf, 1U) == 1U) {
+                    const std::uint8_t sl = rf.slot;
+                    decLink.givenBack.push(&sl, 1U);
+                }
+            }
+            static_cast<void>(exchange.acquireLatest());
+            std::this_thread::sleep_for(5ms);
+        }
+
+        const auto deadline = hp::Clock::now() + 2s;
+        while ((audioCallbacks.load() < 10U || (hasSwH264 && exchange.frameCount() < 5U)) &&
+               hp::Clock::now() < deadline) {
+            static_cast<void>(exchange.acquireLatest());
+            std::this_thread::sleep_for(5ms);
+        }
+    }
+
+    receiver.stop();
+    if (decoder != nullptr) { decoder->stop(); }
+    audioOut.stop();
+    opus_encoder_destroy(opusEnc);
+    ::close(rxSock);
+    ::close(txSock);
+
+    const lockstats::Snapshot snap = lockstats::snapshot();
+    REQUIRE(snap.overflows == 0U);
+    CHECK(audioCallbacks.load() >= 10U);
+    if (hasSwH264) { CHECK(exchange.frameCount() >= 5U); }
+
+    expectExactly("MediaReceive law", acquiredBy(snap, dt::ThreadRole::MediaReceive),
+                  kMediaReceiveMayAcquire);
+    expectExactly("VideoDecode law", acquiredBy(snap, dt::ThreadRole::VideoDecode),
+                  kVideoDecodeMayAcquire);
+    expectExactly("ScreenAudio law", acquiredBy(snap, dt::ThreadRole::ScreenAudio),
+                  kScreenAudioMayAcquire);
+    expectExactly("Screen blocking law", pairsOf(snap.blocking), kBlockingMayHold);
+    const PairSet edges = pairsOf(snap.edges);
+    std::vector<std::string> cycle;
+    const bool cyclic = findCycle(edges, cycle);
+    INFO("cycle: " << joined(cycle));
+    CHECK_FALSE(cyclic);
+    expectExactly("Screen order law", edges, kOrderMayNest);
 }

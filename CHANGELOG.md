@@ -18,6 +18,28 @@ the repos share a version number.
 
 ## [Unreleased]
 
+### Added
+
+- **Protocol 6 screen, sound and apps streaming (Part 1)** `[wire-coordinated]`:
+  - Protocol 6 control plane (`kProtocolVersion = 6`, `host.screen`/`host.sound`,
+    `hostFeatures.screen` negotiation, 4-byte `screenEpoch` in `HEARTBEAT`,
+    `0x0018 SCREEN_STATE`, `/api/screen` sparse writes, `/api/screen/targets`,
+    persisted per-PC `RememberedScreenGrant`).
+  - Vector-verified pure C++20 media core (`GF(2^8)` Cauchy RS, sliding replay
+    window, HKDF-SHA256 + AES-256-GCM/ChaCha20-Poly1305, 40-byte M7 `REPORT`,
+    M6/M7 `DecoderLoad`, M8 `WindowedMinimum`, 5 ms Opus `SoundDecoder` with
+    `REDUNDANT` recovery, `PlaybackBuffer`, and `ScreenDecisions`).
+  - Raw POSIX UDP media socket (`AF41`, `IP_PMTUDISC_DO`, 4 MiB `SO_RCVBUF`,
+    `recvmmsg`, `ppoll`+`eventfd`), all-GPU LGPL FFmpeg decoder priority ladder
+    (Vulkan Video, VA-API with zero-copy DMA-BUF export, runtime-loaded
+    NVDEC/CUDA, V4L2-M2M, LGPL CPU SW fallback), zero-copy Qt 6 QRhi
+    `ScreenVideoItem` with precompiled BT.709 NV12/P010 `.qsb` shaders, 5 ms
+    runtime-loaded PipeWire / SDL2 callback audio output with unplug handling,
+    and sound-alone MPRIS2 (`PC sound`).
+  - Home `Play` cards (`PlayCard`, `AppTile`), PC detail `Screen and sound`
+    section, per-toast `Undo` action channel for bindings made by playing,
+    10-minute still-picture display-wake lapse, and `ScreenPlaySurface` seam.
+
 ### Changed
 
 - Add a binding stays beside the Home title while you scroll. Connections

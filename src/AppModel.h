@@ -63,6 +63,7 @@
 #include "source/http/SatelliteCatalogRepository.h"
 #include "source/notification/DesktopNotifier.h"
 #include "source/notification/DishNotifications.h"
+#include "source/screen/ScreenSessionManager.h"
 #include "source/store/BackgroundPreferenceStore.h"
 #include "source/store/ControllerDbPreferenceStore.h"
 #include "source/store/ControllerTypeStore.h"
@@ -151,6 +152,11 @@ class AppModel : public QObject {
     // The app's in-app toast bus, including one-shot per-toast actions (e.g.
     // Undo for D-91 bindings made by playing).
     source::DishNotifications* notifications() { return &notifications_; }
+    // Protocol 6 screen, sound and app streaming coordinator.
+    source::screen::ScreenSessionManager* screenManager() { return screenManager_.get(); }
+    const source::screen::ScreenSessionManager* screenManager() const {
+        return screenManager_.get();
+    }
 
     // The derived wake intent, where `reach` is how far the hold reaches.
     // Read-only; the header's streaming pill subscribes to it.
@@ -422,6 +428,7 @@ class AppModel : public QObject {
     // "versionMismatch" / "unreachable" / "pending". Forwarded verbatim so the
     // sheet can match on its own target.
     void pairingFailed(const QString& connectionId, const QString& reasonToken);
+    void raiseWindowRequested();
 
   private:
     // One Moonlight-bound pad's four hot-path senders, empty when it has no session to send
@@ -700,6 +707,7 @@ class AppModel : public QObject {
     arch::Observable<int> streamingSlotCount_{0};
     source::KeepAwakePreferenceStore keepAwakeStore_;
     source::ControllerActivitySource controllerActivity_;
+    arch::Observable<bool> screenPictureAwake_{false};
     composer::WakeStateComposer wakeComposer_;
     composer::WakeStateController wakeController_;
     arch::Observable<reducer::KeepAwakePreferences>::Subscription keepAwakePrefsSub_;
@@ -910,6 +918,8 @@ class AppModel : public QObject {
     // talks to both and holds a subscription to the preference store.
     source::ControllerDbPreferenceStore controllerDbPrefs_;
     source::DishNotifications notifications_;
+    std::unique_ptr<source::screen::ScreenSessionManager> screenManager_;
+    arch::Observable<bool>::Subscription screenPictureAwakeSub_;
     std::unique_ptr<source::controllerdb::ControllerDbStore> controllerDbStore_;
     std::unique_ptr<source::controllerdb::HttpControllerDbGateway> controllerDbGateway_;
     composer::ControllerDbCoordinator* controllerDbCoordinator_ = nullptr;

@@ -34,7 +34,7 @@ constexpr std::uint8_t mul(std::uint8_t a, std::uint8_t b) noexcept {
 constexpr std::array<std::uint8_t, kFieldSize> makeInverseTable() noexcept {
     std::array<std::uint8_t, kFieldSize> inv{};
     for (std::size_t x = 1; x < kFieldSize; ++x) {
-        std::uint8_t power = static_cast<std::uint8_t>(x);
+        auto power = static_cast<std::uint8_t>(x);
         std::uint8_t out = 1U;
         // x^254 = x^-1 in GF(2^8)*; 254 = 0b11111110.
         for (unsigned bit = 0U; bit < 8U; ++bit) {
