@@ -159,6 +159,178 @@ TEST_CASE("ScreenVideoDecoder: decodes real H.264 Annex-B I_PCM frame end-to-end
 #endif
 }
 
+TEST_CASE("ScreenVideoDecoder: validates strictly 2-plane semi-planar DMA-BUF formats and rejects "
+          "3-plane YUV420P",
+          "[screen][decoder]") {
+    constexpr std::uint32_t kDrmFormatYuv420 = 0x32315559U; // 'YU12'
+    bool isP010 = false;
+
+    // Valid single-layer NV12 and P010.
+    CHECK(validateDmaBufLayerFormats({kDrmFormatNv12, 0U, 0U, 0U}, {2U, 0U, 0U, 0U}, 1U, isP010));
+    CHECK_FALSE(isP010);
+    CHECK(validateDmaBufLayerFormats({kDrmFormatP010, 0U, 0U, 0U}, {2U, 0U, 0U, 0U}, 1U, isP010));
+    CHECK(isP010);
+
+    // Valid two-layer R8+GR88 and R16+GR32.
+    CHECK(validateDmaBufLayerFormats({kDrmFormatR8, kDrmFormatGr88, 0U, 0U}, {1U, 1U, 0U, 0U}, 2U,
+                                     isP010));
+    CHECK_FALSE(isP010);
+    CHECK(validateDmaBufLayerFormats({kDrmFormatR16, kDrmFormatGr1616, 0U, 0U}, {1U, 1U, 0U, 0U},
+                                     2U, isP010));
+    CHECK(isP010);
+
+    // Must reject 3-plane YUV420P (both single-layer and 3-layer forms), 1-plane, and mismatched.
+    CHECK_FALSE(
+        validateDmaBufLayerFormats({kDrmFormatYuv420, 0U, 0U, 0U}, {3U, 0U, 0U, 0U}, 1U, isP010));
+    CHECK_FALSE(validateDmaBufLayerFormats({kDrmFormatR8, kDrmFormatR8, kDrmFormatR8, 0U},
+                                           {1U, 1U, 1U, 0U}, 3U, isP010));
+    CHECK_FALSE(
+        validateDmaBufLayerFormats({kDrmFormatR8, 0U, 0U, 0U}, {1U, 0U, 0U, 0U}, 1U, isP010));
+    CHECK_FALSE(validateDmaBufLayerFormats({kDrmFormatR8, kDrmFormatR8, 0U, 0U}, {1U, 1U, 0U, 0U},
+                                           2U, isP010));
+}
+
+TEST_CASE("VideoFrameExchange: allowDmaBuf latch switches decoder to CPU fallback",
+          "[screen][decoder]") {
+    VideoFrameExchange exchange;
+    CHECK(exchange.dmaBufAllowed());
+    exchange.setDmaBufAllowed(false);
+    CHECK_FALSE(exchange.dmaBufAllowed());
+    exchange.clear();
+    // Stays disabled after clear() so the same non-DMA-BUF backend does not re-fail.
+    CHECK_FALSE(exchange.dmaBufAllowed());
+    exchange.setDmaBufAllowed(true);
+    CHECK(exchange.dmaBufAllowed());
+}
+
+TEST_CASE("ScreenVideoDecoder: 16-error fallback resets behind/decode10us, bumps life, and "
+          "triggers fatal failure when ladder is exhausted",
+          "[screen][decoder]") {
+#ifndef DISH_HAS_FFMPEG
+    SKIP("FFmpeg not enabled in this build");
+#else
+    const VideoCapabilities caps = probeVideoCapabilities();
+    const ProbedVideoCodec* h264 = caps.find(VideoCodecId::H264);
+    if (h264 == nullptr || std::find(h264->backends.begin(), h264->backends.end(),
+                                     DecoderBackend::Software) == h264->backends.end()) {
+        SKIP("LGPL H.264 software decoder not present on this host");
+    }
+
+    const std::array<std::uint8_t, 16> corrupt{0x00, 0x00, 0x00, 0x01, 0x67, 0xFF, 0xFF, 0xFF,
+                                               0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+
+    // 1. Two-step ladder: 16 corrupt frames trigger fallback, clear stale
+    //    behind/decode10us, bump life, and recover on the next backend.
+    {
+        StreamClock clock;
+        DecoderLink link;
+        link.behind.store(true, std::memory_order_release);
+        link.decode10us.store(1234U, std::memory_order_release);
+        VideoFrameExchange exchange;
+
+        std::atomic<int> recoveryWakes{0};
+        std::atomic<int> fatalCalls{0};
+        struct Ctx {
+            std::atomic<int>* wakes;
+            std::atomic<int>* fatals;
+        } ctx{&recoveryWakes, &fatalCalls};
+
+        ScreenVideoDecoder::Callbacks cbs;
+        cbs.context = &ctx;
+        cbs.requestRecoveryWake = [](void* c) { static_cast<Ctx*>(c)->wakes->fetch_add(1); };
+        cbs.onFatalDecoderFailure = [](void* c) { static_cast<Ctx*>(c)->fatals->fetch_add(1); };
+
+        ScreenVideoDecoder decoder(VideoCodecId::H264,
+                                   {DecoderBackend::Software, DecoderBackend::Software}, 60U, link,
+                                   clock, exchange, cbs);
+        REQUIRE(decoder.start());
+
+        for (std::uint32_t i = 1U; i <= 20U && link.life.load(std::memory_order_acquire) == 0U;
+             ++i) {
+            const ReadyFrame rf{corrupt.data(),
+                                static_cast<std::uint32_t>(corrupt.size()),
+                                i,
+                                0U,
+                                static_cast<std::uint8_t>(i & 0x0FU),
+                                true};
+            while (link.ready.push(&rf, 1U) == 0U) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            decoder.wake();
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (link.life.load(std::memory_order_acquire) == 0U &&
+               std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        REQUIRE(link.life.load(std::memory_order_acquire) >= 1U);
+        CHECK_FALSE(link.behind.load(std::memory_order_acquire));
+        CHECK(link.decode10us.load(std::memory_order_acquire) == 0U);
+        CHECK(recoveryWakes.load() >= 1);
+        CHECK(fatalCalls.load() == 0);
+        CHECK_FALSE(decoder.failed());
+
+        // Drain any returned slots, then decode a valid keyframe at the new life.
+        std::uint8_t returned = 0U;
+        while (link.givenBack.pop(&returned, 1U) == 1U) {}
+        const auto valid = make16x16H264IPcmFrame(0x80U, 0x60U, 0xA0U);
+        const std::uint32_t newLife = link.life.load(std::memory_order_acquire);
+        for (std::uint32_t i = 100U; i <= 102U; ++i) {
+            const ReadyFrame rf{valid.data(), static_cast<std::uint32_t>(valid.size()), i,
+                                newLife,      static_cast<std::uint8_t>(i & 0x0FU),     true};
+            REQUIRE(link.ready.push(&rf, 1U) == 1U);
+            decoder.wake();
+        }
+        const auto recoverDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (exchange.frameCount() == 0ULL &&
+               std::chrono::steady_clock::now() < recoverDeadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        CHECK(exchange.frameCount() >= 1ULL);
+        decoder.stop();
+    }
+
+    // 2. Single-step ladder: exhausting all backends sets failed() and invokes fatal callback.
+    {
+        StreamClock clock;
+        DecoderLink link;
+        VideoFrameExchange exchange;
+        std::atomic<int> fatalCalls{0};
+        ScreenVideoDecoder::Callbacks cbs;
+        cbs.context = &fatalCalls;
+        cbs.onFatalDecoderFailure = [](void* c) {
+            static_cast<std::atomic<int>*>(c)->fetch_add(1);
+        };
+
+        ScreenVideoDecoder decoder(VideoCodecId::H264, {DecoderBackend::Software}, 60U, link, clock,
+                                   exchange, cbs);
+        REQUIRE(decoder.start());
+        for (std::uint32_t i = 1U; i <= 20U && !decoder.failed(); ++i) {
+            const ReadyFrame rf{corrupt.data(),
+                                static_cast<std::uint32_t>(corrupt.size()),
+                                i,
+                                0U,
+                                static_cast<std::uint8_t>(i & 0x0FU),
+                                true};
+            while (link.ready.push(&rf, 1U) == 0U && !decoder.failed()) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            decoder.wake();
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (!decoder.failed() && std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        CHECK(decoder.failed());
+        CHECK(fatalCalls.load() == 1);
+        decoder.stop();
+    }
+#endif
+}
+
 TEST_CASE("ScreenMediaSocket + ScreenMediaReceiver: loopback sealed VIDEO + AUDIO transfer",
           "[screen][udp][socket]") {
     REQUIRE(sodium_init() >= 0);

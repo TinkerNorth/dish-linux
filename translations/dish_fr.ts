@@ -3222,10 +3222,6 @@
         <translation>PC</translation>
     </message>
     <message>
-        <source>Security identity changed</source>
-        <translation>Identité de sécurité modifiée</translation>
-    </message>
-    <message>
         <source>Wired</source>
         <translation>Filaire</translation>
     </message>

@@ -158,11 +158,7 @@ find_package(Qt6 6.7 REQUIRED COMPONENTS Core Gui Network DBus Svg Quick Qml Qui
 qt_standard_project_setup(REQUIRES 6.7)
 # Optional: without qttools the .ts → .qm step is skipped and every qsTr()
 # falls back to its English source string, which still builds a working app.
-# GuiPrivate is also optional: when present, ScreenVideoItem renders via direct
-# QRhi textures + Vulkan/EGL DMA-BUF zero-copy; otherwise it falls back cleanly
-# to public QNativeInterface + QImage upload using the same .qsb shader.
-set(QT_NO_PRIVATE_MODULE_WARNING ON)
-find_package(Qt6 6.7 QUIET OPTIONAL_COMPONENTS LinguistTools GuiPrivate)
+find_package(Qt6 6.7 QUIET OPTIONAL_COMPONENTS LinguistTools)
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SODIUM REQUIRED IMPORTED_TARGET libsodium)
@@ -194,10 +190,6 @@ endif()
 # screen audio playback (falls back seamlessly to SDL2 callback mode).
 pkg_check_modules(PIPEWIRE QUIET IMPORTED_TARGET libpipewire-0.3)
 
-# Optional Vulkan header for Vulkan DMA-BUF zero-copy rendering in ScreenVideoItem.
-include(CheckIncludeFile)
-check_include_file("vulkan/vulkan.h" DISH_HAS_VULKAN_HEADERS)
-
 # The vendored ENet fork (MIT), the transport Moonlight hosts speak on the
 # control stream. See THIRD_PARTY.md.
 add_subdirectory(third_party/enet)
@@ -206,22 +198,25 @@ add_subdirectory(third_party/enet)
 # zero link-time dependency on libpipewire-0.3.so.0). Kept in its own
 # subdirectory so clang-tidy's compilation database never picks C flags for
 # C++ headers in src/source/screen/.
-add_library(dish_pw_bridge STATIC
-    src/source/screen/pipewire/PipeWireBridge.h
-    src/source/screen/pipewire/PipeWireBridge.c)
-target_include_directories(dish_pw_bridge PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 if(PIPEWIRE_FOUND)
-    target_compile_definitions(dish_pw_bridge PRIVATE DISH_HAS_PIPEWIRE_HEADERS=1)
+    add_library(dish_pw_bridge STATIC
+        src/source/screen/pipewire/PipeWireBridge.h
+        src/source/screen/pipewire/PipeWireBridge.c)
+    target_include_directories(dish_pw_bridge PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_compile_definitions(dish_pw_bridge PUBLIC DISH_HAS_PIPEWIRE_HEADERS=1)
     target_include_directories(dish_pw_bridge SYSTEM PRIVATE ${PIPEWIRE_INCLUDE_DIRS})
-    message(STATUS "dish: PipeWire runtime-dlopen 5 ms audio bridge enabled (headers ${PIPEWIRE_VERSION})")
-endif()
-if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
-    target_compile_options(dish_pw_bridge PRIVATE -Wall -Wextra)
-    if(DISH_ENABLE_WARNINGS)
-        target_compile_options(dish_pw_bridge PRIVATE -Werror)
+    if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+        target_compile_options(dish_pw_bridge PRIVATE -Wall -Wextra)
+        if(DISH_ENABLE_WARNINGS)
+            target_compile_options(dish_pw_bridge PRIVATE -Werror)
+        endif()
     endif()
+    target_link_libraries(dish_pw_bridge PRIVATE ${CMAKE_DL_LIBS} Threads::Threads dish_hardened dish_optimized)
+    message(STATUS "dish: PipeWire runtime-dlopen 5 ms audio bridge enabled (headers ${PIPEWIRE_VERSION})")
+else()
+    add_library(dish_pw_bridge INTERFACE)
+    target_include_directories(dish_pw_bridge INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 endif()
-target_link_libraries(dish_pw_bridge PRIVATE ${CMAKE_DL_LIBS} dish_hardened dish_optimized)
 
 
 # --------------------------------------------------------------------------
@@ -889,13 +884,6 @@ target_sources(Dish PRIVATE
     src/qml/chrome/TokensBridge.cpp
     # QML_FOREIGN declarations for dish_core's view-model types; see the header.
     src/qml/chrome/ForeignTypes.h)
-if(Qt6GuiPrivate_FOUND)
-    target_compile_definitions(Dish PRIVATE DISH_HAS_QRHI=1)
-    target_link_libraries(Dish PRIVATE Qt6::GuiPrivate)
-endif()
-if(DISH_HAS_VULKAN_HEADERS)
-    target_compile_definitions(Dish PRIVATE DISH_HAS_VULKAN_HEADERS=1)
-endif()
 
 # DISH_KIT_QML_FILES: the canonical design-kit file list, kept in its own file
 # so the kit reads as a unit rather than as lines lost in this one.

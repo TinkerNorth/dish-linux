@@ -815,6 +815,7 @@ TEST_CASE("lock law 8: Protocol 6 media hot paths take zero locks on MediaReceiv
     REQUIRE(opusLen > 0);
 
     std::atomic<std::uint64_t> audioCallbacks{0};
+    std::uint64_t framesConsumed = 0U;
     {
         const Worker audioPull(dt::ThreadRole::ScreenAudio, 5ms, [&](std::uint32_t) {
             std::array<std::int16_t, scr::kSoundPacketFrames * scr::kSoundChannels> outPcm{};
@@ -843,7 +844,7 @@ TEST_CASE("lock law 8: Protocol 6 media hot paths take zero locks on MediaReceiv
             const ssize_t vSent =
                 ::sendto(txSock, dgram.data(), vLen, 0, reinterpret_cast<const sockaddr*>(&*rxPeer),
                          sizeof(*rxPeer));
-            static_cast<void>(vSent);
+            REQUIRE(vSent == static_cast<ssize_t>(vLen));
 
             scr::AudioHeader ah;
             ah.seq = i;
@@ -857,7 +858,7 @@ TEST_CASE("lock law 8: Protocol 6 media hot paths take zero locks on MediaReceiv
             const ssize_t aSent =
                 ::sendto(txSock, dgram.data(), aLen, 0, reinterpret_cast<const sockaddr*>(&*rxPeer),
                          sizeof(*rxPeer));
-            static_cast<void>(aSent);
+            REQUIRE(aSent == static_cast<ssize_t>(aLen));
 
             if (!hasSwH264) {
                 const dt::ScopedThreadRole decRole(dt::ThreadRole::VideoDecode);
@@ -867,14 +868,14 @@ TEST_CASE("lock law 8: Protocol 6 media hot paths take zero locks on MediaReceiv
                     decLink.givenBack.push(&sl, 1U);
                 }
             }
-            static_cast<void>(exchange.acquireLatest());
+            if (exchange.acquireLatest() != nullptr) { ++framesConsumed; }
             std::this_thread::sleep_for(5ms);
         }
 
         const auto deadline = hp::Clock::now() + 2s;
         while ((audioCallbacks.load() < 10U || (hasSwH264 && exchange.frameCount() < 5U)) &&
                hp::Clock::now() < deadline) {
-            static_cast<void>(exchange.acquireLatest());
+            if (exchange.acquireLatest() != nullptr) { ++framesConsumed; }
             std::this_thread::sleep_for(5ms);
         }
     }
@@ -889,13 +890,18 @@ TEST_CASE("lock law 8: Protocol 6 media hot paths take zero locks on MediaReceiv
     const lockstats::Snapshot snap = lockstats::snapshot();
     REQUIRE(snap.overflows == 0U);
     CHECK(audioCallbacks.load() >= 10U);
-    if (hasSwH264) { CHECK(exchange.frameCount() >= 5U); }
+    if (hasSwH264) {
+        CHECK(exchange.frameCount() >= 5U);
+        CHECK(framesConsumed >= 1U);
+    }
 
     expectExactly("MediaReceive law", acquiredBy(snap, dt::ThreadRole::MediaReceive),
                   kMediaReceiveMayAcquire);
     expectExactly("VideoDecode law", acquiredBy(snap, dt::ThreadRole::VideoDecode),
                   kVideoDecodeMayAcquire);
     expectExactly("ScreenAudio law", acquiredBy(snap, dt::ThreadRole::ScreenAudio),
+                  kScreenAudioMayAcquire);
+    expectExactly("Screen Playout law", acquiredBy(snap, dt::ThreadRole::Playout),
                   kScreenAudioMayAcquire);
     expectExactly("Screen blocking law", pairsOf(snap.blocking), kBlockingMayHold);
     const PairSet edges = pairsOf(snap.edges);

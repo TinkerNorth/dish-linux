@@ -15,6 +15,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -55,6 +56,9 @@ struct DmaBufSurface {
     std::uint32_t codedHeight = 0U;
     std::uint32_t planeCount = 0U;
     std::array<DmaBufPlane, 4> planes{};
+    // Retains FFmpeg's VA-API / V4L2-M2M AVFrame reference so the decoder pool
+    // never overwrites this GPU surface while queued or sampled by Qt.
+    std::shared_ptr<void> owner;
 
     DmaBufSurface() noexcept = default;
     ~DmaBufSurface() noexcept { closeAll(); }
@@ -64,7 +68,7 @@ struct DmaBufSurface {
 
     DmaBufSurface(DmaBufSurface&& other) noexcept
         : drmFourcc(other.drmFourcc), codedWidth(other.codedWidth), codedHeight(other.codedHeight),
-          planeCount(other.planeCount), planes(other.planes) {
+          planeCount(other.planeCount), planes(other.planes), owner(std::move(other.owner)) {
         other.planeCount = 0U;
         for (auto& p : other.planes) { p.fd = -1; }
     }
@@ -77,6 +81,7 @@ struct DmaBufSurface {
             codedHeight = other.codedHeight;
             planeCount = other.planeCount;
             planes = other.planes;
+            owner = std::move(other.owner);
             other.planeCount = 0U;
             for (auto& p : other.planes) { p.fd = -1; }
         }
@@ -91,6 +96,7 @@ struct DmaBufSurface {
             }
         }
         planeCount = 0U;
+        owner.reset();
     }
 };
 
@@ -144,6 +150,14 @@ class VideoFrameExchange {
         notifyFd_.store(eventFd, std::memory_order_release);
     }
 
+    // Render-thread feedback flag: cleared if the active Qt graphics backend or
+    // EGL driver cannot import DMA-BUF surfaces, causing ScreenVideoDecoder to
+    // immediately switch to av_hwframe_transfer_data() + CPU plane upload.
+    bool dmaBufAllowed() const noexcept { return allowDmaBuf_.load(std::memory_order_acquire); }
+    void setDmaBufAllowed(bool allowed) noexcept {
+        allowDmaBuf_.store(allowed, std::memory_order_release);
+    }
+
     // Producer side (VideoDecode thread exclusively).
     VideoFrame& beginWrite() noexcept { return slots_[producerSlot_]; }
 
@@ -162,11 +176,7 @@ class VideoFrameExchange {
         producerSlot_ = prev & kSlotMask;
 
         const int fd = notifyFd_.load(std::memory_order_acquire);
-        if (fd >= 0) {
-            const std::uint64_t one = 1ULL;
-            const ssize_t rc = ::write(fd, &one, sizeof(one));
-            static_cast<void>(rc);
-        }
+        if (fd >= 0) { writeWakeEvent(fd); }
     }
 
     // Consumer side (Qt render thread exclusively). Swaps in a newer frame if
@@ -214,6 +224,11 @@ class VideoFrameExchange {
     }
 
   private:
+    static bool writeWakeEvent(int fd) noexcept {
+        const std::uint64_t one = 1ULL;
+        return ::write(fd, &one, sizeof(one)) == static_cast<ssize_t>(sizeof(one));
+    }
+
     static constexpr std::uint32_t kSlotMask = 0x03U;
     static constexpr std::uint32_t kFreshFlag = 0x04U;
     static constexpr std::uint32_t kInitialProducerSlot = 0U;
@@ -232,6 +247,7 @@ class VideoFrameExchange {
     std::atomic<std::uint64_t> generation_{0ULL};
 
     std::atomic<int> notifyFd_{-1};
+    std::atomic<bool> allowDmaBuf_{true};
 };
 
 } // namespace dish::source::screen

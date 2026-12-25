@@ -132,9 +132,20 @@ class ScreenSessionManager : public QObject {
     // true if an async stop request was dispatched to Satellite.
     bool shutdown(std::function<void()> onDispatchedDone = {});
 
-    // Test hook: opens ScreenAudioOutput in headless ManualTest mode so sound
-    // lifecycle tests run deterministically on audio-less CI runners.
+    // Test hooks: headless ManualTest audio and direct access to active stream
+    // state for verifying dynamic keep transitions and stall recovery.
     void setHeadlessAudioForTest(bool headless) noexcept { headlessAudioForTest_ = headless; }
+    bool activeAudioRunningForTest() const noexcept {
+        return activeStream_ != nullptr && activeStream_->audio != nullptr;
+    }
+    bool activeVideoRunningForTest() const noexcept {
+        return activeStream_ != nullptr && activeStream_->decoder != nullptr;
+    }
+    std::uint32_t activeStreamIdForTest() const noexcept {
+        return activeStream_ != nullptr ? activeStream_->streamId : 0U;
+    }
+    MprisSoundState mprisStateForTest() const noexcept { return mpris_.state(); }
+    void pauseMprisForTest() { mpris_.handlePause(); }
 
   Q_SIGNALS:
     void stateChanged();
@@ -154,13 +165,21 @@ class ScreenSessionManager : public QObject {
         std::int64_t soundFailedUntilMs = 0;
         std::int64_t soundOffUntilMs = 0;
         models::CastTargetsDto castTargets;
+        bool hasCastTargets = false;
         bool scanningTargets = false;
+        bool targetFetchInFlight = false;
         dish::screen::PlayEndKind localPictureEnd = dish::screen::PlayEndKind::None;
         std::int64_t localEndingSinceMs = 0;
         bool grantedThisRun = false;
         bool grantWithdrawn = false;
         std::uint64_t lastSoundEndingEpoch = 0ULL;
-        std::uint64_t lastRequestedEpoch = 0ULL;
+        std::optional<std::uint32_t> lastRequestedEpoch;
+        std::uint32_t writesInFlight = 0U;
+    };
+
+    struct DecoderCallbackContext {
+        int receiverWakeFd = -1;
+        ScreenSessionManager* manager = nullptr;
     };
 
     struct ActiveStream {
@@ -168,6 +187,15 @@ class ScreenSessionManager : public QObject {
         std::uint32_t streamId = 0U;
         bool hasVideo = false;
         bool hasAudio = false;
+        bool releaseSent = false;
+        std::uint32_t maxFrameBytes = 0U;
+        QString videoCodec;
+        int videoFps = 0;
+        std::uint64_t startedUs = 0ULL;
+        std::uint64_t lastStallFetchUs = 0ULL;
+        int decoderWakeFd = -1;
+        int audioWakeFd = -1;
+        std::unique_ptr<DecoderCallbackContext> decoderCbCtx;
         std::unique_ptr<dish::screen::StreamClock> clock;
         std::unique_ptr<dish::screen::DecoderLink> decoderLink;
         std::unique_ptr<dish::screen::SoundLink> soundLink;
@@ -195,8 +223,13 @@ class ScreenSessionManager : public QObject {
 
     void reconcileStream(const QString& connectionId, const models::ScreenStateDto& state);
     void startStream(const QString& connectionId, const models::ScreenStreamDto& stream);
+    bool startVideoDecoderOn(ActiveStream& active, const QString& connectionId,
+                             const models::StreamVideoDto& video);
+    void stopVideoDecoderOn(ActiveStream& active);
+    bool startAudioOutputOn(ActiveStream& active, const QString& connectionId, bool hasVideo);
+    void stopAudioOutputOn(ActiveStream& active);
     void stopActiveStream(bool clearExchange = true);
-    void releaseOtherSoundAlone(const QString& incomingConnId);
+    void releaseOtherActiveStream(const QString& incomingConnId);
     void handleAudioDeviceLost();
     void handleFatalVideoDecoderFailure();
     void updateMprisState();
@@ -206,10 +239,11 @@ class ScreenSessionManager : public QObject {
     void postSoundEndingToast(dish::screen::SoundEndNotice notice);
 
     dish::screen::ScreenSnapshot buildSnapshot(const QString& connectionId) const;
-    models::ViewerOfferDto buildViewerOffer(int mediaPort) const;
+    models::ViewerOfferDto buildViewerOffer(const QString& connectionId, int mediaPort) const;
     QString pcDisplayName(const QString& connectionId) const;
     QString formatStatusText(const dish::screen::PlayStatus& status) const;
     QString formatFixLabel(dish::screen::PlayStatusKind kind, bool& tonal) const;
+    static QString formatFixAction(dish::screen::PlayStatusKind kind);
     void notifyBindingsMade(const QString& connectionId,
                             const std::vector<BoundPadRecord>& boundPads);
     void notifySoundEnding(dish::screen::SoundEndNotice notice);
@@ -234,6 +268,7 @@ class ScreenSessionManager : public QObject {
     bool playSurfaceVisible_ = false;
     bool mainWindowVisible_ = true;
     bool headlessAudioForTest_ = false;
+    bool hadFirstFrame_ = false;
     bool viewerStalled_ = false;
     bool cannotCapture_ = false;
     bool endFetchDispatched_ = false;

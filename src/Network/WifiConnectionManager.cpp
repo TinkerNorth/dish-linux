@@ -1960,8 +1960,10 @@ bool WifiConnectionManager::asksForScreen(const WifiConnection& conn, int protoc
     const auto& caps = conn.lastCapabilities();
     if (caps.has_value() && caps->hasHostScreen) { return caps->hostScreen.supported; }
     // Before capabilities have been read on a reconnect, honor a remembered
-    // screen grant so the session asks immediately instead of waiting for a rekey.
-    return store_->facade().screenGrants().get(conn.id()).has_value();
+    // screen grant unless the PC previously reported screen is not supported.
+    const auto remembered = store_->facade().screenGrants().get(conn.id());
+    return remembered.has_value() &&
+           remembered->denyReason != std::optional<QString>(QStringLiteral("notSupported"));
 }
 
 void WifiConnectionManager::recordScreenGrant(const QString& id, const models::ScreenGrant& grant) {
@@ -2285,8 +2287,17 @@ bool WifiConnectionManager::fetchScreen(const QString& id, const QString& accept
     const auto creds = credentialsFor(id);
     if (!creds.has_value()) { return false; }
     const models::DiscoveredServer server = conn->server();
+    const auto client = conn->client();
     http_->getScreen(server.ip, server.httpPort, deviceId_, creds->proof, acceptLanguage,
-                     std::move(cb));
+                     [this, id, client, cb = std::move(cb)](const models::ScreenResponse& resp) {
+                         if (resp.unauthorized()) {
+                             auto* const current = connections_.value(id, nullptr);
+                             if (current != nullptr && current->client() == client) {
+                                 onTerminalAuthFailure(current, id, ConnectIntent::RetryAfterDeath);
+                             }
+                         }
+                         if (cb) { cb(resp); }
+                     });
     return true;
 }
 
@@ -2302,8 +2313,18 @@ bool WifiConnectionManager::writeScreen(const QString& id,
     const auto creds = credentialsFor(id);
     if (!creds.has_value()) { return false; }
     const models::DiscoveredServer server = conn->server();
+    const auto client = conn->client();
     http_->postScreen(server.ip, server.httpPort, deviceId_, creds->proof, acceptLanguage, request,
-                      std::move(cb));
+                      [this, id, client, cb = std::move(cb)](const models::ScreenResponse& resp) {
+                          if (resp.unauthorized()) {
+                              auto* const current = connections_.value(id, nullptr);
+                              if (current != nullptr && current->client() == client) {
+                                  onTerminalAuthFailure(current, id,
+                                                        ConnectIntent::RetryAfterDeath);
+                              }
+                          }
+                          if (cb) { cb(resp); }
+                      });
     return true;
 }
 
@@ -2317,8 +2338,18 @@ bool WifiConnectionManager::closeScreenApp(const QString& id, const QString& app
     const auto creds = credentialsFor(id);
     if (!creds.has_value()) { return false; }
     const models::DiscoveredServer server = conn->server();
-    http_->deleteScreenApp(server.ip, server.httpPort, appId, deviceId_, creds->proof,
-                           acceptLanguage, std::move(cb));
+    const auto client = conn->client();
+    http_->deleteScreenApp(
+        server.ip, server.httpPort, appId, deviceId_, creds->proof, acceptLanguage,
+        [this, id, client, cb = std::move(cb)](const models::ScreenResponse& resp) {
+            if (resp.unauthorized()) {
+                auto* const current = connections_.value(id, nullptr);
+                if (current != nullptr && current->client() == client) {
+                    onTerminalAuthFailure(current, id, ConnectIntent::RetryAfterDeath);
+                }
+            }
+            if (cb) { cb(resp); }
+        });
     return true;
 }
 
@@ -2331,7 +2362,18 @@ bool WifiConnectionManager::fetchScreenTargets(const QString& id, HTTPClient::Sc
     const auto creds = credentialsFor(id);
     if (!creds.has_value()) { return false; }
     const models::DiscoveredServer server = conn->server();
-    http_->getScreenTargets(server.ip, server.httpPort, deviceId_, creds->proof, std::move(cb));
+    const auto client = conn->client();
+    http_->getScreenTargets(
+        server.ip, server.httpPort, deviceId_, creds->proof,
+        [this, id, client, cb = std::move(cb)](const models::CastTargetsResponse& resp) {
+            if (resp.unauthorized()) {
+                auto* const current = connections_.value(id, nullptr);
+                if (current != nullptr && current->client() == client) {
+                    onTerminalAuthFailure(current, id, ConnectIntent::RetryAfterDeath);
+                }
+            }
+            if (cb) { cb(resp); }
+        });
     return true;
 }
 

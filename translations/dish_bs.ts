@@ -3237,10 +3237,6 @@
         <translation>Računar</translation>
     </message>
     <message>
-        <source>Security identity changed</source>
-        <translation>Sigurnosni identitet je promijenjen</translation>
-    </message>
-    <message>
         <source>Wired</source>
         <translation>Žičano</translation>
     </message>

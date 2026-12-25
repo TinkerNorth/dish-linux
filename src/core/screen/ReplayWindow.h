@@ -42,7 +42,7 @@ class ReplayWindow {
         if (highest_ - after > kSpan) { number = highest_ - kSpan; }
         std::uint32_t longest = 0U;
         std::uint32_t run = 0U;
-        while (number <= highest_) {
+        for (;;) {
             const bool isWordStart = (number % kWordBits) == 0U;
             if (isWordStart && highest_ - number >= kWordBits) {
                 if (words_[wordOf(number)] == ~std::uint64_t{0}) {
@@ -53,6 +53,7 @@ class ReplayWindow {
             }
             run = isMarked(number) ? 0U : (run + 1U);
             if (run > longest) { longest = run; }
+            if (number == highest_) { break; }
             ++number;
         }
         return longest;

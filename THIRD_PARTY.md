@@ -12,9 +12,11 @@ What is bundled depends on the package:
   distribution provides, so a redistributor of those packages is
   redistributing the libraries under their own distribution's terms.
 - The AppImage bundles its own copies: Qt (the official binaries CI installs),
-  SDL2 2.32.10 built from source, and the build host's libsodium, libopus and
-  their dependencies, all as shared libraries that linuxdeploy copies into the
-  image. The Arch `dish-bin` package repackages that AppImage.
+  SDL2 2.32.10 built from source, minimal decode-only LGPL FFmpeg 8.1.4 built
+  from source (`scripts/build-ffmpeg.sh`, zero GPL codecs), and the build host's
+  libsodium, libopus, libva (MIT) and their dependencies, all as shared
+  libraries that linuxdeploy copies into the image. The Arch `dish-bin` package
+  repackages that AppImage.
 - The Flatpak takes Qt and Opus from the KDE runtime and bundles libsodium and
   SDL2 2.32.10, built from source as modules of
   [`packaging/flatpak/com.tinkernorth.Dish.yml`](packaging/flatpak/com.tinkernorth.Dish.yml).
@@ -335,9 +337,13 @@ Optionally dynamically linked for Protocol 6 hardware (Vulkan Video, VA-API,
 NVDEC/CUDA via runtime-loaded `libnvcuvid.so.1`, V4L2-M2M) and software video
 decoding (`src/source/screen/ScreenVideoDecoder.*`). Only LGPL decoder APIs are
 used and every codec is runtime-probed before advertising; zero GPL codecs or
-GPL-licensed FFmpeg components are built or required. Native low-latency audio
-also optionally resolves `libpipewire-0.3.so.0` (MIT) at run time via `dlopen`
-with zero link-time dependency, falling back to SDL2.
+GPL-licensed FFmpeg components are built or required. The AppImage builds
+FFmpeg 8.1.4 from its hash-pinned release tarball (`scripts/build-ffmpeg.sh`)
+configured strictly with `--disable-gpl --disable-nonfree --disable-autodetect`
+and decode-only H.264/HEVC + VA-API (`libva`, MIT) + V4L2-M2M support so zero
+GPL codec libraries (`libx264`, `libx265`, `libxvidcore`) are ever bundled.
+Native low-latency audio also optionally resolves `libpipewire-0.3.so.0` (MIT)
+at run time via `dlopen` with zero link-time dependency, falling back to SDL2.
 
 ## 4. Catch2
 

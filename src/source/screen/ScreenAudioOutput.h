@@ -53,7 +53,7 @@ class ScreenAudioOutput {
     using DeviceLostCallback = std::function<void()>;
 
     ScreenAudioOutput(dish::screen::SoundLink& link, DeviceLostCallback onDeviceLost = {},
-                      PriorityRequester* priority = nullptr);
+                      PriorityRequester* priority = nullptr, int externalWakeFd = -1);
     ~ScreenAudioOutput();
 
     ScreenAudioOutput(const ScreenAudioOutput&) = delete;
@@ -71,6 +71,9 @@ class ScreenAudioOutput {
     // Hot-path audio callback entrypoint (runs on ThreadRole::ScreenAudio with
     // zero locks and zero heap allocations).
     void pullSamples(std::int16_t* dstInterleavedStereo, std::size_t frames) noexcept;
+
+    // Invoked by the SDL2 event watch on SDL_AUDIODEVICEREMOVED.
+    void onSdlAudioDeviceRemoved(std::uint32_t deviceId) noexcept;
 
     AudioOutputBackend backend() const noexcept { return backend_.load(std::memory_order_acquire); }
     std::uint32_t underruns() const noexcept { return playback_.timesDry(); }
@@ -92,15 +95,16 @@ class ScreenAudioOutput {
     dish::screen::PlaybackBuffer playback_;
     dish::screen::SoundDecoder decoder_;
     int wakeFd_ = -1;
+    bool ownsWakeFd_ = true;
     std::atomic<bool> stopping_{false};
     std::atomic<bool> deviceLostNotified_{false};
     std::atomic<AudioOutputBackend> backend_{AudioOutputBackend::None};
     std::thread decodeThread_;
 
     DishPipeWireStream* pwStream_ = nullptr;
-    std::uint32_t sdlDeviceId_ = 0U;
+    std::atomic<std::uint32_t> sdlDeviceId_{0U};
+    bool sdlWatchRegistered_ = false;
     bool sdlAudioInited_ = false;
-    int initialSdlPlaybackCount_ = -1;
 };
 
 } // namespace dish::source::screen

@@ -123,6 +123,10 @@ for manifest in "${sideload}" "${flathub}"; do
 done
 has THIRD_PARTY.md "SDL2 ${DISH_SDL2_VERSION}" "does not name the SDL2 ${DISH_SDL2_VERSION} the AppImage and Flatpak bundle"
 
+# --- FFmpeg (AppImage minimal LGPL source build) -----------------------------
+echo "FFmpeg pin ${DISH_FFMPEG_VERSION}"
+has THIRD_PARTY.md "FFmpeg ${DISH_FFMPEG_VERSION}" "does not name the FFmpeg ${DISH_FFMPEG_VERSION} the AppImage bundles"
+
 # --- sentry-native and sentry-cli --------------------------------------------
 sentry_url="sentry-native/releases/download/${DISH_SENTRY_NATIVE_VERSION}/sentry-native.zip"
 echo "sentry-native ${DISH_SENTRY_NATIVE_VERSION}, sentry-cli ${DISH_SENTRY_CLI_VERSION}"

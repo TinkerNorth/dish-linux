@@ -115,7 +115,26 @@ TEST_CASE("ReplayWindow: rejects duplicates, enforces 16384 span, measures longe
     CHECK(w.mayAccept(100U));
 }
 
-TEST_CASE("ViewerIdentity: derives stream keys at most once per stream id", "[screen][crypto]") {
+TEST_CASE("ReplayWindow: UINT64_MAX boundary terminates and computes exact loss runs",
+          "[screen][replay]") {
+    ReplayWindow w;
+    w.accept(UINT64_MAX - 10ULL);
+    w.accept(UINT64_MAX);
+    // Missing: (UINT64_MAX - 9) .. (UINT64_MAX - 1) -> 9 consecutive packets.
+    CHECK(w.longestGapSince(UINT64_MAX - 10ULL) == 9U);
+    CHECK(w.longestGapSince(UINT64_MAX) == 0U);
+    CHECK(w.longestGapSince(0ULL) == ReplayWindow::kSpan - 10U);
+
+    // Word-aligned boundary near UINT64_MAX (UINT64_MAX - 63 is 0xFFFF...FFC0).
+    ReplayWindow w2;
+    w2.accept(UINT64_MAX - 128ULL);
+    for (std::uint64_t n = UINT64_MAX - 127ULL; n < UINT64_MAX - 63ULL; ++n) { w2.accept(n); }
+    w2.accept(UINT64_MAX);
+    CHECK(w2.longestGapSince(UINT64_MAX - 128ULL) == 63U);
+}
+
+TEST_CASE("ViewerIdentity: checks viewerTag, rejects duplicate stream ids, and scales past 256",
+          "[screen][crypto]") {
     REQUIRE(sodium_init() >= 0);
     ViewerIdentity id;
     CHECK(id.saltHex().size() == kViewerSaltBytes * 2);
@@ -124,9 +143,20 @@ TEST_CASE("ViewerIdentity: derives stream keys at most once per stream id", "[sc
     PairingKey pk{};
     StreamSalt ss{};
     StreamKeys out;
-    CHECK(id.deriveOnce(pk, ss, 42U, out));
-    CHECK_FALSE(id.deriveOnce(pk, ss, 42U, out));
-    CHECK(id.deriveOnce(pk, ss, 43U, out));
+
+    ViewerTag wrongTag = id.tag();
+    wrongTag[0] ^= 0xFFU;
+    CHECK_FALSE(id.deriveOnce(pk, ss, wrongTag, 42U, out));
+
+    CHECK(id.deriveOnce(pk, ss, id.tag(), 42U, out));
+    CHECK_FALSE(id.deriveOnce(pk, ss, id.tag(), 42U, out));
+    CHECK(id.deriveOnce(pk, ss, id.tag(), 43U, out));
+
+    // Must not fail at 256 streams across a long-lived session.
+    for (std::uint32_t sid = 100U; sid < 400U; ++sid) {
+        REQUIRE(id.deriveOnce(pk, ss, id.tag(), sid, out));
+    }
+    CHECK_FALSE(id.deriveOnce(pk, ss, id.tag(), 399U, out));
 }
 
 TEST_CASE("WindowedMinimum: slides 10 s buckets and expires old minima", "[screen][m8]") {
@@ -190,6 +220,127 @@ TEST_CASE("DecoderLoad: tracks M6 BEHIND, M7 decode10us (4-sample 2 s mean), and
     load.judge(0U, 3'000'000U);
     CHECK_FALSE(load.hasStopped(4'999'999U));
     CHECK(load.hasStopped(5'000'000U));
+}
+
+TEST_CASE("DecoderLoad: 4-waiting BEHIND trigger, 100 ms BEHIND escape, and 2 s IDLE reset",
+          "[screen][decoder_load]") {
+    DecoderLoad load;
+    // Establish baseline (returnsPictures = true, keepsUpWith = 0).
+    load.given(1U, 10'000U);
+    load.left(1U, 15'000U);
+    load.judge(0U, 15'000U);
+    REQUIRE(load.returnsPictures());
+    CHECK_FALSE(load.isBehind());
+
+    // Submit 4 frames while decoder returns EAGAIN (nothing leaves yet):
+    // contract requires BEHIND once 4 wait at any time.
+    load.given(2U, 20'000U);
+    load.judge(0U, 20'000U);
+    CHECK_FALSE(load.isBehind());
+    load.given(3U, 30'000U);
+    load.judge(0U, 30'000U);
+    CHECK_FALSE(load.isBehind());
+    load.given(4U, 40'000U);
+    load.judge(0U, 40'000U);
+    CHECK_FALSE(load.isBehind());
+    load.given(5U, 50'000U);
+    load.judge(0U, 50'000U);
+    CHECK(load.isBehind());
+    CHECK(load.nextUs() == 50'000U + DecoderLoad::kLongestBehindUs);
+
+    // Satellite stops sending frames for 100 ms while BEHIND is set: idle
+    // judge() must fire teach(held) at 100 ms so BEHIND clears well before the
+    // 2 s stall watchdog kills the decoder.
+    load.judge(0U, 50'000U + DecoderLoad::kLongestBehindUs - 1U);
+    CHECK(load.isBehind());
+    load.judge(0U, 50'000U + DecoderLoad::kLongestBehindUs);
+    CHECK_FALSE(load.isBehind());
+    CHECK_FALSE(load.hasStopped(50'000U + DecoderLoad::kLongestBehindUs));
+    CHECK(load.keepsUpWith() == 4U);
+}
+
+TEST_CASE("FrameStore: 16-slot eviction tracks givenUp gap and startOver requires a keyframe",
+          "[screen][framestore]") {
+    FrameStore store(4096U);
+    std::array<std::uint8_t, 64> payload{};
+    payload.fill(0x5AU);
+
+    // Complete and hand over keyframe #1 so store holds a reference.
+    VideoHeader kf;
+    kf.flags = kVideoFlagKeyframe;
+    kf.frame = 1U;
+    kf.refFrame = 0U;
+    kf.frameBytes = static_cast<std::uint32_t>(payload.size());
+    kf.dataShards = 1U;
+    kf.parityShards = 0U;
+    kf.shard = 0U;
+    kf.sendTimeUs = 10'000U;
+    REQUIRE(store.place(kf, payload.data(), payload.size(), 10'000U) == Placed::Completed);
+    ReadyFrame ready;
+    REQUIRE(store.nextReady(ready));
+    CHECK(ready.frame == 1U);
+    store.giveBack(ready.slot);
+    CHECK_FALSE(store.needsKeyframe());
+
+    // Fill all 16 slots with incomplete 2-shard P-frames (frames 2..17).
+    for (std::uint32_t f = 2U; f <= 17U; ++f) {
+        VideoHeader ph;
+        ph.flags = 0U;
+        ph.frame = f;
+        ph.refFrame = f - 1U;
+        ph.frameBytes = static_cast<std::uint32_t>(payload.size() * 2U);
+        ph.dataShards = 2U;
+        ph.parityShards = 0U;
+        ph.shard = 0U;
+        ph.sendTimeUs = f * 10'000U;
+        REQUIRE(store.place(ph, payload.data(), payload.size(), f * 10'000U) == Placed::Kept);
+    }
+
+    // Frame 18 evicts the oldest pending slot (frame 2) and records givenUp_ = 2.
+    VideoHeader evict;
+    evict.flags = 0U;
+    evict.frame = 18U;
+    evict.refFrame = 17U;
+    evict.frameBytes = static_cast<std::uint32_t>(payload.size() * 2U);
+    evict.dataShards = 2U;
+    evict.parityShards = 0U;
+    evict.shard = 0U;
+    evict.sendTimeUs = 180'000U;
+    REQUIRE(store.place(evict, payload.data(), payload.size(), 180'000U) == Placed::Kept);
+
+    Gap gap;
+    REQUIRE(store.oldestGap(gap));
+    CHECK(gap.frame == 2U);
+
+    // startOver resets reference state and givenUp_, requiring a fresh keyframe.
+    store.startOver(3U);
+    CHECK(store.life() == 3U);
+    CHECK(store.needsKeyframe());
+
+    // A complete P-frame referencing frame 1 must NOT be handed over until a keyframe arrives.
+    VideoHeader pAfterReset;
+    pAfterReset.flags = 0U;
+    pAfterReset.frame = 19U;
+    pAfterReset.refFrame = 1U;
+    pAfterReset.frameBytes = static_cast<std::uint32_t>(payload.size());
+    pAfterReset.dataShards = 1U;
+    pAfterReset.parityShards = 0U;
+    pAfterReset.shard = 0U;
+    pAfterReset.sendTimeUs = 190'000U;
+    REQUIRE(store.place(pAfterReset, payload.data(), payload.size(), 190'000U) ==
+            Placed::Completed);
+    CHECK_FALSE(store.nextReady(ready));
+
+    // A fresh keyframe restores reference state and carries the new life.
+    VideoHeader kf2 = kf;
+    kf2.frame = 20U;
+    kf2.sendTimeUs = 200'000U;
+    REQUIRE(store.place(kf2, payload.data(), payload.size(), 200'000U) == Placed::Completed);
+    REQUIRE(store.nextReady(ready));
+    CHECK(ready.frame == 20U);
+    CHECK(ready.life == 3U);
+    CHECK_FALSE(store.needsKeyframe());
+    store.giveBack(ready.slot);
 }
 
 TEST_CASE("LaneReceiver: M7 40-byte REPORT carries echoArrivalUs + decode10us and M8 late "

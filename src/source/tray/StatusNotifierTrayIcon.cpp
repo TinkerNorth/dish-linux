@@ -518,24 +518,24 @@ void StatusNotifierTrayIcon::requestOpenSettings() {
 }
 
 void StatusNotifierTrayIcon::requestToggleMic() {
-    static_cast<void>(takeActivationToken());
+    pendingActivationToken_.clear();
     QMetaObject::invokeMethod(this, [this] { emit toggleMicRequested(); }, Qt::QueuedConnection);
 }
 
 void StatusNotifierTrayIcon::requestStopStreaming() {
-    static_cast<void>(takeActivationToken());
+    pendingActivationToken_.clear();
     QMetaObject::invokeMethod(
         this, [this] { emit stopStreamingRequested(); }, Qt::QueuedConnection);
 }
 
 void StatusNotifierTrayIcon::requestStopScreenSound() {
-    static_cast<void>(takeActivationToken());
+    pendingActivationToken_.clear();
     QMetaObject::invokeMethod(
         this, [this] { emit stopScreenSoundRequested(); }, Qt::QueuedConnection);
 }
 
 void StatusNotifierTrayIcon::requestScanAgain() {
-    static_cast<void>(takeActivationToken());
+    pendingActivationToken_.clear();
     QMetaObject::invokeMethod(this, [this] { emit scanAgainRequested(); }, Qt::QueuedConnection);
 }
 

@@ -42,6 +42,7 @@ class ScreenMediaReceiver {
 
     // Thread-safe non-blocking wake (e.g. decoder requests recovery or report).
     void wake() const noexcept { signalWakeFd(wakeFd_); }
+    int wakeFd() const noexcept { return wakeFd_; }
 
   private:
     void run() noexcept;

@@ -204,6 +204,17 @@ Kit.Page {
         App.cancelPendingPlay(page.connectionId);
     }
 
+    // Protocol 6 contract: poll GET /api/screen/targets every 2 s while the
+    // TV picker is visible and screen access is allowed.
+    Timer {
+        id: targetPollTimer
+        interval: 2000
+        repeat: true
+        running: !page.isMoonlight && page.visible && page.detail.live === true
+                 && page.screenSection.allowed === true
+        onTriggered: App.refreshScreenTargets(page.connectionId)
+    }
+
     Connections {
         target: App
         function onStateChanged() { page.refresh(false); }
@@ -351,9 +362,9 @@ Kit.Page {
                                 }
                                 Label {
                                     visible: !page.isMoonlight && page.detail.live
-                                             && App.screenCastTvName(page.connectionId).length > 0
+                                             && String(page.screenSection.castName || "").length > 0
                                     text: qsTr("The screen stays on %1.")
-                                          .arg(App.screenCastTvName(page.connectionId))
+                                          .arg(String(page.screenSection.castName || ""))
                                     color: Theme.muted
                                     font.pixelSize: Tokens.textDetail
                                     Layout.alignment: Qt.AlignVCenter
@@ -777,6 +788,7 @@ Kit.Page {
                                         Kit.OutlineButton {
                                             size: Kit.DishButton.Small
                                             text: qsTr("Play")
+                                            enabled: page.screenSection.tilesEnabled === true
                                             onClicked: App.playScreenApp(
                                                            page.connectionId,
                                                            String(screenAppRow.modelData.appId || ""))
@@ -1165,10 +1177,10 @@ Kit.Page {
         eyebrow: qsTr("Forget PC")
         heading: qsTr("Forget %1?").arg(page.detail.label || "")
         bodyText: qsTr("Its pairing key is deleted — you’ll need to pair again.")
-                  + (!page.isMoonlight && App.screenCastSentBySelf(page.connectionId)
-                     && App.screenCastTvName(page.connectionId).length > 0
+                  + (!page.isMoonlight && page.screenSection.castSentBySelf === true
+                     && String(page.screenSection.castName || "").length > 0
                      ? "\n" + qsTr("Also stops the screen on %1.")
-                              .arg(App.screenCastTvName(page.connectionId))
+                              .arg(String(page.screenSection.castName || ""))
                      : "")
                   + (forgetConfirm.pads.length > 0
                      ? "\n" + qsTr("%n binding(s) ride on this PC and will be removed:", "", forgetConfirm.pads.length)

@@ -11,6 +11,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <utility>
 
@@ -19,18 +20,28 @@ namespace dish::source::screen {
 namespace {
 
 constexpr int kDecodePollMs = 5;
-constexpr int kSdlDeviceWatchStepMs = 200;
+constexpr auto kSdlDeviceWatchStep = std::chrono::milliseconds(200);
+
+int sdlEventWatchThunk(void* userdata, SDL_Event* event) noexcept {
+    auto* self = static_cast<ScreenAudioOutput*>(userdata);
+    if (self != nullptr && event != nullptr && event->type == SDL_AUDIODEVICEREMOVED &&
+        event->adevice.iscapture == 0U) {
+        self->onSdlAudioDeviceRemoved(event->adevice.which);
+    }
+    return 1;
+}
 
 } // namespace
 
 ScreenAudioOutput::ScreenAudioOutput(dish::screen::SoundLink& link, DeviceLostCallback onDeviceLost,
-                                     PriorityRequester* priority)
+                                     PriorityRequester* priority, int externalWakeFd)
     : link_(link), onDeviceLost_(std::move(onDeviceLost)), priority_(priority), decoder_(playback_),
-      wakeFd_(openWakeFd()) {}
+      wakeFd_(externalWakeFd >= 0 ? externalWakeFd : openWakeFd()),
+      ownsWakeFd_(externalWakeFd < 0) {}
 
 ScreenAudioOutput::~ScreenAudioOutput() {
     stop();
-    if (wakeFd_ >= 0) {
+    if (ownsWakeFd_ && wakeFd_ >= 0) {
         ::close(wakeFd_);
         wakeFd_ = -1;
     }
@@ -52,6 +63,11 @@ void ScreenAudioOutput::sdlAudioCallback(void* userdata, std::uint8_t* stream, i
     if (self == nullptr || stream == nullptr || len <= 0) { return; }
     const std::size_t frames = static_cast<std::size_t>(len) / (sizeof(std::int16_t) * 2U);
     self->pullSamples(reinterpret_cast<std::int16_t*>(stream), frames);
+}
+
+void ScreenAudioOutput::onSdlAudioDeviceRemoved(std::uint32_t deviceId) noexcept {
+    const std::uint32_t devId = sdlDeviceId_.load(std::memory_order_acquire);
+    if (devId != 0U && deviceId == devId) { handleDeviceLost(); }
 }
 
 void ScreenAudioOutput::pullSamples(std::int16_t* dstInterleavedStereo,
@@ -101,8 +117,9 @@ bool ScreenAudioOutput::openBackend(bool headlessManual) noexcept {
         sdlAudioInited_ = false;
         return false;
     }
-    sdlDeviceId_ = dev;
-    initialSdlPlaybackCount_ = SDL_GetNumAudioDevices(SDL_FALSE);
+    sdlDeviceId_.store(dev, std::memory_order_release);
+    SDL_AddEventWatch(&sdlEventWatchThunk, this);
+    sdlWatchRegistered_ = true;
     SDL_PauseAudioDevice(dev, 0);
     backend_.store(AudioOutputBackend::Sdl2, std::memory_order_release);
     return true;
@@ -113,10 +130,12 @@ void ScreenAudioOutput::closeBackend() noexcept {
         dish_pw_stream_close(pwStream_);
         pwStream_ = nullptr;
     }
-    if (sdlDeviceId_ != 0U) {
-        SDL_CloseAudioDevice(sdlDeviceId_);
-        sdlDeviceId_ = 0U;
+    if (sdlWatchRegistered_) {
+        SDL_DelEventWatch(&sdlEventWatchThunk, this);
+        sdlWatchRegistered_ = false;
     }
+    const std::uint32_t devId = sdlDeviceId_.exchange(0U, std::memory_order_acq_rel);
+    if (devId != 0U) { SDL_CloseAudioDevice(devId); }
     if (sdlAudioInited_) {
         SDL_QuitSubSystem(SDL_INIT_AUDIO);
         sdlAudioInited_ = false;
@@ -146,11 +165,11 @@ void ScreenAudioOutput::stop() {
 }
 
 void ScreenAudioOutput::decodeLoop() noexcept {
-    const thread::ScopedThreadRole role(thread::ThreadRole::Playout);
+    const thread::ScopedThreadRole role(thread::ThreadRole::ScreenAudio);
     pthread_setname_np(pthread_self(), "dish-sound-dec");
     if (priority_ != nullptr) { priority_->request(thread::ThreadRole::ScreenAudio); }
 
-    int watchElapsedMs = 0;
+    auto lastDeviceWatch = std::chrono::steady_clock::now();
     dish::screen::SoundPacket packet;
     while (!stopping_.load(std::memory_order_acquire)) {
         bool drainedAny = false;
@@ -158,10 +177,20 @@ void ScreenAudioOutput::decodeLoop() noexcept {
             decoder_.take(packet);
             drainedAny = true;
         }
-        if (drainedAny) {
-            watchElapsedMs = 0;
-            continue;
+
+        // Check SDL2 output device status on steady_clock cadence independent
+        // of incoming audio packets so unplugging headphones while playing is
+        // always detected, without reacting to unrelated USB audio devices.
+        const std::uint32_t devId = sdlDeviceId_.load(std::memory_order_acquire);
+        if (devId != 0U) {
+            const auto now = std::chrono::steady_clock::now();
+            if ((now - lastDeviceWatch) >= kSdlDeviceWatchStep) {
+                lastDeviceWatch = now;
+                if (SDL_GetAudioDeviceStatus(devId) == SDL_AUDIO_STOPPED) { handleDeviceLost(); }
+            }
         }
+
+        if (drainedAny) { continue; }
 
         pollfd pfd{};
         pfd.fd = wakeFd_;
@@ -169,24 +198,6 @@ void ScreenAudioOutput::decodeLoop() noexcept {
         const int rc = ::poll(&pfd, 1, kDecodePollMs);
         if (rc > 0 && (static_cast<unsigned>(pfd.revents) & static_cast<unsigned>(POLLIN)) != 0U) {
             drainWakeFd(wakeFd_);
-            continue;
-        }
-
-        // Detect audio device loss on SDL2 fallback (headphone/sink unplug).
-        watchElapsedMs += kDecodePollMs;
-        if (sdlDeviceId_ != 0U && watchElapsedMs >= kSdlDeviceWatchStepMs) {
-            watchElapsedMs = 0;
-            if (SDL_GetAudioDeviceStatus(sdlDeviceId_) == SDL_AUDIO_STOPPED) {
-                handleDeviceLost();
-            } else if (initialSdlPlaybackCount_ > 0) {
-                const int nowCount = SDL_GetNumAudioDevices(SDL_FALSE);
-                if (nowCount >= 0 && nowCount < initialSdlPlaybackCount_) {
-                    initialSdlPlaybackCount_ = nowCount;
-                    handleDeviceLost();
-                } else if (nowCount > initialSdlPlaybackCount_) {
-                    initialSdlPlaybackCount_ = nowCount;
-                }
-            }
         }
     }
 }

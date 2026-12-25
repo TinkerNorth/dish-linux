@@ -747,3 +747,391 @@ TEST_CASE("D-94 static invariants: ScreenPlayWindow, PlayPill, Main, and Flatpak
         CHECK(yml.contains(QStringLiteral("--filesystem=xdg-run/pipewire-0")));
     }
 }
+
+TEST_CASE("ScreenSessionManager: dynamic keep transitions, coalesced first-frame latch, MPRIS "
+          "stale Paused clear, forget cleanup, and cross-PC picture handoff",
+          "[screen][d94][lifecycle][regression]") {
+    REQUIRE(sodium_init() >= 0);
+    dish::test::ManagerRig rig;
+    REQUIRE(rig.listener.listening());
+    rig.server.name = QStringLiteral("Den PC");
+
+    std::mutex mu;
+    QString currentApp = QStringLiteral("desktop");
+    bool hasApp = true;
+    QString videoOn = QStringLiteral("none");
+    QString videoTarget;
+    QString videoName;
+    QString audioOn = QStringLiteral("none");
+    QString audioRoute = QStringLiteral("picture");
+    QString viewerTag;
+    std::uint32_t streamId = 200U;
+    std::uint32_t epoch = 1U;
+    std::vector<QJsonObject> screenWrites;
+
+    auto makeState = [&]() -> QJsonObject {
+        QJsonArray apps;
+        apps.append(QJsonObject{{QStringLiteral("id"), QStringLiteral("desktop")},
+                                {QStringLiteral("kind"), QStringLiteral("desktop")},
+                                {QStringLiteral("name"), QStringLiteral("Desktop")},
+                                {QStringLiteral("running"), true}});
+        QJsonObject videoObj{{QStringLiteral("on"), videoOn}};
+        if (videoOn == QLatin1String("cast")) {
+            videoObj.insert(QStringLiteral("target"), videoTarget);
+            videoObj.insert(QStringLiteral("name"), videoName);
+            videoObj.insert(QStringLiteral("sentBy"), QStringLiteral("self"));
+        }
+        QJsonObject state{
+            {QStringLiteral("epoch"), static_cast<qint64>(epoch)},
+            {QStringLiteral("apps"), apps},
+            {QStringLiteral("video"), videoObj},
+            {QStringLiteral("audio"),
+             QJsonObject{{QStringLiteral("on"), audioOn}, {QStringLiteral("route"), audioRoute}}},
+        };
+        if (hasApp) {
+            state.insert(QStringLiteral("app"),
+                         QJsonObject{{QStringLiteral("id"), currentApp},
+                                     {QStringLiteral("state"), QStringLiteral("running")}});
+        }
+        if ((videoOn == QLatin1String("self") || audioOn == QLatin1String("self")) &&
+            !viewerTag.isEmpty()) {
+            QJsonObject stream{
+                {QStringLiteral("id"), static_cast<qint64>(streamId)},
+                {QStringLiteral("port"), 9880},
+                {QStringLiteral("salt"), QStringLiteral("b0b1b2b3b4b5b6b7b8b9babbbcbdbebf")},
+                {QStringLiteral("viewerTag"), viewerTag},
+                {QStringLiteral("aead"), QStringLiteral("chacha20poly1305")},
+                {QStringLiteral("reportEveryFrames"), 1},
+                {QStringLiteral("maxFrameBytes"), 2097152},
+            };
+            if (videoOn == QLatin1String("self")) {
+                stream.insert(QStringLiteral("video"),
+                              QJsonObject{{QStringLiteral("codec"), QStringLiteral("h264")},
+                                          {QStringLiteral("width"), 1920},
+                                          {QStringLiteral("height"), 1080},
+                                          {QStringLiteral("fps"), 60}});
+            }
+            if (audioOn == QLatin1String("self")) {
+                stream.insert(QStringLiteral("audio"),
+                              QJsonObject{{QStringLiteral("codec"), QStringLiteral("opus")},
+                                          {QStringLiteral("channels"), 2},
+                                          {QStringLiteral("sampleRate"), 48000},
+                                          {QStringLiteral("frameUs"), 5000}});
+            }
+            state.insert(QStringLiteral("stream"), stream);
+        }
+        return state;
+    };
+
+    rig.listener.respond = [&](const dish::test::SeenRequest& r) -> dish::test::PairingAnswer {
+        std::lock_guard<std::mutex> lock(mu);
+        if (r.path == QStringLiteral("/api/pair")) {
+            return {200, QJsonObject{{QStringLiteral("ok"), true},
+                                     {QStringLiteral("sharedKey"), dish::test::kFixtureSharedKey}}};
+        }
+        if (r.path == QStringLiteral("/api/server/capabilities")) {
+            return {200, QJsonObject{{QStringLiteral("protocolVersion"), 6},
+                                     {QStringLiteral("host"),
+                                      QJsonObject{
+                                          {QStringLiteral("screen"),
+                                           QJsonObject{{QStringLiteral("supported"), true},
+                                                       {QStringLiteral("available"), true}}},
+                                          {QStringLiteral("sound"),
+                                           QJsonObject{{QStringLiteral("supported"), true},
+                                                       {QStringLiteral("available"), true}}},
+                                      }}}};
+        }
+        if (r.path == QStringLiteral("/api/screen")) {
+            if (r.method == QStringLiteral("POST")) {
+                screenWrites.push_back(r.body);
+                ++epoch;
+                hasApp = true;
+                if (r.body.contains(QStringLiteral("viewer"))) {
+                    const QString saltHex = r.body.value(QStringLiteral("viewer"))
+                                                .toObject()
+                                                .value(QStringLiteral("salt"))
+                                                .toString();
+                    const auto saltBytes = dish::util::fromHex(saltHex.toStdString());
+                    if (saltBytes.has_value() && saltBytes->size() == kViewerSaltBytes) {
+                        ViewerSalt salt{};
+                        std::copy(saltBytes->begin(), saltBytes->end(), salt.begin());
+                        viewerTag = QString::fromStdString(ViewerIdentity(salt).tagHex());
+                    }
+                }
+                const bool kept = r.body.contains(QStringLiteral("keep")) &&
+                                  static_cast<std::uint32_t>(
+                                      r.body.value(QStringLiteral("keep")).toInteger()) == streamId;
+                if (r.body.contains(QStringLiteral("video"))) {
+                    const QString v = r.body.value(QStringLiteral("video")).toString();
+                    if (v == QLatin1String("self")) {
+                        videoOn = QStringLiteral("self");
+                        if (audioRoute == QLatin1String("picture") ||
+                            audioRoute == QLatin1String("device")) {
+                            audioOn = QStringLiteral("self");
+                        }
+                        if (!kept) { ++streamId; }
+                    } else if (v.startsWith(QLatin1String("cast:"))) {
+                        videoOn = QStringLiteral("cast");
+                        videoTarget = v;
+                        videoName = QStringLiteral("Living room TV");
+                    } else if (v == QLatin1String("none")) {
+                        videoOn = QStringLiteral("none");
+                        if (audioRoute == QLatin1String("picture")) {
+                            audioOn = QStringLiteral("none");
+                        }
+                    }
+                }
+                if (r.body.contains(QStringLiteral("audio"))) {
+                    const QString a = r.body.value(QStringLiteral("audio")).toString();
+                    if (a == QLatin1String("self")) {
+                        audioOn = QStringLiteral("self");
+                        audioRoute = QStringLiteral("device");
+                        if (!kept && videoOn != QLatin1String("self")) { ++streamId; }
+                    } else if (a == QLatin1String("none")) {
+                        audioOn = QStringLiteral("none");
+                        audioRoute = QStringLiteral("none");
+                    } else if (a == QLatin1String("picture")) {
+                        audioRoute = QStringLiteral("picture");
+                        audioOn = videoOn;
+                    }
+                }
+            }
+            return {200, makeState()};
+        }
+        return {200, QJsonObject{
+                         {QStringLiteral("connectionId"), QStringLiteral("c-2")},
+                         {QStringLiteral("token"), QStringLiteral("0a0b0c0d")},
+                         {QStringLiteral("sessionSalt"), QStringLiteral("0102030405060708")},
+                         {QStringLiteral("epoch"), 1},
+                         {QStringLiteral("protocolVersion"), 6},
+                         {QStringLiteral("hostFeatures"),
+                          QJsonObject{{QStringLiteral("screen"),
+                                       QJsonObject{{QStringLiteral("granted"), true}}}}},
+                     }};
+    };
+
+    dish::source::DishNotifications notifications;
+    ScreenSessionManager mgr(rig.wifi.get(), &notifications, nullptr);
+    mgr.setHeadlessAudioForTest(true);
+    int stateChanges = 0;
+    QObject::connect(&mgr, &ScreenSessionManager::stateChanged, [&] { ++stateChanges; });
+
+    rig.wifi->pairWithPin(rig.server, QStringLiteral("1234"));
+    REQUIRE(dish::test::spinFor(
+        [&] {
+            auto* conn = rig.wifi->get(rig.server.id());
+            return conn != nullptr && conn->state() == dish::net::SessionState::Live &&
+                   conn->screenGrant().granted;
+        },
+        8000));
+    const QString pcId = rig.server.id();
+
+    if (mgr.videoCapabilities().supports(VideoCodecId::H264)) {
+        // 1. Start sound-only -> upgrade via Show here: must omit `keep` so a
+        //    fresh video-capable stream opens with decoder running.
+        mgr.setSoundRoute(pcId, QStringLiteral("self"));
+        REQUIRE(dish::test::spinFor(
+            [&] { return mgr.activeAudioRunningForTest() && !mgr.activeVideoRunningForTest(); },
+            5000));
+        const std::uint32_t soundOnlyStreamId = mgr.activeStreamIdForTest();
+        REQUIRE(soundOnlyStreamId > 0U);
+
+        mgr.showScreenHere(pcId);
+        REQUIRE(dish::test::spinFor(
+            [&] { return mgr.playSurfaceOpen() && mgr.activeVideoRunningForTest(); }, 5000));
+        const std::uint32_t videoStreamId = mgr.activeStreamIdForTest();
+        CHECK(videoStreamId != soundOnlyStreamId);
+        {
+            std::lock_guard<std::mutex> lock(mu);
+            REQUIRE_FALSE(screenWrites.empty());
+            CHECK_FALSE(screenWrites.back().contains(QStringLiteral("keep")));
+        }
+
+        // 2. Coalesced eventfd first-frame latch: publishing 2 frames before
+        //    the Qt event loop drains eventfd still emits stateChanged().
+        CHECK_FALSE(mgr.playWindowState().value(QStringLiteral("hasFirstFrame")).toBool());
+        const int changesBeforeFrames = stateChanges;
+        for (int f = 1; f <= 2; ++f) {
+            VideoFrame& dst = mgr.frameExchange()->beginWrite();
+            dst.frameId = static_cast<std::uint32_t>(f);
+            dst.width = 16U;
+            dst.height = 16U;
+            dst.yStride = 16U;
+            dst.uvStride = 16U;
+            dst.yPlane.assign(256U, 0x80U);
+            dst.uvPlane.assign(128U, 0x80U);
+            mgr.frameExchange()->publishWrite(600U, 2U);
+        }
+        REQUIRE(dish::test::spinFor([&] { return stateChanges > changesBeforeFrames; }, 2000));
+        CHECK(mgr.playWindowState().value(QStringLiteral("hasFirstFrame")).toBool());
+
+        // 3. Mute while keeping video stream: same streamId, audio stops cleanly.
+        mgr.setSoundRoute(pcId, QStringLiteral("none"));
+        REQUIRE(dish::test::spinFor(
+            [&] { return mgr.activeVideoRunningForTest() && !mgr.activeAudioRunningForTest(); },
+            5000));
+        CHECK(mgr.activeStreamIdForTest() == videoStreamId);
+
+        // 4. Restore "Sound with the screen" on muted video stream: same
+        //    streamId, audio dynamically restarts.
+        mgr.setSoundRoute(pcId, QStringLiteral("picture"));
+        REQUIRE(dish::test::spinFor(
+            [&] { return mgr.activeVideoRunningForTest() && mgr.activeAudioRunningForTest(); },
+            5000));
+        CHECK(mgr.activeStreamIdForTest() == videoStreamId);
+
+        // 5. Move picture to Cast while holding sound here: same streamId,
+        //    video decoder stops, sound-alone tray & MPRIS Playing remain active.
+        mgr.setSoundRoute(pcId, QStringLiteral("self"));
+        REQUIRE(dish::test::spinFor(
+            [&] {
+                std::lock_guard<std::mutex> lock(mu);
+                return audioRoute == QLatin1String("device");
+            },
+            5000));
+        mgr.showScreenOn(pcId, QStringLiteral("cast:tv1"));
+        REQUIRE(dish::test::spinFor(
+            [&] {
+                return !mgr.activeVideoRunningForTest() && mgr.activeAudioRunningForTest() &&
+                       mgr.soundAlonePcName().value() == std::string("Den PC");
+            },
+            5000));
+        CHECK(mgr.activeStreamIdForTest() == videoStreamId);
+        CHECK(mgr.mprisStateForTest() == MprisSoundState::Playing);
+
+        // 6. Pause sound via MPRIS2 while picture is on Cast -> Paused, then
+        //    PC stops streaming -> MPRIS2 must unregister (never stuck Paused).
+        mgr.pauseMprisForTest();
+        REQUIRE(dish::test::spinFor([&] { return !mgr.activeAudioRunningForTest(); }, 5000));
+        CHECK(mgr.mprisStateForTest() == MprisSoundState::Paused);
+
+        std::uint32_t stoppedEpoch = 0U;
+        {
+            std::lock_guard<std::mutex> lock(mu);
+            ++epoch;
+            stoppedEpoch = epoch;
+            hasApp = false;
+            videoOn = QStringLiteral("none");
+            audioOn = QStringLiteral("none");
+            audioRoute = QStringLiteral("picture");
+        }
+        emit rig.wifi->screenEpochChanged(pcId, stoppedEpoch);
+        REQUIRE(dish::test::spinFor(
+            [&] { return mgr.mprisStateForTest() == MprisSoundState::Unregistered; }, 5000));
+
+        // 7. Re-open picture, then verify switching to a second PC sends
+        //    {"video":"none"} to PC A, and forgetting PC A stops activeStream_.
+        mgr.showScreenHere(pcId);
+        REQUIRE(dish::test::spinFor([&] { return mgr.playSurfaceOpen(); }, 5000));
+
+        const std::size_t writesBeforeSwitch = [&] {
+            std::lock_guard<std::mutex> lock(mu);
+            return screenWrites.size();
+        }();
+        // Ask a second PC for picture -> must release PC A's local picture
+        // with {"video":"none"}.
+        mgr.showScreenHere(QStringLiteral("other-pc-id"));
+        REQUIRE(dish::test::spinFor(
+            [&] {
+                std::lock_guard<std::mutex> lock(mu);
+                return screenWrites.size() > writesBeforeSwitch &&
+                       screenWrites.back().value(QStringLiteral("video")).toString() ==
+                           QStringLiteral("none");
+            },
+            5000));
+        REQUIRE(dish::test::spinFor([&] { return !mgr.playSurfaceOpen(); }, 5000));
+
+        // Re-open picture on PC A and forget PC A while streaming.
+        mgr.showScreenHere(pcId);
+        REQUIRE(dish::test::spinFor([&] { return mgr.playSurfaceOpen(); }, 5000));
+        rig.wifi->forget(pcId);
+        REQUIRE(dish::test::spinFor(
+            [&] {
+                return !mgr.playSurfaceOpen() && mgr.activeStreamIdForTest() == 0U &&
+                       mgr.playCards().isEmpty();
+            },
+            5000));
+    }
+}
+
+TEST_CASE("WifiConnectionManager: asksForScreen omits screen after remembered notSupported",
+          "[screen][grant][regression]") {
+    REQUIRE(sodium_init() >= 0);
+    dish::test::ManagerRig rig;
+    REQUIRE(rig.listener.listening());
+    rig.server.name = QStringLiteral("Legacy GPU PC");
+
+    std::mutex mu;
+    int putCount = 0;
+    bool secondPutAskedScreen = false;
+    bool returnCaps = true;
+
+    rig.listener.respond = [&](const dish::test::SeenRequest& r) -> dish::test::PairingAnswer {
+        std::lock_guard<std::mutex> lock(mu);
+        if (r.path == QStringLiteral("/api/pair")) {
+            return {200, QJsonObject{{QStringLiteral("ok"), true},
+                                     {QStringLiteral("sharedKey"), dish::test::kFixtureSharedKey}}};
+        }
+        if (r.path == QStringLiteral("/api/server/capabilities")) {
+            if (!returnCaps) { return {503, QJsonObject{}}; }
+            return {200, QJsonObject{
+                             {QStringLiteral("protocolVersion"), 6},
+                             {QStringLiteral("host"),
+                              QJsonObject{{QStringLiteral("screen"),
+                                           QJsonObject{{QStringLiteral("supported"), true},
+                                                       {QStringLiteral("available"), false}}}}}}};
+        }
+        ++putCount;
+        const bool asked = r.body.value(QStringLiteral("hostFeatures"))
+                               .toArray()
+                               .contains(QStringLiteral("screen"));
+        if (putCount >= 2) { secondPutAskedScreen = asked; }
+        QJsonObject resp{
+            {QStringLiteral("connectionId"), QStringLiteral("c-ns")},
+            {QStringLiteral("token"), QStringLiteral("0a0b0c0d")},
+            {QStringLiteral("sessionSalt"), QStringLiteral("0102030405060708")},
+            {QStringLiteral("epoch"), 1},
+            {QStringLiteral("protocolVersion"), 6},
+        };
+        if (asked) {
+            resp.insert(QStringLiteral("hostFeatures"),
+                        QJsonObject{{QStringLiteral("screen"),
+                                     QJsonObject{{QStringLiteral("granted"), false},
+                                                 {QStringLiteral("reason"),
+                                                  QStringLiteral("notSupported")}}}});
+        }
+        return {200, resp};
+    };
+
+    rig.wifi->pairWithPin(rig.server, QStringLiteral("1234"));
+    const QString pcId = rig.server.id();
+    REQUIRE(dish::test::spinFor(
+        [&] {
+            const auto rem = rig.wifi->rememberedScreenGrant(pcId);
+            return rem.has_value() && !rem->granted &&
+                   rem->denyReason == std::optional<QString>(QStringLiteral("notSupported"));
+        },
+        8000));
+
+    // Disconnect and reconnect while capabilities are unreachable: must NOT
+    // ask for screen because remembered denyReason is "notSupported".
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        returnCaps = false;
+        putCount = 1;
+        secondPutAskedScreen = false;
+    }
+    rig.wifi->disconnect(pcId);
+    rig.wifi->connectTo(rig.server, dish::net::ConnectIntent::UserInitiated);
+    REQUIRE(dish::test::spinFor(
+        [&] {
+            std::lock_guard<std::mutex> lock(mu);
+            return putCount >= 2;
+        },
+        8000));
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        CHECK_FALSE(secondPutAskedScreen);
+    }
+    rig.wifi->disconnect(pcId);
+}

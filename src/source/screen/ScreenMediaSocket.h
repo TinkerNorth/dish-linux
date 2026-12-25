@@ -70,7 +70,7 @@ bool waitForMedia(int sock, int wakeFd, std::uint64_t waitUs) noexcept;
 
 // Non-blocking close-on-exec eventfd used to wake waitForMedia or decoder loops.
 int openWakeFd() noexcept;
-void signalWakeFd(int wakeFd) noexcept;
+bool signalWakeFd(int wakeFd) noexcept;
 bool drainWakeFd(int wakeFd) noexcept;
 
 } // namespace dish::source::screen

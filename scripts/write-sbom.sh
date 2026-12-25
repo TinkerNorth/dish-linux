@@ -79,6 +79,7 @@ bundled_path, out, version, sentry_in_appimage, distro = sys.argv[1:]
 distro_id = distro.split("-", 1)[0]
 env = os.environ
 qt, sdl, sodium = env["DISH_QT_VERSION"], env["DISH_SDL2_VERSION"], env["DISH_LIBSODIUM_VERSION"]
+ffmpeg = env["DISH_FFMPEG_VERSION"]
 sentry, enet = env["DISH_SENTRY_NATIVE_VERSION"], env["DISH_ENET_COMMIT"]
 
 packages = {}
@@ -101,6 +102,7 @@ upstream = [  # dpkg package name pattern -> the upstream name licenses.json use
     (r"^libopus\d+$", "opus", "BSD-3-Clause"),
     (r"^libssl\d", "openssl", "Apache-2.0"),
     (r"^libcurl\d", "libcurl", "curl"),
+    (r"^libva(-drm)?\d+$", "libva", "MIT"),
     (r"^libav(codec|util)\d+$", "ffmpeg", "LGPL-2.1-or-later"),
 ]
 for line in open(bundled_path, encoding="utf-8"):
@@ -112,6 +114,11 @@ for line in open(bundled_path, encoding="utf-8"):
     if re.match(r"^libSDL2", file_name):
         add("SDL2", sdl, "Zlib", f"https://github.com/libsdl-org/SDL/releases/tag/release-{sdl}",
             ["the AppImage"], f"pkg:generic/libsdl-org/SDL2@{sdl}")
+        continue
+    if re.match(r"^libav(codec|util)", file_name) and not owner:
+        add("ffmpeg", ffmpeg, "LGPL-2.1-or-later",
+            f"https://ffmpeg.org/releases/ffmpeg-{ffmpeg}.tar.xz",
+            ["the AppImage"], f"pkg:generic/ffmpeg/ffmpeg@{ffmpeg}")
         continue
     if not owner:
         add(file_name, "NOASSERTION", "NOASSERTION", "NOASSERTION", ["the AppImage"])

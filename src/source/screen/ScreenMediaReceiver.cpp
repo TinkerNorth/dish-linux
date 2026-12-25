@@ -35,10 +35,8 @@ dish::screen::LanePort ScreenMediaReceiver::lanePort() noexcept {
     port.context = this;
     port.send = [](void* self, const std::uint8_t* datagram, std::size_t len) {
         const auto* receiver = static_cast<const ScreenMediaReceiver*>(self);
-        const ssize_t sent =
-            ::sendto(receiver->sock_, datagram, len, MSG_DONTWAIT,
-                     reinterpret_cast<const sockaddr*>(&receiver->peer_), sizeof(receiver->peer_));
-        static_cast<void>(sent);
+        ::sendto(receiver->sock_, datagram, len, MSG_DONTWAIT,
+                 reinterpret_cast<const sockaddr*>(&receiver->peer_), sizeof(receiver->peer_));
     };
     port.frameReady = [](void* self) {
         const Wakes& wakes = static_cast<const ScreenMediaReceiver*>(self)->wakes_;

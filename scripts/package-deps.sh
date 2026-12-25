@@ -68,7 +68,7 @@ CONF
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         build-essential cmake ninja-build pkg-config git ca-certificates pipx \
         libsodium-dev libssl-dev libopus-dev libpulse-dev libudev-dev libusb-1.0-0-dev \
-        libavcodec-dev libavutil-dev libpipewire-0.3-dev \
+        nasm libva-dev libdrm-dev xz-utils libpipewire-0.3-dev \
         libcurl4-openssl-dev libdbus-1-dev \
         libgl1-mesa-dev libegl1-mesa-dev libfontconfig1-dev libxkbcommon-dev libx11-dev \
         libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \

@@ -25,7 +25,9 @@
 #include "source/screen/ScreenMediaSocket.h"
 #include "source/screen/VideoFrameSurface.h"
 
+#include <array>
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -99,6 +101,13 @@ VideoCapabilities probeVideoCapabilities();
 // Parses "hevc" / "h265" / "h264" / "avc" into VideoCodecId.
 std::optional<VideoCodecId> videoCodecFromWireName(std::string_view wireName) noexcept;
 
+// Validates that an AVDRMFrameDescriptor's layer layout represents a strictly
+// 2-plane semi-planar NV12 (NV12 or R8+GR88) or P010 (P010 or R16+GR32)
+// surface, rejecting 3-plane formats such as DRM_FORMAT_YUV420.
+bool validateDmaBufLayerFormats(const std::array<std::uint32_t, 4>& layerFormats,
+                                const std::array<std::uint32_t, 4>& layerPlaneCounts,
+                                std::size_t layerCount, bool& isP010) noexcept;
+
 // Dedicated VideoDecode thread pulling assembled frames from DecoderLink,
 // decoding with lowest-latency settings along the priority ladder, updating
 // DecoderLoad (M6 BEHIND + M7 decode10us + 2 s stall watchdog + backend
@@ -114,7 +123,7 @@ class ScreenVideoDecoder {
     ScreenVideoDecoder(VideoCodecId codec, const std::vector<DecoderBackend>& ladder,
                        std::uint32_t expectedFps, dish::screen::DecoderLink& link,
                        const dish::screen::StreamClock& clock, VideoFrameExchange& exchange,
-                       const Callbacks& callbacks);
+                       const Callbacks& callbacks, int externalWakeFd = -1);
     ~ScreenVideoDecoder();
 
     ScreenVideoDecoder(const ScreenVideoDecoder&) = delete;
@@ -150,6 +159,7 @@ class ScreenVideoDecoder {
     Callbacks callbacks_{};
 
     int wakeFd_ = -1;
+    bool ownsWakeFd_ = true;
     std::atomic<bool> stopping_{false};
     std::atomic<bool> failed_{false};
     std::atomic<DecoderBackend> activeBackend_{DecoderBackend::Software};

@@ -20,6 +20,7 @@ typedef struct DishPipeWireStream DishPipeWireStream;
 typedef void (*DishPipeWirePullFn)(void* userdata, int16_t* dstInterleavedStereo, size_t frames);
 typedef void (*DishPipeWireDeviceLostFn)(void* userdata);
 
+#ifdef DISH_HAS_PIPEWIRE_HEADERS
 // Opens a 48 kHz stereo S16LE PipeWire stream with PW_KEY_NODE_LATENCY =
 // "240/48000" (5 ms). Returns NULL if libpipewire-0.3.so.0 or a PipeWire daemon
 // is unavailable so the caller can fall back seamlessly to SDL2 callback mode.
@@ -27,6 +28,14 @@ DishPipeWireStream* dish_pw_stream_open(DishPipeWirePullFn pullFn,
                                         DishPipeWireDeviceLostFn deviceLostFn, void* userdata);
 
 void dish_pw_stream_close(DishPipeWireStream* stream);
+#elif defined(__cplusplus)
+inline DishPipeWireStream* dish_pw_stream_open(DishPipeWirePullFn, DishPipeWireDeviceLostFn,
+                                               void*) noexcept {
+    return nullptr;
+}
+
+inline void dish_pw_stream_close(DishPipeWireStream*) noexcept {}
+#endif
 
 #ifdef __cplusplus
 }

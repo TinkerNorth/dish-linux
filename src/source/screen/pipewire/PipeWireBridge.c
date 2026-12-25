@@ -8,7 +8,9 @@
 #include <dlfcn.h>
 #include <pipewire/pipewire.h>
 #include <pipewire/version.h>
+#include <pthread.h>
 #include <spa/param/audio/format-utils.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
@@ -58,8 +60,15 @@ struct DishPipeWireStream {
     DishPipeWireDeviceLostFn deviceLostFn;
     void* userdata;
     bool everStreaming;
-    bool closing;
+    _Atomic bool closing;
 };
+
+// libpipewire-0.3.so.0 + pw_init() are process-lifetime singletons: unloading
+// libpipewire via dlclose() while SPA global state exists crashes subsequent
+// stream opens. Load and initialize once per process.
+static pthread_once_t g_pw_once = PTHREAD_ONCE_INIT;
+static PipeWireApi g_pw_api;
+static bool g_pw_loaded = false;
 
 static bool load_pipewire_api(PipeWireApi* api) {
     memset(api, 0, sizeof(*api));
@@ -96,6 +105,13 @@ static bool load_pipewire_api(PipeWireApi* api) {
     return true;
 }
 
+static void init_pipewire_once(void) {
+    if (load_pipewire_api(&g_pw_api)) {
+        g_pw_api.init(NULL, NULL);
+        g_pw_loaded = true;
+    }
+}
+
 static void on_pw_process(void* userdata) {
     DishPipeWireStream* self = (DishPipeWireStream*)userdata;
     struct pw_buffer* pwBuf = self->api.dequeueBuffer(self->stream);
@@ -108,11 +124,12 @@ static void on_pw_process(void* userdata) {
     }
 
     const uint32_t stride = sizeof(int16_t) * 2U;
-    uint32_t maxFrames = spaBuf->datas[0].maxsize / stride;
+    const uint32_t maxFrames = spaBuf->datas[0].maxsize / stride;
     uint32_t wantFrames = 240U;
 #if defined(PW_CHECK_VERSION) && PW_CHECK_VERSION(0, 3, 49)
-    if (pwBuf->requested > 0 && pwBuf->requested < wantFrames) {
-        wantFrames = (uint32_t)pwBuf->requested;
+    if (pwBuf->requested > 0) {
+        wantFrames =
+            pwBuf->requested > (uint64_t)maxFrames ? maxFrames : (uint32_t)pwBuf->requested;
     }
 #endif
     if (wantFrames > maxFrames) { wantFrames = maxFrames; }
@@ -129,37 +146,36 @@ static void on_pw_process(void* userdata) {
 
 static void on_pw_state_changed(void* userdata, enum pw_stream_state oldState,
                                 enum pw_stream_state state, const char* error) {
-    (void)oldState;
-    (void)error;
+    if (oldState == state) { return; }
     DishPipeWireStream* self = (DishPipeWireStream*)userdata;
     if (state == PW_STREAM_STATE_STREAMING) {
         self->everStreaming = true;
         return;
     }
-    if (!self->closing && self->everStreaming &&
-        (state == PW_STREAM_STATE_ERROR || state == PW_STREAM_STATE_UNCONNECTED)) {
+    const bool closing = atomic_load_explicit(&self->closing, memory_order_acquire);
+    const bool lost = (state == PW_STREAM_STATE_ERROR) ||
+                      (state == PW_STREAM_STATE_UNCONNECTED) || (error != NULL);
+    if (!closing && self->everStreaming && lost) {
         if (self->deviceLostFn != NULL) { self->deviceLostFn(self->userdata); }
     }
 }
 
 DishPipeWireStream* dish_pw_stream_open(DishPipeWirePullFn pullFn,
                                         DishPipeWireDeviceLostFn deviceLostFn, void* userdata) {
+    pthread_once(&g_pw_once, init_pipewire_once);
+    if (!g_pw_loaded) { return NULL; }
+
     DishPipeWireStream* self = (DishPipeWireStream*)calloc(1, sizeof(DishPipeWireStream));
     if (self == NULL) { return NULL; }
 
-    if (!load_pipewire_api(&self->api)) {
-        free(self);
-        return NULL;
-    }
-
+    self->api = g_pw_api;
     self->pullFn = pullFn;
     self->deviceLostFn = deviceLostFn;
     self->userdata = userdata;
-    self->api.init(NULL, NULL);
+    atomic_init(&self->closing, false);
 
     self->loop = self->api.loopNew("dish-screen-audio", NULL);
     if (self->loop == NULL) {
-        dlclose(self->api.lib);
         free(self);
         return NULL;
     }
@@ -176,7 +192,6 @@ DishPipeWireStream* dish_pw_stream_open(DishPipeWirePullFn pullFn,
                                              props, &self->events, self);
     if (self->stream == NULL) {
         self->api.loopDestroy(self->loop);
-        dlclose(self->api.lib);
         free(self);
         return NULL;
     }
@@ -200,7 +215,6 @@ DishPipeWireStream* dish_pw_stream_open(DishPipeWirePullFn pullFn,
         0) {
         self->api.streamDestroy(self->stream);
         self->api.loopDestroy(self->loop);
-        dlclose(self->api.lib);
         free(self);
         return NULL;
     }
@@ -208,7 +222,6 @@ DishPipeWireStream* dish_pw_stream_open(DishPipeWirePullFn pullFn,
     if (self->api.loopStart(self->loop) < 0) {
         self->api.streamDestroy(self->stream);
         self->api.loopDestroy(self->loop);
-        dlclose(self->api.lib);
         free(self);
         return NULL;
     }
@@ -218,24 +231,11 @@ DishPipeWireStream* dish_pw_stream_open(DishPipeWirePullFn pullFn,
 
 void dish_pw_stream_close(DishPipeWireStream* stream) {
     if (stream == NULL) { return; }
-    stream->closing = true;
+    atomic_store_explicit(&stream->closing, true, memory_order_release);
     stream->api.loopStop(stream->loop);
     stream->api.streamDestroy(stream->stream);
     stream->api.loopDestroy(stream->loop);
-    if (stream->api.lib != NULL) { dlclose(stream->api.lib); }
     free(stream);
 }
-
-#else
-
-DishPipeWireStream* dish_pw_stream_open(DishPipeWirePullFn pullFn,
-                                        DishPipeWireDeviceLostFn deviceLostFn, void* userdata) {
-    (void)pullFn;
-    (void)deviceLostFn;
-    (void)userdata;
-    return NULL;
-}
-
-void dish_pw_stream_close(DishPipeWireStream* stream) { (void)stream; }
 
 #endif

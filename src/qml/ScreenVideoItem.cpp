@@ -21,21 +21,13 @@
 #include <QSGSimpleRectNode>
 #include <QSGTexture>
 
-#ifdef DISH_HAS_QRHI
-#include <rhi/qrhi.h>
-#endif
-
-#if QT_CONFIG(vulkan) && defined(DISH_HAS_VULKAN_HEADERS)
-#include <QVulkanInstance>
-#include <vulkan/vulkan.h>
-#endif
-
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <vector>
 
 namespace dish::qml {
 
@@ -90,8 +82,8 @@ QRectF aspectFitRect(const QRectF& bounds, int videoW, int videoH) noexcept {
 }
 
 // ---------------------------------------------------------------------------
-// Zero-copy OpenGL / EGL DMA-BUF import (runtime-resolved via getProcAddress,
-// zero link-time EGL dependency).
+// Zero-copy OpenGL / EGL DMA-BUF import and persistent GL texture upload
+// (100% public Qt 6 ABI — zero Qt6::GuiPrivate, zero link-time EGL dep).
 // ---------------------------------------------------------------------------
 using EglDisplay = void*;
 using EglContext = void*;
@@ -99,6 +91,7 @@ using EglImageKhr = void*;
 using EglEnum = unsigned int;
 using EglInt = std::int32_t;
 using GlEnum = unsigned int;
+using GlInt = int;
 using GlUint = unsigned int;
 
 constexpr EglEnum kEglLinuxDmaBufExt = 0x3270U;
@@ -111,13 +104,23 @@ constexpr EglInt kEglDmaBufPlane0PitchExt = 0x3274;
 constexpr EglInt kEglDmaBufPlane0ModLoExt = 0x3443;
 constexpr EglInt kEglDmaBufPlane0ModHiExt = 0x3444;
 constexpr EglInt kEglNone = 0x3038;
+
 constexpr GlEnum kGlTexture2D = 0x0DE1U;
 constexpr GlEnum kGlTextureMinFilter = 0x2801U;
 constexpr GlEnum kGlTextureMagFilter = 0x2800U;
 constexpr GlEnum kGlTextureWrapS = 0x2802U;
 constexpr GlEnum kGlTextureWrapT = 0x2803U;
-constexpr int kGlLinear = 0x2601;
-constexpr int kGlClampToEdge = 0x812F;
+constexpr GlInt kGlLinear = 0x2601;
+constexpr GlInt kGlClampToEdge = 0x812F;
+constexpr GlEnum kGlUnpackAlignment = 0x0CF5U;
+constexpr GlEnum kGlRed = 0x1903U;
+constexpr GlEnum kGlRg = 0x8227U;
+constexpr GlInt kGlR8 = 0x8229;
+constexpr GlInt kGlRg8 = 0x822B;
+constexpr GlInt kGlR16 = 0x822A;
+constexpr GlInt kGlRg16 = 0x822C;
+constexpr GlEnum kGlUnsignedByte = 0x1401U;
+constexpr GlEnum kGlUnsignedShort = 0x1403U;
 
 struct EglDmaBufProcs {
     using GetCurrentDisplayFn = EglDisplay (*)();
@@ -154,6 +157,8 @@ struct EglDmaBufProcs {
 
 struct EglPlaneBinding {
     GlUint texId = 0U;
+    int width = 0;
+    int height = 0;
     EglImageKhr image = nullptr;
     EglDisplay display = nullptr;
 
@@ -163,29 +168,29 @@ struct EglPlaneBinding {
             image = nullptr;
         }
     }
-};
 
-#if QT_CONFIG(vulkan) && defined(DISH_HAS_VULKAN_HEADERS) && defined(DISH_HAS_QRHI)
-struct VulkanPlaneBinding {
-    VkDevice device = VK_NULL_HANDLE;
-    VkImage image = VK_NULL_HANDLE;
-    VkDeviceMemory memory = VK_NULL_HANDLE;
-
-    void destroy(PFN_vkDestroyImage destroyImage, PFN_vkFreeMemory freeMemory) noexcept {
-        if (device != VK_NULL_HANDLE) {
-            if (image != VK_NULL_HANDLE && destroyImage != nullptr) {
-                destroyImage(device, image, nullptr);
-            }
-            if (memory != VK_NULL_HANDLE && freeMemory != nullptr) {
-                freeMemory(device, memory, nullptr);
-            }
-        }
-        image = VK_NULL_HANDLE;
-        memory = VK_NULL_HANDLE;
-        device = VK_NULL_HANDLE;
+    void deleteTexture(QOpenGLFunctions* gl) noexcept {
+        if (texId != 0U && gl != nullptr) { gl->glDeleteTextures(1, &texId); }
+        texId = 0U;
+        width = 0;
+        height = 0;
     }
 };
-#endif
+
+struct PersistentGlPlane {
+    GlUint texId = 0U;
+    int width = 0;
+    int height = 0;
+    GlInt internalFormat = 0;
+
+    void deleteTexture(QOpenGLFunctions* gl) noexcept {
+        if (texId != 0U && gl != nullptr) { gl->glDeleteTextures(1, &texId); }
+        texId = 0U;
+        width = 0;
+        height = 0;
+        internalFormat = 0;
+    }
+};
 
 // Owns GPU textures for Y and UV planes across frames inside the SceneGraph
 // material (render-thread owned!).
@@ -209,8 +214,8 @@ class Nv12VideoMaterial final : public QSGMaterial {
     }
 
     // Updates GPU textures on the render thread from `frame`. Returns the
-    // active renderer path token ("dmabuf-egl", "dmabuf-vulkan", "rhi-upload").
-    QString syncFrame(QQuickWindow* window, const VideoFrame& frame) {
+    // active renderer path token ("dmabuf-egl", "gl-upload", "rhi-upload").
+    QString syncFrame(QQuickWindow* window, VideoFrameExchange* exchange, const VideoFrame& frame) {
         if (window == nullptr || !frame.valid()) { return rendererPath_; }
         if (generation_ == frame.generation && texY_ != nullptr && texUV_ != nullptr) {
             return rendererPath_;
@@ -230,19 +235,28 @@ class Nv12VideoMaterial final : public QSGMaterial {
         const auto api = window->rendererInterface()->graphicsApi();
         bool ok = false;
 
-        if (frame.dmaBuf.has_value() && api == QSGRendererInterface::OpenGL) {
+        if (api != QSGRendererInterface::OpenGL) {
+            // Non-OpenGL RHI (Vulkan, software, offscreen): disable DMA-BUF
+            // export until VK_EXT_image_drm_format_modifier + command-buffer
+            // layout transitions and frame-in-flight retirement are wired.
+            if (exchange != nullptr) { exchange->setDmaBufAllowed(false); }
+        } else if (frame.dmaBuf.has_value()) {
             ok = importDmaBufEgl(window, frame, *frame.dmaBuf);
-            if (ok) { rendererPath_ = QStringLiteral("dmabuf-egl"); }
+            if (ok) {
+                rendererPath_ = QStringLiteral("dmabuf-egl");
+            } else if (exchange != nullptr) {
+                // GLX or driver-rejected DRM modifier: tell ScreenVideoDecoder
+                // immediately to switch to av_hwframe_transfer_data() + CPU.
+                exchange->setDmaBufAllowed(false);
+            }
         }
-#if QT_CONFIG(vulkan) && defined(DISH_HAS_VULKAN_HEADERS) && defined(DISH_HAS_QRHI)
-        if (!ok && frame.dmaBuf.has_value() && api == QSGRendererInterface::Vulkan) {
-            ok = importDmaBufVulkan(window, frame, *frame.dmaBuf);
-            if (ok) { rendererPath_ = QStringLiteral("dmabuf-vulkan"); }
-        }
-#endif
+
         if (!ok) {
-            ok = uploadCpuPlanes(window, frame);
-            if (ok) { rendererPath_ = QStringLiteral("rhi-upload"); }
+            ok = uploadCpuPlanes(window, frame, api);
+            if (ok) {
+                prevDmaBufOwner_.reset();
+                activeDmaBufOwner_.reset();
+            }
         }
 
         if (ok) { generation_ = frame.generation; }
@@ -312,214 +326,160 @@ class Nv12VideoMaterial final : public QSGMaterial {
             return true;
         };
 
+        const bool needRewrapY =
+            texY_ == nullptr || !usingEglTextures_ || eglY_.width != yW || eglY_.height != yH;
+        const bool needRewrapUV =
+            texUV_ == nullptr || !usingEglTextures_ || eglUV_.width != uvW || eglUV_.height != uvH;
+
         if (!bindPlane(eglY_, dma.planes[0], yW, yH) ||
             !bindPlane(eglUV_, dma.planes[1], uvW, uvH)) {
             return false;
         }
 
-        texY_.reset(QNativeInterface::QSGOpenGLTexture::fromNative(
-            eglY_.texId, window, QSize(yW, yH), QQuickWindow::TextureIsOpaque));
-        texUV_.reset(QNativeInterface::QSGOpenGLTexture::fromNative(
-            eglUV_.texId, window, QSize(uvW, uvH), QQuickWindow::TextureIsOpaque));
+        if (needRewrapY) {
+            texY_.reset(QNativeInterface::QSGOpenGLTexture::fromNative(
+                eglY_.texId, window, QSize(yW, yH), QQuickWindow::TextureIsOpaque));
+            eglY_.width = yW;
+            eglY_.height = yH;
+        }
+        if (needRewrapUV) {
+            texUV_.reset(QNativeInterface::QSGOpenGLTexture::fromNative(
+                eglUV_.texId, window, QSize(uvW, uvH), QQuickWindow::TextureIsOpaque));
+            eglUV_.width = uvW;
+            eglUV_.height = uvH;
+        }
+        usingEglTextures_ = true;
+        usingGlCpuTextures_ = false;
+        // Keep the current and previous VA-API/V4L2 AVFrame references alive so
+        // FFmpeg's surface pool cannot overwrite a frame still in GPU flight.
+        prevDmaBufOwner_ = std::move(activeDmaBufOwner_);
+        activeDmaBufOwner_ = dma.owner;
         return texY_ != nullptr && texUV_ != nullptr;
     }
 
-#if QT_CONFIG(vulkan) && defined(DISH_HAS_VULKAN_HEADERS) && defined(DISH_HAS_QRHI)
-    bool importDmaBufVulkan(QQuickWindow* window, const VideoFrame& frame,
-                            const DmaBufSurface& dma) noexcept {
-        QRhi* rhi = window->rhi();
-        if (rhi == nullptr || dma.planeCount < 2U) { return false; }
-        const auto* handles = static_cast<const QRhiVulkanNativeHandles*>(rhi->nativeHandles());
-        if (handles == nullptr || handles->dev == VK_NULL_HANDLE ||
-            handles->inst == VK_NULL_HANDLE) {
-            return false;
-        }
-        QVulkanInstance* qvk = window->vulkanInstance();
-        if (qvk == nullptr) { return false; }
+    bool uploadCpuPlanesOpenGl(QQuickWindow* window, const VideoFrame& frame, int yW, int yH,
+                               int uvW, int uvH) {
+        QOpenGLContext* glCtx = QOpenGLContext::currentContext();
+        if (glCtx == nullptr) { return false; }
+        QOpenGLFunctions* gl = glCtx->functions();
+        if (gl == nullptr) { return false; }
 
-        auto getDevProc = [qvk, dev = handles->dev](const char* name) {
-            const auto getDeviceProcAddr = reinterpret_cast<PFN_vkGetDeviceProcAddr>(
-                qvk->getInstanceProcAddr("vkGetDeviceProcAddr"));
-            return getDeviceProcAddr != nullptr ? getDeviceProcAddr(dev, name) : nullptr;
-        };
+        const bool want16Bit = frame.format == VideoPixelFormat::P010 && !glCtx->isOpenGLES();
+        const std::uint8_t* yPtr = frame.yPlane.data();
+        const std::uint8_t* uvPtr = frame.uvPlane.data();
+        const bool packedY =
+            frame.yStride == static_cast<std::uint32_t>(yW) * (want16Bit ? 2U : 1U);
+        const bool packedUV =
+            frame.uvStride == static_cast<std::uint32_t>(uvW) * (want16Bit ? 4U : 2U);
 
-        const auto pGetFdProps = reinterpret_cast<PFN_vkGetMemoryFdPropertiesKHR>(
-            getDevProc("vkGetMemoryFdPropertiesKHR"));
-        const auto pCreateImage = reinterpret_cast<PFN_vkCreateImage>(getDevProc("vkCreateImage"));
-        const auto pGetReqs = reinterpret_cast<PFN_vkGetImageMemoryRequirements>(
-            getDevProc("vkGetImageMemoryRequirements"));
-        const auto pAllocMem =
-            reinterpret_cast<PFN_vkAllocateMemory>(getDevProc("vkAllocateMemory"));
-        const auto pBindMem =
-            reinterpret_cast<PFN_vkBindImageMemory>(getDevProc("vkBindImageMemory"));
-        vkDestroyImage_ = reinterpret_cast<PFN_vkDestroyImage>(getDevProc("vkDestroyImage"));
-        vkFreeMemory_ = reinterpret_cast<PFN_vkFreeMemory>(getDevProc("vkFreeMemory"));
-        if (pGetFdProps == nullptr || pCreateImage == nullptr || pGetReqs == nullptr ||
-            pAllocMem == nullptr || pBindMem == nullptr) {
-            return false;
-        }
-
-        const std::uint32_t yW = dma.codedWidth > 0U ? dma.codedWidth : frame.width;
-        const std::uint32_t yH = dma.codedHeight > 0U ? dma.codedHeight : frame.height;
-        const std::uint32_t uvW = (yW + 1U) / 2U;
-        const std::uint32_t uvH = (yH + 1U) / 2U;
-        const bool isP010 = frame.format == VideoPixelFormat::P010;
-
-        auto bindVkPlane = [&](VulkanPlaneBinding& dst, const DmaBufPlane& plane, std::uint32_t w,
-                               std::uint32_t h, VkFormat vkFmt) -> bool {
-            if (plane.fd < 0) { return false; }
-            const int dupFd = ::dup(plane.fd);
-            if (dupFd < 0) { return false; }
-
-            VkExternalMemoryImageCreateInfo extInfo{};
-            extInfo.sType = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO;
-            extInfo.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT;
-
-            VkImageCreateInfo imgInfo{};
-            imgInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-            imgInfo.pNext = &extInfo;
-            imgInfo.imageType = VK_IMAGE_TYPE_2D;
-            imgInfo.format = vkFmt;
-            imgInfo.extent = {w, h, 1U};
-            imgInfo.mipLevels = 1U;
-            imgInfo.arrayLayers = 1U;
-            imgInfo.samples = VK_SAMPLE_COUNT_1_BIT;
-            imgInfo.tiling = VK_IMAGE_TILING_LINEAR;
-            imgInfo.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
-            imgInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-            imgInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-
-            VkImage vkImg = VK_NULL_HANDLE;
-            if (pCreateImage(handles->dev, &imgInfo, nullptr, &vkImg) != VK_SUCCESS) {
-                ::close(dupFd);
-                return false;
-            }
-
-            VkMemoryRequirements reqs{};
-            pGetReqs(handles->dev, vkImg, &reqs);
-
-            VkMemoryFdPropertiesKHR fdProps{};
-            fdProps.sType = VK_STRUCTURE_TYPE_MEMORY_FD_PROPERTIES_KHR;
-            if (pGetFdProps(handles->dev, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT, dupFd,
-                            &fdProps) != VK_SUCCESS) {
-                if (vkDestroyImage_ != nullptr) { vkDestroyImage_(handles->dev, vkImg, nullptr); }
-                ::close(dupFd);
-                return false;
-            }
-
-            const std::uint32_t mask = reqs.memoryTypeBits & fdProps.memoryTypeBits;
-            std::uint32_t memIndex = 0U;
-            bool foundType = false;
-            for (std::uint32_t bit = 0U; bit < 32U; ++bit) {
-                if ((mask & (1U << bit)) != 0U) {
-                    memIndex = bit;
-                    foundType = true;
-                    break;
+        if (frame.format == VideoPixelFormat::P010 && !want16Bit) {
+            // Downshift 10-bit P010 to 8-bit on OpenGL ES without norm16.
+            yuvRange_ = yuvRangeUniform(VideoPixelFormat::Nv12, frame.range);
+            scratchY_.resize(static_cast<std::size_t>(yW) * static_cast<std::size_t>(yH));
+            scratchUV_.resize(static_cast<std::size_t>(uvW) * static_cast<std::size_t>(uvH) * 2U);
+            for (int row = 0; row < yH; ++row) {
+                const auto* src = reinterpret_cast<const std::uint16_t*>(
+                    frame.yPlane.data() + (static_cast<std::size_t>(row) * frame.yStride));
+                std::uint8_t* dst = scratchY_.data() +
+                                    (static_cast<std::size_t>(row) * static_cast<std::size_t>(yW));
+                for (int col = 0; col < yW; ++col) {
+                    dst[col] = static_cast<std::uint8_t>(src[col] >> 8U);
                 }
             }
-            if (!foundType) {
-                if (vkDestroyImage_ != nullptr) { vkDestroyImage_(handles->dev, vkImg, nullptr); }
-                ::close(dupFd);
-                return false;
+            for (int row = 0; row < uvH; ++row) {
+                const auto* src = reinterpret_cast<const std::uint16_t*>(
+                    frame.uvPlane.data() + (static_cast<std::size_t>(row) * frame.uvStride));
+                std::uint8_t* dst = scratchUV_.data() + (static_cast<std::size_t>(row) *
+                                                         static_cast<std::size_t>(uvW) * 2U);
+                for (int col = 0; col < uvW * 2; ++col) {
+                    dst[col] = static_cast<std::uint8_t>(src[col] >> 8U);
+                }
             }
-
-            VkImportMemoryFdInfoKHR importInfo{};
-            importInfo.sType = VK_STRUCTURE_TYPE_IMPORT_MEMORY_FD_INFO_KHR;
-            importInfo.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT;
-            importInfo.fd = dupFd;
-
-            VkMemoryAllocateInfo allocInfo{};
-            allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-            allocInfo.pNext = &importInfo;
-            allocInfo.allocationSize = std::max<VkDeviceSize>(reqs.size, plane.stride * h);
-            allocInfo.memoryTypeIndex = memIndex;
-
-            VkDeviceMemory vkMem = VK_NULL_HANDLE;
-            if (pAllocMem(handles->dev, &allocInfo, nullptr, &vkMem) != VK_SUCCESS) {
-                if (vkDestroyImage_ != nullptr) { vkDestroyImage_(handles->dev, vkImg, nullptr); }
-                ::close(dupFd);
-                return false;
+            yPtr = scratchY_.data();
+            uvPtr = scratchUV_.data();
+        } else if (!packedY || !packedUV) {
+            const std::size_t yRowBytes = static_cast<std::size_t>(yW) * (want16Bit ? 2U : 1U);
+            const std::size_t uvRowBytes = static_cast<std::size_t>(uvW) * (want16Bit ? 4U : 2U);
+            scratchY_.resize(yRowBytes * static_cast<std::size_t>(yH));
+            scratchUV_.resize(uvRowBytes * static_cast<std::size_t>(uvH));
+            for (int row = 0; row < yH; ++row) {
+                std::memcpy(scratchY_.data() + (static_cast<std::size_t>(row) * yRowBytes),
+                            frame.yPlane.data() + (static_cast<std::size_t>(row) * frame.yStride),
+                            yRowBytes);
             }
-            // Successful import takes ownership of dupFd.
-            if (pBindMem(handles->dev, vkImg, vkMem, plane.offset) != VK_SUCCESS) {
-                if (vkDestroyImage_ != nullptr) { vkDestroyImage_(handles->dev, vkImg, nullptr); }
-                if (vkFreeMemory_ != nullptr) { vkFreeMemory_(handles->dev, vkMem, nullptr); }
-                return false;
+            for (int row = 0; row < uvH; ++row) {
+                std::memcpy(scratchUV_.data() + (static_cast<std::size_t>(row) * uvRowBytes),
+                            frame.uvPlane.data() + (static_cast<std::size_t>(row) * frame.uvStride),
+                            uvRowBytes);
             }
-
-            dst.destroy(vkDestroyImage_, vkFreeMemory_);
-            dst.device = handles->dev;
-            dst.image = vkImg;
-            dst.memory = vkMem;
-            return true;
-        };
-
-        const VkFormat yFmt = isP010 ? VK_FORMAT_R16_UNORM : VK_FORMAT_R8_UNORM;
-        const VkFormat uvFmt = isP010 ? VK_FORMAT_R16G16_UNORM : VK_FORMAT_R8G8_UNORM;
-        if (!bindVkPlane(vkY_, dma.planes[0], yW, yH, yFmt) ||
-            !bindVkPlane(vkUV_, dma.planes[1], uvW, uvH, uvFmt)) {
-            return false;
+            yPtr = scratchY_.data();
+            uvPtr = scratchUV_.data();
         }
 
-        texY_.reset(QNativeInterface::QSGVulkanTexture::fromNative(
-            vkY_.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, window,
-            QSize(static_cast<int>(yW), static_cast<int>(yH)), QQuickWindow::TextureIsOpaque));
-        texUV_.reset(QNativeInterface::QSGVulkanTexture::fromNative(
-            vkUV_.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, window,
-            QSize(static_cast<int>(uvW), static_cast<int>(uvH)), QQuickWindow::TextureIsOpaque));
-        return texY_ != nullptr && texUV_ != nullptr;
-    }
-#endif
+        const GlInt yInternal = want16Bit ? kGlR16 : kGlR8;
+        const GlInt uvInternal = want16Bit ? kGlRg16 : kGlRg8;
+        const GlEnum pixType = want16Bit ? kGlUnsignedShort : kGlUnsignedByte;
 
-    bool uploadCpuPlanes(QQuickWindow* window, const VideoFrame& frame) {
+        GlInt prevAlignment = 4;
+        gl->glGetIntegerv(kGlUnpackAlignment, &prevAlignment);
+        gl->glPixelStorei(kGlUnpackAlignment, 1);
+
+        auto uploadPlane = [&](PersistentGlPlane& plane, std::unique_ptr<QSGTexture>& wrapper,
+                               int w, int h, GlInt internalFmt, GlEnum fmt,
+                               const void* pixels) -> bool {
+            const bool needAlloc = plane.texId == 0U || plane.width != w || plane.height != h ||
+                                   plane.internalFormat != internalFmt;
+            if (plane.texId == 0U) { gl->glGenTextures(1, &plane.texId); }
+            gl->glBindTexture(kGlTexture2D, plane.texId);
+            if (needAlloc) {
+                gl->glTexParameteri(kGlTexture2D, kGlTextureMinFilter, kGlLinear);
+                gl->glTexParameteri(kGlTexture2D, kGlTextureMagFilter, kGlLinear);
+                gl->glTexParameteri(kGlTexture2D, kGlTextureWrapS, kGlClampToEdge);
+                gl->glTexParameteri(kGlTexture2D, kGlTextureWrapT, kGlClampToEdge);
+                gl->glTexImage2D(kGlTexture2D, 0, internalFmt, w, h, 0, fmt, pixType, pixels);
+                plane.width = w;
+                plane.height = h;
+                plane.internalFormat = internalFmt;
+            } else {
+                gl->glTexSubImage2D(kGlTexture2D, 0, 0, 0, w, h, fmt, pixType, pixels);
+            }
+            gl->glBindTexture(kGlTexture2D, 0U);
+            if (needAlloc || wrapper == nullptr || !usingGlCpuTextures_) {
+                wrapper.reset(QNativeInterface::QSGOpenGLTexture::fromNative(
+                    plane.texId, window, QSize(w, h), QQuickWindow::TextureIsOpaque));
+            }
+            return wrapper != nullptr;
+        };
+
+        const bool yOk = uploadPlane(glCpuY_, texY_, yW, yH, yInternal, kGlRed, yPtr);
+        const bool uvOk = uploadPlane(glCpuUV_, texUV_, uvW, uvH, uvInternal, kGlRg, uvPtr);
+        gl->glPixelStorei(kGlUnpackAlignment, prevAlignment);
+
+        usingEglTextures_ = false;
+        usingGlCpuTextures_ = yOk && uvOk;
+        if (usingGlCpuTextures_) { rendererPath_ = QStringLiteral("gl-upload"); }
+        return usingGlCpuTextures_;
+    }
+
+    bool uploadCpuPlanes(QQuickWindow* window, const VideoFrame& frame,
+                         QSGRendererInterface::GraphicsApi api) {
         if (frame.yPlane.empty() || frame.uvPlane.empty()) { return false; }
         const int yW = static_cast<int>(frame.width);
         const int yH = static_cast<int>(frame.height);
         const int uvW = (yW + 1) / 2;
         const int uvH = (yH + 1) / 2;
 
-#ifdef DISH_HAS_QRHI
-        QRhi* rhi = window->rhi();
-        if (rhi != nullptr) {
-            const bool isP010 = frame.format == VideoPixelFormat::P010;
-            const QRhiTexture::Format yFmt = isP010 ? QRhiTexture::R16 : QRhiTexture::R8;
-            const QRhiTexture::Format uvFmt = isP010 ? QRhiTexture::RG16 : QRhiTexture::RG8;
-            const QSize ySize(yW, yH);
-            const QSize uvSize(uvW, uvH);
-
-            if (rhiTexY_ == nullptr || rhiTexY_->pixelSize() != ySize ||
-                rhiTexY_->format() != yFmt) {
-                texY_.reset();
-                rhiTexY_.reset(rhi->newTexture(yFmt, ySize, 1));
-                if (rhiTexY_ == nullptr || !rhiTexY_->create()) {
-                    rhiTexY_.reset();
-                    return false;
-                }
-                texY_.reset(window->createTextureFromRhiTexture(rhiTexY_.get(),
-                                                                QQuickWindow::TextureIsOpaque));
-            }
-            if (rhiTexUV_ == nullptr || rhiTexUV_->pixelSize() != uvSize ||
-                rhiTexUV_->format() != uvFmt) {
-                texUV_.reset();
-                rhiTexUV_.reset(rhi->newTexture(uvFmt, uvSize, 1));
-                if (rhiTexUV_ == nullptr || !rhiTexUV_->create()) {
-                    rhiTexUV_.reset();
-                    return false;
-                }
-                texUV_.reset(window->createTextureFromRhiTexture(rhiTexUV_.get(),
-                                                                 QQuickWindow::TextureIsOpaque));
-            }
-
-            pendingYBytes_.assign(frame.yPlane.begin(), frame.yPlane.end());
-            pendingYStride_ = frame.yStride;
-            pendingUvBytes_.assign(frame.uvPlane.begin(), frame.uvPlane.end());
-            pendingUvStride_ = frame.uvStride;
-            rhiUploadPending_ = true;
-            return texY_ != nullptr && texUV_ != nullptr;
+        if (api == QSGRendererInterface::OpenGL &&
+            uploadCpuPlanesOpenGl(window, frame, yW, yH, uvW, uvH)) {
+            return true;
         }
-#endif
-        // Public Qt 6 fallback (zero GuiPrivate required): QImage Grayscale8 Y
-        // + RGBA8888 (U in R, V in G) read cleanly by the exact same NV12 shader.
+
+        // Public Qt 6 fallback for Vulkan / Software / offscreen RHI (zero
+        // GuiPrivate required): Grayscale8 Y + RGBA8888 (U in R, V in G) read
+        // cleanly by the exact same NV12 shader.
+        if (frame.format == VideoPixelFormat::P010) {
+            yuvRange_ = yuvRangeUniform(VideoPixelFormat::Nv12, frame.range);
+        }
         QImage yImg(yW, yH, QImage::Format_Grayscale8);
         if (frame.format == VideoPixelFormat::Nv12) {
             for (int row = 0; row < yH; ++row) {
@@ -562,44 +522,33 @@ class Nv12VideoMaterial final : public QSGMaterial {
             }
         }
 
+        usingEglTextures_ = false;
+        usingGlCpuTextures_ = false;
         texY_.reset(window->createTextureFromImage(yImg, QQuickWindow::TextureIsOpaque));
         texUV_.reset(window->createTextureFromImage(uvImg, QQuickWindow::TextureIsOpaque));
-        return texY_ != nullptr && texUV_ != nullptr;
-    }
-
-  public:
-#ifdef DISH_HAS_QRHI
-    void commitPendingRhiUploads(QRhiResourceUpdateBatch* batch) noexcept {
-        if (!rhiUploadPending_ || batch == nullptr || rhiTexY_ == nullptr || rhiTexUV_ == nullptr) {
-            return;
+        if (texY_ != nullptr && texUV_ != nullptr) {
+            rendererPath_ = QStringLiteral("rhi-upload");
+            return true;
         }
-        rhiUploadPending_ = false;
-        QRhiTextureSubresourceUploadDescription yDesc(pendingYBytes_.data(),
-                                                      static_cast<quint32>(pendingYBytes_.size()));
-        yDesc.setDataStride(pendingYStride_);
-        batch->uploadTexture(rhiTexY_.get(), QRhiTextureUploadEntry(0, 0, yDesc));
-
-        QRhiTextureSubresourceUploadDescription uvDesc(
-            pendingUvBytes_.data(), static_cast<quint32>(pendingUvBytes_.size()));
-        uvDesc.setDataStride(pendingUvStride_);
-        batch->uploadTexture(rhiTexUV_.get(), QRhiTextureUploadEntry(0, 0, uvDesc));
+        return false;
     }
-#endif
 
-  private:
     void releaseGpuResources() noexcept {
         texY_.reset();
         texUV_.reset();
-#ifdef DISH_HAS_QRHI
-        rhiTexY_.reset();
-        rhiTexUV_.reset();
-#endif
         eglY_.releaseImage(eglProcs_);
         eglUV_.releaseImage(eglProcs_);
-#if QT_CONFIG(vulkan) && defined(DISH_HAS_VULKAN_HEADERS) && defined(DISH_HAS_QRHI)
-        vkY_.destroy(vkDestroyImage_, vkFreeMemory_);
-        vkUV_.destroy(vkDestroyImage_, vkFreeMemory_);
-#endif
+        if (QOpenGLContext* glCtx = QOpenGLContext::currentContext(); glCtx != nullptr) {
+            QOpenGLFunctions* gl = glCtx->functions();
+            eglY_.deleteTexture(gl);
+            eglUV_.deleteTexture(gl);
+            glCpuY_.deleteTexture(gl);
+            glCpuUV_.deleteTexture(gl);
+        }
+        activeDmaBufOwner_.reset();
+        prevDmaBufOwner_.reset();
+        usingEglTextures_ = false;
+        usingGlCpuTextures_ = false;
     }
 
     std::uint64_t generation_ = 0ULL;
@@ -610,27 +559,19 @@ class Nv12VideoMaterial final : public QSGMaterial {
 
     std::unique_ptr<QSGTexture> texY_;
     std::unique_ptr<QSGTexture> texUV_;
+    bool usingEglTextures_ = false;
+    bool usingGlCpuTextures_ = false;
 
     EglDmaBufProcs eglProcs_;
     EglPlaneBinding eglY_;
     EglPlaneBinding eglUV_;
+    std::shared_ptr<void> activeDmaBufOwner_;
+    std::shared_ptr<void> prevDmaBufOwner_;
 
-#ifdef DISH_HAS_QRHI
-    std::unique_ptr<QRhiTexture> rhiTexY_;
-    std::unique_ptr<QRhiTexture> rhiTexUV_;
-    std::vector<std::uint8_t> pendingYBytes_;
-    std::uint32_t pendingYStride_ = 0U;
-    std::vector<std::uint8_t> pendingUvBytes_;
-    std::uint32_t pendingUvStride_ = 0U;
-    bool rhiUploadPending_ = false;
-#endif
-
-#if QT_CONFIG(vulkan) && defined(DISH_HAS_VULKAN_HEADERS) && defined(DISH_HAS_QRHI)
-    VulkanPlaneBinding vkY_;
-    VulkanPlaneBinding vkUV_;
-    PFN_vkDestroyImage vkDestroyImage_ = nullptr;
-    PFN_vkFreeMemory vkFreeMemory_ = nullptr;
-#endif
+    PersistentGlPlane glCpuY_;
+    PersistentGlPlane glCpuUV_;
+    std::vector<std::uint8_t> scratchY_;
+    std::vector<std::uint8_t> scratchUV_;
 };
 
 class Nv12VideoShader final : public QSGMaterialShader {
@@ -657,14 +598,9 @@ class Nv12VideoShader final : public QSGMaterialShader {
         return true;
     }
 
-    void updateSampledImage(RenderState& state, int binding, QSGTexture** texture,
+    void updateSampledImage(RenderState&, int binding, QSGTexture** texture,
                             QSGMaterial* newMaterial, QSGMaterial* /*oldMaterial*/) override {
         auto* mat = static_cast<Nv12VideoMaterial*>(newMaterial);
-#ifdef DISH_HAS_QRHI
-        if (binding == 1) { mat->commitPendingRhiUploads(state.resourceUpdateBatch()); }
-#else
-        static_cast<void>(state);
-#endif
         if (binding == 1) {
             *texture = mat->textureY();
         } else if (binding == 2) {
@@ -745,6 +681,11 @@ QSGNode* ScreenVideoItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*
     root->bgNode->setRect(bounds);
 
     VideoFrameExchange* exchange = sharedExchange();
+    if (exchange != nullptr && window() != nullptr &&
+        window()->rendererInterface()->graphicsApi() != QSGRendererInterface::OpenGL) {
+        exchange->setDmaBufAllowed(false);
+    }
+
     const VideoFrame* frame = exchange != nullptr ? exchange->acquireLatest() : nullptr;
 
     if (frame == nullptr || !frame->valid()) {
@@ -759,7 +700,7 @@ QSGNode* ScreenVideoItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*
         return root;
     }
 
-    const QString path = root->material->syncFrame(window(), *frame);
+    const QString path = root->material->syncFrame(window(), exchange, *frame);
     if (root->material->textureY() == nullptr || root->material->textureUV() == nullptr) {
         if (root->videoAttached) {
             root->removeChildNode(root->videoNode);

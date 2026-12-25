@@ -8,17 +8,14 @@
 
 #include "core/screen/MediaCrypto.h"
 
-#include <array>
-#include <cstddef>
 #include <cstdint>
 #include <string>
+#include <unordered_set>
 
 namespace dish::screen {
 
 class ViewerIdentity {
   public:
-    static constexpr std::size_t kMaxStreams = 256;
-
     // Generates a fresh 16-byte random viewer salt via libsodium.
     ViewerIdentity() noexcept;
 
@@ -31,16 +28,16 @@ class ViewerIdentity {
     std::string saltHex() const;
     std::string tagHex() const;
 
-    // Derives both direction keys for `streamId` at most once per identity.
-    // Returns false if `streamId` was already derived or the table is full.
+    // Verifies `expectedTag` matches this viewer's tag and derives both
+    // direction keys for `streamId` at most once per identity. Returns false
+    // if `expectedTag` does not match or `streamId` was already derived.
     bool deriveOnce(const PairingKey& pairingKey, const StreamSalt& streamSalt,
-                    std::uint32_t streamId, StreamKeys& out) noexcept;
+                    const ViewerTag& expectedTag, std::uint32_t streamId, StreamKeys& out);
 
   private:
     ViewerSalt salt_;
     ViewerTag tag_{};
-    std::array<std::uint32_t, kMaxStreams> used_{};
-    std::size_t usedCount_ = 0;
+    std::unordered_set<std::uint32_t> used_;
 };
 
 } // namespace dish::screen

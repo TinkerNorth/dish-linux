@@ -35,6 +35,7 @@ Kit.Page {
         return "muted";
     }
 
+    readonly property string satelliteUrl: "https://dish.tinkernorth.com/downloads/satellite"
     readonly property var shellStack: StackView.view
     readonly property var shellApi: page.shellStack ? page.shellStack.shellApi : null
 
@@ -411,10 +412,14 @@ Kit.Page {
             return;
         const connId = String(data.connectionId || "");
         const pcName = String(data.name || "");
-        const status = String(data.statusText || "");
-        if (status === qsTr("Needs pairing") || status === qsTr("Security identity changed")) {
+        const action = String(data.fixAction || "");
+        if (action === "pair") {
             pairDialog.openFor(connId, pcName);
-        } else if (connId.length > 0) {
+        } else if (action === "updateSatellite") {
+            App.openExternalUrl(page.satelliteUrl);
+        } else if (action === "updateDish") {
+            App.openReleaseNotes();
+        } else if (action === "reconnect" && connId.length > 0) {
             App.reconnectConnection(connId);
         }
     }

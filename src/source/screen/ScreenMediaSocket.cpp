@@ -20,9 +20,8 @@ namespace {
 constexpr std::uint64_t kUsPerSecond = 1'000'000ULL;
 constexpr long kNsPerUs = 1'000L;
 
-void trySetSockOpt(int sock, int level, int name, int value) noexcept {
-    const int rc = ::setsockopt(sock, level, name, &value, sizeof(value));
-    static_cast<void>(rc);
+bool trySetSockOpt(int sock, int level, int name, int value) noexcept {
+    return ::setsockopt(sock, level, name, &value, sizeof(value)) == 0;
 }
 
 } // namespace
@@ -106,11 +105,10 @@ bool waitForMedia(int sock, int wakeFd, std::uint64_t waitUs) noexcept {
 
 int openWakeFd() noexcept { return ::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK); }
 
-void signalWakeFd(int wakeFd) noexcept {
-    if (wakeFd < 0) { return; }
+bool signalWakeFd(int wakeFd) noexcept {
+    if (wakeFd < 0) { return false; }
     const std::uint64_t one = 1ULL;
-    const ssize_t written = ::write(wakeFd, &one, sizeof(one));
-    static_cast<void>(written);
+    return ::write(wakeFd, &one, sizeof(one)) == static_cast<ssize_t>(sizeof(one));
 }
 
 bool drainWakeFd(int wakeFd) noexcept {

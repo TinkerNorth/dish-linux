@@ -183,6 +183,19 @@ for must in "${must_have[@]}"; do
     fi
 done
 
+# Verify minimal LGPL FFmpeg was bundled and ZERO GPL codec libraries crept in.
+if ! compgen -G "${appdir}/usr/lib/libavcodec.so*" >/dev/null \
+    || ! compgen -G "${appdir}/usr/lib/libavutil.so*" >/dev/null; then
+    echo "::error::AppImage is missing LGPL libavcodec/libavutil; run scripts/build-ffmpeg.sh first" >&2
+    exit 1
+fi
+for forbidden in libx264 libx265 libxvidcore libfaac libfdk-aac libpostproc; do
+    if compgen -G "${appdir}/usr/lib/${forbidden}*.so*" >/dev/null; then
+        echo "::error::AppImage must not bundle GPL/nonfree library ${forbidden} (found under ${appdir}/usr/lib)" >&2
+        exit 1
+    fi
+done
+
 install -Dm644 packaging/com.tinkernorth.Dish.metainfo.xml \
     "${appdir}/usr/share/metainfo/com.tinkernorth.Dish.metainfo.xml"
 
