@@ -88,6 +88,13 @@ class ScreenSessionManager : public QObject {
         return screenPictureAwake_;
     }
 
+    // D-94: Non-empty exclusively while Dish holds a PC's sound alone ("Sound
+    // here", no picture showing locally). Drives the Linux SNI tray status row
+    // ("Sound on <PC>") and stop action ("Stop playing the sound").
+    const arch::Observable<std::string>& soundAlonePcName() const noexcept {
+        return soundAlonePcName_;
+    }
+
     const VideoCapabilities& videoCapabilities() const noexcept { return videoCaps_; }
 
     bool playSurfaceOpen() const noexcept;
@@ -95,6 +102,7 @@ class ScreenSessionManager : public QObject {
     QString playSurfaceTitle() const;
     QString playSurfaceStatus() const;
     QString playSurfaceStats() const;
+    QVariantMap playWindowState() const;
 
     // View projections for Home Play cards and PcDetailPage Screen and sound.
     QVariantList playCards() const;
@@ -115,16 +123,24 @@ class ScreenSessionManager : public QObject {
     void closeApp(const QString& connectionId, const QString& appId);
     void refreshTargets(const QString& connectionId);
     void leavePlaySurface();
+    void stopSoundAlone();
     void setPlaySurfaceVisible(bool visible);
+    void setMainWindowVisible(bool visible);
     void cancelPendingPlay(const QString& connectionId);
 
-    // Stops any active picture/sound stream cleanly before teardown.
-    void shutdown();
+    // Stops any active picture/sound stream cleanly before teardown. Returns
+    // true if an async stop request was dispatched to Satellite.
+    bool shutdown(std::function<void()> onDispatchedDone = {});
+
+    // Test hook: opens ScreenAudioOutput in headless ManualTest mode so sound
+    // lifecycle tests run deterministically on audio-less CI runners.
+    void setHeadlessAudioForTest(bool headless) noexcept { headlessAudioForTest_ = headless; }
 
   Q_SIGNALS:
     void stateChanged();
     void frameAvailable();
     void statsChanged();
+    void raisePlayWindowRequested();
 
   private:
     struct PcRecord {
@@ -134,6 +150,9 @@ class ScreenSessionManager : public QObject {
         std::optional<QString> pendingPlayAppId;
         std::optional<QString> closingAppId;
         std::int64_t closingStartedMs = 0;
+        std::int64_t stillRunningUntilMs = 0;
+        std::int64_t soundFailedUntilMs = 0;
+        std::int64_t soundOffUntilMs = 0;
         models::CastTargetsDto castTargets;
         bool scanningTargets = false;
         dish::screen::PlayEndKind localPictureEnd = dish::screen::PlayEndKind::None;
@@ -181,7 +200,10 @@ class ScreenSessionManager : public QObject {
     void handleAudioDeviceLost();
     void handleFatalVideoDecoderFailure();
     void updateMprisState();
+    void updateSoundAloneTrayState();
     void updatePictureWakeHold();
+    void updateHousekeepingCadence();
+    void postSoundEndingToast(dish::screen::SoundEndNotice notice);
 
     dish::screen::ScreenSnapshot buildSnapshot(const QString& connectionId) const;
     models::ViewerOfferDto buildViewerOffer(int mediaPort) const;
@@ -209,9 +231,17 @@ class ScreenSessionManager : public QObject {
     std::unique_ptr<ActiveStream> activeStream_;
     QString pausedSoundConnectionId_;
 
-    bool playSurfaceVisible_ = true;
+    bool playSurfaceVisible_ = false;
+    bool mainWindowVisible_ = true;
+    bool headlessAudioForTest_ = false;
+    bool viewerStalled_ = false;
+    bool cannotCapture_ = false;
+    bool endFetchDispatched_ = false;
     std::int64_t lastFrameMs_ = 0;
+    dish::screen::SoundEndNotice pendingSoundEndNotice_ = dish::screen::SoundEndNotice::None;
+    std::int64_t pendingSoundEndAtMs_ = 0;
     arch::Observable<bool> screenPictureAwake_{false};
+    arch::Observable<std::string> soundAlonePcName_{std::string{}};
 
     QTimer housekeepingTimer_;
     QTimer statsTimer_;

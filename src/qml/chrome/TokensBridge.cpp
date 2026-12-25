@@ -5,6 +5,7 @@
 
 #include "UI/FontStacks.h"
 
+#include <QAccessible>
 #include <QCoreApplication>
 #include <QDBusConnection>
 #include <QDBusVariant>
@@ -56,12 +57,27 @@ bool probeReducedMotion() {
                                    portalKdeAnimationsEnabled, kdeDiskAnimationsEnabled);
 }
 
+std::optional<bool> portalGnomeScreenReaderEnabled() {
+    const QVariant value =
+        ui::cachedPortalSetting(QStringLiteral("org.gnome.desktop.a11y.applications"),
+                                QStringLiteral("screen-reader-enabled"));
+    if (!value.isValid()) { return std::nullopt; }
+    return value.toBool();
+}
+
+bool probeScreenReaderActive(std::optional<bool> gnomePortal) {
+    if (QAccessible::isActive()) { return true; }
+    return gnomePortal.value_or(false);
+}
+
 } // namespace
 
 TokensBridge::TokensBridge(QObject* parent)
-    : QObject(parent), motion_(probeReducedMotion()), systemTextScale_(ui::detectSystemTextScale()),
-      sansFamily_(ui::preferredSansFamily()), monoFamily_(ui::preferredMonoFamily()),
-      box_(ui::computeBoxMetrics(systemTextScale_)) {
+    : QObject(parent), motion_(probeReducedMotion()),
+      gnomeScreenReaderEnabled_(portalGnomeScreenReaderEnabled()),
+      systemTextScale_(ui::detectSystemTextScale()), sansFamily_(ui::preferredSansFamily()),
+      monoFamily_(ui::preferredMonoFamily()), box_(ui::computeBoxMetrics(systemTextScale_)) {
+    screenReaderActive_ = probeScreenReaderActive(gnomeScreenReaderEnabled_);
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (bus.isConnected() && ui::portalDesktopAvailable()) {
         const bool connected = bus.connect(
@@ -90,8 +106,16 @@ void TokensBridge::refreshMotionPreference() {
     if (motion_.update(probeReducedMotion())) { emit reducedMotionChanged(); }
 }
 
+void TokensBridge::refreshScreenReaderState() {
+    if (const auto portalVal = portalGnomeScreenReaderEnabled()) {
+        gnomeScreenReaderEnabled_ = *portalVal;
+    }
+    applyScreenReaderFromCache();
+}
+
 void TokensBridge::applyCachedDesktopPreferences() {
     refreshMotionPreference();
+    refreshScreenReaderState();
     const double nextSystem = ui::detectSystemTextScale();
     if (std::abs(nextSystem - systemTextScale_) > 1e-4) {
         systemTextScale_ = nextSystem;
@@ -163,6 +187,14 @@ void TokensBridge::applyPortalSetting(const QString& ns, const QString& key,
             kdePortalTextScale_ = *parsed;
             applyTextScaleFromCache();
         }
+        return;
+    }
+    if (ns == QStringLiteral("org.gnome.desktop.a11y.applications") &&
+        key == QStringLiteral("screen-reader-enabled")) {
+        if (value.isValid()) {
+            gnomeScreenReaderEnabled_ = value.toBool();
+            applyScreenReaderFromCache();
+        }
     }
 }
 
@@ -178,6 +210,13 @@ void TokensBridge::applyReducedMotionFromCache() {
         [this]() { return portalReducedMotion_; }, [this]() { return gnomeAnimationsEnabled_; },
         [this]() { return kdePortalAnimationsEnabled_; }, kdeDiskAnimationsEnabled);
     if (motion_.update(reduced)) { emit reducedMotionChanged(); }
+}
+
+void TokensBridge::applyScreenReaderFromCache() {
+    const bool next = probeScreenReaderActive(gnomeScreenReaderEnabled_);
+    if (next == screenReaderActive_) { return; }
+    screenReaderActive_ = next;
+    emit screenReaderActiveChanged();
 }
 
 void TokensBridge::applyTextScaleFromCache() {

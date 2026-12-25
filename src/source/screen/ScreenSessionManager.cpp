@@ -30,10 +30,27 @@ namespace dish::source::screen {
 namespace {
 
 constexpr std::int64_t kClosingTimeoutMs = 10'000;
+constexpr std::int64_t kTransientPillNoticeMs = 3'000;
 constexpr std::int64_t kLocalEndingTtlMs = 10LL * 60LL * 1000LL;
-constexpr int kHousekeepingIntervalMs = 1'000;
+constexpr std::uint64_t kViewerStallThresholdUs = 1'000'000ULL;
+constexpr int kHousekeepingIdleIntervalMs = 1'000;
+constexpr int kHousekeepingActiveIntervalMs = 250;
 constexpr int kStatsIntervalMs = 1'000;
 constexpr std::uint32_t kDefaultMaxFrameBytes = 2U * 1024U * 1024U;
+
+QString pillSoundActionString(dish::screen::PlayPillSoundAction action) {
+    switch (action) {
+    case dish::screen::PlayPillSoundAction::None:
+        return QStringLiteral("none");
+    case dish::screen::PlayPillSoundAction::SoundWithScreen:
+        return QStringLiteral("soundWithScreen");
+    case dish::screen::PlayPillSoundAction::SoundHere:
+        return QStringLiteral("soundHere");
+    case dish::screen::PlayPillSoundAction::SoundNotSupported:
+        return QStringLiteral("soundNotSupported");
+    }
+    return QStringLiteral("none");
+}
 
 std::int64_t steadyNowMs() noexcept {
     return std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -168,12 +185,13 @@ ScreenSessionManager::ScreenSessionManager(net::WifiConnectionManager* wifi,
                  [this] {
                      if (activeStream_ != nullptr && !activeStream_->hasVideo &&
                          activeStream_->hasAudio) {
-                         pausedSoundConnectionId_ = activeStream_->connectionId;
-                         const auto snap = buildSnapshot(activeStream_->connectionId);
-                         sendSparseWrite(activeStream_->connectionId,
+                         const QString connId = activeStream_->connectionId;
+                         pausedSoundConnectionId_ = connId;
+                         const auto snap = buildSnapshot(connId);
+                         sendSparseWrite(connId,
                                          dish::screen::screenWriteFor(
                                              dish::screen::PlayAct::SystemStoppedSound, snap),
-                                         /*soundOnlyAct=*/true);
+                                         /*soundOnlyAct=*/false);
                          mpris_.setState(MprisSoundState::Paused);
                      }
                  },
@@ -201,7 +219,7 @@ ScreenSessionManager::ScreenSessionManager(net::WifiConnectionManager* wifi,
                          &ScreenSessionManager::onConnectionMigrated);
     }
 
-    housekeepingTimer_.setInterval(kHousekeepingIntervalMs);
+    housekeepingTimer_.setInterval(kHousekeepingIdleIntervalMs);
     QObject::connect(&housekeepingTimer_, &QTimer::timeout, this,
                      &ScreenSessionManager::onHousekeepingTick);
     housekeepingTimer_.start();
@@ -227,25 +245,34 @@ ScreenSessionManager::~ScreenSessionManager() {
     }
 }
 
-void ScreenSessionManager::shutdown() {
+bool ScreenSessionManager::shutdown(std::function<void()> onDispatchedDone) {
+    QString connId;
+    models::ScreenWriteRequest stopReq;
     if (activeStream_ != nullptr) {
-        const QString connId = activeStream_->connectionId;
+        connId = activeStream_->connectionId;
         const bool hadVideo = activeStream_->hasVideo;
         const bool hadAudio = activeStream_->hasAudio;
         stopActiveStream(true);
-        if (wifi_ != nullptr && !connId.isEmpty()) {
-            models::ScreenWriteRequest req;
-            if (hadVideo) { req.video = QStringLiteral("none"); }
-            if (hadAudio && !hadVideo) { req.audio = QStringLiteral("none"); }
-            if (req.video.has_value() || req.audio.has_value()) {
-                wifi_->writeScreen(connId, req, uiAcceptLanguage(),
-                                   [](const models::ScreenResponse&) {});
-            }
-        }
+        if (hadVideo) { stopReq.video = QStringLiteral("none"); }
+        if (hadAudio && !hadVideo) { stopReq.audio = QStringLiteral("none"); }
     }
     pausedSoundConnectionId_.clear();
+    pendingSoundEndNotice_ = dish::screen::SoundEndNotice::None;
+    pendingSoundEndAtMs_ = 0;
     mpris_.setState(MprisSoundState::Unregistered);
+    updateSoundAloneTrayState();
     updatePictureWakeHold();
+    updateHousekeepingCadence();
+    if (wifi_ != nullptr && !connId.isEmpty() &&
+        (stopReq.video.has_value() || stopReq.audio.has_value())) {
+        wifi_->writeScreen(connId, stopReq, uiAcceptLanguage(),
+                           [cb = std::move(onDispatchedDone)](const models::ScreenResponse&) {
+                               if (cb) { cb(); }
+                           });
+        return true;
+    }
+    if (onDispatchedDone) { onDispatchedDone(); }
+    return false;
 }
 
 bool ScreenSessionManager::playSurfaceOpen() const noexcept {
@@ -269,6 +296,9 @@ QString ScreenSessionManager::playSurfaceTitle() const {
                     return QStringLiteral("%1 · %2").arg(localizedAppName(app), pcName);
                 }
             }
+            if (activeAppId == QLatin1String("desktop")) {
+                return QStringLiteral("%1 · %2").arg(tr("Desktop"), pcName);
+            }
         }
     }
     return pcName;
@@ -276,16 +306,33 @@ QString ScreenSessionManager::playSurfaceTitle() const {
 
 QString ScreenSessionManager::playSurfaceStatus() const {
     if (!playSurfaceOpen()) { return {}; }
-    const auto it = records_.constFind(activeStream_->connectionId);
-    if (it == records_.constEnd() || !it->hasScreenState) { return tr("Starting…"); }
-    if (it->closingAppId.has_value()) { return tr("Closing…"); }
-    if (it->lastState.app.has_value() && it->lastState.app->state == QLatin1String("starting")) {
+    const QVariantMap ws = playWindowState();
+    dish::screen::PlayPillInputs in;
+    in.appStarting = ws.value(QStringLiteral("appStarting")).toBool();
+    in.hasFirstFrame = ws.value(QStringLiteral("hasFirstFrame")).toBool();
+    in.viewerStalled = ws.value(QStringLiteral("viewerStalled")).toBool();
+    in.cannotCapture = ws.value(QStringLiteral("cannotCapture")).toBool();
+    in.closingApp = ws.value(QStringLiteral("closingApp")).toBool();
+    in.stillRunningTransient = ws.value(QStringLiteral("stillRunningTransient")).toBool();
+    in.soundFailedTransient = ws.value(QStringLiteral("soundFailedTransient")).toBool();
+    in.soundOffTransient = ws.value(QStringLiteral("soundOffTransient")).toBool();
+    switch (dish::screen::playPillStatusFor(in)) {
+    case dish::screen::PlayPillStatus::Starting:
         return tr("Starting…");
-    }
-    if (wifi_ != nullptr) {
-        if (const auto* conn = wifi_->get(activeStream_->connectionId)) {
-            if (conn->state() == net::SessionState::Faltering) { return tr("Stopped responding"); }
-        }
+    case dish::screen::PlayPillStatus::StoppedResponding:
+        return tr("Stopped responding");
+    case dish::screen::PlayPillStatus::ScreenNotAvailable:
+        return tr("Screen not available");
+    case dish::screen::PlayPillStatus::Closing:
+        return tr("Closing…");
+    case dish::screen::PlayPillStatus::StillRunning:
+        return tr("Still running");
+    case dish::screen::PlayPillStatus::CouldNotPlaySound:
+        return tr("Couldn’t play the sound");
+    case dish::screen::PlayPillStatus::SoundOff:
+        return tr("Sound off");
+    case dish::screen::PlayPillStatus::Idle:
+        return {};
     }
     return {};
 }
@@ -295,7 +342,82 @@ QString ScreenSessionManager::playSurfaceStats() const {
     const PictureStats s = frameExchange_.stats();
     if (s.width == 0U || s.height == 0U) { return {}; }
     const int roundedFps = static_cast<int>((s.fps10x + 5U) / 10U);
-    return tr("%1 × %2 · %3 fps · %4 ms").arg(s.width).arg(s.height).arg(roundedFps).arg(s.delayMs);
+    std::uint32_t delayMs = s.delayMs;
+    if (activeStream_ != nullptr && activeStream_->counters != nullptr) {
+        const std::uint64_t latUs =
+            activeStream_->counters->latencyUs.load(std::memory_order_relaxed);
+        if (latUs != dish::screen::kUnknownUs) {
+            delayMs = static_cast<std::uint32_t>((latUs + 500ULL) / 1'000ULL);
+        }
+    }
+    return tr("%1 × %2 · %3 fps · %4 ms").arg(s.width).arg(s.height).arg(roundedFps).arg(delayMs);
+}
+
+QVariantMap ScreenSessionManager::playWindowState() const {
+    QVariantMap out;
+    const bool open = playSurfaceOpen();
+    out.insert(QStringLiteral("open"), open);
+    if (!open) { return out; }
+
+    const QString connId = activeStream_->connectionId;
+    const QString pcName = pcDisplayName(connId);
+    const auto it = records_.constFind(connId);
+    const auto snap = buildSnapshot(connId);
+    const std::int64_t now = steadyNowMs();
+
+    QString appId;
+    QString appKind;
+    QString appName;
+    bool appStarting = false;
+    bool isDesktop = true;
+    if (it != records_.constEnd() && it->hasScreenState) {
+        if (const auto& activeApp = it->lastState.app; activeApp.has_value()) {
+            appId = activeApp->id;
+            appStarting = activeApp->state == QLatin1String("starting");
+            for (const auto& app : it->lastState.apps) {
+                if (app.id == appId) {
+                    appKind = app.kind;
+                    appName = localizedAppName(app);
+                    isDesktop = isDesktopApp(app);
+                    break;
+                }
+            }
+            if (appName.isEmpty() && appId == QLatin1String("desktop")) {
+                appKind = QStringLiteral("desktop");
+                appName = tr("Desktop");
+                isDesktop = true;
+            }
+        }
+    }
+
+    const QString title =
+        !appName.isEmpty() ? QStringLiteral("%1 · %2").arg(appName, pcName) : pcName;
+    const bool closingApp = it != records_.constEnd() && it->closingAppId.has_value() &&
+                            !appId.isEmpty() && *it->closingAppId == appId;
+    const bool stillRunningTransient = it != records_.constEnd() && it->stillRunningUntilMs > now;
+    const bool soundFailedTransient = it != records_.constEnd() && it->soundFailedUntilMs > now;
+    const bool soundOffTransient = it != records_.constEnd() && it->soundOffUntilMs > now;
+    const bool faltering = snap.connection == dish::screen::PcConnectionIssue::Faltering;
+    const auto soundAction = dish::screen::playPillSoundActionFor(snap);
+
+    out.insert(QStringLiteral("pcId"), connId);
+    out.insert(QStringLiteral("pcLabel"), pcName);
+    out.insert(QStringLiteral("appId"), appId);
+    out.insert(QStringLiteral("appKind"), appKind);
+    out.insert(QStringLiteral("appName"), appName);
+    out.insert(QStringLiteral("title"), title);
+    out.insert(QStringLiteral("appStarting"), appStarting);
+    out.insert(QStringLiteral("hasFirstFrame"), frameExchange_.frameCount() > 0ULL);
+    out.insert(QStringLiteral("viewerStalled"), viewerStalled_ || faltering);
+    out.insert(QStringLiteral("cannotCapture"), cannotCapture_);
+    out.insert(QStringLiteral("closingApp"), closingApp);
+    out.insert(QStringLiteral("stillRunningTransient"), stillRunningTransient);
+    out.insert(QStringLiteral("soundFailedTransient"), soundFailedTransient);
+    out.insert(QStringLiteral("soundOffTransient"), soundOffTransient);
+    out.insert(QStringLiteral("pillSoundAction"), pillSoundActionString(soundAction));
+    out.insert(QStringLiteral("pictureFigures"), playSurfaceStats());
+    out.insert(QStringLiteral("showCloseApp"), !appId.isEmpty() && !isDesktop);
+    return out;
 }
 
 QString ScreenSessionManager::castTvNameFor(const QString& connectionId) const {
@@ -314,18 +436,36 @@ bool ScreenSessionManager::castSentBySelfFor(const QString& connectionId) const 
 
 void ScreenSessionManager::onFrameEventReadable() {
     drainWakeFd(frameNotifyFd_);
+    const bool firstFrame = frameExchange_.frameCount() == 1ULL;
     lastFrameMs_ = steadyNowMs();
     updatePictureWakeHold();
     Q_EMIT frameAvailable();
+    if (firstFrame) { Q_EMIT stateChanged(); }
 }
 
 void ScreenSessionManager::onHousekeepingTick() {
     const std::int64_t now = steadyNowMs();
     bool changed = false;
-    for (auto& record : records_) {
+    for (auto it = records_.begin(); it != records_.end(); ++it) {
+        auto& record = it.value();
         if (record.closingAppId.has_value() &&
             (now - record.closingStartedMs) >= kClosingTimeoutMs) {
             record.closingAppId.reset();
+            if (playSurfaceOpen() && activeStream_->connectionId == it.key()) {
+                record.stillRunningUntilMs = now + kTransientPillNoticeMs;
+            }
+            changed = true;
+        }
+        if (record.stillRunningUntilMs > 0 && now >= record.stillRunningUntilMs) {
+            record.stillRunningUntilMs = 0;
+            changed = true;
+        }
+        if (record.soundFailedUntilMs > 0 && now >= record.soundFailedUntilMs) {
+            record.soundFailedUntilMs = 0;
+            changed = true;
+        }
+        if (record.soundOffUntilMs > 0 && now >= record.soundOffUntilMs) {
+            record.soundOffUntilMs = 0;
             changed = true;
         }
         if (record.localPictureEnd != dish::screen::PlayEndKind::None &&
@@ -334,6 +474,38 @@ void ScreenSessionManager::onHousekeepingTick() {
             changed = true;
         }
     }
+
+    if (activeStream_ != nullptr && activeStream_->counters != nullptr) {
+        if (activeStream_->counters->ended.load(std::memory_order_acquire) &&
+            !endFetchDispatched_) {
+            endFetchDispatched_ = true;
+            fetchScreenState(activeStream_->connectionId);
+        }
+        if (activeStream_->hasVideo && activeStream_->clock != nullptr) {
+            const std::uint64_t heardUs =
+                activeStream_->counters->heardUs.load(std::memory_order_relaxed);
+            const std::uint64_t nowUs = activeStream_->clock->nowUs();
+            const bool stalledNow = heardUs != dish::screen::kUnknownUs && nowUs > heardUs &&
+                                    (nowUs - heardUs) >= kViewerStallThresholdUs;
+            bool cannotCapNow =
+                activeStream_->counters->cannotCapture.load(std::memory_order_relaxed);
+            if (!cannotCapNow && wifi_ != nullptr) {
+                if (const auto* conn = wifi_->get(activeStream_->connectionId)) {
+                    const auto& caps = conn->lastCapabilities();
+                    if (caps.has_value() && caps->hasHostScreen &&
+                        caps->hostScreen.available == std::optional<bool>(false)) {
+                        cannotCapNow = true;
+                    }
+                }
+            }
+            if (stalledNow != viewerStalled_ || cannotCapNow != cannotCapture_) {
+                viewerStalled_ = stalledNow;
+                cannotCapture_ = cannotCapNow;
+                changed = true;
+            }
+        }
+    }
+
     updatePictureWakeHold();
     if (changed) { Q_EMIT stateChanged(); }
 }
@@ -374,6 +546,7 @@ void ScreenSessionManager::onPoolChanged() {
                 rec.pendingPlayAppId.reset();
                 changed = true;
             }
+            if (pausedSoundConnectionId_ == id) { pausedSoundConnectionId_.clear(); }
             if (activeStream_ != nullptr && activeStream_->connectionId == id) {
                 stopActiveStream(true);
                 changed = true;
@@ -383,6 +556,7 @@ void ScreenSessionManager::onPoolChanged() {
                 rec.pendingPlayAppId.reset();
                 changed = true;
             }
+            if (pausedSoundConnectionId_ == id) { pausedSoundConnectionId_.clear(); }
             if (activeStream_ != nullptr && activeStream_->connectionId == id) {
                 const bool hadVideo = activeStream_->hasVideo;
                 stopActiveStream(true);
@@ -398,6 +572,7 @@ void ScreenSessionManager::onPoolChanged() {
     }
 
     updateMprisState();
+    updateSoundAloneTrayState();
     updatePictureWakeHold();
     if (changed) { Q_EMIT stateChanged(); }
 }
@@ -409,6 +584,7 @@ void ScreenSessionManager::onConnectionMigrated(const QString& oldId, const QStr
         activeStream_->connectionId = newId;
     }
     if (pausedSoundConnectionId_ == oldId) { pausedSoundConnectionId_ = newId; }
+    updateSoundAloneTrayState();
     Q_EMIT stateChanged();
 }
 
@@ -426,9 +602,12 @@ void ScreenSessionManager::applyScreenResponse(const QString& connectionId,
     PcRecord& rec = records_[connectionId];
     if (resp.httpStatus == 403) {
         rec.grantWithdrawn = true;
+        if (pausedSoundConnectionId_ == connectionId) { pausedSoundConnectionId_.clear(); }
         if (activeStream_ != nullptr && activeStream_->connectionId == connectionId) {
             stopActiveStream(true);
         }
+        updateMprisState();
+        updateSoundAloneTrayState();
         Q_EMIT stateChanged();
         return;
     }
@@ -440,6 +619,7 @@ void ScreenSessionManager::applyScreenResponse(const QString& connectionId,
         return;
     }
 
+    const QString prevAudioRoute = rec.hasScreenState ? rec.lastState.audio.route : QString();
     const models::ScreenStateDto& state = *resp.state;
     rec.lastState = state;
     rec.hasScreenState = true;
@@ -448,6 +628,12 @@ void ScreenSessionManager::applyScreenResponse(const QString& connectionId,
     rec.lastRequestedEpoch = state.epoch;
     if (!state.apps.isEmpty()) { rec.rememberedApps = state.apps; }
     if (wifi_ != nullptr) { wifi_->updateClientScreenEpoch(connectionId, state.epoch); }
+
+    if (pausedSoundConnectionId_ == connectionId &&
+        (state.video.on == QLatin1String("self") || state.audio.on == QLatin1String("other") ||
+         state.audio.on == QLatin1String("self"))) {
+        pausedSoundConnectionId_.clear();
+    }
 
     if (rec.closingAppId.has_value()) {
         bool stillRunning = false;
@@ -463,15 +649,30 @@ void ScreenSessionManager::applyScreenResponse(const QString& connectionId,
     if (state.ended.has_value() && state.ended->what == QLatin1String("sound") &&
         state.ended->epoch != rec.lastSoundEndingEpoch) {
         rec.lastSoundEndingEpoch = state.ended->epoch;
+        if (pausedSoundConnectionId_ == connectionId) { pausedSoundConnectionId_.clear(); }
         notifySoundEnding(dish::screen::soundEndNoticeFor(state.ended->reason.toStdString()));
     }
 
+    const bool openHereNow =
+        (activeStream_ != nullptr && activeStream_->connectionId == connectionId &&
+         activeStream_->hasVideo) ||
+        state.video.on == QLatin1String("self");
+    if (openHereNow && state.audio.route == QLatin1String("none") &&
+        prevAudioRoute != QLatin1String("none")) {
+        rec.soundOffUntilMs = steadyNowMs() + kTransientPillNoticeMs;
+    }
+
     if (fromSoundOnlyAct && state.app.has_value() && state.audio.on != QLatin1String("self")) {
-        notifySoundEnding(dish::screen::SoundEndNotice::CouldNotPlay);
+        if (openHereNow) {
+            rec.soundFailedUntilMs = steadyNowMs() + kTransientPillNoticeMs;
+        } else {
+            notifySoundEnding(dish::screen::SoundEndNotice::CouldNotPlay);
+        }
     }
 
     reconcileStream(connectionId, state);
     updateMprisState();
+    updateSoundAloneTrayState();
     updatePictureWakeHold();
     Q_EMIT stateChanged();
 }
@@ -487,13 +688,21 @@ void ScreenSessionManager::applyWriteFailure(const QString& connectionId, int ht
         refreshTargets(connectionId);
     } else if (httpStatus == 422 && errCode == QLatin1String(proto::kErrNothingPlayable)) {
         if (soundOnlyAct) {
-            notifySoundEnding(dish::screen::SoundEndNotice::CouldNotPlay);
+            if (playSurfaceOpen() && activeStream_->connectionId == connectionId) {
+                rec.soundFailedUntilMs = steadyNowMs() + kTransientPillNoticeMs;
+            } else {
+                notifySoundEnding(dish::screen::SoundEndNotice::CouldNotPlay);
+            }
         } else if (videoAct) {
             rec.localPictureEnd = dish::screen::PlayEndKind::CouldNotShow;
             rec.localEndingSinceMs = steadyNowMs();
         }
     } else if (soundOnlyAct) {
-        notifySoundEnding(dish::screen::SoundEndNotice::CouldNotPlay);
+        if (playSurfaceOpen() && activeStream_->connectionId == connectionId) {
+            rec.soundFailedUntilMs = steadyNowMs() + kTransientPillNoticeMs;
+        } else {
+            notifySoundEnding(dish::screen::SoundEndNotice::CouldNotPlay);
+        }
     }
     Q_EMIT stateChanged();
 }
@@ -639,14 +848,27 @@ void ScreenSessionManager::startStream(const QString& connectionId,
                     this, [this] { handleAudioDeviceLost(); }, Qt::QueuedConnection);
             },
             priority_);
-        if (!active->audio->start(/*headlessManual=*/false) && !stream.video.has_value()) {
-            notifySoundEnding(dish::screen::SoundEndNotice::CouldNotPlay);
-            const auto snap = buildSnapshot(connectionId);
-            sendSparseWrite(
-                connectionId,
-                dish::screen::screenWriteFor(dish::screen::PlayAct::SystemStoppedSound, snap),
-                true);
-            return;
+        if (!active->audio->start(headlessAudioForTest_)) {
+            if (!stream.video.has_value()) {
+                notifySoundEnding(dish::screen::SoundEndNotice::CouldNotPlay);
+                const auto snap = buildSnapshot(connectionId);
+                sendSparseWrite(
+                    connectionId,
+                    dish::screen::screenWriteFor(dish::screen::PlayAct::SystemStoppedSound, snap),
+                    /*soundOnlyAct=*/false);
+                return;
+            }
+            active->audio.reset();
+            active->hasAudio = false;
+            records_[connectionId].soundFailedUntilMs = steadyNowMs() + kTransientPillNoticeMs;
+        }
+    } else if (stream.video.has_value()) {
+        const auto snap = buildSnapshot(connectionId);
+        if (snap.audioRoute == dish::screen::AudioRoute::Off) {
+            records_[connectionId].soundOffUntilMs = steadyNowMs() + kTransientPillNoticeMs;
+        } else if (snap.audioRoute == dish::screen::AudioRoute::Picture &&
+                   (!snap.hostSoundKnown || snap.hostSoundSupported)) {
+            records_[connectionId].soundFailedUntilMs = steadyNowMs() + kTransientPillNoticeMs;
         }
     }
 
@@ -667,15 +889,25 @@ void ScreenSessionManager::startStream(const QString& connectionId,
 
     activeStream_ = std::move(active);
     pausedSoundConnectionId_.clear();
+    viewerStalled_ = false;
+    cannotCapture_ = false;
+    endFetchDispatched_ = false;
     if (activeStream_->hasVideo) { lastFrameMs_ = steadyNowMs(); }
     updateMprisState();
+    updateSoundAloneTrayState();
     updatePictureWakeHold();
+    updateHousekeepingCadence();
 }
 
 void ScreenSessionManager::stopActiveStream(bool clearExchange) {
     activeStream_.reset();
+    viewerStalled_ = false;
+    cannotCapture_ = false;
+    endFetchDispatched_ = false;
     if (clearExchange) { frameExchange_.clear(); }
+    updateSoundAloneTrayState();
     updatePictureWakeHold();
+    updateHousekeepingCadence();
 }
 
 void ScreenSessionManager::releaseOtherSoundAlone(const QString& incomingConnId) {
@@ -686,7 +918,7 @@ void ScreenSessionManager::releaseOtherSoundAlone(const QString& incomingConnId)
         sendSparseWrite(
             prevConn,
             dish::screen::screenWriteFor(dish::screen::PlayAct::OtherPcTookSoundOrPicture, snap),
-            /*soundOnlyAct=*/true);
+            /*soundOnlyAct=*/false);
     }
 }
 
@@ -694,12 +926,17 @@ void ScreenSessionManager::handleAudioDeviceLost() {
     if (activeStream_ == nullptr || !activeStream_->hasAudio) { return; }
     const QString connId = activeStream_->connectionId;
     const bool soundAlone = !activeStream_->hasVideo;
-    if (soundAlone) { pausedSoundConnectionId_ = connId; }
+    if (soundAlone) {
+        pausedSoundConnectionId_ = connId;
+    } else {
+        records_[connId].soundOffUntilMs = steadyNowMs() + kTransientPillNoticeMs;
+    }
     const auto snap = buildSnapshot(connId);
     sendSparseWrite(connId,
                     dish::screen::screenWriteFor(dish::screen::PlayAct::SystemStoppedSound, snap),
-                    /*soundOnlyAct=*/true);
+                    /*soundOnlyAct=*/false);
     if (soundAlone) { mpris_.setState(MprisSoundState::Paused); }
+    Q_EMIT stateChanged();
 }
 
 void ScreenSessionManager::handleFatalVideoDecoderFailure() {
@@ -732,10 +969,24 @@ void ScreenSessionManager::updateMprisState() {
     mpris_.setState(MprisSoundState::Unregistered);
 }
 
+void ScreenSessionManager::updateSoundAloneTrayState() {
+    if (activeStream_ != nullptr && !activeStream_->hasVideo && activeStream_->hasAudio) {
+        soundAlonePcName_.set(pcDisplayName(activeStream_->connectionId).toStdString());
+        return;
+    }
+    soundAlonePcName_.set(std::string{});
+}
+
 void ScreenSessionManager::updatePictureWakeHold() {
     const bool awake = reducer::screenPictureAwakeAt(playSurfaceOpen(), playSurfaceVisible_,
                                                      lastFrameMs_, steadyNowMs());
     screenPictureAwake_.set(awake);
+}
+
+void ScreenSessionManager::updateHousekeepingCadence() {
+    const int desired =
+        playSurfaceOpen() ? kHousekeepingActiveIntervalMs : kHousekeepingIdleIntervalMs;
+    if (housekeepingTimer_.interval() != desired) { housekeepingTimer_.setInterval(desired); }
 }
 
 models::ViewerOfferDto ScreenSessionManager::buildViewerOffer(int mediaPort) const {
@@ -812,21 +1063,37 @@ void ScreenSessionManager::playApp(const QString& connectionId, const QString& a
     const auto write = dish::screen::screenWriteFor(dish::screen::PlayAct::TapTileOrPlayApp, snap,
                                                     appId.toStdString());
     const bool openingSurfaceHere = write.video.has_value() && *write.video == "self";
+    const bool alreadyShowingHere =
+        playSurfaceOpen() && activeStream_->connectionId == connectionId;
 
     if (hooks_.bindUnboundPads) {
         const auto bound = hooks_.bindUnboundPads(connectionId);
-        if (!bound.empty() && !openingSurfaceHere) { notifyBindingsMade(connectionId, bound); }
+        if (!bound.empty() && !openingSurfaceHere && !alreadyShowingHere) {
+            notifyBindingsMade(connectionId, bound);
+        }
     }
 
     if (openingSurfaceHere) { releaseOtherSoundAlone(connectionId); }
     sendSparseWrite(connectionId, write, /*soundOnlyAct=*/false);
+    if (alreadyShowingHere) { Q_EMIT raisePlayWindowRequested(); }
 }
 
 void ScreenSessionManager::showScreenHere(const QString& connectionId) {
     if (connectionId.isEmpty()) { return; }
     records_[connectionId].localPictureEnd = dish::screen::PlayEndKind::None;
+    const bool alreadyShowingHere =
+        playSurfaceOpen() && activeStream_->connectionId == connectionId;
     releaseOtherSoundAlone(connectionId);
     const auto snap = buildSnapshot(connectionId);
+    if (alreadyShowingHere) {
+        if (snap.audioRoute == dish::screen::AudioRoute::Off) {
+            sendSparseWrite(connectionId,
+                            dish::screen::screenWriteFor(dish::screen::PlayAct::SoundHereOff, snap),
+                            /*soundOnlyAct=*/true);
+        }
+        Q_EMIT raisePlayWindowRequested();
+        return;
+    }
     sendSparseWrite(connectionId,
                     dish::screen::screenWriteFor(dish::screen::PlayAct::ShowHere, snap),
                     /*soundOnlyAct=*/false);
@@ -851,14 +1118,15 @@ void ScreenSessionManager::showScreenOn(const QString& connectionId, const QStri
 
 void ScreenSessionManager::stopScreen(const QString& connectionId) {
     if (connectionId.isEmpty()) { return; }
-    if (activeStream_ != nullptr && activeStream_->connectionId == connectionId &&
-        activeStream_->hasVideo) {
-        stopActiveStream(true);
-    }
     const auto snap = buildSnapshot(connectionId);
     sendSparseWrite(connectionId,
                     dish::screen::screenWriteFor(dish::screen::PlayAct::StopPicture, snap),
                     /*soundOnlyAct=*/false);
+    if (activeStream_ != nullptr && activeStream_->connectionId == connectionId &&
+        activeStream_->hasVideo) {
+        stopActiveStream(true);
+        Q_EMIT stateChanged();
+    }
 }
 
 void ScreenSessionManager::toggleSoundHere(const QString& connectionId) {
@@ -889,9 +1157,11 @@ void ScreenSessionManager::setSoundRoute(const QString& connectionId, const QStr
                         /*soundOnlyAct=*/true);
     } else if (route == QLatin1String("picture")) {
         pausedSoundConnectionId_.clear();
+        const bool askingSoundForLocalPicture =
+            playSurfaceOpen() && activeStream_->connectionId == connectionId;
         sendSparseWrite(connectionId,
                         dish::screen::screenWriteFor(dish::screen::PlayAct::SoundHereOff, snap),
-                        /*soundOnlyAct=*/false);
+                        /*soundOnlyAct=*/askingSoundForLocalPicture);
     } else if (route == QLatin1String("none")) {
         pausedSoundConnectionId_.clear();
         sendSparseWrite(connectionId,
@@ -930,7 +1200,26 @@ void ScreenSessionManager::refreshTargets(const QString& connectionId) {
 
 void ScreenSessionManager::leavePlaySurface() {
     if (!playSurfaceOpen()) { return; }
-    stopScreen(activeStream_->connectionId);
+    const QString connId = activeStream_->connectionId;
+    stopScreen(connId);
+}
+
+void ScreenSessionManager::stopSoundAlone() {
+    QString connId;
+    if (activeStream_ != nullptr && !activeStream_->hasVideo && activeStream_->hasAudio) {
+        connId = activeStream_->connectionId;
+        stopActiveStream(true);
+    }
+    pausedSoundConnectionId_.clear();
+    updateMprisState();
+    updateSoundAloneTrayState();
+    if (!connId.isEmpty()) {
+        const auto snap = buildSnapshot(connId);
+        sendSparseWrite(
+            connId, dish::screen::screenWriteFor(dish::screen::PlayAct::SystemStoppedSound, snap),
+            /*soundOnlyAct=*/false);
+        Q_EMIT stateChanged();
+    }
 }
 
 void ScreenSessionManager::setPlaySurfaceVisible(bool visible) {
@@ -938,6 +1227,18 @@ void ScreenSessionManager::setPlaySurfaceVisible(bool visible) {
     playSurfaceVisible_ = visible;
     if (visible && playSurfaceOpen()) { lastFrameMs_ = steadyNowMs(); }
     updatePictureWakeHold();
+}
+
+void ScreenSessionManager::setMainWindowVisible(bool visible) {
+    if (mainWindowVisible_ == visible) { return; }
+    mainWindowVisible_ = visible;
+    if (visible && pendingSoundEndNotice_ != dish::screen::SoundEndNotice::None) {
+        const auto notice = pendingSoundEndNotice_;
+        const std::int64_t ageMs = steadyNowMs() - pendingSoundEndAtMs_;
+        pendingSoundEndNotice_ = dish::screen::SoundEndNotice::None;
+        pendingSoundEndAtMs_ = 0;
+        if (ageMs < kLocalEndingTtlMs) { postSoundEndingToast(notice); }
+    }
 }
 
 void ScreenSessionManager::cancelPendingPlay(const QString& connectionId) {
@@ -1234,10 +1535,14 @@ QVariantList ScreenSessionManager::playCards() const {
                     actions.stopEnabled || actions.soundHereEnabled);
         card.insert(QStringLiteral("fixText"), fixText);
         card.insert(QStringLiteral("fixFilled"), fixTonal);
+        const auto videoPlace = dish::screen::effectiveVideoOn(snap);
+        card.insert(QStringLiteral("showingHere"),
+                    playSurfaceOpen() && activeStream_->connectionId == id);
         card.insert(QStringLiteral("canShowHere"),
                     snap.connection == dish::screen::PcConnectionIssue::Connected &&
                         snap.screenGranted &&
-                        dish::screen::effectiveVideoOn(snap) != dish::screen::PlaceOn::Self);
+                        (videoPlace == dish::screen::PlaceOn::Other ||
+                         videoPlace == dish::screen::PlaceOn::Cast));
         card.insert(QStringLiteral("canSoundWithScreen"),
                     snap.connection == dish::screen::PcConnectionIssue::Connected &&
                         actions.soundOffEverywhere && !actions.soundNotSupported);
@@ -1398,6 +1703,16 @@ void ScreenSessionManager::notifyBindingsMade(const QString& connectionId,
 }
 
 void ScreenSessionManager::notifySoundEnding(dish::screen::SoundEndNotice notice) {
+    if (notice == dish::screen::SoundEndNotice::None) { return; }
+    if (!mainWindowVisible_) {
+        pendingSoundEndNotice_ = notice;
+        pendingSoundEndAtMs_ = steadyNowMs();
+        return;
+    }
+    postSoundEndingToast(notice);
+}
+
+void ScreenSessionManager::postSoundEndingToast(dish::screen::SoundEndNotice notice) {
     if (notifications_ == nullptr || notice == dish::screen::SoundEndNotice::None) { return; }
     QString text;
     switch (notice) {

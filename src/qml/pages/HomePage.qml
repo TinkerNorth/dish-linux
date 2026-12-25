@@ -322,6 +322,12 @@ Kit.Page {
             onTriggered: page.runPlayCardFix(playContextMenu.cardData)
         }
         MenuItem {
+            visible: Boolean(playContextMenu.cardData.showingHere)
+            height: visible ? implicitHeight : 0
+            text: qsTr("Show window")
+            onTriggered: App.raisePlayWindow()
+        }
+        MenuItem {
             visible: Boolean(playContextMenu.cardData.canShowHere)
             height: visible ? implicitHeight : 0
             text: qsTr("Show here")

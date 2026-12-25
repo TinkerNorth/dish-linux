@@ -164,6 +164,10 @@ class TokensBridge : public QObject {
     Q_PROPERTY(int minWindowHeight READ minWindowHeight CONSTANT)
     Q_PROPERTY(int windowDefaultWidth READ windowDefaultWidth CONSTANT)
     Q_PROPERTY(int windowDefaultHeight READ windowDefaultHeight CONSTANT)
+    Q_PROPERTY(int playWindowDefaultWidth READ playWindowDefaultWidth CONSTANT)
+    Q_PROPERTY(int playWindowDefaultHeight READ playWindowDefaultHeight CONSTANT)
+    Q_PROPERTY(int playWindowMinWidth READ playWindowMinWidth CONSTANT)
+    Q_PROPERTY(int playWindowMinHeight READ playWindowMinHeight CONSTANT)
     Q_PROPERTY(int desktopCardWidth READ desktopCardWidth CONSTANT)
     Q_PROPERTY(int setupColumn READ setupColumn CONSTANT)
     Q_PROPERTY(int floatingBarMaxWidth READ floatingBarMaxWidth CONSTANT)
@@ -195,6 +199,7 @@ class TokensBridge : public QObject {
     Q_PROPERTY(int cardRateWidth READ cardRateWidth NOTIFY scaleChanged)
 
     Q_PROPERTY(bool reducedMotion READ reducedMotion NOTIFY reducedMotionChanged)
+    Q_PROPERTY(bool screenReaderActive READ screenReaderActive NOTIFY screenReaderActiveChanged)
     Q_PROPERTY(bool portalSubscribed READ portalSubscribed CONSTANT)
 
   public:
@@ -289,6 +294,10 @@ class TokensBridge : public QObject {
     int minWindowHeight() const { return DishTokens::Layout::windowMinHeight; }
     int windowDefaultWidth() const { return DishTokens::Layout::windowDefaultWidth; }
     int windowDefaultHeight() const { return DishTokens::Layout::windowDefaultHeight; }
+    int playWindowDefaultWidth() const { return ui::kPlayWindowDefaultWidth; }
+    int playWindowDefaultHeight() const { return ui::kPlayWindowDefaultHeight; }
+    int playWindowMinWidth() const { return ui::kPlayWindowMinWidth; }
+    int playWindowMinHeight() const { return ui::kPlayWindowMinHeight; }
     int desktopCardWidth() const { return DishTokens::Layout::desktopCardWidth; }
     int setupColumn() const { return DishTokens::Layout::setupColumn; }
     int floatingBarMaxWidth() const { return DishTokens::Layout::floatingBarMaxWidth; }
@@ -319,6 +328,7 @@ class TokensBridge : public QObject {
     int cardRateWidth() const { return box_.rateWidth; }
 
     bool reducedMotion() const { return motion_.reduced(); }
+    bool screenReaderActive() const { return screenReaderActive_; }
     bool portalSubscribed() const { return portalSubscribed_; }
 
     // Applies a single Settings portal SettingChanged payload directly without
@@ -327,11 +337,13 @@ class TokensBridge : public QObject {
 
     Q_INVOKABLE bool shouldCollapseRail(int windowWidth) const;
     Q_INVOKABLE void refreshMotionPreference();
+    Q_INVOKABLE void refreshScreenReaderState();
     Q_INVOKABLE void refreshDesktopPreferences();
     void setUiScaleOverride(double scale);
 
   signals:
     void reducedMotionChanged();
+    void screenReaderActiveChanged();
     void scaleChanged();
     void fontFamilyChanged();
 
@@ -344,15 +356,18 @@ class TokensBridge : public QObject {
   private:
     void applyCachedDesktopPreferences();
     void applyReducedMotionFromCache();
+    void applyScreenReaderFromCache();
     void applyTextScaleFromCache();
     void refreshFontFamilies();
     void recomputeBox();
 
     bool portalSubscribed_ = false;
     MotionPreference motion_;
+    bool screenReaderActive_ = false;
     std::optional<bool> portalReducedMotion_;
     std::optional<bool> gnomeAnimationsEnabled_;
     std::optional<bool> kdePortalAnimationsEnabled_;
+    std::optional<bool> gnomeScreenReaderEnabled_;
     std::optional<double> gnomeTextScale_;
     std::optional<double> kdePortalTextScale_;
     double systemTextScale_ = 1.0;

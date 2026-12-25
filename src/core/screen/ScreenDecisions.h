@@ -673,4 +673,87 @@ inline std::vector<PlayAppRowItem> buildPlayAppRow(const std::vector<PlayAppRowI
     return out;
 }
 
+// ---------------------------------------------------------------------------
+// D-94 Desktop Play pill & menu pure decision rules
+// ---------------------------------------------------------------------------
+
+enum class PlayPillStatus : std::uint8_t {
+    Idle,               // Healthy live picture -> shows PC label, eligible to auto-hide
+    Starting,           // Starting... (progress)
+    StoppedResponding,  // Stopped responding (warning)
+    ScreenNotAvailable, // Screen not available (warning)
+    Closing,            // Closing... (progress)
+    StillRunning,       // Still running (muted, 3 s transient)
+    CouldNotPlaySound,  // Couldn't play the sound (muted, 3 s transient)
+    SoundOff,           // Sound off (muted, 3 s transient)
+};
+
+enum class PlayPillSoundAction : std::uint8_t {
+    None,              // Sound already plays here with the picture -> omitted from menu
+    SoundWithScreen,   // Sound is off everywhere -> sends audio:"picture"
+    SoundHere,         // Another device holds sound -> sends audio:"picture"
+    SoundNotSupported, // PC cannot give sound -> disabled "Sound here" / "Sound not supported"
+};
+
+struct PlayPillInputs {
+    bool appStarting = false;
+    bool hasFirstFrame = false;
+    bool viewerStalled = false;
+    bool cannotCapture = false;
+    bool closingApp = false;
+    bool stillRunningTransient = false;
+    bool soundFailedTransient = false;
+    bool soundOffTransient = false;
+    bool menuOpen = false;
+    bool hovered = false;
+    bool focused = false;
+    bool screenReaderActive = false;
+    bool recentActivity = false;
+};
+
+struct PlayPillState {
+    PlayPillStatus status = PlayPillStatus::Idle;
+    bool hasStatus = false;
+    bool visible = false;
+};
+
+// D-94 pill status priority table (never reports slow decoder `behind`):
+//   Starting -> Stopped responding -> Screen not available -> Closing ->
+//   Still running -> Couldn't play the sound -> Sound off -> Idle.
+inline constexpr PlayPillStatus playPillStatusFor(const PlayPillInputs& in) noexcept {
+    if (in.appStarting || !in.hasFirstFrame) { return PlayPillStatus::Starting; }
+    if (in.viewerStalled) { return PlayPillStatus::StoppedResponding; }
+    if (in.cannotCapture) { return PlayPillStatus::ScreenNotAvailable; }
+    if (in.closingApp) { return PlayPillStatus::Closing; }
+    if (in.stillRunningTransient) { return PlayPillStatus::StillRunning; }
+    if (in.soundFailedTransient) { return PlayPillStatus::CouldNotPlaySound; }
+    if (in.soundOffTransient) { return PlayPillStatus::SoundOff; }
+    return PlayPillStatus::Idle;
+}
+
+inline constexpr PlayPillState derivePlayPillState(const PlayPillInputs& in) noexcept {
+    const PlayPillStatus status = playPillStatusFor(in);
+    const bool hasStatus = status != PlayPillStatus::Idle;
+    const bool visible = hasStatus || in.menuOpen || in.hovered || in.focused ||
+                         in.screenReaderActive || in.recentActivity;
+    return PlayPillState{status, hasStatus, visible};
+}
+
+// D-94 Play pill menu row 1:
+//   - Omitted (None) while sound already plays here with the picture.
+//   - SoundNotSupported when the PC cannot give sound at all.
+//   - SoundWithScreen when sound is off everywhere (audio.route == "none").
+//   - SoundHere when another device holds the sound (audio.on == "other").
+inline constexpr PlayPillSoundAction playPillSoundActionFor(const ScreenSnapshot& s) noexcept {
+    const bool soundSupported = !s.hostSoundKnown || s.hostSoundSupported;
+    if (!soundSupported) { return PlayPillSoundAction::SoundNotSupported; }
+    if (s.audioRoute == AudioRoute::Off) { return PlayPillSoundAction::SoundWithScreen; }
+    const PlaceOn audioOn = effectiveAudioOn(s);
+    if (audioOn == PlaceOn::Other ||
+        (s.audioRoute == AudioRoute::Device && audioOn != PlaceOn::Self)) {
+        return PlayPillSoundAction::SoundHere;
+    }
+    return PlayPillSoundAction::None;
+}
+
 } // namespace dish::screen

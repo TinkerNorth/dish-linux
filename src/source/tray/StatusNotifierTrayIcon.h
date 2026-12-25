@@ -116,6 +116,7 @@ class StatusNotifierTrayIcon final : public TrayIcon {
     void requestOpenSettings();
     void requestToggleMic();
     void requestStopStreaming();
+    void requestStopScreenSound();
     void requestScanAgain();
     void requestQuit();
 

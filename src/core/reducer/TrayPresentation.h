@@ -11,6 +11,8 @@
 #include "core/reducer/MicIndicatorState.h"
 
 #include <cstdint>
+#include <string>
+#include <utility>
 
 namespace dish::reducer {
 
@@ -24,11 +26,16 @@ struct TrayPresentation {
     int troublePcs = 0;
     bool scanning = false;
     MicIndicatorState micState = MicIndicatorState::Hidden;
+    // D-94: Non-empty exclusively while Dish holds a PC's sound alone ("Sound
+    // here", no picture showing locally). Drives the tray's "Sound on <PC>"
+    // status row and "Stop playing the sound" action.
+    std::string soundAlonePcName;
 
     bool operator==(const TrayPresentation& o) const {
         return activity == o.activity && streamingSlots == o.streamingSlots &&
                windowVisible == o.windowVisible && onlinePcs == o.onlinePcs &&
-               troublePcs == o.troublePcs && scanning == o.scanning && micState == o.micState;
+               troublePcs == o.troublePcs && scanning == o.scanning && micState == o.micState &&
+               soundAlonePcName == o.soundAlonePcName;
     }
     bool operator!=(const TrayPresentation& o) const { return !(*this == o); }
 };
@@ -36,7 +43,8 @@ struct TrayPresentation {
 inline TrayPresentation
 deriveTrayPresentation(bool windowVisible, int streamingSlots, int onlinePcs = 0,
                        int troublePcs = 0, bool scanning = false,
-                       MicIndicatorState micState = MicIndicatorState::Hidden) {
+                       MicIndicatorState micState = MicIndicatorState::Hidden,
+                       std::string soundAlonePcName = {}) {
     const int active = streamingSlots > 0 ? streamingSlots : 0;
     const int online = onlinePcs > 0 ? onlinePcs : 0;
     const int trouble = troublePcs > 0 ? troublePcs : 0;
@@ -46,7 +54,8 @@ deriveTrayPresentation(bool windowVisible, int streamingSlots, int onlinePcs = 0
                             online,
                             trouble,
                             scanning,
-                            micState};
+                            micState,
+                            std::move(soundAlonePcName)};
 }
 
 } // namespace dish::reducer

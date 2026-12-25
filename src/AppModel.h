@@ -736,6 +736,7 @@ class AppModel : public QObject {
     arch::Observable<bool> scanningActive_{false};
     arch::Observable<reducer::MicIndicatorState> micIndicatorObs_{
         reducer::MicIndicatorState::Hidden};
+    arch::Observable<std::string> soundAlonePcName_{std::string{}};
     composer::TrayComposer trayComposer_;
     composer::TrayController trayController_;
     arch::Observable<reducer::TrayPresentation>::Subscription backgroundStatusSub_;
@@ -920,6 +921,7 @@ class AppModel : public QObject {
     source::DishNotifications notifications_;
     std::unique_ptr<source::screen::ScreenSessionManager> screenManager_;
     arch::Observable<bool>::Subscription screenPictureAwakeSub_;
+    arch::Observable<std::string>::Subscription soundAlonePcNameSub_;
     std::unique_ptr<source::controllerdb::ControllerDbStore> controllerDbStore_;
     std::unique_ptr<source::controllerdb::HttpControllerDbGateway> controllerDbGateway_;
     composer::ControllerDbCoordinator* controllerDbCoordinator_ = nullptr;

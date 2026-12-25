@@ -307,6 +307,9 @@ class AppViewModel : public QObject {
     Q_PROPERTY(QString playSurfaceTitle READ playSurfaceTitle NOTIFY screenStateChanged)
     Q_PROPERTY(QString playSurfaceStatus READ playSurfaceStatus NOTIFY screenStateChanged)
     Q_PROPERTY(QString playSurfaceStats READ playSurfaceStats NOTIFY screenStatsChanged)
+    Q_PROPERTY(QVariantMap playWindowState READ playWindowState NOTIFY screenStateChanged)
+    Q_PROPERTY(int playWindowWidth READ playWindowWidth CONSTANT)
+    Q_PROPERTY(int playWindowHeight READ playWindowHeight CONSTANT)
 
   public:
     explicit AppViewModel(dish::AppModel* model, QObject* parent = nullptr);
@@ -852,7 +855,14 @@ class AppViewModel : public QObject {
     QString playSurfaceTitle() const;
     QString playSurfaceStatus() const;
     QString playSurfaceStats() const;
+    QVariantMap playWindowState() const;
+    int playWindowWidth() const { return uiPrefs_.playWindowWidth(); }
+    int playWindowHeight() const { return uiPrefs_.playWindowHeight(); }
 
+    Q_INVOKABLE QVariantMap clampedPlayWindowSize(int availableWidth, int availableHeight) const;
+    Q_INVOKABLE void savePlayWindowSize(int width, int height);
+    Q_INVOKABLE void raisePlayWindow();
+    Q_INVOKABLE void prepareQuit();
     Q_INVOKABLE QVariantMap screenSectionFor(const QString& connectionId) const;
     Q_INVOKABLE QString screenCastTvName(const QString& connectionId) const;
     Q_INVOKABLE bool screenCastSentBySelf(const QString& connectionId) const;
@@ -971,6 +981,8 @@ class AppViewModel : public QObject {
     void screenStateChanged();
     void screenFrameAvailable();
     void screenStatsChanged();
+    void raisePlayWindowRequested();
+    void quitReady();
 
   private slots:
     void onBluezRadioEvent();

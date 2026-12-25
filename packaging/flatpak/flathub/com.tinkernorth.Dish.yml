@@ -27,12 +27,14 @@ finish-args:
   # encrypted UDP session all need the host network.
   - --share=network
 
-  # Controller audio: a claimed pad's own mic and speaker endpoints are
-  # ordinary audio devices, reached through the session audio server. The
-  # pulseaudio socket is the one grant that covers both stacks — on a PipeWire
-  # desktop it is served by pipewire-pulse, so no pipewire-specific grant is
-  # needed.
+  # Controller audio and Protocol 6 PC sound:
+  # - --socket=pulseaudio covers SDL2 controller mic/speaker and SDL2 fallback
+  #   on PulseAudio and PipeWire (via pipewire-pulse).
+  # - --filesystem=xdg-run/pipewire-0 grants access strictly to the session
+  #   PipeWire runtime socket (zero home/document filesystem access) so Dish's
+  #   runtime-loaded libpipewire-0.3 bridge delivers 5 ms PC sound directly.
   - --socket=pulseaudio
+  - --filesystem=xdg-run/pipewire-0
 
   # SDL input needs /dev/input/event*; USB-direct needs O_RDWR on /dev/hidraw*,
   # which no narrower grant provides — there is no hidraw portal, and
@@ -48,6 +50,10 @@ finish-args:
   # for com.canonical.dbusmenu: that is an interface exported on our own
   # connection, which the host reaches through the unique name it already has.
   - --talk-name=org.kde.StatusNotifierWatcher
+  # D-94 background sound alone ("Sound here"): registers MPRIS2 under
+  # org.mpris.MediaPlayer2.dish exclusively while playing a PC's sound alone,
+  # publishing generic "PC sound" / "Dish" metadata (never the PC name).
+  - --own-name=org.mpris.MediaPlayer2.dish
   # The satellite pairing keys go to the Secret Service where there is one, as
   # on a host install; without this grant the sandbox never sees it and every
   # key lands in the 0600 file instead.
@@ -59,15 +65,16 @@ finish-args:
   # silently loses the suspend handling the host build has.
   - --system-talk-name=org.freedesktop.login1
 
-  # No --filesystem: settings land in ~/.var/app/com.tinkernorth.Dish/config/.
+  # No user-home --filesystem grants (only xdg-run/pipewire-0 above): settings
+  # land in ~/.var/app/com.tinkernorth.Dish/config/.
 
 modules:
   # Neither is in org.kde.Platform. Checksums verified against the release
   # tarballs; re-verify on every bump with `curl -sL <url> | sha256sum`.
-  # (libopus needs no module: the freedesktop base runtime ships it and the
-  # Sdk carries its headers, so the build's REQUIRED opus.pc check binds to
-  # the runtime copy — and fails the build loudly if a runtime bump ever
-  # drops it.)
+  # (libopus, LGPL FFmpeg libavcodec/libavutil, and libpipewire-0.3 need no
+  # modules: org.kde.Platform//6.11 and its freedesktop base runtime already
+  # ship them and org.kde.Sdk carries their headers. Patented codecs on
+  # Flathub resolve automatically through org.freedesktop.Platform.ffmpeg-full.)
   - name: libsodium
     buildsystem: autotools
     config-opts:

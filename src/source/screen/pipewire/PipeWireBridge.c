@@ -7,6 +7,7 @@
 
 #include <dlfcn.h>
 #include <pipewire/pipewire.h>
+#include <pipewire/version.h>
 #include <spa/param/audio/format-utils.h>
 #include <stdbool.h>
 #include <stdlib.h>
@@ -109,9 +110,11 @@ static void on_pw_process(void* userdata) {
     const uint32_t stride = sizeof(int16_t) * 2U;
     uint32_t maxFrames = spaBuf->datas[0].maxsize / stride;
     uint32_t wantFrames = 240U;
+#if defined(PW_CHECK_VERSION) && PW_CHECK_VERSION(0, 3, 49)
     if (pwBuf->requested > 0 && pwBuf->requested < wantFrames) {
         wantFrames = (uint32_t)pwBuf->requested;
     }
+#endif
     if (wantFrames > maxFrames) { wantFrames = maxFrames; }
 
     if (wantFrames > 0 && self->pullFn != NULL) {

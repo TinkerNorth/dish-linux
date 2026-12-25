@@ -1,6 +1,6 @@
 # Dish for Linux: Privacy Policy
 
-**Effective date:** 2026-11-22.
+**Effective date:** 2026-12-25.
 **Canonical copy:** this file, at
 [`https://github.com/TinkerNorth/dish-linux/blob/main/PRIVACY.md`](https://github.com/TinkerNorth/dish-linux/blob/main/PRIVACY.md).
 The app links to it from Help, and the privacy index on
@@ -80,6 +80,9 @@ clients are written through the app's default organisation name and land in
 | `onboarding_welcome_completed`, `onboarding_dashboard_hint_dismissed` | Booleans | Not showing first-run screens again |
 | `crashlytics_collection_enabled` | Boolean, default `false` | The *Share crash reports* switch (opt-in); section 3. The key name is inherited from the Android client for schema continuity; this client reports to Sentry, not Crashlytics. |
 | `ui_rail_collapsed` | Boolean | Navigation-rail width |
+| `ui_window_width`, `ui_window_height`, `ui_window_maximized` | Integers and boolean | Restoring the main window's clamped size (never screen coordinates) |
+| `ui_play_window_width`, `ui_play_window_height` | Integers | Restoring the dedicated Play window's clamped size (never screen coordinates) |
+| `screen_grants` | Per-PC boolean map of remembered screen grants | Keeping Home's Play cards stable across launches; holds no screen or sound content |
 
 Legacy values `wifi_list` and `wifi_shared_key/<id>` from older builds are
 migrated in place on first run so you do not have to re-pair.
@@ -139,6 +142,13 @@ the satellite you bound the controller to:
   only into a diagnostics file you save or send (section 2.6).
 - What a controller's own microphone hears, only while it is open as described
   below. It is encoded as it arrives and never recorded or kept.
+- A per-run random 16-byte viewer salt generated in memory for Protocol 6 screen
+  and sound key derivation; it is never written to disk and is discarded when
+  Dish exits.
+- Decoded screen video frames and PC sound audio samples received from a paired
+  Satellite PC over UDP port 9880: rendered directly to the Play window and
+  audio output device in memory, never recorded, cached to disk, captured as
+  screenshots, or sent to any third party or telemetry service.
 
 The app reads input from connected game controllers, through SDL2 and, in
 USB-direct mode, by reading raw HID input reports itself. It also writes back to
@@ -204,6 +214,18 @@ on an address you can see in the app.
   rumble, light-bar colour, the player lights, adaptive-trigger effects, the
   mute lamp, the sound and haptics for a controller's own speaker, heartbeat
   acknowledgements, and session close.
+- **Screen, sound and apps (Protocol 6).** When a paired Satellite PC's owner
+  allows screen and sound, Dish calls `GET`/`POST /api/screen`,
+  `GET /api/screen/targets` and `DELETE /api/screen/apps/<id>` over the same
+  pinned HTTPS `:9443` connection to inspect and route apps, screen and sound.
+  When this computer shows the PC's picture or plays its sound, the media lane
+  runs over raw UDP (port 9880 by default), encrypted and authenticated with
+  AES-256-GCM or ChaCha20-Poly1305 under per-stream HKDF-SHA256 keys derived
+  from the pairing key, the PC's stream salt, and this run's memory-only viewer
+  salt (never stored on disk). Downstream datagrams carry video/audio shards
+  and timing keepalives; upstream datagrams carry lightweight delivery and
+  timing reports. Dish never records, stores, or transmits screen or sound
+  content anywhere beyond your local display and speakers.
 - **Moonlight hosts.** Dish can also be the controller for a Sunshine, Apollo
   or Wolf host, speaking the Moonlight (GameStream) protocol instead of the
   satellite one. Hosts are found over mDNS (`_nvstream._tcp`) or added by
@@ -538,12 +560,14 @@ do, so this is the equivalent list of what the app touches.
 
 | Capability | Why |
 |---|---|
-| Network sockets: UDP multicast, UDP broadcast listen, UDP unicast, TCP, TLS over TCP | Discovery, pairing, control plane, gamepad stream, for satellites and Moonlight hosts alike. All to your LAN. |
+| Network sockets: UDP multicast, UDP broadcast listen, UDP unicast, TCP, TLS over TCP | Discovery, pairing, control plane, gamepad stream (`:9876`), and Protocol 6 screen/sound media lane (`:9880`), for satellites and Moonlight hosts alike. All to your LAN. |
 | HTTPS to `github.com` | The update check, and only the check. Section 2.4. Only while *Check for updates automatically* is on. |
 | HTTPS to `dish.tinkernorth.com` | The controller database check, and only that check. Section 2.5. Only while *Check for controller updates automatically* is on, or when you click *Check now*. |
 | Game-controller device enumeration and IO | Reading controller input, and writing rumble, light, trigger and lamp output back to the controller. `/dev/hidraw*` access is used for reading and writing in USB-direct mode, which needs the udev rule the package installs. |
 | A controller's own audio device, through SDL2's audio | Playing the sound and haptics your PC sends for that controller, and opening its microphone only as section 2.1 describes. Never the computer's own microphone. |
-| `org.freedesktop.ScreenSaver.Inhibit` on the session bus | Preventing sleep while a controller is actively streaming, so input latency stays low. Released when streaming stops. |
+| System audio playback (PipeWire runtime-loaded or SDL2) | Playing a paired PC's sound when you show its screen or enable *Sound here*. Output only; never opens a microphone. |
+| `org.mpris.MediaPlayer2.dish` on the session bus (MPRIS2) | Registered exclusively while playing a paired PC's sound alone (*Sound here* with no picture showing here) so desktop media controls and lock screens can pause or resume it. Publishes only generic title `PC sound` and artist `Dish` — never your PC's name. |
+| `org.freedesktop.ScreenSaver.Inhibit` on the session bus | Preventing sleep while a controller is actively streaming (when enabled) or while the dedicated Play window is actively visible and receiving changing pictures (lapses after 10 minutes of a still picture, suspends when minimized, and is never held for sound alone). Released when streaming and viewing stop. |
 | XDG desktop portals (appearance, settings) | Following your light/dark and reduced-motion preferences. Read only. |
 | `/sys/class/bluetooth` and BlueZ on the system bus | Telling "no Bluetooth adapter" from "adapter switched off" in the setup wizard, and asking which HID service (classic HID or HID over GATT) a paired Bluetooth controller lists, for a diagnostics file (section 2.6). Read only. |
 | sysfs reads for a diagnostics file | This PC's model (`/sys/class/dmi/id`), its battery (`/sys/class/power_supply`), its thermal state (`/sys/class/thermal`) and power profile (`/sys/firmware/acpi/platform_profile`), whether it has a USB host controller (`/sys/bus/usb/devices`), and for each controller its USB descriptors (`descriptors`), release number and strings, and its HID report descriptor (`report_descriptor`). Read only, and only into the file described in section 2.6. |

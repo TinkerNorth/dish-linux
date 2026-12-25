@@ -65,6 +65,16 @@ class ThemeBridge : public QObject {
     Q_PROPERTY(QColor dimText READ dimText NOTIFY paletteChanged)
     Q_PROPERTY(QColor dimCard READ dimCard NOTIFY paletteChanged)
     Q_PROPERTY(QColor pictureGround READ pictureGround NOTIFY paletteChanged)
+    Q_PROPERTY(QColor playPillSurface READ playPillSurface NOTIFY paletteChanged)
+    Q_PROPERTY(QColor playPillBorder READ playPillBorder NOTIFY paletteChanged)
+    Q_PROPERTY(QColor playPillText READ playPillText NOTIFY paletteChanged)
+    Q_PROPERTY(QColor playPillMuted READ playPillMuted NOTIFY paletteChanged)
+    Q_PROPERTY(QColor playPillHover READ playPillHover NOTIFY paletteChanged)
+    Q_PROPERTY(QColor playPillPrimary READ playPillPrimary NOTIFY paletteChanged)
+    Q_PROPERTY(QColor playPillWarning READ playPillWarning NOTIFY paletteChanged)
+    Q_PROPERTY(QColor playPillError READ playPillError NOTIFY paletteChanged)
+    Q_PROPERTY(QColor playPillErrorFill READ playPillErrorFill NOTIFY paletteChanged)
+    Q_PROPERTY(QColor playPillDisabled READ playPillDisabled NOTIFY paletteChanged)
     Q_PROPERTY(QColor sessionPillFill READ sessionPillFill NOTIFY paletteChanged)
     Q_PROPERTY(QColor sessionPillText READ sessionPillText NOTIFY paletteChanged)
     Q_PROPERTY(QColor micChipLive READ micChipLive NOTIFY paletteChanged)
@@ -121,6 +131,16 @@ class ThemeBridge : public QObject {
     QColor dimText() const;
     QColor dimCard() const;
     QColor pictureGround() const;
+    QColor playPillSurface() const;
+    QColor playPillBorder() const;
+    QColor playPillText() const;
+    QColor playPillMuted() const;
+    QColor playPillHover() const;
+    QColor playPillPrimary() const;
+    QColor playPillWarning() const;
+    QColor playPillError() const;
+    QColor playPillErrorFill() const;
+    QColor playPillDisabled() const;
     QColor sessionPillFill() const;
     QColor sessionPillText() const;
     QColor micChipLive() const;

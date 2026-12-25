@@ -3194,6 +3194,10 @@
         <translation>Abrir</translation>
     </message>
     <message>
+        <source>Show window</source>
+        <translation>Mostrar ventana</translation>
+    </message>
+    <message>
         <source>Show here</source>
         <translation>Mostrar aquí</translation>
     </message>
@@ -5239,6 +5243,73 @@
     </message>
 </context>
 <context>
+    <name>PlayPill</name>
+    <message>
+        <source>Starting…</source>
+        <translation>Iniciando…</translation>
+    </message>
+    <message>
+        <source>Stopped responding</source>
+        <translation>Dejó de responder</translation>
+    </message>
+    <message>
+        <source>Screen not available</source>
+        <translation>Pantalla no disponible</translation>
+    </message>
+    <message>
+        <source>Closing…</source>
+        <translation>Cerrando…</translation>
+    </message>
+    <message>
+        <source>Still running</source>
+        <translation>Sigue en ejecución</translation>
+    </message>
+    <message>
+        <source>Couldn’t play the sound</source>
+        <translation>No se pudo reproducir el sonido</translation>
+    </message>
+    <message>
+        <source>Sound off</source>
+        <translation>Sonido apagado</translation>
+    </message>
+    <message>
+        <source>%1 · %2</source>
+        <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>Sound with the screen</source>
+        <translation>Sonido con la pantalla</translation>
+    </message>
+    <message>
+        <source>Sound here</source>
+        <translation>Sonido aquí</translation>
+    </message>
+    <message>
+        <source>Sound not supported</source>
+        <translation>Sonido no compatible</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>Imagen</translation>
+    </message>
+    <message>
+        <source>Exit full screen</source>
+        <translation>Salir de pantalla completa</translation>
+    </message>
+    <message>
+        <source>Full screen</source>
+        <translation>Pantalla completa</translation>
+    </message>
+    <message>
+        <source>Close app</source>
+        <translation>Cerrar app</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Detener</translation>
+    </message>
+</context>
+<context>
     <name>ReportProblemPage</name>
     <message>
         <source>Ask a question</source>
@@ -5393,14 +5464,38 @@
     </message>
 </context>
 <context>
-    <name>ScreenPlaySurface</name>
+    <name>ScreenPlayWindow</name>
     <message>
-        <source>Starting…</source>
-        <translation>Iniciando…</translation>
+        <source>PC</source>
+        <translation>PC</translation>
     </message>
     <message>
-        <source>Stop</source>
-        <translation>Detener</translation>
+        <source>Desktop</source>
+        <translation>Escritorio</translation>
+    </message>
+    <message>
+        <source>%1 · %2</source>
+        <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>Close app</source>
+        <translation>Cerrar app</translation>
+    </message>
+    <message>
+        <source>Close %1?</source>
+        <translation>¿Cerrar %1?</translation>
+    </message>
+    <message>
+        <source>The PC asks the app to close. Anything not saved in the app may be lost.</source>
+        <translation>El PC le pide a la app que se cierre. Lo que no esté guardado en la app puede perderse.</translation>
+    </message>
+    <message>
+        <source>The picture stops on every device when it has closed.</source>
+        <translation>La imagen se detiene en todos los dispositivos cuando se cierra.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
     </message>
 </context>
 <context>
@@ -7182,6 +7277,10 @@
             <numerusform>Transmitiendo · %n mandos</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Sound on %1</source>
+        <translation>Sonido en %1</translation>
+    </message>
     <message numerus="yes">
         <source>%n PC(s) online</source>
         <translation>
@@ -7439,6 +7538,10 @@
             <numerusform>%n PCs requieren atención</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Sound on %1</source>
+        <translation>Sonido en %1</translation>
+    </message>
     <message numerus="yes">
         <source>%n PC(s) online</source>
         <translation>
@@ -7452,6 +7555,10 @@
             <numerusform>Transmitiendo · %n mando</numerusform>
             <numerusform>Transmitiendo · %n mandos</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Stop playing the sound</source>
+        <translation>Detener la reproducción de sonido</translation>
     </message>
     <message>
         <source>Unmute microphone</source>
@@ -7581,6 +7688,14 @@
     <message>
         <source>Screen not available</source>
         <translation>Pantalla no disponible</translation>
+    </message>
+    <message>
+        <source>Still running</source>
+        <translation>Sigue en ejecución</translation>
+    </message>
+    <message>
+        <source>Sound off</source>
+        <translation>Sonido apagado</translation>
     </message>
     <message>
         <source>Showing here</source>

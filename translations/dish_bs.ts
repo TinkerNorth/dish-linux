@@ -3209,6 +3209,10 @@
         <translation>Otvori</translation>
     </message>
     <message>
+        <source>Show window</source>
+        <translation>Prikaži prozor</translation>
+    </message>
+    <message>
         <source>Show here</source>
         <translation>Prikaži ovdje</translation>
     </message>
@@ -5259,6 +5263,73 @@
     </message>
 </context>
 <context>
+    <name>PlayPill</name>
+    <message>
+        <source>Starting…</source>
+        <translation>Pokretanje…</translation>
+    </message>
+    <message>
+        <source>Stopped responding</source>
+        <translation>Prestao odgovarati</translation>
+    </message>
+    <message>
+        <source>Screen not available</source>
+        <translation>Ekran nije dostupan</translation>
+    </message>
+    <message>
+        <source>Closing…</source>
+        <translation>Zatvaranje…</translation>
+    </message>
+    <message>
+        <source>Still running</source>
+        <translation>I dalje radi</translation>
+    </message>
+    <message>
+        <source>Couldn’t play the sound</source>
+        <translation>Reprodukcija zvuka nije uspjela</translation>
+    </message>
+    <message>
+        <source>Sound off</source>
+        <translation>Zvuk isključen</translation>
+    </message>
+    <message>
+        <source>%1 · %2</source>
+        <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>Sound with the screen</source>
+        <translation>Zvuk uz ekran</translation>
+    </message>
+    <message>
+        <source>Sound here</source>
+        <translation>Zvuk ovdje</translation>
+    </message>
+    <message>
+        <source>Sound not supported</source>
+        <translation>Zvuk nije podržan</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>Slika</translation>
+    </message>
+    <message>
+        <source>Exit full screen</source>
+        <translation>Izađi iz cijelog ekrana</translation>
+    </message>
+    <message>
+        <source>Full screen</source>
+        <translation>Cijeli ekran</translation>
+    </message>
+    <message>
+        <source>Close app</source>
+        <translation>Zatvori aplikaciju</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Zaustavi</translation>
+    </message>
+</context>
+<context>
     <name>ReportProblemPage</name>
     <message>
         <source>Ask a question</source>
@@ -5413,14 +5484,38 @@
     </message>
 </context>
 <context>
-    <name>ScreenPlaySurface</name>
+    <name>ScreenPlayWindow</name>
     <message>
-        <source>Starting…</source>
-        <translation>Pokretanje…</translation>
+        <source>PC</source>
+        <translation>Računar</translation>
     </message>
     <message>
-        <source>Stop</source>
-        <translation>Zaustavi</translation>
+        <source>Desktop</source>
+        <translation>Radna površina</translation>
+    </message>
+    <message>
+        <source>%1 · %2</source>
+        <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>Close app</source>
+        <translation>Zatvori aplikaciju</translation>
+    </message>
+    <message>
+        <source>Close %1?</source>
+        <translation>Zatvoriti %1?</translation>
+    </message>
+    <message>
+        <source>The PC asks the app to close. Anything not saved in the app may be lost.</source>
+        <translation>Računar traži od aplikacije da se zatvori. Sve što nije sačuvano u aplikaciji može biti izgubljeno.</translation>
+    </message>
+    <message>
+        <source>The picture stops on every device when it has closed.</source>
+        <translation>Slika se zaustavlja na svim uređajima kada se zatvori.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Otkaži</translation>
     </message>
 </context>
 <context>
@@ -7209,6 +7304,10 @@
             <numerusform>Striming · %n kontrolera</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Sound on %1</source>
+        <translation>Zvuk na %1</translation>
+    </message>
     <message numerus="yes">
         <source>%n PC(s) online</source>
         <translation>
@@ -7472,6 +7571,10 @@
             <numerusform>%n računara zahtijeva pažnju</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Sound on %1</source>
+        <translation>Zvuk na %1</translation>
+    </message>
     <message numerus="yes">
         <source>%n PC(s) online</source>
         <translation>
@@ -7487,6 +7590,10 @@
             <numerusform>Striming · %n kontrolera</numerusform>
             <numerusform>Striming · %n kontrolera</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Stop playing the sound</source>
+        <translation>Zaustavi reprodukciju zvuka</translation>
     </message>
     <message>
         <source>Unmute microphone</source>
@@ -7616,6 +7723,14 @@
     <message>
         <source>Screen not available</source>
         <translation>Ekran nije dostupan</translation>
+    </message>
+    <message>
+        <source>Still running</source>
+        <translation>I dalje radi</translation>
+    </message>
+    <message>
+        <source>Sound off</source>
+        <translation>Zvuk isključen</translation>
     </message>
     <message>
         <source>Showing here</source>

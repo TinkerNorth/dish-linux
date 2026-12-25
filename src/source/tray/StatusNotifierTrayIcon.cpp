@@ -51,6 +51,8 @@ constexpr int kDiagnosticsItemId = 7;
 constexpr int kSettingsItemId = 8;
 constexpr int kQuitSeparatorId = 9;
 constexpr int kQuitItemId = 10;
+constexpr int kSoundStatusItemId = 11;
+constexpr int kStopSoundItemId = 12;
 constexpr uint kMenuVersion = 3;
 
 // Once per process: Qt's type registry is process-wide by definition, so this is
@@ -306,7 +308,10 @@ SniToolTip StatusNotifierTrayIcon::toolTip() const {
     tip.title = QStringLiteral("Dish");
     switch (presentation_.activity) {
     case reducer::TrayActivity::Idle:
-        if (presentation_.troublePcs > 0) {
+        if (!presentation_.soundAlonePcName.empty()) {
+            tip.description =
+                tr("Sound on %1").arg(QString::fromStdString(presentation_.soundAlonePcName));
+        } else if (presentation_.troublePcs > 0) {
             tip.description = tr("%n PC(s) need attention", "", presentation_.troublePcs);
         } else if (presentation_.onlinePcs > 0) {
             tip.description = tr("%n PC(s) online", "", presentation_.onlinePcs);
@@ -331,8 +336,11 @@ QString StatusNotifierTrayIcon::menuStatusLabel() const {
 
 QList<int> StatusNotifierTrayIcon::menuChildIds() const {
     QList<int> ids;
-    ids.reserve(10);
-    ids << kStatusItemId << kStatusSeparatorId << kShowItemId;
+    ids.reserve(12);
+    ids << kStatusItemId;
+    if (!presentation_.soundAlonePcName.empty()) { ids << kSoundStatusItemId; }
+    ids << kStatusSeparatorId << kShowItemId;
+    if (!presentation_.soundAlonePcName.empty()) { ids << kStopSoundItemId; }
     if (presentation_.micState != reducer::MicIndicatorState::Hidden) { ids << kToggleMicItemId; }
     if (presentation_.activity == reducer::TrayActivity::Streaming) { ids << kStopStreamingItemId; }
     ids << kScanAgainItemId << kDiagnosticsItemId << kSettingsItemId << kQuitSeparatorId
@@ -350,6 +358,21 @@ QVariantMap StatusNotifierTrayIcon::menuItemProperties(int id) const {
         properties.insert(QStringLiteral("label"), menuStatusLabel());
         properties.insert(QStringLiteral("enabled"), false);
         properties.insert(QStringLiteral("visible"), true);
+        return properties;
+    case kSoundStatusItemId: {
+        const bool active = !presentation_.soundAlonePcName.empty();
+        properties.insert(
+            QStringLiteral("label"),
+            active ? tr("Sound on %1").arg(QString::fromStdString(presentation_.soundAlonePcName))
+                   : QString());
+        properties.insert(QStringLiteral("enabled"), false);
+        properties.insert(QStringLiteral("visible"), active);
+        return properties;
+    }
+    case kStopSoundItemId:
+        properties.insert(QStringLiteral("label"), tr("Stop playing the sound"));
+        properties.insert(QStringLiteral("enabled"), !presentation_.soundAlonePcName.empty());
+        properties.insert(QStringLiteral("visible"), !presentation_.soundAlonePcName.empty());
         return properties;
     case kStatusSeparatorId:
     case kQuitSeparatorId:
@@ -456,6 +479,9 @@ void StatusNotifierTrayIcon::handleMenuEvent(int id, const QString& eventId) {
     case kStopStreamingItemId:
         requestStopStreaming();
         return;
+    case kStopSoundItemId:
+        requestStopScreenSound();
+        return;
     case kScanAgainItemId:
         requestScanAgain();
         return;
@@ -500,6 +526,12 @@ void StatusNotifierTrayIcon::requestStopStreaming() {
     static_cast<void>(takeActivationToken());
     QMetaObject::invokeMethod(
         this, [this] { emit stopStreamingRequested(); }, Qt::QueuedConnection);
+}
+
+void StatusNotifierTrayIcon::requestStopScreenSound() {
+    static_cast<void>(takeActivationToken());
+    QMetaObject::invokeMethod(
+        this, [this] { emit stopScreenSoundRequested(); }, Qt::QueuedConnection);
 }
 
 void StatusNotifierTrayIcon::requestScanAgain() {
@@ -649,15 +681,16 @@ void StatusNotifierTrayIcon::setPresentation(const reducer::TrayPresentation& pr
     const auto previous = presentation_;
     const QString previousStatus = menuStatusLabel();
     const bool activityChanged = previous.activity != presentation.activity;
-    const bool tooltipChanged = activityChanged ||
+    const bool soundChanged = previous.soundAlonePcName != presentation.soundAlonePcName;
+    const bool tooltipChanged = activityChanged || soundChanged ||
                                 previous.streamingSlots != presentation.streamingSlots ||
                                 previous.onlinePcs != presentation.onlinePcs ||
                                 previous.troublePcs != presentation.troublePcs;
 
     presentation_ = presentation;
-    const bool menuChanged = activityChanged || previous.scanning != presentation.scanning ||
-                             previous.micState != presentation.micState ||
-                             previousStatus != menuStatusLabel();
+    const bool menuChanged =
+        activityChanged || soundChanged || previous.scanning != presentation.scanning ||
+        previous.micState != presentation.micState || previousStatus != menuStatusLabel();
 
     // Emit NewIcon strictly on Idle <-> Streaming transitions.
     if (activityChanged) {

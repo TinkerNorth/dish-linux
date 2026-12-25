@@ -641,6 +641,8 @@ AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
                          &AppViewModel::screenFrameAvailable);
         QObject::connect(screen, &source::screen::ScreenSessionManager::statsChanged, this,
                          &AppViewModel::screenStatsChanged);
+        QObject::connect(screen, &source::screen::ScreenSessionManager::raisePlayWindowRequested,
+                         this, &AppViewModel::raisePlayWindowRequested);
     }
     snapshotGateway_ = std::make_unique<source::ConnectionSnapshotGateway>(
         [model = model_](const QString& key, int timeoutMs,
@@ -4132,6 +4134,46 @@ QString AppViewModel::playSurfaceStatus() const {
 QString AppViewModel::playSurfaceStats() const {
     return model_->screenManager() != nullptr ? model_->screenManager()->playSurfaceStats()
                                               : QString();
+}
+
+QVariantMap AppViewModel::playWindowState() const {
+    return model_->screenManager() != nullptr ? model_->screenManager()->playWindowState()
+                                              : QVariantMap{{QStringLiteral("open"), false}};
+}
+
+QVariantMap AppViewModel::clampedPlayWindowSize(int availableWidth, int availableHeight) const {
+    const ui::WindowSize sz = ui::clampedPlayWindowSize(
+        uiPrefs_.playWindowWidth(), uiPrefs_.playWindowHeight(), availableWidth, availableHeight);
+    return QVariantMap{
+        {QStringLiteral("width"), sz.width},
+        {QStringLiteral("height"), sz.height},
+    };
+}
+
+void AppViewModel::savePlayWindowSize(int width, int height) {
+    uiPrefs_.setPlayWindowSize(width, height);
+}
+
+void AppViewModel::raisePlayWindow() {
+    if (playSurfaceOpen()) { emit raisePlayWindowRequested(); }
+}
+
+void AppViewModel::prepareQuit() {
+    if (model_->screenManager() == nullptr) {
+        emit quitReady();
+        return;
+    }
+    auto fired = std::make_shared<bool>(false);
+    auto finish = [this, fired]() {
+        if (*fired) { return; }
+        *fired = true;
+        emit quitReady();
+    };
+    const bool dispatched = model_->screenManager()->shutdown(finish);
+    if (dispatched) {
+        constexpr int kQuitFlushBudgetMs = 250;
+        QTimer::singleShot(kQuitFlushBudgetMs, this, finish);
+    }
 }
 
 QVariantMap AppViewModel::screenSectionFor(const QString& connectionId) const {
