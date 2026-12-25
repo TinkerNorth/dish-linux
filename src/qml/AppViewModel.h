@@ -754,6 +754,9 @@ class AppViewModel : public QObject {
     // Falls back to the releases page when the manifest carried no notes URL.
     Q_INVOKABLE void openReleaseNotes();
 
+    // Triggers a one-shot action (e.g. Undo) registered on a C++-originated toast.
+    Q_INVOKABLE void triggerToastAction(const QString& actionToken);
+
     // ── Diagnostics ──────────────────────────────────────────────────────────
     // One card per remembered or live satellite, keyed and named by its
     // Connections row, with its session's own account of itself. Re-pull on
@@ -841,6 +844,11 @@ class AppViewModel : public QObject {
     void telemetryChanged();
     void telemetryActiveChanged();
     void errorMessage(const QString& message);
+    // Fired from AppModel::notifications() so C++ domain code can show
+    // actionable toasts (e.g. Undo) that survive page navigation.
+    // `severity` is "success" | "warning" | "error".
+    void toastRequested(const QString& message, const QString& severity, const QString& actionLabel,
+                        const QString& actionToken);
 
     void themeModeChanged();
     void crashReportingChanged();

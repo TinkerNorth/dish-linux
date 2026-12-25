@@ -142,6 +142,9 @@ QColor ThemeBridge::dimBackground() const {
 }
 QColor ThemeBridge::dimText() const { return QColor::fromRgba(dish::ui::Theme::dimText); }
 QColor ThemeBridge::dimCard() const { return QColor::fromRgba(dish::ui::Theme::dimCard); }
+QColor ThemeBridge::pictureGround() const {
+    return QColor::fromRgba(dish::ui::Theme::pictureGround);
+}
 QColor ThemeBridge::sessionPillFill() const {
     return QColor::fromRgba(dish::ui::Theme::sessionPillFill);
 }

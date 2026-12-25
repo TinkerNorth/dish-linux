@@ -6,6 +6,7 @@
 #include "ConnectionStore.h"
 #include "HTTPClient.h"
 #include "Models/Models.h"
+#include "Models/ScreenModels.h"
 #include "PairingOutcome.h"
 #include "WifiConnection.h"
 #include "core/reducer/Reconcile.h"
@@ -168,6 +169,22 @@ class WifiConnectionManager : public QObject {
     // live or holds no key: the caller then has nothing to wait for.
     bool fetchConnectionDiagnostics(const QString& id, int timeoutMs, HTTPClient::RawCb cb);
 
+    // ── Protocol 6 screen, sound and apps control plane ──────────────────────
+    // All four return false (and issue no request) when the PC has no live
+    // session holding the `screen` grant or no pairing key.
+    bool fetchScreen(const QString& id, const QString& acceptLanguage, HTTPClient::ScreenCb cb);
+    bool writeScreen(const QString& id, const models::ScreenWriteRequest& request,
+                     const QString& acceptLanguage, HTTPClient::ScreenCb cb);
+    bool closeScreenApp(const QString& id, const QString& appId, const QString& acceptLanguage,
+                        HTTPClient::ScreenCb cb);
+    bool fetchScreenTargets(const QString& id, HTTPClient::ScreenTargetsCb cb);
+    void updateClientScreenEpoch(const QString& id, std::uint32_t screenEpoch);
+
+    // Exposes the live session's pairing key + device id for deriving the media
+    // lane AEAD key (never written to disk or logs).
+    std::optional<std::array<std::uint8_t, 32>> sessionPairingKey(const QString& id) const;
+    std::optional<models::RememberedScreenGrant> rememberedScreenGrant(const QString& id) const;
+
   signals:
     void poolChanged();
     // Kept separate from poolChanged so the hub and AppModel rebuild cascade never
@@ -182,6 +199,10 @@ class WifiConnectionManager : public QObject {
     // AppModel re-folds the slots bound there. Relayed per connection, as changed() is to
     // poolChanged().
     void hostControllerAudioChanged(const QString& id);
+    // Fired when a PC's Protocol 6 `screen` grant changes (PUT, rekey, reconcile, teardown).
+    void screenGrantChanged(const QString& id);
+    // Fired when 0x0018 SCREEN_STATE announces a newer screen epoch for `id`.
+    void screenEpochChanged(const QString& id, std::uint32_t screenEpoch);
     // Not named `event`, which would shadow QObject::event.
     void connectionEvent(const dish::net::ConnectionEvent& evt);
     // Lets the hub roll a binding back when the server rejects a descriptor.
@@ -245,7 +266,8 @@ class WifiConnectionManager : public QObject {
     // PUT went out on.
     void onSessionReply(const QString& id, const QPointer<WifiConnection>& sentOn,
                         const models::DiscoveredServer& server, ConnectIntent intent, int offered,
-                        bool enforceOldIpPin, const std::array<std::uint8_t, 32>& pairingKey,
+                        bool askedForScreen, bool enforceOldIpPin,
+                        const std::array<std::uint8_t, 32>& pairingKey,
                         const std::vector<reducer::DesiredSlot>& sentDescriptors,
                         const models::SessionResponse& resp, bool pinMismatch);
     // The attempt a PUT answers already ended here, by a user's Disconnect or a sleep. A session
@@ -270,7 +292,9 @@ class WifiConnectionManager : public QObject {
     void startSession(WifiConnection* conn, const models::DiscoveredServer& server,
                       const std::shared_ptr<SatelliteClient>& client, const QString& connectionId,
                       const models::SessionResponse& resp, const SessionMaterial& material,
-                      bool enforceOldIpPin = true);
+                      bool askedForScreen, bool enforceOldIpPin = true);
+    bool asksForScreen(const WifiConnection& conn, int protocolVersion) const;
+    void recordScreenGrant(const QString& id, const models::ScreenGrant& grant);
     void convergeLateSlots(WifiConnection* conn, const std::vector<reducer::DesiredSlot>& sent);
     // GET-then-maybe-rePUT, fired when the enriched ack drifts.
     void reconcile(WifiConnection* conn, const models::DiscoveredServer& server);

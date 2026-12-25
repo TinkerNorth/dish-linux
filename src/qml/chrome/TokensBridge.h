@@ -177,6 +177,9 @@ class TokensBridge : public QObject {
     Q_PROPERTY(int controllerCardHeight READ controllerCardHeight NOTIFY scaleChanged)
     Q_PROPERTY(int bindingCardHeight READ bindingCardHeight NOTIFY scaleChanged)
     Q_PROPERTY(int pcCardHeight READ pcCardHeight NOTIFY scaleChanged)
+    Q_PROPERTY(int playCardHeight READ playCardHeight NOTIFY scaleChanged)
+    Q_PROPERTY(int appTileHeight READ appTileHeight NOTIFY scaleChanged)
+    Q_PROPERTY(int appTileSidePad READ appTileSidePad NOTIFY scaleChanged)
     Q_PROPERTY(int cardControlHeight READ cardControlHeight NOTIFY scaleChanged)
     Q_PROPERTY(int cardBandHeight READ cardBandHeight NOTIFY scaleChanged)
     Q_PROPERTY(int cardRowHeight READ cardRowHeight NOTIFY scaleChanged)
@@ -298,6 +301,9 @@ class TokensBridge : public QObject {
     int controllerCardHeight() const { return box_.controllerHeight; }
     int bindingCardHeight() const { return box_.bindingHeight; }
     int pcCardHeight() const { return box_.pcHeight; }
+    int playCardHeight() const { return box_.playHeight; }
+    int appTileHeight() const { return box_.appTileHeight; }
+    int appTileSidePad() const { return box_.appTileSidePad; }
     int cardControlHeight() const { return box_.controlHeight; }
     int cardBandHeight() const { return box_.bandHeight; }
     int cardRowHeight() const { return box_.rowHeight; }

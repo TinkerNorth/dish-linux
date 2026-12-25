@@ -537,6 +537,10 @@ WifiConnection* WifiConnectionManager::ensureConnection(const models::Discovered
                      &WifiConnectionManager::poolTelemetryChanged);
     QObject::connect(conn, &WifiConnection::hostControllerAudioChanged, this,
                      [this, id] { emit hostControllerAudioChanged(id); });
+    QObject::connect(conn, &WifiConnection::screenGrantChanged, this,
+                     [this, id] { emit screenGrantChanged(id); });
+    QObject::connect(conn, &WifiConnection::screenEpochChanged, this,
+                     [this, id](std::uint32_t epoch) { emit screenEpochChanged(id, epoch); });
     QObject::connect(conn, &WifiConnection::errorOccurred, this,
                      [this](const QString& msg) { emit connectionEvent(makeError(msg)); });
     wireSlotSync(conn);
@@ -1781,15 +1785,17 @@ void WifiConnectionManager::openSession(WifiConnection* conn,
         };
     }
 
+    const bool askScreen = asksForScreen(*conn, offered);
     http_->putSession(
         server.ip, server.httpPort, deviceId_, deviceName_, creds->proof, descriptors,
         conn->wantsMouseControl(), offered,
-        [this, id, sentOn, server, intent, offered, enforceOldIpPin, pairingKey = creds->pairingKey,
+        [this, id, sentOn, server, intent, offered, askScreen, enforceOldIpPin,
+         pairingKey = creds->pairingKey,
          sentDescriptors](const models::SessionResponse& resp, bool pinMismatch) {
-            onSessionReply(id, sentOn, server, intent, offered, enforceOldIpPin, pairingKey,
-                           sentDescriptors, resp, pinMismatch);
+            onSessionReply(id, sentOn, server, intent, offered, askScreen, enforceOldIpPin,
+                           pairingKey, sentDescriptors, resp, pinMismatch);
         },
-        std::move(peerCheck));
+        std::move(peerCheck), askScreen);
 }
 
 std::optional<WifiConnectionManager::SessionMaterial>
@@ -1811,7 +1817,8 @@ WifiConnectionManager::sessionMaterialFrom(const models::SessionResponse& resp,
 void WifiConnectionManager::onSessionReply(const QString& id,
                                            const QPointer<WifiConnection>& sentOn,
                                            const models::DiscoveredServer& server,
-                                           ConnectIntent intent, int offered, bool enforceOldIpPin,
+                                           ConnectIntent intent, int offered, bool askedForScreen,
+                                           bool enforceOldIpPin,
                                            const std::array<std::uint8_t, 32>& pairingKey,
                                            const std::vector<reducer::DesiredSlot>& sentDescriptors,
                                            const models::SessionResponse& resp, bool pinMismatch) {
@@ -1842,7 +1849,8 @@ void WifiConnectionManager::onSessionReply(const QString& id,
         onGrantUnusable(conn, server, intent, *resp.connectionId);
         return;
     }
-    startSession(conn, server, client, *resp.connectionId, resp, *material, enforceOldIpPin);
+    startSession(conn, server, client, *resp.connectionId, resp, *material, askedForScreen,
+                 enforceOldIpPin);
     convergeLateSlots(conn, sentDescriptors);
 }
 
@@ -1947,12 +1955,28 @@ bool WifiConnectionManager::lowerOfferOrFail(WifiConnection* conn, ConnectIntent
     return false;
 }
 
+bool WifiConnectionManager::asksForScreen(const WifiConnection& conn, int protocolVersion) const {
+    if (!proto::settledSpeaksScreen(protocolVersion)) { return false; }
+    const auto& caps = conn.lastCapabilities();
+    if (caps.has_value() && caps->hasHostScreen) { return caps->hostScreen.supported; }
+    // Before capabilities have been read on a reconnect, honor a remembered
+    // screen grant so the session asks immediately instead of waiting for a rekey.
+    return store_->facade().screenGrants().get(conn.id()).has_value();
+}
+
+void WifiConnectionManager::recordScreenGrant(const QString& id, const models::ScreenGrant& grant) {
+    if (!grant.asked) { return; }
+    store_->facade().screenGrants().put(
+        id, models::RememberedScreenGrant{id, grant.granted, grant.denyReason});
+}
+
 void WifiConnectionManager::startSession(WifiConnection* conn,
                                          const models::DiscoveredServer& server,
                                          const std::shared_ptr<SatelliteClient>& client,
                                          const QString& connectionId,
                                          const models::SessionResponse& resp,
-                                         const SessionMaterial& material, bool enforceOldIpPin) {
+                                         const SessionMaterial& material, bool askedForScreen,
+                                         bool enforceOldIpPin) {
     const QString id = conn->id();
     // Commit IP + cert-pin migration ONLY after TLS verification and session establishment
     // succeed. A stale unguarded pin at the new IP is replaced cleanly; a sibling's pin at
@@ -1981,7 +2005,10 @@ void WifiConnectionManager::startSession(WifiConnection* conn,
                                resp.mouseControl.reason.value_or(QString()));
     conn->applySessionEvent(reducer::session_event::Linked{});
     conn->applyPairingEvent(reducer::pair_event::SessionConfirmedLive{});
+    const models::ScreenGrant screenGrant =
+        models::ScreenGrant::fromAnswer(askedForScreen, resp.screen, resp.screenGrantPresent);
     client->setConnectionParams(material.token, material.sessionKey, negotiated.settledVersion);
+    client->setScreenEpoch(screenGrant.granted, 0);
     store_->remember(server, keepOldPin);
     transientCustomConnections_.remove(id);
     retryAttempts_.remove(id);
@@ -2007,6 +2034,8 @@ void WifiConnectionManager::startSession(WifiConnection* conn,
         [this, id, server] {
             if (auto* c = connections_.value(id, nullptr)) { rekey(c, server); }
         });
+    conn->setScreenGrant(screenGrant);
+    recordScreenGrant(id, screenGrant);
     conn->applyResults(resp.controllers);
     probeHostCapabilities(id, server);
     finishCustomSuccess(id, /*pairingStarted=*/false);
@@ -2065,6 +2094,11 @@ void WifiConnectionManager::onReconcileReply(const QString& id,
         return;
     }
     if (!view.reachable || view.httpStatus < 200 || view.httpStatus > 299) { return; }
+    // The PC's "Allow screen and sound" toggle moves the session epoch and
+    // reports the new grant in the reconcile read without requiring a new PUT.
+    if (conn->adoptScreenGrantView(view.screen, view.screenGrantPresent)) {
+        recordScreenGrant(id, conn->screenGrant());
+    }
     if (view.connectionId == conn->connectionId() && conn->matchesAppliedView(view)) {
         conn->adoptEpoch(view.epoch);
         return;
@@ -2138,6 +2172,7 @@ struct WifiConnectionManager::RekeyRequest {
     QString id;
     std::shared_ptr<SatelliteClient> client;
     RenewalSlots sent;
+    bool askedForScreen = false;
 };
 
 // A renewal keeps the socket and connection id, but the slot at any index can have changed.
@@ -2151,8 +2186,12 @@ void WifiConnectionManager::adoptRekey(WifiConnection* c, const RekeyRequest& re
         renewalSlots(*c, c->desiredDescriptors(), latestSlotRequests_.value(request.id));
     const auto plan = planRenewal(request.sent, current, resp.controllers);
     clearSessionRequests(request.id);
+    const models::ScreenGrant screenGrant = models::ScreenGrant::fromAnswer(
+        request.askedForScreen, resp.screen, resp.screenGrantPresent);
     request.client->setConnectionParams(material.token, material.sessionKey,
                                         negotiated.settledVersion);
+    c->setScreenGrant(screenGrant);
+    recordScreenGrant(request.id, screenGrant);
     c->adoptEpoch(resp.epoch);
     c->applyResults(plan.accepted);
     probeHostCapabilities(request.id, c->server());
@@ -2190,13 +2229,16 @@ void WifiConnectionManager::rekey(WifiConnection* conn, const models::Discovered
     if (!creds.has_value()) { return; }
     const auto descriptors = conn->desiredDescriptors();
     const auto sent = renewalSlots(*conn, descriptors, latestSlotRequests_.value(id));
-    const RekeyRequest request{id, client, sent};
-    http_->putSession(server.ip, server.httpPort, deviceId_, deviceName_, creds->proof, descriptors,
-                      conn->wantsMouseControl(), conn->offeredProtocolVersion(),
-                      [this, request, pairingKey = creds->pairingKey](
-                          const models::SessionResponse& resp, bool pinMismatch) {
-                          onRekeyReply(request, pairingKey, resp, pinMismatch);
-                      });
+    const bool askScreen = asksForScreen(*conn, conn->offeredProtocolVersion());
+    const RekeyRequest request{id, client, sent, askScreen};
+    http_->putSession(
+        server.ip, server.httpPort, deviceId_, deviceName_, creds->proof, descriptors,
+        conn->wantsMouseControl(), conn->offeredProtocolVersion(),
+        [this, request, pairingKey = creds->pairingKey](const models::SessionResponse& resp,
+                                                        bool pinMismatch) {
+            onRekeyReply(request, pairingKey, resp, pinMismatch);
+        },
+        {}, askScreen);
 }
 
 void WifiConnectionManager::probeHostCapabilities(const QString& id,
@@ -2225,6 +2267,88 @@ void WifiConnectionManager::onHostCapabilities(const QString& id,
     conn->setLastCapabilities(caps);
     const auto verdict = reducer::resolveHostControllerAudio(caps);
     conn->setHostControllerAudio(verdict.mic, verdict.speaker, verdict.hapticAudio);
+    // A session opened before its PC's capabilities were read could not ask for
+    // `screen`. Once capabilities report host.screen.supported, rekey ONCE to
+    // ask; a session that already asked (granted or denied) is settled.
+    if (!conn->screenGrant().asked && asksForScreen(*conn, conn->settledProtocolVersion())) {
+        rekey(conn, conn->server());
+    }
+}
+
+bool WifiConnectionManager::fetchScreen(const QString& id, const QString& acceptLanguage,
+                                        HTTPClient::ScreenCb cb) {
+    const WifiConnection* conn = connections_.value(id, nullptr);
+    if (conn == nullptr || !conn->screenGranted()) { return false; }
+    if (conn->state() != SessionState::Live && conn->state() != SessionState::Faltering) {
+        return false;
+    }
+    const auto creds = credentialsFor(id);
+    if (!creds.has_value()) { return false; }
+    const models::DiscoveredServer server = conn->server();
+    http_->getScreen(server.ip, server.httpPort, deviceId_, creds->proof, acceptLanguage,
+                     std::move(cb));
+    return true;
+}
+
+bool WifiConnectionManager::writeScreen(const QString& id,
+                                        const models::ScreenWriteRequest& request,
+                                        const QString& acceptLanguage, HTTPClient::ScreenCb cb) {
+    const WifiConnection* conn = connections_.value(id, nullptr);
+    if (conn == nullptr || !conn->screenGranted()) { return false; }
+    if (conn->state() != SessionState::Live && conn->state() != SessionState::Faltering) {
+        return false;
+    }
+    if (request.isEmpty()) { return false; }
+    const auto creds = credentialsFor(id);
+    if (!creds.has_value()) { return false; }
+    const models::DiscoveredServer server = conn->server();
+    http_->postScreen(server.ip, server.httpPort, deviceId_, creds->proof, acceptLanguage, request,
+                      std::move(cb));
+    return true;
+}
+
+bool WifiConnectionManager::closeScreenApp(const QString& id, const QString& appId,
+                                           const QString& acceptLanguage, HTTPClient::ScreenCb cb) {
+    const WifiConnection* conn = connections_.value(id, nullptr);
+    if (conn == nullptr || !conn->screenGranted() || appId.isEmpty()) { return false; }
+    if (conn->state() != SessionState::Live && conn->state() != SessionState::Faltering) {
+        return false;
+    }
+    const auto creds = credentialsFor(id);
+    if (!creds.has_value()) { return false; }
+    const models::DiscoveredServer server = conn->server();
+    http_->deleteScreenApp(server.ip, server.httpPort, appId, deviceId_, creds->proof,
+                           acceptLanguage, std::move(cb));
+    return true;
+}
+
+bool WifiConnectionManager::fetchScreenTargets(const QString& id, HTTPClient::ScreenTargetsCb cb) {
+    const WifiConnection* conn = connections_.value(id, nullptr);
+    if (conn == nullptr || !conn->screenGranted()) { return false; }
+    if (conn->state() != SessionState::Live && conn->state() != SessionState::Faltering) {
+        return false;
+    }
+    const auto creds = credentialsFor(id);
+    if (!creds.has_value()) { return false; }
+    const models::DiscoveredServer server = conn->server();
+    http_->getScreenTargets(server.ip, server.httpPort, deviceId_, creds->proof, std::move(cb));
+    return true;
+}
+
+void WifiConnectionManager::updateClientScreenEpoch(const QString& id, std::uint32_t screenEpoch) {
+    if (auto* conn = connections_.value(id, nullptr)) { conn->setClientScreenEpoch(screenEpoch); }
+}
+
+std::optional<std::array<std::uint8_t, 32>>
+WifiConnectionManager::sessionPairingKey(const QString& id) const {
+    const auto creds = credentialsFor(id);
+    if (!creds.has_value()) { return std::nullopt; }
+    return creds->pairingKey;
+}
+
+std::optional<models::RememberedScreenGrant>
+WifiConnectionManager::rememberedScreenGrant(const QString& id) const {
+    return store_->facade().screenGrants().get(id);
 }
 
 bool WifiConnectionManager::fetchConnectionDiagnostics(const QString& id, int timeoutMs,

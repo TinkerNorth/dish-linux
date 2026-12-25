@@ -416,6 +416,17 @@ AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
     QObject::connect(model_, &dish::AppModel::slotRatesChanged, this,
                      &AppViewModel::onSlotRatesChanged);
     QObject::connect(model_, &dish::AppModel::errorMessage, this, &AppViewModel::errorMessage);
+    QObject::connect(model_->notifications(), &source::DishNotifications::notificationPosted, this,
+                     [this](const models::DishNotification& n) {
+                         QString sev = QStringLiteral("error");
+                         if (n.severity == models::DishNotification::Severity::Success ||
+                             n.severity == models::DishNotification::Severity::Info) {
+                             sev = QStringLiteral("success");
+                         } else if (n.severity == models::DishNotification::Severity::Warn) {
+                             sev = QStringLiteral("warning");
+                         }
+                         emit toastRequested(n.message, sev, n.actionLabel, n.actionToken);
+                     });
     QObject::connect(model_->connections(), &composer::ConnectionCoordinator::connectionsChanged,
                      this, &AppViewModel::onConnectionsChanged);
     QObject::connect(model_, &dish::AppModel::rawJoystickInput, this,
@@ -3294,6 +3305,10 @@ void AppViewModel::openReleaseNotes() {
 }
 
 // ── Diagnostics ─────────────────────────────────────────────────────────────
+
+void AppViewModel::triggerToastAction(const QString& actionToken) {
+    model_->notifications()->invokeAction(actionToken);
+}
 
 QVariantList AppViewModel::diagnosticsHosts() const {
     QVariantList out;

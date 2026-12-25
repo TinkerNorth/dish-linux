@@ -3,7 +3,7 @@
 The protocol contract (REST surface, UDP streams, crypto, liveness, identity)
 lives in ONE place: **`satellite/docs/contract.md`** in the
 [TinkerNorth/satellite](https://github.com/TinkerNorth/satellite) repo. Dish
-for Linux offers protocol version 5 and still settles down to 1 against an
+for Linux offers protocol version 6 and still settles down to 1 against an
 older satellite; this file only records where each part of the contract lands
 in this tree. When the code and the contract disagree, the contract wins.
 

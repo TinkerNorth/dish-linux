@@ -4,6 +4,7 @@
 #pragma once
 
 #include "Models/Models.h"
+#include "Models/ScreenModels.h"
 #include "core/reducer/RestOutcome.h"
 
 #include <QByteArray>
@@ -46,6 +47,8 @@ class HTTPClient : public QObject {
     using ViewCb = std::function<void(const models::SessionViewDto&)>;
     using CapabilitiesCb = std::function<void(const models::CapabilitiesDto&)>;
     using CatalogCb = std::function<void(const models::CatalogDto&)>;
+    using ScreenCb = std::function<void(const models::ScreenResponse&)>;
+    using ScreenTargetsCb = std::function<void(const models::CastTargetsResponse&)>;
     // For routes the caller does not decode; `reachable` distinguishes a real
     // 401 from a dead transport.
     using AckCb = std::function<void(int httpStatus, bool reachable, const QString& code)>;
@@ -65,7 +68,8 @@ class HTTPClient : public QObject {
     void putSession(const QString& ip, int port, const QString& deviceId, const QString& deviceName,
                     const QString& hmacProof,
                     const QList<models::ControllerDescriptor>& controllers, bool mouseControl,
-                    int protocolVersion, SessionCb cb, PinVerifier peerCheckOverride = {});
+                    int protocolVersion, SessionCb cb, PinVerifier peerCheckOverride = {},
+                    bool requestScreen = false);
 
     // GET /api/connections/{id} — the reconcile endpoint (applied state + epoch).
     void getSession(const QString& ip, int port, const QString& connectionId,
@@ -119,6 +123,22 @@ class HTTPClient : public QObject {
     // non-empty `etag` rides If-None-Match, so a 304 means serve the cache.
     void getCatalog(const QString& ip, int port, const QString& acceptLanguage, const QString& etag,
                     CatalogCb cb);
+
+    // ── Protocol 6 screen, sound and apps control plane ──────────────────────
+    // All four routes require a live session holding the `screen` grant
+    // (X-Device-Id + X-Hmac-Proof); without one the host answers 403.
+    void getScreen(const QString& ip, int port, const QString& deviceId, const QString& hmacProof,
+                   const QString& acceptLanguage, ScreenCb cb);
+
+    void postScreen(const QString& ip, int port, const QString& deviceId, const QString& hmacProof,
+                    const QString& acceptLanguage, const models::ScreenWriteRequest& request,
+                    ScreenCb cb);
+
+    void deleteScreenApp(const QString& ip, int port, const QString& appId, const QString& deviceId,
+                         const QString& hmacProof, const QString& acceptLanguage, ScreenCb cb);
+
+    void getScreenTargets(const QString& ip, int port, const QString& deviceId,
+                          const QString& hmacProof, ScreenTargetsCb cb);
 
   private:
     struct RawReply {

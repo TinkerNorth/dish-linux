@@ -169,6 +169,8 @@ struct SessionResponse {
     int supportedProtocolMin = 0;
     QList<ControllerApplyDto> controllers;
     HostFeatureGrant mouseControl;
+    HostFeatureGrant screen;
+    bool screenGrantPresent = false;
     std::optional<QString> error;
     // 401 cause: NOT_PAIRED | BAD_PROOF. Either is terminal.
     std::optional<QString> code;
@@ -224,6 +226,8 @@ struct SessionViewDto {
     int maxControllers = 16;
     QList<SessionViewControllerDto> controllers;
     HostFeatureGrant mouseControl;
+    HostFeatureGrant screen;
+    bool screenGrantPresent = false;
     std::optional<QString> error;
     std::optional<QString> code;
     int httpStatus = 0;
@@ -284,6 +288,10 @@ struct CapabilitiesDto {
     HostCapabilityDto hostMouseControl;
     HostCapabilityDto hostKeyboardControl;
     HostCapabilityDto hostRumble;
+    bool hasHostScreen = false;
+    HostCapabilityDto hostScreen;
+    bool hasHostSound = false;
+    HostCapabilityDto hostSound;
     // Additive; empty on satellites that predate the array.
     QList<CapabilitiesBackendDto> backends;
     // The top-level `controllerAudio` block: the host's audio switch split by
@@ -587,6 +595,10 @@ struct DishNotification {
     QString message;
     bool dismissible = true;
     int durationMs = kDurationShortMs;
+    // Optional per-toast action (e.g. "Undo" for D-91 bindings made by playing).
+    // Empty when the toast carries no action.
+    QString actionLabel;
+    QString actionToken;
 };
 
 } // namespace dish::models

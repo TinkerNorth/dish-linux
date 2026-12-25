@@ -35,25 +35,19 @@ namespace {
 ThemePalette fromDishTokens(const DishTokens::Palette& p, const DishTokens::ComponentPalette& c,
                             const DishTokens::Shadows& s) noexcept {
     return ThemePalette{
-        p.background,      p.surface,
-        p.surfaceDim,      p.surfaceFloating,
-        p.controlFill,     p.primary,
-        p.primaryStrong,   p.primaryStrong,
-        p.onPrimary,       p.primaryFill,
-        p.onPrimaryFill,   p.onSurface,
-        p.muted,           p.outline,
-        p.outlineStrong,   p.outlineSubtle,
-        p.success,         p.successFill,
-        p.error,           p.errorFill,
-        p.warning,         p.warningFill,
-        p.pulse,           p.pulseFill,
-        p.brandGlyph,      p.disabled,
-        p.disabledFill,    p.mutedStrong,
-        p.scrim,           p.hoverWash,
-        p.pressWash,       p.dimBackground,
-        p.dimText,         p.dimCard,
-        c.sessionPillFill, c.sessionPillText,
-        c.micChipLive,     s,
+        p.background,      p.surface,       p.surfaceDim,
+        p.surfaceFloating, p.controlFill,   p.primary,
+        p.primaryStrong,   p.primaryStrong, p.onPrimary,
+        p.primaryFill,     p.onPrimaryFill, p.onSurface,
+        p.muted,           p.outline,       p.outlineStrong,
+        p.outlineSubtle,   p.success,       p.successFill,
+        p.error,           p.errorFill,     p.warning,
+        p.warningFill,     p.pulse,         p.pulseFill,
+        p.brandGlyph,      p.disabled,      p.disabledFill,
+        p.mutedStrong,     p.scrim,         p.hoverWash,
+        p.pressWash,       p.dimBackground, p.dimText,
+        p.dimCard,         p.pictureGround, c.sessionPillFill,
+        c.sessionPillText, c.micChipLive,   s,
     };
 }
 
@@ -297,6 +291,7 @@ QRgb Theme::pressWash = darkPalette().pressWash;
 QRgb Theme::dimBackground = darkPalette().dimBackground;
 QRgb Theme::dimText = darkPalette().dimText;
 QRgb Theme::dimCard = darkPalette().dimCard;
+QRgb Theme::pictureGround = darkPalette().pictureGround;
 QRgb Theme::sessionPillFill = darkPalette().sessionPillFill;
 QRgb Theme::sessionPillText = darkPalette().sessionPillText;
 QRgb Theme::micChipLive = darkPalette().micChipLive;
@@ -337,6 +332,7 @@ void setActivePalette(const ThemePalette& palette) {
     Theme::dimBackground = palette.dimBackground;
     Theme::dimText = palette.dimText;
     Theme::dimCard = palette.dimCard;
+    Theme::pictureGround = palette.pictureGround;
     Theme::sessionPillFill = palette.sessionPillFill;
     Theme::sessionPillText = palette.sessionPillText;
     Theme::micChipLive = palette.micChipLive;

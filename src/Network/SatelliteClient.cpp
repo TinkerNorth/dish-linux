@@ -107,6 +107,8 @@ void SatelliteClient::closeSocket() {
     stopHeartbeat();
     stopReceiveLoop();
     latestAck_.store(0, std::memory_order_release);
+    latestScreenEpoch_.store(0, std::memory_order_release);
+    screenGrantActive_.store(false, std::memory_order_release);
     holdSendGate();
     const int s = sock_.exchange(-1, std::memory_order_acq_rel);
     releaseSendGate();
@@ -138,6 +140,7 @@ void SatelliteClient::setConnectionParams(const std::array<std::uint8_t, 4>& tok
     missedAcks_.store(0, std::memory_order_relaxed);
     connectionAlive_.store(true, std::memory_order_relaxed);
     latestAck_.store(0, std::memory_order_release);
+    latestScreenEpoch_.store(0, std::memory_order_release);
     sessionCloseReason_.store(-1, std::memory_order_relaxed);
     pointerRefused_.store(false, std::memory_order_relaxed);
     // A stale in-flight stamp must not pair with the new session's first ack.
@@ -471,7 +474,15 @@ void SatelliteClient::heartbeatLoop() {
     const thread::ScopedThreadRole role(thread::ThreadRole::Heartbeat);
     using namespace std::chrono;
     while (heartbeatRunning_.load(std::memory_order_relaxed)) {
-        sendEncrypted(kMsgHeartbeatPing, nullptr, 0);
+        const int settled = settledProtocolVersion_.load(std::memory_order_relaxed);
+        if (proto::settledSpeaksScreen(settled) &&
+            screenGrantActive_.load(std::memory_order_acquire)) {
+            std::array<std::uint8_t, proto::kHeartbeatScreenEpochBytes> epochBuf{};
+            bits::storeBe32(epochBuf.data(), clientScreenEpoch_.load(std::memory_order_relaxed));
+            sendEncrypted(kMsgHeartbeatPing, epochBuf.data(), epochBuf.size());
+        } else {
+            sendEncrypted(kMsgHeartbeatPing, nullptr, 0);
+        }
         // Arm only when no ping is outstanding, or the outstanding one aged past
         // the loss cap. Overwriting would pair a late ack with the newer ping's
         // stamp and read artificially low.
@@ -602,6 +613,14 @@ void SatelliteClient::onPointerRefused(const std::uint8_t* body, std::size_t bod
     callHandler(handlers_->pointerRefused, parsed);
 }
 
+void SatelliteClient::onScreenState(const std::uint8_t* body, std::size_t bodyLen) {
+    const auto parsed = parseScreenStateMessage(body, bodyLen);
+    if (!parsed) { return; }
+    latestScreenEpoch_.store((std::uint64_t{1} << 32U) | std::uint64_t{parsed->screenEpoch},
+                             std::memory_order_release);
+    callHandler(handlers_->screenState, parsed);
+}
+
 void SatelliteClient::dispatchIncoming(std::uint16_t msgType, const std::uint8_t* body,
                                        std::size_t bodyLen) {
     if (auto next = handlersBox_.take()) { handlers_ = std::move(next); }
@@ -637,6 +656,9 @@ void SatelliteClient::dispatchIncoming(std::uint16_t msgType, const std::uint8_t
         return;
     case kMsgPointerRefused:
         onPointerRefused(body, bodyLen);
+        return;
+    case kMsgScreenState:
+        onScreenState(body, bodyLen);
         return;
     case kMsgSessionClose:
         onSessionClose(body, bodyLen);
@@ -701,6 +723,10 @@ void SatelliteClient::setPointerRefusedHandler(PointerRefusedHandler handler) {
     editHandlers([&handler](Handlers& h) { h.pointerRefused = std::move(handler); });
 }
 
+void SatelliteClient::setScreenStateHandler(ScreenStateHandler handler) {
+    editHandlers([&handler](Handlers& h) { h.screenState = std::move(handler); });
+}
+
 void SatelliteClient::setHeartbeatAckHandler(HeartbeatAckHandler handler) {
     editHandlers([&handler](Handlers& h) { h.ack = std::move(handler); });
 }
@@ -727,6 +753,12 @@ SatelliteClient::parsePointerRefusedMessage(const std::uint8_t* payload, std::si
     if (payload[0] == proto::kPointerRefusedCleared) { return PointerRefusedMessage{false}; }
     if (payload[0] == proto::kPointerRefusedBlocked) { return PointerRefusedMessage{true}; }
     return std::nullopt;
+}
+
+std::optional<SatelliteClient::ScreenStateMessage>
+SatelliteClient::parseScreenStateMessage(const std::uint8_t* payload, std::size_t len) {
+    if (payload == nullptr || len != kScreenStatePayloadLen) { return std::nullopt; }
+    return ScreenStateMessage{bits::loadBe32(payload)};
 }
 
 std::optional<SatelliteClient::HeartbeatAck>

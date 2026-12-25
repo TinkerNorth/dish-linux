@@ -58,6 +58,7 @@ struct ThemePalette {
     QRgb dimBackground;
     QRgb dimText;
     QRgb dimCard;
+    QRgb pictureGround;
     QRgb sessionPillFill;
     QRgb sessionPillText;
     QRgb micChipLive;
@@ -72,6 +73,9 @@ struct BoxMetrics {
     int controllerHeight;
     int bindingHeight;
     int pcHeight;
+    int playHeight;
+    int appTileHeight;
+    int appTileSidePad;
     int controlHeight;
     int bandHeight;
     int rowHeight;
@@ -134,6 +138,8 @@ inline BoxMetrics computeBoxMetrics(double rawScale) noexcept {
     };
     constexpr int kBorder = 1;
     constexpr int kPad = DishTokens::Space::cardInset;
+    constexpr int kAppGlyph = 24;
+    constexpr int kAppPad = 8;
     constexpr int kLabelW = 80;
     constexpr int kBattW = 64;
     constexpr int kRateW = 82;
@@ -150,6 +156,9 @@ inline BoxMetrics computeBoxMetrics(double rawScale) noexcept {
     const int binding =
         kBorder + kPad + head + 8 + band + 4 + 4 * row + 12 + control + kPad + kBorder;
     const int pc = kBorder + kPad + head + 8 + band + 4 + 2 * row + kPad + kBorder;
+    const int appTile = 2 * kAppPad + kAppGlyph + 4 + 2 * lhDetail;
+    const int appSidePad = static_cast<int>(std::llround(static_cast<double>(kAppPad) * s));
+    const int play = kBorder + kPad + head + 8 + band + 8 + appTile + kPad + kBorder;
     const int width =
         4 * static_cast<int>(std::ceil(
                 static_cast<double>(DishTokens::Layout::desktopCardWidth) * s / 4.0 - 1e-9));
@@ -159,6 +168,9 @@ inline BoxMetrics computeBoxMetrics(double rawScale) noexcept {
         controller,
         binding,
         pc,
+        play,
+        appTile,
+        appSidePad,
         control,
         band,
         row,
@@ -303,6 +315,7 @@ struct Theme {
     static QRgb dimBackground;
     static QRgb dimText;
     static QRgb dimCard;
+    static QRgb pictureGround;
     static QRgb sessionPillFill;
     static QRgb sessionPillText;
     static QRgb micChipLive;

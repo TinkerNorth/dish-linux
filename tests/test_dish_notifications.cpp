@@ -249,3 +249,49 @@ TEST_CASE("EventChannel: zero capacity is clamped to one", "[notify]") {
     ch.subscribe([&](const int& v) { seen.push_back(v); });
     REQUIRE(seen == std::vector<int>{2});
 }
+
+TEST_CASE("DishNotifications: postActionable fires one-shot Undo callback and drops after invoke",
+          "[notify]") {
+    DishNotifications dn;
+    std::vector<DishNotification> posted;
+    dn.posts().subscribe([&](const DishNotification& n) { posted.push_back(n); });
+
+    int undoCalls = 0;
+    int invokedId = -1;
+    QString invokedToken;
+    QObject::connect(&dn, &DishNotifications::actionInvoked, &dn,
+                     [&](int id, const QString& token) {
+                         invokedId = id;
+                         invokedToken = token;
+                     });
+
+    DishNotification n = make(DishNotification::Severity::Success, QStringLiteral("play-bind"));
+    n.actionLabel = QStringLiteral("Undo");
+    const int id = dn.postActionable(std::move(n), [&undoCalls] { ++undoCalls; });
+
+    REQUIRE(posted.size() == 1);
+    CHECK(posted[0].actionLabel == QStringLiteral("Undo"));
+    CHECK_FALSE(posted[0].actionToken.isEmpty());
+
+    REQUIRE(dn.invokeAction(posted[0].actionToken));
+    CHECK(undoCalls == 1);
+    CHECK(invokedId == id);
+    CHECK(invokedToken == posted[0].actionToken);
+
+    // One-shot: a second trigger is a no-op.
+    CHECK_FALSE(dn.invokeAction(posted[0].actionToken));
+    CHECK(undoCalls == 1);
+}
+
+TEST_CASE("DishNotifications: dismiss cancels a pending Undo action", "[notify]") {
+    DishNotifications dn;
+    int undoCalls = 0;
+    DishNotification n = make(DishNotification::Severity::Success, QStringLiteral("play-bind"));
+    n.actionLabel = QStringLiteral("Undo");
+    n.actionToken = QStringLiteral("undo-42");
+    const int id = dn.postActionable(std::move(n), [&undoCalls] { ++undoCalls; });
+
+    dn.dismiss(id);
+    CHECK_FALSE(dn.invokeAction(QStringLiteral("undo-42")));
+    CHECK(undoCalls == 0);
+}

@@ -62,6 +62,7 @@
 #include "source/inputrate/InputRateStore.h"
 #include "source/http/SatelliteCatalogRepository.h"
 #include "source/notification/DesktopNotifier.h"
+#include "source/notification/DishNotifications.h"
 #include "source/store/BackgroundPreferenceStore.h"
 #include "source/store/ControllerDbPreferenceStore.h"
 #include "source/store/ControllerTypeStore.h"
@@ -147,6 +148,10 @@ class AppModel : public QObject {
     input::SDLGamepadBridge* bridge() { return bridge_; }
     composer::WakeStateController* wake() { return &wakeController_; }
     source::KeepAwakePreferenceStore* keepAwakeStore() { return &keepAwakeStore_; }
+    // The app's in-app toast bus, including one-shot per-toast actions (e.g.
+    // Undo for D-91 bindings made by playing).
+    source::DishNotifications* notifications() { return &notifications_; }
+
     // The derived wake intent, where `reach` is how far the hold reaches.
     // Read-only; the header's streaming pill subscribes to it.
     const arch::Observable<composer::WakeState>& wakeState() const { return wakeComposer_.state(); }
@@ -904,6 +909,7 @@ class AppModel : public QObject {
     // made in the constructor body; the coordinator is deleted first in the destructor, because it
     // talks to both and holds a subscription to the preference store.
     source::ControllerDbPreferenceStore controllerDbPrefs_;
+    source::DishNotifications notifications_;
     std::unique_ptr<source::controllerdb::ControllerDbStore> controllerDbStore_;
     std::unique_ptr<source::controllerdb::HttpControllerDbGateway> controllerDbGateway_;
     composer::ControllerDbCoordinator* controllerDbCoordinator_ = nullptr;

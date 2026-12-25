@@ -1137,6 +1137,15 @@ Item {
     Connections {
         target: App
         function onErrorMessage(message) { toastHost.show(message); }
+        function onToastRequested(message, severity, actionLabel, actionToken) {
+            if (actionLabel && actionLabel.length > 0 && actionToken && actionToken.length > 0) {
+                toastHost.show(message, severity, actionLabel, function () {
+                    App.triggerToastAction(actionToken);
+                });
+            } else {
+                toastHost.show(message, severity);
+            }
+        }
     }
 
     Connections {

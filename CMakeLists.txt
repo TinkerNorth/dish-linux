@@ -213,6 +213,33 @@ set(DISH_CORE_SOURCES
     src/core/moonlight/MoonlightPadSlots.h
     src/core/moonlight/MoonlightSessionUi.h
     src/core/moonlight/MoonlightButtonMap.h
+    # Protocol 6 screen, sound and apps: pure Qt-free C++20 media core.
+    src/core/screen/Secret.h
+    src/core/screen/Gf256.h
+    src/core/screen/Gf256.cpp
+    src/core/screen/ShardPlan.h
+    src/core/screen/ScreenWire.h
+    src/core/screen/ScreenWire.cpp
+    src/core/screen/ShardRebuild.h
+    src/core/screen/ShardRebuild.cpp
+    src/core/screen/ReplayWindow.h
+    src/core/screen/MediaCrypto.h
+    src/core/screen/MediaCrypto.cpp
+    src/core/screen/ViewerIdentity.h
+    src/core/screen/ViewerIdentity.cpp
+    src/core/screen/WindowedMinimum.h
+    src/core/screen/DecoderLoad.h
+    src/core/screen/FrameStore.h
+    src/core/screen/FrameStore.cpp
+    src/core/screen/StreamClock.h
+    src/core/screen/BulkSpscRing.h
+    src/core/screen/ViewerLink.h
+    src/core/screen/LaneReceiver.h
+    src/core/screen/LaneReceiver.cpp
+    src/core/screen/PlaybackBuffer.h
+    src/core/screen/SoundDecoder.h
+    src/core/screen/SoundDecoder.cpp
+    src/core/screen/ScreenDecisions.h
     src/core/model/Protocol.h
     src/core/model/IdentityKey.h
     src/core/net/Tofu.h
@@ -409,6 +436,8 @@ set(DISH_CORE_SOURCES
     src/Util/Localization.cpp
     src/Models/Models.h
     src/Models/Models.cpp
+    src/Models/ScreenModels.h
+    src/Models/ScreenModels.cpp
     src/Network/SatelliteClient.h
     src/Network/SatelliteClient.cpp
     src/Network/PairingOutcome.h
@@ -555,6 +584,8 @@ set(DISH_CORE_SOURCES
     src/repository/SatelliteSharedKeyRepository.cpp
     src/repository/RememberedSatelliteRepository.h
     src/repository/RememberedSatelliteRepository.cpp
+    src/repository/RememberedScreenGrantRepository.h
+    src/repository/RememberedScreenGrantRepository.cpp
     src/repository/MoonlightIdentityRepository.h
     src/repository/MoonlightIdentityRepository.cpp
     src/repository/MoonlightHostRepository.h

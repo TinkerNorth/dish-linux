@@ -64,6 +64,7 @@ class SatelliteClient {
     static constexpr std::uint16_t kMsgMicLed = proto::kMsgMicLed;
     static constexpr std::uint16_t kMsgPointer = proto::kMsgPointer;
     static constexpr std::uint16_t kMsgPointerRefused = proto::kMsgPointerRefused;
+    static constexpr std::uint16_t kMsgScreenState = proto::kMsgScreenState;
 
     // Carried in the REST descriptor's caps object.
     static constexpr std::uint16_t kCapAnalogTriggers = proto::kCapAnalogTriggers;
@@ -407,6 +408,36 @@ class SatelliteClient {
     static std::optional<PointerRefusedMessage>
     parsePointerRefusedMessage(const std::uint8_t* payload, std::size_t len);
 
+    // Protocol 6: server-pushed screen epoch notice (0x0018, 4-byte u32 BE).
+    struct ScreenStateMessage {
+        std::uint32_t screenEpoch = 0;
+    };
+
+    using ScreenStateHandler = std::function<void(const ScreenStateMessage&)>;
+    void setScreenStateHandler(ScreenStateHandler handler);
+
+    static constexpr std::size_t kScreenStatePayloadLen =
+        static_cast<std::size_t>(proto::kScreenStatePayloadBytes);
+    static std::optional<ScreenStateMessage> parseScreenStateMessage(const std::uint8_t* payload,
+                                                                     std::size_t len);
+
+    // Controls whether HEARTBEAT (0x0002) appends the 4-byte BE screenEpoch
+    // payload. Must be active only on a protocol 6+ session holding the `screen`
+    // grant; when false, HEARTBEAT stays 0 bytes (byte-identical to v1..v5).
+    // Lock-free atomic update safe from the GUI thread while heartbeatLoop runs.
+    void setScreenEpoch(bool grantActive, std::uint32_t screenEpoch) noexcept {
+        clientScreenEpoch_.store(screenEpoch, std::memory_order_relaxed);
+        screenGrantActive_.store(grantActive, std::memory_order_release);
+    }
+
+    // Tear-free snapshot of the latest MSG_SCREEN_STATE epoch received; nullopt
+    // before the first notice or after setConnectionParams / closeSocket.
+    std::optional<std::uint32_t> latestScreenEpoch() const noexcept {
+        const std::uint64_t packed = latestScreenEpoch_.load(std::memory_order_acquire);
+        if ((packed & (std::uint64_t{1} << 32U)) == 0U) { return std::nullopt; }
+        return static_cast<std::uint32_t>(packed & 0xFFFFFFFFULL);
+    }
+
     // Invoked on the receive thread.
     using HeartbeatAckHandler = std::function<void(const HeartbeatAck&)>;
     void setHeartbeatAckHandler(HeartbeatAckHandler handler);
@@ -515,6 +546,7 @@ class SatelliteClient {
     void onHeartbeatAck(const std::uint8_t* body, std::size_t bodyLen);
     void onSessionClose(const std::uint8_t* body, std::size_t bodyLen);
     void onPointerRefused(const std::uint8_t* body, std::size_t bodyLen);
+    void onScreenState(const std::uint8_t* body, std::size_t bodyLen);
     void holdSendGate();
     void releaseSendGate();
     // Moves the receive thread's round trips into the window. Caller holds latencyMtx_.
@@ -567,6 +599,10 @@ class SatelliteClient {
     std::atomic<std::uint64_t> latestAck_{0};
     std::atomic<std::int32_t> sessionCloseReason_{-1};
     std::atomic<bool> pointerRefused_{false};
+    std::atomic<bool> screenGrantActive_{false};
+    std::atomic<std::uint32_t> clientScreenEpoch_{0};
+    // bit 32 = present, bits 0..31 = latest server screenEpoch from 0x0018.
+    std::atomic<std::uint64_t> latestScreenEpoch_{0};
 
     // Every handler the receive thread calls. The setters edit their own copy under handlersMtx_
     // and hand the receive thread a fresh immutable one, which it takes before its next message.
@@ -579,6 +615,7 @@ class SatelliteClient {
         HapticAudioHandler hapticAudio;
         MicLedHandler micLed;
         PointerRefusedHandler pointerRefused;
+        ScreenStateHandler screenState;
         HeartbeatAckHandler ack;
         CloseHandler close;
     };

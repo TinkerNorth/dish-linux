@@ -139,6 +139,11 @@ SessionResponse SessionResponse::fromJson(const QJsonObject& obj) {
     }
     const auto hf = obj.value(QLatin1String("hostFeatures")).toObject();
     r.mouseControl = HostFeatureGrant::fromJson(hf.value(QLatin1String("mouseControl")).toObject());
+    const auto screenVal = hf.value(QLatin1String("screen"));
+    if (screenVal.isObject()) {
+        r.screen = HostFeatureGrant::fromJson(screenVal.toObject());
+        r.screenGrantPresent = true;
+    }
     setIfNonEmpty(r.error, obj, "error");
     setIfNonEmpty(r.code, obj, "code");
     r.reachable = true;
@@ -191,6 +196,11 @@ SessionViewDto SessionViewDto::fromJson(const QJsonObject& obj) {
     }
     const auto hf = obj.value(QLatin1String("hostFeatures")).toObject();
     r.mouseControl = HostFeatureGrant::fromJson(hf.value(QLatin1String("mouseControl")).toObject());
+    const auto screenVal = hf.value(QLatin1String("screen"));
+    if (screenVal.isObject()) {
+        r.screen = HostFeatureGrant::fromJson(screenVal.toObject());
+        r.screenGrantPresent = true;
+    }
     setIfNonEmpty(r.error, obj, "error");
     setIfNonEmpty(r.code, obj, "code");
     r.reachable = true;
@@ -255,6 +265,16 @@ void readHostBlock(const QJsonObject& obj, CapabilitiesDto& c) {
     c.hostKeyboardControl =
         hostCapabilityFromJson(ho.value(QLatin1String("keyboardControl")).toObject());
     c.hostRumble = hostCapabilityFromJson(ho.value(QLatin1String("rumble")).toObject());
+    const auto screen = ho.value(QLatin1String("screen"));
+    if (screen.isObject()) {
+        c.hasHostScreen = true;
+        c.hostScreen = hostCapabilityFromJson(screen.toObject());
+    }
+    const auto sound = ho.value(QLatin1String("sound"));
+    if (sound.isObject()) {
+        c.hasHostSound = true;
+        c.hostSound = hostCapabilityFromJson(sound.toObject());
+    }
 }
 
 } // namespace
