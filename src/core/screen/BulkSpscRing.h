@@ -22,11 +22,27 @@ template <typename T, std::size_t Capacity> class BulkSpscRing {
   public:
     static constexpr std::size_t kCapacity = Capacity;
 
-    bool tryPush(const T& item) noexcept { return push(&item, 1U) == 1U; }
+    bool tryPush(const T& item) noexcept {
+        const std::size_t w = write_.load(std::memory_order_relaxed);
+        const std::size_t r = read_.load(std::memory_order_acquire);
+        if ((w - r) >= Capacity) { return false; }
+        storage_[w & kMask] = item;
+        write_.store(w + 1U, std::memory_order_release);
+        return true;
+    }
 
-    bool tryPop(T& item) noexcept { return pop(&item, 1U) == 1U; }
+    bool tryPop(T& item) noexcept {
+        const std::size_t r = read_.load(std::memory_order_relaxed);
+        const std::size_t w = write_.load(std::memory_order_acquire);
+        if (w == r) { return false; }
+        item = storage_[r & kMask];
+        read_.store(r + 1U, std::memory_order_release);
+        return true;
+    }
 
     std::size_t push(const T* items, std::size_t count) noexcept {
+        if (count == 0U) { return 0U; }
+        if (count == 1U) { return tryPush(*items) ? 1U : 0U; }
         const std::size_t w = write_.load(std::memory_order_relaxed);
         const std::size_t r = read_.load(std::memory_order_acquire);
         const std::size_t freeSlots = Capacity - (w - r);
@@ -41,6 +57,8 @@ template <typename T, std::size_t Capacity> class BulkSpscRing {
     }
 
     std::size_t pop(T* out, std::size_t count) noexcept {
+        if (count == 0U) { return 0U; }
+        if (count == 1U) { return tryPop(*out) ? 1U : 0U; }
         const std::size_t r = read_.load(std::memory_order_relaxed);
         const std::size_t w = write_.load(std::memory_order_acquire);
         const std::size_t available = w - r;
