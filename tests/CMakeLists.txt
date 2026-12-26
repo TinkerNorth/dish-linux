@@ -366,7 +366,34 @@ target_compile_definitions(DishTests PRIVATE
 # org.freedesktop.secrets and skips where none answers, which is every CI runner
 # and every headless box, so treating its skip as a failure made the whole suite
 # red anywhere without a desktop keyring.
-catch_discover_tests(DishTests PROPERTIES SKIP_RETURN_CODE 4)
+#
+# When DISH_TEST_SHARDS > 0, register DishTests as N Catch2 shards instead of
+# one CTest entry per TEST_CASE: every test case still runs (Catch2 partitions
+# the full suite deterministically across shards 0..N-1), while avoiding
+# thousands of repeated process/Qt/ASan/LSan/gcov startups. SKIP_RETURN_CODE 4
+# is omitted in sharded mode because Catch2 exits 0 when passing tests share a
+# shard with a skipped test, whereas exit code 4 in a multi-test shard would
+# also match 4 failing tests.
+set(DISH_TEST_SHARDS "0" CACHE STRING
+    "When > 0, register DishTests in CTest as N Catch2 shards instead of one entry per TEST_CASE")
+if(DISH_TEST_SHARDS GREATER 0)
+    math(EXPR _dish_last_shard "${DISH_TEST_SHARDS} - 1")
+    foreach(_shard RANGE 0 ${_dish_last_shard})
+        set(_shard_home "${CMAKE_CURRENT_BINARY_DIR}/shard-home-${_shard}")
+        file(MAKE_DIRECTORY
+            "${_shard_home}/config"
+            "${_shard_home}/data"
+            "${_shard_home}/state"
+            "${_shard_home}/cache")
+        add_test(NAME "DishTests.shard_${_shard}"
+            COMMAND DishTests --shard-count ${DISH_TEST_SHARDS} --shard-index ${_shard})
+        set_tests_properties("DishTests.shard_${_shard}" PROPERTIES
+            ENVIRONMENT
+                "HOME=${_shard_home};XDG_CONFIG_HOME=${_shard_home}/config;XDG_DATA_HOME=${_shard_home}/data;XDG_STATE_HOME=${_shard_home}/state;XDG_CACHE_HOME=${_shard_home}/cache")
+    endforeach()
+else()
+    catch_discover_tests(DishTests PROPERTIES SKIP_RETURN_CODE 4)
+endif()
 
 # The statistics half of test_tracked_mutex.cpp, so a plain build runs both
 # halves. The header is all it needs, so nothing of dish_core (whose mutexes

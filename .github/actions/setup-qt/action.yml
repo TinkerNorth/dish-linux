@@ -33,15 +33,23 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
+        pkgs=(
+          libgl1-mesa-dev libegl1-mesa-dev
+          libfontconfig1-dev libxkbcommon-dev
+          libx11-dev libdbus-1-dev
+        )
+        # Skip the second dpkg pass when the caller (setup-build-deps,
+        # setup-appimage-host, or codeql) already installed these packages.
+        if dpkg -s "${pkgs[@]}" >/dev/null 2>&1; then
+          echo "Qt system -dev packages already installed."
+          exit 0
+        fi
         # No apt-get update here on purpose. Every caller refreshes the lists in
         # the step right before this one, and a second refresh is not free: on a
         # runner whose azure.archive.ubuntu.com is not answering, apt sits on it
         # for minutes before failing over, and doing that twice a job is what
         # pushed this workflow past its timeout twice.
-        sudo apt-get install -y --no-install-recommends \
-          libgl1-mesa-dev libegl1-mesa-dev \
-          libfontconfig1-dev libxkbcommon-dev \
-          libx11-dev libdbus-1-dev
+        sudo apt-get install -y --no-install-recommends "${pkgs[@]}"
 
     # Inputs reach the shell as environment variables, never as ${{ }} spliced
     # into the script — same rule the workflows follow.

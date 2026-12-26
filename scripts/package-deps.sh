@@ -37,22 +37,21 @@ CONF
         libsodium-dev libsdl2-dev libssl-dev libopus-dev libdbus-1-dev \
         libavcodec-dev libavutil-dev libpipewire-0.3-dev \
         libcurl4-openssl-dev curl \
-        dpkg-dev fakeroot file gzip \
+        dpkg-dev fakeroot file gzip zstd \
         librsvg2-bin desktop-file-utils appstream lintian
     ;;
 rpm)
-    dnf -y install --setopt=install_weak_deps=False \
+    # --allowerasing lets full curl replace the image's curl-minimal in a single
+    # DNF transaction (the Sentry upload step uses full curl).
+    dnf -y install --allowerasing --setopt=install_weak_deps=False \
         git-core ca-certificates \
         gcc-c++ cmake ninja-build pkgconf-pkg-config rpm-build \
         qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtsvg-devel qt6-qttools-devel \
         libsodium-devel SDL2-devel openssl-devel opus-devel dbus-devel \
         libavcodec-free-devel libavutil-free-devel pipewire-devel \
-        libcurl-devel \
-        librsvg2-tools desktop-file-utils libappstream-glib gzip \
+        libcurl-devel curl \
+        librsvg2-tools desktop-file-utils libappstream-glib gzip zstd \
         rpm-sign gnupg2
-    # The image carries curl-minimal, which conflicts with the full curl the
-    # Sentry upload step uses.
-    dnf -y install --allowerasing curl
     ;;
 appimage)
     cat > /etc/apt/apt.conf.d/99-dish-acquire <<'CONF'
@@ -74,7 +73,7 @@ CONF
         libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
         libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
         libxcb-xinerama0 libxcb-xkb1 \
-        file fakeroot rsync wget curl librsvg2-bin gzip
+        file fakeroot rsync wget curl librsvg2-bin gzip zstd
     ;;
 repos)
     apt-get update

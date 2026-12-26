@@ -1,13 +1,21 @@
 name: Set up build dependencies
 description: >
-  The apt packages every Dish job needs, plus ccache wired into a restored
-  cache. Factored out so the compiler matrix, the sanitizer legs and the
-  coverage job cannot drift from each other.
+  The apt packages every Dish job needs, plus the pinned ccache wired into a
+  restored cache. Factored out so the compiler matrix, the sanitizer legs and
+  the coverage job cannot drift from each other.
 
 inputs:
   cache-key:
     description: "Suffix that separates this job's compiler cache from the others'."
     required: true
+  max-size:
+    description: "Compressed on-disk ccache max_size (e.g. 500M, 650M)."
+    required: false
+    default: "500M"
+  include-tests:
+    description: "Whether test/bench file changes should rotate the primary cache key."
+    required: false
+    default: "true"
   extra-packages:
     description: "Additional apt packages, space separated."
     required: false
@@ -32,34 +40,19 @@ runs:
         CONF
         sudo apt-get update
         read -ra extra_packages <<< "${EXTRA_PACKAGES}"
+        # Includes the six Qt link-time -dev libraries setup-qt needs so apt
+        # runs once per job instead of twice.
         sudo apt-get install -y --no-install-recommends \
-          build-essential cmake ninja-build pkg-config ccache \
+          build-essential cmake ninja-build pkg-config zstd \
           libsodium-dev libsdl2-dev libssl-dev libopus-dev \
           libavcodec-dev libavutil-dev libpipewire-0.3-dev \
+          libgl1-mesa-dev libegl1-mesa-dev libfontconfig1-dev \
+          libxkbcommon-dev libx11-dev libdbus-1-dev \
           catch2 "${extra_packages[@]}"
 
-    - name: Restore compiler cache
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - name: Set up ccache
+      uses: ./.github/actions/setup-ccache
       with:
-        path: ~/.cache/ccache
-        key: ccache-${{ inputs.cache-key }}-${{ github.sha }}
-        restore-keys: |
-          ccache-${{ inputs.cache-key }}-
-
-    - name: Configure ccache
-      shell: bash
-      run: |
-        set -euo pipefail
-        ccache --set-config max_size=500M
-        # Qt's generated moc/qmlcachegen sources differ only by absolute path
-        # between the Debug and Release trees; without this every second build
-        # is a full miss.
-        ccache --set-config hash_dir=false
-        ccache --set-config sloppiness=locale,time_macros
-        ccache --zero-stats
-        # CMake reads these as the launcher defaults, so the presets and the
-        # scripts stay free of ccache.
-        {
-          echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
-          echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
-        } >> "$GITHUB_ENV"
+        cache-key: ${{ inputs.cache-key }}
+        max-size: ${{ inputs.max-size }}
+        include-tests: ${{ inputs.include-tests }}

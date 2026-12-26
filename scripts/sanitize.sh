@@ -38,12 +38,14 @@ suite)
     tree="build-san-${san}"
     lock_stats=OFF
     target=DishTests
+    shards=4
     filter=()
     ;;
 lock-laws)
     tree="build-san-lockstats-${san}"
     lock_stats=ON
     target=DishLockLawTests
+    shards=0
     # The tree registers DishTests too but does not build them.
     filter=(-R "^lock law")
     ;;
@@ -56,6 +58,7 @@ esac
 cmake -S . -B "${tree}" -G Ninja \
     -DCMAKE_BUILD_TYPE=RelWithDebInfo \
     -DDISH_BUILD_TESTS=ON \
+    -DDISH_TEST_SHARDS="${shards}" \
     -DDISH_LOCK_STATS="${lock_stats}" \
     -DDISH_SANITIZER="${san}"
 cmake --build "${tree}" --parallel --target "${target}"

@@ -1,8 +1,8 @@
 name: Set up the AppImage build host
 description: >
   What scripts/build-appimage.sh needs on a jammy runner beyond the checkout:
-  the build tools and the xcb runtime, the Qt from setup-qt, and an SDL2
-  newer than jammy's, in the order their environment exports require.
+  the build tools and the xcb runtime, the Qt from setup-qt, cached SDL2 and
+  OpenH264 prefixes, and ccache, in the order their environment exports require.
   release.yml and appimage-ci.yml both run it, so the lane that proves the
   script on a pull request builds the bundle a tag ships.
 
@@ -22,6 +22,28 @@ runs:
     - name: Set up Qt
       uses: ./.github/actions/setup-qt
 
+    - name: Resolve pinned SDL2 and OpenH264 versions
+      id: pins
+      shell: bash
+      run: |
+        set -euo pipefail
+        source scripts/tools.sh
+        echo "sdl_ver=${DISH_SDL2_VERSION}" >> "$GITHUB_OUTPUT"
+        echo "sdl_sha=${DISH_SDL2_SHA256}" >> "$GITHUB_OUTPUT"
+        echo "openh264_ver=${DISH_OPENH264_VERSION}" >> "$GITHUB_OUTPUT"
+        echo "openh264_sha=${DISH_OPENH264_SHA256}" >> "$GITHUB_OUTPUT"
+
+    # Both SDL2 and OpenH264 are built from pinned release tarballs with fixed
+    # flags; caching the installed prefixes (~15 MB) skips ~40 s of source
+    # builds on every AppImage run until a version or checksum pin changes.
+    - name: Restore cached SDL2 and OpenH264 prefixes
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ runner.temp }}/sdl-prefix
+          ${{ runner.temp }}/openh264-prefix
+        key: appimage-deps-ubuntu22.04-sdl-${{ steps.pins.outputs.sdl_ver }}-${{ steps.pins.outputs.sdl_sha }}-openh264-${{ steps.pins.outputs.openh264_ver }}-${{ steps.pins.outputs.openh264_sha }}
+
     # Not apt for the same reason as Qt: jammy ships SDL 2.0.20, below the
     # 2.24 floor in CMakeLists.txt (SDL_GameControllerPath). The version,
     # checksum and feature set are in scripts/build-sdl2.sh and
@@ -31,7 +53,12 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        ./scripts/build-sdl2.sh "${RUNNER_TEMP}/sdl-prefix" "${RUNNER_TEMP}/sdl-work"
+        if [ ! -e "${RUNNER_TEMP}/sdl-prefix/lib/libSDL2-2.0.so" ] \
+           || [ ! -f "${RUNNER_TEMP}/sdl-prefix/lib/pkgconfig/sdl2.pc" ]; then
+          ./scripts/build-sdl2.sh "${RUNNER_TEMP}/sdl-prefix" "${RUNNER_TEMP}/sdl-work"
+        else
+          echo "Using cached SDL2 prefix at ${RUNNER_TEMP}/sdl-prefix"
+        fi
         {
           echo "CMAKE_PREFIX_PATH=${RUNNER_TEMP}/sdl-prefix:${CMAKE_PREFIX_PATH:-}"
           echo "PKG_CONFIG_PATH=${RUNNER_TEMP}/sdl-prefix/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
@@ -47,9 +74,21 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        ./scripts/build-openh264.sh "${RUNNER_TEMP}/openh264-prefix" "${RUNNER_TEMP}/openh264-work"
+        if ! compgen -G "${RUNNER_TEMP}/openh264-prefix/lib/libopenh264.so*" >/dev/null \
+           || [ ! -f "${RUNNER_TEMP}/openh264-prefix/lib/pkgconfig/openh264.pc" ]; then
+          ./scripts/build-openh264.sh "${RUNNER_TEMP}/openh264-prefix" "${RUNNER_TEMP}/openh264-work"
+        else
+          echo "Using cached OpenH264 prefix at ${RUNNER_TEMP}/openh264-prefix"
+        fi
         {
           echo "CMAKE_PREFIX_PATH=${RUNNER_TEMP}/openh264-prefix:${CMAKE_PREFIX_PATH:-}"
           echo "PKG_CONFIG_PATH=${RUNNER_TEMP}/openh264-prefix/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
           echo "LD_LIBRARY_PATH=${RUNNER_TEMP}/openh264-prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
         } >> "$GITHUB_ENV"
+
+    - name: Set up ccache
+      uses: ./.github/actions/setup-ccache
+      with:
+        cache-key: appimage
+        max-size: "400M"
+        include-tests: "false"

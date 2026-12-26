@@ -7,6 +7,7 @@
 #include "source/store/ThemePreferenceStore.h"
 
 #include "ControllerProbe.h"
+#include "ScopedThemeState.h"
 #include "StateSourceProbe.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -248,6 +249,7 @@ void applyResolved(ThemeMode mode, Appearance systemReading) {
 } // namespace
 
 TEST_CASE("active Theme tokens match the resolved appearance after startup", "[settings][theme]") {
+    const dish::test::ScopedThemeState restoreTheme;
     SECTION("System + OS dark -> dark tokens (the reported repro)") {
         applyResolved(ThemeMode::System, Appearance::Dark);
         REQUIRE(dish::ui::activeAppearance() == Appearance::Dark);
@@ -272,6 +274,4 @@ TEST_CASE("active Theme tokens match the resolved appearance after startup", "[s
         REQUIRE(dish::ui::activeAppearance() == Appearance::Dark);
         REQUIRE(dish::ui::Theme::surface == darkPalette().surface);
     }
-    // Restore the process-global default for whatever test runs next.
-    dish::ui::setActiveAppearance(Appearance::Dark);
 }
