@@ -70,17 +70,21 @@ jobs:
       # decide what is analysed. OSV-Scanner watches the vendored code instead,
       # by its upstream commit (scripts/osv-lockfile.sh), and
       # scripts/check-version-consistency.sh holds this list to THIRD_PARTY.md.
-      # LTO is disabled and Debug/-O0 replaces Release/-O3: CodeQL extracts
-      # from the compiler frontend (and keeps assertions visible for analysis),
-      # so backend -O3/LTO passes and DWARF emission add minutes with zero
-      # analysis benefit. Still configured via the release preset so the binary
-      # directory remains build-release/ (matching codeql-config.yml).
+      # LTO is disabled, Debug/-O0 replaces Release/-O3, and QT_QML_NO_CACHEGEN
+      # skips generating/compiling the ~120 generated qmlcachegen bytecode arrays
+      # under build-release/ (which carry no first-party C++ and are filtered out
+      # by codeql-config.yml anyway): CodeQL extracts from the compiler frontend
+      # (with assertions visible) so backend -O3/LTO passes, DWARF emission, and
+      # generated QML bytecode add minutes with zero analysis benefit. Still
+      # configured via the release preset so the binary directory remains
+      # build-release/ (matching codeql-config.yml).
       - name: Build the vendored third-party code before tracing
         run: |
           cmake --preset release \
             -DCMAKE_BUILD_TYPE=Debug \
             -DDISH_BUILD_TESTS=OFF \
             -DDISH_ENABLE_LTO=OFF \
+            -DQT_QML_NO_CACHEGEN=TRUE \
             -DCMAKE_C_FLAGS_DEBUG="-O0" \
             -DCMAKE_CXX_FLAGS_DEBUG="-O0"
           cmake --build build-release --parallel --target dish_enet dish_kit_face dish_kit_faceplugin
@@ -101,22 +105,10 @@ jobs:
           config-file: ./.github/codeql/codeql-config.yml
 
       # The configure (preset release, above) is shared with linux-ci.yml and
-      # the local scripts; the traced build compiles all first-party C/C++
-      # sources in dish_core and Dish, skipping only the ~120 generated
-      # qmlcachegen bytecode arrays and rcc resource blobs under build-release/
-      # (which carry no first-party C++ and are excluded by codeql-config.yml)
-      # and the final executable link (which CodeQL does not trace).
+      # the local scripts; the traced build compiles Dish and all first-party
+      # C/C++ code it needs (with qmlcachegen skipped via QT_QML_NO_CACHEGEN).
       - name: Build
-        run: |
-          set -euo pipefail
-          cmake --build build-release --parallel --target dish_core
-          mapfile -t dish_cpp_objs < <(ninja -C build-release -t targets all \
-            | awk -F: '/^CMakeFiles\/Dish\.dir\/(src\/|Dish_autogen\/mocs_compilation\.cpp\.o)/ && /\.o$/ { print $1 }')
-          if [ "${#dish_cpp_objs[@]}" -lt 7 ]; then
-            echo "::error::expected at least 7 Dish first-party object targets, found ${#dish_cpp_objs[@]}"
-            exit 1
-          fi
-          cmake --build build-release --parallel --target "${dish_cpp_objs[@]}"
+        run: cmake --build build-release --parallel --target Dish
 
       # Analysed in full, uploaded filtered. AUTOMOC's output compiles into the first-party target,
       # so CodeQL reads it with the sources it was generated from, whatever paths-ignore says (on
