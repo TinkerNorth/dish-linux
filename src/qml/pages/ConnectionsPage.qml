@@ -130,14 +130,6 @@ Kit.Page {
 
     Connections {
         target: App
-        function onStateChanged() {
-            if (App.pairingActive && !pairDialog.visible) {
-                const name = App.pairingServerName;
-                const id = App.pairingServerId;
-                App.clearPairingTarget();
-                pairDialog.openFor(id, name);
-            }
-        }
         function onMoonlightChanged() { page.syncMoonlightPcs(); }
         function onDiscoveredChanged() { page.syncFoundSatellites(); }
     }
@@ -151,7 +143,8 @@ Kit.Page {
 
         // ── Active Moonlight pairing PIN notice ──────────────────────────────
         Kit.Card {
-            visible: App.moonlightPairingActive && !moonPairDialog.visible
+            visible: App.moonlightPairingActive
+                     && !(page.shellApi && page.shellApi.pairingDialogOpen)
             Layout.fillWidth: true
             Layout.maximumWidth: Tokens.contentMaxReading
             contentItem: GridLayout {
@@ -267,8 +260,6 @@ Kit.Page {
                 id: savedGrid
                 Layout.fillWidth: true
                 shellApi: page.shellApi
-                satellitePairing: pairDialog
-                moonlightPairing: moonPairDialog
             }
         }
 
@@ -332,6 +323,10 @@ Kit.Page {
                         required property string pcIp
                         required property string pcSource
 
+                        readonly property bool isPairing:
+                            App.reversePairingPhase === "awaiting"
+                            && App.reversePairingServerId === satFoundCell.pcId
+
                         width: foundFlow.width > 0
                                ? Math.min(Tokens.cardWidth, foundFlow.width) : Tokens.cardWidth
                         height: satFoundCard.height
@@ -343,12 +338,14 @@ Kit.Page {
                             kindLabel: qsTr("Satellite")
                             address: satFoundCell.pcIp
                             glyphName: "satellite"
-                            statusTone: "primary"
-                            statusText: qsTr("Found")
+                            statusTone: satFoundCell.isPairing ? "warning" : "primary"
+                            statusText: satFoundCell.isPairing && App.reversePairingPin.length > 0
+                                        ? qsTr("Pairing… · %1").arg(App.reversePairingPin)
+                                        : (satFoundCell.isPairing ? qsTr("Pairing…") : qsTr("Found"))
                             latencyText: ""
                             updateReady: false
-                            actionText: qsTr("Pair")
-                            actionFilled: true
+                            actionText: satFoundCell.isPairing ? qsTr("Show pairing") : qsTr("Pair")
+                            actionFilled: !satFoundCell.isPairing
                             maxSlots: 16
                             yourSlots: 0
                             otherSlots: 0
@@ -356,8 +353,11 @@ Kit.Page {
                                          ? satFoundCell.pcSource : qsTr("Found on network")
                             pointerText: qsTr("Not available")
 
-                            onCardActivated: pairDialog.openFor(satFoundCell.pcId, satFoundCell.pcLabel)
-                            onActionClicked: pairDialog.openFor(satFoundCell.pcId, satFoundCell.pcLabel)
+                            onCardActivated: savedGrid.openPc(satFoundCell.pcId, satFoundCell.pcLabel)
+                            onActionClicked: {
+                                if (page.shellApi)
+                                    page.shellApi.openSatellitePairing(satFoundCell.pcId, satFoundCell.pcLabel);
+                            }
                             onContextMenuRequested: function (menuX, menuY) {
                                 pcContextMenu.openFor(satFoundCard, menuX, menuY, {
                                     id: satFoundCell.pcId,
@@ -367,7 +367,7 @@ Kit.Page {
                                     saved: false,
                                     paired: false,
                                     live: false,
-                                    connecting: false,
+                                    connecting: satFoundCell.isPairing,
                                     needsPairing: true
                                 });
                             }
@@ -421,8 +421,8 @@ Kit.Page {
                             onActionClicked: {
                                 if (moonFoundCell.pcLink === "linking")
                                     App.disconnectConnection(moonFoundCell.pcUuid);
-                                else
-                                    moonPairDialog.openFor(moonFoundCell.pcUuid, moonFoundCell.pcLabel);
+                                else if (page.shellApi)
+                                    page.shellApi.openMoonlightPairing(moonFoundCell.pcUuid, moonFoundCell.pcLabel);
                             }
                             onContextMenuRequested: function (menuX, menuY) {
                                 pcContextMenu.openFor(moonFoundCard, menuX, menuY, {
@@ -470,14 +470,14 @@ Kit.Page {
         id: pcContextMenu
         shellApi: page.shellApi
         onPairSatelliteRequested: function (serverId, label) {
-            pairDialog.openFor(serverId, label);
+            if (page.shellApi)
+                page.shellApi.openSatellitePairing(serverId, label);
         }
         onPairMoonlightRequested: function (uuid, label) {
-            moonPairDialog.openFor(uuid, label);
+            if (page.shellApi)
+                page.shellApi.openMoonlightPairing(uuid, label);
         }
     }
 
-    PairingDialog { id: pairDialog }
-    MoonlightPairingDialog { id: moonPairDialog }
     CustomConnectionDialog { id: customDialog }
 }

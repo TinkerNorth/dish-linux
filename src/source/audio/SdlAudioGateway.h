@@ -23,6 +23,9 @@
 #include "core/thread/TrackedMutex.h"
 #include "source/audio/AudioDeviceGateway.h"
 
+#include <array>
+#include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -32,6 +35,8 @@ namespace dish::source::audio {
 
 class SdlAudioGateway : public AudioDeviceGateway {
   public:
+    static constexpr std::size_t kMaxPlaybackSlots = 64;
+
     SdlAudioGateway();
     ~SdlAudioGateway() override;
 
@@ -63,16 +68,22 @@ class SdlAudioGateway : public AudioDeviceGateway {
     // it can name the private holder type.
     static void captureCallback(void* userdata, std::uint8_t* stream, int len);
 
+    // Lock-free lookup of an open playback SDL device id (0 when absent).
+    std::uint32_t playbackDeviceOf(int handle) const noexcept;
+
     bool audioReady_ = false;
 
-    // handle -> SDL device id (+ holder for captures). Guarded by mtx_; the
-    // capture callback itself never touches the maps (its holder is reached
-    // through SDL's userdata), so the audio thread and these stay apart.
+    // Cold-only lock protecting captureDevices_ / captureHolders_ and playback
+    // slot allocation in openPlayback. Never acquired on AudioCapture or Playout,
+    // and never held across SDL_OpenAudioDevice / SDL_CloseAudioDevice.
     thread::TrackedMutex mtx_{"audio.gateway"};
-    int nextHandle_ = 1;
+    int nextCaptureHandle_ = static_cast<int>(kMaxPlaybackSlots) + 1;
     std::map<int, std::uint32_t> captureDevices_;
     std::map<int, std::unique_ptr<CaptureHolder>> captureHolders_;
-    std::map<int, std::uint32_t> playbackDevices_;
+
+    // Lock-free playback handle table: handle = slotIndex + 1 (1..kMaxPlaybackSlots).
+    // Value 0 means unused; non-zero holds the active SDL_AudioDeviceID.
+    std::array<std::atomic<std::uint32_t>, kMaxPlaybackSlots> playbackSlots_{};
 };
 
 } // namespace dish::source::audio

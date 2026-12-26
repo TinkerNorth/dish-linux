@@ -973,7 +973,7 @@ void ScreenVideoDecoder::run() noexcept {
 
     dish::screen::DecoderLoad load;
     std::vector<std::uint8_t> packetBuf;
-    packetBuf.reserve(std::size_t{256U} * std::size_t{1024U});
+    packetBuf.reserve((std::size_t{1024U} * std::size_t{1024U}) + kInputBufferPadding);
 
     std::size_t consecutiveErrors = 0U;
     std::array<std::uint64_t, kFpsWindowFrames> frameTimes{};

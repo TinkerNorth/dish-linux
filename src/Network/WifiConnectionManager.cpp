@@ -1322,6 +1322,9 @@ void WifiConnectionManager::onPinPairReply(const QString& id,
                     reducer::pair_event::ReplyClassified{reducer::PairVerdict::Success});
                 store_->setSharedKey(arm.sharedKeyHex, id);
                 transientCustomConnections_.remove(id);
+                if (reverseServer_.isValid() && reverseServer_.id() == id) {
+                    clearReversePairingState();
+                }
                 openSession(conn, server, ConnectIntent::UserInitiated,
                             /*enforceOldIpPin=*/wasPaired);
             } else if constexpr (std::is_same_v<T, PairingOutcome::IdentityChanged>) {
@@ -1380,14 +1383,21 @@ void WifiConnectionManager::endPairingRequest(const QString& id,
 }
 
 // The value is random but the shape is fixed by the pure formatter, so the displayed PIN is always
-// exactly 4 digits. Randomness stays out of the tested decision core.
-QString WifiConnectionManager::drawReversePin() {
+// exactly 4 digits. Retrying avoids repeating the immediately preceding code.
+QString WifiConnectionManager::drawReversePin(const QString& avoid) {
     std::random_device rd;
-    return QString::fromStdString(reducer::formatReversePin(rd()));
+    for (int attempt = 0; attempt < 16; ++attempt) {
+        const QString candidate = QString::fromStdString(reducer::formatReversePin(rd()));
+        if (avoid.isEmpty() || candidate != avoid) { return candidate; }
+    }
+    // Deterministic fallback guaranteeing a distinct 4-digit code if the RNG ever collided.
+    const unsigned int next = (avoid.toUInt() + 1U) % 10000U;
+    return QString::fromStdString(reducer::formatReversePin(next));
 }
 
-void WifiConnectionManager::armReverseAttempt(const models::DiscoveredServer& server) {
-    reversePin_ = drawReversePin();
+void WifiConnectionManager::armReverseAttempt(const models::DiscoveredServer& server,
+                                              const QString& avoidPin) {
+    reversePin_ = drawReversePin(avoidPin);
     reverseServer_ = server;
     const QString fallbackHost = server.ip.isEmpty() ? server.hostname : server.ip;
     reverseServerName_ = server.name.isEmpty() ? fallbackHost : server.name;
@@ -1395,6 +1405,19 @@ void WifiConnectionManager::armReverseAttempt(const models::DiscoveredServer& se
     reverseDeadlineMs_ = kReverseDeadlineMs;
     reverseSawPending_ = false;
     setReversePhase(ReversePairingPhase::AwaitingApproval);
+}
+
+bool WifiConnectionManager::hasPersistedPairing(const QString& id) const {
+    return !id.isEmpty() && (store_->sharedKey(id).has_value() || isRemembered(id));
+}
+
+int WifiConnectionManager::reversePairingRemainingSec() const {
+    if (reversePhase_ != ReversePairingPhase::AwaitingApproval || reverseDeadlineMs_ <= 0) {
+        return 0;
+    }
+    const std::int64_t remainingMs =
+        std::max<std::int64_t>(0, reverseDeadlineMs_ - reverseElapsedMs_);
+    return static_cast<int>((remainingMs + 999) / 1000);
 }
 
 // True while this reply still belongs to the attempt that is on screen. A cancel or a restart
@@ -1484,6 +1507,7 @@ void WifiConnectionManager::requestReversePairing(const models::DiscoveredServer
     // Keep a transient custom connection alive when retrying "New code" for the same server;
     // drop a previous DIFFERENT transient server if one was superseded.
     const QString prevId = reverseServer_.isValid() ? reverseServer_.id() : QString();
+    const QString prevPin = (prevId == server.id()) ? reversePin_ : QString();
     clearReversePairingState();
     if (!prevId.isEmpty() && prevId != server.id()) { dropTransientConnectionIfUnpaired(prevId); }
     if (refusesAddress(server, ConnectIntent::UserInitiated)) { return; }
@@ -1491,7 +1515,7 @@ void WifiConnectionManager::requestReversePairing(const models::DiscoveredServer
     auto* conn = ensureConnection(server);
     clearForUserAction(conn->id());
     conn->updateServer(server);
-    armReverseAttempt(server);
+    armReverseAttempt(server, prevPin);
     sendReversePair(conn, server, reversePin_);
 }
 
@@ -1588,10 +1612,11 @@ void WifiConnectionManager::pollReverseStatus() {
     if (reversePhase_ != ReversePairingPhase::AwaitingApproval || !reverseServer_.isValid()) {
         return;
     }
+    reverseElapsedMs_ += kReversePollIntervalMs;
+    emit reversePairingChanged();
     // A slow GET must not stack behind the 1 s timer.
     if (reversePollInFlight_) { return; }
     reversePollInFlight_ = true;
-    reverseElapsedMs_ += kReversePollIntervalMs;
 
     const models::DiscoveredServer server = reverseServer_;
     const QString pin = reversePin_;
@@ -1627,6 +1652,21 @@ void WifiConnectionManager::cancelReversePairing() {
     const QString prevId = reverseServer_.isValid() ? reverseServer_.id() : QString();
     clearReversePairingState();
     if (!prevId.isEmpty()) { dropTransientConnectionIfUnpaired(prevId); }
+}
+
+void WifiConnectionManager::abandonPairing(const QString& id) {
+    if (id.isEmpty()) { return; }
+    if (reverseServer_.isValid() && reverseServer_.id() == id) { clearReversePairingState(); }
+    if (hasPersistedPairing(id)) { return; }
+    transientCustomConnections_.remove(id);
+    auto* conn = connections_.value(id, nullptr);
+    if (conn == nullptr) { return; }
+    if (conn->state() == SessionState::Live || conn->boundSlotId().has_value()) { return; }
+    const QString droppedIp = conn->server().ip;
+    retireConnection(id);
+    if (!droppedIp.isEmpty() && !anyOtherSatelliteUsesIp(droppedIp, id)) {
+        store_->facade().pins().forget(droppedIp);
+    }
 }
 
 void WifiConnectionManager::finishReverse(ReversePairingPhase terminal) {
@@ -2329,7 +2369,8 @@ bool WifiConnectionManager::writeScreen(const QString& id,
 }
 
 bool WifiConnectionManager::closeScreenApp(const QString& id, const QString& appId,
-                                           const QString& acceptLanguage, HTTPClient::ScreenCb cb) {
+                                           const QString& acceptLanguage, HTTPClient::ScreenCb cb,
+                                           bool force) {
     const WifiConnection* conn = connections_.value(id, nullptr);
     if (conn == nullptr || !conn->screenGranted() || appId.isEmpty()) { return false; }
     if (conn->state() != SessionState::Live && conn->state() != SessionState::Faltering) {
@@ -2349,7 +2390,8 @@ bool WifiConnectionManager::closeScreenApp(const QString& id, const QString& app
                 }
             }
             if (cb) { cb(resp); }
-        });
+        },
+        force);
     return true;
 }
 

@@ -16,6 +16,7 @@
 #include <QString>
 #include <QtQml/qqmlregistration.h>
 
+#include <atomic>
 #include <cstdint>
 
 namespace dish::source::screen {
@@ -35,7 +36,7 @@ class ScreenVideoItem : public QQuickItem {
 
   public:
     explicit ScreenVideoItem(QQuickItem* parent = nullptr);
-    ~ScreenVideoItem() override = default;
+    ~ScreenVideoItem() override;
 
     bool hasFrame() const noexcept { return hasFrame_; }
     int videoWidth() const noexcept { return videoWidth_; }
@@ -51,6 +52,19 @@ class ScreenVideoItem : public QQuickItem {
     // Called from GUI thread whenever ScreenSessionManager signals a new frame.
     Q_INVOKABLE void notifyFrameAvailable();
 
+    // Direct C++ wakeup for all mounted ScreenVideoItem instances on the GUI
+    // thread, bypassing per-frame QML JS signal dispatch.
+    static void notifyActiveItems();
+
+    // Render-thread path tag (plain enum so updatePaintNode never allocates a
+    // QString on steady-state frames).
+    enum class RendererPath : std::uint8_t {
+        None,
+        DmaBufEgl,
+        GlUpload,
+        RhiUpload,
+    };
+
   Q_SIGNALS:
     void hasFrameChanged();
     void frameSizeChanged();
@@ -60,13 +74,22 @@ class ScreenVideoItem : public QQuickItem {
     QSGNode* updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData* updatePaintNodeData) override;
 
   private:
-    void setFrameMetadata(int width, int height, const QString& path);
+    void setFrameMetadata(int width, int height, RendererPath path);
 
     bool hasFrame_ = false;
     int videoWidth_ = 0;
     int videoHeight_ = 0;
     QString rendererPath_;
-    std::uint64_t lastGeneration_ = 0ULL;
+
+    // Coalesces multiple frame notifications before the next SceneGraph sync.
+    std::atomic<bool> updatePending_{false};
+
+    // Render-thread-owned metadata cache: QMetaObject::invokeMethod is posted
+    // strictly on transitions (0 queued events / 0 allocs on steady-state frames).
+    bool lastPostedHasFrame_ = false;
+    int lastPostedWidth_ = 0;
+    int lastPostedHeight_ = 0;
+    RendererPath lastPostedPath_ = RendererPath::None;
 };
 
 } // namespace dish::qml

@@ -109,6 +109,7 @@ Item {
             Item { Layout.fillHeight: true }
 
                 DishButton {
+                    objectName: "pcCardEmptyActionButton"
                     Layout.fillWidth: true
                     variant: DishButton.Primary
                     text: card.emptyActionText
@@ -279,13 +280,30 @@ Item {
                         }
                     }
 
-                    DishButton {
+                    // Click-isolation container: catches pointer presses inside the
+                    // action button bounds (even when disabled) so clicking the action
+                    // control never bleeds into ActivatableCard's surfaceButton.
+                    Item {
                         visible: card.actionText.length > 0
-                        variant: card.actionFilled ? DishButton.Primary : DishButton.Outline
-                        onTint: card.tintedBand
-                        text: card.actionText
-                        Accessible.description: card.statusText
-                        onClicked: card.actionClicked()
+                        implicitWidth: actionBtn.implicitWidth
+                        implicitHeight: actionBtn.implicitHeight
+
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.LeftButton
+                            preventStealing: true
+                        }
+
+                        DishButton {
+                            id: actionBtn
+                            objectName: "pcCardActionButton"
+                            anchors.fill: parent
+                            variant: card.actionFilled ? DishButton.Primary : DishButton.Outline
+                            onTint: card.tintedBand
+                            text: card.actionText
+                            Accessible.description: card.statusText
+                            onClicked: card.actionClicked()
+                        }
                     }
                 }
             }

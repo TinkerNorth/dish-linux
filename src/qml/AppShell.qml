@@ -45,6 +45,27 @@ Item {
     // Cached session entries for the multi-PC header pill (S0-S9).
     property var sessionEntries: []
 
+    readonly property bool pairingDialogOpen: shellPairDialog.visible || shellMoonlightPairDialog.visible
+    readonly property string activePairingServerId: shellPairDialog.visible
+        ? shellPairDialog.serverId
+        : (shellMoonlightPairDialog.visible ? shellMoonlightPairDialog.hostId : "")
+
+    signal pairingDialogClosed(string serverId, bool approved)
+
+    function openSatellitePairing(serverId, serverName) {
+        if (!serverId || serverId.length === 0)
+            return;
+        shellPairDialog.openFor(serverId, serverName || serverId);
+    }
+
+    function openMoonlightPairing(hostId, hostName) {
+        if (!hostId || hostId.length === 0)
+            return;
+        if (shellMoonlightPairDialog.visible && shellMoonlightPairDialog.hostId === hostId)
+            return;
+        shellMoonlightPairDialog.openFor(hostId, hostName || hostId);
+    }
+
     function sessionEntriesEqual(a, b) {
         if (!a || !b || a.length !== b.length)
             return false;
@@ -337,7 +358,15 @@ Item {
 
     Connections {
         target: App
-        function onStateChanged() { shell.refreshSessions(); }
+        function onStateChanged() {
+            shell.refreshSessions();
+            if (App.pairingActive) {
+                const name = App.pairingServerName;
+                const id = App.pairingServerId;
+                App.clearPairingTarget();
+                shell.openSatellitePairing(id, name);
+            }
+        }
         function onMoonlightChanged() { shell.refreshSessions(); }
     }
     Connections {
@@ -1123,6 +1152,20 @@ Item {
     }
 
     CustomConnectionDialog { id: deepLinkCustomDialog }
+
+    // Single shell-owned pairing dialogs (D-96 pairing continuity): navigating
+    // between Home, Connections, PcDetailPage, or the wizard never tears down
+    // or cancels an active pairing code.
+    PairingDialog {
+        id: shellPairDialog
+        objectName: "shellPairingDialog"
+        onClosed: shell.pairingDialogClosed(shellPairDialog.serverId,
+                                            App.reversePairingPhase === "approved")
+    }
+    MoonlightPairingDialog {
+        id: shellMoonlightPairDialog
+        objectName: "shellMoonlightPairingDialog"
+    }
 
     Kit.NotificationToastHost {
         id: toastHost

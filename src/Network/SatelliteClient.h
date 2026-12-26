@@ -15,9 +15,11 @@
 #include "core/reducer/Reconcile.h"
 #include "core/reducer/TouchpadRouting.h"
 #include "core/thread/LatestValue.h"
+#include "core/thread/MpscQueue.h"
 #include "core/thread/Seqlock.h"
 #include "core/thread/SpscRing.h"
 #include "core/thread/TrackedMutex.h"
+#include "core/thread/WorkerWake.h"
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -547,26 +549,42 @@ class SatelliteClient {
     void onSessionClose(const std::uint8_t* body, std::size_t bodyLen);
     void onPointerRefused(const std::uint8_t* body, std::size_t bodyLen);
     void onScreenState(const std::uint8_t* body, std::size_t bodyLen);
-    void holdSendGate();
-    void releaseSendGate();
+    void startTxLoop();
+    void stopTxLoop();
+    void txLoop();
+    void sealAndSendOnTx(std::uint32_t generation, std::uint16_t msgType,
+                         const std::uint8_t* payload, std::size_t len);
     // Moves the receive thread's round trips into the window. Caller holds latencyMtx_.
     void drainLatencySamplesLocked() const;
 
+    struct TxPacket {
+        std::uint32_t generation = 0;
+        std::uint16_t msgType = 0;
+        std::uint16_t len = 0;
+        std::array<std::uint8_t, proto::kUdpMaxInnerPayloadBytes> payload{};
+    };
+    static constexpr std::size_t kTxQueueCapacity = 4096;
+    using TxQueue = thread::MpscQueue<TxPacket, kTxQueueCapacity>;
+
     std::atomic<int> sock_{-1};
     sockaddr_in dest_{};
-    // Session material: written by a re-key under materialMtx_, copied out by every sender and the
-    // receive thread through the seqlock. A sender draws its counter inside the send gate and then
-    // compares the generation it copied the key under; a re-key opens its write before it resets
-    // the counter, so a counter from the new sequence never leaves under the old key.
+    // Session material: written by a re-key under materialMtx_, copied out by txThread_ and the
+    // receive thread through the seqlock. A sender captures the generation at enqueue and txThread_
+    // verifies it before drawing a counter, so a counter from a new key never leaves under the old.
     thread::TrackedMutex materialMtx_{"satellite.material"};
     thread::Seqlock materialSeq_;
     thread::AtomicWords<Material> material_;
     // 64-bit so exhaustion parks the sender silent rather than wrapping the
     // 32-bit wire field into nonce reuse.
     std::atomic<std::uint64_t> sendCounter_{1};
-    // Held by one sender from its counter draw to sendto's return, so the session's datagrams leave
-    // in counter order, which the satellite's replay guard requires.
-    std::atomic<std::uint32_t> sendGate_{0};
+    // Lock-free MPSC outbound ring drained solely by txThread_ (nice -10 via PriorityRequester),
+    // eliminating any spinlock or priority inversion across AEAD + sendto() on SdlInput,
+    // UsbReader, AudioCapture, Heartbeat, and Gui threads.
+    std::unique_ptr<TxQueue> txQueue_ = std::make_unique<TxQueue>();
+    thread::WorkerWake txWake_;
+    std::atomic<bool> txRunning_{false};
+    std::atomic<bool> txStopping_{false};
+    std::thread txThread_;
     std::atomic<std::uint64_t> softDrops_{0};
     // Hot path: a relaxed add per datagram sent and per message dispatched, never a lock.
     diagnostics::WireCounters wireCounters_;

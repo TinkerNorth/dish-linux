@@ -163,8 +163,9 @@ class VideoFrameExchange {
 
     void publishWrite(std::uint32_t fps10x, std::uint32_t delayMs) noexcept {
         VideoFrame& frame = slots_[producerSlot_];
-        const std::uint64_t gen = generation_.fetch_add(1ULL, std::memory_order_release) + 1ULL;
-        frame.generation = gen;
+        const std::uint64_t serial = frameSerial_.fetch_add(1ULL, std::memory_order_relaxed) + 1ULL;
+        frame.generation = serial;
+        frameCount_.fetch_add(1ULL, std::memory_order_release);
 
         width_.store(frame.width, std::memory_order_relaxed);
         height_.store(frame.height, std::memory_order_relaxed);
@@ -181,7 +182,7 @@ class VideoFrameExchange {
 
     // Consumer side (Qt render thread exclusively). Swaps in a newer frame if
     // available and returns a pointer that remains owned by the consumer until
-    // the next acquireLatest() or reset().
+    // the next acquireLatest().
     const VideoFrame* acquireLatest() noexcept {
         const std::uint32_t cur = shared_.load(std::memory_order_acquire);
         if ((cur & kFreshFlag) != 0U) {
@@ -193,34 +194,53 @@ class VideoFrameExchange {
         return f.valid() ? &f : nullptr;
     }
 
-    // Clears frames when stopping a stream (call only when producer is stopped).
-    void clear() noexcept {
-        for (auto& slot : slots_) {
-            slot.width = 0U;
-            slot.height = 0U;
-            slot.generation = 0ULL;
-            slot.dmaBuf.reset();
-        }
-        shared_.store(kInitialSharedSlot, std::memory_order_release);
-        producerSlot_ = kInitialProducerSlot;
-        consumerSlot_ = kInitialConsumerSlot;
+    // Wait-free clear safe while the Qt render thread is live (call only when
+    // the producer thread is stopped). Publishes an invalid sentinel through
+    // the producer protocol without ever touching consumerSlot_, so an active
+    // render thread can never observe a torn frame or closed DMA-BUF fd.
+    void publishClear() noexcept {
+        VideoFrame& sentinel = slots_[producerSlot_];
+        sentinel.width = 0U;
+        sentinel.height = 0U;
+        sentinel.generation = 0ULL;
+        sentinel.dmaBuf.reset();
+
         width_.store(0U, std::memory_order_relaxed);
         height_.store(0U, std::memory_order_relaxed);
         fps10x_.store(0U, std::memory_order_relaxed);
         delayMs_.store(0U, std::memory_order_relaxed);
-        generation_.store(0ULL, std::memory_order_relaxed);
+        frameCount_.store(0ULL, std::memory_order_release);
+
+        const std::uint32_t packed = (producerSlot_ & kSlotMask) | kFreshFlag;
+        const std::uint32_t prev = shared_.exchange(packed, std::memory_order_acq_rel);
+        producerSlot_ = prev & kSlotMask;
+
+        // Also release any DMA-BUF held by the slot just reclaimed from shared_
+        // (guaranteed disjoint from consumerSlot_).
+        VideoFrame& reclaimed = slots_[producerSlot_];
+        reclaimed.width = 0U;
+        reclaimed.height = 0U;
+        reclaimed.generation = 0ULL;
+        reclaimed.dmaBuf.reset();
+
+        const int fd = notifyFd_.load(std::memory_order_acquire);
+        if (fd >= 0) { writeWakeEvent(fd); }
     }
+
+    // Backwards-compatible alias: always uses the wait-free publishClear()
+    // protocol so clearing a stopped stream never races a live render thread.
+    void clear() noexcept { publishClear(); }
 
     PictureStats stats() const noexcept {
         return PictureStats{
             width_.load(std::memory_order_relaxed),      height_.load(std::memory_order_relaxed),
             fps10x_.load(std::memory_order_relaxed),     delayMs_.load(std::memory_order_relaxed),
-            generation_.load(std::memory_order_acquire),
+            frameCount_.load(std::memory_order_acquire),
         };
     }
 
     std::uint64_t frameCount() const noexcept {
-        return generation_.load(std::memory_order_acquire);
+        return frameCount_.load(std::memory_order_acquire);
     }
 
   private:
@@ -244,7 +264,8 @@ class VideoFrameExchange {
     std::atomic<std::uint32_t> height_{0U};
     std::atomic<std::uint32_t> fps10x_{0U};
     std::atomic<std::uint32_t> delayMs_{0U};
-    std::atomic<std::uint64_t> generation_{0ULL};
+    std::atomic<std::uint64_t> frameCount_{0ULL};
+    std::atomic<std::uint64_t> frameSerial_{0ULL};
 
     std::atomic<int> notifyFd_{-1};
     std::atomic<bool> allowDmaBuf_{true};

@@ -117,6 +117,8 @@ moc strips it.
 | `reversePairingPhase` | `string` | `reversePairingChanged` | `"idle"` / `"awaiting"` / `"approved"` / `"declined"` / `"timedout"`. |
 | `reversePairingPin` | `string` | `reversePairingChanged` | The 4-digit PIN to show while `awaiting`. Stays set on the terminal phases so the sheet can keep showing it; cleared on the next `requestReversePairing` or `cancelReversePairing`. |
 | `reversePairingServerName` | `string` | `reversePairingChanged` | Name, or ip when unnamed, of the server being reverse-paired. Empty when `idle`. |
+| `reversePairingServerId` | `string` | `reversePairingChanged` | Stable id of the server currently reverse-pairing. Empty when `idle`. |
+| `reversePairingRemainingSec` | `int` | `reversePairingChanged` | Live 1 Hz remaining seconds for the active reverse-pairing code (`0` when `idle`). |
 | `satellitePinDigits` | `int` | constant | How many digits the satellite's own PIN has, the one typed into the pairing sheet: `reducer::kSatellitePinDigits`, `4`, because the satellite mints four. |
 
 **The one-spot rule.** `discoveredServers` excludes any server whose stable `id`
@@ -351,8 +353,9 @@ because the slot-keyed reads vend nothing before a binding exists.
 | `pairByServerId(serverId, pin)` | `string, string` | Submit the satellite's PIN (`satellitePinDigits` digits) for the discovered server with that stable id. Watch `pairingFailed` and `errorMessage` for failure, `isPairingInFlight` for the spinner. |
 | `isPairingInFlight(serverId)` | `string` → `bool` | A pair request is in flight for that server id. |
 | `clearPairingTarget()` | | Drop the one-shot pairing trigger. Call before opening the pairing sheet to avoid re-entry. |
-| `requestReversePairing(serverId)` | `string` | Start host-initiated pairing: the dish shows a 4-digit PIN and the operator approves on the satellite. A second call cancels the first. |
+| `requestReversePairing(serverId)` | `string` | Start host-initiated pairing: the dish shows a 4-digit PIN and the operator approves on the satellite. Retries mint a distinct fresh code. |
 | `cancelReversePairing()` | | Abort an in-flight reverse pair. Safe when idle. |
+| `abandonPairing()` | | Cancel in-flight reverse pairing and remove any transient unpaired connection entry. |
 
 ### Moonlight hosts
 
@@ -828,7 +831,7 @@ the OS.
 The window body is always the themed solid `Theme.background`, so no desktop can
 show through a rounded corner on a compositing WM.
 
-### Protocol 6 screen, sound and apps (D-91 / D-94)
+### Protocol 6 screen, sound and apps (D-91 / D-94 / D-96)
 
 | Property / Method | Signature | Meaning |
 |---|---|---|
@@ -836,35 +839,40 @@ show through a rounded corner on a compositing WM.
 | `playSurfaceOpen` | `bool` (`NOTIFY screenStateChanged`) | True while a local video stream is active in the dedicated `ScreenPlayWindow`. |
 | `playSurfaceConnectionId` | `string` (`NOTIFY screenStateChanged`) | Connection id driving the active Play window, or empty. |
 | `playSurfaceTitle` | `string` (`NOTIFY screenStateChanged`) | `<App> · <PC>` (or `<PC>`) title for the Play window. |
-| `playSurfaceStatus` | `string` (`NOTIFY screenStateChanged`) | Pill status (`Starting…`, `Stopped responding`, `Screen not available`, `Closing…`, `Still running`, `Couldn’t play the sound`, `Sound off`) or empty when healthy. |
+| `playSurfaceStatus` | `string` (`NOTIFY screenStateChanged`) | Status banner text (`Starting…`, `Stopped responding`, `Screen not available`, `Closing…`, `%1 is still running.`, `Couldn’t play the sound`, `Sound off`) or empty when healthy. |
 | `playSurfaceStats` | `string` (`NOTIFY screenStatsChanged`) | Tabular mono readout (`1920 × 1080 · 60 fps · 14 ms`) while showing locally. |
-| `playWindowState` | `QVariantMap` (`NOTIFY screenStateChanged`) | Structured D-94 Play window & `PlayPill` projection (`open`, `pcId`, `pcLabel`, `appId`, `appKind`, `appName`, `title`, `appStarting`, `hasFirstFrame`, `viewerStalled`, `cannotCapture`, `closingApp`, `stillRunningTransient`, `soundFailedTransient`, `soundOffTransient`, `pillSoundAction`, `pictureFigures`, `showCloseApp`). |
+| `playTelemetryHudEnabled` | `bool` (RW, `NOTIFY playTelemetryHudEnabledChanged`) | Opt-in live 2 Hz telemetry HUD toggle (`play_telemetry_hud_enabled`, default `false`). |
+| `playTelemetryState` | `QVariantMap` (`NOTIFY screenStatsChanged`) | Structured 2 Hz telemetry HUD payload (`visible`, `line1..line4`, `width`, `height`, `fps`, `rttMs`, `lossPct`, `decodePath`, `captureStrategy`, `audioState`, `soundLabel`). |
+| `playWindowState` | `QVariantMap` (`NOTIFY screenStateChanged`) | Structured D-96 Play window, `PlayCommandOverlay`, `PlayStatusBanner`, and `PlayTelemetryHud` projection (`open`, `pcId`, `pcLabel`, `appId`, `appKind`, `appName`, `title`, `appStarting`, `hasFirstFrame`, `viewerStalled`, `cannotCapture`, `closingApp`, `appStillRunning`, `stillRunningAppId`, `stillRunningAppName`, `stillRunningTransient`, `soundFailedTransient`, `soundOffTransient`, `mutedLocally`, `pillSoundAction`, `pictureFigures`, `showCloseApp`, `telemetryLine1..4`). |
 | `playWindowWidth`, `playWindowHeight` | `int` (`CONSTANT`) | Saved Wayland-safe Play window size (size only, never coordinates). |
 | `clampedPlayWindowSize(availW, availH)` | `QVariantMap` | Returns `{ width, height }` clamped to `1280 × 720` (85% of available work area preserving 16:9 on first open) or the restored clamped size, floored at `480 × 270`. |
 | `savePlayWindowSize(w, h)` | `void` | Persists the Play window's windowed size (`ui_play_window_width` / `ui_play_window_height`) without storing coordinates. |
+| `resolvePlayEscapeAction(dialogOpen, overlayOpen, fullScreen)` | `string` | Pure D-96 `Escape` precedence (`closeDialog` → `dismissOverlay` → `exitFullScreen` → `summonOverlay`). |
 | `raisePlayWindow()` | `void` | Emits `raisePlayWindowRequested()` to restore and activate the open `ScreenPlayWindow`. |
 | `prepareQuit()` | `void` | Stops any active screen/sound stream (`POST /api/screen` `video: "none"` or `audio: "none"`) and emits `quitReady()` once dispatched/settled (capped at 250 ms) so `Main.qml` exits cleanly. |
-| `screenSectionFor(connId)` | `QVariantMap` | PC detail `Screen and sound` projection (`visible`, `allowed`, `screenWord`, `screenHint`, `statusText`, `statusTone`, `apps[]`, `currentShowOn`, `targets[]`, `scanningTargets`, `soundSupported`, `currentSound`, `offerSoundHere`, `offerSoundOff`, `showingHere`, `pictureStats`). |
+| `screenSectionFor(connId)` | `QVariantMap` | PC detail `Screen and sound` projection (`visible`, `allowed`, `screenWord`, `screenHint`, `statusText`, `statusTone`, `apps[]` with `stillRunning` & `canForceClose`, `currentShowOn`, `targets[]`, `scanningTargets`, `soundSupported`, `currentSound`, `offerSoundHere`, `offerSoundOff`, `showingHere`, `pictureStats`). |
 | `playScreenApp(connId, appId)` | `void` | Sends sparse `POST /api/screen` for the app (binding connected unbound pads with an actionable `Undo` toast when the card stays in view; raises the Play window when already showing that PC here). |
 | `showScreenHere(connId)` | `void` | Brings the PC's picture to this device (`video: "self"`), or raises the Play window if already showing here. |
 | `showScreenOn(connId, target)` | `void` | Routes the PC's picture to a Cast target (`video: "cast:..."`). |
 | `stopScreen(connId)` | `void` | Stops the picture (`video: "none"`). |
 | `toggleSoundHere(connId)` | `void` | Toggles PC sound between this device (`audio: "self"`) and the picture (`audio: "picture"`). |
 | `setScreenSoundRoute(connId, route)` | `void` | Explicit `audio` route (`"picture"`, `"self"`, `"none"`). |
-| `closeScreenApp(connId, appId)` | `void` | Sends `DELETE /api/screen/apps/{id}`. |
+| `closeScreenApp(connId, appId)` | `void` | Sends `DELETE /api/screen/apps/{id}` and arms the 8 s still-running escalation timer. |
+| `forceCloseScreenApp(connId, appId)` | `void` | Sends `DELETE /api/screen/apps/{id}?force=true` after the second destructive confirmation. |
+| `dismissStillRunningBanner(connId)` | `void` | Dismisses the persistent `{App} is still running.` banner without forcing termination. |
 | `refreshScreenTargets(connId)` | `void` | Fetches `GET /api/screen/targets` to refresh Cast targets. |
 | `leavePlaySurface()` | `void` | Stops local picture (`video: "none"`) and its attached sound, closing the Play window. |
 | `setPlaySurfaceVisible(visible)` | `void` | Driven by `ScreenPlayWindow` visibility (`visible && visibility !== Window.Minimized`) to suspend/resume the 10-minute still-picture display-wake hold without stopping the stream. |
 | `cancelPendingPlay(connId)` | `void` | Cancels a tile press queued while the PC was connecting/disconnected. |
 | `triggerToastAction(token)` | `void` | Invokes a one-shot per-toast action callback (e.g., `Undo`) registered on `DishNotifications`. |
 
-Signals: `screenStateChanged()`, `screenFrameAvailable()`, `screenStatsChanged()`, `raisePlayWindowRequested()`, `quitReady()`, `toastRequested(message, severity, actionLabel, actionToken)`.
+Signals: `screenStateChanged()`, `screenFrameAvailable()`, `screenStatsChanged()`, `playTelemetryHudEnabledChanged()`, `raisePlayWindowRequested()`, `quitReady()`, `toastRequested(message, severity, actionLabel, actionToken)`.
 
-Chrome tokens added for D-94:
-- `Theme`: `playPillSurface`, `playPillBorder`, `playPillText`, `playPillMuted`, `playPillHover`, `playPillPrimary`, `playPillWarning`, `playPillError`, `playPillErrorFill`, `playPillDisabled` (always Dish's dark palette, stepping under Linux high contrast).
+Chrome tokens added for D-94 / D-96:
+- `Theme`: `playPillSurface`, `playPillBorder`, `playPillText`, `playPillMuted`, `playPillHover`, `playPillActiveFill`, `playPillPrimary`, `playPillWarning`, `playPillError`, `playPillErrorFill`, `playPillDisabled`, `playTelemetrySurface`, `playTelemetryBorder`, `playOverlayScrim` (always Dish's dark palette, stepping under Linux high contrast).
 - `Tokens`: `playWindowDefaultWidth` (`1280`), `playWindowDefaultHeight` (`720`), `playWindowMinWidth` (`480`), `playWindowMinHeight` (`270`), `screenReaderActive` (live via `QAccessible::isActive()` and XDG Settings portal `screen-reader-enabled`).
 
-`ScreenPlayWindow` (`ApplicationWindow`), `PlayPill`, `ScreenPlaySurface`, and `ScreenVideoItem` (`QQuickItem`, registered in `Dish.Chrome`) host live decoded frames from `ScreenSessionManager::frameExchange()` aspect-fitted onto `Theme.pictureGround` (`#000000`) via precompiled BT.709 NV12/P010 `.qsb` shaders and zero-copy DMA-BUF (EGL/Vulkan) or `QRhiTexture` upload.
+`ScreenPlayWindow` (`ApplicationWindow`), `PlayCommandOverlay`, `PlayStatusBanner`, `PlayTelemetryHud`, `ScreenPlaySurface`, and `ScreenVideoItem` (`QQuickItem`, registered in `Dish.Chrome`) host live decoded frames from `ScreenSessionManager::frameExchange()` aspect-fitted onto `Theme.pictureGround` (`#000000`) via precompiled BT.709 NV12/P010 `.qsb` shaders and zero-copy DMA-BUF (EGL/Vulkan) or `QRhiTexture` upload. At rest the picture is full-bleed with zero chrome; passive mouse movement only unhides the cursor on a 4 s timer and never reveals overlay controls.
 
 ## Examples
 

@@ -13,12 +13,14 @@
 #include "core/input/UsbOutputReports.h"
 #include "core/input/PumpPacing.h"
 #include "core/thread/LatestValue.h"
+#include "core/thread/SpscRing.h"
 #include "core/thread/TrackedMutex.h"
 #include "core/thread/WorkerWake.h"
 
 #include <QList>
 #include <QObject>
 #include <QString>
+#include <QTimer>
 
 #include <array>
 #include <atomic>
@@ -321,15 +323,34 @@ class SDLGamepadBridge : public QObject {
     void handleTouchpadEvent(const SDL_ControllerTouchpadEvent& ev);
     static void applyTouchFinger(TouchState& ts, const SDL_ControllerTouchpadEvent& ev);
     void pollBatteries(TimePoint now);
+    void hostBatteryLoop();
+    void drainRetiredInputs() const;
     void maybeEmitCapture(int iid, int kind, int index, int value);
 
     GamepadInputProcessor* processor_;
     std::thread thread_;
+    std::thread hostBatteryThread_;
+    thread::WorkerWake hostBatteryWake_;
     std::atomic<bool> running_{false};
     std::atomic<bool> sdlReady_{false};
     pump::PumpPolicy policy_{};
     const source::PriorityRequester* const priority_;
     const controllerdb::PadModelResolver* const resolver_;
+
+    // Host battery sampled off-thread (never on nice -10 SdlInput): high byte =
+    // level (0..100 or 0xFF), low byte = status.
+    std::atomic<std::uint16_t> hostBatteryPacked_{0xFF00U};
+
+    // Per-pad battery readings written lock-free by SdlInput and overlaid onto
+    // devices() on the GUI thread, eliminating heap allocs and QMetaObject calls
+    // from pollBatteries().
+    struct PadBatterySlot {
+        std::atomic<int> iid{-1};
+        std::atomic<std::uint16_t> packed{0xFF00U};
+    };
+    std::array<PadBatterySlot, kMaxPads> padBatteries_{};
+    std::atomic<bool> batteryChanged_{false};
+    QTimer* batteryNotifyTimer_ = nullptr;
 
     // SDL thread only.
     std::array<Pad, kMaxPads> pads_{};
@@ -337,6 +358,7 @@ class SDLGamepadBridge : public QObject {
     int openPads_ = 0;
     TimePoint lastBatterySweep_{};
     std::unique_ptr<const Inputs> inputs_ = std::make_unique<const Inputs>();
+    mutable thread::SpscRing<const Inputs*, 16> retiredInputs_;
 
     // The device list, from the SDL thread to devices(); readers keep the latest under devicesMtx_.
     mutable thread::LatestValue<QList<Device>> devicesBox_;

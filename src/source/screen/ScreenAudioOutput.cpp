@@ -195,7 +195,10 @@ void ScreenAudioOutput::decodeLoop() noexcept {
         pollfd pfd{};
         pfd.fd = wakeFd_;
         pfd.events = POLLIN;
-        const int rc = ::poll(&pfd, 1, kDecodePollMs);
+        // In PipeWire / ManualTest mode, device loss arrives via callback and
+        // audio packets ring wakeFd_ — sleep without periodic 200 Hz wakeups.
+        const int pollTimeoutMs = (devId != 0U) ? kDecodePollMs : -1;
+        const int rc = ::poll(&pfd, 1, pollTimeoutMs);
         if (rc > 0 && (static_cast<unsigned>(pfd.revents) & static_cast<unsigned>(POLLIN)) != 0U) {
             drainWakeFd(wakeFd_);
         }

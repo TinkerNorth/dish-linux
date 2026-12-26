@@ -35,12 +35,15 @@ struct UiPreferences {
     // D-94 dedicated Play window size only (never (x, y) on Wayland).
     int playWindowWidth = 0;
     int playWindowHeight = 0;
+    // D-96 opt-in 2 Hz stream telemetry HUD (Off by default, persisted per device).
+    bool playTelemetryHudEnabled = false;
 
     bool operator==(const UiPreferences& o) const {
         return railCollapsed == o.railCollapsed && std::abs(uiScale - o.uiScale) <= 1e-4 &&
                deviceName == o.deviceName && windowWidth == o.windowWidth &&
                windowHeight == o.windowHeight && windowMaximized == o.windowMaximized &&
-               playWindowWidth == o.playWindowWidth && playWindowHeight == o.playWindowHeight;
+               playWindowWidth == o.playWindowWidth && playWindowHeight == o.playWindowHeight &&
+               playTelemetryHudEnabled == o.playTelemetryHudEnabled;
     }
     bool operator!=(const UiPreferences& o) const { return !(*this == o); }
 };
@@ -55,6 +58,7 @@ class UiPreferenceStore : public arch::StateSource<UiPreferences> {
     static constexpr const char* kKeyWindowMaximized = "ui_window_maximized";
     static constexpr const char* kKeyPlayWindowWidth = "ui_play_window_width";
     static constexpr const char* kKeyPlayWindowHeight = "ui_play_window_height";
+    static constexpr const char* kKeyPlayTelemetryHudEnabled = "play_telemetry_hud_enabled";
     static constexpr int kMaxSavedWindowDimension = 16384;
 
     UiPreferenceStore() : UiPreferenceStore(std::make_unique<QSettings>()) {}
@@ -71,6 +75,7 @@ class UiPreferenceStore : public arch::StateSource<UiPreferences> {
     bool windowMaximized() const { return state().value().windowMaximized; }
     int playWindowWidth() const { return state().value().playWindowWidth; }
     int playWindowHeight() const { return state().value().playWindowHeight; }
+    bool playTelemetryHudEnabled() const { return state().value().playTelemetryHudEnabled; }
 
     // Persist + republish; idempotent (a repeat set does not re-emit).
     void setRailCollapsed(bool collapsed) {
@@ -138,6 +143,15 @@ class UiPreferenceStore : public arch::StateSource<UiPreferences> {
         setState(next);
     }
 
+    void setPlayTelemetryHudEnabled(bool enabled) {
+        UiPreferences next = state().value();
+        if (next.playTelemetryHudEnabled == enabled) { return; }
+        next.playTelemetryHudEnabled = enabled;
+        settings_->setValue(QLatin1String(kKeyPlayTelemetryHudEnabled), enabled);
+        settings_->sync();
+        setState(next);
+    }
+
   private:
     static int normalizeDimension(int value, int minValue) {
         if (value <= 0) { return 0; }
@@ -171,6 +185,8 @@ class UiPreferenceStore : public arch::StateSource<UiPreferences> {
         const int rawPlayH = settings.value(QLatin1String(kKeyPlayWindowHeight), 0).toInt(&okPlayH);
         initial.playWindowHeight =
             okPlayH ? normalizeDimension(rawPlayH, ui::kPlayWindowMinHeight) : 0;
+        initial.playTelemetryHudEnabled =
+            settings.value(QLatin1String(kKeyPlayTelemetryHudEnabled), false).toBool();
         return initial;
     }
 

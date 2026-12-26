@@ -21,6 +21,8 @@
 #include "core/moonlight/MoonlightTriggerRumble.h"
 #include "core/moonlight/MoonlightWire.h"
 #include "core/moonlight/MoonlightXml.h"
+#include "core/thread/LatestValue.h"
+#include "core/thread/TrackedMutex.h"
 #include "repository/MoonlightHostRepository.h"
 #include "source/moonlight/MoonlightControlStream.h"
 #include "source/moonlight/MoonlightHttp.h"
@@ -36,12 +38,10 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
-#include <map>
 #include <memory>
 #include <optional>
 
 class QTimer;
-class QUdpSocket;
 
 namespace dish::source {
 class PriorityRequester;
@@ -157,8 +157,8 @@ class MoonlightSession : public QObject {
                                              std::uint16_t weak)>;
     using LedHandler = std::function<void(std::uint8_t controllerNumber, std::uint8_t r,
                                           std::uint8_t g, std::uint8_t b)>;
-    void setRumbleHandler(RumbleHandler handler) { rumbleHandler_ = std::move(handler); }
-    void setLedHandler(LedHandler handler) { ledHandler_ = std::move(handler); }
+    void setRumbleHandler(RumbleHandler handler);
+    void setLedHandler(LedHandler handler);
 
   signals:
     void linkStateChanged();
@@ -329,11 +329,11 @@ class MoonlightSession : public QObject {
     QByteArray videoPingPayload_;
     int rtspCseq_ = 1;
 
-    // The RTP hole-punch senders, alive only while Streaming. Payloads are
-    // discarded on readyRead; the timer re-pings so a lost datagram (or a NAT
-    // rebind) cannot strand the media ports.
-    QUdpSocket* rtpVideoSocket_ = nullptr;
-    QUdpSocket* rtpAudioSocket_ = nullptr;
+    // The RTP hole-punch senders, alive only while Streaming. Non-blocking POSIX
+    // sockets drained via recvmmsg on MoonlightRx so incoming RTP traffic never
+    // wakes the Qt GUI thread.
+    int rtpVideoFd_ = -1;
+    int rtpAudioFd_ = -1;
     QTimer* rtpPingTimer_ = nullptr;
     std::uint32_t rtpPingSequence_ = 0;
 
@@ -341,12 +341,17 @@ class MoonlightSession : public QObject {
     // thread; the gate carries its own lock.
     mutable moonlight::MoonlightMotionGate motionGate_;
     // Per controller number, the live mix of the host's two rumble streams. Only
-    // touched on the control receive thread (both handlers run there), so no
-    // lock of its own.
-    std::map<int, moonlight::RumbleMix> rumbleMix_;
+    // touched on MoonlightRx, fixed array for zero allocations and bounds safety.
+    std::array<moonlight::RumbleMix, moonlight::kMaxPads> rumbleMix_{};
 
-    RumbleHandler rumbleHandler_;
-    LedHandler ledHandler_;
+    struct DirectHandlers {
+        RumbleHandler rumble;
+        LedHandler led;
+    };
+    thread::TrackedMutex handlersMtx_{"moonlight.handlers"};
+    DirectHandlers handlersDraft_;
+    thread::LatestValue<const DirectHandlers> handlersBox_;
+    std::unique_ptr<const DirectHandlers> rxHandlers_ = std::make_unique<const DirectHandlers>();
 };
 
 } // namespace dish::source::moon

@@ -28,7 +28,6 @@
 #include <memory>
 #include <string>
 #include <thread>
-#include <vector>
 
 namespace dish::source {
 class PriorityRequester;
@@ -66,6 +65,11 @@ class MoonlightControlStream {
     // Graceful teardown: optionally sends TERMINATION, then disconnects and
     // joins the service thread. Idempotent.
     void stop(bool sendTermination);
+
+    // Optional non-blocking UDP sockets (RTP video/audio hole-punch sockets) to
+    // drain and discard on MoonlightRx instead of waking the Qt GUI thread.
+    // Call stop() before closing fds passed here.
+    void setDiscardSockets(int fd0, int fd1) noexcept;
 
     bool isConnected() const { return connected_.load(std::memory_order_acquire); }
 
@@ -118,7 +122,7 @@ class MoonlightControlStream {
         std::array<std::uint8_t, 128> buffer{};
         bool inUse = false;
     };
-    static constexpr std::size_t kSlotCount = 32;
+    static constexpr std::size_t kSlotCount = 128;
 
     // The ENet host and peer handles. Defined in the .cpp so <enet/enet.h>
     // stays out of this header: dish_enet is linked PRIVATE to dish_core.
@@ -127,13 +131,14 @@ class MoonlightControlStream {
     void enqueue(const OutboundCmd& cmd);
     void signalWake() const noexcept;
     void drainWakeFd() const noexcept;
+    void drainDiscardSockets() const noexcept;
 
     void serviceLoop(int socket);
     void drainOutbound();
     void encodeAndQueue(const OutboundCmd& cmd, bool& queuedAny);
     void waitForWork(int socket, std::uint64_t seenSeq);
     void pingIfDue();
-    void dispatchReceived(const std::vector<std::uint8_t>& payload);
+    void dispatchReceived(const std::uint8_t* data, std::size_t len);
     void notifyLink(bool connected);
     bool linkUp() const;
     bool sealAndQueue(const std::uint8_t* plaintext, std::size_t len);
@@ -157,6 +162,8 @@ class MoonlightControlStream {
     std::atomic<std::uint64_t> outboundSeq_{0};
     std::atomic<bool> waiting_{false};
     int wakeFd_ = -1;
+    std::atomic<int> discardFd0_{-1};
+    std::atomic<int> discardFd1_{-1};
 
     // The service thread's own once start() has set them.
     std::int64_t lastPingMs_ = 0;

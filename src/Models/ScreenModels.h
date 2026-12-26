@@ -54,6 +54,8 @@ struct ScreenAppDto {
     QString name;
     bool running = false;
     bool closing = false;
+    // D-96 graceful close progression: "none" | "closing" | "stillRunning".
+    QString closeState;
 
     bool operator==(const ScreenAppDto&) const = default;
 
@@ -121,9 +123,10 @@ struct StreamAudioDto {
 struct ScreenStreamDto {
     std::uint32_t id = 0;
     int port = proto::kDefaultScreenPort;
-    QString salt;      // 32 hex (16 bytes)
-    QString viewerTag; // 16 hex (8 bytes)
-    QString aead;      // aes256gcm | chacha20poly1305
+    QString salt;            // 32 hex (16 bytes)
+    QString viewerTag;       // 16 hex (8 bytes)
+    QString aead;            // aes256gcm | chacha20poly1305
+    QString captureStrategy; // optional: virtual | mirror
     std::optional<StreamVideoDto> video;
     std::optional<StreamAudioDto> audio;
     int reportEveryFrames = 1;

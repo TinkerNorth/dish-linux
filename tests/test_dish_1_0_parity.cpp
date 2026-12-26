@@ -564,12 +564,16 @@ TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA inv
     CHECK(pcCard.contains(QStringLiteral("Add a connection")));
     CHECK_FALSE(pcCard.contains(QStringLiteral("Add a PC")));
 
-    // Home keeps its creation action and pairing dialogs.
+    // AppShell owns the single PairingDialog and MoonlightPairingDialog (D-96 pairing continuity);
+    // Home keeps its creation action and routes pairing through shellApi.
+    const QString appShell = readTextFile(root + QStringLiteral("/src/qml/AppShell.qml"));
+    CHECK(appShell.contains(QStringLiteral("PairingDialog")));
+    CHECK(appShell.contains(QStringLiteral("MoonlightPairingDialog")));
     const QString homePage = readTextFile(root + QStringLiteral("/src/qml/pages/HomePage.qml"));
     CHECK(homePage.contains(QStringLiteral("Kit.BindingCard")));
     CHECK(homePage.contains(QStringLiteral("+ Add a binding")));
-    CHECK(homePage.contains(QStringLiteral("MoonlightPairingDialog")));
-    CHECK(homePage.contains(QStringLiteral("PairingDialog")));
+    CHECK_FALSE(homePage.contains(QStringLiteral("MoonlightPairingDialog")));
+    CHECK_FALSE(homePage.contains(QStringLiteral("PairingDialog")));
     CHECK(cmake.contains(QStringLiteral("EditBindingPage.qml")));
     CHECK(cmake.contains(QStringLiteral("BindingContextMenu.qml")));
     const QString kitFiles = readTextFile(root + QStringLiteral("/src/qml/kit/KitFiles.cmake"));
@@ -626,12 +630,16 @@ TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA inv
     CHECK(editBindingQml.contains(QStringLiteral("Custom connection")));
     CHECK_FALSE(editBindingQml.contains(QStringLiteral("+ Add a PC")));
 
-    // PcDetailPage drops ellipsis from Pair CTA, routes Moonlight Pair through PIN dialog,
-    // adds "+ Bind a controller", "Edit address", live telemetry, and opens EditBindingPage.
+    // PcDetailPage drops ellipsis from Pair CTA, routes pairing through AppShell's single
+    // shell-owned dialogs, adds "+ Bind a controller", "Edit address", live telemetry, and opens
+    // EditBindingPage.
     const QString detailPage =
         readTextFile(root + QStringLiteral("/src/qml/pages/PcDetailPage.qml"));
     CHECK_FALSE(detailPage.contains(QStringLiteral("Pair…")));
-    CHECK(detailPage.contains(QStringLiteral("MoonlightPairingDialog")));
+    CHECK(detailPage.contains(QStringLiteral("openMoonlightPairing")));
+    CHECK(detailPage.contains(QStringLiteral("openSatellitePairing")));
+    CHECK_FALSE(detailPage.contains(QStringLiteral("MoonlightPairingDialog")));
+    CHECK_FALSE(detailPage.contains(QStringLiteral("PairingDialog")));
     CHECK(detailPage.contains(QStringLiteral("+ Bind a controller")));
     CHECK(detailPage.contains(QStringLiteral("Edit address")));
     CHECK(detailPage.contains(QStringLiteral("Live telemetry")));

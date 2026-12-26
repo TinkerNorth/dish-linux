@@ -831,6 +831,10 @@
         <translation>Noch keine PCs gefunden</translation>
     </message>
     <message>
+        <source>Pairing… · %1</source>
+        <translation>Kopplung läuft… · %1</translation>
+    </message>
+    <message>
         <source>Found</source>
         <translation>Gefunden</translation>
     </message>
@@ -852,6 +856,14 @@
     <message>
         <source>No new PCs found. Start Satellite, Sunshine, Apollo, or Wolf on a PC on the same network.</source>
         <translation>Keine neuen PCs gefunden. Starte Satellite, Sunshine, Apollo oder Wolf auf einem PC im selben Netzwerk.</translation>
+    </message>
+    <message>
+        <source>Pairing…</source>
+        <translation>Kopplung läuft…</translation>
+    </message>
+    <message>
+        <source>Show pairing</source>
+        <translation>Kopplung anzeigen</translation>
     </message>
     <message>
         <source>Not available</source>
@@ -4610,12 +4622,20 @@
         <translation>Die Sicherheitsidentität dieses Satelliten hat sich geändert. Falls er neu installiert wurde, entferne ihn hier und koppele erneut.</translation>
     </message>
     <message>
-        <source>New code</source>
-        <translation>Neuer Code</translation>
+        <source>Try again</source>
+        <translation>Erneut versuchen</translation>
     </message>
     <message>
-        <source>~2 min</source>
-        <translation>~2 Min.</translation>
+        <source>Device name: %1</source>
+        <translation>Gerätename: %1</translation>
+    </message>
+    <message>
+        <source>Rename this PC</source>
+        <translation>Diesen PC umbenennen</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Speichern</translation>
     </message>
     <message>
         <source>%1 is running a different Satellite version. Update both, then pair again.</source>
@@ -4794,6 +4814,10 @@
         <translation>Adresse aktualisiert</translation>
     </message>
     <message>
+        <source>Show pairing</source>
+        <translation>Kopplung anzeigen</translation>
+    </message>
+    <message>
         <source>Copy address</source>
         <translation>Adresse kopieren</translation>
     </message>
@@ -4808,6 +4832,14 @@
     <message>
         <source>The screen stays on %1.</source>
         <translation>Der Bildschirm bleibt auf %1.</translation>
+    </message>
+    <message>
+        <source>Pairing in progress · Code %1 · %2</source>
+        <translation>Kopplung läuft · Code %1 · %2</translation>
+    </message>
+    <message>
+        <source>Enter PIN %1 on your Moonlight host</source>
+        <translation>PIN %1 auf dem Moonlight-Host eingeben</translation>
     </message>
     <message>
         <source>This PC is busy right now (all slots or session capacity are in use). Wait a moment and try again.</source>
@@ -4910,12 +4942,20 @@
         <translation>Apps</translation>
     </message>
     <message>
+        <source>%1 is still running.</source>
+        <translation>%1 läuft noch.</translation>
+    </message>
+    <message>
         <source>Closing…</source>
         <translation>Wird geschlossen…</translation>
     </message>
     <message>
         <source>Running</source>
         <translation>Läuft</translation>
+    </message>
+    <message>
+        <source>Force close</source>
+        <translation>Beenden erzwingen</translation>
     </message>
     <message>
         <source>Close</source>
@@ -5038,6 +5078,14 @@
         <translation>App schließen</translation>
     </message>
     <message>
+        <source>Force close %1?</source>
+        <translation>Beenden von %1 erzwingen?</translation>
+    </message>
+    <message>
+        <source>Unsaved progress in %1 will be lost.</source>
+        <translation>Nicht gespeicherter Fortschritt in %1 geht verloren.</translation>
+    </message>
+    <message>
         <source>Forget PC</source>
         <translation>PC vergessen</translation>
     </message>
@@ -5113,6 +5161,10 @@
         <translation>Moonlight-Sitzung wird gestartet…</translation>
     </message>
     <message>
+        <source>Pairing in progress</source>
+        <translation>Kopplung läuft</translation>
+    </message>
+    <message>
         <source>Not paired</source>
         <translation>Nicht gekoppelt</translation>
     </message>
@@ -5131,6 +5183,10 @@
     <message>
         <source>Satellite update required</source>
         <translation>Satellite-Update erforderlich</translation>
+    </message>
+    <message>
+        <source>Found on network · Not paired</source>
+        <translation>Im Netzwerk gefunden · Nicht gekoppelt</translation>
     </message>
     <message>
         <source>Pairing required</source>
@@ -5239,7 +5295,62 @@
     </message>
 </context>
 <context>
-    <name>PlayPill</name>
+    <name>PlayCommandOverlay</name>
+    <message>
+        <source>%1 · %2</source>
+        <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>Mute</source>
+        <translation>Stumm</translation>
+    </message>
+    <message>
+        <source>Unmute</source>
+        <translation>Ton an</translation>
+    </message>
+    <message>
+        <source>Sound with the screen</source>
+        <translation>Ton mit dem Bildschirm</translation>
+    </message>
+    <message>
+        <source>Sound here</source>
+        <translation>Ton hier</translation>
+    </message>
+    <message>
+        <source>Sound not supported</source>
+        <translation>Ton nicht unterstützt</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Fortsetzen</translation>
+    </message>
+    <message>
+        <source>Leave stream</source>
+        <translation>Stream verlassen</translation>
+    </message>
+    <message>
+        <source>Close app</source>
+        <translation>App schließen</translation>
+    </message>
+    <message>
+        <source>Force close</source>
+        <translation>Beenden erzwingen</translation>
+    </message>
+    <message>
+        <source>Telemetry</source>
+        <translation>Telemetrie</translation>
+    </message>
+    <message>
+        <source>Exit full screen</source>
+        <translation>Vollbild beenden</translation>
+    </message>
+    <message>
+        <source>Full screen</source>
+        <translation>Vollbild</translation>
+    </message>
+</context>
+<context>
+    <name>PlayStatusBanner</name>
     <message>
         <source>Starting…</source>
         <translation>Startet…</translation>
@@ -5257,6 +5368,10 @@
         <translation>Wird geschlossen…</translation>
     </message>
     <message>
+        <source>%1 is still running.</source>
+        <translation>%1 läuft noch.</translation>
+    </message>
+    <message>
         <source>Still running</source>
         <translation>Läuft noch</translation>
     </message>
@@ -5269,40 +5384,12 @@
         <translation>Ton aus</translation>
     </message>
     <message>
-        <source>%1 · %2</source>
-        <translation>%1 · %2</translation>
+        <source>Force close</source>
+        <translation>Beenden erzwingen</translation>
     </message>
     <message>
-        <source>Sound with the screen</source>
-        <translation>Ton mit dem Bildschirm</translation>
-    </message>
-    <message>
-        <source>Sound here</source>
-        <translation>Ton hier</translation>
-    </message>
-    <message>
-        <source>Sound not supported</source>
-        <translation>Ton nicht unterstützt</translation>
-    </message>
-    <message>
-        <source>Picture</source>
-        <translation>Bild</translation>
-    </message>
-    <message>
-        <source>Exit full screen</source>
-        <translation>Vollbild beenden</translation>
-    </message>
-    <message>
-        <source>Full screen</source>
-        <translation>Vollbild</translation>
-    </message>
-    <message>
-        <source>Close app</source>
-        <translation>App schließen</translation>
-    </message>
-    <message>
-        <source>Stop</source>
-        <translation>Stopp</translation>
+        <source>Dismiss</source>
+        <translation>Schließen</translation>
     </message>
 </context>
 <context>
@@ -5492,6 +5579,18 @@
     <message>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Force close</source>
+        <translation>Beenden erzwingen</translation>
+    </message>
+    <message>
+        <source>Force close %1?</source>
+        <translation>Beenden von %1 erzwingen?</translation>
+    </message>
+    <message>
+        <source>Unsaved progress in %1 will be lost.</source>
+        <translation>Nicht gespeicherter Fortschritt in %1 geht verloren.</translation>
     </message>
 </context>
 <context>
@@ -7688,6 +7787,10 @@
     <message>
         <source>Still running</source>
         <translation>Läuft noch</translation>
+    </message>
+    <message>
+        <source>%1 is still running.</source>
+        <translation>%1 läuft noch.</translation>
     </message>
     <message>
         <source>Sound off</source>

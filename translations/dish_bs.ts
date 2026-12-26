@@ -838,6 +838,10 @@
         <translation>Još nema pronađenih PC-a</translation>
     </message>
     <message>
+        <source>Pairing… · %1</source>
+        <translation>Uparivanje… · %1</translation>
+    </message>
+    <message>
         <source>Found</source>
         <translation>Pronađen</translation>
     </message>
@@ -860,6 +864,14 @@
     <message>
         <source>No new PCs found. Start Satellite, Sunshine, Apollo, or Wolf on a PC on the same network.</source>
         <translation>Nema novih pronađenih računara. Pokrenite Satellite, Sunshine, Apollo ili Wolf na računaru na istoj mreži.</translation>
+    </message>
+    <message>
+        <source>Pairing…</source>
+        <translation>Uparivanje…</translation>
+    </message>
+    <message>
+        <source>Show pairing</source>
+        <translation>Prikaži uparivanje</translation>
     </message>
     <message>
         <source>Not available</source>
@@ -4626,12 +4638,20 @@
         <translation>Sigurnosni identitet ovog satelita se promijenio. Ako je ponovo instaliran, zaboravite ga ovdje i uparite ponovo.</translation>
     </message>
     <message>
-        <source>New code</source>
-        <translation>Novi kod</translation>
+        <source>Try again</source>
+        <translation>Pokušaj ponovo</translation>
     </message>
     <message>
-        <source>~2 min</source>
-        <translation>~2 min</translation>
+        <source>Device name: %1</source>
+        <translation>Naziv uređaja: %1</translation>
+    </message>
+    <message>
+        <source>Rename this PC</source>
+        <translation>Preimenuj ovaj računar</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Sačuvaj</translation>
     </message>
     <message>
         <source>%1 is running a different Satellite version. Update both, then pair again.</source>
@@ -4811,6 +4831,10 @@
         <translation>Adresa ažurirana</translation>
     </message>
     <message>
+        <source>Show pairing</source>
+        <translation>Prikaži uparivanje</translation>
+    </message>
+    <message>
         <source>Copy address</source>
         <translation>Kopiraj adresu</translation>
     </message>
@@ -4825,6 +4849,14 @@
     <message>
         <source>The screen stays on %1.</source>
         <translation>Ekran ostaje na %1.</translation>
+    </message>
+    <message>
+        <source>Pairing in progress · Code %1 · %2</source>
+        <translation>Uparivanje u toku · Kod %1 · %2</translation>
+    </message>
+    <message>
+        <source>Enter PIN %1 on your Moonlight host</source>
+        <translation>Unesite PIN %1 na Moonlight domaćinu</translation>
     </message>
     <message>
         <source>This PC is busy right now (all slots or session capacity are in use). Wait a moment and try again.</source>
@@ -4927,12 +4959,20 @@
         <translation>Aplikacije</translation>
     </message>
     <message>
+        <source>%1 is still running.</source>
+        <translation>%1 još uvijek radi.</translation>
+    </message>
+    <message>
         <source>Closing…</source>
         <translation>Zatvaranje…</translation>
     </message>
     <message>
         <source>Running</source>
         <translation>Pokrenuto</translation>
+    </message>
+    <message>
+        <source>Force close</source>
+        <translation>Prisilno zatvori</translation>
     </message>
     <message>
         <source>Close</source>
@@ -5055,6 +5095,14 @@
         <translation>Zatvori aplikaciju</translation>
     </message>
     <message>
+        <source>Force close %1?</source>
+        <translation>Prisilno zatvoriti %1?</translation>
+    </message>
+    <message>
+        <source>Unsaved progress in %1 will be lost.</source>
+        <translation>Nesačuvani napredak u %1 će biti izgubljen.</translation>
+    </message>
+    <message>
         <source>Forget PC</source>
         <translation>Zaboravi računar</translation>
     </message>
@@ -5131,6 +5179,10 @@
         <translation>Pokretanje Moonlight sesije…</translation>
     </message>
     <message>
+        <source>Pairing in progress</source>
+        <translation>Uparivanje u toku</translation>
+    </message>
+    <message>
         <source>Not paired</source>
         <translation>Nije uparen</translation>
     </message>
@@ -5149,6 +5201,10 @@
     <message>
         <source>Satellite update required</source>
         <translation>Obavezno ažuriranje Satellitea</translation>
+    </message>
+    <message>
+        <source>Found on network · Not paired</source>
+        <translation>Pronađeno na mreži · Nije upareno</translation>
     </message>
     <message>
         <source>Pairing required</source>
@@ -5259,7 +5315,62 @@
     </message>
 </context>
 <context>
-    <name>PlayPill</name>
+    <name>PlayCommandOverlay</name>
+    <message>
+        <source>%1 · %2</source>
+        <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>Mute</source>
+        <translation>Utišaj</translation>
+    </message>
+    <message>
+        <source>Unmute</source>
+        <translation>Uključi zvuk</translation>
+    </message>
+    <message>
+        <source>Sound with the screen</source>
+        <translation>Zvuk uz ekran</translation>
+    </message>
+    <message>
+        <source>Sound here</source>
+        <translation>Zvuk ovdje</translation>
+    </message>
+    <message>
+        <source>Sound not supported</source>
+        <translation>Zvuk nije podržan</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Nastavi</translation>
+    </message>
+    <message>
+        <source>Leave stream</source>
+        <translation>Napusti prenos</translation>
+    </message>
+    <message>
+        <source>Close app</source>
+        <translation>Zatvori aplikaciju</translation>
+    </message>
+    <message>
+        <source>Force close</source>
+        <translation>Prisilno zatvori</translation>
+    </message>
+    <message>
+        <source>Telemetry</source>
+        <translation>Telemetrija</translation>
+    </message>
+    <message>
+        <source>Exit full screen</source>
+        <translation>Izađi iz cijelog ekrana</translation>
+    </message>
+    <message>
+        <source>Full screen</source>
+        <translation>Cijeli ekran</translation>
+    </message>
+</context>
+<context>
+    <name>PlayStatusBanner</name>
     <message>
         <source>Starting…</source>
         <translation>Pokretanje…</translation>
@@ -5277,52 +5388,28 @@
         <translation>Zatvaranje…</translation>
     </message>
     <message>
+        <source>%1 is still running.</source>
+        <translation>%1 još uvijek radi.</translation>
+    </message>
+    <message>
         <source>Still running</source>
-        <translation>I dalje radi</translation>
+        <translation>Još radi</translation>
     </message>
     <message>
         <source>Couldn’t play the sound</source>
-        <translation>Reprodukcija zvuka nije uspjela</translation>
+        <translation>Nije moguće pustiti zvuk</translation>
     </message>
     <message>
         <source>Sound off</source>
         <translation>Zvuk isključen</translation>
     </message>
     <message>
-        <source>%1 · %2</source>
-        <translation>%1 · %2</translation>
+        <source>Force close</source>
+        <translation>Prisilno zatvori</translation>
     </message>
     <message>
-        <source>Sound with the screen</source>
-        <translation>Zvuk uz ekran</translation>
-    </message>
-    <message>
-        <source>Sound here</source>
-        <translation>Zvuk ovdje</translation>
-    </message>
-    <message>
-        <source>Sound not supported</source>
-        <translation>Zvuk nije podržan</translation>
-    </message>
-    <message>
-        <source>Picture</source>
-        <translation>Slika</translation>
-    </message>
-    <message>
-        <source>Exit full screen</source>
-        <translation>Izađi iz cijelog ekrana</translation>
-    </message>
-    <message>
-        <source>Full screen</source>
-        <translation>Cijeli ekran</translation>
-    </message>
-    <message>
-        <source>Close app</source>
-        <translation>Zatvori aplikaciju</translation>
-    </message>
-    <message>
-        <source>Stop</source>
-        <translation>Zaustavi</translation>
+        <source>Dismiss</source>
+        <translation>Odbaci</translation>
     </message>
 </context>
 <context>
@@ -5512,6 +5599,18 @@
     <message>
         <source>Cancel</source>
         <translation>Otkaži</translation>
+    </message>
+    <message>
+        <source>Force close</source>
+        <translation>Prisilno zatvori</translation>
+    </message>
+    <message>
+        <source>Force close %1?</source>
+        <translation>Prisilno zatvoriti %1?</translation>
+    </message>
+    <message>
+        <source>Unsaved progress in %1 will be lost.</source>
+        <translation>Nesačuvani napredak u %1 će biti izgubljen.</translation>
     </message>
 </context>
 <context>
@@ -7723,6 +7822,10 @@
     <message>
         <source>Still running</source>
         <translation>I dalje radi</translation>
+    </message>
+    <message>
+        <source>%1 is still running.</source>
+        <translation>%1 još uvijek radi.</translation>
     </message>
     <message>
         <source>Sound off</source>

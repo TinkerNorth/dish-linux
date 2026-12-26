@@ -984,7 +984,9 @@ qt_add_qml_module(Dish
     QML_FILES
         src/qml/Main.qml
         src/qml/AppShell.qml
-        src/qml/PlayPill.qml
+        src/qml/PlayCommandOverlay.qml
+        src/qml/PlayStatusBanner.qml
+        src/qml/PlayTelemetryHud.qml
         src/qml/ScreenPlaySurface.qml
         src/qml/ScreenPlayWindow.qml
         src/qml/SessionPopover.qml

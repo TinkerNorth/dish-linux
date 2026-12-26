@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// The shared pairing sheet — ONE sheet, two callers (the wizard's Destination
-// step and Connections' found rows). Both pairing paths run at once and no tap
-// gates either: the forward 4-digit satellite PIN stays typeable while our
-// reverse 4-digit PIN is POSTed on open and polled. Whichever completes first
-// pairs the box.
+// The single shell-owned pairing dialog (D-68 + D-96 pairing continuity):
+// mounted once on AppShell so navigating between Home, Connections, and
+// PcDetailPage never destroys, hides, or cancels an active 4-digit pairing key.
 //
-// The PIN is FOUR DISCRETE CELLS over one hidden capture field, not a
-// letter-spaced text box: Qt does not composite trailing letter-spacing the way
-// CSS does, and a letter-spaced run of digits is announced badly by a screen
-// reader.
-//
-// A rejection KEEPS THE SHEET OPEN and marks the field inline — unlike a toast,
-// this failure has the user's own next action attached to it.
+// Both pairing paths run at once and no tap gates either:
+// - Path A: 4 discrete PIN cells over one hidden capture field. A wrong PIN
+//   clears the cells and marks the field inline WITHOUT affecting Path B's
+//   live 1 Hz m:ss countdown or approval poll.
+// - Path B: 4-digit clientPin displayed immediately with a live 1 Hz m:ss
+//   countdown, inline "Rename this PC" control, and "Try again" that always
+//   mints a distinct fresh 4-digit code.
 
 pragma ComponentBehavior: Bound
 
@@ -29,10 +27,14 @@ Kit.ContentDialog {
     property string serverId: ""
     property string serverName: ""
     property bool submitting: false   // forward submit in flight
+    property bool renameOpen: false
+    property bool _clearingOnReject: false
 
-    // openFor cancels any stale reverse request first, so idle == not ours.
     readonly property bool reverseLive:
-        serverId.length > 0 && App.reversePairingPhase !== "idle"
+        pairDialog.serverId.length > 0
+        && App.reversePairingPhase !== "idle"
+        && (App.reversePairingServerId.length === 0
+            || App.reversePairingServerId === pairDialog.serverId)
     // A changed identity or another protocol version ends the request as surely as a decline, and
     // unlike a decline no new code can rescue it, so only a decline and a timeout offer one.
     readonly property bool reverseEndedInError:
@@ -46,6 +48,13 @@ Kit.ContentDialog {
     property int rejections: 0
 
     readonly property int pinLength: App.satellitePinDigits
+
+    readonly property string countdownText: {
+        const total = Math.max(0, Number(App.reversePairingRemainingSec || 0));
+        const mins = Math.floor(total / 60);
+        const secs = total % 60;
+        return mins + ":" + (secs < 10 ? "0" : "") + secs;
+    }
 
     readonly property string pinErrorText: {
         if (!pairDialog.pinRejected)
@@ -80,19 +89,27 @@ Kit.ContentDialog {
     focus: true
 
     function openFor(id, name) {
-        serverId = id;
-        serverName = name;
-        submitting = false;
-        pinRejected = false;
-        pinReason = "";
-        rejections = 0;
-        pinInput.clear();
-        // Cancel first: a stale phase from an earlier sheet must not leak in
-        // when this id doesn't resolve.
-        App.cancelReversePairing();
-        if (id.length > 0)
-            App.requestReversePairing(id);
-        open();
+        const sameActiveAttempt = id.length > 0
+            && App.reversePairingPhase === "awaiting"
+            && App.reversePairingServerId === id
+            && App.reversePairingPin.length === pairDialog.pinLength;
+        pairDialog.serverId = id;
+        pairDialog.serverName = name;
+        if (!sameActiveAttempt) {
+            pairDialog.submitting = false;
+            pairDialog.pinRejected = false;
+            pairDialog.pinReason = "";
+            pairDialog.rejections = 0;
+            pairDialog.renameOpen = false;
+            pinInput.clear();
+            // Cancel first: a stale phase from an earlier sheet must not leak in
+            // when this id doesn't resolve.
+            App.cancelReversePairing();
+            if (id.length > 0)
+                App.requestReversePairing(id);
+        }
+        if (!pairDialog.visible)
+            pairDialog.open();
     }
 
     onOpened: pinInput.forceActiveFocus()
@@ -155,6 +172,7 @@ Kit.ContentDialog {
             // hints for the whole block; the cells only render its text.
             TextInput {
                 id: pinInput
+                objectName: "pairingPinInput"
                 anchors.fill: cellRow
                 opacity: 0
                 enabled: !pairDialog.submitting
@@ -173,8 +191,9 @@ Kit.ContentDialog {
                                                  .substring(0, pairDialog.pinLength);
                     if (cleaned !== pinInput.text)
                         pinInput.text = cleaned;
-                    // Typing is the user answering the error; clear it.
-                    if (pairDialog.pinRejected)
+                    // Typing is the user answering the error; programmatic clear
+                    // on wrong PIN must keep the inline error visible.
+                    if (pairDialog.pinRejected && !pairDialog._clearingOnReject)
                         pairDialog.pinRejected = false;
                 }
 
@@ -186,6 +205,7 @@ Kit.ContentDialog {
         },
 
         Label {
+            objectName: "pairingPinErrorLabel"
             visible: pairDialog.pinErrorText.length > 0
             text: pairDialog.pinErrorText
             color: Theme.error
@@ -289,7 +309,9 @@ Kit.ContentDialog {
                 Layout.fillWidth: true
             }
             Kit.DishButton {
-                text: qsTr("New code")
+                id: tryAgainBtn
+                objectName: "pairingTryAgainButton"
+                text: qsTr("Try again")
                 variant: Kit.DishButton.Outline
                 size: Kit.DishButton.Small
                 visible: App.reversePairingPhase === "declined"
@@ -297,21 +319,101 @@ Kit.ContentDialog {
                 onClicked: App.requestReversePairing(pairDialog.serverId)
             }
             Label {
+                id: countdownLabel
+                objectName: "pairingCountdownLabel"
                 visible: App.reversePairingPhase === "awaiting"
-                text: qsTr("~2 min")
+                text: pairDialog.countdownText
                 color: Theme.muted
                 font.family: Tokens.monoFamily
                 font.pixelSize: Tokens.textCaption
+                font.features: ({ "tnum": 1 })
+            }
+        },
+
+        // Inline "Rename this PC" so the user can recognize this machine on
+        // Satellite's approval screen without leaving pairing.
+        ColumnLayout {
+            visible: pairDialog.reverseLive
+            Layout.fillWidth: true
+            Layout.topMargin: Tokens.s2
+            spacing: Tokens.s2
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Tokens.s3
+
+                Label {
+                    text: qsTr("Device name: %1").arg(App.deviceName)
+                    color: Theme.mutedStrong
+                    font.pixelSize: Tokens.textDetail
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+
+                Kit.DishButton {
+                    objectName: "pairingRenameToggle"
+                    text: pairDialog.renameOpen ? qsTr("Cancel") : qsTr("Rename this PC")
+                    variant: Kit.DishButton.Outline
+                    size: Kit.DishButton.Small
+                    onClicked: {
+                        pairDialog.renameOpen = !pairDialog.renameOpen;
+                        if (pairDialog.renameOpen) {
+                            renameInput.text = App.deviceName;
+                            renameInput.forceActiveFocus();
+                            renameInput.selectAll();
+                        } else {
+                            pinInput.forceActiveFocus();
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                visible: pairDialog.renameOpen
+                Layout.fillWidth: true
+                spacing: Tokens.s3
+
+                Kit.KitTextField {
+                    id: renameInput
+                    objectName: "pairingRenameField"
+                    Layout.fillWidth: true
+                    placeholderText: App.defaultDeviceName
+                    onAccepted: {
+                        const trimmed = renameInput.text.trim();
+                        if (trimmed.length > 0) {
+                            App.setDeviceName(trimmed);
+                            pairDialog.renameOpen = false;
+                            pinInput.forceActiveFocus();
+                        }
+                    }
+                }
+
+                Kit.DishButton {
+                    objectName: "pairingRenameSaveButton"
+                    text: qsTr("Save")
+                    variant: Kit.DishButton.Outline
+                    size: Kit.DishButton.Small
+                    enabled: renameInput.text.trim().length > 0
+                    onClicked: {
+                        App.setDeviceName(renameInput.text.trim());
+                        pairDialog.renameOpen = false;
+                        pinInput.forceActiveFocus();
+                    }
+                }
             }
         }
     ]
 
     onAccepted: {
-        submitting = true;
-        pinRejected = false;
-        App.pairByServerId(serverId, pinInput.text);
+        pairDialog.submitting = true;
+        pairDialog.pinRejected = false;
+        App.pairByServerId(pairDialog.serverId, pinInput.text);
     }
-    onRejected: App.cancelReversePairing()
+    onRejected: {
+        App.cancelReversePairing();
+        if (pairDialog.serverId.length > 0)
+            App.abandonPairing(pairDialog.serverId);
+    }
 
     Connections {
         target: App
@@ -323,27 +425,34 @@ Kit.ContentDialog {
             if (App.reversePairingPhase === "approved")
                 pairDialog.close();
         }
-        // Keyed by the STABLE server id: a rejection for some other box must
-        // never mark this sheet's field.
+        // Keyed by the STABLE server id: clears PinCells and marks the inline
+        // error WITHOUT disturbing Path B's live m:ss countdown or poll.
         function onPairingFailed(failedServerId, reasonToken) {
             if (failedServerId !== pairDialog.serverId)
                 return;
             pairDialog.submitting = false;
             pairDialog.rejections += 1;
             pairDialog.pinReason = reasonToken;
+            pairDialog._clearingOnReject = true;
+            pinInput.clear();
+            pairDialog._clearingOnReject = false;
             pairDialog.pinRejected = true;
             pinInput.forceActiveFocus();
-            pinInput.selectAll();
         }
     }
 
     onClosed: {
-        // No orphan poll outlives the sheet.
-        if (App.reversePairingPhase !== "approved")
+        if (App.reversePairingPhase !== "approved") {
             App.cancelReversePairing();
+            if (pairDialog.serverId.length > 0)
+                App.abandonPairing(pairDialog.serverId);
+        }
+        pairDialog._clearingOnReject = true;
         pinInput.clear();
-        submitting = false;
-        pinRejected = false;
-        rejections = 0;
+        pairDialog._clearingOnReject = false;
+        pairDialog.submitting = false;
+        pairDialog.pinRejected = false;
+        pairDialog.rejections = 0;
+        pairDialog.renameOpen = false;
     }
 }

@@ -135,7 +135,8 @@ class HTTPClient : public QObject {
                     ScreenCb cb);
 
     void deleteScreenApp(const QString& ip, int port, const QString& appId, const QString& deviceId,
-                         const QString& hmacProof, const QString& acceptLanguage, ScreenCb cb);
+                         const QString& hmacProof, const QString& acceptLanguage, ScreenCb cb,
+                         bool force = false);
 
     void getScreenTargets(const QString& ip, int port, const QString& deviceId,
                           const QString& hmacProof, ScreenTargetsCb cb);

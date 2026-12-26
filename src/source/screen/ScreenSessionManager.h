@@ -82,6 +82,10 @@ class ScreenSessionManager : public QObject {
     // Wait-free frame exchange consumed by ScreenVideoItem on the QRhi thread.
     VideoFrameExchange* frameExchange() noexcept { return &frameExchange_; }
 
+    // Direct C++ wakeup invoked on the GUI thread when a decoded video frame
+    // arrives, bypassing per-frame QML JS signal dispatch.
+    void setFrameWakeCallback(std::function<void()> cb) { frameWakeCallback_ = std::move(cb); }
+
     // Driven by decoded picture arrival & 10-minute still-picture lapse (D-91).
     // Never true for sound alone.
     const arch::Observable<bool>& screenPictureAwake() const noexcept {
@@ -103,6 +107,7 @@ class ScreenSessionManager : public QObject {
     QString playSurfaceStatus() const;
     QString playSurfaceStats() const;
     QVariantMap playWindowState() const;
+    QVariantMap playTelemetryState() const;
 
     // View projections for Home Play cards and PcDetailPage Screen and sound.
     QVariantList playCards() const;
@@ -120,7 +125,9 @@ class ScreenSessionManager : public QObject {
     void stopScreen(const QString& connectionId);
     void toggleSoundHere(const QString& connectionId);
     void setSoundRoute(const QString& connectionId, const QString& route);
-    void closeApp(const QString& connectionId, const QString& appId);
+    void closeApp(const QString& connectionId, const QString& appId, bool force = false);
+    void forceCloseApp(const QString& connectionId, const QString& appId);
+    void dismissStillRunningBanner(const QString& connectionId);
     void refreshTargets(const QString& connectionId);
     void leavePlaySurface();
     void stopSoundAlone();
@@ -161,9 +168,12 @@ class ScreenSessionManager : public QObject {
         std::optional<QString> pendingPlayAppId;
         std::optional<QString> closingAppId;
         std::int64_t closingStartedMs = 0;
+        std::optional<QString> stillRunningAppId;
+        QString stillRunningAppName;
         std::int64_t stillRunningUntilMs = 0;
         std::int64_t soundFailedUntilMs = 0;
         std::int64_t soundOffUntilMs = 0;
+        bool mutedLocally = false;
         models::CastTargetsDto castTargets;
         bool hasCastTargets = false;
         bool scanningTargets = false;
@@ -190,7 +200,19 @@ class ScreenSessionManager : public QObject {
         bool releaseSent = false;
         std::uint32_t maxFrameBytes = 0U;
         QString videoCodec;
+        QString captureStrategy;
+        int videoWidth = 0;
+        int videoHeight = 0;
         int videoFps = 0;
+        struct LossSample {
+            std::uint64_t shown = 0ULL;
+            std::uint64_t lost = 0ULL;
+        };
+        std::array<LossSample, 5> lossHistory{};
+        std::size_t lossHistoryCount = 0U;
+        std::size_t lossHistoryHead = 0U;
+        bool hasLossSample = false;
+        double rollingLossPercent = 0.0;
         std::uint64_t startedUs = 0ULL;
         std::uint64_t lastStallFetchUs = 0ULL;
         int decoderWakeFd = -1;
@@ -212,6 +234,7 @@ class ScreenSessionManager : public QObject {
     void onConnectionMigrated(const QString& oldId, const QString& newId);
     void onFrameEventReadable();
     void onHousekeepingTick();
+    void onStatsTick();
 
     void fetchScreenState(const QString& connectionId);
     void applyScreenResponse(const QString& connectionId, const models::ScreenResponse& response,
@@ -259,6 +282,7 @@ class ScreenSessionManager : public QObject {
     VideoFrameExchange frameExchange_;
     int frameNotifyFd_ = -1;
     std::unique_ptr<QSocketNotifier> frameNotifier_;
+    std::function<void()> frameWakeCallback_;
     ScreenMpris mpris_;
 
     QHash<QString, PcRecord> records_;
@@ -275,6 +299,7 @@ class ScreenSessionManager : public QObject {
     std::int64_t lastFrameMs_ = 0;
     dish::screen::SoundEndNotice pendingSoundEndNotice_ = dish::screen::SoundEndNotice::None;
     std::int64_t pendingSoundEndAtMs_ = 0;
+    bool lastPictureAwake_ = false;
     arch::Observable<bool> screenPictureAwake_{false};
     arch::Observable<std::string> soundAlonePcName_{std::string{}};
 

@@ -21,6 +21,7 @@ ColumnLayout {
     id: page
 
     property BindingDraft draft
+    property var shellApi: null
 
     // The wizard advances only when the pairing THIS page started lands.
     signal advanceRequested()
@@ -32,14 +33,37 @@ ColumnLayout {
     readonly property string hint: page.hostCount > 0
                                    ? qsTr("Picking an unpaired host asks for its PIN.")
                                    : page.discoveryLive ? qsTr("The scan keeps running while you read.") : ""
-    readonly property bool modalOpen: pairSheet.visible || customDialog.visible
+    readonly property bool shellPairingOpen: Boolean(page.shellApi && page.shellApi.pairingDialogOpen)
+    readonly property bool modalOpen: page.shellPairingOpen || customDialog.visible
+
+    onShellPairingOpenChanged: {
+        if (page.shellPairingOpen && page.waitingForCustomPair && page.shellApi) {
+            const id = String(page.shellApi.activePairingServerId || "");
+            if (id.length > 0) {
+                page.waitingForCustomPair = false;
+                const det = App.connectionDetail(id);
+                const label = (det.label && String(det.label).length > 0)
+                              ? String(det.label)
+                              : (App.reversePairingServerName.length > 0
+                                 ? App.reversePairingServerName : id);
+                page.pendingHostId = id;
+                page.draft.chooseDestination(id, label, "satellite");
+                page.selectedNeedsPairing = true;
+            }
+        } else if (!page.shellPairingOpen) {
+            page.waitingForCustomPair = false;
+            if (page.pendingHostId.length > 0 && App.reversePairingPhase !== "approved")
+                page.pendingHostId = "";
+        }
+    }
 
     function primaryActivated() {
         if (!page.selectedNeedsPairing)
             return true;
-        // Selecting an unpaired host opens the pairing sheet instead of advancing.
+        // Selecting an unpaired host opens the single shell-owned pairing dialog.
         page.pendingHostId = page.draft.hostId;
-        pairSheet.openFor(page.draft.hostId, page.draft.hostName);
+        if (page.shellApi)
+            page.shellApi.openSatellitePairing(page.draft.hostId, page.draft.hostName);
         return false;
     }
 
@@ -138,16 +162,6 @@ ColumnLayout {
 
         function onStateChanged() {
             page.accounting += 1;
-            if (page.visible && page.waitingForCustomPair && App.pairingActive && !pairSheet.visible) {
-                page.waitingForCustomPair = false;
-                const name = App.pairingServerName;
-                const id = App.pairingServerId;
-                App.clearPairingTarget();
-                page.pendingHostId = id;
-                page.draft.chooseDestination(id, name, "satellite");
-                page.selectedNeedsPairing = true;
-                pairSheet.openFor(id, name);
-            }
         }
 
         // Gate on THIS page's pending host: a background reconnect raises the
@@ -414,8 +428,7 @@ ColumnLayout {
         Layout.fillWidth: true
     }
 
-    // Shared pairing and custom-connection sheets.
-    Pages.PairingDialog { id: pairSheet }
+    // Custom-connection sheet; pairing is owned once by AppShell.
     Pages.CustomConnectionDialog {
         id: customDialog
         onSubmitted: function (transport, pairingStarted) {
