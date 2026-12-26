@@ -379,8 +379,17 @@ set(DISH_TEST_SHARDS "0" CACHE STRING
 if(DISH_TEST_SHARDS GREATER 0)
     math(EXPR _dish_last_shard "${DISH_TEST_SHARDS} - 1")
     foreach(_shard RANGE 0 ${_dish_last_shard})
+        set(_shard_home "${CMAKE_CURRENT_BINARY_DIR}/shard-home-${_shard}")
+        file(MAKE_DIRECTORY
+            "${_shard_home}/config"
+            "${_shard_home}/data"
+            "${_shard_home}/state"
+            "${_shard_home}/cache")
         add_test(NAME "DishTests.shard_${_shard}"
             COMMAND DishTests --shard-count ${DISH_TEST_SHARDS} --shard-index ${_shard})
+        set_tests_properties("DishTests.shard_${_shard}" PROPERTIES
+            ENVIRONMENT
+                "HOME=${_shard_home};XDG_CONFIG_HOME=${_shard_home}/config;XDG_DATA_HOME=${_shard_home}/data;XDG_STATE_HOME=${_shard_home}/state;XDG_CACHE_HOME=${_shard_home}/cache")
     endforeach()
 else()
     catch_discover_tests(DishTests PROPERTIES SKIP_RETURN_CODE 4)
