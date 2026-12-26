@@ -18,12 +18,21 @@ cd "$(dirname "$0")/.."
 cmake -S . -B build-cov -G Ninja \
     -DCMAKE_BUILD_TYPE=Debug \
     -DDISH_BUILD_TESTS=ON \
+    -DDISH_TEST_SHARDS=12 \
     -DCMAKE_DISABLE_FIND_PACKAGE_Catch2=ON \
     -DCMAKE_CXX_FLAGS="--coverage -fprofile-abs-path -fprofile-update=atomic" \
     -DCMAKE_EXE_LINKER_FLAGS="--coverage"
-cmake --build build-cov --parallel
+# DishTests pulls in dish_core, Catch2, release_translations and
+# DishTrackedMutexStatsTests; the QML app executable Dish is not run by ctest
+# and contributes zero .gcda files.
+cmake --build build-cov --parallel --target DishTests
 (cd build-cov && QT_QPA_PLATFORM=offscreen ctest --output-on-failure --parallel)
+lcov_parallel=()
+if lcov --help 2>&1 | grep -q -- '--parallel'; then
+    lcov_parallel=(--parallel "$(nproc)")
+fi
 lcov --capture --directory build-cov --output-file cov.info \
+    "${lcov_parallel[@]+"${lcov_parallel[@]}"}" \
     --ignore-errors mismatch,gcov,source
 lcov --remove cov.info '/usr/*' '*/build-cov/*' '*/tests/*' \
     --output-file cov.info --ignore-errors unused

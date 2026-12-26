@@ -40,6 +40,12 @@ export DISH_CLANG_FORMAT_VERSION="23.1.5"
 # distribution ships.
 export DISH_CLANG_TIDY_VERSION="23.1.4"
 
+# Static ccache for CI (host runners and Debian/Fedora packaging containers).
+# Ubuntu 24.04 ships ccache 4.9.1, which rejects -fprofile-update=atomic used
+# by scripts/coverage.sh; 4.10+ caches coverage builds natively.
+export DISH_CCACHE_VERSION="4.14.4"
+export DISH_CCACHE_SHA256_LINUX_X86_64="0bc8e7d2f7f23a9c31d824955d51e6b61eb4ffbe32ae2615696769d87c3a07a2" # ccache-4.14.4-linux-x86_64-musl-static.tar.gz
+
 # SDL2 built from source for the AppImage (jammy's 2.0.20 is below the floor)
 # and as a Flatpak module. The floor the code needs is in CMakeLists.txt.
 export DISH_SDL2_VERSION="2.32.10"

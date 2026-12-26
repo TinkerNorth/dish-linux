@@ -52,7 +52,8 @@ jobs:
         uses: ./.github/actions/setup-build-deps
         with:
           cache-key: ci-${{ matrix.compiler }}
-          extra-packages: clang
+          max-size: ${{ matrix.compiler == 'gcc' && '650M' || '450M' }}
+          extra-packages: ${{ matrix.compiler == 'clang' && 'clang' || '' }}
 
       # Not apt: noble ships Qt 6.4.2 and this project's floor is 6.7. The
       # action pulls the official binaries and exports CMAKE_PREFIX_PATH.
@@ -81,8 +82,17 @@ jobs:
         if: env.DISH_LINTS == 'true'
         run: ./scripts/check-format.sh
 
+      - name: Restore clang-tidy cache
+        if: env.DISH_LINTS == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/clang-tidy-cache
+          key: clang-tidy-v1-${{ hashFiles('.clang-tidy', 'scripts/tools.sh', 'CMakeLists.txt', 'src/**') }}
+          restore-keys: |
+            clang-tidy-v1-
+
       - name: Configure (Debug, tests on)
-        run: cmake --preset debug
+        run: cmake --preset debug -DDISH_TEST_SHARDS=12
 
       - name: Build
         run: cmake --build --preset debug --parallel
@@ -111,12 +121,14 @@ jobs:
 
       - name: clang-tidy
         if: env.DISH_LINTS == 'true'
+        env:
+          DISH_TIDY_CACHE_DIR: ${{ runner.temp }}/clang-tidy-cache
         run: ./scripts/check-tidy.sh
 
       # The input-path bench (tools/bench) builds here too, so ctest runs its
       # --smoke against the configuration that ships.
       - name: Configure (Release, tests on)
-        run: cmake --preset release -DDISH_BUILD_BENCH=ON
+        run: cmake --preset release -DDISH_BUILD_BENCH=ON -DDISH_TEST_SHARDS=12
 
       - name: Build release
         run: cmake --build --preset release --parallel
@@ -171,6 +183,7 @@ jobs:
         uses: ./.github/actions/setup-build-deps
         with:
           cache-key: san-${{ matrix.san }}
+          max-size: "550M"
 
       - name: Set up Qt
         uses: ./.github/actions/setup-qt
@@ -179,6 +192,10 @@ jobs:
         env:
           SAN: ${{ matrix.san }}
         run: ./scripts/sanitize.sh "$SAN"
+
+      - name: ccache statistics
+        if: always()
+        run: ccache --show-stats
 
   # The lock-law ratchet (tests/test_lock_laws.cpp) and the statistics half of
   # tests/test_tracked_mutex.cpp exist only in a DISH_LOCK_STATS build, which no
@@ -196,13 +213,18 @@ jobs:
       - name: Set up build dependencies
         uses: ./.github/actions/setup-build-deps
         with:
-          cache-key: lockstats
+          cache-key: lockstats-plain
+          max-size: "400M"
 
       - name: Set up Qt
         uses: ./.github/actions/setup-qt
 
       - name: Build and run the lock-statistics suite
         run: ./scripts/lock-stats.sh
+
+      - name: ccache statistics
+        if: always()
+        run: ccache --show-stats
 
   # The lock laws drive every hot-path thread at once over the real objects
   # (tests/HotPathRig.h, which the bench shares), as no plain-build test does,
@@ -225,6 +247,7 @@ jobs:
         uses: ./.github/actions/setup-build-deps
         with:
           cache-key: lockstats-san-${{ matrix.san }}
+          max-size: "250M"
 
       - name: Set up Qt
         uses: ./.github/actions/setup-qt
@@ -260,6 +283,13 @@ jobs:
       - name: Install build and packaging dependencies
         run: ./scripts/package-deps.sh deb
 
+      - name: Set up ccache
+        uses: ./.github/actions/setup-ccache
+        with:
+          cache-key: package-deb
+          max-size: "300M"
+          include-tests: "false"
+
       # Configure + build + cpack live in scripts/build-deb.sh (the `package`
       # preset), the same path release.yml's deb job runs.
       # With a DSN, as release.yml builds it (the SDK is compiled in only when
@@ -269,6 +299,10 @@ jobs:
         env:
           DISH_SENTRY_DSN: https://public@o0.ingest.sentry.invalid/0
         run: ./scripts/build-deb.sh
+
+      - name: ccache statistics
+        if: always()
+        run: ccache --show-stats
 
       # release.yml builds this package with the SENTRY_DSN secret, which
       # compiles the Sentry SDK in; the package installed and launched below
@@ -313,11 +347,22 @@ jobs:
       - name: Install build and packaging dependencies
         run: ./scripts/package-deps.sh rpm
 
+      - name: Set up ccache
+        uses: ./.github/actions/setup-ccache
+        with:
+          cache-key: package-rpm
+          max-size: "300M"
+          include-tests: "false"
+
       # With a DSN that resolves nowhere, as the .deb above.
       - name: Build the .rpm
         env:
           DISH_SENTRY_DSN: https://public@o0.ingest.sentry.invalid/0
         run: ./scripts/build-rpm.sh
+
+      - name: ccache statistics
+        if: always()
+        run: ccache --show-stats
 
       # As for the .deb: the binary release.yml builds links the Sentry SDK.
       - name: The .rpm carries the Sentry SDK, as a release's does
@@ -413,6 +458,7 @@ jobs:
         uses: ./.github/actions/setup-build-deps
         with:
           cache-key: coverage
+          max-size: "500M"
           extra-packages: lcov
 
       - name: Set up Qt
@@ -428,6 +474,10 @@ jobs:
             sed -n '/^Summary coverage rate/,$p' coverage-summary.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: ccache statistics
+        if: always()
+        run: ccache --show-stats
 
       - name: Upload coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -454,6 +504,8 @@ jobs:
         uses: ./.github/actions/setup-build-deps
         with:
           cache-key: ci-sentry
+          max-size: "300M"
+          include-tests: "false"
           extra-packages: libcurl4-openssl-dev
 
       - name: Set up Qt
@@ -461,3 +513,7 @@ jobs:
 
       - name: Build and check the Sentry build
         run: ./scripts/check-sentry-build.sh
+
+      - name: ccache statistics
+        if: always()
+        run: ccache --show-stats

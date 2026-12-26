@@ -10,6 +10,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-cmake --preset debug -B build-lockstats -DDISH_LOCK_STATS=ON
+cmake --preset debug -B build-lockstats -DDISH_LOCK_STATS=ON -DDISH_TEST_SHARDS=12
 cmake --build build-lockstats --parallel --target DishTests DishLockLawTests
 (cd build-lockstats && QT_QPA_PLATFORM=offscreen ctest --output-on-failure --parallel)

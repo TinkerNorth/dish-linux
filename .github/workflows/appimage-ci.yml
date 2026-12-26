@@ -45,6 +45,10 @@ jobs:
           DISH_SENTRY_DSN: https://public@o0.ingest.sentry.invalid/0
         run: scripts/build-appimage.sh
 
+      - name: ccache statistics
+        if: always()
+        run: ccache --show-stats
+
       # The bill of materials of what the packages carry, from this build and
       # the pins, the document release.yml ships beside the AppImage; checked
       # against the libraries the Licenses screen lists.

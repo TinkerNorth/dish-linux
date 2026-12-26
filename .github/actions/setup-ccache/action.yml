@@ -1,0 +1,76 @@
+name: Set up ccache
+description: >
+  Installs the pinned static ccache binary from scripts/tools.sh, restores its
+  GitHub Actions cache under runner.temp (so host runners and Debian/Fedora
+  packaging containers use the exact same path), and exports CMake's compiler
+  launcher variables.
+
+inputs:
+  cache-key:
+    description: "Unique bucket name separating this job's cache from every other job's."
+    required: true
+  max-size:
+    description: "Compressed on-disk ccache max_size (e.g. 500M, 650M)."
+    required: false
+    default: "500M"
+  include-tests:
+    description: "Whether test/bench file changes should rotate the primary cache key."
+    required: false
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Install pinned ccache
+      shell: bash
+      run: |
+        set -euo pipefail
+        source scripts/tools.sh
+        bin_dir="${RUNNER_TEMP}/ccache-bin"
+        mkdir -p "${bin_dir}"
+        if [ ! -x "${bin_dir}/ccache" ]; then
+          archive="${RUNNER_TEMP}/ccache-${DISH_CCACHE_VERSION}.tar.gz"
+          fetch_pinned \
+            "https://github.com/ccache/ccache/releases/download/v${DISH_CCACHE_VERSION}/ccache-${DISH_CCACHE_VERSION}-linux-x86_64-musl-static.tar.gz" \
+            "${archive}" "${DISH_CCACHE_SHA256_LINUX_X86_64}"
+          tar -xzf "${archive}" --strip-components=1 -C "${bin_dir}" \
+            "ccache-${DISH_CCACHE_VERSION}-linux-x86_64-musl-static/ccache"
+          rm -f "${archive}"
+          chmod +x "${bin_dir}/ccache"
+        fi
+        echo "${bin_dir}" >> "$GITHUB_PATH"
+        "${bin_dir}/ccache" --version | head -1
+
+    - name: Restore compiler cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/ccache
+        key: ccache-v2-${{ inputs.cache-key }}-${{ hashFiles('CMakeLists.txt', 'CMakePresets.json', 'src/**', 'third_party/**', 'resources/**', 'translations/**', 'scripts/tools.sh') }}-${{ inputs.include-tests == 'true' && hashFiles('tests/**', 'tools/**') || 'notests' }}
+        restore-keys: |
+          ccache-v2-${{ inputs.cache-key }}-
+
+    - name: Configure ccache
+      shell: bash
+      env:
+        CCACHE_MAX_SIZE: ${{ inputs.max-size }}
+      run: |
+        set -euo pipefail
+        export CCACHE_DIR="${RUNNER_TEMP}/ccache"
+        mkdir -p "${CCACHE_DIR}"
+        ccache --set-config max_size="${CCACHE_MAX_SIZE}"
+        ccache --set-config compression=true
+        ccache --set-config compression_level=6
+        # Qt's generated moc/qmlcachegen sources differ only by absolute path
+        # between the Debug and Release trees; without this every second build
+        # is a full miss. gcno_cwd lets ccache 4.10+ cache coverage builds that
+        # pass -fprofile-abs-path and -fprofile-update=atomic.
+        ccache --set-config hash_dir=false
+        ccache --set-config sloppiness=locale,time_macros,gcno_cwd
+        ccache --zero-stats
+        # CMake reads these as the launcher defaults, so the presets and the
+        # scripts stay free of ccache.
+        {
+          echo "CCACHE_DIR=${CCACHE_DIR}"
+          echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
+          echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+        } >> "$GITHUB_ENV"

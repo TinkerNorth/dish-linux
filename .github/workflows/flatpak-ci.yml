@@ -25,22 +25,54 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Install flatpak-builder
         run: |
           set -eux
           sudo apt-get update
           # elfutils: flatpak-builder shells out to eu-strip while finishing
           # a module. librsvg2-common: export validates the app icon with the
-          # host's gdk-pixbuf, which needs the SVG loader.
-          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils librsvg2-common ca-certificates
+          # host's gdk-pixbuf, which needs the SVG loader. ostree + zstd: keep
+          # the cached .flatpak-builder OSTree repo pruned and fast to archive.
+          sudo apt-get install -y --no-install-recommends \
+            flatpak flatpak-builder elfutils librsvg2-common ca-certificates ostree zstd
 
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Cached per manifest: reuses built libsodium and sdl2 stages and
+      # downloaded archives until the manifest changes.
+      - name: Restore Flatpak module cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          persist-credentials: false
+          path: |
+            .flatpak-builder/cache
+            .flatpak-builder/downloads
+          key: flatpak-deps-v1-${{ hashFiles('packaging/flatpak/com.tinkernorth.Dish.yml') }}
+          restore-keys: |
+            flatpak-deps-v1-
+
+      # Compiler cache bind-mounted at /run/ccache by flatpak-builder --ccache.
+      - name: Restore Flatpak compiler cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .flatpak-builder/ccache
+          key: flatpak-ccache-v1-${{ hashFiles('CMakeLists.txt', 'src/**', 'third_party/**', 'resources/**', 'translations/**', 'packaging/flatpak/com.tinkernorth.Dish.yml') }}
+          restore-keys: |
+            flatpak-ccache-v1-
 
       - name: Build and export the bundle
         run: ./scripts/build-flatpak.sh
+
+      - name: Prune Flatpak OSTree cache
+        if: always()
+        run: |
+          set -euo pipefail
+          rm -rf .flatpak-builder/cache/tmp
+          if [ -f .flatpak-builder/cache/config ]; then
+            ostree prune --repo=.flatpak-builder/cache --refs-only --depth=0 || true
+          fi
 
       # The three facts release.yml relies on: the app carries the DSN, the
       # SDK is linked, and the finished module left the debug files the
