@@ -230,7 +230,7 @@ void destroyPipeline(const GstApi& api, BuiltPipeline& built) noexcept {
     built.appsink = nullptr;
 }
 
-bool buildPipeline(const GstApi& api, bool isHevc, GstHwBackendKind kind,
+bool buildPipeline(const GstApi& api, bool isHevc, GstHwBackendKind kind, bool preferP010,
                    BuiltPipeline& out) noexcept {
     out = BuiltPipeline{};
     const char* parserName = isHevc ? "h265parse" : "h264parse";
@@ -265,10 +265,15 @@ bool buildPipeline(const GstApi& api, bool isHevc, GstHwBackendKind kind,
         return false;
     }
 
-    const char* inCapsStr = isHevc ? "video/x-h265,stream-format=byte-stream,alignment=au"
+    const char* inCapsStr = isHevc ? (preferP010 ? "video/x-h265,stream-format=byte-stream,"
+                                                   "alignment=au,profile=main-10"
+                                                 : "video/x-h265,stream-format=byte-stream,"
+                                                   "alignment=au")
                                    : "video/x-h264,stream-format=byte-stream,alignment=au";
+    const char* outCapsStr =
+        preferP010 ? "video/x-raw,format=P010_10LE" : "video/x-raw,format={NV12,P010_10LE}";
     void* inCaps = api.capsFromString(inCapsStr);
-    void* outCaps = api.capsFromString("video/x-raw,format=NV12");
+    void* outCaps = api.capsFromString(outCapsStr);
     if (inCaps == nullptr || outCaps == nullptr) {
         if (inCaps != nullptr) { api.miniObjectUnref(inCaps); }
         if (outCaps != nullptr) { api.miniObjectUnref(outCaps); }
@@ -311,21 +316,22 @@ bool busHasError(const GstApi& api, void* bus) noexcept {
     return true;
 }
 
-bool copyNv12(const std::uint8_t* ySrc, std::size_t ySrcStride, const std::uint8_t* uvSrc,
-              std::size_t uvSrcStride, std::uint32_t width, std::uint32_t height,
-              VideoFrame& dst) noexcept {
+bool copySemiPlanar(const std::uint8_t* ySrc, std::size_t ySrcStride, const std::uint8_t* uvSrc,
+                    std::size_t uvSrcStride, std::uint32_t width, std::uint32_t height, bool isP010,
+                    VideoFrame& dst) noexcept {
     const std::uint32_t uvW = (width + 1U) / 2U;
     const std::uint32_t uvH = (height + 1U) / 2U;
-    const std::uint32_t uvRowBytes = uvW * 2U;
-    if (ySrc == nullptr || uvSrc == nullptr || ySrcStride < width || uvSrcStride < uvRowBytes) {
+    const std::uint32_t yRowBytes = isP010 ? (width * 2U) : width;
+    const std::uint32_t uvRowBytes = isP010 ? (uvW * 4U) : (uvW * 2U);
+    if (ySrc == nullptr || uvSrc == nullptr || ySrcStride < yRowBytes || uvSrcStride < uvRowBytes) {
         return false;
     }
 
     dst.dmaBuf.reset();
     dst.width = width;
     dst.height = height;
-    dst.format = VideoPixelFormat::Nv12;
-    dst.yStride = width;
+    dst.format = isP010 ? VideoPixelFormat::P010 : VideoPixelFormat::Nv12;
+    dst.yStride = yRowBytes;
     dst.uvStride = uvRowBytes;
     dst.yPlane.resize(static_cast<std::size_t>(dst.yStride) * static_cast<std::size_t>(height));
     dst.uvPlane.resize(static_cast<std::size_t>(dst.uvStride) * static_cast<std::size_t>(uvH));
@@ -333,7 +339,7 @@ bool copyNv12(const std::uint8_t* ySrc, std::size_t ySrcStride, const std::uint8
     for (std::uint32_t row = 0U; row < height; ++row) {
         std::memcpy(dst.yPlane.data() +
                         (static_cast<std::size_t>(row) * static_cast<std::size_t>(dst.yStride)),
-                    ySrc + (static_cast<std::size_t>(row) * ySrcStride), width);
+                    ySrc + (static_cast<std::size_t>(row) * ySrcStride), yRowBytes);
     }
     for (std::uint32_t row = 0U; row < uvH; ++row) {
         std::memcpy(dst.uvPlane.data() +
@@ -343,6 +349,13 @@ bool copyNv12(const std::uint8_t* ySrc, std::size_t ySrcStride, const std::uint8
     return true;
 }
 
+bool colorimetryIsHdr10(const char* colorimetry) noexcept {
+    if (colorimetry == nullptr) { return false; }
+    return std::strstr(colorimetry, "bt2100-pq") != nullptr ||
+           std::strstr(colorimetry, "smpte2084") != nullptr ||
+           std::strstr(colorimetry, "bt2020") != nullptr;
+}
+
 } // namespace
 
 bool probeGStreamerHwDecoder(bool isHevc, GstHwBackendKind kind) noexcept {
@@ -350,7 +363,7 @@ bool probeGStreamerHwDecoder(bool isHevc, GstHwBackendKind kind) noexcept {
     if (!api.loaded) { return false; }
 
     BuiltPipeline built;
-    if (!buildPipeline(api, isHevc, kind, built)) { return false; }
+    if (!buildPipeline(api, isHevc, kind, /*preferP010=*/false, built)) { return false; }
 
     const int rc = api.elementSetState(built.pipeline, kGstStateReady);
     const bool ok = (rc != kGstStateChangeFailure) && !busHasError(api, built.bus);
@@ -358,13 +371,30 @@ bool probeGStreamerHwDecoder(bool isHevc, GstHwBackendKind kind) noexcept {
     return ok;
 }
 
-bool GStreamerHwSession::open(bool isHevc, GstHwBackendKind kind) noexcept {
+bool probeGStreamerHwHdr10(GstHwBackendKind kind) noexcept {
+    const GstApi& api = gstApi();
+    if (!api.loaded) { return false; }
+
+    BuiltPipeline built;
+    if (!buildPipeline(api, /*isHevc=*/true, kind, /*preferP010=*/true, built)) { return false; }
+
+    const int rc = api.elementSetState(built.pipeline, kGstStateReady);
+    const bool ok = (rc != kGstStateChangeFailure) && !busHasError(api, built.bus);
+    destroyPipeline(api, built);
+    return ok;
+}
+
+bool GStreamerHwSession::open(bool isHevc, GstHwBackendKind kind, bool preferP010) noexcept {
     close();
     const GstApi& api = gstApi();
     if (!api.loaded) { return false; }
 
     BuiltPipeline built;
-    if (!buildPipeline(api, isHevc, kind, built)) { return false; }
+    if (!buildPipeline(api, isHevc, kind, preferP010, built)) {
+        if (!preferP010 || !buildPipeline(api, isHevc, kind, /*preferP010=*/false, built)) {
+            return false;
+        }
+    }
 
     if (api.elementSetState(built.pipeline, kGstStatePlaying) == kGstStateChangeFailure ||
         busHasError(api, built.bus)) {
@@ -447,6 +477,10 @@ GstPullStatus GStreamerHwSession::pullFrame(VideoFrame& dst, std::uint32_t& outF
     dst.range = (colorimetry != nullptr && colorimetry[0] == '1' && colorimetry[1] == ':')
                     ? VideoColorRange::Full
                     : VideoColorRange::Limited;
+    const char* formatStr = api.structureGetString(structure, "format");
+    const bool isP010 = formatStr != nullptr && std::strcmp(formatStr, "P010_10LE") == 0;
+    dst.colorSpace = colorimetryIsHdr10(colorimetry) ? dish::screen::VideoColorSpace::Bt2020PqHdr10
+                                                     : dish::screen::VideoColorSpace::Bt709Sdr;
 
     const auto* buf = static_cast<const GstBufferLayout*>(rawBuf);
     if (buf->pts != kGstClockTimeNone) {
@@ -468,10 +502,10 @@ GstPullStatus GStreamerHwSession::pullFrame(VideoFrame& dst, std::uint32_t& outF
         if (api.videoMetaMap(meta, 0U, &mapY, &yPtr, &yStride, kGstMapRead) != 0) {
             if (api.videoMetaMap(meta, 1U, &mapUv, &uvPtr, &uvStride, kGstMapRead) != 0) {
                 if (yStride > 0 && uvStride > 0) {
-                    copied = copyNv12(static_cast<const std::uint8_t*>(yPtr),
-                                      static_cast<std::size_t>(yStride),
-                                      static_cast<const std::uint8_t*>(uvPtr),
-                                      static_cast<std::size_t>(uvStride), uw, uh, dst);
+                    copied = copySemiPlanar(
+                        static_cast<const std::uint8_t*>(yPtr), static_cast<std::size_t>(yStride),
+                        static_cast<const std::uint8_t*>(uvPtr), static_cast<std::size_t>(uvStride),
+                        uw, uh, isP010, dst);
                 }
                 api.videoMetaUnmap(meta, 1U, &mapUv);
             }
@@ -480,16 +514,17 @@ GstPullStatus GStreamerHwSession::pullFrame(VideoFrame& dst, std::uint32_t& outF
     } else {
         GstMapInfoLayout mapFull{};
         if (api.bufferMap(rawBuf, &mapFull, kGstMapRead) != 0) {
-            const std::uint32_t srcStride = (uw + 3U) & ~3U;
+            const std::uint32_t rowBytes = isP010 ? (uw * 2U) : uw;
+            const std::uint32_t srcStride = (rowBytes + 3U) & ~3U;
             const std::uint32_t alignedH = (uh + 1U) & ~1U;
             const std::size_t uvOffset =
                 static_cast<std::size_t>(srcStride) * static_cast<std::size_t>(alignedH);
             const auto uvRows = static_cast<std::size_t>((uh + 1U) / 2U);
             const std::size_t needed = uvOffset + (static_cast<std::size_t>(srcStride) * uvRows);
             if (mapFull.data != nullptr && mapFull.size >= needed) {
-                copied = copyNv12(mapFull.data, static_cast<std::size_t>(srcStride),
-                                  mapFull.data + uvOffset, static_cast<std::size_t>(srcStride), uw,
-                                  uh, dst);
+                copied = copySemiPlanar(mapFull.data, static_cast<std::size_t>(srcStride),
+                                        mapFull.data + uvOffset,
+                                        static_cast<std::size_t>(srcStride), uw, uh, isP010, dst);
             }
             api.bufferUnmap(rawBuf, &mapFull);
         }

@@ -15,6 +15,7 @@
 #include "core/moonlight/MoonlightTelemetry.h"
 #include "core/moonlight/MoonlightTouchDiffer.h"
 #include "core/screen/MediaCrypto.h"
+#include "core/screen/ScreenTelemetry.h"
 #include "core/screen/ScreenWire.h"
 #include "core/screen/StreamClock.h"
 #include "core/screen/ViewerLink.h"
@@ -749,6 +750,7 @@ TEST_CASE("lock law 8: Protocol 6 media hot paths take zero locks on MediaReceiv
     decLink.takesKeyframe.store(true, std::memory_order_release);
     scr::SoundLink sndLink;
     scr::ViewerCounters counters;
+    scr::ScreenTelemetryMailbox telemetryMailbox;
     sscr::VideoFrameExchange exchange;
 
     sscr::ScreenAudioOutput audioOut(sndLink);
@@ -826,9 +828,26 @@ TEST_CASE("lock law 8: Protocol 6 media hot paths take zero locks on MediaReceiv
         std::uint64_t pktNo = 1ULL;
         std::array<std::uint8_t, 1500> inner{};
         std::array<std::uint8_t, 1600> dgram{};
+
+        // Send a D-95 0x07 CURSOR downlink packet over the sealed lane.
+        scr::CursorMessage cur;
+        cur.visible = true;
+        cur.shapeGen = 7U;
+        cur.x = 640;
+        cur.y = 360;
+        const std::size_t cOff = scr::encodeCursor(cur, inner);
+        REQUIRE(cOff == scr::kCursorHeaderBytes);
+        const std::size_t cLen = hostDown.seal(pktNo++, inner.data(), cOff, dgram.data());
+        const ssize_t cSent =
+            ::sendto(txSock, dgram.data(), cLen, 0, reinterpret_cast<const sockaddr*>(&*rxPeer),
+                     sizeof(*rxPeer));
+        REQUIRE(cSent == static_cast<ssize_t>(cLen));
+
         for (std::uint32_t i = 1U; i <= 40U; ++i) {
             scr::VideoHeader vh;
-            vh.flags = scr::kVideoFlagKeyframe;
+            vh.flags = scr::kVideoFlagKeyframe | scr::kVideoFlagHdr10;
+            vh.capture10us = 180U;
+            vh.encode10us = 340U;
             vh.frame = i;
             vh.refFrame = 0U;
             vh.frameBytes = static_cast<std::uint32_t>(h264Frame.size());
@@ -836,7 +855,7 @@ TEST_CASE("lock law 8: Protocol 6 media hot paths take zero locks on MediaReceiv
             vh.parityShards = 0U;
             vh.shard = 0U;
             vh.sendTimeUs = static_cast<std::uint32_t>(clock.nowUs());
-            vh.captureAgeUs = 0U;
+            vh.captureAgeUs = 7'000U;
             const std::size_t vOff = scr::encodeVideoHeader(vh, inner);
             std::memcpy(inner.data() + vOff, h264Frame.data(), h264Frame.size());
             const std::size_t vLen =
@@ -868,6 +887,16 @@ TEST_CASE("lock law 8: Protocol 6 media hot paths take zero locks on MediaReceiv
                     decLink.givenBack.push(&sl, 1U);
                 }
             }
+            {
+                const dt::ScopedThreadRole decRole(dt::ThreadRole::VideoDecode);
+                scr::ScreenTelemetryPod pod{};
+                pod.captureUs = counters.captureUs.load(std::memory_order_relaxed);
+                pod.encodeUs = counters.encodeUs.load(std::memory_order_relaxed);
+                pod.hostQueueUs = counters.hostQueueUs.load(std::memory_order_relaxed);
+                pod.hdrActive = counters.hdr10Active.load(std::memory_order_relaxed) ? 1U : 0U;
+                telemetryMailbox.publish(pod);
+                static_cast<void>(telemetryMailbox.readPod());
+            }
             if (exchange.acquireLatest() != nullptr) { ++framesConsumed; }
             std::this_thread::sleep_for(5ms);
         }
@@ -890,6 +919,14 @@ TEST_CASE("lock law 8: Protocol 6 media hot paths take zero locks on MediaReceiv
     const lockstats::Snapshot snap = lockstats::snapshot();
     REQUIRE(snap.overflows == 0U);
     CHECK(audioCallbacks.load() >= 10U);
+    CHECK(counters.captureUs.load(std::memory_order_relaxed) == 1'800U);
+    CHECK(counters.encodeUs.load(std::memory_order_relaxed) == 3'400U);
+    CHECK(counters.hostQueueUs.load(std::memory_order_relaxed) == 1'800U);
+    CHECK(counters.hdr10Active.load(std::memory_order_relaxed));
+    CHECK(counters.cursorVisible.load(std::memory_order_relaxed));
+    CHECK(counters.cursorX.load(std::memory_order_relaxed) == 640);
+    CHECK(counters.cursorY.load(std::memory_order_relaxed) == 360);
+    CHECK(counters.cursorShapeGen.load(std::memory_order_relaxed) == 7U);
     if (hasSwH264) {
         CHECK(exchange.frameCount() >= 5U);
         CHECK(framesConsumed >= 1U);

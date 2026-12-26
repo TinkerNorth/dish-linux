@@ -243,6 +243,90 @@ struct SessionViewDto {
 struct HostCapabilityDto {
     bool supported = false;
     std::optional<bool> available;
+
+    bool operator==(const HostCapabilityDto&) const = default;
+};
+
+// D-95 additive strategy option reported under `capabilities.host.screen.strategies[]`
+// and `capabilities.host.sound.strategies[]`.
+struct HostStrategyOptionDto {
+    QString id;
+    bool supported = false;
+    bool available = false;
+    std::optional<QString> reason;
+
+    bool operator==(const HostStrategyOptionDto&) const = default;
+    static HostStrategyOptionDto fromJson(const QJsonObject& obj);
+};
+
+// D-95 additive virtual display driver inventory reported under
+// `capabilities.host.screen.virtualDisplayDriver`.
+struct HostVirtualDisplayDriverDto {
+    QString
+        id; // satellite|sudovda|mttvdd|kwin|mutter|hyprland|sway|gamescope|cgvirtualdisplay|none
+    bool installed = false;
+    std::optional<QString> version;
+    std::optional<QString> bundledVersion;
+    QString versionState; // current|outdated|newer|unknown
+    bool inDriverEncode = false;
+    int maxRefreshHz = 0;
+
+    bool operator==(const HostVirtualDisplayDriverDto&) const = default;
+    static HostVirtualDisplayDriverDto fromJson(const QJsonObject& obj);
+};
+
+// D-95 additive display inventory item under `capabilities.host.screen.displays[]`.
+struct HostDisplayDto {
+    QString id;
+    QString label;
+    int width = 0;
+    int height = 0;
+    int refreshHz = 0;
+    bool hdr10 = false;
+    bool primary = false;
+    bool isVirtual = false;
+
+    bool operator==(const HostDisplayDto&) const = default;
+    static HostDisplayDto fromJson(const QJsonObject& obj);
+};
+
+// D-95 additive screen capabilities under `capabilities.host.screen`.
+struct HostScreenCapabilitiesDto {
+    bool supported = false;
+    std::optional<bool> available;
+    QString strategyConfigured; // auto|virtual_driver_encode|virtual_capture|physical_mirror
+    QString strategyActive;
+    QList<HostStrategyOptionDto> strategies;
+    std::optional<HostVirtualDisplayDriverDto> virtualDisplayDriver;
+    QString hdrMode; // auto|sdr|hdr10
+    bool hdr10Supported = false;
+    std::optional<bool> hdrActive;
+    bool matchClientMode = false;
+    QString refreshMultiplier; // 1x|2x|4x|max
+    bool blankPhysicalSupported = false;
+    bool blankPhysicalEnabled = false;
+    QString encoderName;
+    bool softwareEncoder = false;
+    QList<HostDisplayDto> displays;
+    bool hasStrategyMetadata = false;
+
+    bool operator==(const HostScreenCapabilitiesDto&) const = default;
+    static HostScreenCapabilitiesDto fromJson(const QJsonObject& obj);
+};
+
+// D-95 additive sound capabilities under `capabilities.host.sound`.
+struct HostSoundCapabilitiesDto {
+    bool supported = false;
+    std::optional<bool> available;
+    QString strategyConfigured; // auto|virtual_sink|loopback_shared
+    QString strategyActive;
+    QList<HostStrategyOptionDto> strategies;
+    std::optional<bool> virtualAudioActive;
+    double periodMs = 0.0;
+    bool hasStrategyMetadata = false;
+
+    bool operator==(const HostSoundCapabilitiesDto&) const = default;
+    static HostSoundCapabilitiesDto fromJson(const QJsonObject& obj);
 };
 
 // One entry of the additive `backends[]` array: the host's full backend option
@@ -290,8 +374,10 @@ struct CapabilitiesDto {
     HostCapabilityDto hostRumble;
     bool hasHostScreen = false;
     HostCapabilityDto hostScreen;
+    HostScreenCapabilitiesDto hostScreenDetail;
     bool hasHostSound = false;
     HostCapabilityDto hostSound;
+    HostSoundCapabilitiesDto hostSoundDetail;
     // Additive; empty on satellites that predate the array.
     QList<CapabilitiesBackendDto> backends;
     // The top-level `controllerAudio` block: the host's audio switch split by

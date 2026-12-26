@@ -100,6 +100,7 @@ ApplicationWindow {
             playWindow.normalHeight = sz.height;
         }
         playWindow.priorVisibility = Window.Windowed;
+        App.preparePlayWindowFormat(playWindow, Boolean(playWindow.stateMap.hdrActive));
         playWindow.showNormal();
         App.activateWindow(playWindow, "");
         playWindow.geometryReady = true;

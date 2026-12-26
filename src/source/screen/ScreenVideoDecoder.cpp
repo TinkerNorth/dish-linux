@@ -3,6 +3,7 @@
 
 #include "source/screen/ScreenVideoDecoder.h"
 
+#include "core/screen/HdrColorMath.h"
 #include "core/thread/TrackedMutex.h"
 #include "source/screen/GStreamerHwDecoder.h"
 
@@ -411,10 +412,23 @@ std::vector<std::uint8_t> makeHevcProbePacket() {
     };
 }
 
-bool probeVulkanDecodeSupport(VideoCodecId codecId, OpenedCodec& probe) noexcept {
+// Minimal valid 16x16 HEVC Main10 (10-bit 4:2:0, BT.2020 + SMPTE ST 2084 PQ
+// VUI) Annex-B VPS + SPS + PPS + IDR_N_LP slice used to probe whether a Linux
+// hardware decoder (Vulkan Video / VA-API / NVDEC) supports HEVC Main10 + P010.
+std::vector<std::uint8_t> makeHevcMain10ProbePacket() {
+    return {
+        0x00, 0x00, 0x00, 0x01, 0x40, 0x01, 0x0C, 0x01, 0xFF, 0xFF, 0x02, 0x20, 0x00, 0x00,
+        0x03, 0x00, 0x90, 0x00, 0x00, 0x03, 0x00, 0x00, 0x03, 0x00, 0x1E, 0x95, 0x98, 0x09,
+        0x00, 0x00, 0x00, 0x01, 0x42, 0x01, 0x01, 0x02, 0x20, 0x00, 0x00, 0x03, 0x00, 0x90,
+        0x00, 0x00, 0x03, 0x00, 0x00, 0x03, 0x00, 0x1E, 0xA0, 0x88, 0x44, 0xD9, 0x65, 0x66,
+        0xAB, 0xCA, 0xF0, 0x16, 0xA1, 0x22, 0x01, 0x20, 0x80, 0x00, 0x00, 0x03, 0x00, 0x80,
+        0x00, 0x00, 0x0C, 0x84, 0x00, 0x00, 0x00, 0x01, 0x44, 0x01, 0xC1, 0x73, 0xD0, 0x89,
+        0x00, 0x00, 0x00, 0x01, 0x28, 0x01, 0xAF, 0x1D, 0x80, 0xEE, 0x23, 0x8C, 0x24,
+    };
+}
+
+bool probeHwPacketDecode(OpenedCodec& probe, std::vector<std::uint8_t> data) noexcept {
     if (probe.ctx == nullptr || probe.hwState == nullptr) { return false; }
-    std::vector<std::uint8_t> data =
-        codecId == VideoCodecId::Hevc ? makeHevcProbePacket() : makeH264ProbePacket();
     data.resize(data.size() + AV_INPUT_BUFFER_PADDING_SIZE, 0U);
 
     AVPacket* pkt = av_packet_alloc();
@@ -438,6 +452,12 @@ bool probeVulkanDecodeSupport(VideoCodecId codecId, OpenedCodec& probe) noexcept
     av_frame_free(&frame);
     av_packet_free(&pkt);
     return ok;
+}
+
+bool probeVulkanDecodeSupport(VideoCodecId codecId, OpenedCodec& probe) noexcept {
+    std::vector<std::uint8_t> data =
+        codecId == VideoCodecId::Hevc ? makeHevcProbePacket() : makeH264ProbePacket();
+    return probeHwPacketDecode(probe, std::move(data));
 }
 
 bool tryOpenBackend(VideoCodecId codecId, DecoderBackend backend, OpenedCodec& out) noexcept {
@@ -754,6 +774,7 @@ VideoCapabilities probeVideoCapabilities() {
         ProbedVideoCodec entry;
         entry.codec = codec;
         entry.wireName = videoCodecWireName(codec);
+        bool hwMain10Ok = false;
         for (const DecoderBackend backend : kLadder) {
             OpenedCodec probe;
             if (!tryOpenBackend(codec, backend, probe)) { continue; }
@@ -763,7 +784,19 @@ VideoCapabilities probeVideoCapabilities() {
             }
             entry.backends.push_back(backend);
             probe.reset();
+
+            if (codec == VideoCodecId::Hevc && !hwMain10Ok &&
+                (backend == DecoderBackend::Vulkan || backend == DecoderBackend::Vaapi ||
+                 backend == DecoderBackend::Cuda)) {
+                OpenedCodec main10Probe;
+                if (tryOpenBackend(codec, backend, main10Probe)) {
+                    hwMain10Ok = probeHwPacketDecode(main10Probe, makeHevcMain10ProbePacket());
+                    main10Probe.reset();
+                }
+            }
         }
+        entry.hdr10 = codec == VideoCodecId::Hevc &&
+                      dish::screen::shouldAdvertiseHdr10(hwMain10Ok, hwMain10Ok, hwMain10Ok);
 #ifdef DISH_HAS_OPENH264
         if (codec == VideoCodecId::H264 &&
             std::find(entry.backends.begin(), entry.backends.end(), DecoderBackend::Software) ==
@@ -797,12 +830,16 @@ VideoCapabilities probeVideoCapabilities() {
         entry.codec = codec;
         entry.wireName = videoCodecWireName(codec);
         const bool isHevc = codec == VideoCodecId::Hevc;
+        bool gstHdr10Ok = false;
         for (const DecoderBackend backend : kGstLadder) {
             const auto gstKind = toGstBackendKind(backend);
             if (gstKind.has_value() && probeGStreamerHwDecoder(isHevc, *gstKind)) {
                 entry.backends.push_back(backend);
+                if (isHevc && !gstHdr10Ok && probeGStreamerHwHdr10(*gstKind)) { gstHdr10Ok = true; }
             }
         }
+        entry.hdr10 =
+            isHevc && dish::screen::shouldAdvertiseHdr10(gstHdr10Ok, gstHdr10Ok, gstHdr10Ok);
 #ifdef DISH_HAS_OPENH264
         if (codec == VideoCodecId::H264) {
             OpenedOpenH264 probe;
@@ -870,11 +907,12 @@ ScreenVideoDecoder::ScreenVideoDecoder(VideoCodecId codec,
                                        std::uint32_t expectedFps, dish::screen::DecoderLink& link,
                                        const dish::screen::StreamClock& clock,
                                        VideoFrameExchange& exchange, const Callbacks& callbacks,
-                                       int externalWakeFd)
+                                       int externalWakeFd, bool streamHdr10,
+                                       std::uint32_t maxFrameBytes)
     : codec_(codec), ladder_(ladder), expectedFps_(expectedFps > 0U ? expectedFps : 60U),
       link_(link), clock_(clock), exchange_(exchange), callbacks_(callbacks),
       wakeFd_(externalWakeFd >= 0 ? externalWakeFd : openWakeFd()), ownsWakeFd_(externalWakeFd < 0),
-      impl_(new Impl()) {}
+      streamHdr10_(streamHdr10), maxFrameBytes_(maxFrameBytes), impl_(new Impl()) {}
 
 ScreenVideoDecoder::~ScreenVideoDecoder() {
     stop();
@@ -892,7 +930,7 @@ bool ScreenVideoDecoder::openAtLadderIndex(std::size_t index) noexcept {
     for (std::size_t i = index; i < ladder_.size(); ++i) {
         const DecoderBackend backend = ladder_[i];
         if (const auto gstKind = toGstBackendKind(backend); gstKind.has_value()) {
-            if (impl_->gst.open(codec_ == VideoCodecId::Hevc, *gstKind)) {
+            if (impl_->gst.open(codec_ == VideoCodecId::Hevc, *gstKind, streamHdr10_)) {
                 impl_->engine = Impl::Engine::GStreamer;
                 ladderIndex_ = i;
                 activeBackend_.store(backend, std::memory_order_release);
@@ -973,7 +1011,10 @@ void ScreenVideoDecoder::run() noexcept {
 
     dish::screen::DecoderLoad load;
     std::vector<std::uint8_t> packetBuf;
-    packetBuf.reserve(std::size_t{256U} * std::size_t{1024U});
+    const std::size_t initialPacketCap =
+        std::max<std::size_t>(maxFrameBytes_, std::size_t{256U} * std::size_t{1024U}) +
+        kInputBufferPadding;
+    packetBuf.reserve(initialPacketCap);
 
     std::size_t consecutiveErrors = 0U;
     std::array<std::uint64_t, kFpsWindowFrames> frameTimes{};
@@ -982,6 +1023,7 @@ void ScreenVideoDecoder::run() noexcept {
     bool lastPublishedBehind = false;
     std::uint64_t lastSubmittedUs = 0ULL;
     std::uint32_t lastSubmittedFrameId = 0U;
+    bool lastSubmittedHdr10 = streamHdr10_;
 
     auto publishLoad = [&](std::uint64_t atUs) noexcept {
         load.judge(link_.ready.depth(), atUs);
@@ -1067,6 +1109,9 @@ void ScreenVideoDecoder::run() noexcept {
             dst.frameId = outFrameId;
             dst.captureTimeUs = submitUs;
             dst.decodedAtUs = decodedUs;
+            if (streamHdr10_ || lastSubmittedHdr10) {
+                dst.colorSpace = dish::screen::VideoColorSpace::Bt2020PqHdr10;
+            }
             finishDecodedFrame(outFrameId, submitUs, decodedUs, true);
         }
         return true;
@@ -1133,6 +1178,7 @@ void ScreenVideoDecoder::run() noexcept {
             const std::uint64_t submitUs = clock_.nowUs();
             lastSubmittedUs = submitUs;
             lastSubmittedFrameId = ready.frame;
+            lastSubmittedHdr10 = ready.hdr10 || streamHdr10_;
             load.given(ready.frame, submitUs);
             if (!impl_->gst.pushAccessUnit(packetBuf.data(), ready.len, ready.frame)) {
                 bool didFallback = false;
@@ -1177,6 +1223,7 @@ void ScreenVideoDecoder::run() noexcept {
                 dst.captureTimeUs = submitUs;
                 dst.decodedAtUs = decodedUs;
                 dst.range = VideoColorRange::Limited;
+                dst.colorSpace = dish::screen::VideoColorSpace::Bt709Sdr;
 
                 const bool published =
                     copyI420ToNv12(ySrc, sys.iStride[0], uSrc, sys.iStride[1], vSrc, sys.iStride[1],
@@ -1251,6 +1298,15 @@ void ScreenVideoDecoder::run() noexcept {
                     dst.range = impl_->frame->color_range == AVCOL_RANGE_JPEG
                                     ? VideoColorRange::Full
                                     : VideoColorRange::Limited;
+                    const bool frameSignalsHdr10 =
+                        ready.hdr10 || streamHdr10_ ||
+                        impl_->frame->color_trc == AVCOL_TRC_SMPTE2084 ||
+                        (impl_->frame->color_primaries == AVCOL_PRI_BT2020 &&
+                         (impl_->frame->format == AV_PIX_FMT_P010LE ||
+                          impl_->frame->format == AV_PIX_FMT_YUV420P10LE));
+                    dst.colorSpace = frameSignalsHdr10
+                                         ? dish::screen::VideoColorSpace::Bt2020PqHdr10
+                                         : dish::screen::VideoColorSpace::Bt709Sdr;
 
                     bool published = false;
                     const bool isHw = impl_->frame->hw_frames_ctx != nullptr ||

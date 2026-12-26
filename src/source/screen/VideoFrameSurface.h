@@ -9,6 +9,8 @@
 
 #pragma once
 
+#include "core/screen/HdrColorMath.h"
+
 #include <unistd.h>
 
 #include <array>
@@ -107,6 +109,7 @@ struct VideoFrame {
     std::uint32_t height = 0U;
     VideoPixelFormat format = VideoPixelFormat::Nv12;
     VideoColorRange range = VideoColorRange::Limited;
+    dish::screen::VideoColorSpace colorSpace = dish::screen::VideoColorSpace::Bt709Sdr;
     std::uint64_t captureTimeUs = 0ULL;
     std::uint64_t decodedAtUs = 0ULL;
 
@@ -120,10 +123,19 @@ struct VideoFrame {
     std::vector<std::uint8_t> uvPlane;
     std::uint32_t uvStride = 0U;
 
+    bool isHdr10() const noexcept {
+        return colorSpace == dish::screen::VideoColorSpace::Bt2020PqHdr10;
+    }
+
     bool valid() const noexcept {
         if (width == 0U || height == 0U) { return false; }
         if (dmaBuf.has_value() && dmaBuf->planeCount >= 2U) { return true; }
-        return !yPlane.empty() && !uvPlane.empty() && yStride >= width && uvStride >= width;
+        const std::uint32_t uvW = (width + 1U) / 2U;
+        const std::uint32_t minYStride = format == VideoPixelFormat::P010 ? (width * 2U) : width;
+        const std::uint32_t minUvStride =
+            format == VideoPixelFormat::P010 ? (uvW * 4U) : (uvW * 2U);
+        return !yPlane.empty() && !uvPlane.empty() && yStride >= minYStride &&
+               uvStride >= minUvStride;
     }
 };
 
@@ -163,8 +175,9 @@ class VideoFrameExchange {
 
     void publishWrite(std::uint32_t fps10x, std::uint32_t delayMs) noexcept {
         VideoFrame& frame = slots_[producerSlot_];
-        const std::uint64_t gen = generation_.fetch_add(1ULL, std::memory_order_release) + 1ULL;
-        frame.generation = gen;
+        const std::uint64_t serial = serial_.fetch_add(1ULL, std::memory_order_release) + 1ULL;
+        frame.generation = serial;
+        generation_.fetch_add(1ULL, std::memory_order_release);
 
         width_.store(frame.width, std::memory_order_relaxed);
         height_.store(frame.height, std::memory_order_relaxed);
@@ -181,7 +194,7 @@ class VideoFrameExchange {
 
     // Consumer side (Qt render thread exclusively). Swaps in a newer frame if
     // available and returns a pointer that remains owned by the consumer until
-    // the next acquireLatest() or reset().
+    // the next acquireLatest(). Never races with publishClear() / clear().
     const VideoFrame* acquireLatest() noexcept {
         const std::uint32_t cur = shared_.load(std::memory_order_acquire);
         if ((cur & kFreshFlag) != 0U) {
@@ -193,22 +206,32 @@ class VideoFrameExchange {
         return f.valid() ? &f : nullptr;
     }
 
-    // Clears frames when stopping a stream (call only when producer is stopped).
+    // Wait-free stream-stop clear (call only once producer thread is stopped).
+    // Uses the triple-buffer producer protocol so it NEVER mutates
+    // slots_[consumerSlot_] or consumerSlot_ while the Qt render thread is live.
     void clear() noexcept {
-        for (auto& slot : slots_) {
+        auto resetSlot = [](VideoFrame& slot) noexcept {
+            slot.frameId = 0U;
             slot.width = 0U;
             slot.height = 0U;
             slot.generation = 0ULL;
+            slot.colorSpace = dish::screen::VideoColorSpace::Bt709Sdr;
             slot.dmaBuf.reset();
-        }
-        shared_.store(kInitialSharedSlot, std::memory_order_release);
-        producerSlot_ = kInitialProducerSlot;
-        consumerSlot_ = kInitialConsumerSlot;
+        };
+        // Step 1: publish an empty sentinel into shared_ via producerSlot_.
+        resetSlot(slots_[producerSlot_]);
+        const std::uint32_t packed = (producerSlot_ & kSlotMask) | kFreshFlag;
+        const std::uint32_t prev = shared_.exchange(packed, std::memory_order_acq_rel);
+        producerSlot_ = prev & kSlotMask;
+        // Step 2: immediately release any DMA-BUF held in the swapped-out
+        // shared slot (now exclusively owned by the producer).
+        resetSlot(slots_[producerSlot_]);
+
         width_.store(0U, std::memory_order_relaxed);
         height_.store(0U, std::memory_order_relaxed);
         fps10x_.store(0U, std::memory_order_relaxed);
         delayMs_.store(0U, std::memory_order_relaxed);
-        generation_.store(0ULL, std::memory_order_relaxed);
+        generation_.store(0ULL, std::memory_order_release);
     }
 
     PictureStats stats() const noexcept {
@@ -245,6 +268,7 @@ class VideoFrameExchange {
     std::atomic<std::uint32_t> fps10x_{0U};
     std::atomic<std::uint32_t> delayMs_{0U};
     std::atomic<std::uint64_t> generation_{0ULL};
+    std::atomic<std::uint64_t> serial_{0ULL};
 
     std::atomic<int> notifyFd_{-1};
     std::atomic<bool> allowDmaBuf_{true};

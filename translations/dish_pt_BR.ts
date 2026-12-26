@@ -4966,6 +4966,14 @@
         <translation>Com a tela</translation>
     </message>
     <message>
+        <source>Host pipeline</source>
+        <translation>Pipeline do PC</translation>
+    </message>
+    <message>
+        <source>Using software encoding on the PC.</source>
+        <translation>Usando codificação por software no PC.</translation>
+    </message>
+    <message>
         <source>Picture</source>
         <translation>Imagem</translation>
     </message>
@@ -5185,6 +5193,30 @@
     <message>
         <source>epoch %1/%2</source>
         <translation>época %1/%2</translation>
+    </message>
+    <message>
+        <source>Virtual display</source>
+        <translation>Tela virtual</translation>
+    </message>
+    <message>
+        <source>Physical monitor</source>
+        <translation>Monitor físico</translation>
+    </message>
+    <message>
+        <source>HDR10</source>
+        <translation>HDR10</translation>
+    </message>
+    <message>
+        <source>SDR</source>
+        <translation>SDR</translation>
+    </message>
+    <message>
+        <source>Virtual sound</source>
+        <translation>Som virtual</translation>
+    </message>
+    <message>
+        <source>Shared speakers</source>
+        <translation>Alto-falantes compartilhados</translation>
     </message>
     <message>
         <source>Not supported on Moonlight</source>
