@@ -130,6 +130,19 @@
           "url": "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html"
         }
       ]
+    },
+    {
+      "group": "com.cisco",
+      "artifact": "openh264",
+      "version": "2.6.0",
+      "name": "OpenH264",
+      "url": "https://github.com/cisco/openh264",
+      "licenses": [
+        {
+          "name": "BSD 2-Clause License",
+          "url": "https://opensource.org/license/bsd-2-clause"
+        }
+      ]
     }
   ]
 }

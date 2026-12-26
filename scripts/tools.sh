@@ -45,11 +45,10 @@ export DISH_CLANG_TIDY_VERSION="23.1.4"
 export DISH_SDL2_VERSION="2.32.10"
 export DISH_SDL2_SHA256="5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165"
 
-# Minimal decode-only LGPL FFmpeg built from source for the AppImage (jammy's
-# libavcodec58 carries GPL codecs such as libx264/libx265/libxvidcore and
-# unpatched advisories). Strictly --disable-gpl --disable-nonfree.
-export DISH_FFMPEG_VERSION="8.1.4"
-export DISH_FFMPEG_SHA256="8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac"
+# Cisco OpenH264 (BSD-2-Clause) built from source for the AppImage so the
+# self-contained bundle carries zero bundled FFmpeg and zero GPL codecs.
+export DISH_OPENH264_VERSION="2.6.0"
+export DISH_OPENH264_SHA256="558544ad358283a7ab2930d69a9ceddf913f4a51ee9bf1bfb9e377322af81a69"
 
 # Built from source only inside the Flatpak (elsewhere the distribution's own,
 # or the AppImage build host's, is linked). The Flatpak manifests repeat it.

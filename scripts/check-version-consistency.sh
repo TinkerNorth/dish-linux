@@ -123,9 +123,13 @@ for manifest in "${sideload}" "${flathub}"; do
 done
 has THIRD_PARTY.md "SDL2 ${DISH_SDL2_VERSION}" "does not name the SDL2 ${DISH_SDL2_VERSION} the AppImage and Flatpak bundle"
 
-# --- FFmpeg (AppImage minimal LGPL source build) -----------------------------
-echo "FFmpeg pin ${DISH_FFMPEG_VERSION}"
-has THIRD_PARTY.md "FFmpeg ${DISH_FFMPEG_VERSION}" "does not name the FFmpeg ${DISH_FFMPEG_VERSION} the AppImage bundles"
+# --- OpenH264 (AppImage BSD-2-Clause H.264 decoder) --------------------------
+echo "OpenH264 pin ${DISH_OPENH264_VERSION}"
+grep -Eq "^\| \[OpenH264\]\(#openh264\) \| ${DISH_OPENH264_VERSION} \|" THIRD_PARTY.md \
+    || err "THIRD_PARTY.md: the OpenH264 row is not ${DISH_OPENH264_VERSION}"
+has THIRD_PARTY.md "OpenH264 ${DISH_OPENH264_VERSION}" "does not name the OpenH264 ${DISH_OPENH264_VERSION} the AppImage bundles"
+[ "$(license_version openh264)" = "${DISH_OPENH264_VERSION}" ] \
+    || err "${licenses}: openh264 version is not ${DISH_OPENH264_VERSION}"
 
 # --- sentry-native and sentry-cli --------------------------------------------
 sentry_url="sentry-native/releases/download/${DISH_SENTRY_NATIVE_VERSION}/sentry-native.zip"

@@ -51,6 +51,8 @@ cmake -S . -B "${build_dir}/cmake" -G Ninja \
     -DDISH_BUILD_TESTS=OFF \
     -DDISH_INSTALL_UDEV_RULES=OFF \
     -DDISH_QML_AOT_CPP=ON \
+    -DDISH_USE_FFMPEG=OFF \
+    -DDISH_USE_OPENH264=ON \
     -DDISH_SENTRY_DSN="${DISH_SENTRY_DSN:-}"
 cmake --build "${build_dir}/cmake" --parallel
 DESTDIR="${appdir}" cmake --install "${build_dir}/cmake" --component Runtime
@@ -183,15 +185,15 @@ for must in "${must_have[@]}"; do
     fi
 done
 
-# Verify minimal LGPL FFmpeg was bundled and ZERO GPL codec libraries crept in.
-if ! compgen -G "${appdir}/usr/lib/libavcodec.so*" >/dev/null \
-    || ! compgen -G "${appdir}/usr/lib/libavutil.so*" >/dev/null; then
-    echo "::error::AppImage is missing LGPL libavcodec/libavutil; run scripts/build-ffmpeg.sh first" >&2
+# Verify BSD-2-Clause OpenH264 was bundled and ZERO FFmpeg or GPL/nonfree
+# codec libraries crept into the AppImage.
+if ! compgen -G "${appdir}/usr/lib/libopenh264.so*" >/dev/null; then
+    echo "::error::AppImage is missing libopenh264; run scripts/build-openh264.sh first" >&2
     exit 1
 fi
-for forbidden in libx264 libx265 libxvidcore libfaac libfdk-aac libpostproc; do
+for forbidden in libavcodec libavutil libx264 libx265 libxvidcore libfaac libfdk-aac libpostproc; do
     if compgen -G "${appdir}/usr/lib/${forbidden}*.so*" >/dev/null; then
-        echo "::error::AppImage must not bundle GPL/nonfree library ${forbidden} (found under ${appdir}/usr/lib)" >&2
+        echo "::error::AppImage must not bundle ${forbidden} (found under ${appdir}/usr/lib)" >&2
         exit 1
     fi
 done

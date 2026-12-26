@@ -48,6 +48,8 @@ set(DISH_SANITIZER "" CACHE STRING
 # never sets it, so the shipped binary has plain mutexes.
 option(DISH_LOCK_STATS "Count tracked-lock use per lock and thread role" OFF)
 option(DISH_BUILD_BENCH "Build the input-path latency bench (tools/bench)" OFF)
+option(DISH_USE_FFMPEG "Enable LGPL FFmpeg (libavcodec + libavutil) video decoding" ON)
+option(DISH_USE_OPENH264 "Enable Cisco OpenH264 (BSD-2-Clause) software H.264 decoding" OFF)
 
 # udev scans only /etc/udev/rules.d, /run/udev/rules.d and (/usr)/lib/udev/rules.d.
 # NOT ${CMAKE_INSTALL_SYSCONFDIR}: the relative form stays "etc" even where
@@ -174,16 +176,28 @@ pkg_check_modules(OPUS   REQUIRED IMPORTED_TARGET opus)
 find_package(OpenSSL REQUIRED)
 
 # Optional LGPL FFmpeg (libavcodec + libavutil) for Protocol 6 hardware &
-# software screen video decoding. Runtime-probed so partial/ffmpeg-free installs
-# gracefully advertise only decoders that actually open.
-pkg_check_modules(AVCODEC QUIET IMPORTED_TARGET libavcodec)
-pkg_check_modules(AVUTIL  QUIET IMPORTED_TARGET libavutil)
-if(AVCODEC_FOUND AND AVUTIL_FOUND)
-    set(DISH_HAS_FFMPEG ON)
-    message(STATUS "dish: LGPL FFmpeg video decode enabled (libavcodec ${AVCODEC_VERSION}, libavutil ${AVUTIL_VERSION})")
+# software screen video decoding (.deb/.rpm/Flatpak default ON; AppImage turns
+# this OFF and uses runtime-dlopen GStreamer HW decode + bundled OpenH264).
+set(DISH_HAS_FFMPEG OFF)
+if(DISH_USE_FFMPEG)
+    pkg_check_modules(AVCODEC QUIET IMPORTED_TARGET libavcodec)
+    pkg_check_modules(AVUTIL  QUIET IMPORTED_TARGET libavutil)
+    if(AVCODEC_FOUND AND AVUTIL_FOUND)
+        set(DISH_HAS_FFMPEG ON)
+        message(STATUS "dish: LGPL FFmpeg video decode enabled (libavcodec ${AVCODEC_VERSION}, libavutil ${AVUTIL_VERSION})")
+    else()
+        message(STATUS "dish: libavcodec/libavutil not found — FFmpeg video decode disabled")
+    endif()
 else()
-    set(DISH_HAS_FFMPEG OFF)
-    message(STATUS "dish: libavcodec/libavutil not found — screen video decode disabled (audio-only)")
+    message(STATUS "dish: DISH_USE_FFMPEG=OFF — using runtime-dlopen GStreamer HW + OpenH264 path")
+endif()
+
+# Optional Cisco OpenH264 (BSD-2-Clause) software H.264 decoder (AppImage).
+set(DISH_HAS_OPENH264 OFF)
+if(DISH_USE_OPENH264)
+    pkg_check_modules(OPENH264 REQUIRED IMPORTED_TARGET openh264)
+    set(DISH_HAS_OPENH264 ON)
+    message(STATUS "dish: OpenH264 software H.264 decode enabled (openh264 ${OPENH264_VERSION})")
 endif()
 
 # Optional PipeWire headers for zero-link-dependency runtime dlopen() 5 ms
@@ -585,6 +599,8 @@ set(DISH_CORE_SOURCES
     src/source/screen/ScreenMediaReceiver.h
     src/source/screen/ScreenMediaReceiver.cpp
     src/source/screen/VideoFrameSurface.h
+    src/source/screen/GStreamerHwDecoder.h
+    src/source/screen/GStreamerHwDecoder.cpp
     src/source/screen/ScreenVideoDecoder.h
     src/source/screen/ScreenVideoDecoder.cpp
     src/source/screen/ScreenAudioOutput.h
@@ -802,6 +818,10 @@ endif()
 if(DISH_HAS_FFMPEG)
     target_compile_definitions(dish_core PUBLIC DISH_HAS_FFMPEG=1)
     target_link_libraries(dish_core PRIVATE PkgConfig::AVCODEC PkgConfig::AVUTIL)
+endif()
+if(DISH_HAS_OPENH264)
+    target_compile_definitions(dish_core PUBLIC DISH_HAS_OPENH264=1)
+    target_link_libraries(dish_core PRIVATE PkgConfig::OPENH264)
 endif()
 target_link_libraries(dish_core
     PUBLIC

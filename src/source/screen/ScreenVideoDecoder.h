@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// All-GPU LGPL Linux hardware + software video decoder for Protocol 6 screen
-// streaming (built on LGPL libavcodec + libavutil, zero GPL codecs).
+// All-GPU LGPL/BSD Linux hardware + software video decoder for Protocol 6 screen
+// streaming.
 //
-// Runtime-probed priority ladder across Linux GPUs and SoCs:
+// Distro (.deb/.rpm) and Flatpak builds link LGPL libavcodec + libavutil and
+// probe the FFmpeg priority ladder:
 //   1. Vulkan Video  (AV_HWDEVICE_TYPE_VULKAN — AMD RADV/Steam Deck, Intel ANV, NVIDIA 555+, NVK)
 //   2. VA-API        (AV_HWDEVICE_TYPE_VAAPI  — AMD Mesa, Intel iHD/i965, nvidia-vaapi-driver;
 //                     exports zero-copy AV_PIX_FMT_DRM_PRIME DMA-BUF descriptors)
@@ -13,9 +14,15 @@
 //   4. V4L2-M2M      (h264_v4l2m2m / hevc_v4l2m2m — ARM Linux SBCs: RPi, Rockchip, Qualcomm, MTK)
 //   5. LGPL CPU SW   (h264 / hevc, AV_CODEC_FLAG_LOW_DELAY, FF_THREAD_SLICE)
 //
-// Always runtime-validates decoders (opens actual AVCodecContext) before
-// advertising codecs in viewer.video[] so Fedora ffmpeg-free or partial-HW
-// hosts never claim a codec they cannot decode.
+// Self-contained AppImage builds omit FFmpeg (DISH_USE_FFMPEG=OFF) and instead
+// probe host GStreamer 1.0 hardware decoders via runtime dlopen (zero DT_NEEDED:
+// vah264dec/vahevcdec, vaapih264dec/vaapihevcdec, nvh264dec/nvhevcdec,
+// v4l2h264dec/v4l2hevcdec) with bundled BSD-2-Clause Cisco OpenH264 software
+// H.264 decode as the guaranteed fallback.
+//
+// Always runtime-validates decoders before advertising codecs in viewer.video[]
+// so Fedora ffmpeg-free or partial-HW hosts never claim a codec they cannot
+// decode.
 
 #pragma once
 
@@ -46,6 +53,10 @@ enum class DecoderBackend : std::uint8_t {
     Vaapi,
     Cuda,
     V4l2M2m,
+    GStreamerVa,
+    GStreamerVaapi,
+    GStreamerNvdec,
+    GStreamerV4l2,
     Software,
 };
 
@@ -63,6 +74,14 @@ constexpr const char* decoderBackendName(DecoderBackend backend) noexcept {
         return "cuda";
     case DecoderBackend::V4l2M2m:
         return "v4l2-m2m";
+    case DecoderBackend::GStreamerVa:
+        return "gst-va";
+    case DecoderBackend::GStreamerVaapi:
+        return "gst-vaapi";
+    case DecoderBackend::GStreamerNvdec:
+        return "gst-nvdec";
+    case DecoderBackend::GStreamerV4l2:
+        return "gst-v4l2";
     case DecoderBackend::Software:
         return "software";
     }

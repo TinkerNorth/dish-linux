@@ -4,6 +4,7 @@
 #include "source/screen/ScreenVideoDecoder.h"
 
 #include "core/thread/TrackedMutex.h"
+#include "source/screen/GStreamerHwDecoder.h"
 
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -18,6 +19,7 @@
 #include <cstring>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -34,9 +36,138 @@ extern "C" {
 }
 #endif
 
+#ifdef DISH_HAS_OPENH264
+#include <wels/codec_api.h>
+#endif
+
 namespace dish::source::screen {
 
 namespace {
+
+constexpr int kWatchdogPollMs = 100;
+constexpr std::size_t kMaxConsecutiveErrorsBeforeFallback = 16;
+constexpr std::uint32_t kFpsWindowFrames = 16;
+constexpr std::uint64_t kGstFirstPullTimeoutNs = 15'000'000ULL;
+#ifdef DISH_HAS_FFMPEG
+constexpr std::size_t kInputBufferPadding = AV_INPUT_BUFFER_PADDING_SIZE;
+#else
+constexpr std::size_t kInputBufferPadding = 64U;
+#endif
+
+std::optional<GstHwBackendKind> toGstBackendKind(DecoderBackend backend) noexcept {
+    switch (backend) {
+    case DecoderBackend::GStreamerVa:
+        return GstHwBackendKind::Va;
+    case DecoderBackend::GStreamerVaapi:
+        return GstHwBackendKind::Vaapi;
+    case DecoderBackend::GStreamerNvdec:
+        return GstHwBackendKind::Nvdec;
+    case DecoderBackend::GStreamerV4l2:
+        return GstHwBackendKind::V4l2;
+    case DecoderBackend::Vulkan:
+    case DecoderBackend::Vaapi:
+    case DecoderBackend::Cuda:
+    case DecoderBackend::V4l2M2m:
+    case DecoderBackend::Software:
+        return std::nullopt;
+    }
+    return std::nullopt;
+}
+
+bool copyI420ToNv12(const std::uint8_t* ySrc, int yLinesize, const std::uint8_t* uSrc,
+                    int uLinesize, const std::uint8_t* vSrc, int vLinesize, int w, int h,
+                    VideoFrame& dst) noexcept {
+    if (w <= 0 || h <= 0 || ySrc == nullptr || uSrc == nullptr || vSrc == nullptr ||
+        yLinesize < w) {
+        return false;
+    }
+
+    const auto uw = static_cast<std::uint32_t>(w);
+    const auto uh = static_cast<std::uint32_t>(h);
+    const std::uint32_t uvW = (uw + 1U) / 2U;
+    const std::uint32_t uvH = (uh + 1U) / 2U;
+    if (uLinesize < static_cast<int>(uvW) || vLinesize < static_cast<int>(uvW)) { return false; }
+
+    dst.dmaBuf.reset();
+    dst.format = VideoPixelFormat::Nv12;
+    dst.yStride = uw;
+    dst.uvStride = uvW * 2U;
+    dst.yPlane.resize(static_cast<std::size_t>(dst.yStride) * static_cast<std::size_t>(uh));
+    dst.uvPlane.resize(static_cast<std::size_t>(dst.uvStride) * static_cast<std::size_t>(uvH));
+
+    for (std::uint32_t row = 0U; row < uh; ++row) {
+        std::memcpy(
+            dst.yPlane.data() +
+                (static_cast<std::size_t>(row) * static_cast<std::size_t>(dst.yStride)),
+            ySrc + (static_cast<std::ptrdiff_t>(row) * static_cast<std::ptrdiff_t>(yLinesize)), uw);
+    }
+    for (std::uint32_t row = 0U; row < uvH; ++row) {
+        const std::uint8_t* uRow =
+            uSrc + (static_cast<std::ptrdiff_t>(row) * static_cast<std::ptrdiff_t>(uLinesize));
+        const std::uint8_t* vRow =
+            vSrc + (static_cast<std::ptrdiff_t>(row) * static_cast<std::ptrdiff_t>(vLinesize));
+        std::uint8_t* uvOut = dst.uvPlane.data() + (static_cast<std::size_t>(row) *
+                                                    static_cast<std::size_t>(dst.uvStride));
+        for (std::uint32_t col = 0U; col < uvW; ++col) {
+            const std::size_t dstIdx = static_cast<std::size_t>(col) * 2U;
+            uvOut[dstIdx] = uRow[col];
+            uvOut[dstIdx + 1U] = vRow[col];
+        }
+    }
+    return true;
+}
+
+int computePollTimeoutMs(const dish::screen::DecoderLoad& load, std::uint64_t nowUs) noexcept {
+    const std::uint64_t nextUs = load.nextUs();
+    if (nextUs == dish::screen::DecoderLoad::kNever) { return kWatchdogPollMs; }
+    if (nextUs <= nowUs) { return 1; }
+    const std::uint64_t deltaMs = (nextUs - nowUs + 999ULL) / 1'000ULL;
+    return static_cast<int>(
+        std::clamp<std::uint64_t>(deltaMs, 1ULL, static_cast<std::uint64_t>(kWatchdogPollMs)));
+}
+
+#ifdef DISH_HAS_OPENH264
+
+struct OpenedOpenH264 {
+    ISVCDecoder* decoder = nullptr;
+
+    void reset() noexcept {
+        if (decoder != nullptr) {
+            decoder->Uninitialize();
+            WelsDestroyDecoder(decoder);
+            decoder = nullptr;
+        }
+    }
+};
+
+bool tryOpenOpenH264(VideoCodecId codecId, OpenedOpenH264& out) noexcept {
+    out.reset();
+    if (codecId != VideoCodecId::H264) { return false; }
+
+    ISVCDecoder* dec = nullptr;
+    if (WelsCreateDecoder(&dec) != 0 || dec == nullptr) { return false; }
+
+    SDecodingParam param{};
+    param.sVideoProperty.size = static_cast<unsigned int>(sizeof(param.sVideoProperty));
+    param.sVideoProperty.eVideoBsType = VIDEO_BITSTREAM_AVC;
+    param.eEcActiveIdc = ERROR_CON_SLICE_COPY;
+    param.bParseOnly = false;
+    if (dec->Initialize(&param) != cmResultSuccess) {
+        WelsDestroyDecoder(dec);
+        return false;
+    }
+
+    int traceLevel = WELS_LOG_QUIET;
+    dec->SetOption(DECODER_OPTION_TRACE_LEVEL, &traceLevel);
+    // Keep OpenH264's default synchronous single-thread decode (m_iThreadCount = 0)
+    // on our dedicated VideoDecode thread: avoids frame-level buffering latency
+    // and OpenH264's WelsThreadCreate SCHED_FIFO call that aborts on glibc 2.34+.
+
+    out.decoder = dec;
+    return true;
+}
+
+#endif // DISH_HAS_OPENH264
 
 #ifdef DISH_HAS_FFMPEG
 
@@ -46,10 +177,6 @@ constexpr unsigned kAvErrorEofTag =
     (static_cast<unsigned>('F') << 16U) | (static_cast<unsigned>(' ') << 24U);
 constexpr int kAvErrorEof = -static_cast<int>(kAvErrorEofTag);
 constexpr std::int64_t kAvNoPtsValue = static_cast<std::int64_t>(UINT64_C(0x8000000000000000));
-
-constexpr int kWatchdogPollMs = 100;
-constexpr std::size_t kMaxConsecutiveErrorsBeforeFallback = 16;
-constexpr std::uint32_t kFpsWindowFrames = 16;
 constexpr int kVaapiExtraHwFrames = 4;
 
 AVCodecID toAvCodecId(VideoCodecId codec) noexcept {
@@ -78,6 +205,10 @@ AVHWDeviceType hwDeviceTypeFor(DecoderBackend backend) noexcept {
     case DecoderBackend::Cuda:
         return AV_HWDEVICE_TYPE_CUDA;
     case DecoderBackend::V4l2M2m:
+    case DecoderBackend::GStreamerVa:
+    case DecoderBackend::GStreamerVaapi:
+    case DecoderBackend::GStreamerNvdec:
+    case DecoderBackend::GStreamerV4l2:
     case DecoderBackend::Software:
         return AV_HWDEVICE_TYPE_NONE;
     }
@@ -94,6 +225,10 @@ AVPixelFormat hwPixelFormatFor(DecoderBackend backend) noexcept {
         return AV_PIX_FMT_CUDA;
     case DecoderBackend::V4l2M2m:
         return AV_PIX_FMT_DRM_PRIME;
+    case DecoderBackend::GStreamerVa:
+    case DecoderBackend::GStreamerVaapi:
+    case DecoderBackend::GStreamerNvdec:
+    case DecoderBackend::GStreamerV4l2:
     case DecoderBackend::Software:
         return AV_PIX_FMT_NONE;
     }
@@ -305,6 +440,8 @@ bool probeVulkanDecodeSupport(VideoCodecId codecId, OpenedCodec& probe) noexcept
 
 bool tryOpenBackend(VideoCodecId codecId, DecoderBackend backend, OpenedCodec& out) noexcept {
     out.reset();
+    if (toGstBackendKind(backend).has_value()) { return false; }
+
     const AVCodec* decoder = nullptr;
     if (backend == DecoderBackend::V4l2M2m) {
         decoder = avcodec_find_decoder_by_name(v4l2DecoderName(codecId));
@@ -496,30 +633,9 @@ bool copyCpuPlanes(const AVFrame* swFrame, VideoFrame& dst) noexcept {
     }
 
     if (swFrame->format == AV_PIX_FMT_YUV420P || swFrame->format == AV_PIX_FMT_YUVJ420P) {
-        dst.format = VideoPixelFormat::Nv12;
-        dst.yStride = uw;
-        dst.uvStride = uvW * 2U;
-        dst.yPlane.resize(static_cast<std::size_t>(dst.yStride) * uh);
-        dst.uvPlane.resize(static_cast<std::size_t>(dst.uvStride) * uvH);
-        for (std::uint32_t row = 0; row < uh; ++row) {
-            std::memcpy(
-                dst.yPlane.data() + (static_cast<std::size_t>(row) * dst.yStride),
-                swFrame->data[0] + (static_cast<std::ptrdiff_t>(row) * swFrame->linesize[0]), uw);
-        }
-        for (std::uint32_t row = 0; row < uvH; ++row) {
-            const std::uint8_t* uRow =
-                swFrame->data[1] + (static_cast<std::ptrdiff_t>(row) * swFrame->linesize[1]);
-            const std::uint8_t* vRow =
-                swFrame->data[2] + (static_cast<std::ptrdiff_t>(row) * swFrame->linesize[2]);
-            std::uint8_t* uvOut =
-                dst.uvPlane.data() + (static_cast<std::size_t>(row) * dst.uvStride);
-            for (std::uint32_t col = 0; col < uvW; ++col) {
-                const std::size_t dstIdx = static_cast<std::size_t>(col) * 2U;
-                uvOut[dstIdx] = uRow[col];
-                uvOut[dstIdx + 1U] = vRow[col];
-            }
-        }
-        return true;
+        return copyI420ToNv12(swFrame->data[0], swFrame->linesize[0], swFrame->data[1],
+                              swFrame->linesize[1], swFrame->data[2], swFrame->linesize[2], w, h,
+                              dst);
     }
 
     if (swFrame->format == AV_PIX_FMT_P010LE) {
@@ -579,15 +695,6 @@ bool copyCpuPlanes(const AVFrame* swFrame, VideoFrame& dst) noexcept {
     return false;
 }
 
-int computePollTimeoutMs(const dish::screen::DecoderLoad& load, std::uint64_t nowUs) noexcept {
-    const std::uint64_t nextUs = load.nextUs();
-    if (nextUs == dish::screen::DecoderLoad::kNever) { return kWatchdogPollMs; }
-    if (nextUs <= nowUs) { return 1; }
-    const std::uint64_t deltaMs = (nextUs - nowUs + 999ULL) / 1'000ULL;
-    return static_cast<int>(
-        std::clamp<std::uint64_t>(deltaMs, 1ULL, static_cast<std::uint64_t>(kWatchdogPollMs)));
-}
-
 #endif // DISH_HAS_FFMPEG
 
 } // namespace
@@ -631,10 +738,11 @@ bool validateDmaBufLayerFormats(const std::array<std::uint32_t, 4>& layerFormats
 
 VideoCapabilities probeVideoCapabilities() {
     VideoCapabilities caps;
+    constexpr std::array<VideoCodecId, 2> kCodecs = {VideoCodecId::Hevc, VideoCodecId::H264};
+
 #ifdef DISH_HAS_FFMPEG
     // Strictly LGPL runtime validation: probe HEVC then H.264 along the full
     // Linux priority ladder (Vulkan Video -> VA-API -> CUDA/NVDEC -> V4L2-M2M -> SW).
-    constexpr std::array<VideoCodecId, 2> kCodecs = {VideoCodecId::Hevc, VideoCodecId::H264};
     constexpr std::array<DecoderBackend, 5> kLadder = {
         DecoderBackend::Vulkan,  DecoderBackend::Vaapi,    DecoderBackend::Cuda,
         DecoderBackend::V4l2M2m, DecoderBackend::Software,
@@ -654,6 +762,54 @@ VideoCapabilities probeVideoCapabilities() {
             entry.backends.push_back(backend);
             probe.reset();
         }
+#ifdef DISH_HAS_OPENH264
+        if (codec == VideoCodecId::H264 &&
+            std::find(entry.backends.begin(), entry.backends.end(), DecoderBackend::Software) ==
+                entry.backends.end()) {
+            OpenedOpenH264 probe;
+            if (tryOpenOpenH264(codec, probe)) {
+                entry.backends.push_back(DecoderBackend::Software);
+                probe.reset();
+            }
+        }
+#endif
+        if (!entry.backends.empty()) {
+            caps.advertisedCodecs.push_back(entry.wireName);
+            caps.codecs.push_back(std::move(entry));
+        }
+    }
+#else
+    // AppImage / FFmpeg-free builds: probe host GStreamer 1.0 hardware decode
+    // factories via runtime dlopen (zero DT_NEEDED) for HEVC & H.264, then
+    // append bundled BSD-2-Clause Cisco OpenH264 as the guaranteed H.264 SW
+    // fallback.
+    constexpr std::array<DecoderBackend, 4> kGstLadder = {
+        DecoderBackend::GStreamerVa,
+        DecoderBackend::GStreamerVaapi,
+        DecoderBackend::GStreamerNvdec,
+        DecoderBackend::GStreamerV4l2,
+    };
+
+    for (const VideoCodecId codec : kCodecs) {
+        ProbedVideoCodec entry;
+        entry.codec = codec;
+        entry.wireName = videoCodecWireName(codec);
+        const bool isHevc = codec == VideoCodecId::Hevc;
+        for (const DecoderBackend backend : kGstLadder) {
+            const auto gstKind = toGstBackendKind(backend);
+            if (gstKind.has_value() && probeGStreamerHwDecoder(isHevc, *gstKind)) {
+                entry.backends.push_back(backend);
+            }
+        }
+#ifdef DISH_HAS_OPENH264
+        if (codec == VideoCodecId::H264) {
+            OpenedOpenH264 probe;
+            if (tryOpenOpenH264(codec, probe)) {
+                entry.backends.push_back(DecoderBackend::Software);
+                probe.reset();
+            }
+        }
+#endif
         if (!entry.backends.empty()) {
             caps.advertisedCodecs.push_back(entry.wireName);
             caps.codecs.push_back(std::move(entry));
@@ -664,6 +820,18 @@ VideoCapabilities probeVideoCapabilities() {
 }
 
 struct ScreenVideoDecoder::Impl {
+    enum class Engine : std::uint8_t {
+        None,
+        Ffmpeg,
+        OpenH264,
+        GStreamer,
+    };
+
+    Engine engine = Engine::None;
+    GStreamerHwSession gst;
+#ifdef DISH_HAS_OPENH264
+    OpenedOpenH264 openh264;
+#endif
 #ifdef DISH_HAS_FFMPEG
     OpenedCodec opened;
     AVPacket* pkt = nullptr;
@@ -673,12 +841,26 @@ struct ScreenVideoDecoder::Impl {
     Impl() noexcept : pkt(av_packet_alloc()), frame(av_frame_alloc()), swFrame(av_frame_alloc()) {}
 
     ~Impl() noexcept {
-        opened.reset();
+        closeActive();
         if (pkt != nullptr) { av_packet_free(&pkt); }
         if (frame != nullptr) { av_frame_free(&frame); }
         if (swFrame != nullptr) { av_frame_free(&swFrame); }
     }
+#else
+    Impl() noexcept = default;
+    ~Impl() noexcept { closeActive(); }
 #endif
+
+    void closeActive() noexcept {
+        gst.close();
+#ifdef DISH_HAS_OPENH264
+        openh264.reset();
+#endif
+#ifdef DISH_HAS_FFMPEG
+        opened.reset();
+#endif
+        engine = Engine::None;
+    }
 };
 
 ScreenVideoDecoder::ScreenVideoDecoder(VideoCodecId codec,
@@ -703,23 +885,41 @@ ScreenVideoDecoder::~ScreenVideoDecoder() {
 }
 
 bool ScreenVideoDecoder::openAtLadderIndex(std::size_t index) noexcept {
-    if (index >= ladder_.size()) { return false; }
-#ifdef DISH_HAS_FFMPEG
+    if (impl_ == nullptr || index >= ladder_.size()) { return false; }
+    impl_->closeActive();
     for (std::size_t i = index; i < ladder_.size(); ++i) {
-        if (tryOpenBackend(codec_, ladder_[i], impl_->opened)) {
+        const DecoderBackend backend = ladder_[i];
+        if (const auto gstKind = toGstBackendKind(backend); gstKind.has_value()) {
+            if (impl_->gst.open(codec_ == VideoCodecId::Hevc, *gstKind)) {
+                impl_->engine = Impl::Engine::GStreamer;
+                ladderIndex_ = i;
+                activeBackend_.store(backend, std::memory_order_release);
+                return true;
+            }
+            continue;
+        }
+#ifdef DISH_HAS_FFMPEG
+        if (tryOpenBackend(codec_, backend, impl_->opened)) {
+            impl_->engine = Impl::Engine::Ffmpeg;
             ladderIndex_ = i;
-            activeBackend_.store(ladder_[i], std::memory_order_release);
+            activeBackend_.store(backend, std::memory_order_release);
             return true;
         }
-    }
 #endif
+#ifdef DISH_HAS_OPENH264
+        if (backend == DecoderBackend::Software && tryOpenOpenH264(codec_, impl_->openh264)) {
+            impl_->engine = Impl::Engine::OpenH264;
+            ladderIndex_ = i;
+            activeBackend_.store(backend, std::memory_order_release);
+            return true;
+        }
+#endif
+    }
     return false;
 }
 
 void ScreenVideoDecoder::closeCodec() noexcept {
-#ifdef DISH_HAS_FFMPEG
-    if (impl_ != nullptr) { impl_->opened.reset(); }
-#endif
+    if (impl_ != nullptr) { impl_->closeActive(); }
 }
 
 bool ScreenVideoDecoder::fallbackToNextBackend() noexcept {
@@ -769,7 +969,6 @@ void ScreenVideoDecoder::run() noexcept {
     const thread::ScopedThreadRole role(thread::ThreadRole::VideoDecode);
     pthread_setname_np(pthread_self(), "dish-video-dec");
 
-#ifdef DISH_HAS_FFMPEG
     dish::screen::DecoderLoad load;
     std::vector<std::uint8_t> packetBuf;
     packetBuf.reserve(std::size_t{256U} * std::size_t{1024U});
@@ -779,6 +978,8 @@ void ScreenVideoDecoder::run() noexcept {
     std::size_t frameTimeCount = 0U;
     std::size_t frameTimeHead = 0U;
     bool lastPublishedBehind = false;
+    std::uint64_t lastSubmittedUs = 0ULL;
+    std::uint32_t lastSubmittedFrameId = 0U;
 
     auto publishLoad = [&](std::uint64_t atUs) noexcept {
         load.judge(link_.ready.depth(), atUs);
@@ -793,6 +994,82 @@ void ScreenVideoDecoder::run() noexcept {
         }
     };
 
+    auto computeFps10x = [&](std::uint64_t decodedUs) noexcept -> std::uint32_t {
+        frameTimes[frameTimeHead] = decodedUs;
+        frameTimeHead = (frameTimeHead + 1U) % kFpsWindowFrames;
+        if (frameTimeCount < kFpsWindowFrames) { ++frameTimeCount; }
+        std::uint32_t fps10x = expectedFps_ * 10U;
+        if (frameTimeCount >= 2U) {
+            const std::size_t oldestIdx =
+                (frameTimeHead + kFpsWindowFrames - frameTimeCount) % kFpsWindowFrames;
+            const std::uint64_t spanUs = decodedUs - frameTimes[oldestIdx];
+            if (spanUs > 0ULL) {
+                fps10x = static_cast<std::uint32_t>(
+                    (static_cast<std::uint64_t>(frameTimeCount - 1U) * 10'000'000ULL) / spanUs);
+            }
+        }
+        return fps10x;
+    };
+
+    auto finishDecodedFrame = [&](std::uint32_t outFrameId, std::uint64_t submitUs,
+                                  std::uint64_t decodedUs, bool published) noexcept {
+        load.left(outFrameId, decodedUs);
+        publishLoad(decodedUs);
+
+        // Push DecodedFrame into DecoderLink BEFORE publishing to
+        // VideoFrameExchange and ringing notifyFd so consumers woken by a new
+        // frame always observe the matching DecodedFrame entry immediately.
+        const dish::screen::DecodedFrame df{outFrameId, published, decodedUs};
+        link_.decoded.push(&df, 1U);
+
+        if (published) {
+            const std::uint32_t fps10x = computeFps10x(decodedUs);
+            const std::uint64_t decodeDurUs = decodedUs >= submitUs ? (decodedUs - submitUs) : 0ULL;
+            const auto delayMs = static_cast<std::uint32_t>(decodeDurUs / 1'000ULL);
+            exchange_.publishWrite(fps10x, delayMs);
+            if (callbacks_.requestRecoveryWake != nullptr) {
+                callbacks_.requestRecoveryWake(callbacks_.context);
+            }
+        }
+    };
+
+    auto recordDecodeError = [&](bool forceFallback, bool& didFallback) noexcept -> bool {
+        didFallback = false;
+        ++consecutiveErrors;
+        if (forceFallback || consecutiveErrors >= kMaxConsecutiveErrorsBeforeFallback) {
+            if (!fallbackToNextBackend()) { return false; }
+            load.startOver();
+            lastPublishedBehind = false;
+            consecutiveErrors = 0U;
+            didFallback = true;
+        }
+        return true;
+    };
+
+    auto drainGStreamerSamples = [&](std::uint64_t firstTimeoutNs, std::uint64_t submitUs,
+                                     std::uint32_t fallbackFrameId, bool& drainedAny,
+                                     bool& didFallback) noexcept -> bool {
+        drainedAny = false;
+        didFallback = false;
+        std::uint64_t timeoutNs = firstTimeoutNs;
+        for (;;) {
+            VideoFrame& dst = exchange_.beginWrite();
+            std::uint32_t outFrameId = fallbackFrameId;
+            const GstPullStatus status = impl_->gst.pullFrame(dst, outFrameId, timeoutNs);
+            timeoutNs = 0ULL;
+            if (status == GstPullStatus::Empty) { break; }
+            if (status == GstPullStatus::Error) { return recordDecodeError(false, didFallback); }
+            drainedAny = true;
+            consecutiveErrors = 0U;
+            const std::uint64_t decodedUs = clock_.nowUs();
+            dst.frameId = outFrameId;
+            dst.captureTimeUs = submitUs;
+            dst.decodedAtUs = decodedUs;
+            finishDecodedFrame(outFrameId, submitUs, decodedUs, true);
+        }
+        return true;
+    };
+
     while (!stopping_.load(std::memory_order_acquire)) {
         const std::uint64_t nowUs = clock_.nowUs();
         if (load.hasStopped(nowUs)) {
@@ -805,6 +1082,16 @@ void ScreenVideoDecoder::run() noexcept {
 
         dish::screen::ReadyFrame ready;
         if (link_.ready.pop(&ready, 1U) == 0U) {
+            if (impl_->engine == Impl::Engine::GStreamer) {
+                bool drainedAny = false;
+                bool didFallback = false;
+                if (!drainGStreamerSamples(0ULL, lastSubmittedUs, lastSubmittedFrameId, drainedAny,
+                                           didFallback)) {
+                    break;
+                }
+                if (drainedAny || didFallback) { continue; }
+            }
+
             // Re-evaluate DecoderLoad on idle ticks so the 100 ms BEHIND escape
             // (teach) clears BEHIND and decode10us resets to 0 after 2 s IDLE.
             publishLoad(nowUs);
@@ -834,153 +1121,173 @@ void ScreenVideoDecoder::run() noexcept {
             continue;
         }
 
-        packetBuf.resize(static_cast<std::size_t>(ready.len) + AV_INPUT_BUFFER_PADDING_SIZE);
+        packetBuf.resize(static_cast<std::size_t>(ready.len) + kInputBufferPadding);
         std::memcpy(packetBuf.data(), ready.bytes, ready.len);
-        std::memset(packetBuf.data() + ready.len, 0, AV_INPUT_BUFFER_PADDING_SIZE);
+        std::memset(packetBuf.data() + ready.len, 0, kInputBufferPadding);
         const std::uint8_t slot = ready.slot;
         link_.givenBack.push(&slot, 1U);
 
-        av_packet_unref(impl_->pkt);
-        impl_->pkt->data = packetBuf.data();
-        impl_->pkt->size = static_cast<int>(ready.len);
-        impl_->pkt->pts = static_cast<std::int64_t>(ready.frame);
-        impl_->pkt->dts = kAvNoPtsValue;
-
-        bool packetAccepted = false;
-        bool backendReplaced = false;
-        while (!packetAccepted && !stopping_.load(std::memory_order_acquire)) {
+        if (impl_->engine == Impl::Engine::GStreamer) {
             const std::uint64_t submitUs = clock_.nowUs();
-            const int sendRc = avcodec_send_packet(impl_->opened.ctx, impl_->pkt);
-            if (sendRc == 0) {
-                packetAccepted = true;
-                load.given(ready.frame, submitUs);
-            } else if (sendRc != kAvErrorEagain) {
-                const bool hwRejected =
-                    impl_->opened.hwState != nullptr && impl_->opened.hwState->rejected;
-                ++consecutiveErrors;
-                if (hwRejected || consecutiveErrors >= kMaxConsecutiveErrorsBeforeFallback) {
-                    if (!fallbackToNextBackend()) { return; }
-                    load.startOver();
-                    lastPublishedBehind = false;
-                    consecutiveErrors = 0U;
-                    backendReplaced = true;
-                    if (hwRejected) {
-                        // Retry this exact keyframe on the newly opened backend.
-                        backendReplaced = false;
-                        continue;
-                    }
-                }
-                break;
+            lastSubmittedUs = submitUs;
+            lastSubmittedFrameId = ready.frame;
+            load.given(ready.frame, submitUs);
+            if (!impl_->gst.pushAccessUnit(packetBuf.data(), ready.len, ready.frame)) {
+                bool didFallback = false;
+                if (!recordDecodeError(false, didFallback)) { return; }
+                continue;
             }
+            bool drainedAny = false;
+            bool didFallback = false;
+            if (!drainGStreamerSamples(kGstFirstPullTimeoutNs, submitUs, ready.frame, drainedAny,
+                                       didFallback)) {
+                return;
+            }
+            if (!drainedAny && !didFallback) { publishLoad(clock_.nowUs()); }
+            continue;
+        }
 
-            bool drainedAnyFrame = false;
-            for (;;) {
-                av_frame_unref(impl_->frame);
-                const int recvRc = avcodec_receive_frame(impl_->opened.ctx, impl_->frame);
-                if (recvRc == kAvErrorEagain || recvRc == kAvErrorEof) { break; }
-                if (recvRc < 0) {
-                    const bool hwRejected =
-                        impl_->opened.hwState != nullptr && impl_->opened.hwState->rejected;
-                    ++consecutiveErrors;
-                    if (hwRejected || consecutiveErrors >= kMaxConsecutiveErrorsBeforeFallback) {
-                        if (!fallbackToNextBackend()) { return; }
-                        load.startOver();
-                        lastPublishedBehind = false;
-                        consecutiveErrors = 0U;
-                        backendReplaced = true;
-                    }
-                    break;
-                }
-
-                drainedAnyFrame = true;
+#ifdef DISH_HAS_OPENH264
+        if (impl_->engine == Impl::Engine::OpenH264) {
+            const std::uint64_t submitUs = clock_.nowUs();
+            load.given(ready.frame, submitUs);
+            SBufferInfo bufInfo{};
+            bufInfo.uiInBsTimeStamp = ready.frame;
+            std::array<unsigned char*, 3> pData{};
+            const DECODING_STATE state = impl_->openh264.decoder->DecodeFrameNoDelay(
+                packetBuf.data(), static_cast<int>(ready.len), pData.data(), &bufInfo);
+            if (bufInfo.iBufferStatus == 1) {
                 consecutiveErrors = 0U;
                 const std::uint64_t decodedUs = clock_.nowUs();
-                const std::uint32_t outFrameId = impl_->frame->pts != kAvNoPtsValue
-                                                     ? static_cast<std::uint32_t>(impl_->frame->pts)
-                                                     : ready.frame;
-
-                load.left(outFrameId, decodedUs);
-                publishLoad(decodedUs);
-
-                // Compute rolling FPS (tenths of fps).
-                frameTimes[frameTimeHead] = decodedUs;
-                frameTimeHead = (frameTimeHead + 1U) % kFpsWindowFrames;
-                if (frameTimeCount < kFpsWindowFrames) { ++frameTimeCount; }
-                std::uint32_t fps10x = expectedFps_ * 10U;
-                if (frameTimeCount >= 2U) {
-                    const std::size_t oldestIdx =
-                        (frameTimeHead + kFpsWindowFrames - frameTimeCount) % kFpsWindowFrames;
-                    const std::uint64_t spanUs = decodedUs - frameTimes[oldestIdx];
-                    if (spanUs > 0ULL) {
-                        fps10x = static_cast<std::uint32_t>(
-                            (static_cast<std::uint64_t>(frameTimeCount - 1U) * 10'000'000ULL) /
-                            spanUs);
-                    }
-                }
+                const std::uint32_t outFrameId =
+                    bufInfo.uiOutYuvTimeStamp != 0ULL
+                        ? static_cast<std::uint32_t>(bufInfo.uiOutYuvTimeStamp)
+                        : ready.frame;
+                const auto& sys = bufInfo.UsrData.sSystemBuffer;
+                const unsigned char* ySrc = pData[0] != nullptr ? pData[0] : bufInfo.pDst[0];
+                const unsigned char* uSrc = pData[1] != nullptr ? pData[1] : bufInfo.pDst[1];
+                const unsigned char* vSrc = pData[2] != nullptr ? pData[2] : bufInfo.pDst[2];
 
                 VideoFrame& dst = exchange_.beginWrite();
                 dst.frameId = outFrameId;
-                dst.width = static_cast<std::uint32_t>(std::max(0, impl_->frame->width));
-                dst.height = static_cast<std::uint32_t>(std::max(0, impl_->frame->height));
+                dst.width = static_cast<std::uint32_t>(std::max(0, sys.iWidth));
+                dst.height = static_cast<std::uint32_t>(std::max(0, sys.iHeight));
                 dst.captureTimeUs = submitUs;
                 dst.decodedAtUs = decodedUs;
-                dst.range = impl_->frame->color_range == AVCOL_RANGE_JPEG
-                                ? VideoColorRange::Full
-                                : VideoColorRange::Limited;
+                dst.range = VideoColorRange::Limited;
 
-                bool published = false;
-                const bool isHw = impl_->frame->hw_frames_ctx != nullptr ||
-                                  impl_->frame->format == AV_PIX_FMT_DRM_PRIME ||
-                                  impl_->frame->format == AV_PIX_FMT_VAAPI ||
-                                  impl_->frame->format == AV_PIX_FMT_VULKAN ||
-                                  impl_->frame->format == AV_PIX_FMT_CUDA;
-                if (isHw) {
-                    if (exchange_.dmaBufAllowed() && exportDmaBuf(impl_->frame, dst)) {
-                        published = true;
-                    } else {
-                        av_frame_unref(impl_->swFrame);
-                        if (av_hwframe_transfer_data(impl_->swFrame, impl_->frame, 0) == 0) {
-                            published = copyCpuPlanes(impl_->swFrame, dst);
-                        }
-                    }
-                } else {
-                    published = copyCpuPlanes(impl_->frame, dst);
-                }
-
-                const std::uint64_t decodeDurUs =
-                    decodedUs >= submitUs ? (decodedUs - submitUs) : 0ULL;
-                if (published) {
-                    const auto delayMs = static_cast<std::uint32_t>(decodeDurUs / 1'000ULL);
-                    exchange_.publishWrite(fps10x, delayMs);
-                }
-
-                const dish::screen::DecodedFrame df{outFrameId, published, decodedUs};
-                link_.decoded.push(&df, 1U);
-                if (published && callbacks_.requestRecoveryWake != nullptr) {
-                    callbacks_.requestRecoveryWake(callbacks_.context);
-                }
-            }
-
-            if (backendReplaced) { break; }
-
-            // Evaluate 4-waiting BEHIND rule even when receive returned EAGAIN.
-            if (!drainedAnyFrame) {
+                const bool published =
+                    copyI420ToNv12(ySrc, sys.iStride[0], uSrc, sys.iStride[1], vSrc, sys.iStride[1],
+                                   sys.iWidth, sys.iHeight, dst);
+                finishDecodedFrame(outFrameId, submitUs, decodedUs, published);
+            } else if (state != dsErrorFree) {
+                bool didFallback = false;
+                if (!recordDecodeError(false, didFallback)) { return; }
+            } else {
                 publishLoad(clock_.nowUs());
-                if (!packetAccepted) {
-                    // Guard against a broken driver returning EAGAIN on both send & receive.
-                    ++consecutiveErrors;
-                    if (consecutiveErrors >= kMaxConsecutiveErrorsBeforeFallback) {
-                        if (!fallbackToNextBackend()) { return; }
-                        load.startOver();
-                        lastPublishedBehind = false;
-                        consecutiveErrors = 0U;
+            }
+            continue;
+        }
+#endif
+
+#ifdef DISH_HAS_FFMPEG
+        if (impl_->engine == Impl::Engine::Ffmpeg) {
+            av_packet_unref(impl_->pkt);
+            impl_->pkt->data = packetBuf.data();
+            impl_->pkt->size = static_cast<int>(ready.len);
+            impl_->pkt->pts = static_cast<std::int64_t>(ready.frame);
+            impl_->pkt->dts = kAvNoPtsValue;
+
+            bool packetAccepted = false;
+            bool backendReplaced = false;
+            while (!packetAccepted && !stopping_.load(std::memory_order_acquire)) {
+                const std::uint64_t submitUs = clock_.nowUs();
+                const int sendRc = avcodec_send_packet(impl_->opened.ctx, impl_->pkt);
+                if (sendRc == 0) {
+                    packetAccepted = true;
+                    load.given(ready.frame, submitUs);
+                } else if (sendRc != kAvErrorEagain) {
+                    const bool hwRejected =
+                        impl_->opened.hwState != nullptr && impl_->opened.hwState->rejected;
+                    bool didFallback = false;
+                    if (!recordDecodeError(hwRejected, didFallback)) { return; }
+                    if (didFallback && hwRejected && impl_->engine == Impl::Engine::Ffmpeg) {
+                        // Retry this exact keyframe on the newly opened FFmpeg backend.
+                        continue;
                     }
                     break;
                 }
+
+                bool drainedAnyFrame = false;
+                for (;;) {
+                    av_frame_unref(impl_->frame);
+                    const int recvRc = avcodec_receive_frame(impl_->opened.ctx, impl_->frame);
+                    if (recvRc == kAvErrorEagain || recvRc == kAvErrorEof) { break; }
+                    if (recvRc < 0) {
+                        const bool hwRejected =
+                            impl_->opened.hwState != nullptr && impl_->opened.hwState->rejected;
+                        bool didFallback = false;
+                        if (!recordDecodeError(hwRejected, didFallback)) { return; }
+                        if (didFallback) { backendReplaced = true; }
+                        break;
+                    }
+
+                    drainedAnyFrame = true;
+                    consecutiveErrors = 0U;
+                    const std::uint64_t decodedUs = clock_.nowUs();
+                    const std::uint32_t outFrameId =
+                        impl_->frame->pts != kAvNoPtsValue
+                            ? static_cast<std::uint32_t>(impl_->frame->pts)
+                            : ready.frame;
+
+                    VideoFrame& dst = exchange_.beginWrite();
+                    dst.frameId = outFrameId;
+                    dst.width = static_cast<std::uint32_t>(std::max(0, impl_->frame->width));
+                    dst.height = static_cast<std::uint32_t>(std::max(0, impl_->frame->height));
+                    dst.captureTimeUs = submitUs;
+                    dst.decodedAtUs = decodedUs;
+                    dst.range = impl_->frame->color_range == AVCOL_RANGE_JPEG
+                                    ? VideoColorRange::Full
+                                    : VideoColorRange::Limited;
+
+                    bool published = false;
+                    const bool isHw = impl_->frame->hw_frames_ctx != nullptr ||
+                                      impl_->frame->format == AV_PIX_FMT_DRM_PRIME ||
+                                      impl_->frame->format == AV_PIX_FMT_VAAPI ||
+                                      impl_->frame->format == AV_PIX_FMT_VULKAN ||
+                                      impl_->frame->format == AV_PIX_FMT_CUDA;
+                    if (isHw) {
+                        if (exchange_.dmaBufAllowed() && exportDmaBuf(impl_->frame, dst)) {
+                            published = true;
+                        } else {
+                            av_frame_unref(impl_->swFrame);
+                            if (av_hwframe_transfer_data(impl_->swFrame, impl_->frame, 0) == 0) {
+                                published = copyCpuPlanes(impl_->swFrame, dst);
+                            }
+                        }
+                    } else {
+                        published = copyCpuPlanes(impl_->frame, dst);
+                    }
+
+                    finishDecodedFrame(outFrameId, submitUs, decodedUs, published);
+                }
+
+                if (backendReplaced) { break; }
+
+                // Evaluate 4-waiting BEHIND rule even when receive returned EAGAIN.
+                if (!drainedAnyFrame) {
+                    publishLoad(clock_.nowUs());
+                    if (!packetAccepted) {
+                        // Guard against a broken driver returning EAGAIN on both send & receive.
+                        bool didFallback = false;
+                        if (!recordDecodeError(false, didFallback)) { return; }
+                        break;
+                    }
+                }
             }
         }
-    }
 #endif
+    }
 }
 
 } // namespace dish::source::screen

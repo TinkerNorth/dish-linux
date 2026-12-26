@@ -29,7 +29,7 @@ struct TrayPresentation {
     // D-94: Non-empty exclusively while Dish holds a PC's sound alone ("Sound
     // here", no picture showing locally). Drives the tray's "Sound on <PC>"
     // status row and "Stop playing the sound" action.
-    std::string soundAlonePcName;
+    std::string soundAlonePcName{};
 
     bool operator==(const TrayPresentation& o) const {
         return activity == o.activity && streamingSlots == o.streamingSlots &&

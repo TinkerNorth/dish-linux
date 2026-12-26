@@ -39,16 +39,17 @@ runs:
         } >> "$GITHUB_ENV"
 
     # Not apt: jammy's libavcodec58 bundles GPL codecs (libx264, libx265,
-    # libxvidcore) and unpatched advisories. Build minimal decode-only LGPL
-    # libavcodec + libavutil (H.264/HEVC SW + VA-API + V4L2-M2M) from pinned
-    # upstream source so the LGPL-3.0-or-later AppImage ships zero GPL codecs.
-    - name: Build minimal LGPL FFmpeg (zero GPL codecs)
+    # libxvidcore) and upstream FFmpeg carries blanket unpatched NVD CPEs.
+    # Build pinned Cisco OpenH264 (BSD-2-Clause, zero GPL codecs) for software
+    # H.264 decode; host GStreamer hardware decoders are loaded via runtime
+    # dlopen when present.
+    - name: Build Cisco OpenH264 (BSD-2-Clause, zero GPL codecs)
       shell: bash
       run: |
         set -euo pipefail
-        ./scripts/build-ffmpeg.sh "${RUNNER_TEMP}/ffmpeg-prefix" "${RUNNER_TEMP}/ffmpeg-work"
+        ./scripts/build-openh264.sh "${RUNNER_TEMP}/openh264-prefix" "${RUNNER_TEMP}/openh264-work"
         {
-          echo "CMAKE_PREFIX_PATH=${RUNNER_TEMP}/ffmpeg-prefix:${CMAKE_PREFIX_PATH:-}"
-          echo "PKG_CONFIG_PATH=${RUNNER_TEMP}/ffmpeg-prefix/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
-          echo "LD_LIBRARY_PATH=${RUNNER_TEMP}/ffmpeg-prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          echo "CMAKE_PREFIX_PATH=${RUNNER_TEMP}/openh264-prefix:${CMAKE_PREFIX_PATH:-}"
+          echo "PKG_CONFIG_PATH=${RUNNER_TEMP}/openh264-prefix/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+          echo "LD_LIBRARY_PATH=${RUNNER_TEMP}/openh264-prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
         } >> "$GITHUB_ENV"

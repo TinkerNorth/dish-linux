@@ -46,27 +46,28 @@ TEST_CASE("deriveTrayPresentation: window visibility is carried through both way
 }
 
 TEST_CASE("TrayPresentation: equal fields compare equal", "[tray]") {
-    const TrayPresentation a{TrayActivity::Streaming, 2, true};
-    const TrayPresentation b{TrayActivity::Streaming, 2, true};
+    const TrayPresentation a = deriveTrayPresentation(true, 2);
+    const TrayPresentation b = deriveTrayPresentation(true, 2);
     REQUIRE(a == b);
     REQUIRE_FALSE(a != b);
 }
 
 TEST_CASE("TrayPresentation: a differing activity compares unequal", "[tray]") {
-    const TrayPresentation a{TrayActivity::Streaming, 2, true};
-    const TrayPresentation b{TrayActivity::Idle, 2, true};
+    const TrayPresentation a = deriveTrayPresentation(true, 2);
+    TrayPresentation b = a;
+    b.activity = TrayActivity::Idle;
     REQUIRE(a != b);
 }
 
 TEST_CASE("TrayPresentation: a differing streaming count compares unequal", "[tray]") {
-    const TrayPresentation a{TrayActivity::Streaming, 2, true};
-    const TrayPresentation b{TrayActivity::Streaming, 3, true};
+    const TrayPresentation a = deriveTrayPresentation(true, 2);
+    const TrayPresentation b = deriveTrayPresentation(true, 3);
     REQUIRE(a != b);
 }
 
 TEST_CASE("TrayPresentation: a differing window visibility compares unequal", "[tray]") {
-    const TrayPresentation a{TrayActivity::Streaming, 2, true};
-    const TrayPresentation b{TrayActivity::Streaming, 2, false};
+    const TrayPresentation a = deriveTrayPresentation(true, 2);
+    const TrayPresentation b = deriveTrayPresentation(false, 2);
     REQUIRE(a != b);
 }
 
@@ -93,8 +94,8 @@ TEST_CASE("deriveTrayPresentation: carries online, trouble, scanning, and mic wi
 TEST_CASE("TrayPresentation: online, trouble, scanning, and mic participate in equality",
           "[tray]") {
     using dish::reducer::MicIndicatorState;
-    const TrayPresentation base{TrayActivity::Idle,       0, true, 2, 1, false,
-                                MicIndicatorState::Hidden};
+    const TrayPresentation base{TrayActivity::Idle,        0, true, 2, 1, false,
+                                MicIndicatorState::Hidden, {}};
 
     TrayPresentation diffOnline = base;
     diffOnline.onlinePcs = 3;

@@ -17,6 +17,7 @@
 #include "core/screen/ShardPlan.h"
 #include "core/screen/StreamClock.h"
 #include "core/screen/ViewerLink.h"
+#include "source/screen/GStreamerHwDecoder.h"
 #include "source/screen/ScreenAudioOutput.h"
 #include "source/screen/ScreenMediaReceiver.h"
 #include "source/screen/ScreenMediaSocket.h"
@@ -69,7 +70,7 @@ std::vector<std::uint8_t> make16x16H264IPcmFrame(std::uint8_t yVal, std::uint8_t
 
 TEST_CASE("ScreenVideoDecoder: runtime capability probe succeeds cleanly", "[screen][decoder]") {
     const VideoCapabilities caps = probeVideoCapabilities();
-#ifdef DISH_HAS_FFMPEG
+#if defined(DISH_HAS_FFMPEG) || defined(DISH_HAS_OPENH264)
     if (!caps.codecs.empty()) {
         CHECK(caps.advertisedCodecs.size() == caps.codecs.size());
         for (const auto& entry : caps.codecs) {
@@ -77,22 +78,33 @@ TEST_CASE("ScreenVideoDecoder: runtime capability probe succeeds cleanly", "[scr
             CHECK_FALSE(entry.wireName.empty());
         }
     }
-#else
-    CHECK(caps.codecs.empty());
+#ifdef DISH_HAS_OPENH264
+    CHECK(caps.supports(VideoCodecId::H264));
 #endif
+#else
+    CHECK(caps.advertisedCodecs.size() == caps.codecs.size());
+#endif
+    CHECK(std::string_view(gstHwFactoryName(false, GstHwBackendKind::Va)) == "vah264dec");
+    CHECK(std::string_view(gstHwFactoryName(true, GstHwBackendKind::Va)) == "vahevcdec");
+    CHECK(std::string_view(gstHwFactoryName(false, GstHwBackendKind::Vaapi)) == "vaapih264dec");
+    CHECK(std::string_view(gstHwFactoryName(true, GstHwBackendKind::Vaapi)) == "vaapihevcdec");
+    CHECK(std::string_view(gstHwFactoryName(false, GstHwBackendKind::Nvdec)) == "nvh264dec");
+    CHECK(std::string_view(gstHwFactoryName(true, GstHwBackendKind::Nvdec)) == "nvhevcdec");
+    CHECK(std::string_view(gstHwFactoryName(false, GstHwBackendKind::V4l2)) == "v4l2h264dec");
+    CHECK(std::string_view(gstHwFactoryName(true, GstHwBackendKind::V4l2)) == "v4l2hevcdec");
 }
 
 TEST_CASE("ScreenVideoDecoder: decodes real H.264 Annex-B I_PCM frame end-to-end into "
           "VideoFrameExchange",
           "[screen][decoder]") {
-#ifndef DISH_HAS_FFMPEG
-    SKIP("FFmpeg not enabled in this build");
+#if !defined(DISH_HAS_FFMPEG) && !defined(DISH_HAS_OPENH264)
+    SKIP("Neither FFmpeg nor OpenH264 enabled in this build");
 #else
     const VideoCapabilities caps = probeVideoCapabilities();
     const ProbedVideoCodec* h264 = caps.find(VideoCodecId::H264);
     if (h264 == nullptr || std::find(h264->backends.begin(), h264->backends.end(),
                                      DecoderBackend::Software) == h264->backends.end()) {
-        SKIP("LGPL H.264 software decoder not present on this host (e.g. ffmpeg-free)");
+        SKIP("H.264 software decoder not present on this host (e.g. ffmpeg-free)");
     }
 
     StreamClock clock;
@@ -148,7 +160,16 @@ TEST_CASE("ScreenVideoDecoder: decodes real H.264 Annex-B I_PCM frame end-to-end
     CHECK(frame->uvPlane[1] == 0xA0U);
 
     DecodedFrame df;
-    CHECK(link.decoded.pop(&df, 1U) == 1U);
+    bool gotDecoded = false;
+    const auto decodedDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
+    while (std::chrono::steady_clock::now() < decodedDeadline) {
+        if (link.decoded.pop(&df, 1U) == 1U) {
+            gotDecoded = true;
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    REQUIRE(gotDecoded);
     CHECK(df.shown);
     CHECK(df.frame >= 1U);
     CHECK_FALSE(decoder.failed());
@@ -206,14 +227,14 @@ TEST_CASE("VideoFrameExchange: allowDmaBuf latch switches decoder to CPU fallbac
 TEST_CASE("ScreenVideoDecoder: 16-error fallback resets behind/decode10us, bumps life, and "
           "triggers fatal failure when ladder is exhausted",
           "[screen][decoder]") {
-#ifndef DISH_HAS_FFMPEG
-    SKIP("FFmpeg not enabled in this build");
+#if !defined(DISH_HAS_FFMPEG) && !defined(DISH_HAS_OPENH264)
+    SKIP("Neither FFmpeg nor OpenH264 enabled in this build");
 #else
     const VideoCapabilities caps = probeVideoCapabilities();
     const ProbedVideoCodec* h264 = caps.find(VideoCodecId::H264);
     if (h264 == nullptr || std::find(h264->backends.begin(), h264->backends.end(),
                                      DecoderBackend::Software) == h264->backends.end()) {
-        SKIP("LGPL H.264 software decoder not present on this host");
+        SKIP("H.264 software decoder not present on this host");
     }
 
     const std::array<std::uint8_t, 16> corrupt{0x00, 0x00, 0x00, 0x01, 0x67, 0xFF, 0xFF, 0xFF,

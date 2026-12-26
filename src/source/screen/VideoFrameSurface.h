@@ -163,7 +163,7 @@ class VideoFrameExchange {
 
     void publishWrite(std::uint32_t fps10x, std::uint32_t delayMs) noexcept {
         VideoFrame& frame = slots_[producerSlot_];
-        const std::uint64_t gen = generation_.fetch_add(1ULL, std::memory_order_relaxed) + 1ULL;
+        const std::uint64_t gen = generation_.fetch_add(1ULL, std::memory_order_release) + 1ULL;
         frame.generation = gen;
 
         width_.store(frame.width, std::memory_order_relaxed);
@@ -215,12 +215,12 @@ class VideoFrameExchange {
         return PictureStats{
             width_.load(std::memory_order_relaxed),      height_.load(std::memory_order_relaxed),
             fps10x_.load(std::memory_order_relaxed),     delayMs_.load(std::memory_order_relaxed),
-            generation_.load(std::memory_order_relaxed),
+            generation_.load(std::memory_order_acquire),
         };
     }
 
     std::uint64_t frameCount() const noexcept {
-        return generation_.load(std::memory_order_relaxed);
+        return generation_.load(std::memory_order_acquire);
     }
 
   private:
