@@ -67,6 +67,8 @@ class SDLGamepadBridge : public QObject {
     // The policy is read once here; the SDL thread is its only reader.
     void start(pump::PumpPolicy policy = {});
     void stop();
+    // True once initSdl() completes on the SDL thread; release/acquire synced with teardown.
+    bool sdlReady() const { return sdlReady_.load(std::memory_order_acquire); }
 
     // A snapshot of one attached device. Every field is classified once at
     // attach except the battery pair, which pollBatteries() refreshes.
@@ -324,6 +326,7 @@ class SDLGamepadBridge : public QObject {
     GamepadInputProcessor* processor_;
     std::thread thread_;
     std::atomic<bool> running_{false};
+    std::atomic<bool> sdlReady_{false};
     pump::PumpPolicy policy_{};
     const source::PriorityRequester* const priority_;
     const controllerdb::PadModelResolver* const resolver_;

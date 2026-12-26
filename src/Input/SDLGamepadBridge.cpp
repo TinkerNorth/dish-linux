@@ -111,6 +111,7 @@ SDLGamepadBridge::~SDLGamepadBridge() { stop(); }
 
 void SDLGamepadBridge::start(pump::PumpPolicy policy) {
     if (running_.exchange(true)) { return; }
+    sdlReady_.store(false, std::memory_order_release);
     policy_ = policy;
     thread_ = std::thread([this] { runLoop(); });
 }
@@ -502,6 +503,7 @@ void SDLGamepadBridge::runLoop() {
         SDL_TLSCleanup();
         return;
     }
+    sdlReady_.store(true, std::memory_order_release);
 
     // Active non-suppressed pads run on the policy's absolute-deadline cadence (default 500 us);
     // idle or fully-suppressed states sleep on idleWake_ for kIdlePollPeriod instead of burning
@@ -545,6 +547,7 @@ void SDLGamepadBridge::runLoop() {
     const bool stopped = !running_.load(std::memory_order_acquire);
     if (stopped) { drainMailboxes(); }
     closeAllDevices();
+    sdlReady_.store(false, std::memory_order_release);
     SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK);
     // SDL frees a thread's own storage (its error buffer) only on threads it started; this one is
     // a std::thread, so it hands that back itself.
