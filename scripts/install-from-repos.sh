@@ -54,7 +54,10 @@ run_in() {
 
 prepare_launch="export QT_QPA_PLATFORM=offscreen XDG_RUNTIME_DIR=/tmp/dish-runtime; mkdir -p /tmp/dish-runtime; chmod 700 /tmp/dish-runtime"
 
-echo "=== apt-get install dish from the APT repository, in ${DISH_DEB_IMAGE} (${deb_platform}) ==="
+deb_log="$(mktemp)"
+rpm_log="$(mktemp)"
+trap 'rm -f "${deb_log}" "${rpm_log}"' EXIT
+
 run_in "${deb_platform}" "${DISH_DEB_IMAGE}" "
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -qq
@@ -67,9 +70,9 @@ run_in "${deb_platform}" "${DISH_DEB_IMAGE}" "
     apt-get install -y dish
     ${prepare_launch}
     /scripts/launch-check.sh /tmp/dish-launch.log dish
-"
+" >"${deb_log}" 2>&1 &
+deb_pid=$!
 
-echo "=== dnf -y install dish from the DNF repository, in ${DISH_RPM_IMAGE} (${rpm_platform}) ==="
 run_in "${rpm_platform}" "${DISH_RPM_IMAGE}" "
     cp /pages/rpm/dish.repo /etc/yum.repos.d/dish.repo
     cat /etc/yum.repos.d/dish.repo
@@ -79,5 +82,21 @@ run_in "${rpm_platform}" "${DISH_RPM_IMAGE}" "
     ${prepare_launch}
     export QT_FORCE_STDERR_LOGGING=1
     /scripts/launch-check.sh /tmp/dish-launch.log dish
-"
+" >"${rpm_log}" 2>&1 &
+rpm_pid=$!
+
+deb_rc=0
+rpm_rc=0
+wait "${deb_pid}" || deb_rc=$?
+wait "${rpm_pid}" || rpm_rc=$?
+
+echo "=== apt-get install dish from the APT repository, in ${DISH_DEB_IMAGE} (${deb_platform}) ==="
+cat "${deb_log}"
+echo "=== dnf -y install dish from the DNF repository, in ${DISH_RPM_IMAGE} (${rpm_platform}) ==="
+cat "${rpm_log}"
+
+if [ "${deb_rc}" -ne 0 ] || [ "${rpm_rc}" -ne 0 ]; then
+    echo "::error::repository install/launch failed (deb exit ${deb_rc}, rpm exit ${rpm_rc})" >&2
+    exit 1
+fi
 echo "::notice::dish installed and launched from the APT repository and from the DNF repository"

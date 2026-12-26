@@ -130,8 +130,8 @@ void HttpManifestGateway::fetch(Callback done) {
 
 void HttpManifestGateway::cancel() {
     done_ = {};
-    if (!reply_.isNull()) {
-        QNetworkReply* reply = reply_.data();
+    QNetworkReply* const reply = reply_.data();
+    if (reply != nullptr) {
         reply_.clear();
         reply->abort();
     }

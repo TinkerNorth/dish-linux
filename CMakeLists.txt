@@ -86,6 +86,15 @@ if(DISH_ENABLE_LTO AND DISH_SANITIZER STREQUAL ""
     check_ipo_supported(RESULT _ipo_supported OUTPUT _ipo_error)
     if(_ipo_supported)
         set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
+        # CMake emits plain `-flto` for GCC, which runs LTRANS single-threaded.
+        # `-flto=auto` (GCC 10+) distributes LTO codegen across available cores
+        # without changing the resulting optimization.
+        if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+            set(CMAKE_C_COMPILE_OPTIONS_IPO "-flto=auto" "-fno-fat-lto-objects")
+        endif()
+        if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+            set(CMAKE_CXX_COMPILE_OPTIONS_IPO "-flto=auto" "-fno-fat-lto-objects")
+        endif()
     endif()
 endif()
 

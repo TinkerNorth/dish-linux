@@ -13,5 +13,5 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 find src tests tools -type f \( -name '*.cpp' -o -name '*.h' \) \
-  -print0 | xargs -0 clang-format --dry-run --Werror
+  -print0 | xargs -0 -n32 -P"$(nproc)" clang-format --dry-run --Werror
 echo "clang-format: OK"

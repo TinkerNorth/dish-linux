@@ -25,11 +25,25 @@ fi
 arch="$(uname -m)"
 
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user -y --noninteractive flathub \
+# --no-related skips optional GL, codec and locale extensions not needed to
+# build the bundle or inspect the runtime's Qt libraries.
+flatpak install --user -y --noninteractive --no-related flathub \
     "org.kde.Platform//${DISH_KDE_RUNTIME}" "org.kde.Sdk//${DISH_KDE_RUNTIME}"
 
+# Configure ccache inside .flatpak-builder/ccache (bind-mounted at /run/ccache
+# by flatpak-builder --ccache) so cached objects stay compact and path-neutral.
+mkdir -p .flatpak-builder/ccache
+cat > .flatpak-builder/ccache/ccache.conf <<'CONF'
+max_size = 350M
+compression = true
+compression_level = 6
+hash_dir = false
+sloppiness = locale,time_macros
+CONF
+
 # --disable-rofiles-fuse: a CI runner or container has no FUSE.
-flatpak-builder --user --force-clean --disable-rofiles-fuse \
+# --ccache: reuse compiled objects across runs via .flatpak-builder/ccache.
+flatpak-builder --user --force-clean --disable-rofiles-fuse --ccache \
     --repo=build-flatpak/repo build-flatpak/build \
     packaging/flatpak/com.tinkernorth.Dish.yml
 

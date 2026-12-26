@@ -617,7 +617,7 @@ class HotPathRig {
     bool startBridge(input::pump::PumpPolicy policy = {}) {
         SDL_GetTicks64();
         bridge_.start(policy);
-        return pumpUntil([] { return SDL_WasInit(SDL_INIT_GAMECONTROLLER) != 0; });
+        return pumpUntil([this] { return bridge_.sdlReady(); });
     }
 
     bool claimDualSense() {

@@ -6,6 +6,7 @@
 // tray items, ScreenSessionManager window/minimize/close/quit/sound-alone
 // lifecycle, and static QML/Flatpak invariants.
 
+#include "ScopedThemeState.h"
 #include "UI/DishTokens.h"
 #include "UI/Theme.h"
 #include "Util/Hex.h"
@@ -276,8 +277,7 @@ TEST_CASE("D-94 KeepAwake: 10-minute still-picture display lapse, minimize suspe
 TEST_CASE("D-94 ThemeBridge always-dark PlayPill palette and TokensBridge Play window/a11y tokens",
           "[screen][d94][chrome]") {
     using namespace dish::ui;
-    const ThemePalette prev = paletteFor(activeAppearance(), activeHighContrast());
-    const bool prevHc = activeHighContrast();
+    const dish::test::ScopedThemeState restoreTheme;
 
     dish::chrome::ThemeBridge theme;
     // Even in Light mode, PlayPill stays in Dish's dark palette.
@@ -290,9 +290,6 @@ TEST_CASE("D-94 ThemeBridge always-dark PlayPill palette and TokensBridge Play w
     // Under Linux High Contrast (D-47), PlayPill muted text steps to onSurface.
     setActiveAppearance(Appearance::Light, true);
     CHECK(theme.playPillMuted() == QColor::fromRgba(DishTokens::kDark.onSurface));
-
-    setActivePalette(prev);
-    setActiveHighContrast(prevHc);
 
     dish::chrome::TokensBridge tokens;
     CHECK(tokens.playWindowDefaultWidth() == 1280);

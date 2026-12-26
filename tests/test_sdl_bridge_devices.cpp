@@ -79,7 +79,7 @@ TEST_CASE("an idle pad's battery sweeps hand the GUI no new device list", "[sdl-
     dish::input::SDLGamepadBridge bridge(&processor);
     SDL_GetTicks64();
     bridge.start();
-    REQUIRE(hp::pumpUntil([] { return SDL_WasInit(SDL_INIT_GAMECONTROLLER) != 0; }));
+    REQUIRE(hp::pumpUntil([&] { return bridge.sdlReady(); }));
     std::optional<hp::VirtualPad> pad;
     pad.emplace("Battery sweep pad");
     REQUIRE(pad->ok());
@@ -110,7 +110,7 @@ TEST_CASE("SDLGamepadBridge drops out of high-rate pumping when idle or suppress
     dish::input::SDLGamepadBridge bridge(&processor);
     SDL_GetTicks64();
     bridge.start();
-    REQUIRE(hp::pumpUntil([] { return SDL_WasInit(SDL_INIT_GAMECONTROLLER) != 0; }));
+    REQUIRE(hp::pumpUntil([&] { return bridge.sdlReady(); }));
 
     std::optional<hp::VirtualPad> pad;
     pad.emplace("Idle pacing pad");

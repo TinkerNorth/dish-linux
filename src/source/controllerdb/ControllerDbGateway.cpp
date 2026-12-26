@@ -107,8 +107,8 @@ void HttpControllerDbGateway::onFinished(QNetworkReply* reply) {
 
 void HttpControllerDbGateway::cancel() {
     done_ = {};
-    if (!reply_.isNull()) {
-        QNetworkReply* reply = reply_.data();
+    QNetworkReply* const reply = reply_.data();
+    if (reply != nullptr) {
         reply_.clear();
         reply->abort();
     }

@@ -3,6 +3,7 @@
 //
 // Live interface text scaling, D-80 layout constants, and monotonic rail collapse.
 
+#include "ScopedThemeState.h"
 #include "UI/DishTokens.h"
 #include "UI/Theme.h"
 #include "qml/chrome/ThemeBridge.h"
@@ -124,8 +125,8 @@ TEST_CASE("TokensBridge exposes all 16 DishTokens::Layout constants", "[chrome][
 TEST_CASE("ThemeBridge exposes D-82 floating surface, mic live chip, and shadow tokens",
           "[chrome][theme][d82]") {
     using namespace dish::ui;
-    const ThemePalette prev = paletteFor(activeAppearance(), activeHighContrast());
-    setActivePalette(darkPalette());
+    const dish::test::ScopedThemeState restoreTheme;
+    setActiveAppearance(Appearance::Dark, false);
 
     ThemeBridge bridge;
     CHECK(bridge.surfaceFloating() == QColor::fromRgba(DishTokens::kDark.surfaceFloating));
@@ -138,14 +139,12 @@ TEST_CASE("ThemeBridge exposes D-82 floating surface, mic live chip, and shadow 
     CHECK(bridge.shadowOverlayY() == 12);
     CHECK(bridge.shadowOverlayBlur() == 32);
 
-    setActivePalette(lightPalette());
+    setActiveAppearance(Appearance::Light, false);
     CHECK(bridge.surfaceFloating() == QColor::fromRgba(DishTokens::kLight.surfaceFloating));
     CHECK(bridge.micChipLive() == QColor::fromRgba(DishTokens::kLightComponents.micChipLive));
     CHECK(bridge.shadowFloatingColor() ==
           QColor::fromRgba(DishTokens::kLightShadows.floating.color));
     CHECK(bridge.shadowOverlayColor() == QColor::fromRgba(DishTokens::kLightShadows.overlay.color));
-
-    setActivePalette(prev);
 }
 
 TEST_CASE("TokensBridge monotonic rail collapse never drops from 2 columns to 1 when widening",
@@ -234,8 +233,7 @@ TEST_CASE("TokensBridge applies pushed Settings portal values live without block
 TEST_CASE("ThemeBridge applies pushed Settings portal values live without blocking Read",
           "[chrome][theme][portal]") {
     using namespace dish::ui;
-    const Appearance prevAppearance = activeAppearance();
-    const bool prevHc = activeHighContrast();
+    const dish::test::ScopedThemeState restoreTheme;
     setActiveHighContrast(false);
 
     ThemeBridge bridge;
@@ -262,14 +260,12 @@ TEST_CASE("ThemeBridge applies pushed Settings portal values live without blocki
                               QStringLiteral("contrast"), QVariant(1u));
     CHECK(bridge.highContrast());
     CHECK(paletteSignals >= 1);
-
-    setActiveAppearance(prevAppearance, prevHc);
 }
 
 TEST_CASE("ThemeBridge exposes D-91 pictureGround (#000000) across all palettes",
           "[chrome][theme][d91]") {
     using namespace dish::ui;
-    const ThemePalette prev = paletteFor(activeAppearance(), activeHighContrast());
+    const dish::test::ScopedThemeState restoreTheme;
     ThemeBridge bridge;
 
     const auto checkPalette = [&](const ThemePalette& pal) {
@@ -282,8 +278,6 @@ TEST_CASE("ThemeBridge exposes D-91 pictureGround (#000000) across all palettes"
     checkPalette(lightPalette());
     checkPalette(darkHighContrastPalette());
     checkPalette(lightHighContrastPalette());
-
-    setActivePalette(prev);
 }
 
 TEST_CASE("TokensBridge computes D-91 desktop playCardHeight across 1.00x..2.25x",
