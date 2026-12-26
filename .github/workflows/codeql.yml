@@ -70,17 +70,19 @@ jobs:
       # decide what is analysed. OSV-Scanner watches the vendored code instead,
       # by its upstream commit (scripts/osv-lockfile.sh), and
       # scripts/check-version-consistency.sh holds this list to THIRD_PARTY.md.
-      # LTO is disabled and -O1 replaces -O3: CodeQL extracts from the compiler
-      # frontend (same preprocessor defines including NDEBUG and
-      # _FORTIFY_SOURCE=3), so backend -O3/LTO passes add minutes with zero
-      # analysis benefit.
+      # LTO is disabled and Debug/-O0 replaces Release/-O3: CodeQL extracts
+      # from the compiler frontend (and keeps assertions visible for analysis),
+      # so backend -O3/LTO passes and DWARF emission add minutes with zero
+      # analysis benefit. Still configured via the release preset so the binary
+      # directory remains build-release/ (matching codeql-config.yml).
       - name: Build the vendored third-party code before tracing
         run: |
           cmake --preset release \
+            -DCMAKE_BUILD_TYPE=Debug \
             -DDISH_BUILD_TESTS=OFF \
             -DDISH_ENABLE_LTO=OFF \
-            -DCMAKE_C_FLAGS_RELEASE="-O1 -DNDEBUG" \
-            -DCMAKE_CXX_FLAGS_RELEASE="-O1 -DNDEBUG"
+            -DCMAKE_C_FLAGS_DEBUG="-O0" \
+            -DCMAKE_CXX_FLAGS_DEBUG="-O0"
           cmake --build build-release --parallel --target dish_enet dish_kit_face dish_kit_faceplugin
 
       # Overlay (incremental) analysis exists only for build-mode "none", and
