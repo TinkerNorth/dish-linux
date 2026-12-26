@@ -64,9 +64,9 @@ ApplicationWindow {
         geometrySaveTimer.stop();
         root.persistWindowGeometry();
         root.closeApproved = true;
-        // Qt.quit(), not close(): quitOnLastWindowClosed is false so the process
-        // outlives its window, and closing one would only hide it.
-        Qt.callLater(function () { Qt.quit(); });
+        // Flush any active screen/sound stop write cleanly before exiting the
+        // event loop; onQuitReady invokes Qt.quit() once dispatched/settled.
+        App.prepareQuit();
     }
 
     function requestQuit() {
@@ -131,7 +131,9 @@ ApplicationWindow {
     // pauses continuous foreground LAN discovery cleanly.
     readonly property bool foregroundVisible: root.visible
                                             && root.visibility !== Window.Minimized
-    onForegroundVisibleChanged: App.setWindowVisible(root.foregroundVisible)
+    onForegroundVisibleChanged: {
+        App.setWindowVisible(root.foregroundVisible);
+    }
 
     Connections {
         target: App
@@ -151,6 +153,12 @@ ApplicationWindow {
 
         function onDeepLinkRequested(route, activationToken) {
             root.routeDeepLink(route, activationToken);
+        }
+
+        function onQuitReady() {
+            // Qt.quit(), not close(): quitOnLastWindowClosed is false so the
+            // process outlives its window, and closing one would only hide it.
+            Qt.callLater(function () { Qt.quit(); });
         }
     }
 
@@ -254,6 +262,12 @@ ApplicationWindow {
         }
 
         initialItem: AppShell { id: shell }
+    }
+
+    // Dedicated D-94 desktop Play window beside the main shell window.
+    ScreenPlayWindow {
+        id: playWindow
+        onQuitDishRequested: root.requestQuit()
     }
 
     Kit.ConfirmDialog {

@@ -113,6 +113,10 @@ void WifiConnection::teardownClient() {
     lastAppliedEpoch_ = -1;
     mouseControlGranted_ = false;
     mouseControlDenyReason_.clear();
+    const bool hadScreenGrant = screenGrant_ != models::ScreenGrant::notAsked();
+    screenGrant_ = models::ScreenGrant::notAsked();
+    clientScreenEpoch_ = 0;
+    serverScreenEpoch_.reset();
     totalActiveControllers_ = 0;
     activeBitmap_.reset();
     otherSlots_ = 0;
@@ -132,6 +136,7 @@ void WifiConnection::teardownClient() {
         b.registered = false;
         b.lastApply.reset();
     }
+    if (hadScreenGrant) { emit screenGrantChanged(); }
 }
 
 void WifiConnection::markConnected(const std::shared_ptr<SatelliteClient>& client,
@@ -238,6 +243,35 @@ void WifiConnection::setMouseControlGrant(bool granted, const QString& denyReaso
     mouseControlGranted_ = granted;
     mouseControlDenyReason_ = denyReason;
     emit telemetryChanged();
+}
+
+void WifiConnection::setScreenGrant(const models::ScreenGrant& grant) {
+    const bool changedGrant = screenGrant_ != grant;
+    screenGrant_ = grant;
+    if (!grant.granted) {
+        clientScreenEpoch_ = 0;
+        serverScreenEpoch_.reset();
+    }
+    if (const auto c = clientRef_.get()) { c->setScreenEpoch(grant.granted, clientScreenEpoch_); }
+    if (changedGrant) {
+        emit screenGrantChanged();
+        emit telemetryChanged();
+    }
+}
+
+bool WifiConnection::adoptScreenGrantView(const models::HostFeatureGrant& viewGrant, bool present) {
+    if (!screenGrant_.asked) { return false; }
+    const models::ScreenGrant next = models::ScreenGrant::fromAnswer(true, viewGrant, present);
+    if (next == screenGrant_) { return false; }
+    setScreenGrant(next);
+    return true;
+}
+
+void WifiConnection::setClientScreenEpoch(std::uint32_t screenEpoch) {
+    clientScreenEpoch_ = screenEpoch;
+    if (const auto c = clientRef_.get()) {
+        c->setScreenEpoch(screenGrant_.granted, clientScreenEpoch_);
+    }
 }
 
 void WifiConnection::setLastCapabilities(const models::CapabilitiesDto& caps) {
@@ -376,6 +410,11 @@ void WifiConnection::onAliveTick() {
 
     publishLatency(*c);
     publishAckTelemetry(*c);
+    if (const auto screenEp = c->latestScreenEpoch();
+        screenEp.has_value() && serverScreenEpoch_ != screenEp) {
+        serverScreenEpoch_ = screenEp;
+        emit screenEpochChanged(*screenEp);
+    }
     if (reportedGone(*c)) { return; }
     applySteadyState(*c);
     // A nudge only: the manager does the GET-then-rePUT solely when epoch or bitmap actually

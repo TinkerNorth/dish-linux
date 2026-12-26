@@ -28,7 +28,10 @@ namespace dish::proto {
 // 5 adds session-scoped pointer (kMsgPointer 0x0016, 18-byte TouchpadReportV2
 // with no ctrlIdx), Windows UIPI refusal status (kMsgPointerRefused 0x0017),
 // and distinct host mouse-control deny reasons (disabledByHost vs notSupported).
-inline constexpr int kProtocolVersion = 5;
+// 6 adds screen, sound and apps: hostFeatures.screen grant, 4-byte screenEpoch
+// payload in HEARTBEAT when holding the grant, SCREEN_STATE (0x0018), the
+// /api/screen REST control plane, and the sealed UDP media lane on port 9880.
+inline constexpr int kProtocolVersion = 6;
 
 // The oldest version this client still speaks end to end. A session that
 // settles on 1 streams the 16-byte TOUCHPAD frame and gets no feedback return
@@ -52,6 +55,14 @@ inline constexpr bool settledCarriesExtendedButtons(int settledVersion) {
 inline constexpr int kProtocolVersionSessionPointer = 5;
 inline constexpr bool settledSpeaksSessionPointer(int settledVersion) {
     return settledVersion >= kProtocolVersionSessionPointer;
+}
+
+// Whether a settled session speaks protocol 6's screen, sound and apps
+// (hostFeatures.screen, 4-byte screenEpoch heartbeat payload, MSG_SCREEN_STATE
+// 0x0018, /api/screen routes, and the sealed UDP media lane).
+inline constexpr int kProtocolVersionScreen = 6;
+inline constexpr bool settledSpeaksScreen(int settledVersion) {
+    return settledVersion >= kProtocolVersionScreen;
 }
 
 // ── UDP opcodes ─────────────────────────────────────────────────────────────
@@ -93,6 +104,12 @@ inline constexpr std::uint16_t kMsgHapticAudio = 0x0015;
 // and host UIPI pointer refusal edge (s→c, 1-byte state: 1=refused, 0=cleared).
 inline constexpr std::uint16_t kMsgPointer = 0x0016;
 inline constexpr std::uint16_t kMsgPointerRefused = 0x0017;
+// Protocol 6: screen-state change notice (s→c, 4-byte u32 BE screenEpoch).
+inline constexpr std::uint16_t kMsgScreenState = 0x0018;
+
+inline constexpr int kScreenStatePayloadBytes = 4;
+inline constexpr int kHeartbeatScreenEpochBytes = 4;
+inline constexpr int kDefaultScreenPort = 9880;
 
 inline constexpr std::uint8_t kPointerRefusedCleared = 0;
 inline constexpr std::uint8_t kPointerRefusedBlocked = 1;
@@ -402,5 +419,11 @@ inline constexpr std::string_view kHostDenyNotSupported = "notSupported";
 inline constexpr std::string_view kHostDenyDisabledByHost = "disabledByHost";
 inline constexpr std::string_view kHostDenyBackendUnavailable = "backendUnavailable";
 inline constexpr std::string_view kHostDenyDenied = "denied";
+
+// ── Protocol 6 screen route error codes ─────────────────────────────────────
+inline constexpr std::string_view kErrCodeScreenNotGranted = "SCREEN_NOT_GRANTED";
+inline constexpr std::string_view kErrUnknownApp = "unknownApp";
+inline constexpr std::string_view kErrUnknownTarget = "unknownTarget";
+inline constexpr std::string_view kErrNothingPlayable = "nothingPlayable";
 
 } // namespace dish::proto

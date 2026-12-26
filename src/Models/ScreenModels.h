@@ -1,0 +1,265 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 Dish contributors.
+//
+// Wire-protocol DTOs and client-side grant records for Protocol 6 screen, sound
+// and apps (satellite/docs/contract.md, "Screen, sound and apps (protocol 6)").
+
+#pragma once
+
+#include "Models/Models.h"
+
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QList>
+#include <QString>
+#include <QStringList>
+
+#include <cstdint>
+#include <optional>
+
+namespace dish::models {
+
+// A session's settled screen grant: whether the session PUT asked for `screen`,
+// whether the PC granted it, and the structured deny reason when denied.
+struct ScreenGrant {
+    bool asked = false;
+    bool granted = false;
+    std::optional<QString> denyReason; // disabledByHost | notSupported | backendUnavailable
+
+    bool operator==(const ScreenGrant&) const = default;
+
+    static ScreenGrant notAsked() { return {}; }
+    static ScreenGrant fromAnswer(bool askedForScreen, const HostFeatureGrant& answer,
+                                  bool present);
+};
+
+// Persisted per-PC screen grant so offline Play cards and PC detail rows know
+// whether this PC previously allowed screen and sound (and remember its apps
+// separately in the session coordinator).
+struct RememberedScreenGrant {
+    QString id;
+    bool granted = false;
+    std::optional<QString> denyReason;
+
+    bool operator==(const RememberedScreenGrant&) const = default;
+
+    QJsonObject toJson() const;
+    static RememberedScreenGrant fromJson(const QJsonObject& obj);
+};
+
+// One app offered by GET /api/screen.
+struct ScreenAppDto {
+    QString id;
+    QString kind; // desktop | steamBigPicture | playnite | unknown
+    QString name;
+    bool running = false;
+    bool closing = false;
+
+    bool operator==(const ScreenAppDto&) const = default;
+
+    QJsonObject toJson() const;
+    static ScreenAppDto fromJson(const QJsonObject& obj);
+};
+
+struct CurrentAppDto {
+    QString id;
+    QString state; // starting | running
+
+    bool operator==(const CurrentAppDto&) const = default;
+
+    static CurrentAppDto fromJson(const QJsonObject& obj);
+};
+
+// Where the PC's picture is (`video` in GET /api/screen).
+// Unknown `on` values read as empty (treated as absent by contract).
+struct ScreenPlaceDto {
+    QString on; // none | self | other | cast
+    QString target;
+    QString name;
+    // Only meaningful when on == "cast". Absent beside cast reads as "other".
+    QString sentBy; // self | other
+
+    bool operator==(const ScreenPlaceDto&) const = default;
+
+    static ScreenPlaceDto fromJson(const QJsonObject& obj);
+};
+
+// Where the PC's sound is (`audio` in GET /api/screen).
+struct ScreenSoundDto {
+    QString on;    // none | self | other | cast
+    QString route; // picture | device | none
+    QString target;
+    QString name;
+
+    bool operator==(const ScreenSoundDto&) const = default;
+
+    static ScreenSoundDto fromJson(const QJsonObject& obj);
+};
+
+struct StreamVideoDto {
+    QString codec; // hevc | h264
+    int width = 0;
+    int height = 0;
+    int fps = 0;
+
+    bool operator==(const StreamVideoDto&) const = default;
+
+    static StreamVideoDto fromJson(const QJsonObject& obj);
+};
+
+struct StreamAudioDto {
+    QString codec; // opus
+    int channels = 2;
+    int sampleRate = 48000;
+    int frameUs = 5000;
+
+    bool operator==(const StreamAudioDto&) const = default;
+
+    static StreamAudioDto fromJson(const QJsonObject& obj);
+};
+
+struct ScreenStreamDto {
+    std::uint32_t id = 0;
+    int port = proto::kDefaultScreenPort;
+    QString salt;      // 32 hex (16 bytes)
+    QString viewerTag; // 16 hex (8 bytes)
+    QString aead;      // aes256gcm | chacha20poly1305
+    std::optional<StreamVideoDto> video;
+    std::optional<StreamAudioDto> audio;
+    int reportEveryFrames = 1;
+    std::uint32_t maxFrameBytes = 4U * 1024U * 1024U;
+
+    bool operator==(const ScreenStreamDto&) const = default;
+
+    static ScreenStreamDto fromJson(const QJsonObject& obj);
+};
+
+struct EndedViewingDto {
+    QString reason; // END reason string; unknown reads as "stopped"
+    QString what;   // picture | sound
+    std::optional<QString> app;
+    std::uint32_t epoch = 0;
+
+    bool operator==(const EndedViewingDto&) const = default;
+
+    static EndedViewingDto fromJson(const QJsonObject& obj);
+};
+
+// Complete state returned by GET /api/screen, POST /api/screen, and
+// DELETE /api/screen/apps/{id}.
+struct ScreenStateDto {
+    std::uint32_t epoch = 0;
+    QList<ScreenAppDto> apps;
+    std::optional<CurrentAppDto> app;
+    ScreenPlaceDto video;
+    ScreenSoundDto audio;
+    std::optional<ScreenStreamDto> stream;
+    std::optional<EndedViewingDto> ended;
+
+    bool operator==(const ScreenStateDto&) const = default;
+
+    static ScreenStateDto fromJson(const QJsonObject& obj);
+};
+
+struct ScreenResponse {
+    std::optional<ScreenStateDto> state;
+    std::optional<QString> error; // unknownApp | unknownTarget | nothingPlayable | ...
+    std::optional<QString> code;  // NOT_PAIRED | BAD_PROOF | SCREEN_NOT_GRANTED
+    int httpStatus = 0;
+    bool reachable = false;
+
+    bool unauthorized() const { return code.has_value() && isAuthFailureCode(*code); }
+    bool screenNotGranted() const;
+    bool ok() const {
+        return reachable && httpStatus >= 200 && httpStatus <= 299 && state.has_value();
+    }
+
+    static ScreenResponse fromJson(const QJsonObject& obj);
+};
+
+struct CastTargetDto {
+    QString id;
+    QString kind;
+    QString name;
+    QString model;
+
+    bool operator==(const CastTargetDto&) const = default;
+
+    static CastTargetDto fromJson(const QJsonObject& obj);
+};
+
+struct CastTargetsDto {
+    bool searching = false;
+    QList<CastTargetDto> targets;
+
+    bool operator==(const CastTargetsDto&) const = default;
+
+    static CastTargetsDto fromJson(const QJsonObject& obj);
+};
+
+struct CastTargetsResponse {
+    std::optional<CastTargetsDto> data;
+    std::optional<QString> error;
+    std::optional<QString> code;
+    int httpStatus = 0;
+    bool reachable = false;
+
+    bool unauthorized() const { return code.has_value() && isAuthFailureCode(*code); }
+    bool ok() const {
+        return reachable && httpStatus >= 200 && httpStatus <= 299 && data.has_value();
+    }
+
+    static CastTargetsResponse fromJson(const QJsonObject& obj);
+};
+
+struct ViewerVideoOfferDto {
+    QString codec; // hevc | h264
+    int maxWidth = 1920;
+    int maxHeight = 1080;
+    int maxFps = 60;
+
+    QJsonObject toJson() const;
+};
+
+struct ViewerDisplayOfferDto {
+    int width = 1920;
+    int height = 1080;
+    int refreshHz = 60;
+
+    QJsonObject toJson() const;
+};
+
+struct ViewerAudioOfferDto {
+    QStringList codecs{QStringLiteral("opus")};
+    int maxChannels = 2;
+
+    QJsonObject toJson() const;
+};
+
+struct ViewerOfferDto {
+    int port = 0;
+    QString salt; // 32 hex (16 bytes)
+    QList<ViewerVideoOfferDto> video;
+    ViewerDisplayOfferDto display;
+    ViewerAudioOfferDto audio;
+    QStringList aead;
+    QString link = QStringLiteral("wifi"); // wifi | ethernet | usb
+
+    QJsonObject toJson() const;
+};
+
+// Sparse delta write for POST /api/screen (M1 / contract "Write: POST /api/screen").
+// Only fields populated here are serialized; omitted fields stay untouched on the host.
+struct ScreenWriteRequest {
+    std::optional<QString> app;
+    std::optional<QString> video; // self | none | cast:<id>
+    std::optional<QString> audio; // picture | self | none
+    std::optional<std::uint32_t> keep;
+    std::optional<ViewerOfferDto> viewer;
+
+    bool isEmpty() const { return !app.has_value() && !video.has_value() && !audio.has_value(); }
+
+    QJsonObject toJson() const;
+};
+
+} // namespace dish::models

@@ -6,6 +6,7 @@
 #include "AppModel.h"
 #include "qml/AppViewModel.h"
 #include "qml/ConnectionListModel.h"
+#include "qml/ScreenVideoItem.h"
 #include "qml/SlotListModel.h"
 #include "qml/chrome/ForeignTypes.h"
 #include "qml/chrome/ThemeBridge.h"
@@ -127,6 +128,7 @@ void registerListModelTypes() {
     qmlRegisterUncreatableType<dish::qml::ConnectionListModel>(
         "Dish.Chrome", 1, 0, "ConnectionListModel",
         QStringLiteral("ConnectionListModel is owned by AppViewModel"));
+    qmlRegisterType<dish::qml::ScreenVideoItem>("Dish.Chrome", 1, 0, "ScreenVideoItem");
 }
 
 // model.start() already ran the ThemeController; re-resolving here unconditionally (idempotent)
@@ -228,6 +230,9 @@ int runQmlApp(dish::AppModel& model, const QmlLaunchOptions& options) {
     QGuiApplication::setQuitOnLastWindowClosed(false);
 
     registerListModelTypes();
+    if (auto* screen = model.screenManager()) {
+        dish::qml::ScreenVideoItem::setSharedExchange(screen->frameExchange());
+    }
 
     // Declared before the engine so it outlives it.
     dish::qml::AppViewModel appVm(&model);

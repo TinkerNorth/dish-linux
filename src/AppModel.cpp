@@ -165,7 +165,8 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
       featureSettings_(new FeatureSettings(this)), autoReconnectTimer_(new QTimer(this)),
       inhibitor_(std::move(inhibitor)),
       controllerActivity_([this] { return processor_.actuationCount(); }),
-      wakeComposer_(streamingSlotCount_, controllerActivity_.state(), keepAwakeStore_.state()),
+      wakeComposer_(streamingSlotCount_, controllerActivity_.state(), keepAwakeStore_.state(),
+                    screenPictureAwake_),
       wakeController_(wakeComposer_.state(), inhibitor_.get()),
       themeController_(themeStore_.state()), crashController_(crashStore_.state(), &crashBackend_),
       tray_(source::makeSystemTrayIcon()),
@@ -176,7 +177,7 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
           &backgroundStore_, tray_.get(), notifier_.get(), this, backgroundPortal_.get())),
       sleepCoordinator_(new composer::SleepCoordinator(sleepMonitor_.get(), connections_, this)),
       trayComposer_(backgroundCoordinator_->windowVisible(), streamingSlotCount_, onlinePcsCount_,
-                    troublePcsCount_, scanningActive_, micIndicatorObs_),
+                    troublePcsCount_, scanningActive_, micIndicatorObs_, soundAlonePcName_),
       trayController_(trayComposer_.state(), tray_.get()), updateChecker_(&updatePrefs_, this),
       catalogHttp_(new net::HTTPClient(this)), catalogRepo_(catalogHttp_),
       motionEnabledStore_(&motionPrefRepo_), joystickRemapStore_(&joystickRemapRepo_),
@@ -243,6 +244,10 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
     QObject::connect(backgroundCoordinator_,
                      &composer::BackgroundCoordinator::stopStreamingRequested, this,
                      &AppModel::stopAllStreaming);
+    QObject::connect(backgroundCoordinator_,
+                     &composer::BackgroundCoordinator::stopScreenSoundRequested, this, [this] {
+                         if (screenManager_ != nullptr) { screenManager_->stopSoundAlone(); }
+                     });
     QObject::connect(backgroundCoordinator_, &composer::BackgroundCoordinator::scanAgainRequested,
                      this, &AppModel::rescanNow);
     backgroundStatusSub_ = trayComposer_.state().subscribe(
@@ -265,7 +270,8 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
                          evaluateDiscovery();
                      });
     windowVisibleSub_ = backgroundCoordinator_->windowVisible().subscribe(
-        [this](bool) {
+        [this](bool visible) {
+            if (screenManager_ != nullptr) { screenManager_->setMainWindowVisible(visible); }
             evaluateDiscovery();
             updateInputRateTimer();
         },
@@ -509,10 +515,41 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
     machine_ = source::readMachineIdentity();
     diagnosticsHandoff_ = new source::DiagnosticsHandoff(this);
 
+    source::screen::ScreenSessionManager::HostHooks screenHooks;
+    screenHooks.bindUnboundPads = [this](const QString& connectionId)
+        -> std::vector<source::screen::ScreenSessionManager::BoundPadRecord> {
+        std::vector<source::screen::ScreenSessionManager::BoundPadRecord> bound;
+        for (const auto& slot : state_.slotList) {
+            if (slot.boundConnectionId.has_value() || slot.waitingForController || !slot.bindable) {
+                continue;
+            }
+            const int chosenType = currentTypeForConnection(connectionId, slot.id);
+            setSlotControllerType(slot.id, chosenType);
+            hub_->bind(slot.id, connectionId);
+            bound.push_back({slot.id, slot.name});
+        }
+        return bound;
+    };
+    screenHooks.unbindPads = [this](const std::vector<QString>& slotIds) {
+        for (const QString& slotId : slotIds) { hub_->unbind(slotId); }
+    };
+    screenHooks.raiseWindow = [this] { emit raiseWindowRequested(); };
+    screenManager_ = std::make_unique<source::screen::ScreenSessionManager>(
+        wifi_, &notifications_, &priority_, std::move(screenHooks), this);
+    screenManager_->setMainWindowVisible(backgroundCoordinator_->windowVisible().value());
+    screenPictureAwakeSub_ = screenManager_->screenPictureAwake().subscribe(
+        [this](bool awake) { screenPictureAwake_.set(awake); }, true);
+    soundAlonePcNameSub_ = screenManager_->soundAlonePcName().subscribe(
+        [this](const std::string& pc) { soundAlonePcName_.set(pc); }, true);
+
     rebuild();
 }
 
 AppModel::~AppModel() {
+    soundAlonePcNameSub_ = arch::Observable<std::string>::Subscription{};
+    screenPictureAwakeSub_ = arch::Observable<bool>::Subscription{};
+    if (screenManager_ != nullptr) { screenManager_->shutdown(); }
+    screenManager_.reset();
     benchClock_.reset();
     bench_.reset();
     // Order matters. Stop the input thread first so no further SDL report races

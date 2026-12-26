@@ -16,6 +16,11 @@
     <file alias="licenses.json">../assets/licenses/licenses.json</file>
   </qresource>
   <qresource prefix="/brand">
+    <file alias="app.svg">brand/app.svg</file>
+    <file alias="app-big-picture.svg">brand/app-big-picture.svg</file>
+    <file alias="app-desktop.svg">brand/app-desktop.svg</file>
+    <file alias="app-library.svg">brand/app-library.svg</file>
+    <file alias="apps.svg">brand/apps.svg</file>
     <file alias="bluetooth.svg">brand/bluetooth.svg</file>
     <file alias="bluetooth-connected.svg">brand/bluetooth-connected.svg</file>
     <file alias="bluetooth-disabled.svg">brand/bluetooth-disabled.svg</file>
@@ -55,6 +60,11 @@
     <file alias="satellite-master.svg">brand/satellite-master.svg</file>
     <file alias="satellite-off.svg">brand/satellite-off.svg</file>
     <file alias="satellite-orbiting-animated.svg">brand/satellite-orbiting-animated.svg</file>
+    <file alias="sound.svg">brand/sound.svg</file>
+    <file alias="sound-here.svg">brand/sound-here.svg</file>
+    <file alias="sound-off.svg">brand/sound-off.svg</file>
+    <file alias="stop.svg">brand/stop.svg</file>
     <file alias="tune.svg">brand/tune.svg</file>
+    <file alias="tv.svg">brand/tv.svg</file>
   </qresource>
 </RCC>

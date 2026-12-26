@@ -45,6 +45,9 @@ inline constexpr const char* kMoonlightHostListKey = "moonlight_host_list";
 // writes; they live beside the host list and go when the host is forgotten.
 inline constexpr const char* kMoonlightBindingListKey = "moonlight_binding_list";
 
+// Remembered per-PC Protocol 6 screen grants, one JSON array keyed by PC id.
+inline constexpr const char* kScreenGrantsKey = "screen_grants";
+
 // Retired key names, kept only so old installs can be upgraded in place.
 inline constexpr const char* kLegacyWifiListKey = "wifi_list";
 inline constexpr const char* kLegacySharedKeyPrefix = "wifi_shared_key/";

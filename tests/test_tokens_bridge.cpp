@@ -265,3 +265,42 @@ TEST_CASE("ThemeBridge applies pushed Settings portal values live without blocki
 
     setActiveAppearance(prevAppearance, prevHc);
 }
+
+TEST_CASE("ThemeBridge exposes D-91 pictureGround (#000000) across all palettes",
+          "[chrome][theme][d91]") {
+    using namespace dish::ui;
+    const ThemePalette prev = paletteFor(activeAppearance(), activeHighContrast());
+    ThemeBridge bridge;
+
+    const auto checkPalette = [&](const ThemePalette& pal) {
+        setActivePalette(pal);
+        CHECK(bridge.pictureGround() == QColor::fromRgba(0xFF000000u));
+        CHECK(bridge.pictureGround().name() == QStringLiteral("#000000"));
+    };
+
+    checkPalette(darkPalette());
+    checkPalette(lightPalette());
+    checkPalette(darkHighContrastPalette());
+    checkPalette(lightHighContrastPalette());
+
+    setActivePalette(prev);
+}
+
+TEST_CASE("TokensBridge computes D-91 desktop playCardHeight across 1.00x..2.25x",
+          "[chrome][tokens][d91]") {
+    TokensBridge tokens;
+    constexpr std::array<std::pair<double, int>, 6> kExpected{{
+        {1.0, 206},
+        {1.25, 230},
+        {1.5, 252},
+        {1.75, 276},
+        {2.0, 296},
+        {2.25, 320},
+    }};
+    for (const auto& [scale, expectedHeight] : kExpected) {
+        tokens.setUiScaleOverride(scale);
+        INFO("scale=" << scale);
+        CHECK(tokens.playCardHeight() == expectedHeight);
+        CHECK(tokens.appTileHeight() >= 76);
+    }
+}

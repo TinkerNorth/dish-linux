@@ -12,9 +12,11 @@ What is bundled depends on the package:
   distribution provides, so a redistributor of those packages is
   redistributing the libraries under their own distribution's terms.
 - The AppImage bundles its own copies: Qt (the official binaries CI installs),
-  SDL2 2.32.10 built from source, and the build host's libsodium, libopus and
-  their dependencies, all as shared libraries that linuxdeploy copies into the
-  image. The Arch `dish-bin` package repackages that AppImage.
+  SDL2 2.32.10 built from source, Cisco OpenH264 2.6.0 built from source
+  (`scripts/build-openh264.sh`, BSD-2-Clause, zero bundled FFmpeg and zero GPL
+  codecs), and the build host's libsodium, libopus and their dependencies, all
+  as shared libraries that linuxdeploy copies into the image. The Arch
+  `dish-bin` package repackages that AppImage.
 - The Flatpak takes Qt and Opus from the KDE runtime and bundles libsodium and
   SDL2 2.32.10, built from source as modules of
   [`packaging/flatpak/com.tinkernorth.Dish.yml`](packaging/flatpak/com.tinkernorth.Dish.yml).
@@ -44,6 +46,8 @@ today.
 | [OpenSSL libcrypto](#9-openssl-libcrypto) | system | `Apache-2.0` | Dynamically linked against the system libcrypto for the Moonlight-host crypto. | Keep the notice; nothing bundled |
 | [sentry-native](#sentry-native) | 0.17.6 | `MIT` | Official release builds only, the Flatpak included: built from the hash-pinned release bundle and statically linked into `dish`. Absent from source and PR builds. | Keep the copyright and permission notice |
 | [libcurl](#libcurl) | system | `curl` | Official release builds only: dynamically linked against the system libcurl (the runtime's, in the Flatpak) as sentry-native's transport. | Keep the notice; nothing bundled |
+| [FFmpeg (LGPL)](#ffmpeg-libavcodec-libavutil) | system | `LGPL-2.1-or-later` | Optional dynamic link against system/runtime `libavcodec` and `libavutil` in `.deb`, `.rpm`, Flatpak and source builds (strictly LGPL decoders, runtime-probed; zero GPL codecs) for Protocol 6 screen video decoding. | Notice, LGPL text, relink freedom (shared library) |
+| [OpenH264](#openh264) | 2.6.0 | `BSD-2-Clause` | Dynamically linked in the AppImage: OpenH264 2.6.0 built from source (`scripts/build-openh264.sh`) as the guaranteed software H.264 decoder alongside optional runtime-loaded host GStreamer 1.0 hardware decoders. | Keep the copyright notice and disclaimer |
 
 Three further items are reuse of published facts rather than of code, and are
 covered in [section 6](#6-reused-facts-not-reused-code): SDL's default Switch Pro
@@ -325,6 +329,60 @@ be used in advertising or otherwise to promote the sale, use or other dealings
 in this Software without prior written authorization of the copyright holder.
 ```
 
+### FFmpeg (`libavcodec`, `libavutil`)
+
+FFmpeg `libavcodec` and `libavutil`. SPDX `LGPL-2.1-or-later`. Upstream:
+<https://ffmpeg.org/>.
+
+Optionally dynamically linked in `.deb`, `.rpm`, Flatpak and source builds for
+Protocol 6 hardware (Vulkan Video, VA-API, NVDEC/CUDA via runtime-loaded
+`libnvcuvid.so.1`, V4L2-M2M) and software video decoding
+(`src/source/screen/ScreenVideoDecoder.*`). Only LGPL decoder APIs are used and
+every codec is runtime-probed before advertising; zero GPL codecs or
+GPL-licensed FFmpeg components are built or required. Native low-latency audio
+also optionally resolves `libpipewire-0.3.so.0` (MIT) at run time via `dlopen`
+with zero link-time dependency, falling back to SDL2.
+
+### OpenH264
+
+Cisco OpenH264 2.6.0. SPDX `BSD-2-Clause`. Upstream:
+<https://github.com/cisco/openh264>.
+
+Built from its hash-pinned release tarball (`scripts/build-openh264.sh`) and
+bundled as a shared library in the AppImage (`DISH_USE_FFMPEG=OFF`,
+`DISH_USE_OPENH264=ON`) for software H.264 decoding with zero bundled FFmpeg
+and zero GPL codecs. In the AppImage, Dish also optionally probes host
+GStreamer 1.0 hardware video decoders (`libgstreamer-1.0.so.0`,
+`libgstapp-1.0.so.0`, `libgstvideo-1.0.so.0`, `LGPL-2.1-or-later`) via runtime
+`dlopen` with zero link-time dependency, falling back to OpenH264 whenever
+host hardware decode plugins are unavailable.
+
+```
+Copyright (c) 2013, Cisco Systems
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice, this
+  list of conditions and the following disclaimer in the documentation and/or
+  other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ## 4. Catch2
 
 Catch2 v3.16.1 (the fallback pin; CI's distribution package is older). SPDX `BSL-1.0`. Upstream: <https://github.com/catchorg/Catch2>.
@@ -510,9 +568,9 @@ Copyright (c) 2004-23 probonopd
 [`assets/licenses/licenses.json`](assets/licenses/licenses.json) is the manifest
 the in-app Licenses screen renders, parsed by `src/UI/licenses/LicenseManifest.*`.
 It is hand-authored, not generated. It lists Qt 6, SDL2, libsodium, Opus,
-Catch2, ENet, OpenSSL libcrypto, sentry-native and libcurl, the same
-set as this file, with the same licenses. Two differences are worth knowing
-about:
+Catch2, ENet, OpenSSL libcrypto, sentry-native, libcurl, FFmpeg and OpenH264,
+the same set as this file, with the same licenses. Two differences are worth
+knowing about:
 
 - The manifest lists Catch2, which is test-only and is not in the shipped
   binary. Showing it to a user is harmless but inaccurate.

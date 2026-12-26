@@ -18,6 +18,40 @@ the repos share a version number.
 
 ## [Unreleased]
 
+### Added
+
+- **Protocol 6 screen, sound and apps streaming (D-91 & D-94)** `[wire-coordinated]`:
+  - Protocol 6 control plane (`kProtocolVersion = 6`, `host.screen`/`host.sound`,
+    `hostFeatures.screen` negotiation, 4-byte `screenEpoch` in `HEARTBEAT`,
+    `0x0018 SCREEN_STATE`, `/api/screen` sparse writes, `/api/screen/targets`,
+    persisted per-PC `RememberedScreenGrant`).
+  - Vector-verified pure C++20 media core (`GF(2^8)` Cauchy RS, sliding replay
+    window, HKDF-SHA256 + AES-256-GCM/ChaCha20-Poly1305, 40-byte M7 `REPORT`,
+    M6/M7 `DecoderLoad`, M8 `WindowedMinimum`, 5 ms Opus `SoundDecoder` with
+    `REDUNDANT` recovery, `PlaybackBuffer`, and `ScreenDecisions`).
+  - Raw POSIX UDP media socket (`AF41`, `IP_PMTUDISC_DO`, 4 MiB `SO_RCVBUF`,
+    `recvmmsg`, `ppoll`+`eventfd`), all-GPU LGPL FFmpeg decoder priority ladder
+    (Vulkan Video, VA-API with zero-copy DMA-BUF export, runtime-loaded
+    NVDEC/CUDA, V4L2-M2M, LGPL CPU SW fallback), zero-copy Qt 6 QRhi
+    `ScreenVideoItem` with precompiled BT.709 NV12/P010 `.qsb` shaders, 5 ms
+    runtime-loaded PipeWire / SDL2 callback audio output with unplug handling,
+    and sound-alone MPRIS2 (`PC sound` / `Dish`).
+  - Dedicated desktop Play window (`ScreenPlayWindow`, D-94) separate from the
+    main window: `1280 × 720` default clamped to 85% work area at 16:9 (`480 ×
+    270` floor, Wayland size-only persistence), native compositor decorations,
+    `F11` / double-click borderless fullscreen (`Escape` exits fullscreen only,
+    never stops windowed), auto-hiding always-dark `PlayPill` with sentence-case
+    menu (`Sound with the screen` / `Sound here`, tabular `Picture` figures,
+    `Full screen` / `Exit full screen`, `Close app`, `Stop`), close-stops
+    (`Alt+F4` / `Ctrl+W`), minimize keeps stream live while suspending display
+    wake hold, and clean quit flush (`Ctrl+Q`).
+  - Home `Play` cards (`PlayCard`, `AppTile`, including desktop `A34` `Showing
+    here` with `Show window` raise), PC detail `Screen and sound` section,
+    Linux `StatusNotifierItem` background sound-alone rows (`Sound on <PC>` and
+    `Stop playing the sound`) with ended-out-of-sight queued toast delivery,
+    per-toast `Undo` action channel for bindings made by playing, and Flatpak
+    MPRIS2 (`org.mpris.MediaPlayer2.dish`) + PipeWire socket grants.
+
 ### Changed
 
 - Add a binding stays beside the Home title while you scroll. Connections

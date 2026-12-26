@@ -299,6 +299,18 @@ class AppViewModel : public QObject {
     Q_PROPERTY(QVariantMap inputSnapshot READ inputSnapshot NOTIFY inputSnapshotChanged)
     Q_PROPERTY(QVariantMap stickTest READ stickTest NOTIFY stickTestChanged)
 
+    // ── Protocol 6: Play cards, PC Screen & sound, Play surface ──────────────
+    Q_PROPERTY(QVariantList playCards READ playCards NOTIFY screenStateChanged)
+    Q_PROPERTY(bool playSurfaceOpen READ playSurfaceOpen NOTIFY screenStateChanged)
+    Q_PROPERTY(
+        QString playSurfaceConnectionId READ playSurfaceConnectionId NOTIFY screenStateChanged)
+    Q_PROPERTY(QString playSurfaceTitle READ playSurfaceTitle NOTIFY screenStateChanged)
+    Q_PROPERTY(QString playSurfaceStatus READ playSurfaceStatus NOTIFY screenStateChanged)
+    Q_PROPERTY(QString playSurfaceStats READ playSurfaceStats NOTIFY screenStatsChanged)
+    Q_PROPERTY(QVariantMap playWindowState READ playWindowState NOTIFY screenStateChanged)
+    Q_PROPERTY(int playWindowWidth READ playWindowWidth CONSTANT)
+    Q_PROPERTY(int playWindowHeight READ playWindowHeight CONSTANT)
+
   public:
     explicit AppViewModel(dish::AppModel* model, QObject* parent = nullptr);
 
@@ -754,6 +766,9 @@ class AppViewModel : public QObject {
     // Falls back to the releases page when the manifest carried no notes URL.
     Q_INVOKABLE void openReleaseNotes();
 
+    // Triggers a one-shot action (e.g. Undo) registered on a C++-originated toast.
+    Q_INVOKABLE void triggerToastAction(const QString& actionToken);
+
     // ── Diagnostics ──────────────────────────────────────────────────────────
     // One card per remembered or live satellite, keyed and named by its
     // Connections row, with its session's own account of itself. Re-pull on
@@ -833,6 +848,36 @@ class AppViewModel : public QObject {
     Q_INVOKABLE bool captureController(const QString& slotId);
     QVariantMap controllerCapture() const;
 
+    // ── Protocol 6: Play, screen and sound ───────────────────────────────────
+    QVariantList playCards() const;
+    bool playSurfaceOpen() const;
+    QString playSurfaceConnectionId() const;
+    QString playSurfaceTitle() const;
+    QString playSurfaceStatus() const;
+    QString playSurfaceStats() const;
+    QVariantMap playWindowState() const;
+    int playWindowWidth() const { return uiPrefs_.playWindowWidth(); }
+    int playWindowHeight() const { return uiPrefs_.playWindowHeight(); }
+
+    Q_INVOKABLE QVariantMap clampedPlayWindowSize(int availableWidth, int availableHeight) const;
+    Q_INVOKABLE void savePlayWindowSize(int width, int height);
+    Q_INVOKABLE void raisePlayWindow();
+    Q_INVOKABLE void prepareQuit();
+    Q_INVOKABLE QVariantMap screenSectionFor(const QString& connectionId) const;
+    Q_INVOKABLE QString screenCastTvName(const QString& connectionId) const;
+    Q_INVOKABLE bool screenCastSentBySelf(const QString& connectionId) const;
+    Q_INVOKABLE void playScreenApp(const QString& connectionId, const QString& appId);
+    Q_INVOKABLE void showScreenHere(const QString& connectionId);
+    Q_INVOKABLE void showScreenOn(const QString& connectionId, const QString& target);
+    Q_INVOKABLE void stopScreen(const QString& connectionId);
+    Q_INVOKABLE void toggleSoundHere(const QString& connectionId);
+    Q_INVOKABLE void setScreenSoundRoute(const QString& connectionId, const QString& route);
+    Q_INVOKABLE void closeScreenApp(const QString& connectionId, const QString& appId);
+    Q_INVOKABLE void refreshScreenTargets(const QString& connectionId);
+    Q_INVOKABLE void leavePlaySurface();
+    Q_INVOKABLE void setPlaySurfaceVisible(bool visible);
+    Q_INVOKABLE void cancelPendingPlay(const QString& connectionId);
+
   signals:
     // Folds AppModel's stateChanged and the coordinator's connectionsChanged.
     void stateChanged();
@@ -841,6 +886,11 @@ class AppViewModel : public QObject {
     void telemetryChanged();
     void telemetryActiveChanged();
     void errorMessage(const QString& message);
+    // Fired from AppModel::notifications() so C++ domain code can show
+    // actionable toasts (e.g. Undo) that survive page navigation.
+    // `severity` is "success" | "warning" | "error".
+    void toastRequested(const QString& message, const QString& severity, const QString& actionLabel,
+                        const QString& actionToken);
 
     void themeModeChanged();
     void crashReportingChanged();
@@ -928,6 +978,11 @@ class AppViewModel : public QObject {
     void diagnosticsMailHandedOff(bool viaMailClient, const QString& fileName);
     void reportReadyChanged();
     void controllerCaptureChanged();
+    void screenStateChanged();
+    void screenFrameAvailable();
+    void screenStatsChanged();
+    void raisePlayWindowRequested();
+    void quitReady();
 
   private slots:
     void onBluezRadioEvent();

@@ -55,6 +55,7 @@ class BackgroundCoordinator : public QObject {
     void openSettingsRequested(const QString& activationToken = QString());
     void toggleMicRequested();
     void stopStreamingRequested();
+    void stopScreenSoundRequested();
     void scanAgainRequested();
     void quitRequested(const QString& activationToken = QString());
     void trayAvailabilityChanged(bool available);

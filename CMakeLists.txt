@@ -48,6 +48,8 @@ set(DISH_SANITIZER "" CACHE STRING
 # never sets it, so the shipped binary has plain mutexes.
 option(DISH_LOCK_STATS "Count tracked-lock use per lock and thread role" OFF)
 option(DISH_BUILD_BENCH "Build the input-path latency bench (tools/bench)" OFF)
+option(DISH_USE_FFMPEG "Enable LGPL FFmpeg (libavcodec + libavutil) video decoding" ON)
+option(DISH_USE_OPENH264 "Enable Cisco OpenH264 (BSD-2-Clause) software H.264 decoding" OFF)
 
 # udev scans only /etc/udev/rules.d, /run/udev/rules.d and (/usr)/lib/udev/rules.d.
 # NOT ${CMAKE_INSTALL_SYSCONFDIR}: the relative form stays "etc" even where
@@ -173,9 +175,62 @@ pkg_check_modules(OPUS   REQUIRED IMPORTED_TARGET opus)
 # Only libcrypto is used; the TLS client itself is Qt Network's.
 find_package(OpenSSL REQUIRED)
 
+# Optional LGPL FFmpeg (libavcodec + libavutil) for Protocol 6 hardware &
+# software screen video decoding (.deb/.rpm/Flatpak default ON; AppImage turns
+# this OFF and uses runtime-dlopen GStreamer HW decode + bundled OpenH264).
+set(DISH_HAS_FFMPEG OFF)
+if(DISH_USE_FFMPEG)
+    pkg_check_modules(AVCODEC QUIET IMPORTED_TARGET libavcodec)
+    pkg_check_modules(AVUTIL  QUIET IMPORTED_TARGET libavutil)
+    if(AVCODEC_FOUND AND AVUTIL_FOUND)
+        set(DISH_HAS_FFMPEG ON)
+        message(STATUS "dish: LGPL FFmpeg video decode enabled (libavcodec ${AVCODEC_VERSION}, libavutil ${AVUTIL_VERSION})")
+    else()
+        message(STATUS "dish: libavcodec/libavutil not found — FFmpeg video decode disabled")
+    endif()
+else()
+    message(STATUS "dish: DISH_USE_FFMPEG=OFF — using runtime-dlopen GStreamer HW + OpenH264 path")
+endif()
+
+# Optional Cisco OpenH264 (BSD-2-Clause) software H.264 decoder (AppImage).
+set(DISH_HAS_OPENH264 OFF)
+if(DISH_USE_OPENH264)
+    pkg_check_modules(OPENH264 REQUIRED IMPORTED_TARGET openh264)
+    set(DISH_HAS_OPENH264 ON)
+    message(STATUS "dish: OpenH264 software H.264 decode enabled (openh264 ${OPENH264_VERSION})")
+endif()
+
+# Optional PipeWire headers for zero-link-dependency runtime dlopen() 5 ms
+# screen audio playback (falls back seamlessly to SDL2 callback mode).
+pkg_check_modules(PIPEWIRE QUIET IMPORTED_TARGET libpipewire-0.3)
+
 # The vendored ENet fork (MIT), the transport Moonlight hosts speak on the
 # control stream. See THIRD_PARTY.md.
 add_subdirectory(third_party/enet)
+
+# Pure C bridge for PipeWire runtime dlopen() (compiled with C warnings only,
+# zero link-time dependency on libpipewire-0.3.so.0). Kept in its own
+# subdirectory so clang-tidy's compilation database never picks C flags for
+# C++ headers in src/source/screen/.
+if(PIPEWIRE_FOUND)
+    add_library(dish_pw_bridge STATIC
+        src/source/screen/pipewire/PipeWireBridge.h
+        src/source/screen/pipewire/PipeWireBridge.c)
+    target_include_directories(dish_pw_bridge PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_compile_definitions(dish_pw_bridge PUBLIC DISH_HAS_PIPEWIRE_HEADERS=1)
+    target_include_directories(dish_pw_bridge SYSTEM PRIVATE ${PIPEWIRE_INCLUDE_DIRS})
+    if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+        target_compile_options(dish_pw_bridge PRIVATE -Wall -Wextra)
+        if(DISH_ENABLE_WARNINGS)
+            target_compile_options(dish_pw_bridge PRIVATE -Werror)
+        endif()
+    endif()
+    target_link_libraries(dish_pw_bridge PRIVATE ${CMAKE_DL_LIBS} Threads::Threads dish_hardened dish_optimized)
+    message(STATUS "dish: PipeWire runtime-dlopen 5 ms audio bridge enabled (headers ${PIPEWIRE_VERSION})")
+else()
+    add_library(dish_pw_bridge INTERFACE)
+    target_include_directories(dish_pw_bridge INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+endif()
 
 
 # --------------------------------------------------------------------------
@@ -213,6 +268,33 @@ set(DISH_CORE_SOURCES
     src/core/moonlight/MoonlightPadSlots.h
     src/core/moonlight/MoonlightSessionUi.h
     src/core/moonlight/MoonlightButtonMap.h
+    # Protocol 6 screen, sound and apps: pure Qt-free C++20 media core.
+    src/core/screen/Secret.h
+    src/core/screen/Gf256.h
+    src/core/screen/Gf256.cpp
+    src/core/screen/ShardPlan.h
+    src/core/screen/ScreenWire.h
+    src/core/screen/ScreenWire.cpp
+    src/core/screen/ShardRebuild.h
+    src/core/screen/ShardRebuild.cpp
+    src/core/screen/ReplayWindow.h
+    src/core/screen/MediaCrypto.h
+    src/core/screen/MediaCrypto.cpp
+    src/core/screen/ViewerIdentity.h
+    src/core/screen/ViewerIdentity.cpp
+    src/core/screen/WindowedMinimum.h
+    src/core/screen/DecoderLoad.h
+    src/core/screen/FrameStore.h
+    src/core/screen/FrameStore.cpp
+    src/core/screen/StreamClock.h
+    src/core/screen/BulkSpscRing.h
+    src/core/screen/ViewerLink.h
+    src/core/screen/LaneReceiver.h
+    src/core/screen/LaneReceiver.cpp
+    src/core/screen/PlaybackBuffer.h
+    src/core/screen/SoundDecoder.h
+    src/core/screen/SoundDecoder.cpp
+    src/core/screen/ScreenDecisions.h
     src/core/model/Protocol.h
     src/core/model/IdentityKey.h
     src/core/net/Tofu.h
@@ -409,6 +491,8 @@ set(DISH_CORE_SOURCES
     src/Util/Localization.cpp
     src/Models/Models.h
     src/Models/Models.cpp
+    src/Models/ScreenModels.h
+    src/Models/ScreenModels.cpp
     src/Network/SatelliteClient.h
     src/Network/SatelliteClient.cpp
     src/Network/PairingOutcome.h
@@ -507,6 +591,24 @@ set(DISH_CORE_SOURCES
     src/source/notification/DishNotifications.cpp
     src/source/notification/DesktopNotifier.h
     src/source/notification/DesktopNotifier.cpp
+    # Protocol 6 screen & sound streaming IO edge: raw POSIX UDP media socket,
+    # all-GPU LGPL FFmpeg decoder, wait-free triple-buffered frame exchange,
+    # 5 ms PipeWire/SDL2 audio output, sound-alone MPRIS2, and coordinator.
+    src/source/screen/ScreenMediaSocket.h
+    src/source/screen/ScreenMediaSocket.cpp
+    src/source/screen/ScreenMediaReceiver.h
+    src/source/screen/ScreenMediaReceiver.cpp
+    src/source/screen/VideoFrameSurface.h
+    src/source/screen/GStreamerHwDecoder.h
+    src/source/screen/GStreamerHwDecoder.cpp
+    src/source/screen/ScreenVideoDecoder.h
+    src/source/screen/ScreenVideoDecoder.cpp
+    src/source/screen/ScreenAudioOutput.h
+    src/source/screen/ScreenAudioOutput.cpp
+    src/source/screen/ScreenMpris.h
+    src/source/screen/ScreenMpris.cpp
+    src/source/screen/ScreenSessionManager.h
+    src/source/screen/ScreenSessionManager.cpp
     src/source/inputrate/SlotInputRates.h
     src/source/input/ControllerActivitySource.h
     src/source/inputrate/InputRateStore.h
@@ -555,6 +657,8 @@ set(DISH_CORE_SOURCES
     src/repository/SatelliteSharedKeyRepository.cpp
     src/repository/RememberedSatelliteRepository.h
     src/repository/RememberedSatelliteRepository.cpp
+    src/repository/RememberedScreenGrantRepository.h
+    src/repository/RememberedScreenGrantRepository.cpp
     src/repository/MoonlightIdentityRepository.h
     src/repository/MoonlightIdentityRepository.cpp
     src/repository/MoonlightHostRepository.h
@@ -711,6 +815,14 @@ if(NOT DISH_SENTRY_DSN STREQUAL "")
     target_compile_definitions(dish_core PRIVATE DISH_HAS_SENTRY=1)
     target_link_libraries(dish_core PRIVATE sentry::sentry)
 endif()
+if(DISH_HAS_FFMPEG)
+    target_compile_definitions(dish_core PUBLIC DISH_HAS_FFMPEG=1)
+    target_link_libraries(dish_core PRIVATE PkgConfig::AVCODEC PkgConfig::AVUTIL)
+endif()
+if(DISH_HAS_OPENH264)
+    target_compile_definitions(dish_core PUBLIC DISH_HAS_OPENH264=1)
+    target_link_libraries(dish_core PRIVATE PkgConfig::OPENH264)
+endif()
 target_link_libraries(dish_core
     PUBLIC
         Qt6::Core Qt6::Network
@@ -734,7 +846,9 @@ target_link_libraries(dish_core
         # transport. PRIVATE: no dish_core header exposes an OpenSSL or ENet
         # type across the library boundary.
         OpenSSL::Crypto
-        dish_enet)
+        dish_enet
+        dish_pw_bridge
+        ${CMAKE_DL_LIBS})
 
 # AppViewModel and the two role models live here, but their QML identities are
 # declared from the Dish target (src/qml/chrome/ForeignTypes.h). qmltyperegistrar
@@ -754,8 +868,10 @@ set(DISH_UI_SOURCES
     src/UI/common/ExternalLink.h
     src/UI/common/ExternalLink.cpp
     src/main.cpp
-    # Brand glyphs, the bundled UI face and the license manifest, via AUTORCC.
-    resources/icons.qrc)
+    # Brand glyphs, the bundled UI face, precompiled video shaders and the
+    # license manifest, via AUTORCC.
+    resources/icons.qrc
+    resources/shaders.qrc)
 
 qt_add_executable(Dish ${DISH_UI_SOURCES})
 set_target_properties(Dish PROPERTIES OUTPUT_NAME dish)
@@ -780,6 +896,8 @@ endif()
 target_sources(Dish PRIVATE
     src/qml/QmlEntryPoint.h
     src/qml/QmlEntryPoint.cpp
+    src/qml/ScreenVideoItem.h
+    src/qml/ScreenVideoItem.cpp
     src/qml/chrome/ThemeBridge.h
     src/qml/chrome/ThemeBridge.cpp
     src/qml/chrome/TokensBridge.h
@@ -857,6 +975,9 @@ qt_add_qml_module(Dish
     QML_FILES
         src/qml/Main.qml
         src/qml/AppShell.qml
+        src/qml/PlayPill.qml
+        src/qml/ScreenPlaySurface.qml
+        src/qml/ScreenPlayWindow.qml
         src/qml/SessionPopover.qml
         src/qml/UpdatePill.qml
         src/qml/UpdatePopover.qml
@@ -908,7 +1029,9 @@ endif()
 
 # qmltyperegistrar's generated .cpp #includes the bridge headers by BASENAME,
 # so their directory has to be on the include path for it to compile.
-target_include_directories(Dish PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/qml/chrome)
+target_include_directories(Dish PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/qml
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/qml/chrome)
 
 # Bytecode only by default (DISH_QML_AOT_CPP=OFF), so distro .deb/.rpm packages
 # and Flatpak (mutable org.kde.Platform runtime) depend on Qt's public ABI only:
@@ -920,6 +1043,7 @@ if(DISH_QML_AOT_CPP)
         src/UI/common/ExternalLink.cpp
         src/main.cpp
         src/qml/QmlEntryPoint.cpp
+        src/qml/ScreenVideoItem.cpp
         src/qml/chrome/ThemeBridge.cpp
         src/qml/chrome/TokensBridge.cpp)
     get_target_property(_dish_warn_opts dish_warnings INTERFACE_COMPILE_OPTIONS)

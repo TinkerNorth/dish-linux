@@ -828,6 +828,44 @@ the OS.
 The window body is always the themed solid `Theme.background`, so no desktop can
 show through a rounded corner on a compositing WM.
 
+### Protocol 6 screen, sound and apps (D-91 / D-94)
+
+| Property / Method | Signature | Meaning |
+|---|---|---|
+| `playCards` | `list` (`NOTIFY screenStateChanged`) | Desktop Play cards for Home's top Play section (`connectionId`, `name`, `address`, `statusText`, `statusTone`, `statusSpinner`, `tilesEnabled`, `tiles[]`, `showSoundHere`, `soundHereOn`, `soundHereDisabled`, `soundOffEverywhere`, `showStop`, `actionsEnabled`, `fixText`, `fixFilled`, `showingHere`, `canShowHere`, `canSoundWithScreen`). |
+| `playSurfaceOpen` | `bool` (`NOTIFY screenStateChanged`) | True while a local video stream is active in the dedicated `ScreenPlayWindow`. |
+| `playSurfaceConnectionId` | `string` (`NOTIFY screenStateChanged`) | Connection id driving the active Play window, or empty. |
+| `playSurfaceTitle` | `string` (`NOTIFY screenStateChanged`) | `<App> · <PC>` (or `<PC>`) title for the Play window. |
+| `playSurfaceStatus` | `string` (`NOTIFY screenStateChanged`) | Pill status (`Starting…`, `Stopped responding`, `Screen not available`, `Closing…`, `Still running`, `Couldn’t play the sound`, `Sound off`) or empty when healthy. |
+| `playSurfaceStats` | `string` (`NOTIFY screenStatsChanged`) | Tabular mono readout (`1920 × 1080 · 60 fps · 14 ms`) while showing locally. |
+| `playWindowState` | `QVariantMap` (`NOTIFY screenStateChanged`) | Structured D-94 Play window & `PlayPill` projection (`open`, `pcId`, `pcLabel`, `appId`, `appKind`, `appName`, `title`, `appStarting`, `hasFirstFrame`, `viewerStalled`, `cannotCapture`, `closingApp`, `stillRunningTransient`, `soundFailedTransient`, `soundOffTransient`, `pillSoundAction`, `pictureFigures`, `showCloseApp`). |
+| `playWindowWidth`, `playWindowHeight` | `int` (`CONSTANT`) | Saved Wayland-safe Play window size (size only, never coordinates). |
+| `clampedPlayWindowSize(availW, availH)` | `QVariantMap` | Returns `{ width, height }` clamped to `1280 × 720` (85% of available work area preserving 16:9 on first open) or the restored clamped size, floored at `480 × 270`. |
+| `savePlayWindowSize(w, h)` | `void` | Persists the Play window's windowed size (`ui_play_window_width` / `ui_play_window_height`) without storing coordinates. |
+| `raisePlayWindow()` | `void` | Emits `raisePlayWindowRequested()` to restore and activate the open `ScreenPlayWindow`. |
+| `prepareQuit()` | `void` | Stops any active screen/sound stream (`POST /api/screen` `video: "none"` or `audio: "none"`) and emits `quitReady()` once dispatched/settled (capped at 250 ms) so `Main.qml` exits cleanly. |
+| `screenSectionFor(connId)` | `QVariantMap` | PC detail `Screen and sound` projection (`visible`, `allowed`, `screenWord`, `screenHint`, `statusText`, `statusTone`, `apps[]`, `currentShowOn`, `targets[]`, `scanningTargets`, `soundSupported`, `currentSound`, `offerSoundHere`, `offerSoundOff`, `showingHere`, `pictureStats`). |
+| `playScreenApp(connId, appId)` | `void` | Sends sparse `POST /api/screen` for the app (binding connected unbound pads with an actionable `Undo` toast when the card stays in view; raises the Play window when already showing that PC here). |
+| `showScreenHere(connId)` | `void` | Brings the PC's picture to this device (`video: "self"`), or raises the Play window if already showing here. |
+| `showScreenOn(connId, target)` | `void` | Routes the PC's picture to a Cast target (`video: "cast:..."`). |
+| `stopScreen(connId)` | `void` | Stops the picture (`video: "none"`). |
+| `toggleSoundHere(connId)` | `void` | Toggles PC sound between this device (`audio: "self"`) and the picture (`audio: "picture"`). |
+| `setScreenSoundRoute(connId, route)` | `void` | Explicit `audio` route (`"picture"`, `"self"`, `"none"`). |
+| `closeScreenApp(connId, appId)` | `void` | Sends `DELETE /api/screen/apps/{id}`. |
+| `refreshScreenTargets(connId)` | `void` | Fetches `GET /api/screen/targets` to refresh Cast targets. |
+| `leavePlaySurface()` | `void` | Stops local picture (`video: "none"`) and its attached sound, closing the Play window. |
+| `setPlaySurfaceVisible(visible)` | `void` | Driven by `ScreenPlayWindow` visibility (`visible && visibility !== Window.Minimized`) to suspend/resume the 10-minute still-picture display-wake hold without stopping the stream. |
+| `cancelPendingPlay(connId)` | `void` | Cancels a tile press queued while the PC was connecting/disconnected. |
+| `triggerToastAction(token)` | `void` | Invokes a one-shot per-toast action callback (e.g., `Undo`) registered on `DishNotifications`. |
+
+Signals: `screenStateChanged()`, `screenFrameAvailable()`, `screenStatsChanged()`, `raisePlayWindowRequested()`, `quitReady()`, `toastRequested(message, severity, actionLabel, actionToken)`.
+
+Chrome tokens added for D-94:
+- `Theme`: `playPillSurface`, `playPillBorder`, `playPillText`, `playPillMuted`, `playPillHover`, `playPillPrimary`, `playPillWarning`, `playPillError`, `playPillErrorFill`, `playPillDisabled` (always Dish's dark palette, stepping under Linux high contrast).
+- `Tokens`: `playWindowDefaultWidth` (`1280`), `playWindowDefaultHeight` (`720`), `playWindowMinWidth` (`480`), `playWindowMinHeight` (`270`), `screenReaderActive` (live via `QAccessible::isActive()` and XDG Settings portal `screen-reader-enabled`).
+
+`ScreenPlayWindow` (`ApplicationWindow`), `PlayPill`, `ScreenPlaySurface`, and `ScreenVideoItem` (`QQuickItem`, registered in `Dish.Chrome`) host live decoded frames from `ScreenSessionManager::frameExchange()` aspect-fitted onto `Theme.pictureGround` (`#000000`) via precompiled BT.709 NV12/P010 `.qsb` shaders and zero-copy DMA-BUF (EGL/Vulkan) or `QRhiTexture` upload.
+
 ## Examples
 
 Stream a telemetry value:

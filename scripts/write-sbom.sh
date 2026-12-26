@@ -79,6 +79,7 @@ bundled_path, out, version, sentry_in_appimage, distro = sys.argv[1:]
 distro_id = distro.split("-", 1)[0]
 env = os.environ
 qt, sdl, sodium = env["DISH_QT_VERSION"], env["DISH_SDL2_VERSION"], env["DISH_LIBSODIUM_VERSION"]
+openh264 = env["DISH_OPENH264_VERSION"]
 sentry, enet = env["DISH_SENTRY_NATIVE_VERSION"], env["DISH_ENET_COMMIT"]
 
 packages = {}
@@ -111,6 +112,11 @@ for line in open(bundled_path, encoding="utf-8"):
     if re.match(r"^libSDL2", file_name):
         add("SDL2", sdl, "Zlib", f"https://github.com/libsdl-org/SDL/releases/tag/release-{sdl}",
             ["the AppImage"], f"pkg:generic/libsdl-org/SDL2@{sdl}")
+        continue
+    if re.match(r"^libopenh264", file_name):
+        add("openh264", openh264, "BSD-2-Clause",
+            f"https://github.com/cisco/openh264/archive/refs/tags/v{openh264}.tar.gz",
+            ["the AppImage"], f"pkg:github/cisco/openh264@{openh264}")
         continue
     if not owner:
         add(file_name, "NOASSERTION", "NOASSERTION", "NOASSERTION", ["the AppImage"])

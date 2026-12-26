@@ -58,6 +58,7 @@ struct ThemePalette {
     QRgb dimBackground;
     QRgb dimText;
     QRgb dimCard;
+    QRgb pictureGround;
     QRgb sessionPillFill;
     QRgb sessionPillText;
     QRgb micChipLive;
@@ -72,6 +73,9 @@ struct BoxMetrics {
     int controllerHeight;
     int bindingHeight;
     int pcHeight;
+    int playHeight;
+    int appTileHeight;
+    int appTileSidePad;
     int controlHeight;
     int bandHeight;
     int rowHeight;
@@ -127,6 +131,50 @@ inline WindowSize clampedLaunchWindowSize(int availableWidth, int availableHeigh
     return clampedRestoredWindowSize(0, 0, availableWidth, availableHeight, margin);
 }
 
+// D-94 dedicated Play window content-area constants (16:9).
+inline constexpr int kPlayWindowDefaultWidth = 1280;
+inline constexpr int kPlayWindowDefaultHeight = 720;
+inline constexpr int kPlayWindowMinWidth = 480;
+inline constexpr int kPlayWindowMinHeight = 270;
+inline constexpr double kPlayWindowMaxWorkFraction = 0.85;
+
+// D-94 / D-85 Wayland-safe Play window size clamping (size only, never (x, y)):
+// - First open (saved <= 0): 1280x720 scaled down to fit within 85% of the
+//   active display's work area preserving 16:9, floored at min(480, availW) x
+//   min(270, availH).
+// - Subsequent open (saved > 0): clamped to [min(480, availW) .. availW] x
+//   [min(270, availH) .. availH].
+inline WindowSize clampedPlayWindowSize(int savedWidth, int savedHeight, int availableWidth,
+                                        int availableHeight) noexcept {
+    if (savedWidth <= 0 || savedHeight <= 0) {
+        if (availableWidth <= 0 || availableHeight <= 0) {
+            return WindowSize{kPlayWindowDefaultWidth, kPlayWindowDefaultHeight};
+        }
+        const double maxW = static_cast<double>(availableWidth) * kPlayWindowMaxWorkFraction;
+        const double maxH = static_cast<double>(availableHeight) * kPlayWindowMaxWorkFraction;
+        const double scaleW = maxW / static_cast<double>(kPlayWindowDefaultWidth);
+        const double scaleH = maxH / static_cast<double>(kPlayWindowDefaultHeight);
+        const double fitScale = std::min({1.0, scaleW, scaleH});
+        const int rawW =
+            static_cast<int>(std::floor(static_cast<double>(kPlayWindowDefaultWidth) * fitScale));
+        const int rawH =
+            static_cast<int>(std::floor(static_cast<double>(kPlayWindowDefaultHeight) * fitScale));
+        const int minW = std::min(kPlayWindowMinWidth, availableWidth);
+        const int minH = std::min(kPlayWindowMinHeight, availableHeight);
+        return WindowSize{std::clamp(rawW, minW, availableWidth),
+                          std::clamp(rawH, minH, availableHeight)};
+    }
+    const int minW =
+        availableWidth > 0 ? std::min(kPlayWindowMinWidth, availableWidth) : kPlayWindowMinWidth;
+    const int minH = availableHeight > 0 ? std::min(kPlayWindowMinHeight, availableHeight)
+                                         : kPlayWindowMinHeight;
+    int w = std::max(minW, savedWidth);
+    int h = std::max(minH, savedHeight);
+    if (availableWidth > 0) { w = std::min(w, availableWidth); }
+    if (availableHeight > 0) { h = std::min(h, availableHeight); }
+    return WindowSize{w, h};
+}
+
 inline BoxMetrics computeBoxMetrics(double rawScale) noexcept {
     const double s = std::isfinite(rawScale) && rawScale > 0.0 ? rawScale : 1.0;
     const auto line = [s](int lh) noexcept {
@@ -134,6 +182,8 @@ inline BoxMetrics computeBoxMetrics(double rawScale) noexcept {
     };
     constexpr int kBorder = 1;
     constexpr int kPad = DishTokens::Space::cardInset;
+    constexpr int kAppGlyph = 24;
+    constexpr int kAppPad = 8;
     constexpr int kLabelW = 80;
     constexpr int kBattW = 64;
     constexpr int kRateW = 82;
@@ -150,6 +200,9 @@ inline BoxMetrics computeBoxMetrics(double rawScale) noexcept {
     const int binding =
         kBorder + kPad + head + 8 + band + 4 + 4 * row + 12 + control + kPad + kBorder;
     const int pc = kBorder + kPad + head + 8 + band + 4 + 2 * row + kPad + kBorder;
+    const int appTile = 2 * kAppPad + kAppGlyph + 4 + 2 * lhDetail;
+    const int appSidePad = static_cast<int>(std::llround(static_cast<double>(kAppPad) * s));
+    const int play = kBorder + kPad + head + 8 + band + 8 + appTile + kPad + kBorder;
     const int width =
         4 * static_cast<int>(std::ceil(
                 static_cast<double>(DishTokens::Layout::desktopCardWidth) * s / 4.0 - 1e-9));
@@ -159,6 +212,9 @@ inline BoxMetrics computeBoxMetrics(double rawScale) noexcept {
         controller,
         binding,
         pc,
+        play,
+        appTile,
+        appSidePad,
         control,
         band,
         row,
@@ -303,6 +359,7 @@ struct Theme {
     static QRgb dimBackground;
     static QRgb dimText;
     static QRgb dimCard;
+    static QRgb pictureGround;
     static QRgb sessionPillFill;
     static QRgb sessionPillText;
     static QRgb micChipLive;

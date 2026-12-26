@@ -537,14 +537,16 @@ TEST_CASE("BackgroundCoordinator: drives BackgroundPortal status and startAtLogi
     REQUIRE_FALSE(store->startAtLogin());
 
     // While hidden, updateBackgroundStatus reports non-empty status capped <= 96 UTF-8 bytes.
-    TrayPresentation hiddenStreaming{dish::reducer::TrayActivity::Streaming, 2, false, 1, 0, false};
+    const TrayPresentation hiddenStreaming =
+        dish::reducer::deriveTrayPresentation(false, 2, 1, 0, false);
     c.updateBackgroundStatus(hiddenStreaming);
     REQUIRE(portal.statusCalls() == 1);
     REQUIRE_FALSE(portal.lastStatus().isEmpty());
     REQUIRE(portal.lastStatus().toUtf8().size() <= 96);
 
     // When visible again, portal status clears.
-    TrayPresentation visibleIdle{dish::reducer::TrayActivity::Idle, 0, true, 0, 0, false};
+    const TrayPresentation visibleIdle =
+        dish::reducer::deriveTrayPresentation(true, 0, 0, 0, false);
     c.updateBackgroundStatus(visibleIdle);
     REQUIRE(portal.clearCalls() == 1);
 }

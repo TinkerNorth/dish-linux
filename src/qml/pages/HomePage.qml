@@ -35,6 +35,7 @@ Kit.Page {
         return "muted";
     }
 
+    readonly property string satelliteUrl: "https://dish.tinkernorth.com/downloads/satellite"
     readonly property var shellStack: StackView.view
     readonly property var shellApi: page.shellStack ? page.shellStack.shellApi : null
 
@@ -57,15 +58,86 @@ Kit.Page {
         }
     }
 
+    readonly property bool hasPlayCards: App.playCards.length > 0
     readonly property bool hasBindings: App.boundSlotCount > 0
     readonly property bool hasControllers: App.unboundBindableSlotCount > 0
-    readonly property bool emptyHome: !page.hasBindings && !page.hasControllers && savedGrid.count === 0
+    readonly property bool emptyHome: !page.hasPlayCards && !page.hasBindings
+                                      && !page.hasControllers && savedGrid.count === 0
     property int featureRevision: 0
+
+    Component.onDestruction: {
+        for (let i = 0; i < App.playCards.length; ++i)
+            App.cancelPendingPlay(String(App.playCards[i].connectionId || ""));
+    }
 
     ColumnLayout {
         id: bodyColumn
         width: Math.min(Tokens.contentMaxGrid, parent ? parent.width : Tokens.contentMaxGrid)
         spacing: Tokens.sectionGap
+
+        // D-91: Play section sits FIRST on Home whenever any PC grants its screen.
+        ColumnLayout {
+            visible: page.hasPlayCards
+            Layout.fillWidth: true
+            spacing: Tokens.s4
+            Kit.SectionHeader {
+                label: qsTr("Play")
+                Layout.fillWidth: true
+            }
+
+            Kit.CardGrid {
+                id: playFlow
+                Layout.fillWidth: true
+
+                Repeater {
+                    model: App.playCards
+                    delegate: Item {
+                        id: playCell
+                        required property var modelData
+                        readonly property string connId: String(playCell.modelData.connectionId || "")
+                        readonly property string pcName: String(playCell.modelData.name || "")
+
+                        width: playFlow.width > 0
+                               ? Math.min(Tokens.cardWidth, playFlow.width) : Tokens.cardWidth
+                        height: playCard.height
+
+                        Kit.PlayCard {
+                            id: playCard
+                            width: parent.width
+                            name: playCell.pcName
+                            kindLabel: String(playCell.modelData.kindLabel || "")
+                            address: String(playCell.modelData.address || "")
+                            glyphName: String(playCell.modelData.glyphName || "satellite")
+                            statusText: String(playCell.modelData.statusText || "")
+                            statusTone: String(playCell.modelData.statusTone || "muted")
+                            statusSpinner: Boolean(playCell.modelData.statusSpinner)
+                            tilesEnabled: Boolean(playCell.modelData.tilesEnabled)
+                            tiles: playCell.modelData.tiles || []
+                            showSoundHere: Boolean(playCell.modelData.showSoundHere)
+                            soundHereOn: Boolean(playCell.modelData.soundHereOn)
+                            soundHereDisabled: Boolean(playCell.modelData.soundHereDisabled)
+                            soundOffEverywhere: Boolean(playCell.modelData.soundOffEverywhere)
+                            showStop: Boolean(playCell.modelData.showStop)
+                            actionsEnabled: Boolean(playCell.modelData.actionsEnabled)
+                            fixText: String(playCell.modelData.fixText || "")
+                            fixFilled: Boolean(playCell.modelData.fixFilled)
+
+                            onCardActivated: page.openPcDetail(playCell.connId, playCell.pcName)
+                            onAllAppsActivated: page.openPcDetail(playCell.connId, playCell.pcName)
+                            onAppActivated: function (appId) {
+                                App.playScreenApp(playCell.connId, appId);
+                            }
+                            onSoundHereClicked: App.toggleSoundHere(playCell.connId)
+                            onStopClicked: App.stopScreen(playCell.connId)
+                            onFixClicked: page.runPlayCardFix(playCell.modelData)
+                            onContextMenuRequested: function (menuX, menuY) {
+                                playContextMenu.openFor(playCard, menuX, menuY, playCell.modelData);
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         Kit.BindingCard {
             visible: page.emptyHome
@@ -230,6 +302,62 @@ Kit.Page {
         }
     }
 
+    Kit.ContextMenu {
+        id: playContextMenu
+        property var cardData: ({})
+
+        function openFor(targetItem, menuX, menuY, data) {
+            playContextMenu.cardData = data || ({});
+            playContextMenu.popupAt(targetItem, menuX, menuY);
+        }
+
+        MenuItem {
+            text: qsTr("Open")
+            onTriggered: page.openPcDetail(String(playContextMenu.cardData.connectionId || ""),
+                                           String(playContextMenu.cardData.name || ""))
+        }
+        MenuItem {
+            visible: String(playContextMenu.cardData.fixText || "").length > 0
+            height: visible ? implicitHeight : 0
+            text: String(playContextMenu.cardData.fixText || "")
+            onTriggered: page.runPlayCardFix(playContextMenu.cardData)
+        }
+        MenuItem {
+            visible: Boolean(playContextMenu.cardData.showingHere)
+            height: visible ? implicitHeight : 0
+            text: qsTr("Show window")
+            onTriggered: App.raisePlayWindow()
+        }
+        MenuItem {
+            visible: Boolean(playContextMenu.cardData.canShowHere)
+            height: visible ? implicitHeight : 0
+            text: qsTr("Show here")
+            onTriggered: App.showScreenHere(String(playContextMenu.cardData.connectionId || ""))
+        }
+        MenuItem {
+            visible: Boolean(playContextMenu.cardData.showSoundHere)
+                     && !Boolean(playContextMenu.cardData.soundHereDisabled)
+                     && Boolean(playContextMenu.cardData.actionsEnabled)
+            height: visible ? implicitHeight : 0
+            text: qsTr("Sound here")
+            onTriggered: App.toggleSoundHere(String(playContextMenu.cardData.connectionId || ""))
+        }
+        MenuItem {
+            visible: Boolean(playContextMenu.cardData.canSoundWithScreen)
+            height: visible ? implicitHeight : 0
+            text: qsTr("Sound with the screen")
+            onTriggered: App.setScreenSoundRoute(
+                             String(playContextMenu.cardData.connectionId || ""), "picture")
+        }
+        MenuItem {
+            visible: Boolean(playContextMenu.cardData.showStop)
+                     && Boolean(playContextMenu.cardData.actionsEnabled)
+            height: visible ? implicitHeight : 0
+            text: qsTr("Stop")
+            onTriggered: App.stopScreen(String(playContextMenu.cardData.connectionId || ""))
+        }
+    }
+
     PairingDialog { id: pairDialog }
     MoonlightPairingDialog { id: moonPairDialog }
 
@@ -269,6 +397,31 @@ Kit.Page {
         page.shellApi.pushDetail(Qt.resolvedUrl("ControllerPage.qml"),
                                  name.length > 0 ? name : qsTr("Controller"),
                                  { slotId: slotId, slotName: name });
+    }
+
+    function openPcDetail(connId, name) {
+        if (!page.shellApi || connId.length === 0)
+            return;
+        page.shellApi.pushDetail(Qt.resolvedUrl("PcDetailPage.qml"),
+                                 name.length > 0 ? name : qsTr("PC"),
+                                 { connectionId: connId });
+    }
+
+    function runPlayCardFix(data) {
+        if (!data)
+            return;
+        const connId = String(data.connectionId || "");
+        const pcName = String(data.name || "");
+        const action = String(data.fixAction || "");
+        if (action === "pair") {
+            pairDialog.openFor(connId, pcName);
+        } else if (action === "updateSatellite") {
+            App.openExternalUrl(page.satelliteUrl);
+        } else if (action === "updateDish") {
+            App.openReleaseNotes();
+        } else if (action === "reconnect" && connId.length > 0) {
+            App.reconnectConnection(connId);
+        }
     }
 
     function shortBatteryText(level, status) {

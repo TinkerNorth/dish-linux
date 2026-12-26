@@ -57,12 +57,15 @@ In scope:
 - Release artifacts attached to GitHub Releases for any of the six repos,
   and the APT, DNF and pacman repositories at
   `https://tinkernorth.github.io/dish-linux/`.
-- The wire protocol (protocol version 4; the single source of truth is
+- The wire protocol (protocol version 6; the single source of truth is
   [`satellite/docs/contract.md`](https://github.com/TinkerNorth/satellite/blob/main/docs/contract.md)):
   the HTTPS `:9443` control plane (TOFU-pinned self-signed TLS, HMAC
-  proof-of-key headers, declarative session PUT) and the UDP `:9876` data
-  plane (ChaCha20-Poly1305-IETF under per-session HKDF keys, per-direction
-  counters, replay guard).
+  proof-of-key headers, declarative session PUT, and Protocol 6 `/api/screen`
+  controls), the UDP `:9876` controller data plane (ChaCha20-Poly1305-IETF
+  under per-session HKDF keys, per-direction counters, replay guard), and the
+  UDP `:9880` screen/sound media lane (HKDF-SHA256 keys from pairing key,
+  stream salt, and a per-run memory-only viewer salt; AES-256-GCM or
+  ChaCha20-Poly1305 AEAD; 64-bit sliding replay window).
 - The pairing flow (PIN paths A and B on `:9443`) and the loopback-only admin
   HTTP/SSE web UI exposed by `satellite`.
 

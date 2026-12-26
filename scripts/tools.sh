@@ -45,6 +45,11 @@ export DISH_CLANG_TIDY_VERSION="23.1.4"
 export DISH_SDL2_VERSION="2.32.10"
 export DISH_SDL2_SHA256="5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165"
 
+# Cisco OpenH264 (BSD-2-Clause) built from source for the AppImage so the
+# self-contained bundle carries zero bundled FFmpeg and zero GPL codecs.
+export DISH_OPENH264_VERSION="2.6.0"
+export DISH_OPENH264_SHA256="558544ad358283a7ab2930d69a9ceddf913f4a51ee9bf1bfb9e377322af81a69"
+
 # Built from source only inside the Flatpak (elsewhere the distribution's own,
 # or the AppImage build host's, is linked). The Flatpak manifests repeat it.
 export DISH_LIBSODIUM_VERSION="1.0.22"

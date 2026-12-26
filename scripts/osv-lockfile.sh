@@ -16,6 +16,7 @@
 #
 #   ENet (cgutman fork)  DISH_ENET_COMMIT in scripts/tools.sh   vendored into every build
 #   SDL2                 DISH_SDL2_VERSION                       bundled in the AppImage and the Flatpak
+#   OpenH264             DISH_OPENH264_VERSION                   bundled in the AppImage
 #   libsodium            DISH_LIBSODIUM_VERSION                  bundled in the Flatpak
 #   sentry-native        DISH_SENTRY_NATIVE_VERSION              linked into every release build
 #   Catch2               tests/CMakeLists.txt's GIT_TAG          the test suite's fallback
@@ -69,6 +70,7 @@ catch2_commit=$(sed -nE 's/^[[:space:]]+GIT_TAG[[:space:]]+([0-9a-f]{40})\).*/\1
 pins=(
     "https://github.com/cgutman/enet ${DISH_ENET_COMMIT}"
     "https://github.com/libsdl-org/SDL release-${DISH_SDL2_VERSION}"
+    "https://github.com/cisco/openh264 v${DISH_OPENH264_VERSION}"
     "https://github.com/jedisct1/libsodium ${DISH_LIBSODIUM_VERSION}-RELEASE"
     "https://github.com/getsentry/sentry-native ${DISH_SENTRY_NATIVE_VERSION}"
     "https://github.com/catchorg/Catch2 ${catch2_commit}"

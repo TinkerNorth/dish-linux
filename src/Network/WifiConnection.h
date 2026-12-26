@@ -4,6 +4,7 @@
 #pragma once
 
 #include "Models/Models.h"
+#include "Models/ScreenModels.h"
 #include "Network/ClientReaper.h"
 #include "SatelliteClient.h"
 #include "core/reducer/PairingMachine.h"
@@ -102,6 +103,18 @@ class WifiConnection : public QObject {
     int maxControllers() const { return maxControllers_; }
     void setMaxControllers(int maxControllers);
     void setMouseControlGrant(bool granted, const QString& denyReason);
+    // Protocol 6 screen grant & epoch state, main-thread only.
+    const models::ScreenGrant& screenGrant() const { return screenGrant_; }
+    bool screenGranted() const { return screenGrant_.granted; }
+    std::optional<QString> screenDenyReason() const { return screenGrant_.denyReason; }
+    void setScreenGrant(const models::ScreenGrant& grant);
+    // Adopts the reconcile view's `hostFeatures.screen` while keeping `asked`
+    // sticky: a session that never asked stays NotAsked, and one that did tracks
+    // the PC's switch without re-PUTting.
+    bool adoptScreenGrantView(const models::HostFeatureGrant& viewGrant, bool present);
+    std::uint32_t clientScreenEpoch() const { return clientScreenEpoch_; }
+    void setClientScreenEpoch(std::uint32_t screenEpoch);
+    std::optional<std::uint32_t> serverScreenEpoch() const { return serverScreenEpoch_; }
     int yourSlots() const;
     int otherSlots() const { return otherSlots_; }
     bool pointerRefused() const { return pointerRefused_; }
@@ -307,6 +320,8 @@ class WifiConnection : public QObject {
     // for every state transition, and only a moved grant re-folds the slots'
     // descriptors.
     void hostControllerAudioChanged();
+    void screenGrantChanged();
+    void screenEpochChanged(std::uint32_t screenEpoch);
     void errorOccurred(const QString& message);
     // The manager converges it via PUT /api/connections/{id}/controllers/{idx}.
     void slotChanged(const QString& slotId);
@@ -325,6 +340,9 @@ class WifiConnection : public QObject {
     int lastAppliedEpoch_ = -1;
     bool mouseControlGranted_ = false;
     QString mouseControlDenyReason_;
+    models::ScreenGrant screenGrant_{};
+    std::uint32_t clientScreenEpoch_ = 0;
+    std::optional<std::uint32_t> serverScreenEpoch_;
     int maxControllers_ = 16;
     int totalActiveControllers_ = 0;
     std::optional<std::uint16_t> activeBitmap_;

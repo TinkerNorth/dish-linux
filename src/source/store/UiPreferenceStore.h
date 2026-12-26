@@ -9,6 +9,7 @@
 #pragma once
 
 #include "UI/DishTokens.h"
+#include "UI/Theme.h"
 #include "architecture/StateSource.h"
 
 #include <QSettings>
@@ -31,11 +32,15 @@ struct UiPreferences {
     int windowWidth = 0;
     int windowHeight = 0;
     bool windowMaximized = false;
+    // D-94 dedicated Play window size only (never (x, y) on Wayland).
+    int playWindowWidth = 0;
+    int playWindowHeight = 0;
 
     bool operator==(const UiPreferences& o) const {
         return railCollapsed == o.railCollapsed && std::abs(uiScale - o.uiScale) <= 1e-4 &&
                deviceName == o.deviceName && windowWidth == o.windowWidth &&
-               windowHeight == o.windowHeight && windowMaximized == o.windowMaximized;
+               windowHeight == o.windowHeight && windowMaximized == o.windowMaximized &&
+               playWindowWidth == o.playWindowWidth && playWindowHeight == o.playWindowHeight;
     }
     bool operator!=(const UiPreferences& o) const { return !(*this == o); }
 };
@@ -48,6 +53,8 @@ class UiPreferenceStore : public arch::StateSource<UiPreferences> {
     static constexpr const char* kKeyWindowWidth = "ui_window_width";
     static constexpr const char* kKeyWindowHeight = "ui_window_height";
     static constexpr const char* kKeyWindowMaximized = "ui_window_maximized";
+    static constexpr const char* kKeyPlayWindowWidth = "ui_play_window_width";
+    static constexpr const char* kKeyPlayWindowHeight = "ui_play_window_height";
     static constexpr int kMaxSavedWindowDimension = 16384;
 
     UiPreferenceStore() : UiPreferenceStore(std::make_unique<QSettings>()) {}
@@ -62,6 +69,8 @@ class UiPreferenceStore : public arch::StateSource<UiPreferences> {
     int windowWidth() const { return state().value().windowWidth; }
     int windowHeight() const { return state().value().windowHeight; }
     bool windowMaximized() const { return state().value().windowMaximized; }
+    int playWindowWidth() const { return state().value().playWindowWidth; }
+    int playWindowHeight() const { return state().value().playWindowHeight; }
 
     // Persist + republish; idempotent (a repeat set does not re-emit).
     void setRailCollapsed(bool collapsed) {
@@ -114,6 +123,21 @@ class UiPreferenceStore : public arch::StateSource<UiPreferences> {
         setState(next);
     }
 
+    // Persists only the dedicated Play window's windowed size (D-94 / D-85:
+    // never coordinates on Wayland).
+    void setPlayWindowSize(int width, int height) {
+        const int normW = normalizeDimension(width, ui::kPlayWindowMinWidth);
+        const int normH = normalizeDimension(height, ui::kPlayWindowMinHeight);
+        UiPreferences next = state().value();
+        if (next.playWindowWidth == normW && next.playWindowHeight == normH) { return; }
+        next.playWindowWidth = normW;
+        next.playWindowHeight = normH;
+        settings_->setValue(QLatin1String(kKeyPlayWindowWidth), normW);
+        settings_->setValue(QLatin1String(kKeyPlayWindowHeight), normH);
+        settings_->sync();
+        setState(next);
+    }
+
   private:
     static int normalizeDimension(int value, int minValue) {
         if (value <= 0) { return 0; }
@@ -139,6 +163,14 @@ class UiPreferenceStore : public arch::StateSource<UiPreferences> {
             okH ? normalizeDimension(rawH, DishTokens::Layout::windowMinHeight) : 0;
         initial.windowMaximized =
             settings.value(QLatin1String(kKeyWindowMaximized), false).toBool();
+        bool okPlayW = false;
+        const int rawPlayW = settings.value(QLatin1String(kKeyPlayWindowWidth), 0).toInt(&okPlayW);
+        initial.playWindowWidth =
+            okPlayW ? normalizeDimension(rawPlayW, ui::kPlayWindowMinWidth) : 0;
+        bool okPlayH = false;
+        const int rawPlayH = settings.value(QLatin1String(kKeyPlayWindowHeight), 0).toInt(&okPlayH);
+        initial.playWindowHeight =
+            okPlayH ? normalizeDimension(rawPlayH, ui::kPlayWindowMinHeight) : 0;
         return initial;
     }
 

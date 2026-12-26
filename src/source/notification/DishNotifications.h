@@ -21,6 +21,9 @@
 #include <QObject>
 #include <QString>
 
+#include <deque>
+#include <functional>
+
 namespace dish::source {
 
 class DishNotifications : public QObject {
@@ -28,6 +31,8 @@ class DishNotifications : public QObject {
   public:
     // Buffer capacity before DROP_OLDEST kicks in.
     static constexpr int kChannelCapacity = 16;
+
+    using ActionCallback = std::function<void()>;
 
     explicit DishNotifications(QObject* parent = nullptr);
 
@@ -43,7 +48,18 @@ class DishNotifications : public QObject {
     // stable identity.
     int post(models::DishNotification notification);
 
+    // Posts a notification with a one-shot action button (e.g. "Undo"). When
+    // `actionToken` is left empty, a unique process-local token is assigned.
+    // The callback fires at most once when invokeAction(token) is called, and
+    // is dropped automatically on dismiss(id) or bounded eviction.
+    int postActionable(models::DishNotification notification, ActionCallback onAction);
+
     int postError(const QString& message);
+
+    // Triggers the one-shot callback registered for `actionToken` (if still
+    // live), emits actionInvoked, and returns true. False if unknown or already
+    // consumed/dismissed.
+    bool invokeAction(const QString& actionToken);
 
     void dismiss(int id);
 
@@ -56,11 +72,21 @@ class DishNotifications : public QObject {
     // Carries the id-stamped, duration-resolved notification.
     void notificationPosted(const dish::models::DishNotification& notification);
     void notificationDismissed(int id);
+    void actionInvoked(int id, const QString& actionToken);
 
   private:
+    struct RegisteredAction {
+        int id = 0;
+        QString token;
+        ActionCallback callback;
+    };
+
+    void dropActionForId(int id);
+
     int nextId_ = 1;
     EventChannel<models::DishNotification> posts_{kChannelCapacity};
     EventChannel<int> dismissals_{kChannelCapacity};
+    std::deque<RegisteredAction> actions_;
 };
 
 } // namespace dish::source

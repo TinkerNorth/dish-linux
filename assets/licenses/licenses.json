@@ -117,6 +117,32 @@
           "url": "https://curl.se/docs/copyright.html"
         }
       ]
+    },
+    {
+      "group": "org.ffmpeg",
+      "artifact": "ffmpeg",
+      "version": "system",
+      "name": "FFmpeg (libavcodec, libavutil — LGPL)",
+      "url": "https://ffmpeg.org/",
+      "licenses": [
+        {
+          "name": "GNU Lesser General Public License v2.1 or later",
+          "url": "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html"
+        }
+      ]
+    },
+    {
+      "group": "com.cisco",
+      "artifact": "openh264",
+      "version": "2.6.0",
+      "name": "OpenH264",
+      "url": "https://github.com/cisco/openh264",
+      "licenses": [
+        {
+          "name": "BSD 2-Clause License",
+          "url": "https://opensource.org/license/bsd-2-clause"
+        }
+      ]
     }
   ]
 }

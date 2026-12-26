@@ -1,0 +1,11 @@
+<!--
+  Precompiled Qt 6 QRhi shader binaries (.qsb) for ScreenVideoItem's BT.709
+  limited-range NV12 / P010 video renderer. Committed alongside their GLSL 440
+  sources so builds never require Qt6::ShaderTools at configure time.
+-->
+<RCC>
+  <qresource prefix="/shaders">
+    <file alias="screen_nv12.vert.qsb">shaders/screen_nv12.vert.qsb</file>
+    <file alias="screen_nv12.frag.qsb">shaders/screen_nv12.frag.qsb</file>
+  </qresource>
+</RCC>

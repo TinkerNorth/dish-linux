@@ -899,6 +899,38 @@ Item {
                         hostSlot: gallery.hostFilledSlot
                     }
                 }
+
+                Specimen {
+                    Eyebrow { text: qsTr("PlayCard · AppTile") }
+                    PlayCard {
+                        name: "Den PC"
+                        kindLabel: qsTr("Satellite")
+                        address: "192.168.1.20"
+                        glyphName: "satellite-connected"
+                        statusText: qsTr("On Living room TV")
+                        statusTone: "success"
+                        showSoundHere: true
+                        soundHereOn: true
+                        showStop: true
+                        tiles: [
+                            { appId: "desktop", name: qsTr("Desktop"), glyph: "app-desktop", running: false, closing: false, selected: false, allApps: false },
+                            { appId: "steam", name: "Steam Big Picture", glyph: "app-big-picture", running: true, closing: false, selected: true, allApps: false },
+                            { appId: "__all__", name: qsTr("All apps"), glyph: "apps", running: true, closing: false, selected: false, allApps: true }
+                        ]
+                    }
+                    PlayCard {
+                        name: "Den PC"
+                        kindLabel: qsTr("Satellite")
+                        address: "192.168.1.20"
+                        glyphName: "satellite-off"
+                        statusText: qsTr("Screen off on the PC")
+                        statusTone: "warning"
+                        tilesEnabled: false
+                        tiles: [
+                            { appId: "desktop", name: qsTr("Desktop"), glyph: "app-desktop", running: false, closing: false, selected: false, allApps: false }
+                        ]
+                    }
+                }
             }
         }
     }

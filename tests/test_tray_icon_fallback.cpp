@@ -120,38 +120,38 @@ TEST_CASE("StatusNotifierTrayIcon: menu layout reflects state and bumps revision
 
     // Repeating an identical presentation leaves menuRevision unchanged.
     icon.setPresentation(
-        TrayPresentation{TrayActivity::Idle, 0, true, 0, 0, false, MicIndicatorState::Hidden});
+        TrayPresentation{TrayActivity::Idle, 0, true, 0, 0, false, MicIndicatorState::Hidden, {}});
     REQUIRE(icon.menuRevision() == initialRev);
 
     // Transitioning to Streaming adds Stop streaming (9 entries) and bumps revision once.
-    icon.setPresentation(TrayPresentation{TrayActivity::Streaming, 1, false, 1, 0, false,
-                                          MicIndicatorState::Hidden});
+    icon.setPresentation(TrayPresentation{
+        TrayActivity::Streaming, 1, false, 1, 0, false, MicIndicatorState::Hidden, {}});
     REQUIRE(icon.menuRevision() == initialRev + 1);
     const auto streamingLayout = icon.menuLayout(0, 1, {});
     REQUIRE(streamingLayout.children.size() == 9);
 
     // Changing only windowVisible does not alter menu text or items, so revision stays flat.
     const uint streamingRev = icon.menuRevision();
-    icon.setPresentation(
-        TrayPresentation{TrayActivity::Streaming, 1, true, 1, 0, false, MicIndicatorState::Hidden});
+    icon.setPresentation(TrayPresentation{
+        TrayActivity::Streaming, 1, true, 1, 0, false, MicIndicatorState::Hidden, {}});
     REQUIRE(icon.menuRevision() == streamingRev);
 
     // Arming the microphone adds Mute/Unmute microphone (10 entries) and bumps revision.
-    icon.setPresentation(
-        TrayPresentation{TrayActivity::Streaming, 1, true, 1, 0, false, MicIndicatorState::Live});
+    icon.setPresentation(TrayPresentation{
+        TrayActivity::Streaming, 1, true, 1, 0, false, MicIndicatorState::Live, {}});
     REQUIRE(icon.menuRevision() == streamingRev + 1);
     REQUIRE(icon.menuLayout(0, 1, {}).children.size() == 10);
 
     // Flipping mic state Live -> Muted updates label and bumps revision.
     const uint micLiveRev = icon.menuRevision();
-    icon.setPresentation(
-        TrayPresentation{TrayActivity::Streaming, 1, true, 1, 0, false, MicIndicatorState::Muted});
+    icon.setPresentation(TrayPresentation{
+        TrayActivity::Streaming, 1, true, 1, 0, false, MicIndicatorState::Muted, {}});
     REQUIRE(icon.menuRevision() == micLiveRev + 1);
 
     // Toggling scanning changes the Scan item enabled state and bumps revision.
     const uint micMutedRev = icon.menuRevision();
-    icon.setPresentation(
-        TrayPresentation{TrayActivity::Streaming, 1, true, 1, 0, true, MicIndicatorState::Muted});
+    icon.setPresentation(TrayPresentation{
+        TrayActivity::Streaming, 1, true, 1, 0, true, MicIndicatorState::Muted, {}});
     REQUIRE(icon.menuRevision() == micMutedRev + 1);
 }
 

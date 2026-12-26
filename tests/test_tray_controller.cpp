@@ -50,9 +50,9 @@ class FakeTrayIcon : public dish::source::TrayIcon {
 };
 
 TrayPresentation streaming(int slotCount) {
-    return TrayPresentation{TrayActivity::Streaming, slotCount, true};
+    return dish::reducer::deriveTrayPresentation(true, slotCount);
 }
-TrayPresentation idle() { return TrayPresentation{TrayActivity::Idle, 0, true}; }
+TrayPresentation idle() { return dish::reducer::deriveTrayPresentation(true, 0); }
 
 } // namespace
 

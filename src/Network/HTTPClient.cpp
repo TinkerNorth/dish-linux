@@ -113,15 +113,17 @@ void HTTPClient::putSession(const QString& ip, int port, const QString& deviceId
                             const QString& deviceName, const QString& hmacProof,
                             const QList<models::ControllerDescriptor>& controllers,
                             bool mouseControl, int protocolVersion, SessionCb cb,
-                            PinVerifier peerCheckOverride) {
+                            PinVerifier peerCheckOverride, bool requestScreen) {
     const QString url = QStringLiteral("https://%1:%2/api/connections").arg(ip).arg(port);
+    QJsonObject hostFeatures{{"mouseControl", mouseControl}};
+    if (requestScreen) { hostFeatures.insert("screen", true); }
     QJsonObject obj{
         {"deviceId", deviceId},
         {"deviceName", deviceName},
         {"protocolVersion", protocolVersion},
         {"hmacProof", hmacProof},
         {"controllers", models::controllersJson(controllers)},
-        {"hostFeatures", QJsonObject{{"mouseControl", mouseControl}}},
+        {"hostFeatures", hostFeatures},
     };
     const auto body = QJsonDocument(obj).toJson(QJsonDocument::Compact);
     perform(
@@ -307,6 +309,62 @@ void HTTPClient::getCatalog(const QString& ip, int port, const QString& acceptLa
         cat.reachable = r.reachable;
         cat.etag = r.etag;
         cb(cat);
+    });
+}
+
+void HTTPClient::getScreen(const QString& ip, int port, const QString& deviceId,
+                           const QString& hmacProof, const QString& acceptLanguage, ScreenCb cb) {
+    const QString url = QStringLiteral("https://%1:%2/api/screen").arg(ip).arg(port);
+    perform(url, "GET", {}, deviceId, hmacProof, acceptLanguage, {},
+            [cb = std::move(cb)](const RawReply& r) {
+                models::ScreenResponse resp;
+                if (r.reachable) { resp = models::ScreenResponse::fromJson(parseObject(r.body)); }
+                resp.httpStatus = r.status;
+                resp.reachable = r.reachable;
+                cb(resp);
+            });
+}
+
+void HTTPClient::postScreen(const QString& ip, int port, const QString& deviceId,
+                            const QString& hmacProof, const QString& acceptLanguage,
+                            const models::ScreenWriteRequest& request, ScreenCb cb) {
+    const QString url = QStringLiteral("https://%1:%2/api/screen").arg(ip).arg(port);
+    const QByteArray body = QJsonDocument(request.toJson()).toJson(QJsonDocument::Compact);
+    perform(url, "POST", body, deviceId, hmacProof, acceptLanguage, {},
+            [cb = std::move(cb)](const RawReply& r) {
+                models::ScreenResponse resp;
+                if (r.reachable) { resp = models::ScreenResponse::fromJson(parseObject(r.body)); }
+                resp.httpStatus = r.status;
+                resp.reachable = r.reachable;
+                cb(resp);
+            });
+}
+
+void HTTPClient::deleteScreenApp(const QString& ip, int port, const QString& appId,
+                                 const QString& deviceId, const QString& hmacProof,
+                                 const QString& acceptLanguage, ScreenCb cb) {
+    const QString encodedId = QString::fromUtf8(QUrl::toPercentEncoding(appId));
+    const QString url =
+        QStringLiteral("https://%1:%2/api/screen/apps/%3").arg(ip).arg(port).arg(encodedId);
+    perform(url, "DELETE", {}, deviceId, hmacProof, acceptLanguage, {},
+            [cb = std::move(cb)](const RawReply& r) {
+                models::ScreenResponse resp;
+                if (r.reachable) { resp = models::ScreenResponse::fromJson(parseObject(r.body)); }
+                resp.httpStatus = r.status;
+                resp.reachable = r.reachable;
+                cb(resp);
+            });
+}
+
+void HTTPClient::getScreenTargets(const QString& ip, int port, const QString& deviceId,
+                                  const QString& hmacProof, ScreenTargetsCb cb) {
+    const QString url = QStringLiteral("https://%1:%2/api/screen/targets").arg(ip).arg(port);
+    perform(url, "GET", {}, deviceId, hmacProof, {}, {}, [cb = std::move(cb)](const RawReply& r) {
+        models::CastTargetsResponse resp;
+        if (r.reachable) { resp = models::CastTargetsResponse::fromJson(parseObject(r.body)); }
+        resp.httpStatus = r.status;
+        resp.reachable = r.reachable;
+        cb(resp);
     });
 }
 

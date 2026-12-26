@@ -26,6 +26,8 @@ BackgroundCoordinator::BackgroundCoordinator(source::BackgroundPreferenceStore* 
                          &BackgroundCoordinator::toggleMicRequested);
         QObject::connect(tray_, &source::TrayIcon::stopStreamingRequested, this,
                          &BackgroundCoordinator::stopStreamingRequested);
+        QObject::connect(tray_, &source::TrayIcon::stopScreenSoundRequested, this,
+                         &BackgroundCoordinator::stopScreenSoundRequested);
         QObject::connect(tray_, &source::TrayIcon::scanAgainRequested, this,
                          &BackgroundCoordinator::scanAgainRequested);
         QObject::connect(tray_, &source::TrayIcon::quitRequested, this,
@@ -89,6 +91,11 @@ void BackgroundCoordinator::updateBackgroundStatus(const reducer::TrayPresentati
     }
     if (presentation.activity == reducer::TrayActivity::Streaming) {
         portal_->setStatus(tr("Streaming · %n controller(s)", "", presentation.streamingSlots));
+        return;
+    }
+    if (!presentation.soundAlonePcName.empty()) {
+        portal_->setStatus(
+            tr("Sound on %1").arg(QString::fromStdString(presentation.soundAlonePcName)));
         return;
     }
     if (presentation.onlinePcs > 0) {

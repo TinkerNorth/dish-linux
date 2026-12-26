@@ -57,11 +57,12 @@ void migrateLegacyNamespaces(QSettings& settings) {
 ConnectionStore::ConnectionStore(std::shared_ptr<QSettings> settings,
                                  std::shared_ptr<source::SecretServiceStore> secrets)
     : settings_(settings ? std::move(settings) : repository::makeSettings()), satellites_(nullptr),
-      keys_(nullptr), pins_(nullptr) {
+      keys_(nullptr), pins_(nullptr), screenGrants_(nullptr) {
     migrateLegacyNamespaces(*settings_);
     satellites_ = std::make_unique<RememberedSatelliteRepository>(settings_);
     keys_ = std::make_unique<SatelliteSharedKeyRepository>(settings_, std::move(secrets));
     pins_ = std::make_unique<SatellitePinRepository>(settings_);
+    screenGrants_ = std::make_unique<RememberedScreenGrantRepository>(settings_);
 }
 
 QString ConnectionStore::getOrCreateDeviceId() {
@@ -110,6 +111,12 @@ QString ConnectionStore::collapseLegacyGhosts(const models::DiscoveredServer& se
             if (!keys_->get(id).has_value()) {
                 if (const auto ghostKey = keys_->get(row.id)) { keys_->put(id, *ghostKey); }
             }
+            if (!screenGrants_->get(id).has_value()) {
+                if (const auto ghostGrant = screenGrants_->get(row.id)) {
+                    screenGrants_->put(id, *ghostGrant);
+                }
+            }
+            screenGrants_->remove(row.id);
             keys_->remove(row.id);
             satellites_->remove(row.id);
         }
@@ -128,6 +135,12 @@ void ConnectionStore::collapseLegacyIpRows(const models::DiscoveredServer& serve
             if (!keys_->get(id).has_value()) {
                 if (const auto ghostKey = keys_->get(row.id)) { keys_->put(id, *ghostKey); }
             }
+            if (!screenGrants_->get(id).has_value()) {
+                if (const auto ghostGrant = screenGrants_->get(row.id)) {
+                    screenGrants_->put(id, *ghostGrant);
+                }
+            }
+            screenGrants_->remove(row.id);
             keys_->remove(row.id);
             satellites_->remove(row.id);
         }
@@ -169,6 +182,12 @@ void ConnectionStore::upgradeLegacyIpRow(const QString& oldId,
         if (const auto oldKey = keys_->get(oldId)) { keys_->put(newId, *oldKey); }
     }
     keys_->remove(oldId);
+    if (!screenGrants_->get(newId).has_value()) {
+        if (const auto oldGrant = screenGrants_->get(oldId)) {
+            screenGrants_->put(newId, *oldGrant);
+        }
+    }
+    screenGrants_->remove(oldId);
     if (oldRow.has_value()) {
         models::RememberedWifi migrated = *oldRow;
         migrated.id = newId;
@@ -227,6 +246,10 @@ ConnectionStore::updateSatelliteAddress(const QString& oldId, const QString& new
     if (newId != oldId) {
         if (const auto oldKey = keys_->get(oldId)) { keys_->put(newId, *oldKey); }
         keys_->remove(oldId);
+        if (const auto oldGrant = screenGrants_->get(oldId)) {
+            screenGrants_->put(newId, *oldGrant);
+        }
+        screenGrants_->remove(oldId);
         satellites_->remove(oldId);
     }
     satellites_->put(newId, updated);
@@ -318,6 +341,7 @@ void ConnectionStore::forgetSatellite(const QString& id, bool preservePin) {
     // Key before row: a crash mid-forget then leaves a re-pairable row rather
     // than an orphaned key.
     keys_->remove(id);
+    screenGrants_->remove(id);
     satellites_->remove(id);
 }
 

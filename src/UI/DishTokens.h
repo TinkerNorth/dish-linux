@@ -45,6 +45,7 @@ struct Palette {
     QRgb dimBackground;
     QRgb dimText;
     QRgb dimCard;
+    QRgb pictureGround;
     QRgb hotlight;
 };
 
@@ -82,6 +83,7 @@ inline constexpr Palette kDark{
     /*dimBackground*/ 0xFF000000u,
     /*dimText*/ 0xFF8F8A80u,
     /*dimCard*/ 0xFF0A0E1Cu,
+    /*pictureGround*/ 0xFF000000u,
     /*hotlight*/ 0xFF4FE3FFu,
 };
 
@@ -119,6 +121,7 @@ inline constexpr Palette kLight{
     /*dimBackground*/ 0xFF000000u,
     /*dimText*/ 0xFF8F8A80u,
     /*dimCard*/ 0xFF0A0E1Cu,
+    /*pictureGround*/ 0xFF000000u,
     /*hotlight*/ 0xFF0D748Eu,
 };
 
@@ -158,6 +161,7 @@ inline constexpr Palette kDarkHighContrast{
     /*dimBackground*/ 0xFF000000u,
     /*dimText*/ 0xFF8F8A80u,
     /*dimCard*/ 0xFF0A0E1Cu,
+    /*pictureGround*/ 0xFF000000u,
     /*hotlight*/ 0xFF4FE3FFu,
 };
 
@@ -195,6 +199,7 @@ inline constexpr Palette kLightHighContrast{
     /*dimBackground*/ 0xFF000000u,
     /*dimText*/ 0xFF8F8A80u,
     /*dimCard*/ 0xFF0A0E1Cu,
+    /*pictureGround*/ 0xFF000000u,
     /*hotlight*/ 0xFF0D748Eu,
 };
 
@@ -238,6 +243,7 @@ constexpr Palette paletteFromWindowsSystemColors(QRgb window, QRgb windowText, Q
         /*dimBackground*/ window,
         /*dimText*/ windowText,
         /*dimCard*/ window,
+        /*pictureGround*/ 0xff000000u,
         /*hotlight*/ hotlight,
     };
 }

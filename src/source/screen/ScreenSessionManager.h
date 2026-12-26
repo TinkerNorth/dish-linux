@@ -1,0 +1,285 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 Dish contributors.
+//
+// Coordinates Protocol 6 screen, sound, and app sessions across paired
+// Satellite PCs:
+//   - Polls GET /api/screen on screenEpoch advances and connection-up
+//   - Dispatches M1 sparse POST /api/screen writes and DELETE /api/screen/apps/{id}
+//   - Manages the single active media pipeline (ScreenMediaSocket,
+//     ScreenMediaReceiver, ScreenVideoDecoder, ScreenAudioOutput)
+//   - Publishes decoded frames through wait-free VideoFrameExchange + eventfd
+//   - Drives the 10-minute still-picture display-wake hold (never for sound alone)
+//   - Manages sound-alone MPRIS2 (ScreenMpris) and audio-unplug -> audio:"none"
+//   - Executes D-91 "Bindings made by playing" with Undo toast action
+
+#pragma once
+
+#include "Models/ScreenModels.h"
+#include "architecture/Observable.h"
+#include "core/screen/ScreenDecisions.h"
+#include "core/screen/StreamClock.h"
+#include "core/screen/ViewerIdentity.h"
+#include "core/screen/ViewerLink.h"
+#include "source/screen/ScreenAudioOutput.h"
+#include "source/screen/ScreenMediaReceiver.h"
+#include "source/screen/ScreenMpris.h"
+#include "source/screen/ScreenVideoDecoder.h"
+#include "source/screen/VideoFrameSurface.h"
+
+#include <QHash>
+#include <QObject>
+#include <QSocketNotifier>
+#include <QString>
+#include <QTimer>
+#include <QVariantList>
+#include <QVariantMap>
+
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace dish::net {
+class WifiConnectionManager;
+} // namespace dish::net
+
+namespace dish::source {
+class DishNotifications;
+class PriorityRequester;
+} // namespace dish::source
+
+namespace dish::source::screen {
+
+class ScreenSessionManager : public QObject {
+    Q_OBJECT
+
+  public:
+    struct BoundPadRecord {
+        QString slotId;
+        QString name;
+    };
+
+    struct HostHooks {
+        // Binds all connected, unbound physical controllers to `connectionId`
+        // (D-91 "Bindings made by playing"). Returns the pads actually bound.
+        std::function<std::vector<BoundPadRecord>(const QString& connectionId)> bindUnboundPads;
+        // Undoes the exact bindings created above.
+        std::function<void(const std::vector<QString>& slotIds)> unbindPads;
+        // Brings the Dish window forward (from MPRIS Raise).
+        std::function<void()> raiseWindow;
+    };
+
+    ScreenSessionManager(net::WifiConnectionManager* wifi, DishNotifications* notifications,
+                         PriorityRequester* priority, HostHooks hooks = {},
+                         QObject* parent = nullptr);
+    ~ScreenSessionManager() override;
+
+    ScreenSessionManager(const ScreenSessionManager&) = delete;
+    ScreenSessionManager& operator=(const ScreenSessionManager&) = delete;
+
+    // Wait-free frame exchange consumed by ScreenVideoItem on the QRhi thread.
+    VideoFrameExchange* frameExchange() noexcept { return &frameExchange_; }
+
+    // Driven by decoded picture arrival & 10-minute still-picture lapse (D-91).
+    // Never true for sound alone.
+    const arch::Observable<bool>& screenPictureAwake() const noexcept {
+        return screenPictureAwake_;
+    }
+
+    // D-94: Non-empty exclusively while Dish holds a PC's sound alone ("Sound
+    // here", no picture showing locally). Drives the Linux SNI tray status row
+    // ("Sound on <PC>") and stop action ("Stop playing the sound").
+    const arch::Observable<std::string>& soundAlonePcName() const noexcept {
+        return soundAlonePcName_;
+    }
+
+    const VideoCapabilities& videoCapabilities() const noexcept { return videoCaps_; }
+
+    bool playSurfaceOpen() const noexcept;
+    QString playSurfaceConnectionId() const;
+    QString playSurfaceTitle() const;
+    QString playSurfaceStatus() const;
+    QString playSurfaceStats() const;
+    QVariantMap playWindowState() const;
+
+    // View projections for Home Play cards and PcDetailPage Screen and sound.
+    QVariantList playCards() const;
+    QVariantMap screenSectionFor(const QString& connectionId) const;
+
+    // Whether the PC currently has a picture cast to a TV by this device (for
+    // Forget confirmation) or by anyone (for Disconnect notice).
+    QString castTvNameFor(const QString& connectionId) const;
+    bool castSentBySelfFor(const QString& connectionId) const;
+
+    // User acts (all translated through screenWriteFor M1 sparse deltas).
+    void playApp(const QString& connectionId, const QString& appId);
+    void showScreenHere(const QString& connectionId);
+    void showScreenOn(const QString& connectionId, const QString& target);
+    void stopScreen(const QString& connectionId);
+    void toggleSoundHere(const QString& connectionId);
+    void setSoundRoute(const QString& connectionId, const QString& route);
+    void closeApp(const QString& connectionId, const QString& appId);
+    void refreshTargets(const QString& connectionId);
+    void leavePlaySurface();
+    void stopSoundAlone();
+    void setPlaySurfaceVisible(bool visible);
+    void setMainWindowVisible(bool visible);
+    void cancelPendingPlay(const QString& connectionId);
+
+    // Stops any active picture/sound stream cleanly before teardown. Returns
+    // true if an async stop request was dispatched to Satellite.
+    bool shutdown(std::function<void()> onDispatchedDone = {});
+
+    // Test hooks: headless ManualTest audio and direct access to active stream
+    // state for verifying dynamic keep transitions and stall recovery.
+    void setHeadlessAudioForTest(bool headless) noexcept { headlessAudioForTest_ = headless; }
+    bool activeAudioRunningForTest() const noexcept {
+        return activeStream_ != nullptr && activeStream_->audio != nullptr;
+    }
+    bool activeVideoRunningForTest() const noexcept {
+        return activeStream_ != nullptr && activeStream_->decoder != nullptr;
+    }
+    std::uint32_t activeStreamIdForTest() const noexcept {
+        return activeStream_ != nullptr ? activeStream_->streamId : 0U;
+    }
+    MprisSoundState mprisStateForTest() const noexcept { return mpris_.state(); }
+    void pauseMprisForTest() { mpris_.handlePause(); }
+
+  Q_SIGNALS:
+    void stateChanged();
+    void frameAvailable();
+    void statsChanged();
+    void raisePlayWindowRequested();
+
+  private:
+    struct PcRecord {
+        models::ScreenStateDto lastState;
+        bool hasScreenState = false;
+        QList<models::ScreenAppDto> rememberedApps;
+        std::optional<QString> pendingPlayAppId;
+        std::optional<QString> closingAppId;
+        std::int64_t closingStartedMs = 0;
+        std::int64_t stillRunningUntilMs = 0;
+        std::int64_t soundFailedUntilMs = 0;
+        std::int64_t soundOffUntilMs = 0;
+        models::CastTargetsDto castTargets;
+        bool hasCastTargets = false;
+        bool scanningTargets = false;
+        bool targetFetchInFlight = false;
+        dish::screen::PlayEndKind localPictureEnd = dish::screen::PlayEndKind::None;
+        std::int64_t localEndingSinceMs = 0;
+        bool grantedThisRun = false;
+        bool grantWithdrawn = false;
+        std::uint64_t lastSoundEndingEpoch = 0ULL;
+        std::optional<std::uint32_t> lastRequestedEpoch;
+        std::uint32_t writesInFlight = 0U;
+    };
+
+    struct DecoderCallbackContext {
+        int receiverWakeFd = -1;
+        ScreenSessionManager* manager = nullptr;
+    };
+
+    struct ActiveStream {
+        QString connectionId;
+        std::uint32_t streamId = 0U;
+        bool hasVideo = false;
+        bool hasAudio = false;
+        bool releaseSent = false;
+        std::uint32_t maxFrameBytes = 0U;
+        QString videoCodec;
+        int videoFps = 0;
+        std::uint64_t startedUs = 0ULL;
+        std::uint64_t lastStallFetchUs = 0ULL;
+        int decoderWakeFd = -1;
+        int audioWakeFd = -1;
+        std::unique_ptr<DecoderCallbackContext> decoderCbCtx;
+        std::unique_ptr<dish::screen::StreamClock> clock;
+        std::unique_ptr<dish::screen::DecoderLink> decoderLink;
+        std::unique_ptr<dish::screen::SoundLink> soundLink;
+        std::unique_ptr<dish::screen::ViewerCounters> counters;
+        std::unique_ptr<ScreenMediaReceiver> receiver;
+        std::unique_ptr<ScreenVideoDecoder> decoder;
+        std::unique_ptr<ScreenAudioOutput> audio;
+
+        ~ActiveStream();
+    };
+
+    void onScreenEpochChanged(const QString& connectionId, std::uint32_t epoch);
+    void onPoolChanged();
+    void onConnectionMigrated(const QString& oldId, const QString& newId);
+    void onFrameEventReadable();
+    void onHousekeepingTick();
+
+    void fetchScreenState(const QString& connectionId);
+    void applyScreenResponse(const QString& connectionId, const models::ScreenResponse& response,
+                             bool fromSoundOnlyAct);
+    void sendSparseWrite(const QString& connectionId, const dish::screen::SparseScreenWrite& write,
+                         bool soundOnlyAct);
+    void applyWriteFailure(const QString& connectionId, int httpStatus, const QString& errCode,
+                           bool soundOnlyAct, bool videoAct);
+
+    void reconcileStream(const QString& connectionId, const models::ScreenStateDto& state);
+    void startStream(const QString& connectionId, const models::ScreenStreamDto& stream);
+    bool startVideoDecoderOn(ActiveStream& active, const QString& connectionId,
+                             const models::StreamVideoDto& video);
+    void stopVideoDecoderOn(ActiveStream& active);
+    bool startAudioOutputOn(ActiveStream& active, const QString& connectionId, bool hasVideo);
+    void stopAudioOutputOn(ActiveStream& active);
+    void stopActiveStream(bool clearExchange = true);
+    void releaseOtherActiveStream(const QString& incomingConnId);
+    void handleAudioDeviceLost();
+    void handleFatalVideoDecoderFailure();
+    void updateMprisState();
+    void updateSoundAloneTrayState();
+    void updatePictureWakeHold();
+    void updateHousekeepingCadence();
+    void postSoundEndingToast(dish::screen::SoundEndNotice notice);
+
+    dish::screen::ScreenSnapshot buildSnapshot(const QString& connectionId) const;
+    models::ViewerOfferDto buildViewerOffer(const QString& connectionId, int mediaPort) const;
+    QString pcDisplayName(const QString& connectionId) const;
+    QString formatStatusText(const dish::screen::PlayStatus& status) const;
+    QString formatFixLabel(dish::screen::PlayStatusKind kind, bool& tonal) const;
+    static QString formatFixAction(dish::screen::PlayStatusKind kind);
+    void notifyBindingsMade(const QString& connectionId,
+                            const std::vector<BoundPadRecord>& boundPads);
+    void notifySoundEnding(dish::screen::SoundEndNotice notice);
+
+    net::WifiConnectionManager* wifi_ = nullptr;
+    DishNotifications* notifications_ = nullptr;
+    PriorityRequester* priority_ = nullptr;
+    HostHooks hooks_;
+
+    dish::screen::ViewerIdentity identity_;
+    VideoCapabilities videoCaps_;
+    int mediaSockFd_ = -1;
+    VideoFrameExchange frameExchange_;
+    int frameNotifyFd_ = -1;
+    std::unique_ptr<QSocketNotifier> frameNotifier_;
+    ScreenMpris mpris_;
+
+    QHash<QString, PcRecord> records_;
+    std::unique_ptr<ActiveStream> activeStream_;
+    QString pausedSoundConnectionId_;
+
+    bool playSurfaceVisible_ = false;
+    bool mainWindowVisible_ = true;
+    bool headlessAudioForTest_ = false;
+    bool hadFirstFrame_ = false;
+    bool viewerStalled_ = false;
+    bool cannotCapture_ = false;
+    bool endFetchDispatched_ = false;
+    std::int64_t lastFrameMs_ = 0;
+    dish::screen::SoundEndNotice pendingSoundEndNotice_ = dish::screen::SoundEndNotice::None;
+    std::int64_t pendingSoundEndAtMs_ = 0;
+    arch::Observable<bool> screenPictureAwake_{false};
+    arch::Observable<std::string> soundAlonePcName_{std::string{}};
+
+    QTimer housekeepingTimer_;
+    QTimer statsTimer_;
+};
+
+} // namespace dish::source::screen

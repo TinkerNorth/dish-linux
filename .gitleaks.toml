@@ -1,7 +1,8 @@
 # gitleaks configuration for dish-linux.
 #
-# Default rule set is inherited from gitleaks 8.x. The allowlists below
-# suppress known false-positives (LGPL header, wire-protocol constants).
+# Default rule set is inherited from gitleaks 8.x. Each `[[allowlists]]` block
+# is a separate OR'd exemption; criteria within a block combine per `condition`
+# (default "OR", set to "AND" where path + exact literal must both match).
 #
 # Reference: https://github.com/gitleaks/gitleaks#configuration
 
@@ -10,14 +11,26 @@ title = "dish-linux gitleaks config"
 [extend]
 useDefault = true
 
-[allowlist]
-description = "Allowlist for known non-secret strings in dish-linux."
+[[allowlists]]
+description = "License texts (LGPL header boilerplate scans as key material)."
 paths = [
-    '''COPYING\.GPL3''',
-    '''LICENSE''',
+    '''^COPYING\.GPL3$''',
+    '''^LICENSE$''',
 ]
 
+[[allowlists]]
+description = "Wire-protocol port numbers (documented in CONTRIBUTING.md)."
 regexes = [
-    # Wire-protocol port numbers (documented in CONTRIBUTING.md).
-    '''9876|9877|9878|9879''',
+    '''^(9876|9877|9878|9879)$''',
+]
+
+[[allowlists]]
+description = "Protocol 6 media-lane test vector keys derived from the synthetic counting pairing key 10..2f in tests/fixtures/screen-vectors/."
+condition = "AND"
+paths = [
+    '''^tests/fixtures/screen-vectors/(screen-v1\.json|screen_vectors\.h)$''',
+]
+regexes = [
+    '''^f9ee8c26c0e673dfe2c46808bbcd8ce55423546ac2467947243f11e3c5a02acc$''',
+    '''^e248be039832766929b6a930dbe215fe5f1df2ce1e788bdd3797ae65065d5e5a$''',
 ]
