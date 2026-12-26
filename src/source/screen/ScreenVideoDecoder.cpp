@@ -74,6 +74,7 @@ std::optional<GstHwBackendKind> toGstBackendKind(DecoderBackend backend) noexcep
     return std::nullopt;
 }
 
+#if defined(DISH_HAS_FFMPEG) || defined(DISH_HAS_OPENH264)
 bool copyI420ToNv12(const std::uint8_t* ySrc, int yLinesize, const std::uint8_t* uSrc,
                     int uLinesize, const std::uint8_t* vSrc, int vLinesize, int w, int h,
                     VideoFrame& dst) noexcept {
@@ -116,6 +117,7 @@ bool copyI420ToNv12(const std::uint8_t* ySrc, int yLinesize, const std::uint8_t*
     }
     return true;
 }
+#endif
 
 int computePollTimeoutMs(const dish::screen::DecoderLoad& load, std::uint64_t nowUs) noexcept {
     const std::uint64_t nextUs = load.nextUs();
