@@ -998,7 +998,9 @@ VideoCapabilities probeVideoCapabilities() {
         }
         entry.hdr10 = (codec == VideoCodecId::Hevc || codec == VideoCodecId::Av1) &&
                       dish::screen::shouldAdvertiseHdr10(hwMain10Ok, hwMain10Ok, hwMain10Ok);
-        entry.chroma444 = !entry.backends.empty();
+        // DMA-BUF export and screen_nv12.frag render NV12/P010 4:2:0 only;
+        // do not advertise 4:4:4 until native 4:4:4 decode + render exists.
+        entry.chroma444 = false;
 #ifdef DISH_HAS_OPENH264
         if (codec == VideoCodecId::H264 &&
             std::find(entry.backends.begin(), entry.backends.end(), DecoderBackend::Software) ==
@@ -1044,6 +1046,7 @@ VideoCapabilities probeVideoCapabilities() {
         }
         entry.hdr10 = (codec == VideoCodecId::Hevc || codec == VideoCodecId::Av1) &&
                       dish::screen::shouldAdvertiseHdr10(gstHdr10Ok, gstHdr10Ok, gstHdr10Ok);
+        entry.chroma444 = false;
 #ifdef DISH_HAS_OPENH264
         if (codec == VideoCodecId::H264) {
             OpenedOpenH264 probe;
@@ -1072,6 +1075,7 @@ struct ScreenVideoDecoder::Impl {
 
     Engine engine = Engine::None;
     GStreamerHwSession gst;
+    bool gstOpenedHdr10 = false;
 #ifdef DISH_HAS_OPENH264
     OpenedOpenH264 openh264;
 #endif
@@ -1143,10 +1147,11 @@ bool ScreenVideoDecoder::openAtLadderIndex(std::size_t index) noexcept {
     for (std::size_t i = index; i < ladder_.size(); ++i) {
         const DecoderBackend backend = ladder_[i];
         if (const auto gstKind = toGstBackendKind(backend); gstKind.has_value()) {
-            if (impl_->gst.open(toGstCodecKind(codec_), *gstKind,
-                                streamHdr10_.load(std::memory_order_acquire),
+            const bool wantHdr10 = streamHdr10_.load(std::memory_order_acquire);
+            if (impl_->gst.open(toGstCodecKind(codec_), *gstKind, wantHdr10,
                                 exchange_.dmaBufAllowed())) {
                 impl_->engine = Impl::Engine::GStreamer;
+                impl_->gstOpenedHdr10 = wantHdr10;
                 ladderIndex_ = i;
                 activeBackend_.store(backend, std::memory_order_release);
                 return true;
@@ -1394,10 +1399,26 @@ void ScreenVideoDecoder::run() noexcept {
         link_.givenBack.push(&slot, 1U);
 
         if (impl_->engine == Impl::Engine::GStreamer) {
+            const bool wantHdr10 = ready.hdr10 || streamHdr10_.load(std::memory_order_acquire);
+            // Law S-1: if Moonlight/Satellite toggles HDR10 <-> SDR live on an
+            // AppImage GStreamer HW decoder, reopen cleanly with matching caps
+            // so 8-bit Main-profile SDR HEVC decodes cleanly after 10-bit HDR10.
+            if (wantHdr10 != impl_->gstOpenedHdr10 && ladderIndex_ < ladder_.size()) {
+                if (const auto gstKind = toGstBackendKind(ladder_[ladderIndex_]);
+                    gstKind.has_value()) {
+                    if (impl_->gst.open(toGstCodecKind(codec_), *gstKind, wantHdr10,
+                                        exchange_.dmaBufAllowed())) {
+                        impl_->gstOpenedHdr10 = wantHdr10;
+                        lastSubmittedHdr10 = wantHdr10;
+                    } else if (!fallbackToNextBackend()) {
+                        return;
+                    }
+                }
+            }
             const std::uint64_t submitUs = clock_.nowUs();
             lastSubmittedUs = submitUs;
             lastSubmittedFrameId = ready.frame;
-            lastSubmittedHdr10 = ready.hdr10 || streamHdr10_.load(std::memory_order_acquire);
+            lastSubmittedHdr10 = wantHdr10;
             load.given(ready.frame, submitUs);
             if (!impl_->gst.pushAccessUnit(packetBuf.data(), ready.len, ready.frame)) {
                 bool didFallback = false;

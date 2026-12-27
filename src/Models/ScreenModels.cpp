@@ -482,6 +482,7 @@ QJsonObject ViewerOfferDto::toJson() const {
         {"audio", audio.toJson()},
         {"aead", aeadArr},
         {"link", link},
+        {"liveCodecSwitch", liveCodecSwitch},
     };
     if (cursor) { obj.insert(QStringLiteral("cursor"), true); }
     return obj;

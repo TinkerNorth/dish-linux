@@ -286,6 +286,8 @@ ApplicationWindow {
                 const playItem = inlinePlayLoader.item as Item;
                 if (playItem)
                     playItem.forceActiveFocus(Qt.OtherFocusReason);
+            } else {
+                App.preparePlayWindowFormat(root, false);
             }
         }
         sourceComponent: FocusScope {
@@ -340,6 +342,9 @@ ApplicationWindow {
 
             Component.onCompleted: {
                 App.preparePlayWindowFormat(inlinePlay.Window.window, Boolean(inlinePlay.stateMap.hdrActive));
+            }
+            Component.onDestruction: {
+                App.preparePlayWindowFormat(root, false);
             }
 
             Connections {

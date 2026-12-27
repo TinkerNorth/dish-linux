@@ -362,6 +362,7 @@ struct ViewerOfferDto {
     QStringList aead;
     QString link = QStringLiteral("wifi"); // wifi | ethernet | usb
     bool cursor = false;
+    bool liveCodecSwitch = false;
 
     QJsonObject toJson() const;
 };

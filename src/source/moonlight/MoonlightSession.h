@@ -201,12 +201,10 @@ class MoonlightSession : public QObject {
                            const std::array<std::uint8_t, 11>& right)>;
     using PlayerLedsHandler =
         std::function<void(std::uint8_t controllerNumber, std::uint8_t ledMask)>;
-    using HdrModeHandler = std::function<void(bool enabled, const moonwire::HdrMetadata& meta)>;
     void setRumbleHandler(RumbleHandler handler);
     void setLedHandler(LedHandler handler);
     void setTriggerEffectsHandler(TriggerEffectsHandler handler);
     void setPlayerLedsHandler(PlayerLedsHandler handler);
-    void setHdrModeHandler(HdrModeHandler handler);
 
   signals:
     void linkStateChanged();
@@ -419,6 +417,7 @@ class MoonlightSession : public QObject {
 
     bool playMode_ = false;
     bool reconfiguring_ = false;
+    std::uint64_t reconfigureGen_ = 0ULL;
     std::atomic<bool> hdr10Active_{false};
     std::atomic<std::uint16_t> hdrMaxLuminance_{1000U};
     std::atomic<std::uint16_t> hdrMinLuminance_{50U};
@@ -444,7 +443,6 @@ class MoonlightSession : public QObject {
         LedHandler led;
         TriggerEffectsHandler triggerEffects;
         PlayerLedsHandler playerLeds;
-        HdrModeHandler hdrMode;
     };
     thread::TrackedMutex handlersMtx_{"moonlight.handlers"};
     DirectHandlers handlersDraft_;

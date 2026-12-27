@@ -46,6 +46,41 @@ struct Hdr10MasteringMeta {
     std::uint16_t maxFall = 400U;
 };
 
+// Pure snapshot of wp_image_description_info_v1 events used to classify whether
+// a Wayland output is genuinely in an HDR mode (exposed for unit tests).
+struct OutputColorDescriptor {
+    bool hasTfNamed = false;
+    std::uint32_t tfNamed = 0U;
+    bool hasPrimariesNamed = false;
+    std::uint32_t primariesNamed = 0U;
+    std::uint32_t maxLum = 0U;
+    std::uint32_t refLum = 0U;
+    std::uint32_t targetMaxLum = 0U;
+};
+
+struct OutputColorVerdict {
+    bool hdr10 = false;
+    int maxLuminanceNits = 0;
+};
+
+// Classifies a Wayland output's wp_image_description_info_v1 payload.
+// Requires an explicit HDR transfer function (PQ / HLG / ext_linear) OR true
+// luminance headroom (refLum > 0 && maxLum > refLum). Never treats a bright
+// sRGB SDR panel with zero headroom (maxLum == refLum) as HDR10.
+OutputColorVerdict classifyWaylandOutputColor(const OutputColorDescriptor& desc) noexcept;
+
+// Resolves the fallback HDR10 verdict when per-output color info is unavailable.
+// Never assumes HDR10 from compositor global presence alone.
+OutputColorVerdict resolveFallbackDisplayHdr10(const WaylandSurfaceCaps& caps,
+                                               bool envHdr) noexcept;
+
+// Returns true iff wp_image_description_creator_params_v1.set_mastering_luminance
+// (opcode 7) is legal to send per upstream color-management-v1.xml: requires
+// feature set_mastering_display_primaries (5), NOT set_luminances (4), and
+// strictly valid max > min luminance.
+bool canSendMasteringLuminance(bool supportsMasteringDisplayPrimaries,
+                               const Hdr10MasteringMeta& meta) noexcept;
+
 struct PresentationTiming {
     std::uint64_t presentedNs = 0ULL;
     std::uint32_t refreshNs = 0U;

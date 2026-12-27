@@ -80,14 +80,16 @@ void HTTPClient::perform(const QString& url, const QByteArray& method, const QBy
                          const QString& deviceId, const QString& hmacProof,
                          const QString& acceptLanguage, const QString& ifNoneMatch,
                          std::function<void(const RawReply&)> done, int timeoutMs,
-                         PinVerifier peerCheckOverride) {
+                         PinVerifier peerCheckOverride, std::size_t maxResponseBytes) {
     http::HttpRequest request{
         .url = QUrl(url),
         .method = method,
         .headers = satelliteHeaders(deviceId, hmacProof, acceptLanguage, ifNoneMatch),
         .body = body,
         .tls = satelliteTls(),
-        .timeoutMs = timeoutMs};
+        .timeoutMs = timeoutMs,
+        .maxResponseBytes =
+            maxResponseBytes > 0U ? maxResponseBytes : http::kDefaultMaxResponseBytes};
     // The pin is checked on the TLS `encrypted` edge, and a refusal there leaves no status and no
     // body, so the mismatch rides out beside the reply or it would read as a dropped connection.
     const auto pinMismatch = std::make_shared<bool>(false);
@@ -432,8 +434,10 @@ void HTTPClient::getScreenAppArt(const QString& ip, int port, const QString& app
                             .arg(ip)
                             .arg(port)
                             .arg(encodedId, safeVariant);
-    perform(url, "GET", {}, deviceId, hmacProof, {}, etag,
-            [cb = std::move(cb)](const RawReply& r) { cb(r.status, r.body, r.etag); });
+    perform(
+        url, "GET", {}, deviceId, hmacProof, {}, etag,
+        [cb = std::move(cb)](const RawReply& r) { cb(r.status, r.body, r.etag); }, kTimeoutMs, {},
+        http::kArtMaxResponseBytes);
 }
 
 } // namespace dish::net

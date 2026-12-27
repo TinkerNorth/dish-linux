@@ -176,7 +176,9 @@ MoonlightSession::MediaPipeline::~MediaPipeline() {
 }
 
 void MoonlightSession::start(const QString& appId, const QString& appName) {
+    ++reconfigureGen_;
     playMode_ = false;
+    reconfiguring_ = false;
     frameExchange_ = nullptr;
     appId_ = appId;
     appName_ = appName;
@@ -197,6 +199,7 @@ void MoonlightSession::startPlayStream(const QString& appId, const QString& appN
                                        screen::VideoFrameExchange* frameExchange,
                                        const screen::VideoCapabilities& videoCaps,
                                        PriorityRequester* priority) {
+    ++reconfigureGen_;
     playMode_ = true;
     reconfiguring_ = false;
     desiredPlayStream_ = desiredConfig;
@@ -220,6 +223,7 @@ void MoonlightSession::startPlayStream(const QString& appId, const QString& appN
 
 bool MoonlightSession::reconfigurePlayStream(const moonrtsp::StreamConfig& desiredConfig) {
     if (!playMode_ || frameExchange_ == nullptr || appId_.isEmpty()) { return false; }
+    ++reconfigureGen_;
     reconfiguring_ = true;
     desiredPlayStream_ = desiredConfig;
     stream_ = desiredConfig;
@@ -267,6 +271,9 @@ bool MoonlightSession::reconfigurePlayStream(const moonrtsp::StreamConfig& desir
 }
 
 moonwire::HdrMetadata MoonlightSession::hdrMetadata() const noexcept {
+    // Acquire-order against onHostEvent()'s release store on hdr10Active_ so
+    // mastering metadata loads observe the values published before hdr10Active_.
+    static_cast<void>(hdr10Active_.load(std::memory_order_acquire));
     moonwire::HdrMetadata meta;
     meta.maxDisplayLuminance = hdrMaxLuminance_.load(std::memory_order_relaxed);
     meta.minDisplayLuminance = hdrMinLuminance_.load(std::memory_order_relaxed);
@@ -515,8 +522,10 @@ void MoonlightSession::setLinkState(MoonlightLinkState state) {
 
 MoonlightHttp::BodyCb MoonlightSession::guarded(MoonlightHttp::BodyCb cb) {
     QPointer<MoonlightSession> self(this);
-    return [self, cb = std::move(cb)](int status, const QByteArray& body) {
-        if (self.isNull()) { return; }
+    const std::uint64_t gen = reconfigureGen_;
+    return [self, gen, cb = std::move(cb)](int status, const QByteArray& body) {
+        auto* live = self.data();
+        if (live == nullptr || live->reconfigureGen_ != gen) { return; }
         cb(status, body);
     };
 }
@@ -846,8 +855,10 @@ void MoonlightSession::onRtspReply(moonlight::RtspStep step,
 }
 
 void MoonlightSession::sendRtspStep(moonlight::RtspStep step) {
+    const std::uint64_t gen = reconfigureGen_;
     rtsp_->request(rtspRequestFor(step),
-                   [this, step](const std::optional<moonrtsp::Response>& response) {
+                   [this, step, gen](const std::optional<moonrtsp::Response>& response) {
+                       if (reconfigureGen_ != gen) { return; }
                        onRtspReply(step, response);
                    });
 }
@@ -1040,12 +1051,6 @@ void MoonlightSession::setPlayerLedsHandler(PlayerLedsHandler handler) {
     handlersBox_.publish(std::make_unique<const DirectHandlers>(handlersDraft_));
 }
 
-void MoonlightSession::setHdrModeHandler(HdrModeHandler handler) {
-    const std::lock_guard<thread::TrackedMutex> lock(handlersMtx_);
-    handlersDraft_.hdrMode = std::move(handler);
-    handlersBox_.publish(std::make_unique<const DirectHandlers>(handlersDraft_));
-}
-
 void MoonlightSession::ensureRtpPings() {
     const std::string addrStr = host_.address.toStdString();
     in_addr v4{};
@@ -1115,6 +1120,7 @@ void MoonlightSession::teardown() {
     }
     launched_ = false;
     wentLive_ = false;
+    reconfiguring_ = false;
     // Stop control stream strictly BEFORE tearing down mediaPipeline_ so
     // MoonlightRx has joined before any shared pipeline state is destroyed.
     if (control_) {
@@ -1303,14 +1309,15 @@ void MoonlightSession::onHostEvent(const moonwire::HostEvent& event) {
         }
         break;
     case moonwire::HostEventType::HdrMode:
-        hdr10Active_.store(event.hdrEnabled, std::memory_order_release);
+        // Store mastering metadata BEFORE release-publishing hdr10Active_ so
+        // acquire readers always observe a consistent metadata snapshot.
         if (event.hdrEnabled) {
             hdrMaxLuminance_.store(event.hdrMeta.maxDisplayLuminance, std::memory_order_relaxed);
             hdrMinLuminance_.store(event.hdrMeta.minDisplayLuminance, std::memory_order_relaxed);
             hdrMaxCll_.store(event.hdrMeta.maxContentLightLevel, std::memory_order_relaxed);
             hdrMaxFall_.store(event.hdrMeta.maxFrameAverageLightLevel, std::memory_order_relaxed);
         }
-        if (rxHandlers_->hdrMode) { rxHandlers_->hdrMode(event.hdrEnabled, event.hdrMeta); }
+        hdr10Active_.store(event.hdrEnabled, std::memory_order_release);
         emit hdrModeChanged(event.hdrEnabled);
         break;
     case moonwire::HostEventType::MotionRequest:

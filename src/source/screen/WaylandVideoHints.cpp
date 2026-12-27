@@ -74,6 +74,7 @@ constexpr std::uint32_t kColorMgrDestroy = 0U;
 constexpr std::uint32_t kColorMgrGetOutput = 1U;
 constexpr std::uint32_t kColorMgrFeatureParametric = 1U;
 constexpr std::uint32_t kColorMgrFeatureSetLuminances = 4U;
+constexpr std::uint32_t kColorMgrFeatureSetMasteringDisplayPrimaries = 5U;
 constexpr std::uint32_t kColorMgrPrimariesBt2020 = 6U;
 constexpr std::uint32_t kColorMgrTfExtLinear = 5U;
 constexpr std::uint32_t kColorMgrTfSt2084Pq = 11U;
@@ -442,6 +443,7 @@ struct WaylandDisplayGlobals {
     WaylandSurfaceCaps caps{};
     bool colorSupportsParametric = false;
     bool colorSupportsLuminances = false;
+    bool colorSupportsMasteringDisplayPrimaries = false;
     bool colorSupportsPq = false;
     bool colorSupportsBt2020 = false;
     bool colorSupportsPerceptual = false;
@@ -486,6 +488,9 @@ void onColorSupportedFeature(void* data, void*, std::uint32_t feature) noexcept 
     if (g == nullptr) { return; }
     if (feature == kColorMgrFeatureParametric) { g->colorSupportsParametric = true; }
     if (feature == kColorMgrFeatureSetLuminances) { g->colorSupportsLuminances = true; }
+    if (feature == kColorMgrFeatureSetMasteringDisplayPrimaries) {
+        g->colorSupportsMasteringDisplayPrimaries = true;
+    }
 }
 
 void onColorSupportedTf(void* data, void*, std::uint32_t tf) noexcept {
@@ -720,21 +725,13 @@ OutputColorCacheEntry probeWaylandOutputColor(const QScreen* screen) noexcept {
             }
             if (st.infoDone) {
                 result.verified = true;
-                const std::uint32_t peakNits = st.targetMaxLum > 0U ? st.targetMaxLum : st.maxLum;
-                const bool pqOrHdrTf = st.hasTfNamed && (st.tfNamed == kColorMgrTfSt2084Pq ||
-                                                         st.tfNamed == kColorMgrTfHlg ||
-                                                         st.tfNamed == kColorMgrTfExtLinear);
-                const bool highHeadroom =
-                    (st.maxLum > 0U && st.refLum > 0U && st.maxLum > (st.refLum + 80U)) ||
-                    peakNits > 300U;
-                const bool wideGamutHdr = st.hasPrimariesNamed &&
-                                          st.primariesNamed == kColorMgrPrimariesBt2020 &&
-                                          (pqOrHdrTf || highHeadroom);
-                result.hdr10 = pqOrHdrTf || highHeadroom || wideGamutHdr;
-                if (result.hdr10) {
-                    result.maxLuminanceNits =
-                        peakNits > 0U ? static_cast<int>(std::clamp(peakNits, 300U, 10000U)) : 1000;
-                }
+                const OutputColorDescriptor desc{
+                    st.hasTfNamed, st.tfNamed, st.hasPrimariesNamed, st.primariesNamed,
+                    st.maxLum,     st.refLum,  st.targetMaxLum,
+                };
+                const OutputColorVerdict verdict = classifyWaylandOutputColor(desc);
+                result.hdr10 = verdict.hdr10;
+                result.maxLuminanceNits = verdict.maxLuminanceNits;
             }
         }
         api.proxyMarshalFlags(imageDesc, kImageDescDestroy, nullptr, api.proxyGetVersion(imageDesc),
@@ -755,12 +752,15 @@ void onFrogPreferredMetadata(void*, void*, std::uint32_t transferFunction, std::
                              std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t,
                              std::uint32_t, std::uint32_t, std::uint32_t,
                              std::uint32_t maxLuminance, std::uint32_t, std::uint32_t) noexcept {
-    const bool hdr = transferFunction == kFrogTfSt2084Pq ||
-                     transferFunction == kFrogTfScrgbLinear || maxLuminance > 250U;
+    // Only treat explicit HDR transfer functions (PQ / scRGB linear) as HDR10;
+    // a bright SDR sRGB panel (kFrogTfSrgb) must never false-positive as HDR10.
+    const bool hdr = transferFunction == kFrogTfSt2084Pq || transferFunction == kFrogTfScrgbLinear;
     gFrogPreferredHdr.store(hdr, std::memory_order_relaxed);
-    if (maxLuminance > 0U) {
+    if (hdr && maxLuminance > 0U) {
         gFrogPreferredMaxNits.store(static_cast<int>(std::clamp(maxLuminance, 100U, 10000U)),
                                     std::memory_order_relaxed);
+    } else if (!hdr) {
+        gFrogPreferredMaxNits.store(0, std::memory_order_relaxed);
     }
     gHasFrogPreferred.store(true, std::memory_order_release);
 }
@@ -813,6 +813,8 @@ class WaylandWindowAttachment final : public QObject {
     bool usesFrogSurface() const noexcept { return frogSurfaceProxy_ != nullptr; }
 
     void detachSurfaceProxies() noexcept {
+        ++imageDescGen_;
+        pendingImageDescGen_ = 0ULL;
         const WaylandClientApi& api = wlApi();
         if (!api.loaded) {
             surface_ = nullptr;
@@ -942,9 +944,28 @@ class WaylandWindowAttachment final : public QObject {
             }
             if (colorSurfaceProxy_ != nullptr) {
                 if (!hdr10Active) {
+                    // Law S-1: bump generation and destroy any in-flight/active
+                    // image descriptions so a delayed `ready` event can NEVER
+                    // re-enable HDR10 after reverting to SDR.
+                    ++imageDescGen_;
+                    pendingImageDescGen_ = 0ULL;
+                    if (pendingImageDesc_ != nullptr) {
+                        api.proxyMarshalFlags(pendingImageDesc_, kImageDescDestroy, nullptr,
+                                              api.proxyGetVersion(pendingImageDesc_),
+                                              kWlMarshalFlagDestroy);
+                        pendingImageDesc_ = nullptr;
+                    }
                     api.proxyMarshalFlags(colorSurfaceProxy_, kColorSurfaceUnsetImageDesc, nullptr,
                                           api.proxyGetVersion(colorSurfaceProxy_), 0U);
+                    if (activeImageDesc_ != nullptr) {
+                        api.proxyMarshalFlags(activeImageDesc_, kImageDescDestroy, nullptr,
+                                              api.proxyGetVersion(activeImageDesc_),
+                                              kWlMarshalFlagDestroy);
+                        activeImageDesc_ = nullptr;
+                    }
                 } else {
+                    ++imageDescGen_;
+                    pendingImageDescGen_ = 0ULL;
                     if (pendingImageDesc_ != nullptr) {
                         api.proxyMarshalFlags(pendingImageDesc_, kImageDescDestroy, nullptr,
                                               api.proxyGetVersion(pendingImageDesc_),
@@ -961,27 +982,33 @@ class WaylandWindowAttachment final : public QObject {
                         api.proxyMarshalFlags(creator, kCreatorParamsSetPrimariesNamed, nullptr,
                                               api.proxyGetVersion(creator), 0U,
                                               kColorMgrPrimariesBt2020);
-                        if (globals->colorSupportsLuminances && meta.maxLuminanceNits > 0U) {
+                        // Upstream color-management-v1.xml gates opcode 7
+                        // (set_mastering_luminance) strictly on feature 5
+                        // (set_mastering_display_primaries), NOT feature 4
+                        // (set_luminances).
+                        if (canSendMasteringLuminance(
+                                globals->colorSupportsMasteringDisplayPrimaries, meta)) {
                             api.proxyMarshalFlags(
                                 creator, kCreatorParamsSetMasteringLuminance, nullptr,
                                 api.proxyGetVersion(creator), 0U,
                                 static_cast<std::uint32_t>(meta.minLuminanceTenThousandths),
                                 static_cast<std::uint32_t>(meta.maxLuminanceNits));
-                            if (meta.maxCll > 0U) {
-                                api.proxyMarshalFlags(creator, kCreatorParamsSetMaxCll, nullptr,
-                                                      api.proxyGetVersion(creator), 0U,
-                                                      static_cast<std::uint32_t>(meta.maxCll));
-                            }
-                            if (meta.maxFall > 0U) {
-                                api.proxyMarshalFlags(creator, kCreatorParamsSetMaxFall, nullptr,
-                                                      api.proxyGetVersion(creator), 0U,
-                                                      static_cast<std::uint32_t>(meta.maxFall));
-                            }
+                        }
+                        if (meta.maxCll > 0U) {
+                            api.proxyMarshalFlags(creator, kCreatorParamsSetMaxCll, nullptr,
+                                                  api.proxyGetVersion(creator), 0U,
+                                                  static_cast<std::uint32_t>(meta.maxCll));
+                        }
+                        if (meta.maxFall > 0U) {
+                            api.proxyMarshalFlags(creator, kCreatorParamsSetMaxFall, nullptr,
+                                                  api.proxyGetVersion(creator), 0U,
+                                                  static_cast<std::uint32_t>(meta.maxFall));
                         }
                         pendingImageDesc_ = api.proxyMarshalFlags(
                             creator, kCreatorParamsCreate, &kWpImageDescriptionV1Interface, 1U,
                             kWlMarshalFlagDestroy, nullptr);
                         if (pendingImageDesc_ != nullptr) {
+                            pendingImageDescGen_ = imageDescGen_;
                             using VoidFn = void (*)();
                             static std::array<VoidFn, 2> kDescListener{
                                 reinterpret_cast<VoidFn>(&onImageDescFailed),
@@ -1002,26 +1029,31 @@ class WaylandWindowAttachment final : public QObject {
     void onImageDescriptionReady(void* descProxy) noexcept {
         const WaylandClientApi& api = wlApi();
         if (!api.loaded || descProxy == nullptr || descProxy != pendingImageDesc_) { return; }
+        const std::uint64_t readyGen = pendingImageDescGen_;
         pendingImageDesc_ = nullptr;
-        if (colorSurfaceProxy_ != nullptr) {
-            api.proxyMarshalFlags(colorSurfaceProxy_, kColorSurfaceSetImageDesc, nullptr,
-                                  api.proxyGetVersion(colorSurfaceProxy_), 0U, descProxy,
-                                  kColorMgrIntentPerceptual);
-            if (activeImageDesc_ != nullptr) {
-                api.proxyMarshalFlags(activeImageDesc_, kImageDescDestroy, nullptr,
-                                      api.proxyGetVersion(activeImageDesc_), kWlMarshalFlagDestroy);
-            }
-            activeImageDesc_ = descProxy;
-            if (void* dpy = qtWaylandDisplay(); dpy != nullptr) { api.displayFlush(dpy); }
-        } else {
+        pendingImageDescGen_ = 0ULL;
+        if (!desiredHdr_ || readyGen != imageDescGen_ || colorSurfaceProxy_ == nullptr) {
             api.proxyMarshalFlags(descProxy, kImageDescDestroy, nullptr,
                                   api.proxyGetVersion(descProxy), kWlMarshalFlagDestroy);
+            return;
         }
+        api.proxyMarshalFlags(colorSurfaceProxy_, kColorSurfaceSetImageDesc, nullptr,
+                              api.proxyGetVersion(colorSurfaceProxy_), 0U, descProxy,
+                              kColorMgrIntentPerceptual);
+        if (activeImageDesc_ != nullptr) {
+            api.proxyMarshalFlags(activeImageDesc_, kImageDescDestroy, nullptr,
+                                  api.proxyGetVersion(activeImageDesc_), kWlMarshalFlagDestroy);
+        }
+        activeImageDesc_ = descProxy;
+        if (void* dpy = qtWaylandDisplay(); dpy != nullptr) { api.displayFlush(dpy); }
     }
 
     void onImageDescriptionFailed(void* descProxy) noexcept {
         const WaylandClientApi& api = wlApi();
-        if (descProxy == pendingImageDesc_) { pendingImageDesc_ = nullptr; }
+        if (descProxy == pendingImageDesc_) {
+            pendingImageDesc_ = nullptr;
+            pendingImageDescGen_ = 0ULL;
+        }
         if (api.loaded && descProxy != nullptr) {
             api.proxyMarshalFlags(descProxy, kImageDescDestroy, nullptr,
                                   api.proxyGetVersion(descProxy), kWlMarshalFlagDestroy);
@@ -1037,6 +1069,8 @@ class WaylandWindowAttachment final : public QObject {
     void* colorSurfaceProxy_ = nullptr;
     void* pendingImageDesc_ = nullptr;
     void* activeImageDesc_ = nullptr;
+    std::uint64_t imageDescGen_ = 0ULL;
+    std::uint64_t pendingImageDescGen_ = 0ULL;
     bool hasDesiredHints_ = false;
     bool desiredHdr_ = false;
     bool desiredTearing_ = false;
@@ -1211,15 +1245,46 @@ DisplayColorProbeInfo probeDisplayColorForScreen(const QScreen* screen) noexcept
         return info;
     }
 
-    // 3. Fallback when per-output query is unavailable (older compositor, Gamescope
-    //    before first surface commit, or 30-bit X11/Wayland session).
-    const bool depthHdr = target != nullptr && target->depth() >= 30;
+    // 3. Fallback when per-output query is unavailable (only explicit HDR env
+    //    opt-in; never infer HDR10 from compositor global presence alone).
     const bool envHdr = envTruthy("ENABLE_HDR_WSI") || envTruthy("DXVK_HDR");
-    if (depthHdr || caps.frogColorManagementSupported || caps.colorManagementSupported || envHdr) {
-        info.hdr10 = true;
-        info.maxLuminanceNits = 1000;
-    }
+    const OutputColorVerdict fallback = resolveFallbackDisplayHdr10(caps, envHdr);
+    info.hdr10 = fallback.hdr10;
+    info.maxLuminanceNits = fallback.maxLuminanceNits;
     return info;
+}
+
+OutputColorVerdict classifyWaylandOutputColor(const OutputColorDescriptor& desc) noexcept {
+    OutputColorVerdict verdict{};
+    const bool explicitHdrTf =
+        desc.hasTfNamed && (desc.tfNamed == kColorMgrTfSt2084Pq || desc.tfNamed == kColorMgrTfHlg ||
+                            desc.tfNamed == kColorMgrTfExtLinear);
+    const bool trueHdrHeadroom = desc.refLum > 0U && desc.maxLum > desc.refLum;
+    verdict.hdr10 = explicitHdrTf || trueHdrHeadroom;
+    if (verdict.hdr10) {
+        const std::uint32_t peakNits = desc.targetMaxLum > 0U ? desc.targetMaxLum : desc.maxLum;
+        verdict.maxLuminanceNits =
+            peakNits > 0U ? static_cast<int>(std::clamp(peakNits, 300U, 10000U)) : 1000;
+    }
+    return verdict;
+}
+
+OutputColorVerdict resolveFallbackDisplayHdr10(const WaylandSurfaceCaps& /*caps*/,
+                                               bool envHdr) noexcept {
+    OutputColorVerdict verdict{};
+    if (envHdr) {
+        verdict.hdr10 = true;
+        verdict.maxLuminanceNits = 1000;
+    }
+    return verdict;
+}
+
+bool canSendMasteringLuminance(bool supportsMasteringDisplayPrimaries,
+                               const Hdr10MasteringMeta& meta) noexcept {
+    if (!supportsMasteringDisplayPrimaries || meta.maxLuminanceNits == 0U) { return false; }
+    // color-management-v1.xml: max L (cd/m^2) must strictly exceed min L (cd/m^2 * 10000).
+    return (static_cast<std::uint64_t>(meta.maxLuminanceNits) * 10000ULL) >
+           static_cast<std::uint64_t>(meta.minLuminanceTenThousandths);
 }
 
 void configureDefaultSingleWindowFormat(bool hdrRequested, bool allowTearing) noexcept {

@@ -351,7 +351,9 @@ class QmlFlowApp final : public QObject {
             .height = 1440,
             .refreshHz = 165,
             .hdr10 = true,
-            .chroma444Supported = true,
+            .chroma444Supported = false,
+            .av1Supported = true,
+            .hevcSupported = true,
         };
 
         reverseRequestCalls_ = 0;
@@ -740,8 +742,13 @@ class QmlFlowApp final : public QObject {
             {QStringLiteral("width"), displayProbe_.width},
             {QStringLiteral("height"), displayProbe_.height},
             {QStringLiteral("refreshHz"), displayProbe_.refreshHz},
+            {QStringLiteral("hdr10"), displayProbe_.hdr10},
             {QStringLiteral("hdrCapable"), displayProbe_.hdr10},
+            {QStringLiteral("chroma444Supported"), displayProbe_.chroma444Supported},
             {QStringLiteral("chroma444Capable"), displayProbe_.chroma444Supported},
+            {QStringLiteral("av1Supported"), displayProbe_.av1Supported},
+            {QStringLiteral("hevcSupported"), displayProbe_.hevcSupported},
+            {QStringLiteral("pyrowaveSupported"), false},
             {QStringLiteral("summary"), resolvedAutoDisplaySummary()},
         };
     }

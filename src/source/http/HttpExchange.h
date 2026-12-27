@@ -19,6 +19,7 @@
 #include <QString>
 #include <QUrl>
 
+#include <cstddef>
 #include <functional>
 #include <optional>
 #include <vector>
@@ -26,6 +27,11 @@
 class QObject;
 
 namespace dish::http {
+
+// Safe default response ceiling for normal control-plane JSON/XML exchanges.
+inline constexpr std::size_t kDefaultMaxResponseBytes = 16U * 1024U * 1024U;
+// Pre-buffer cap for artwork downloads: 4 MiB image budget + 64 KiB header allowance.
+inline constexpr std::size_t kArtMaxResponseBytes = (4U * 1024U * 1024U) + (64U * 1024U);
 
 struct HttpRequest {
     // Host, port, path and query. The port is always spelled out.
@@ -36,6 +42,9 @@ struct HttpRequest {
     // Set, the exchange runs TLS under this configuration; unset, plain TCP.
     std::optional<QSslConfiguration> tls;
     int timeoutMs = 0;
+    // Maximum raw HTTP response bytes (headers + body) accepted before aborting
+    // the socket immediately. 0 falls back to kDefaultMaxResponseBytes.
+    std::size_t maxResponseBytes = kDefaultMaxResponseBytes;
 };
 
 struct HttpResult {

@@ -134,48 +134,98 @@ class AsyncAppArtResponse final : public QQuickImageResponse {
   public:
     AsyncAppArtResponse(std::shared_ptr<dish::source::screen::AppArtCache> cache,
                         const QString& requestId, const QSize& requestedSize)
-        : cache_(std::move(cache)), requestId_(requestId), requestedSize_(requestedSize) {
-        auto* job = new LoadTask(this);
-        job->setAutoDelete(true);
-        QThreadPool::globalInstance()->start(job);
+        : state_(
+              std::make_shared<ResponseState>(this, std::move(cache), requestId, requestedSize)) {
+        // Defer launching the thread-pool task onto this response's event loop
+        // so finished() can NEVER fire before requestImageResponse() returns.
+        QMetaObject::invokeMethod(
+            this,
+            [state = state_]() {
+                if (state->cancelled.load(std::memory_order_acquire)) {
+                    state->deliverFinished();
+                    return;
+                }
+                auto* job = new LoadTask(state);
+                job->setAutoDelete(true);
+                QThreadPool::globalInstance()->start(job);
+            },
+            Qt::QueuedConnection);
+    }
+
+    ~AsyncAppArtResponse() override {
+        state_->cancelled.store(true, std::memory_order_release);
+        std::lock_guard<std::mutex> lock(state_->mutex);
+        state_->owner = nullptr;
     }
 
     QQuickTextureFactory* textureFactory() const override {
-        return image_.isNull() ? nullptr : QQuickTextureFactory::textureFactoryForImage(image_);
+        QImage img;
+        {
+            std::lock_guard<std::mutex> lock(state_->mutex);
+            img = state_->image;
+        }
+        return img.isNull() ? nullptr : QQuickTextureFactory::textureFactoryForImage(img);
     }
 
-    void cancel() override { cancelled_.store(true, std::memory_order_release); }
+    void cancel() override { state_->cancelled.store(true, std::memory_order_release); }
 
   private:
+    struct ResponseState final : std::enable_shared_from_this<ResponseState> {
+        ResponseState(AsyncAppArtResponse* o, std::shared_ptr<dish::source::screen::AppArtCache> c,
+                      QString id, QSize sz)
+            : owner(o), cache(std::move(c)), requestId(std::move(id)), requestedSize(sz) {}
+
+        void deliverFinished() {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (owner == nullptr) { return; }
+            auto self = shared_from_this();
+            QMetaObject::invokeMethod(
+                owner,
+                [self = std::move(self)]() {
+                    AsyncAppArtResponse* liveOwner = nullptr;
+                    {
+                        std::lock_guard<std::mutex> innerLock(self->mutex);
+                        liveOwner = self->owner;
+                    }
+                    if (liveOwner != nullptr) { Q_EMIT liveOwner->finished(); }
+                },
+                Qt::QueuedConnection);
+        }
+
+        mutable std::mutex mutex;
+        AsyncAppArtResponse* owner = nullptr; // Guarded by mutex; nulled in ~AsyncAppArtResponse()
+        std::shared_ptr<dish::source::screen::AppArtCache> cache;
+        QString requestId;
+        QSize requestedSize;
+        QImage image; // Guarded by mutex
+        std::atomic<bool> cancelled{false};
+    };
+
     class LoadTask final : public QRunnable {
       public:
-        explicit LoadTask(AsyncAppArtResponse* owner) : owner_(owner) {}
+        explicit LoadTask(std::shared_ptr<ResponseState> state) : state_(std::move(state)) {}
 
         void run() override {
-            if (owner_->cancelled_.load(std::memory_order_acquire)) {
-                Q_EMIT owner_->finished();
-                return;
-            }
-            if (owner_->cache_ != nullptr) {
+            if (!state_->cancelled.load(std::memory_order_acquire) && state_->cache != nullptr) {
                 const auto parsed =
-                    dish::source::screen::AppArtCache::parseRequestId(owner_->requestId_);
+                    dish::source::screen::AppArtCache::parseRequestId(state_->requestId);
                 if (parsed.valid) {
-                    owner_->image_ = owner_->cache_->loadImage(
-                        parsed.connectionId, parsed.appId, parsed.variant, owner_->requestedSize_);
+                    QImage decoded = state_->cache->loadImage(
+                        parsed.connectionId, parsed.appId, parsed.variant, state_->requestedSize);
+                    if (!state_->cancelled.load(std::memory_order_acquire)) {
+                        std::lock_guard<std::mutex> lock(state_->mutex);
+                        state_->image = std::move(decoded);
+                    }
                 }
             }
-            Q_EMIT owner_->finished();
+            state_->deliverFinished();
         }
 
       private:
-        AsyncAppArtResponse* owner_ = nullptr;
+        std::shared_ptr<ResponseState> state_;
     };
 
-    std::shared_ptr<dish::source::screen::AppArtCache> cache_;
-    QString requestId_;
-    QSize requestedSize_;
-    QImage image_;
-    std::atomic<bool> cancelled_{false};
+    std::shared_ptr<ResponseState> state_;
 };
 
 class AppArtImageProvider final : public QQuickAsyncImageProvider {

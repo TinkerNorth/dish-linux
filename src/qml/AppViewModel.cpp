@@ -2207,14 +2207,18 @@ void AppViewModel::setActivePlayWindow(QObject* windowObj) {
     auto* window = qobject_cast<QWindow*>(windowObj);
     if (window == nullptr || model_->screenManager() == nullptr) { return; }
     model_->screenManager()->setActivePlayScreen(window->screen());
-    QObject::connect(
-        window, &QWindow::screenChanged, this,
-        [this](QScreen* newScreen) {
+    if (trackedPlayWindow_.data() == window && playWindowScreenConn_) { return; }
+    if (playWindowScreenConn_) {
+        QObject::disconnect(playWindowScreenConn_);
+        playWindowScreenConn_ = {};
+    }
+    trackedPlayWindow_ = window;
+    playWindowScreenConn_ =
+        QObject::connect(window, &QWindow::screenChanged, this, [this](QScreen* newScreen) {
             if (model_->screenManager() != nullptr) {
                 model_->screenManager()->setActivePlayScreen(newScreen);
             }
-        },
-        Qt::UniqueConnection);
+        });
 }
 
 void AppViewModel::preparePlayWindowFormat(QObject* windowObj, bool hdrRequested) {
@@ -2227,7 +2231,9 @@ void AppViewModel::preparePlayWindowFormat(QObject* windowObj, bool hdrRequested
 
     dish::screen::StreamQuickSettings effective{};
     source::screen::Hdr10MasteringMeta meta{};
+    bool playOpen = false;
     if (model_->screenManager() != nullptr) {
+        playOpen = model_->screenManager()->playSurfaceOpen();
         const auto ws = model_->screenManager()->playWindowState();
         const QString pcId = ws.value(QStringLiteral("pcId")).toString();
         const QString appId = ws.value(QStringLiteral("appId")).toString();
@@ -2253,7 +2259,8 @@ void AppViewModel::preparePlayWindowFormat(QObject* windowObj, bool hdrRequested
             meta.maxFall = static_cast<std::uint16_t>(std::clamp(maxFall, 1, 10000));
         }
     }
-    const bool allowTearing = effective.pacing == dish::screen::FramePacingMode::LowestLatency;
+    const bool allowTearing =
+        playOpen && effective.pacing == dish::screen::FramePacingMode::LowestLatency;
     const bool wantHdr = hdrRequested && effective.hdr != dish::screen::HdrPreference::Off &&
                          (displayColor.hdr10 || effective.hdr == dish::screen::HdrPreference::On);
     source::screen::applyPlayWindowHints(window, wantHdr, allowTearing, meta);
@@ -4663,6 +4670,7 @@ QVariantMap AppViewModel::displayCapabilities() const {
     m.insert(QStringLiteral("chroma444Supported"), d.chroma444Supported);
     m.insert(QStringLiteral("av1Supported"), d.av1Supported);
     m.insert(QStringLiteral("hevcSupported"), d.hevcSupported);
+    m.insert(QStringLiteral("pyrowaveSupported"), false);
     m.insert(QStringLiteral("hdr10DecodeSupported"), d.hdr10DecodeSupported);
     m.insert(QStringLiteral("maxAudioChannels"), d.maxAudioChannels);
     m.insert(QStringLiteral("summary"), resolvedAutoDisplaySummary());
@@ -4695,6 +4703,8 @@ QVariantMap AppViewModel::liveStreamSettings() const {
     m.insert(QStringLiteral("canSaveForGame"), !pcId.isEmpty() && !appId.isEmpty());
     m.insert(QStringLiteral("canSaveForPc"), !pcId.isEmpty());
     m.insert(QStringLiteral("autoSummary"), resolvedAutoDisplaySummary());
+    m.insert(QStringLiteral("hostCapabilities"),
+             model_->screenManager()->hostStreamCapabilitiesFor(pcId));
     return m;
 }
 
@@ -4757,6 +4767,10 @@ QVariantMap AppViewModel::pcStreamSettings(const QString& pcId) const {
     m.insert(QStringLiteral("hasOverrides"), pcOv.has_value() && !pcOv->isEmpty());
     m.insert(QStringLiteral("overrideCount"), pcOv.has_value() ? pcOv->overrideCount() : 0);
     m.insert(QStringLiteral("autoSummary"), resolvedAutoDisplaySummary());
+    if (model_->screenManager() != nullptr) {
+        m.insert(QStringLiteral("hostCapabilities"),
+                 model_->screenManager()->hostStreamCapabilitiesFor(pcId));
+    }
     return m;
 }
 
@@ -4804,6 +4818,10 @@ QVariantMap AppViewModel::gameStreamSettings(const QString& pcId, const QString&
     m.insert(QStringLiteral("hasOverrides"), gameOv.has_value() && !gameOv->isEmpty());
     m.insert(QStringLiteral("overrideCount"), gameOv.has_value() ? gameOv->overrideCount() : 0);
     m.insert(QStringLiteral("autoSummary"), resolvedAutoDisplaySummary());
+    if (model_->screenManager() != nullptr) {
+        m.insert(QStringLiteral("hostCapabilities"),
+                 model_->screenManager()->hostStreamCapabilitiesFor(pcId));
+    }
     return m;
 }
 

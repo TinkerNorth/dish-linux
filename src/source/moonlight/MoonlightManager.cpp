@@ -8,6 +8,7 @@
 #include "core/moonlight/MoonlightXml.h"
 #include "core/reducer/ForegroundDiscovery.h"
 #include "source/moonlight/MoonlightDiscovery.h"
+#include "source/http/HttpExchange.h"
 #include "source/moonlight/MoonlightLog.h"
 
 #include <QFutureWatcher>
@@ -819,10 +820,6 @@ void MoonlightManager::wireSession(MoonlightSession* session, const QString& uui
         [this, host = uuid.toStdString()](std::uint8_t number, std::uint8_t ledMask) {
             if (playerLedsSink_) { playerLedsSink_(host, number, ledMask); }
         });
-    session->setHdrModeHandler(
-        [this, host = uuid.toStdString()](bool enabled, const moonwire::HdrMetadata& meta) {
-            if (hdrModeSink_) { hdrModeSink_(host, enabled, meta); }
-        });
     QObject::connect(session, &MoonlightSession::hdrModeChanged, this,
                      [this, uuid](bool enabled) { emit playHdrModeChanged(uuid, enabled); });
     QObject::connect(session, &MoonlightSession::reconfigureFinished, this,
@@ -841,9 +838,10 @@ void MoonlightManager::fetchAppAsset(const QString& uuid, const QString& appId, 
     query.addQueryItem(QStringLiteral("appid"), appId);
     query.addQueryItem(QStringLiteral("AssetType"), QStringLiteral("2"));
     query.addQueryItem(QStringLiteral("AssetIdx"), QStringLiteral("0"));
-    http_->getTls(host->address, host->httpsPort, QStringLiteral("/appasset"), query,
-                  host->serverCertPem,
-                  [cb = std::move(cb)](int status, const QByteArray& body) { cb(status, body); });
+    http_->getTls(
+        host->address, host->httpsPort, QStringLiteral("/appasset"), query, host->serverCertPem,
+        [cb = std::move(cb)](int status, const QByteArray& body) { cb(status, body); },
+        MoonlightHttp::kDefaultTimeoutMs, http::kArtMaxResponseBytes);
 }
 
 bool MoonlightManager::startPlayApp(const QString& uuid, const QString& appId,

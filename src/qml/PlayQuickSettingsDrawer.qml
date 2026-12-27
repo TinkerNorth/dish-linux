@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// PlayQuickSettingsDrawer — D-103 trailing 340 px Stream Settings drawer.
+// PlayQuickSettingsDrawer: D-103 trailing 340 px Stream Settings drawer.
 // Supports all 3 interactive scopes:
 //   - "live": mid-stream overlay (10 knobs, ephemeral "This session" live apply
 //     + one-tap "Save for this game" and "Save for this PC" promotion buttons)
@@ -40,6 +40,7 @@ FocusScope {
     }
 
     readonly property var customFields: drawer.settings.customFields || ({})
+    readonly property var hostCaps: drawer.settings.hostCapabilities || ({})
     readonly property bool isAuto: Boolean(drawer.settings.isAuto)
     readonly property bool hasOverrides: drawer.scope === "live"
         ? Boolean(drawer.settings.hasLiveOverrides) || !drawer.isAuto
@@ -201,13 +202,111 @@ FocusScope {
         { label: qsTr("Smooth"),         value: "smooth" }
     ]
 
-    readonly property var codecOptions: [
-        { label: qsTr("Auto"),     value: "auto" },
-        { label: qsTr("AV1"),      value: "av1" },
-        { label: qsTr("HEVC"),     value: "hevc" },
-        { label: qsTr("H.264"),    value: "h264" },
-        { label: qsTr("PyroWave"), value: "pyrowave" }
-    ]
+    function resolutionAllowed(value) {
+        if (value === "auto" || value === "native")
+            return true;
+        const hc = drawer.hostCaps;
+        if (!hc || !Boolean(hc.known))
+            return true;
+        const strat = String(drawer.settings.displayStrategy || "auto");
+        const vMaxW = Number(hc.virtualDisplayMaxWidth || 0);
+        const vMaxH = Number(hc.virtualDisplayMaxHeight || 0);
+        const eMaxW = Number(hc.maxEncoderWidth || 0);
+        const eMaxH = Number(hc.maxEncoderHeight || 0);
+        let maxW = eMaxW;
+        let maxH = eMaxH;
+        if (strat !== "physical" && vMaxW > 0 && vMaxH > 0) {
+            maxW = maxW > 0 ? Math.min(maxW, vMaxW) : vMaxW;
+            maxH = maxH > 0 ? Math.min(maxH, vMaxH) : vMaxH;
+        }
+        if (maxW <= 0 || maxH <= 0)
+            return true;
+        let w = 0;
+        let h = 0;
+        if (value === "720p") { w = 1280; h = 720; }
+        else if (value === "1080p") { w = 1920; h = 1080; }
+        else if (value === "1440p") { w = 2560; h = 1440; }
+        else if (value === "4k") { w = 3840; h = 2160; }
+        return w <= maxW && h <= maxH;
+    }
+
+    function refreshAllowed(fps) {
+        if (fps <= 0)
+            return true;
+        const hc = drawer.hostCaps;
+        if (!hc || !Boolean(hc.known))
+            return true;
+        const strat = String(drawer.settings.displayStrategy || "auto");
+        const vHz = Number(hc.virtualDisplayMaxRefreshHz || 0);
+        const pHz = Number(hc.physicalMaxRefreshHz || 0);
+        let maxHz = 0;
+        if (strat === "virtual")
+            maxHz = vHz;
+        else if (strat === "physical")
+            maxHz = pHz;
+        else
+            maxHz = Math.max(vHz, pHz);
+        return maxHz <= 0 || fps <= maxHz;
+    }
+
+    function hdrAllowed(value) {
+        if (value !== "on")
+            return true;
+        const hc = drawer.hostCaps;
+        if (hc && Boolean(hc.known) && hc.hdr10Supported === false)
+            return false;
+        return true;
+    }
+
+    function pacingAllowed(value) {
+        const hc = drawer.hostCaps;
+        if (!hc || !Boolean(hc.known) || !hc.pacingModes || hc.pacingModes.length === 0)
+            return true;
+        return hc.pacingModes.indexOf(value) >= 0;
+    }
+
+    function codecAllowed(value) {
+        if (value === "auto")
+            return true;
+        const caps = App.displayCapabilities || ({});
+        if (value === "pyrowave") {
+            const hc = drawer.hostCaps;
+            return Boolean(caps.pyrowaveSupported)
+                   && (!hc || !Boolean(hc.known) || Boolean(hc.pyrowave));
+        }
+        if (value === "av1" && caps.av1Supported === false)
+            return false;
+        if (value === "hevc" && caps.hevcSupported === false)
+            return false;
+        const hc = drawer.hostCaps;
+        if (hc && Boolean(hc.known) && hc.codecs && hc.codecs.length > 0)
+            return hc.codecs.indexOf(value) >= 0;
+        return true;
+    }
+
+    function chromaAllowed(value) {
+        if (value !== "444")
+            return true;
+        const caps = App.displayCapabilities || ({});
+        if (!Boolean(caps.chroma444Supported))
+            return false;
+        const hc = drawer.hostCaps;
+        if (hc && Boolean(hc.known) && !Boolean(hc.chroma444))
+            return false;
+        return true;
+    }
+
+    readonly property var codecOptions: {
+        const list = [
+            { label: qsTr("Auto"),  value: "auto" },
+            { label: qsTr("AV1"),   value: "av1" },
+            { label: qsTr("HEVC"),  value: "hevc" },
+            { label: qsTr("H.264"), value: "h264" }
+        ];
+        if (Boolean((App.displayCapabilities || ({})).pyrowaveSupported))
+            list.push({ label: qsTr("PyroWave"), value: "pyrowave" });
+        return list;
+    }
 
     readonly property var chromaOptions: [
         { label: qsTr("4:2:0"), value: "420" },
@@ -268,6 +367,7 @@ FocusScope {
                                  pillText.implicitHeight + pill.topPadding + pill.bottomPadding)
         hoverEnabled: true
         focusPolicy: Qt.StrongFocus
+        opacity: pill.enabled ? 1.0 : Tokens.disabledOpacity
 
         Accessible.role: Accessible.Button
         Accessible.name: pill.text
@@ -456,6 +556,7 @@ FocusScope {
                                 delegate: PillChoice {
                                     required property var modelData
                                     text: modelData.label
+                                    enabled: drawer.resolutionAllowed(modelData.value)
                                     activeState: String(drawer.settings.resolution || "auto") === modelData.value
                                     onClicked: drawer.updateSetting({ resolution: modelData.value })
                                 }
@@ -476,6 +577,7 @@ FocusScope {
                                 delegate: PillChoice {
                                     required property var modelData
                                     text: modelData.label
+                                    enabled: drawer.refreshAllowed(modelData.fps)
                                     activeState: Number(drawer.settings.maxFps || 0) === modelData.fps
                                     onClicked: drawer.updateSetting({ maxFps: modelData.fps })
                                 }
@@ -496,6 +598,7 @@ FocusScope {
                                 delegate: PillChoice {
                                     required property var modelData
                                     text: modelData.label
+                                    enabled: drawer.hdrAllowed(modelData.value)
                                     activeState: String(drawer.settings.hdr || "auto") === modelData.value
                                     onClicked: drawer.updateSetting({ hdr: modelData.value })
                                 }
@@ -536,6 +639,7 @@ FocusScope {
                                 delegate: PillChoice {
                                     required property var modelData
                                     text: modelData.label
+                                    enabled: drawer.pacingAllowed(modelData.value)
                                     activeState: String(drawer.settings.pacing || "balanced") === modelData.value
                                     onClicked: drawer.updateSetting({ pacing: modelData.value })
                                 }
@@ -556,6 +660,7 @@ FocusScope {
                                 delegate: PillChoice {
                                     required property var modelData
                                     text: modelData.label
+                                    enabled: drawer.codecAllowed(modelData.value)
                                     activeState: String(drawer.settings.codec || "auto") === modelData.value
                                     onClicked: drawer.updateSetting({ codec: modelData.value })
                                 }
@@ -576,6 +681,7 @@ FocusScope {
                                 delegate: PillChoice {
                                     required property var modelData
                                     text: modelData.label
+                                    enabled: drawer.chromaAllowed(modelData.value)
                                     activeState: String(drawer.settings.chroma || "420") === modelData.value
                                     onClicked: drawer.updateSetting({ chroma: modelData.value })
                                 }

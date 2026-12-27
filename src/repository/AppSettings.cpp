@@ -76,17 +76,32 @@ void mergeSettings(QSettings& target, QSettings& source) {
 bool migrateLegacyFile(QSettings& target, const QString& sourcePath) {
     if (sourcePath.isEmpty() || !QFileInfo::exists(sourcePath)) { return false; }
     QSettings source(sourcePath, QSettings::IniFormat);
+    if (source.status() != QSettings::NoError) { return false; }
     mergeSettings(target, source);
+    if (target.status() != QSettings::NoError) { return false; }
 
     const QString migratedPath = sourcePath + QLatin1String(".migrated");
     if (QFileInfo::exists(migratedPath)) {
         // Earlier installs wrote a `.migrated` backup and then a later store
         // default-constructed QSettings() and re-created `TinkerNorth/Dish.conf`.
         // Replace the stale backup so the rename succeeds and migration stays one-time.
-        QFile::remove(migratedPath);
+        if (!QFile::remove(migratedPath)) { return false; }
     }
-    QFile::rename(sourcePath, migratedPath);
+    if (!QFile::rename(sourcePath, migratedPath)) { return false; }
+    QFile::setPermissions(migratedPath, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
     return true;
+}
+
+void migrateLegacyFiles(QSettings& target, const QStringList& legacyPathsOldestToNewest) {
+    // Iterate newest-first (most-trusted first) because mergeSettings() is
+    // no-clobber: the highest-trust legacy file (`Dish/Dish`) must populate
+    // `target` before lower-trust candidates (`TinkerNorth/Dish`).
+    for (qsizetype i = legacyPathsOldestToNewest.size(); i > 0; --i) {
+        const QString& sourcePath = legacyPathsOldestToNewest.at(i - 1);
+        if (!QFileInfo::exists(sourcePath)) { continue; }
+        migrateLegacyFile(target, sourcePath);
+    }
+    target.sync();
 }
 
 void migrateLegacySettings() {
@@ -94,15 +109,13 @@ void migrateLegacySettings() {
     std::call_once(once, [] {
         QSettings target(kFormat, kScope, QLatin1String(kAppId), QLatin1String(kAppFile));
 
+        QStringList legacyPaths;
         for (const auto& legacy : kLegacy) {
             const QSettings source(kFormat, kScope, QLatin1String(legacy.organization),
                                    QLatin1String(legacy.application));
-            const QString sourcePath = source.fileName();
-            if (!QFileInfo::exists(sourcePath)) { continue; }
-            migrateLegacyFile(target, sourcePath);
+            legacyPaths.append(source.fileName());
         }
-
-        target.sync();
+        migrateLegacyFiles(target, legacyPaths);
         restrictSettingsPermissions();
     });
 }

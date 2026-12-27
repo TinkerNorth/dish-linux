@@ -191,7 +191,10 @@ moonrtsp::StreamConfig buildMoonlightStreamConfig(const dish::screen::ResolvedSt
                                                                        : 0;
     }
     cfg.hdr10 = r.resolvedHdr10;
-    cfg.chroma444 = r.effective.chroma == dish::screen::ChromaSubsampling::Yuv444;
+    const bool clientChroma444 = std::any_of(videoCaps.codecs.begin(), videoCaps.codecs.end(),
+                                             [](const ProbedVideoCodec& c) { return c.chroma444; });
+    cfg.chroma444 =
+        clientChroma444 && r.effective.chroma == dish::screen::ChromaSubsampling::Yuv444;
     if (r.effective.displayStrategy == dish::screen::DisplayStrategyPreference::VirtualDisplay) {
         cfg.virtualDisplayOverride = true;
     } else if (r.effective.displayStrategy ==
@@ -1452,17 +1455,21 @@ void ScreenSessionManager::reconcileStream(const QString& connectionId,
                 state.audio.on == QLatin1String("self") && stream.audio.has_value();
 
             if (!wantVideo) {
+                if (activeStream_->counters != nullptr) {
+                    activeStream_->counters->hdr10Active.store(false, std::memory_order_relaxed);
+                }
                 if (activeStream_->decoder != nullptr || activeStream_->hasVideo) {
                     stopVideoDecoderOn(*activeStream_);
                 }
             } else if (stream.video.has_value() && activeStream_->maxFrameBytes > 0U) {
                 const models::StreamVideoDto& video = *stream.video;
+                const bool wantHdr10 = video.isHdr10();
                 const bool paramsChanged = activeStream_->decoder == nullptr ||
                                            activeStream_->videoCodec != video.codec ||
                                            activeStream_->videoWidth != video.width ||
                                            activeStream_->videoHeight != video.height ||
                                            activeStream_->videoFps != video.fps ||
-                                           activeStream_->videoHdr10 != video.isHdr10() ||
+                                           activeStream_->videoHdr10 != wantHdr10 ||
                                            activeStream_->videoChroma != video.chroma;
                 if (paramsChanged) {
                     if (activeStream_->decoder != nullptr) { stopVideoDecoderOn(*activeStream_); }
@@ -1474,11 +1481,14 @@ void ScreenSessionManager::reconcileStream(const QString& connectionId,
                         if (activeStream_->receiver != nullptr) { activeStream_->receiver->wake(); }
                     }
                 } else if (activeStream_->decoder != nullptr) {
-                    activeStream_->decoder->setStreamHdr10(video.isHdr10());
-                    if (activeStream_->counters != nullptr) {
-                        activeStream_->counters->hdr10Active.store(video.isHdr10(),
-                                                                   std::memory_order_relaxed);
-                    }
+                    activeStream_->decoder->setStreamHdr10(wantHdr10);
+                }
+                // Law S-1: always update counters->hdr10Active even on
+                // paramsChanged == true (e.g. Fast Path 2 HDR10 -> SDR) so
+                // playWindowState() and telemetry immediately reflect SDR revert.
+                if (activeStream_->counters != nullptr) {
+                    activeStream_->counters->hdr10Active.store(wantHdr10,
+                                                               std::memory_order_relaxed);
                 }
             }
 
@@ -2052,6 +2062,9 @@ models::ViewerOfferDto ScreenSessionManager::buildViewerOffer(const QString& con
     offer.audio.codecs = QStringList{QStringLiteral("opus")};
     offer.audio.maxChannels = display.maxAudioChannels;
     offer.cursor = true;
+    // Codec/chroma switches allocate a fresh streamId (omitting `keep`) to
+    // prevent cross-codec UDP packet races on the same streamId.
+    offer.liveCodecSwitch = false;
 
     offer.display.width = display.width;
     offer.display.height = display.height;
@@ -2069,7 +2082,7 @@ models::ViewerOfferDto ScreenSessionManager::buildViewerOffer(const QString& con
 }
 
 QJsonObject ScreenSessionManager::serializeQuickSettingsJson(
-    const dish::screen::ResolvedStreamSettings& resolved) const {
+    const dish::screen::ResolvedStreamSettings& resolved, bool clientChroma444Supported) {
     const auto& qs = resolved.effective;
     QJsonObject qsObj;
     const int wireW = qs.resolution == dish::screen::ResolutionPreset::Native
@@ -2084,19 +2097,35 @@ QJsonObject ScreenSessionManager::serializeQuickSettingsJson(
     qsObj.insert(QStringLiteral("maxBitrateKbps"), qs.maxBitrateKbps);
     qsObj.insert(QStringLiteral("hdr"),
                  QString::fromLatin1(dish::screen::hdrPreferenceWireToken(qs.hdr).data()));
+    const auto wireCodec = qs.codec == dish::screen::CodecPreference::PyroWave
+                               ? dish::screen::CodecPreference::Auto
+                               : qs.codec;
     qsObj.insert(QStringLiteral("codec"),
-                 QString::fromLatin1(dish::screen::codecPreferenceWireToken(qs.codec).data()));
+                 QString::fromLatin1(dish::screen::codecPreferenceWireToken(wireCodec).data()));
+    const auto wireChroma =
+        clientChroma444Supported ? qs.chroma : dish::screen::ChromaSubsampling::Yuv420;
     qsObj.insert(QStringLiteral("chroma"),
-                 QString::fromLatin1(dish::screen::chromaWireToken(qs.chroma).data()));
+                 QString::fromLatin1(dish::screen::chromaWireToken(wireChroma).data()));
     qsObj.insert(QStringLiteral("audioChannels"), qs.audioChannels);
     qsObj.insert(QStringLiteral("pacingMode"),
                  QString::fromLatin1(dish::screen::pacingModeWireToken(qs.pacing).data()));
     qsObj.insert(
         QStringLiteral("displayStrategy"),
         QString::fromLatin1(dish::screen::displayStrategyWireToken(qs.displayStrategy).data()));
-    qsObj.insert(QStringLiteral("sessionMode"),
-                 QString::fromLatin1(dish::screen::sessionModeWireToken(qs.sessionMode).data()));
     return qsObj;
+}
+
+models::ScreenWriteRequest ScreenSessionManager::buildLiveQuickSettingsWrite(
+    const dish::screen::ResolvedStreamSettings& resolved, bool clientChroma444Supported) {
+    models::ScreenWriteRequest req;
+    req.video = QStringLiteral("self");
+    req.quickSettings = serializeQuickSettingsJson(resolved, clientChroma444Supported);
+    // Contract parity: sessionMode is always a top-level POST /api/screen field
+    // (never inside quickSettings) and includes "auto" so reverting to Auto resets
+    // any prior host sessionMode override.
+    req.sessionMode = QString::fromLatin1(
+        dish::screen::sessionModeWireToken(resolved.effective.sessionMode).data());
+    return req;
 }
 
 void ScreenSessionManager::sendSparseWrite(const QString& connectionId,
@@ -2124,12 +2153,11 @@ void ScreenSessionManager::sendSparseWrite(const QString& connectionId,
         const auto resolved = resolvedStreamSettingsFor(connectionId, targetApp,
                                                         /*includeLive=*/false);
         if (!resolved.effective.isDefaultAuto()) {
-            req.quickSettings = serializeQuickSettingsJson(resolved);
-            if (resolved.effective.sessionMode != dish::screen::SessionModePreference::Auto) {
-                req.sessionMode = QString::fromLatin1(
-                    dish::screen::sessionModeWireToken(resolved.effective.sessionMode).data());
-            }
+            req.quickSettings =
+                serializeQuickSettingsJson(resolved, resolved.display.chroma444Supported);
         }
+        req.sessionMode = QString::fromLatin1(
+            dish::screen::sessionModeWireToken(resolved.effective.sessionMode).data());
     }
 
     const bool videoAct = write.video.has_value() && *write.video == "self";
@@ -3317,6 +3345,47 @@ QString ScreenSessionManager::resolvedAutoDisplaySummary() const {
             QString::fromStdString(dish::screen::formatDisplayProbeSummary(currentDisplayProbe())));
 }
 
+std::optional<models::HostScreenCapabilitiesDto>
+ScreenSessionManager::hostScreenCapsFor(const QString& pcId) const {
+    if (wifi_ == nullptr || pcId.isEmpty()) { return std::nullopt; }
+    const auto* conn = wifi_->get(pcId);
+    if (conn == nullptr) { return std::nullopt; }
+    const auto& optCaps = conn->lastCapabilities();
+    if (!optCaps.has_value() || !optCaps->hasHostScreen) { return std::nullopt; }
+    return optCaps->hostScreenDetail;
+}
+
+QVariantMap ScreenSessionManager::hostStreamCapabilitiesFor(const QString& pcId) const {
+    QVariantMap out;
+    const auto optScr = hostScreenCapsFor(pcId);
+    if (!optScr.has_value() || !optScr->hasD103Metadata) {
+        out.insert(QStringLiteral("known"), false);
+        out.insert(QStringLiteral("liveReconfigureSupported"), true);
+        return out;
+    }
+    const auto& scr = *optScr;
+    int maxEncW = 0;
+    int maxEncH = 0;
+    for (const auto& enc : scr.encoders) {
+        if (enc.maxWidth > maxEncW) { maxEncW = enc.maxWidth; }
+        if (enc.maxHeight > maxEncH) { maxEncH = enc.maxHeight; }
+    }
+    out.insert(QStringLiteral("known"), true);
+    out.insert(QStringLiteral("codecs"), scr.codecs);
+    out.insert(QStringLiteral("chroma444"), scr.chroma444);
+    out.insert(QStringLiteral("pyrowave"), scr.pyrowave);
+    out.insert(QStringLiteral("hdr10Supported"), scr.hdr10Supported);
+    out.insert(QStringLiteral("virtualDisplayMaxWidth"), scr.virtualDisplayMaxWidth);
+    out.insert(QStringLiteral("virtualDisplayMaxHeight"), scr.virtualDisplayMaxHeight);
+    out.insert(QStringLiteral("virtualDisplayMaxRefreshHz"), scr.virtualDisplayMaxRefreshHz);
+    out.insert(QStringLiteral("physicalMaxRefreshHz"), scr.physicalMaxRefreshHz);
+    out.insert(QStringLiteral("maxEncoderWidth"), maxEncW);
+    out.insert(QStringLiteral("maxEncoderHeight"), maxEncH);
+    out.insert(QStringLiteral("liveReconfigureSupported"), scr.liveReconfigureSupported);
+    out.insert(QStringLiteral("pacingModes"), scr.pacingModes);
+    return out;
+}
+
 QString ScreenSessionManager::currentPlayAppId() const {
     if (isMoonlightPlayOpen()) { return activeMoonlightAppId_; }
     if (activeStream_ != nullptr) {
@@ -3326,6 +3395,7 @@ QString ScreenSessionManager::currentPlayAppId() const {
         }
         return activeStreamAppId_;
     }
+    if (sleepResumeActive_) { return sleepResumeAppId_; }
     return {};
 }
 
@@ -3408,12 +3478,20 @@ void ScreenSessionManager::dispatchLiveStreamChange(
     if (path == dish::screen::LiveReconfigurePath::None) { return; }
 
     if (mlOpen && moonlight_ != nullptr) {
-        if (after.effective.sessionMode == dish::screen::SessionModePreference::Desktop) {
-            playInputMode_ = QStringLiteral("desktop");
-            playInputModeUserOverride_ = true;
-        } else if (after.effective.sessionMode == dish::screen::SessionModePreference::Game) {
-            playInputMode_ = QStringLiteral("game");
-            playInputModeUserOverride_ = true;
+        if (after.effective.sessionMode != before.effective.sessionMode) {
+            if (after.effective.sessionMode == dish::screen::SessionModePreference::Desktop) {
+                playInputMode_ = QStringLiteral("desktop");
+                playInputModeUserOverride_ = true;
+            } else if (after.effective.sessionMode == dish::screen::SessionModePreference::Game) {
+                playInputMode_ = QStringLiteral("game");
+                playInputModeUserOverride_ = true;
+            } else {
+                playInputModeUserOverride_ = false;
+                playInputMode_ = (activeMoonlightAppName_.compare(QLatin1String("Desktop"),
+                                                                  Qt::CaseInsensitive) == 0)
+                                     ? QStringLiteral("desktop")
+                                     : QStringLiteral("game");
+            }
         }
         if (path == dish::screen::LiveReconfigurePath::FastPath3) {
             reconfigureStatus_ = QStringLiteral("switching");
@@ -3433,22 +3511,53 @@ void ScreenSessionManager::dispatchLiveStreamChange(
 
     if (satOpen && wifi_ != nullptr && activeStream_ != nullptr) {
         const QString connId = activeStream_->connectionId;
-        if (after.effective.sessionMode != before.effective.sessionMode &&
-            after.effective.sessionMode != dish::screen::SessionModePreference::Auto) {
-            setPlayInputMode(after.effective.sessionMode ==
-                                     dish::screen::SessionModePreference::Desktop
-                                 ? QStringLiteral("desktop")
-                                 : QStringLiteral("game"),
-                             true);
+        if (after.effective.sessionMode != before.effective.sessionMode) {
+            if (after.effective.sessionMode == dish::screen::SessionModePreference::Auto) {
+                playInputModeUserOverride_ = false;
+                QString autoMode = QStringLiteral("game");
+                if (const auto recIt = records_.constFind(connId);
+                    recIt != records_.constEnd() && recIt->hasScreenState &&
+                    recIt->lastState.app.has_value()) {
+                    const QString& curApp = recIt->lastState.app->id;
+                    if (curApp == QLatin1String("desktop")) {
+                        autoMode = QStringLiteral("desktop");
+                    } else {
+                        for (const auto& a : recIt->lastState.apps) {
+                            if (a.id == curApp) {
+                                if (a.sessionModeHint == QLatin1String("desktop") ||
+                                    isDesktopApp(a)) {
+                                    autoMode = QStringLiteral("desktop");
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+                setPlayInputMode(autoMode, false);
+            } else {
+                setPlayInputMode(after.effective.sessionMode ==
+                                         dish::screen::SessionModePreference::Desktop
+                                     ? QStringLiteral("desktop")
+                                     : QStringLiteral("game"),
+                                 true);
+            }
         }
 
-        models::ScreenWriteRequest req;
-        req.video = QStringLiteral("self");
-        req.quickSettings = serializeQuickSettingsJson(after);
-        if (after.effective.sessionMode != dish::screen::SessionModePreference::Auto) {
-            req.sessionMode = QString::fromLatin1(
-                dish::screen::sessionModeWireToken(after.effective.sessionMode).data());
+        if (path != dish::screen::LiveReconfigurePath::FastPath1) {
+            if (const auto hostCaps = hostScreenCapsFor(connId);
+                hostCaps.has_value() && hostCaps->hasD103Metadata &&
+                !hostCaps->liveReconfigureSupported) {
+                reconfigureStatus_.clear();
+                reconfigureStartedMs_ = 0;
+                reconfigureNotice_ = tr("Applies on next launch.");
+                reconfigureNoticeUntilMs_ = steadyNowMs() + kTransientPillNoticeMs;
+                Q_EMIT stateChanged();
+                return;
+            }
         }
+
+        models::ScreenWriteRequest req =
+            buildLiveQuickSettingsWrite(after, after.display.chroma444Supported);
 
         if (path == dish::screen::LiveReconfigurePath::FastPath1) {
             req.keep = activeStream_->streamId;
@@ -3556,10 +3665,16 @@ bool ScreenSessionManager::saveLiveSettingsForPc() {
     if (quickSettingsStore_ == nullptr) { return false; }
     const QString pcId = playSurfaceConnectionId();
     if (pcId.isEmpty()) { return false; }
-    const QString appId = currentPlayAppId();
-    const auto currentLive = resolvedStreamSettingsFor(pcId, appId, /*includeLive=*/true);
-    const auto diff = dish::screen::StreamSettingsOverride::diffFromBase(
-        quickSettingsStore_->global(), currentLive.effective);
+    const auto display = currentDisplayProbe();
+    auto clampedGlobal = quickSettingsStore_->global();
+    clampedGlobal.clamp();
+    // Resolve Global + PC + Live WITHOUT gameOverride so Tier 3 Per-Game
+    // overrides for the running game never leak into the Tier 2 PC override.
+    const auto pcPlusLive = dish::screen::resolveStreamSettings(
+        display, clampedGlobal, quickSettingsStore_->pcOverride(pcId), std::nullopt,
+        liveSessionOverride_);
+    const auto diff =
+        dish::screen::StreamSettingsOverride::diffFromBase(clampedGlobal, pcPlusLive.effective);
     quickSettingsStore_->setPcOverride(pcId, diff);
     liveSessionOverride_.reset();
     Q_EMIT streamSettingsChanged();

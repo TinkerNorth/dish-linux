@@ -79,17 +79,23 @@ Kit.Page {
         { value: "balanced",       label: qsTr("Balanced") },
         { value: "smooth",         label: qsTr("Smooth") }
     ]
-    readonly property var streamCodecOptions: [
-        { value: "auto",     label: qsTr("Auto") },
-        { value: "av1",      label: qsTr("AV1") },
-        { value: "hevc",     label: qsTr("HEVC") },
-        { value: "h264",     label: qsTr("H.264") },
-        { value: "pyrowave", label: qsTr("PyroWave") }
-    ]
-    readonly property var streamChromaOptions: [
-        { value: "420", label: qsTr("4:2:0") },
-        { value: "444", label: qsTr("4:4:4") }
-    ]
+    readonly property var streamCodecOptions: {
+        const list = [
+            { value: "auto",  label: qsTr("Auto") },
+            { value: "av1",   label: qsTr("AV1") },
+            { value: "hevc",  label: qsTr("HEVC") },
+            { value: "h264",  label: qsTr("H.264") }
+        ];
+        if (Boolean((App.displayCapabilities || ({})).pyrowaveSupported))
+            list.push({ value: "pyrowave", label: qsTr("PyroWave") });
+        return list;
+    }
+    readonly property var streamChromaOptions: {
+        const list = [{ value: "420", label: qsTr("4:2:0") }];
+        if (Boolean((App.displayCapabilities || ({})).chroma444Supported))
+            list.push({ value: "444", label: qsTr("4:4:4") });
+        return list;
+    }
     readonly property var streamSoundOptions: [
         { value: 0, label: qsTr("Auto") },
         { value: 2, label: qsTr("Stereo") },
@@ -815,6 +821,7 @@ Kit.Page {
                             Kit.ComboButton {
                                 objectName: "settingsStreamChromaCombo"
                                 Layout.alignment: settingsPage.compactRows ? Qt.AlignLeft : Qt.AlignRight
+                                enabled: settingsPage.streamChromaOptions.length > 1
                                 options: settingsPage.optionLabels(settingsPage.streamChromaOptions)
                                 value: settingsPage.labelForValue(settingsPage.streamChromaOptions, String(App.globalStreamSettings.chroma || "420"))
                                 onPicked: function (lbl) {

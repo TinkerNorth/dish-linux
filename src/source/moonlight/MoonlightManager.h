@@ -241,15 +241,12 @@ class MoonlightManager : public QObject {
         const std::array<std::uint8_t, 11>& left, const std::array<std::uint8_t, 11>& right)>;
     using PlayerLedsSink = std::function<void(const std::string& hostUuid,
                                               std::uint8_t controllerNumber, std::uint8_t ledMask)>;
-    using HdrModeSink = std::function<void(const std::string& hostUuid, bool enabled,
-                                           const moonwire::HdrMetadata& meta)>;
     // Every session's stop, now: its control thread is joined before this returns.
     void stopSessions();
     void setRumbleSink(RumbleSink sink) { rumbleSink_ = std::move(sink); }
     void setLedSink(LedSink sink) { ledSink_ = std::move(sink); }
     void setTriggerEffectsSink(TriggerEffectsSink sink) { triggerEffectsSink_ = std::move(sink); }
     void setPlayerLedsSink(PlayerLedsSink sink) { playerLedsSink_ = std::move(sink); }
-    void setHdrModeSink(HdrModeSink sink) { hdrModeSink_ = std::move(sink); }
 
     // The pad's Motion switch: whether the user lets a slot's motion reach its host. Asked on the
     // main thread when the slot binds and again by refreshMotionSwitches, and handed to the
@@ -414,7 +411,6 @@ class MoonlightManager : public QObject {
     LedSink ledSink_;
     TriggerEffectsSink triggerEffectsSink_;
     PlayerLedsSink playerLedsSink_;
-    HdrModeSink hdrModeSink_;
     QString activePlayUuid_;
     MotionSwitch motionSwitch_;
     TouchpadPick touchpadPick_;

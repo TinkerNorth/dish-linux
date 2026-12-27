@@ -103,6 +103,10 @@ class ScreenSessionManager : public QObject {
     void setActivePlayScreen(QScreen* screen);
     dish::screen::DisplayProbeSnapshot currentDisplayProbe() const;
     QString resolvedAutoDisplaySummary() const;
+    QVariantMap hostStreamCapabilitiesFor(const QString& pcId) const;
+    static models::ScreenWriteRequest
+    buildLiveQuickSettingsWrite(const dish::screen::ResolvedStreamSettings& resolved,
+                                bool clientChroma444Supported);
 
     // Direct C++ wakeup invoked on the GUI thread when a decoded video frame
     // arrives, bypassing per-frame QML JS signal dispatch.
@@ -264,6 +268,13 @@ class ScreenSessionManager : public QObject {
         sleepResumeAppId_ = QStringLiteral("desktop");
         sleepResumeUntilMs_ = 999'999'999'999LL;
     }
+    void setActivePlayContextForTest(const QString& connId, const QString& appId) {
+        sleepResumeActive_ = true;
+        sleepResumeWasMoonlight_ = false;
+        sleepResumeConnId_ = connId;
+        sleepResumeAppId_ = appId;
+        sleepResumeUntilMs_ = 999'999'999'999LL;
+    }
 
   Q_SIGNALS:
     void stateChanged();
@@ -402,9 +413,11 @@ class ScreenSessionManager : public QObject {
     void postSoundEndingToast(dish::screen::SoundEndNotice notice);
 
     dish::screen::ScreenSnapshot buildSnapshot(const QString& connectionId) const;
+    std::optional<models::HostScreenCapabilitiesDto> hostScreenCapsFor(const QString& pcId) const;
     models::ViewerOfferDto buildViewerOffer(const QString& connectionId, int mediaPort) const;
-    QJsonObject
-    serializeQuickSettingsJson(const dish::screen::ResolvedStreamSettings& resolved) const;
+    static QJsonObject
+    serializeQuickSettingsJson(const dish::screen::ResolvedStreamSettings& resolved,
+                               bool clientChroma444Supported);
     void dispatchLiveStreamChange(const dish::screen::ResolvedStreamSettings& before,
                                   const dish::screen::ResolvedStreamSettings& after);
     void onDisplayTopologyChanged();

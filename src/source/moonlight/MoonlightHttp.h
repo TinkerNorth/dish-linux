@@ -54,7 +54,8 @@ class MoonlightHttp : public QObject {
     // GET https://... with the client cert; the reply is accepted only when
     // the presented server certificate matches `pinnedServerCertPem`.
     void getTls(const QString& address, int port, const QString& path, const QUrlQuery& query,
-                const QString& pinnedServerCertPem, BodyCb cb, int timeoutMs = kDefaultTimeoutMs);
+                const QString& pinnedServerCertPem, BodyCb cb, int timeoutMs = kDefaultTimeoutMs,
+                std::size_t maxResponseBytes = 0U);
 
     // The TLS configuration every mutual-TLS call presents. Exposed because the
     // one thing it must guarantee cannot be observed any other way: a resumed
@@ -71,7 +72,7 @@ class MoonlightHttp : public QObject {
 
   private:
     void perform(const QUrl& url, bool tls, const QString& pinnedServerCertPem, ResultCb cb,
-                 int timeoutMs);
+                 int timeoutMs, std::size_t maxResponseBytes = 0U);
 
     QString certPem_;
     QString privateKeyPem_;

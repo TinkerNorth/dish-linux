@@ -38,7 +38,9 @@
 #include "source/store/UpdatePreferenceStore.h"
 
 #include <QDateTime>
+#include <QMetaObject>
 #include <QObject>
+#include <QPointer>
 #include <QSet>
 #include <QString>
 #include <QVariantList>
@@ -52,6 +54,7 @@
 #include <vector>
 
 class QTimer;
+class QWindow;
 
 namespace dish {
 class AppModel;
@@ -1361,6 +1364,8 @@ class AppViewModel : public QObject {
     arch::Observable<source::controllerdb::ControllerDbStatus>::Subscription controllerDbSub_;
     arch::Observable<source::ControllerDbPreferences>::Subscription controllerDbPrefsSub_;
     arch::Observable<source::PadTestOutcomeMap>::Subscription outcomesSub_;
+    QPointer<QWindow> trackedPlayWindow_;
+    QMetaObject::Connection playWindowScreenConn_;
 };
 
 } // namespace dish::qml

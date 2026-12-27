@@ -18,7 +18,9 @@
 //     Moonlight `<IsHdrSupported>` parsing, and AppLibraryLogic sorting/filtering
 //   - Zero HDR10 latch in ScreenVideoDecoder + MoonlightRtsp 240 Hz/HDR10/4:4:4
 
+#include "Models/Models.h"
 #include "Models/ScreenModels.h"
+#include "TestEventLoop.h"
 #include "core/moonlight/MoonlightRtsp.h"
 #include "core/moonlight/MoonlightXml.h"
 #include "core/screen/AppLibraryLogic.h"
@@ -26,9 +28,12 @@
 #include "core/screen/StreamQuickSettings.h"
 #include "core/screen/ViewerLink.h"
 #include "repository/AppSettings.h"
+#include "source/http/HttpExchange.h"
 #include "source/screen/AppArtCache.h"
+#include "source/screen/ScreenSessionManager.h"
 #include "source/screen/ScreenVideoDecoder.h"
 #include "source/screen/VideoFrameSurface.h"
+#include "source/screen/WaylandVideoHints.h"
 #include "source/store/BackgroundPreferenceStore.h"
 #include "source/store/ControllerDbPreferenceStore.h"
 #include "source/store/StreamQuickSettingsStore.h"
@@ -38,13 +43,19 @@
 #include <QBuffer>
 #include <QByteArray>
 #include <QFile>
+#include <QFileInfo>
+#include <QHostAddress>
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QObject>
 #include <QSettings>
 #include <QString>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
+#include <QUrl>
 #include <catch2/catch_test_macros.hpp>
 
 #include <atomic>
@@ -448,6 +459,7 @@ TEST_CASE("P0/D-104 AppArtCache is thread-safe, validates magic bytes/size, pers
         REQUIRE(tightCache.put(QStringLiteral("pc"), QStringLiteral("g%1").arg(i),
                                QStringLiteral("cover"), bigPng, QStringLiteral("e%1").arg(i)));
     }
+    tightCache.waitForPendingEviction();
     int remainingOnDisk = 0;
     for (int i = 0; i < 6; ++i) {
         if (tightCache.hasCachedArt(QStringLiteral("pc"), QStringLiteral("g%1").arg(i),
@@ -639,4 +651,490 @@ TEST_CASE("D-103 zero HDR10 latch in ScreenVideoDecoder and MoonlightRtsp 240 Hz
     CHECK(sdp.find("x-nv-video[0].encoderCscMode:5") != std::string::npos);
     CHECK(sdp.find("x-nv-video[0].chromaSamplingType:1") != std::string::npos);
     CHECK(sdp.find("x-nv-audio.surround.numChannels:8") != std::string::npos);
+}
+
+TEST_CASE("P0-6 saveLiveSettingsForPc does not leak active Per-Game overrides into Tier 2 PC "
+          "override",
+          "[d103][stream-settings][regression]") {
+    using namespace dish::screen;
+    using dish::source::StreamQuickSettingsStore;
+    using dish::source::screen::ScreenSessionManager;
+
+    QTemporaryDir tmp;
+    REQUIRE(tmp.isValid());
+    const QString iniPath = tmp.filePath(QStringLiteral("cascade.conf"));
+    StreamQuickSettingsStore store(std::make_unique<QSettings>(iniPath, QSettings::IniFormat));
+
+    // Tier 1 Global: HEVC, 120 Hz
+    StreamQuickSettings global{};
+    global.codec = CodecPreference::Hevc;
+    global.maxFps = 120;
+    store.update(global);
+
+    // Tier 2 PC: VirtualDisplay
+    StreamSettingsOverride pcOv{};
+    pcOv.displayStrategy = DisplayStrategyPreference::VirtualDisplay;
+    store.setPcOverride(QStringLiteral("mid:pc-1"), pcOv);
+
+    // Tier 3 Game (running game): 720p + HDR Off + 60 Hz (must NOT leak to PC!)
+    StreamSettingsOverride gameOv{};
+    gameOv.resolution = ResolutionPreset::R720p;
+    gameOv.hdr = HdrPreference::Off;
+    gameOv.maxFps = 60;
+    store.setGameOverride(QStringLiteral("mid:pc-1"), QStringLiteral("steam:cyberpunk"), gameOv);
+
+    ScreenSessionManager mgr(nullptr, nullptr, nullptr, {}, nullptr, nullptr, &store);
+    mgr.setActivePlayContextForTest(QStringLiteral("mid:pc-1"), QStringLiteral("steam:cyberpunk"));
+
+    // Tier 4 Live override: user changes ONLY bitrate to 80 Mbps and pacing to LowestLatency
+    StreamSettingsOverride livePatch{};
+    livePatch.maxBitrateKbps = 80000;
+    livePatch.pacing = FramePacingMode::LowestLatency;
+    mgr.applyLiveStreamSettings(livePatch);
+
+    REQUIRE(mgr.saveLiveSettingsForPc());
+
+    // Verify saved Tier 2 PC override contains existing PC override + Live changes ONLY,
+    // and ZERO leaked Per-Game overrides (resolution/hdr/maxFps)!
+    const auto savedPc = store.pcOverride(QStringLiteral("mid:pc-1"));
+    REQUIRE(savedPc.has_value());
+    CHECK(savedPc->displayStrategy == DisplayStrategyPreference::VirtualDisplay);
+    CHECK(savedPc->maxBitrateKbps == 80000);
+    CHECK(savedPc->pacing == FramePacingMode::LowestLatency);
+    CHECK_FALSE(savedPc->hasResolutionOverride());
+    CHECK_FALSE(savedPc->hdr.has_value());
+    CHECK_FALSE(savedPc->maxFps.has_value());
+
+    // Per-Game override remains intact for that game, while another game on the same PC
+    // inherits Global + PC cleanly without the leaked game settings.
+    const auto otherGame =
+        mgr.resolvedStreamSettingsFor(QStringLiteral("mid:pc-1"), QStringLiteral("steam:hades"));
+    CHECK(otherGame.effective.resolution == ResolutionPreset::Auto);
+    CHECK(otherGame.effective.hdr == HdrPreference::Auto);
+    CHECK(otherGame.effective.maxFps == 120);
+    CHECK(otherGame.effective.maxBitrateKbps == 80000);
+    CHECK(otherGame.effective.pacing == FramePacingMode::LowestLatency);
+}
+
+TEST_CASE("P0-1/P0-5 POST /api/screen wire contract: top-level sessionMode auto, no sessionMode "
+          "inside quickSettings, honest 4:2:0/PyroWave/liveCodecSwitch",
+          "[d103][wire][regression]") {
+    using namespace dish::screen;
+    using dish::source::screen::ScreenSessionManager;
+
+    DisplayProbeSnapshot display{};
+    display.width = 2560;
+    display.height = 1440;
+    display.refreshHz = 144;
+    display.hdr10 = false;
+    display.chroma444Supported = false;
+
+    StreamQuickSettings qs{};
+    qs.codec = CodecPreference::PyroWave;  // Unimplemented on dish-linux -> must coerce to "auto"
+    qs.chroma = ChromaSubsampling::Yuv444; // Client 4:2:0 only -> must coerce to "420"
+    qs.sessionMode = SessionModePreference::Auto;
+    qs.maxBitrateKbps = 50000;
+
+    const auto resolved = resolveStreamSettings(display, qs);
+    const dish::models::ScreenWriteRequest req =
+        ScreenSessionManager::buildLiveQuickSettingsWrite(resolved, false);
+    const QJsonObject body = req.toJson();
+
+    // Top-level sessionMode MUST be emitted explicitly even when "auto".
+    REQUIRE(body.contains(QStringLiteral("sessionMode")));
+    CHECK(body.value(QStringLiteral("sessionMode")).toString() == QStringLiteral("auto"));
+
+    // Non-contract sessionMode MUST NOT appear inside quickSettings.
+    REQUIRE(body.value(QStringLiteral("quickSettings")).isObject());
+    const QJsonObject qsObj = body.value(QStringLiteral("quickSettings")).toObject();
+    CHECK_FALSE(qsObj.contains(QStringLiteral("sessionMode")));
+    CHECK(qsObj.value(QStringLiteral("codec")).toString() == QStringLiteral("auto"));
+    CHECK(qsObj.value(QStringLiteral("chroma")).toString() == QStringLiteral("420"));
+
+    // ViewerOfferDto emits explicit liveCodecSwitch boolean (false on dish-linux).
+    dish::models::ViewerOfferDto offer;
+    offer.port = 51000;
+    offer.salt = QStringLiteral("00112233445566778899aabbccddeeff");
+    offer.liveCodecSwitch = false;
+    const QJsonObject offerObj = offer.toJson();
+    REQUIRE(offerObj.contains(QStringLiteral("liveCodecSwitch")));
+    CHECK_FALSE(offerObj.value(QStringLiteral("liveCodecSwitch")).toBool());
+
+    // Honest 4:2:0 capability from ScreenVideoDecoder probe.
+    const auto videoCaps = dish::source::screen::probeVideoCapabilities();
+    for (const auto& c : videoCaps.codecs) { CHECK_FALSE(c.chroma444); }
+}
+
+TEST_CASE("P0-3/P0-4 WaylandVideoHints SDR panel classification, fallback guard, and "
+          "set_mastering_luminance feature gate",
+          "[d103][wayland][hdr][regression]") {
+    using namespace dish::source::screen;
+
+    // 1. Bright 400-500 nit SDR sRGB panel with maxLum == refLum (zero headroom) MUST NOT be HDR10.
+    {
+        OutputColorDescriptor brightSdr{};
+        brightSdr.hasTfNamed = true;
+        brightSdr.tfNamed = 9U; // srgb
+        brightSdr.maxLum = 450U;
+        brightSdr.refLum = 450U;
+        brightSdr.targetMaxLum = 450U;
+        const auto v = classifyWaylandOutputColor(brightSdr);
+        CHECK_FALSE(v.hdr10);
+        CHECK(v.maxLuminanceNits == 0);
+    }
+
+    // 2. 350 nit gamma22 SDR panel with refLum == 0 (no headroom info) MUST NOT be HDR10.
+    {
+        OutputColorDescriptor sdrNoRef{};
+        sdrNoRef.hasTfNamed = true;
+        sdrNoRef.tfNamed = 2U; // gamma22
+        sdrNoRef.maxLum = 350U;
+        sdrNoRef.refLum = 0U;
+        const auto v = classifyWaylandOutputColor(sdrNoRef);
+        CHECK_FALSE(v.hdr10);
+    }
+
+    // 3. Explicit ST 2084 PQ transfer function -> HDR10.
+    {
+        OutputColorDescriptor pqPanel{};
+        pqPanel.hasTfNamed = true;
+        pqPanel.tfNamed = 11U; // st2084_pq
+        pqPanel.maxLum = 1000U;
+        pqPanel.refLum = 203U;
+        const auto v = classifyWaylandOutputColor(pqPanel);
+        CHECK(v.hdr10);
+        CHECK(v.maxLuminanceNits == 1000);
+    }
+
+    // 4. Explicit HLG and ext_linear (scRGB) -> HDR10.
+    {
+        OutputColorDescriptor hlgPanel{};
+        hlgPanel.hasTfNamed = true;
+        hlgPanel.tfNamed = 13U; // hlg
+        CHECK(classifyWaylandOutputColor(hlgPanel).hdr10);
+
+        OutputColorDescriptor scRgbPanel{};
+        scRgbPanel.hasTfNamed = true;
+        scRgbPanel.tfNamed = 5U; // ext_linear
+        CHECK(classifyWaylandOutputColor(scRgbPanel).hdr10);
+    }
+
+    // 5. True luminance headroom (maxLum > refLum && refLum > 0) -> HDR10.
+    {
+        OutputColorDescriptor headroomPanel{};
+        headroomPanel.hasTfNamed = true;
+        headroomPanel.tfNamed = 2U; // gamma22 with HDR headroom
+        headroomPanel.maxLum = 800U;
+        headroomPanel.refLum = 203U;
+        const auto v = classifyWaylandOutputColor(headroomPanel);
+        CHECK(v.hdr10);
+        CHECK(v.maxLuminanceNits == 800);
+    }
+
+    // 6. Fallback #3: mere compositor global presence (KDE/GNOME/Hyprland/Gamescope) MUST NOT
+    //    imply HDR10 without per-output verification or explicit env opt-in.
+    {
+        WaylandSurfaceCaps globalOnly{};
+        globalOnly.isWayland = true;
+        globalOnly.colorManagementSupported = true;
+        globalOnly.frogColorManagementSupported = true;
+        const auto noEnv = resolveFallbackDisplayHdr10(globalOnly, false);
+        CHECK_FALSE(noEnv.hdr10);
+        CHECK(noEnv.maxLuminanceNits == 0);
+
+        const auto withEnv = resolveFallbackDisplayHdr10(globalOnly, true);
+        CHECK(withEnv.hdr10);
+        CHECK(withEnv.maxLuminanceNits == 1000);
+    }
+
+    // 7. Opcode 7 (set_mastering_luminance) strictly requires feature 5
+    //    (set_mastering_display_primaries) and max > min luminance.
+    {
+        Hdr10MasteringMeta meta{};
+        meta.maxLuminanceNits = 1000U;
+        meta.minLuminanceTenThousandths = 50U;
+        CHECK_FALSE(canSendMasteringLuminance(/*supportsMasteringDisplayPrimaries=*/false, meta));
+        CHECK(canSendMasteringLuminance(/*supportsMasteringDisplayPrimaries=*/true, meta));
+
+        Hdr10MasteringMeta invalidMeta{};
+        invalidMeta.maxLuminanceNits = 1U;
+        invalidMeta.minLuminanceTenThousandths = 10000U; // 1.0 nits == max
+        CHECK_FALSE(canSendMasteringLuminance(true, invalidMeta));
+    }
+}
+
+TEST_CASE("P0-5 HostScreenCapabilitiesDto parses all D-103 /api/server/capabilities fields",
+          "[d103][models][capabilities][regression]") {
+    using namespace dish::models;
+
+    QJsonObject encAv1;
+    encAv1.insert(QStringLiteral("codec"), QStringLiteral("av1"));
+    encAv1.insert(QStringLiteral("maxWidth"), 3840);
+    encAv1.insert(QStringLiteral("maxHeight"), 2160);
+    encAv1.insert(QStringLiteral("hdr10"), true);
+    encAv1.insert(QStringLiteral("chroma444"), false);
+
+    QJsonObject encHevc;
+    encHevc.insert(QStringLiteral("codec"), QStringLiteral("hevc"));
+    encHevc.insert(QStringLiteral("maxWidth"), 3840);
+    encHevc.insert(QStringLiteral("maxHeight"), 2160);
+    encHevc.insert(QStringLiteral("hdr10"), true);
+    encHevc.insert(QStringLiteral("chroma444"), true);
+
+    QJsonObject screenObj;
+    screenObj.insert(QStringLiteral("supported"), true);
+    screenObj.insert(QStringLiteral("available"), true);
+    screenObj.insert(QStringLiteral("hdr10Supported"), true);
+    screenObj.insert(
+        QStringLiteral("codecs"),
+        QJsonArray{QStringLiteral("av1"), QStringLiteral("hevc"), QStringLiteral("h264")});
+    screenObj.insert(QStringLiteral("encoders"), QJsonArray{encAv1, encHevc});
+    screenObj.insert(QStringLiteral("chroma444"), true);
+    screenObj.insert(QStringLiteral("pyrowave"), false);
+    screenObj.insert(QStringLiteral("virtualDisplayMaxWidth"), 3840);
+    screenObj.insert(QStringLiteral("virtualDisplayMaxHeight"), 2160);
+    screenObj.insert(QStringLiteral("virtualDisplayMaxRefreshHz"), 240);
+    screenObj.insert(QStringLiteral("physicalMaxRefreshHz"), 165);
+    screenObj.insert(QStringLiteral("liveReconfigureSupported"), true);
+    screenObj.insert(QStringLiteral("pacingModes"),
+                     QJsonArray{QStringLiteral("lowest_latency"), QStringLiteral("balanced"),
+                                QStringLiteral("smooth")});
+
+    QJsonObject hostObj;
+    hostObj.insert(QStringLiteral("screen"), screenObj);
+    QJsonObject rootObj;
+    rootObj.insert(QStringLiteral("protocolVersion"), 7);
+    rootObj.insert(QStringLiteral("host"), hostObj);
+
+    const CapabilitiesDto caps = CapabilitiesDto::fromJson(rootObj);
+    REQUIRE(caps.hasHostScreen);
+    const auto& s = caps.hostScreenDetail;
+    CHECK(s.hasD103Metadata);
+    CHECK(s.codecs ==
+          QStringList{QStringLiteral("av1"), QStringLiteral("hevc"), QStringLiteral("h264")});
+    REQUIRE(s.encoders.size() == 2);
+    CHECK(s.encoders[0].codec == QStringLiteral("av1"));
+    CHECK(s.encoders[0].maxWidth == 3840);
+    CHECK(s.encoders[0].hdr10);
+    CHECK_FALSE(s.encoders[0].chroma444);
+    CHECK(s.encoders[1].codec == QStringLiteral("hevc"));
+    CHECK(s.encoders[1].chroma444);
+    CHECK(s.chroma444);
+    CHECK_FALSE(s.pyrowave);
+    CHECK(s.virtualDisplayMaxWidth == 3840);
+    CHECK(s.virtualDisplayMaxHeight == 2160);
+    CHECK(s.virtualDisplayMaxRefreshHz == 240);
+    CHECK(s.physicalMaxRefreshHz == 165);
+    CHECK(s.liveReconfigureSupported);
+    CHECK(s.pacingModes == QStringList{QStringLiteral("lowest_latency"), QStringLiteral("balanced"),
+                                       QStringLiteral("smooth")});
+}
+
+TEST_CASE("P1-4 AppSettings migrateLegacyFiles gives Dish/Dish precedence over TinkerNorth/Dish "
+          "and tightens .migrated permissions to 0600",
+          "[d103][settings][migration][regression]") {
+    using namespace dish::repository;
+
+    QTemporaryDir tmp;
+    REQUIRE(tmp.isValid());
+    const QString targetPath = tmp.filePath(QStringLiteral("dish.conf"));
+    const QString tinkerPath = tmp.filePath(QStringLiteral("TinkerNorth_Dish.conf"));
+    const QString dishPath = tmp.filePath(QStringLiteral("Dish_Dish.conf"));
+
+    // Lower-trust TinkerNorth/Dish has an older value for a shared key + one unique key.
+    {
+        QSettings tn(tinkerPath, QSettings::IniFormat);
+        tn.setValue(QStringLiteral("shared/key"), QStringLiteral("from-tinkernorth"));
+        tn.setValue(QStringLiteral("only/tinkernorth"), QStringLiteral("kept"));
+        tn.sync();
+    }
+    // Higher-trust Dish/Dish has the authoritative value for the shared key.
+    {
+        QSettings dh(dishPath, QSettings::IniFormat);
+        dh.setValue(QStringLiteral("shared/key"), QStringLiteral("from-dish"));
+        dh.setValue(QStringLiteral("only/dish"), QStringLiteral("authoritative"));
+        dh.sync();
+    }
+
+    QSettings target(targetPath, QSettings::IniFormat);
+    target.setValue(QStringLiteral("already/set"), QStringLiteral("keep-me"));
+    target.sync();
+
+    // Ordered least- to most-trusted (same as kLegacy): TinkerNorth first, Dish second.
+    migrateLegacyFiles(target, QStringList{tinkerPath, dishPath});
+
+    CHECK(target.value(QStringLiteral("shared/key")).toString() == QStringLiteral("from-dish"));
+    CHECK(target.value(QStringLiteral("only/dish")).toString() == QStringLiteral("authoritative"));
+    CHECK(target.value(QStringLiteral("only/tinkernorth")).toString() == QStringLiteral("kept"));
+    CHECK(target.value(QStringLiteral("already/set")).toString() == QStringLiteral("keep-me"));
+
+    // Both backups exist with 0600 permissions (no group/other bits).
+    for (const QString& orig : {tinkerPath, dishPath}) {
+        CHECK_FALSE(QFile::exists(orig));
+        const QString backup = orig + QStringLiteral(".migrated");
+        REQUIRE(QFile::exists(backup));
+        const QFileDevice::Permissions perms = QFileInfo(backup).permissions();
+        CHECK((perms & QFileDevice::ReadOwner) != 0);
+        CHECK((perms & QFileDevice::WriteOwner) != 0);
+        CHECK((perms &
+               (QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup |
+                QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther)) == 0);
+    }
+}
+
+TEST_CASE("P1-3 AppArtCache::purgeConnection removes on-disk art even after RAM eviction",
+          "[d104][artcache][regression]") {
+    using namespace dish::source::screen;
+
+    QTemporaryDir tmp;
+    REQUIRE(tmp.isValid());
+    const QString cacheDir = tmp.filePath(QStringLiteral("art"));
+    const QByteArray png = makeValidPngBytes(32, 48, Qt::cyan);
+
+    // Populate art for two PCs in first cache instance, then destroy it (simulating restart /
+    // complete RAM eviction).
+    {
+        AppArtCache writer(cacheDir);
+        REQUIRE(writer.put(QStringLiteral("mid:pc-forget"), QStringLiteral("steam:100"),
+                           QStringLiteral("cover"), png, QStringLiteral("etag-100")));
+        REQUIRE(writer.put(QStringLiteral("mid:pc-forget"), QStringLiteral("steam:100"),
+                           QStringLiteral("hero"), png, QStringLiteral("etag-100h")));
+        REQUIRE(writer.put(QStringLiteral("mid:pc-keep"), QStringLiteral("steam:200"),
+                           QStringLiteral("cover"), png, QStringLiteral("etag-200")));
+    }
+
+    // Fresh instance has EMPTY RAM entries_, yet purgeConnection MUST purge disk art cleanly.
+    {
+        AppArtCache fresh(cacheDir);
+        REQUIRE(fresh.hasCachedArt(QStringLiteral("mid:pc-forget"), QStringLiteral("steam:100"),
+                                   QStringLiteral("cover")));
+        REQUIRE(fresh.hasCachedArt(QStringLiteral("mid:pc-keep"), QStringLiteral("steam:200"),
+                                   QStringLiteral("cover")));
+
+        fresh.purgeConnection(QStringLiteral("mid:pc-forget"));
+
+        CHECK_FALSE(fresh.hasCachedArt(QStringLiteral("mid:pc-forget"), QStringLiteral("steam:100"),
+                                       QStringLiteral("cover")));
+        CHECK_FALSE(fresh.hasCachedArt(QStringLiteral("mid:pc-forget"), QStringLiteral("steam:100"),
+                                       QStringLiteral("hero")));
+        CHECK(fresh
+                  .etagFor(QStringLiteral("mid:pc-forget"), QStringLiteral("steam:100"),
+                           QStringLiteral("cover"))
+                  .isEmpty());
+        CHECK(fresh.hasCachedArt(QStringLiteral("mid:pc-keep"), QStringLiteral("steam:200"),
+                                 QStringLiteral("cover")));
+    }
+}
+
+TEST_CASE("P0-7 HttpExchange enforces pre-buffer maxResponseBytes cap on Content-Length and "
+          "unbounded streams",
+          "[http][exchange][d104][regression]") {
+    using dish::http::exchangeHttp;
+    using dish::http::HttpRequest;
+    using dish::http::HttpResult;
+    using dish::test::spinFor;
+
+    // 1. Declared Content-Length exceeding maxResponseBytes aborts immediately without reading
+    // body.
+    {
+        QTcpServer server;
+        REQUIRE(server.listen(QHostAddress::LocalHost, 0));
+        QObject::connect(&server, &QTcpServer::newConnection, &server, [&server] {
+            if (QTcpSocket* client = server.nextPendingConnection()) {
+                QObject::connect(client, &QTcpSocket::readyRead, client, [client] {
+                    (void)client->readAll();
+                    // Advertises 10 MiB body but only sends headers; client must abort immediately.
+                    client->write("HTTP/1.1 200 OK\r\nContent-Length: 10485760\r\n\r\n");
+                    client->flush();
+                });
+            }
+        });
+
+        QObject owner;
+        bool done = false;
+        HttpResult got;
+        HttpRequest req;
+        req.url = QUrl(QStringLiteral("http://127.0.0.1:%1/art").arg(server.serverPort()));
+        req.method = QByteArrayLiteral("GET");
+        req.timeoutMs = 5000;
+        req.maxResponseBytes = 4096U;
+        exchangeHttp(&owner, std::move(req), {}, [&](const HttpResult& r) {
+            got = r;
+            done = true;
+        });
+
+        REQUIRE(spinFor([&done] { return done; }));
+        CHECK(got.response.status == 0);
+        CHECK(got.failure == dish::reducer::TransportFailure::Aborted);
+        CHECK(got.response.body.empty());
+    }
+
+    // 2. Unbounded stream (no Content-Length) exceeding maxResponseBytes aborts cleanly.
+    {
+        QTcpServer server;
+        REQUIRE(server.listen(QHostAddress::LocalHost, 0));
+        QObject::connect(&server, &QTcpServer::newConnection, &server, [&server] {
+            if (QTcpSocket* client = server.nextPendingConnection()) {
+                QObject::connect(client, &QTcpSocket::readyRead, client, [client] {
+                    (void)client->readAll();
+                    client->write("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\n\r\n");
+                    client->write(QByteArray(16384, 'A'));
+                    client->flush();
+                    client->disconnectFromHost();
+                });
+            }
+        });
+
+        QObject owner;
+        bool done = false;
+        HttpResult got;
+        HttpRequest req;
+        req.url = QUrl(QStringLiteral("http://127.0.0.1:%1/art-stream").arg(server.serverPort()));
+        req.method = QByteArrayLiteral("GET");
+        req.timeoutMs = 5000;
+        req.maxResponseBytes = 4096U;
+        exchangeHttp(&owner, std::move(req), {}, [&](const HttpResult& r) {
+            got = r;
+            done = true;
+        });
+
+        REQUIRE(spinFor([&done] { return done; }));
+        CHECK(got.response.status == 0);
+        CHECK(got.failure == dish::reducer::TransportFailure::Aborted);
+        CHECK(got.response.body.empty());
+    }
+
+    // 3. Normal response within maxResponseBytes succeeds intact.
+    {
+        QTcpServer server;
+        REQUIRE(server.listen(QHostAddress::LocalHost, 0));
+        QObject::connect(&server, &QTcpServer::newConnection, &server, [&server] {
+            if (QTcpSocket* client = server.nextPendingConnection()) {
+                QObject::connect(client, &QTcpSocket::readyRead, client, [client] {
+                    (void)client->readAll();
+                    client->write("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+                    client->flush();
+                    client->disconnectFromHost();
+                });
+            }
+        });
+
+        QObject owner;
+        bool done = false;
+        HttpResult got;
+        HttpRequest req;
+        req.url = QUrl(QStringLiteral("http://127.0.0.1:%1/small").arg(server.serverPort()));
+        req.method = QByteArrayLiteral("GET");
+        req.timeoutMs = 5000;
+        req.maxResponseBytes = 4096U;
+        exchangeHttp(&owner, std::move(req), {}, [&](const HttpResult& r) {
+            got = r;
+            done = true;
+        });
+
+        REQUIRE(spinFor([&done] { return done; }));
+        CHECK(got.response.status == 200);
+        CHECK(got.failure == dish::reducer::TransportFailure::None);
+        CHECK(got.response.body == "hello");
+    }
 }

@@ -15,6 +15,8 @@
 
 #pragma once
 
+#include "core/thread/WorkerWake.h"
+
 #include <QByteArray>
 #include <QCache>
 #include <QHash>
@@ -22,9 +24,12 @@
 #include <QSize>
 #include <QString>
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <mutex>
+#include <thread>
 
 namespace dish::source::screen {
 
@@ -44,6 +49,10 @@ class AppArtCache {
     explicit AppArtCache(QString cacheDir = QString(),
                          std::size_t maxMemoryBytes = kDefaultMaxMemoryBytes,
                          std::size_t maxDiskBytes = kDefaultMaxDiskBytes);
+    ~AppArtCache();
+
+    AppArtCache(const AppArtCache&) = delete;
+    AppArtCache& operator=(const AppArtCache&) = delete;
 
     static QString defaultCacheDir();
     static QString normalizeVariant(const QString& variant);
@@ -82,8 +91,10 @@ class AppArtCache {
 
     void purgeConnection(const QString& connectionId);
     void clearAll();
+    // Blocks until any asynchronous QThreadPool disk-eviction pass completes.
+    void waitForPendingEviction() const;
 
-    QString cacheDir() const { return cacheDir_; }
+    QString cacheDir() const { return state_->cacheDir; }
 
   private:
     struct EntryMeta {
@@ -93,21 +104,40 @@ class AppArtCache {
         bool presentOnDisk = false;
     };
 
+    struct SharedState {
+        QString cacheDir;
+        std::size_t maxDiskBytes = kDefaultMaxDiskBytes;
+
+        mutable std::mutex mutex;
+        QCache<QString, QImage> imageCache;
+        QHash<QString, EntryMeta> entries;
+        std::size_t writesSinceEviction = 0U;
+        std::size_t bytesWrittenSinceEviction = 0U;
+
+        std::mutex workerLifecycleMutex;
+        std::thread evictWorker;
+        std::atomic<bool> workerStarted{false};
+        std::atomic<bool> evictionPending{false};
+        std::atomic<bool> evictionRunning{false};
+        std::atomic<bool> shuttingDown{false};
+        dish::thread::WorkerWake evictWake;
+        mutable dish::thread::WorkerWake idleWake;
+    };
+
     static QString logicalKey(const QString& connectionId, const QString& appId,
                               const QString& normVariant);
+    static QString connDirName(const QString& connectionId);
     static QString hashForLogicalKey(const QString& logical);
     static QString imageCacheKey(const QString& hashKey, std::uint64_t revision,
                                  const QSize& requestedSize);
-    QString binPathForHash(const QString& hashKey) const;
-    QString etagPathForHash(const QString& hashKey) const;
-    void evictDiskIfNeededLocked();
+    QString connDirPath(const QString& connectionId) const;
+    QString binPathFor(const QString& connectionId, const QString& hashKey) const;
+    QString etagPathFor(const QString& connectionId, const QString& hashKey) const;
+    void scheduleDiskEvictionIfNeeded();
+    static void runSingleDiskEvictionPass(SharedState& state);
+    static void runDiskEvictionWorker(const std::shared_ptr<SharedState>& state);
 
-    QString cacheDir_;
-    std::size_t maxDiskBytes_ = kDefaultMaxDiskBytes;
-
-    mutable std::mutex mutex_;
-    QCache<QString, QImage> imageCache_;
-    QHash<QString, EntryMeta> entries_;
+    std::shared_ptr<SharedState> state_;
 };
 
 } // namespace dish::source::screen

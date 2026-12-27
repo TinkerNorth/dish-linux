@@ -264,13 +264,17 @@ const char* parserNameFor(GstCodecKind codec) noexcept {
     return "h264parse";
 }
 
-const char* inputCapsFor(GstCodecKind codec, bool preferP010) noexcept {
+const char* inputCapsFor(GstCodecKind codec, bool strictMain10Probe) noexcept {
     switch (codec) {
     case GstCodecKind::Av1:
         return "video/x-av1,stream-format=obu-stream,alignment=tu";
     case GstCodecKind::Hevc:
-        return preferP010 ? "video/x-h265,stream-format=byte-stream,alignment=au,profile=main-10"
-                          : "video/x-h265,stream-format=byte-stream,alignment=au";
+        // Only pin profile=main-10 during explicit 10-bit capability probing;
+        // live decode sessions leave profile unpinned so h265parse switches
+        // seamlessly between 10-bit Main10 (HDR10) and 8-bit Main (SDR).
+        return strictMain10Probe
+                   ? "video/x-h265,stream-format=byte-stream,alignment=au,profile=main-10"
+                   : "video/x-h265,stream-format=byte-stream,alignment=au";
     case GstCodecKind::H264:
         return "video/x-h264,stream-format=byte-stream,alignment=au";
     }
@@ -301,7 +305,7 @@ void destroyPipeline(const GstApi& api, BuiltPipeline& built) noexcept {
 }
 
 bool buildPipeline(const GstApi& api, GstCodecKind codec, GstHwBackendKind kind, bool preferP010,
-                   bool zeroCopyDmaBuf, BuiltPipeline& out) noexcept {
+                   bool zeroCopyDmaBuf, BuiltPipeline& out, bool strictP010Probe = false) noexcept {
     out = BuiltPipeline{};
     const char* parserName = parserNameFor(codec);
     const char* decoderName = gstHwFactoryName(codec, kind);
@@ -336,14 +340,24 @@ bool buildPipeline(const GstApi& api, GstCodecKind codec, GstHwBackendKind kind,
         return false;
     }
 
-    const char* inCapsStr = inputCapsFor(codec, preferP010);
+    const char* inCapsStr = inputCapsFor(codec, strictP010Probe);
     const char* outCapsStr = nullptr;
     if (zeroCopyDmaBuf) {
-        outCapsStr = preferP010 ? "video/x-raw(memory:DMABuf),format=P010_10LE"
-                                : "video/x-raw(memory:DMABuf),format={NV12,P010_10LE}";
+        if (strictP010Probe) {
+            outCapsStr = "video/x-raw(memory:DMABuf),format=P010_10LE";
+        } else {
+            // Flexible {P010_10LE,NV12} / {NV12,P010_10LE} allows live
+            // HDR10 <-> SDR transitions without pinning 8-bit Main out.
+            outCapsStr = preferP010 ? "video/x-raw(memory:DMABuf),format={P010_10LE,NV12}"
+                                    : "video/x-raw(memory:DMABuf),format={NV12,P010_10LE}";
+        }
     } else {
-        outCapsStr =
-            preferP010 ? "video/x-raw,format=P010_10LE" : "video/x-raw,format={NV12,P010_10LE}";
+        if (strictP010Probe) {
+            outCapsStr = "video/x-raw,format=P010_10LE";
+        } else {
+            outCapsStr = preferP010 ? "video/x-raw,format={P010_10LE,NV12}"
+                                    : "video/x-raw,format={NV12,P010_10LE}";
+        }
     }
 
     void* inCaps = api.capsFromString(inCapsStr);
@@ -664,15 +678,16 @@ bool probeGStreamerHwHdr10(GstHwBackendKind kind, GstCodecKind codec) noexcept {
     if (!api.loaded) { return false; }
 
     BuiltPipeline built;
-    if (api.hasDmaBuf &&
-        buildPipeline(api, codec, kind, /*preferP010=*/true, /*zeroCopyDmaBuf=*/true, built)) {
+    if (api.hasDmaBuf && buildPipeline(api, codec, kind, /*preferP010=*/true,
+                                       /*zeroCopyDmaBuf=*/true, built, /*strictP010Probe=*/true)) {
         const int rc = api.elementSetState(built.pipeline, kGstStateReady);
         const bool ok = (rc != kGstStateChangeFailure) && !busHasError(api, built.bus);
         destroyPipeline(api, built);
         if (ok) { return true; }
     }
 
-    if (!buildPipeline(api, codec, kind, /*preferP010=*/true, /*zeroCopyDmaBuf=*/false, built)) {
+    if (!buildPipeline(api, codec, kind, /*preferP010=*/true, /*zeroCopyDmaBuf=*/false, built,
+                       /*strictP010Probe=*/true)) {
         return false;
     }
     const int rc = api.elementSetState(built.pipeline, kGstStateReady);

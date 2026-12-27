@@ -9,10 +9,12 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
 #include <QSaveFile>
+#include <QSet>
 #include <QStandardPaths>
 #include <QUrl>
 
@@ -23,6 +25,8 @@
 namespace dish::source::screen {
 
 namespace {
+
+constexpr std::size_t kEvictWriteThrottleCount = 16U;
 
 int clampedByteCost(const QImage& img) {
     const qsizetype bytes = img.sizeInBytes();
@@ -81,12 +85,26 @@ QImage decodeImageBytes(const QByteArray& bytes, const QSize& requestedSize) {
 } // namespace
 
 AppArtCache::AppArtCache(QString cacheDir, std::size_t maxMemoryBytes, std::size_t maxDiskBytes)
-    : cacheDir_(cacheDir.isEmpty() ? defaultCacheDir() : std::move(cacheDir)),
-      maxDiskBytes_(maxDiskBytes) {
+    : state_(std::make_shared<SharedState>()) {
+    state_->cacheDir = cacheDir.isEmpty() ? defaultCacheDir() : std::move(cacheDir);
+    state_->maxDiskBytes = maxDiskBytes;
     const std::size_t memCap = std::clamp<std::size_t>(
         maxMemoryBytes, 1024U * 1024U, static_cast<std::size_t>(std::numeric_limits<int>::max()));
-    imageCache_.setMaxCost(static_cast<int>(memCap));
-    QDir().mkpath(cacheDir_);
+    state_->imageCache.setMaxCost(static_cast<int>(memCap));
+    QDir().mkpath(state_->cacheDir);
+}
+
+AppArtCache::~AppArtCache() {
+    std::thread workerToJoin;
+    {
+        std::lock_guard<std::mutex> lock(state_->workerLifecycleMutex);
+        state_->shuttingDown.store(true, std::memory_order_release);
+        if (state_->evictWorker.joinable()) { workerToJoin = std::move(state_->evictWorker); }
+    }
+    if (workerToJoin.joinable()) {
+        state_->evictWake.notify();
+        workerToJoin.join();
+    }
 }
 
 QString AppArtCache::defaultCacheDir() {
@@ -126,6 +144,13 @@ QString AppArtCache::logicalKey(const QString& connectionId, const QString& appI
     return connectionId + QLatin1Char('\x1f') + appId + QLatin1Char('\x1f') + normVariant;
 }
 
+QString AppArtCache::connDirName(const QString& connectionId) {
+    return QString::fromLatin1(
+        QCryptographicHash::hash(connectionId.toUtf8(), QCryptographicHash::Sha256)
+            .toHex()
+            .left(32));
+}
+
 QString AppArtCache::hashForLogicalKey(const QString& logical) {
     return QString::fromLatin1(
         QCryptographicHash::hash(logical.toUtf8(), QCryptographicHash::Sha256).toHex());
@@ -138,12 +163,16 @@ QString AppArtCache::imageCacheKey(const QString& hashKey, std::uint64_t revisio
     return QStringLiteral("%1#%2@%3x%4").arg(hashKey).arg(revision).arg(w).arg(h);
 }
 
-QString AppArtCache::binPathForHash(const QString& hashKey) const {
-    return cacheDir_ + QLatin1Char('/') + hashKey + QStringLiteral(".bin");
+QString AppArtCache::connDirPath(const QString& connectionId) const {
+    return state_->cacheDir + QLatin1Char('/') + connDirName(connectionId);
 }
 
-QString AppArtCache::etagPathForHash(const QString& hashKey) const {
-    return cacheDir_ + QLatin1Char('/') + hashKey + QStringLiteral(".etag");
+QString AppArtCache::binPathFor(const QString& connectionId, const QString& hashKey) const {
+    return connDirPath(connectionId) + QLatin1Char('/') + hashKey + QStringLiteral(".bin");
+}
+
+QString AppArtCache::etagPathFor(const QString& connectionId, const QString& hashKey) const {
+    return connDirPath(connectionId) + QLatin1Char('/') + hashKey + QStringLiteral(".etag");
 }
 
 QString AppArtCache::imageUrl(const QString& connectionId, const QString& appId,
@@ -173,9 +202,9 @@ bool AppArtCache::put(const QString& connectionId, const QString& appId, const Q
     const QString logical = logicalKey(connectionId, appId, norm);
     const QString hash = hashForLogicalKey(logical);
 
-    QDir().mkpath(cacheDir_);
-    const QString binPath = binPathForHash(hash);
-    const QString etagPath = etagPathForHash(hash);
+    QDir().mkpath(connDirPath(connectionId));
+    const QString binPath = binPathFor(connectionId, hash);
+    const QString etagPath = etagPathFor(connectionId, hash);
 
     {
         QSaveFile binFile(binPath);
@@ -195,15 +224,25 @@ bool AppArtCache::put(const QString& connectionId, const QString& appId, const Q
         }
     }
 
-    std::lock_guard<std::mutex> lock(mutex_);
-    EntryMeta& meta = entries_[logical];
-    meta.hashKey = hash;
-    if (!etag.isEmpty()) { meta.etag = etag; }
-    meta.presentOnDisk = true;
-    ++meta.revision;
-    // Drop cached scaled bitmaps belonging to previous revisions via LRU eviction naturally
-    // since the revision is embedded in imageCacheKey; clear whole cache only if huge.
-    evictDiskIfNeededLocked();
+    bool shouldTriggerEvict = false;
+    {
+        std::lock_guard<std::mutex> lock(state_->mutex);
+        EntryMeta& meta = state_->entries[logical];
+        meta.hashKey = hash;
+        if (!etag.isEmpty()) { meta.etag = etag; }
+        meta.presentOnDisk = true;
+        ++meta.revision;
+        ++state_->writesSinceEviction;
+        state_->bytesWrittenSinceEviction += static_cast<std::size_t>(bytes.size());
+        const std::size_t byteThreshold = std::max<std::size_t>(state_->maxDiskBytes / 4U, 1U);
+        if (state_->maxDiskBytes > 0U && (state_->writesSinceEviction >= kEvictWriteThrottleCount ||
+                                          state_->bytesWrittenSinceEviction >= byteThreshold)) {
+            state_->writesSinceEviction = 0U;
+            state_->bytesWrittenSinceEviction = 0U;
+            shouldTriggerEvict = true;
+        }
+    }
+    if (shouldTriggerEvict) { scheduleDiskEvictionIfNeeded(); }
     return true;
 }
 
@@ -216,18 +255,19 @@ QImage AppArtCache::loadImage(const QString& connectionId, const QString& appId,
     std::uint64_t rev = 0ULL;
 
     {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (const auto it = entries_.constFind(logical); it != entries_.constEnd()) {
+        std::lock_guard<std::mutex> lock(state_->mutex);
+        if (const auto it = state_->entries.constFind(logical); it != state_->entries.constEnd()) {
             rev = it->revision;
         }
         const QString imgKey = imageCacheKey(hash, rev, requestedSize);
-        if (const QImage* hit = imageCache_.object(imgKey); hit != nullptr && !hit->isNull()) {
+        if (const QImage* hit = state_->imageCache.object(imgKey);
+            hit != nullptr && !hit->isNull()) {
             return *hit;
         }
     }
 
     // Perform disk read and QImageReader decode strictly outside the mutex.
-    QFile file(binPathForHash(hash));
+    QFile file(binPathFor(connectionId, hash));
     if (!file.open(QIODevice::ReadOnly)) { return {}; }
     const QByteArray bytes = file.read(static_cast<qint64>(kMaxSingleArtBytes) + 1);
     file.close();
@@ -239,14 +279,14 @@ QImage AppArtCache::loadImage(const QString& connectionId, const QString& appId,
     if (decoded.isNull()) { return {}; }
 
     {
-        std::lock_guard<std::mutex> lock(mutex_);
-        EntryMeta& meta = entries_[logical];
+        std::lock_guard<std::mutex> lock(state_->mutex);
+        EntryMeta& meta = state_->entries[logical];
         meta.hashKey = hash;
         meta.presentOnDisk = true;
         // Re-check latest revision in case a concurrent put() raced our disk read.
         const QString imgKey = imageCacheKey(hash, meta.revision, requestedSize);
         if (meta.revision == rev) {
-            imageCache_.insert(imgKey, new QImage(decoded), clampedByteCost(decoded));
+            state_->imageCache.insert(imgKey, new QImage(decoded), clampedByteCost(decoded));
         }
     }
     return decoded;
@@ -257,7 +297,7 @@ QByteArray AppArtCache::rawBytes(const QString& connectionId, const QString& app
     if (connectionId.isEmpty() || appId.isEmpty()) { return {}; }
     const QString norm = normalizeVariant(variant);
     const QString hash = hashForLogicalKey(logicalKey(connectionId, appId, norm));
-    QFile file(binPathForHash(hash));
+    QFile file(binPathFor(connectionId, hash));
     if (!file.open(QIODevice::ReadOnly)) { return {}; }
     const QByteArray bytes = file.read(static_cast<qint64>(kMaxSingleArtBytes) + 1);
     if (bytes.isEmpty() || static_cast<std::size_t>(bytes.size()) > kMaxSingleArtBytes) {
@@ -277,13 +317,13 @@ bool AppArtCache::hasCachedArt(const QString& connectionId, const QString& appId
     const QString norm = normalizeVariant(variant);
     const QString logical = logicalKey(connectionId, appId, norm);
     {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (const auto it = entries_.constFind(logical); it != entries_.constEnd()) {
+        std::lock_guard<std::mutex> lock(state_->mutex);
+        if (const auto it = state_->entries.constFind(logical); it != state_->entries.constEnd()) {
             if (it->presentOnDisk) { return true; }
         }
     }
     const QString hash = hashForLogicalKey(logical);
-    return QFileInfo::exists(binPathForHash(hash));
+    return QFileInfo::exists(binPathFor(connectionId, hash));
 }
 
 QString AppArtCache::etagFor(const QString& connectionId, const QString& appId,
@@ -292,14 +332,14 @@ QString AppArtCache::etagFor(const QString& connectionId, const QString& appId,
     const QString norm = normalizeVariant(variant);
     const QString logical = logicalKey(connectionId, appId, norm);
     {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (const auto it = entries_.constFind(logical);
-            it != entries_.constEnd() && !it->etag.isEmpty()) {
+        std::lock_guard<std::mutex> lock(state_->mutex);
+        if (const auto it = state_->entries.constFind(logical);
+            it != state_->entries.constEnd() && !it->etag.isEmpty()) {
             return it->etag;
         }
     }
     const QString hash = hashForLogicalKey(logical);
-    QFile etagFile(etagPathForHash(hash));
+    QFile etagFile(etagPathFor(connectionId, hash));
     if (etagFile.open(QIODevice::ReadOnly)) {
         return QString::fromUtf8(etagFile.read(256)).trimmed();
     }
@@ -311,8 +351,8 @@ std::uint64_t AppArtCache::revisionFor(const QString& connectionId, const QStrin
     if (connectionId.isEmpty() || appId.isEmpty()) { return 0ULL; }
     const QString norm = normalizeVariant(variant);
     const QString logical = logicalKey(connectionId, appId, norm);
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (const auto it = entries_.constFind(logical); it != entries_.constEnd()) {
+    std::lock_guard<std::mutex> lock(state_->mutex);
+    if (const auto it = state_->entries.constFind(logical); it != state_->entries.constEnd()) {
         return it->revision;
     }
     return 0ULL;
@@ -321,70 +361,130 @@ std::uint64_t AppArtCache::revisionFor(const QString& connectionId, const QStrin
 void AppArtCache::purgeConnection(const QString& connectionId) {
     if (connectionId.isEmpty()) { return; }
     const QString prefix = connectionId + QLatin1Char('\x1f');
-    std::vector<QString> hashesToDelete;
     {
-        std::lock_guard<std::mutex> lock(mutex_);
-        for (auto it = entries_.begin(); it != entries_.end();) {
+        std::lock_guard<std::mutex> lock(state_->mutex);
+        for (auto it = state_->entries.begin(); it != state_->entries.end();) {
             if (it.key().startsWith(prefix)) {
-                hashesToDelete.push_back(it->hashKey);
-                it = entries_.erase(it);
+                it = state_->entries.erase(it);
             } else {
                 ++it;
             }
         }
-        if (!hashesToDelete.empty()) { imageCache_.clear(); }
+        state_->imageCache.clear();
     }
-    for (const QString& h : hashesToDelete) {
-        QFile::remove(binPathForHash(h));
-        QFile::remove(etagPathForHash(h));
-    }
+    // Remove the entire connection subdirectory on disk so forgotten PCs leave
+    // zero orphaned .bin/.etag files even after RAM eviction or app restart.
+    QDir(connDirPath(connectionId)).removeRecursively();
 }
 
 void AppArtCache::clearAll() {
     {
-        std::lock_guard<std::mutex> lock(mutex_);
-        entries_.clear();
-        imageCache_.clear();
+        std::lock_guard<std::mutex> lock(state_->mutex);
+        state_->entries.clear();
+        state_->imageCache.clear();
     }
-    QDir dir(cacheDir_);
+    QDir dir(state_->cacheDir);
+    const QFileInfoList subdirs = dir.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QFileInfo& sd : subdirs) { QDir(sd.absoluteFilePath()).removeRecursively(); }
     const QFileInfoList files = dir.entryInfoList(
         QStringList{QStringLiteral("*.bin"), QStringLiteral("*.etag")}, QDir::Files);
     for (const QFileInfo& fi : files) { QFile::remove(fi.absoluteFilePath()); }
 }
 
-void AppArtCache::evictDiskIfNeededLocked() {
-    if (maxDiskBytes_ == 0U) { return; }
-    QDir dir(cacheDir_);
-    const QFileInfoList bins =
-        dir.entryInfoList(QStringList{QStringLiteral("*.bin")}, QDir::Files, QDir::NoSort);
-    std::size_t totalBytes = 0U;
+void AppArtCache::waitForPendingEviction() const {
+    if (!state_->workerStarted.load(std::memory_order_acquire)) { return; }
+    state_->idleWake.sleepUnless([this] {
+        return !state_->evictionPending.load(std::memory_order_seq_cst) &&
+               !state_->evictionRunning.load(std::memory_order_seq_cst);
+    });
+}
+
+void AppArtCache::scheduleDiskEvictionIfNeeded() {
+    if (state_->maxDiskBytes == 0U || state_->shuttingDown.load(std::memory_order_acquire)) {
+        return;
+    }
+    state_->evictionPending.store(true, std::memory_order_seq_cst);
+    if (!state_->workerStarted.load(std::memory_order_acquire)) {
+        std::lock_guard<std::mutex> lock(state_->workerLifecycleMutex);
+        if (!state_->workerStarted.load(std::memory_order_relaxed) &&
+            !state_->shuttingDown.load(std::memory_order_acquire)) {
+            state_->evictWorker =
+                std::thread([st = state_] { AppArtCache::runDiskEvictionWorker(st); });
+            state_->workerStarted.store(true, std::memory_order_release);
+        }
+    }
+    state_->evictWake.notify();
+}
+
+void AppArtCache::runSingleDiskEvictionPass(SharedState& state) {
+    if (state.shuttingDown.load(std::memory_order_acquire) || state.maxDiskBytes == 0U) { return; }
     struct DiskFile {
         QString binPath;
+        QString etagPath;
         QString hash;
         std::size_t size = 0U;
         qint64 mtimeMs = 0;
     };
     std::vector<DiskFile> list;
-    list.reserve(static_cast<std::size_t>(bins.size()));
-    for (const QFileInfo& fi : bins) {
+    std::size_t totalBytes = 0U;
+
+    // Scan filesystem strictly off state.mutex and off the GUI thread.
+    QDirIterator it(state.cacheDir, QStringList{QStringLiteral("*.bin")}, QDir::Files,
+                    QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        it.next();
+        const QFileInfo fi = it.fileInfo();
         const auto sz = static_cast<std::size_t>(std::max<qint64>(0, fi.size()));
         totalBytes += sz;
-        list.push_back(DiskFile{fi.absoluteFilePath(), fi.completeBaseName(), sz,
+        const QString hash = fi.completeBaseName();
+        const QString etagPath =
+            fi.absolutePath() + QLatin1Char('/') + hash + QStringLiteral(".etag");
+        list.push_back(DiskFile{fi.absoluteFilePath(), etagPath, hash, sz,
                                 fi.lastModified().toMSecsSinceEpoch()});
     }
-    if (totalBytes <= maxDiskBytes_) { return; }
 
+    if (totalBytes <= state.maxDiskBytes) { return; }
     std::sort(list.begin(), list.end(),
               [](const DiskFile& a, const DiskFile& b) { return a.mtimeMs < b.mtimeMs; });
-
+    QSet<QString> evictedHashes;
     for (const DiskFile& f : list) {
-        if (totalBytes <= maxDiskBytes_) { break; }
-        QFile::remove(f.binPath);
-        QFile::remove(etagPathForHash(f.hash));
-        totalBytes = totalBytes >= f.size ? (totalBytes - f.size) : 0U;
-        for (auto it = entries_.begin(); it != entries_.end(); ++it) {
-            if (it->hashKey == f.hash) { it->presentOnDisk = false; }
+        if (totalBytes <= state.maxDiskBytes ||
+            state.shuttingDown.load(std::memory_order_acquire)) {
+            break;
         }
+        QFile::remove(f.binPath);
+        QFile::remove(f.etagPath);
+        totalBytes = totalBytes >= f.size ? (totalBytes - f.size) : 0U;
+        evictedHashes.insert(f.hash);
+    }
+
+    if (!evictedHashes.isEmpty()) {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        for (auto entryIt = state.entries.begin(); entryIt != state.entries.end(); ++entryIt) {
+            if (evictedHashes.contains(entryIt->hashKey)) { entryIt->presentOnDisk = false; }
+        }
+    }
+}
+
+void AppArtCache::runDiskEvictionWorker(const std::shared_ptr<SharedState>& state) {
+    for (;;) {
+        state->evictWake.sleepUnless([&] {
+            return state->evictionPending.load(std::memory_order_seq_cst) ||
+                   state->shuttingDown.load(std::memory_order_seq_cst);
+        });
+        if (state->shuttingDown.load(std::memory_order_seq_cst)) {
+            state->evictionPending.store(false, std::memory_order_seq_cst);
+            state->evictionRunning.store(false, std::memory_order_seq_cst);
+            state->idleWake.notify();
+            return;
+        }
+        state->evictionRunning.store(true, std::memory_order_seq_cst);
+        while (state->evictionPending.exchange(false, std::memory_order_seq_cst) &&
+               !state->shuttingDown.load(std::memory_order_seq_cst)) {
+            runSingleDiskEvictionPass(*state);
+        }
+        state->evictionRunning.store(false, std::memory_order_seq_cst);
+        state->idleWake.notify();
     }
 }
 
