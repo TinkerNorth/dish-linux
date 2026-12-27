@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// Shared Moonlight pairing PIN dialog (Sunshine / Apollo / Wolf). Displays the
-// C++-minted 4-digit PIN for the user to enter on the host PC and tracks
-// approval or refusal inline.
+// Shared Moonlight pairing PIN dialog (Sunshine / Apollo / Vibepollo / Wolf /
+// Punktfunk). Displays the C++-minted 4-digit PIN with vendor-accurate copy,
+// quick web UI shortcut, and Apollo view-only permission guidance (D-98).
 
 pragma ComponentBehavior: Bound
 
@@ -20,8 +20,14 @@ Kit.ContentDialog {
     property string hostName: ""
     property bool rejected: false
     property string reason: ""
+    property string vendorName: ""
+    property string hostAddress: ""
 
     readonly property string pin: App.moonlightPairingPin
+    readonly property bool hasWebUi: pairSheet.hostAddress.length > 0
+                                     && (pairSheet.vendorName === "Sunshine"
+                                         || pairSheet.vendorName === "Apollo"
+                                         || pairSheet.vendorName === "Vibepollo")
 
     eyebrow: qsTr("Pairing")
     heading: qsTr("Pair with %1").arg(pairSheet.hostName)
@@ -34,6 +40,9 @@ Kit.ContentDialog {
         pairSheet.hostName = name;
         pairSheet.rejected = false;
         pairSheet.reason = "";
+        pairSheet.vendorName = App.moonlightVendorLabel(id);
+        const det = App.connectionDetail(id);
+        pairSheet.hostAddress = det && det.address ? String(det.address) : "";
         pairSheet.open();
         App.pairMoonlight(id);
     }
@@ -44,12 +53,12 @@ Kit.ContentDialog {
             return qsTr("%1 did not answer. Check that it is switched on and on this network.")
                      .arg(pairSheet.hostName);
         case "declined":
-            return qsTr("%1 turned the request down. Check that pairing is allowed on the host.")
+            return qsTr("%1 turned the request down. Check that pairing is allowed on the PC.")
                      .arg(pairSheet.hostName);
         case "crypto":
             return qsTr("Dish could not prepare its own identity for pairing. Try again.");
         default:
-            return qsTr("Check that the code went into the right host, then try again.");
+            return qsTr("Check that the code went into the right PC, then try again.");
         }
     }
 
@@ -67,6 +76,7 @@ Kit.ContentDialog {
         function onMoonlightChanged() {
             if (!pairSheet.visible || pairSheet.hostId.length === 0)
                 return;
+            pairSheet.vendorName = App.moonlightVendorLabel(pairSheet.hostId);
             const session = App.moonlightSession(pairSheet.hostId, "");
             if (session.trust === "paired") {
                 pairSheet.rejected = false;
@@ -81,8 +91,10 @@ Kit.ContentDialog {
 
     body: [
         Label {
-            text: qsTr("Type %1 into the Moonlight or Sunshine page on %2.")
-                      .arg(pairSheet.pin).arg(pairSheet.hostName)
+            text: qsTr("Enter %1 in %2 on %3.")
+                      .arg(pairSheet.pin)
+                      .arg(pairSheet.vendorName.length > 0 ? pairSheet.vendorName : qsTr("Moonlight host"))
+                      .arg(pairSheet.hostName)
             color: Theme.muted
             font.pixelSize: Tokens.textSummary
             lineHeight: 1.5
@@ -119,6 +131,22 @@ Kit.ContentDialog {
                 }
             }
         },
+        Kit.OutlineButton {
+            visible: pairSheet.hasWebUi
+            size: Kit.DishButton.Small
+            Layout.alignment: Qt.AlignHCenter
+            text: qsTr("Open %1 web UI").arg(pairSheet.vendorName)
+            onClicked: App.openMoonlightWebUi(pairSheet.hostAddress)
+        },
+        Label {
+            visible: pairSheet.vendorName === "Apollo" || pairSheet.vendorName === "Vibepollo"
+            text: qsTr("Choose what this device can control in %1 on %2.")
+                      .arg(pairSheet.vendorName).arg(pairSheet.hostName)
+            color: Theme.muted
+            font.pixelSize: Tokens.textDetail
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
+        },
         RowLayout {
             spacing: Tokens.s5
             Layout.fillWidth: true
@@ -130,7 +158,7 @@ Kit.ContentDialog {
             }
             Label {
                 text: pairSheet.rejected ? pairSheet.pairFailedText(pairSheet.reason)
-                                         : qsTr("Waiting for the host to accept the PIN…")
+                                         : qsTr("Waiting for %1 to accept the PIN…").arg(pairSheet.hostName)
                 color: pairSheet.rejected ? Theme.error : Theme.muted
                 font.pixelSize: Tokens.textSummary
                 wrapMode: Text.WordWrap

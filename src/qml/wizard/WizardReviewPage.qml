@@ -248,7 +248,7 @@ ColumnLayout {
     Kit.Callout {
         visible: page.displacedPad.length > 0
         tone: Kit.Callout.Warning
-        text: qsTr("%1 is full — %2 will be unbound when this binding lands.")
+        text: qsTr("%1 is full. %2 will be unbound when this binding lands.")
                 .arg(page.draft.hostName).arg(page.displacedPad)
         Layout.fillWidth: true
     }

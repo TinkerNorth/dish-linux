@@ -37,13 +37,21 @@ struct UiPreferences {
     int playWindowHeight = 0;
     // D-96 opt-in 2 Hz stream telemetry HUD (Off by default, persisted per device).
     bool playTelemetryHudEnabled = false;
+    // D-101 3-state Telemetry HUD mode ("off" | "compact" | "full").
+    QString playTelemetryHudMode = QStringLiteral("off");
+    // D-100 Layout override ("auto" | "desktop" | "handheld").
+    QString layoutMode = QStringLiteral("auto");
+    // D-99 Opt-in Desktop Mode clipboard sync (OFF by default).
+    bool clipboardSyncEnabled = false;
 
     bool operator==(const UiPreferences& o) const {
         return railCollapsed == o.railCollapsed && std::abs(uiScale - o.uiScale) <= 1e-4 &&
                deviceName == o.deviceName && windowWidth == o.windowWidth &&
                windowHeight == o.windowHeight && windowMaximized == o.windowMaximized &&
                playWindowWidth == o.playWindowWidth && playWindowHeight == o.playWindowHeight &&
-               playTelemetryHudEnabled == o.playTelemetryHudEnabled;
+               playTelemetryHudEnabled == o.playTelemetryHudEnabled &&
+               playTelemetryHudMode == o.playTelemetryHudMode && layoutMode == o.layoutMode &&
+               clipboardSyncEnabled == o.clipboardSyncEnabled;
     }
     bool operator!=(const UiPreferences& o) const { return !(*this == o); }
 };
@@ -59,6 +67,9 @@ class UiPreferenceStore : public arch::StateSource<UiPreferences> {
     static constexpr const char* kKeyPlayWindowWidth = "ui_play_window_width";
     static constexpr const char* kKeyPlayWindowHeight = "ui_play_window_height";
     static constexpr const char* kKeyPlayTelemetryHudEnabled = "play_telemetry_hud_enabled";
+    static constexpr const char* kKeyPlayTelemetryHudMode = "play_telemetry_hud_mode";
+    static constexpr const char* kKeyLayoutMode = "ui_layout_mode";
+    static constexpr const char* kKeyClipboardSync = "desktop_clipboard_sync";
     static constexpr int kMaxSavedWindowDimension = 16384;
 
     UiPreferenceStore() : UiPreferenceStore(std::make_unique<QSettings>()) {}
@@ -76,6 +87,9 @@ class UiPreferenceStore : public arch::StateSource<UiPreferences> {
     int playWindowWidth() const { return state().value().playWindowWidth; }
     int playWindowHeight() const { return state().value().playWindowHeight; }
     bool playTelemetryHudEnabled() const { return state().value().playTelemetryHudEnabled; }
+    QString playTelemetryHudMode() const { return state().value().playTelemetryHudMode; }
+    QString layoutMode() const { return state().value().layoutMode; }
+    bool clipboardSyncEnabled() const { return state().value().clipboardSyncEnabled; }
 
     // Persist + republish; idempotent (a repeat set does not re-emit).
     void setRailCollapsed(bool collapsed) {
@@ -144,10 +158,43 @@ class UiPreferenceStore : public arch::StateSource<UiPreferences> {
     }
 
     void setPlayTelemetryHudEnabled(bool enabled) {
+        setPlayTelemetryHudMode(enabled ? QStringLiteral("full") : QStringLiteral("off"));
+    }
+
+    void setPlayTelemetryHudMode(const QString& mode) {
+        const QString norm = (mode == QLatin1String("compact") || mode == QLatin1String("full"))
+                                 ? mode
+                                 : QStringLiteral("off");
         UiPreferences next = state().value();
-        if (next.playTelemetryHudEnabled == enabled) { return; }
+        const bool enabled = norm != QLatin1String("off");
+        if (next.playTelemetryHudMode == norm && next.playTelemetryHudEnabled == enabled) {
+            return;
+        }
+        next.playTelemetryHudMode = norm;
         next.playTelemetryHudEnabled = enabled;
+        settings_->setValue(QLatin1String(kKeyPlayTelemetryHudMode), norm);
         settings_->setValue(QLatin1String(kKeyPlayTelemetryHudEnabled), enabled);
+        settings_->sync();
+        setState(next);
+    }
+
+    void setLayoutMode(const QString& mode) {
+        const QString norm = (mode == QLatin1String("desktop") || mode == QLatin1String("handheld"))
+                                 ? mode
+                                 : QStringLiteral("auto");
+        UiPreferences next = state().value();
+        if (next.layoutMode == norm) { return; }
+        next.layoutMode = norm;
+        settings_->setValue(QLatin1String(kKeyLayoutMode), norm);
+        settings_->sync();
+        setState(next);
+    }
+
+    void setClipboardSyncEnabled(bool enabled) {
+        UiPreferences next = state().value();
+        if (next.clipboardSyncEnabled == enabled) { return; }
+        next.clipboardSyncEnabled = enabled;
+        settings_->setValue(QLatin1String(kKeyClipboardSync), enabled);
         settings_->sync();
         setState(next);
     }
@@ -187,6 +234,24 @@ class UiPreferenceStore : public arch::StateSource<UiPreferences> {
             okPlayH ? normalizeDimension(rawPlayH, ui::kPlayWindowMinHeight) : 0;
         initial.playTelemetryHudEnabled =
             settings.value(QLatin1String(kKeyPlayTelemetryHudEnabled), false).toBool();
+        const QString savedHudMode =
+            settings.value(QLatin1String(kKeyPlayTelemetryHudMode), QString()).toString();
+        if (savedHudMode == QLatin1String("off") || savedHudMode == QLatin1String("compact") ||
+            savedHudMode == QLatin1String("full")) {
+            initial.playTelemetryHudMode = savedHudMode;
+            initial.playTelemetryHudEnabled = savedHudMode != QLatin1String("off");
+        } else {
+            initial.playTelemetryHudMode =
+                initial.playTelemetryHudEnabled ? QStringLiteral("full") : QStringLiteral("off");
+        }
+        const QString savedLayout =
+            settings.value(QLatin1String(kKeyLayoutMode), QStringLiteral("auto")).toString();
+        initial.layoutMode =
+            (savedLayout == QLatin1String("desktop") || savedLayout == QLatin1String("handheld"))
+                ? savedLayout
+                : QStringLiteral("auto");
+        initial.clipboardSyncEnabled =
+            settings.value(QLatin1String(kKeyClipboardSync), false).toBool();
         return initial;
     }
 

@@ -2,6 +2,41 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="bs_BA" sourcelanguage="en_US">
 <context>
+    <name>AppLibrarySheet</name>
+    <message>
+        <source>Apps</source>
+        <translation>Aplikacije</translation>
+    </message>
+    <message>
+        <source>All apps</source>
+        <translation>Sve aplikacije</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Zatvori</translation>
+    </message>
+    <message>
+        <source>Filter apps…</source>
+        <translation>Filtriraj aplikacije…</translation>
+    </message>
+    <message>
+        <source>Filter apps</source>
+        <translation>Filtriraj aplikacije</translation>
+    </message>
+    <message>
+        <source>No apps reported by this PC yet.</source>
+        <translation>Ovaj računar još nije prijavio aplikacije.</translation>
+    </message>
+    <message>
+        <source>No apps match &quot;%1&quot;.</source>
+        <translation>Nijedna aplikacija ne odgovara &quot;%1&quot;.</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>Pokrenuto</translation>
+    </message>
+</context>
+<context>
     <name>AppShell</name>
     <message>
         <source>Home</source>
@@ -134,6 +169,10 @@
     <message>
         <source>Mic muted</source>
         <translation>Mikrofon utišan</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>Odaberi</translation>
     </message>
     <message>
         <source>Update available: Dish %1. See Settings for the release.</source>
@@ -766,6 +805,14 @@
         <translation>Nestabilno</translation>
     </message>
     <message>
+        <source>Off</source>
+        <translation>Isključeno</translation>
+    </message>
+    <message>
+        <source>Unknown</source>
+        <translation>Nepoznato</translation>
+    </message>
+    <message>
         <source>Disconnect</source>
         <translation>Prekini vezu</translation>
     </message>
@@ -804,10 +851,6 @@
     <message>
         <source>Idle</source>
         <translation>Neaktivno</translation>
-    </message>
-    <message>
-        <source>—</source>
-        <translation>—</translation>
     </message>
     <message>
         <source>Blocked by elevated window</source>
@@ -1607,10 +1650,6 @@
         <translation>Kliknite kontrolu da je ponovo mapirate</translation>
     </message>
     <message>
-        <source>Press the input on your controller to assign &lt;b&gt;%1&lt;/b&gt;. Idle jitter is ignored — a resting pad never self-assigns.</source>
-        <translation>Pritisnite unos na kontroleru da dodijelite &lt;b&gt;%1&lt;/b&gt;. Kolebanje u mirovanju se zanemaruje — pad u mirovanju se nikada ne dodjeljuje sam.</translation>
-    </message>
-    <message>
         <source>Stop capture</source>
         <translation>Zaustavi snimanje</translation>
     </message>
@@ -1679,8 +1718,24 @@
         <translation>D-pad desno</translation>
     </message>
     <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>Press the input on your controller to assign &lt;b&gt;%1&lt;/b&gt;. Idle jitter is ignored, so a resting pad never self-assigns.</source>
+        <translation>Pritisnite kontrolu na kontroleru da dodijelite &lt;b&gt;%1&lt;/b&gt;. Mirovanje se ignoriše, tako da kontroler u mirovanju nikada ne dodjeljuje sam sebe.</translation>
+    </message>
+    <message>
+        <source>No input seen. Click the row to try again.</source>
+        <translation>Nije otkriven unos. Kliknite na red da pokušate ponovo.</translation>
+    </message>
+    <message>
         <source>Sticks &amp; triggers</source>
         <translation>Palice i okidači</translation>
+    </message>
+    <message>
+        <source>Stored for this controller model. Applies on the next report, no re-attach.</source>
+        <translation>Sačuvano za ovaj model kontrolera. Primjenjuje se od sljedećeg izvještaja, bez ponovnog povezivanja.</translation>
     </message>
     <message>
         <source>Left stick X</source>
@@ -1719,16 +1774,8 @@
         <translation>Obrni Y desne palice</translation>
     </message>
     <message>
-        <source>Stored for this controller model — applies on the next report, no re-attach.</source>
-        <translation>Čuva se za ovaj model kontrolera — primjenjuje se na sljedeći izvještaj, bez ponovnog priključivanja.</translation>
-    </message>
-    <message>
         <source>Reset to defaults</source>
         <translation>Resetuj na zadano</translation>
-    </message>
-    <message>
-        <source>%1 — %2</source>
-        <translation>%1 — %2</translation>
     </message>
     <message>
         <source>Activate, then press the input to assign it.</source>
@@ -1749,10 +1796,6 @@
     <message>
         <source>Then physically press or move the input on your controller to bind it. Esc cancels.</source>
         <translation>Zatim fizički pritisnite ili pomjerite ulaz na kontroleru da ga povežete. Esc otkazuje.</translation>
-    </message>
-    <message>
-        <source>No input seen — click the row to try again.</source>
-        <translation>Nema zabilježenog unosa — kliknite red da pokušate ponovo.</translation>
     </message>
 </context>
 <context>
@@ -1809,20 +1852,12 @@
         <translation>Satelit</translation>
     </message>
     <message>
-        <source>Moonlight</source>
-        <translation>Moonlight</translation>
-    </message>
-    <message>
         <source>UDP port must be between 1 and 65535.</source>
         <translation>UDP port mora biti između 1 i 65535.</translation>
     </message>
     <message>
         <source>Connections</source>
         <translation>Veze</translation>
-    </message>
-    <message>
-        <source>Custom connection</source>
-        <translation>Prilagođena veza</translation>
     </message>
     <message>
         <source>Cancel</source>
@@ -1833,8 +1868,20 @@
         <translation>Poveži se</translation>
     </message>
     <message>
-        <source>Enter a PC address or hostname. Pick Satellite or Moonlight, or leave Auto to detect by port.</source>
-        <translation>Unesite adresu PC-a ili naziv hosta. Odaberite Satelit ili Moonlight, ili ostavite Automatski za prepoznavanje po portu.</translation>
+        <source>Sunshine / Apollo</source>
+        <translation>Sunshine / Apollo</translation>
+    </message>
+    <message>
+        <source>Punktfunk</source>
+        <translation>Punktfunk</translation>
+    </message>
+    <message>
+        <source>Connect by address</source>
+        <translation>Poveži po adresi</translation>
+    </message>
+    <message>
+        <source>Enter an IP address or hostname. Dish checks Satellite, Sunshine, Apollo, and compatible hosts automatically.</source>
+        <translation>Unesite IP adresu ili naziv računara. Dish automatski provjerava Satellite, Sunshine, Apollo i kompatibilne hostove.</translation>
     </message>
     <message>
         <source>192.168.1.50 or hostname[:port]</source>
@@ -1849,28 +1896,28 @@
         <translation>Ime (opcionalno)</translation>
     </message>
     <message>
-        <source>Host name</source>
-        <translation>Naziv hosta</translation>
+        <source>PC name</source>
+        <translation>Naziv računara</translation>
     </message>
     <message>
-        <source>Hide UDP streaming port</source>
-        <translation>Sakrij UDP port za prijenos</translation>
+        <source>Hide advanced</source>
+        <translation>Sakrij napredno</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Napredno</translation>
+    </message>
+    <message>
+        <source>Protocol</source>
+        <translation>Protokol</translation>
     </message>
     <message>
         <source>Custom UDP streaming port (default 9876)</source>
         <translation>Prilagođeni UDP port za prijenos (zadano 9876)</translation>
     </message>
     <message>
-        <source>UDP streaming port (default 9876)</source>
-        <translation>UDP port za prijenos (zadano 9876)</translation>
-    </message>
-    <message>
         <source>UDP streaming port</source>
         <translation>UDP port za prijenos</translation>
-    </message>
-    <message>
-        <source>Satellite uses IPv4 over LAN or Tailscale (HTTPS control port 9443, UDP streaming port 9876). Use Moonlight or port 47989 for Sunshine, Apollo, or Wolf.</source>
-        <translation>Satellite koristi IPv4 preko LAN-a ili Tailscale-a (HTTPS kontrolni port 9443, UDP port za prijenos 9876). Za Sunshine, Apollo ili Wolf koristite Moonlight ili port 47989.</translation>
     </message>
     <message>
         <source>Connecting…</source>
@@ -1884,8 +1931,8 @@
         <translation>Mrtve zone i pokret</translation>
     </message>
     <message>
-        <source>Per-device tuning — applied live</source>
-        <translation>Podešavanje po uređaju — primjenjuje se odmah</translation>
+        <source>Per-device tuning, applied live</source>
+        <translation>Podešavanje po uređaju, primjenjuje se odmah</translation>
     </message>
     <message>
         <source>Connect a controller to adjust its dead zones.</source>
@@ -1912,14 +1959,6 @@
         <translation>Prosljeđivanje pokreta (žiro)</translation>
     </message>
     <message>
-        <source>Send gyroscope and accelerometer readings to the host.</source>
-        <translation>Šalje očitanja žiroskopa i akcelerometra hostu.</translation>
-    </message>
-    <message>
-        <source>Motion forwarding unavailable — this device has no gyroscope.</source>
-        <translation>Prosljeđivanje pokreta nije dostupno — ovaj uređaj nema žiroskop.</translation>
-    </message>
-    <message>
         <source>No controllers connected</source>
         <translation>Nema povezanih kontrolera</translation>
     </message>
@@ -1930,6 +1969,14 @@
     <message>
         <source>Reset dead zones for %1</source>
         <translation>Resetuj mrtve zone za %1</translation>
+    </message>
+    <message>
+        <source>Send gyroscope and accelerometer readings to the PC.</source>
+        <translation>Šalji očitanja žiroskopa i akcelerometra na računar.</translation>
+    </message>
+    <message>
+        <source>Motion forwarding unavailable. This device has no gyroscope.</source>
+        <translation>Prosljeđivanje pokreta nije dostupno. Ovaj uređaj nema žiroskop.</translation>
     </message>
     <message>
         <source>Overrides are stored per device and take effect immediately.</source>
@@ -2594,10 +2641,6 @@
         <translation>Podržite Dish</translation>
     </message>
     <message>
-        <source>Dish is free and open source — donations keep it that way</source>
-        <translation>Dish je besplatan i otvorenog koda — donacije ga takvim i drže</translation>
-    </message>
-    <message>
         <source>Support the project</source>
         <translation>Podržite projekat</translation>
     </message>
@@ -2610,8 +2653,16 @@
         <translation>Ponavljajuće</translation>
     </message>
     <message>
+        <source>Dish is free and open source. Donations keep it that way.</source>
+        <translation>Dish je besplatan i otvorenog koda. Donacije ga takvim održavaju.</translation>
+    </message>
+    <message>
         <source>Card, PayPal, GitHub credit</source>
         <translation>Kartica, PayPal, GitHub kredit</translation>
+    </message>
+    <message>
+        <source>Tip jar. Buy us a coffee, no account required. Ko-fi takes no cut on one-time tips.</source>
+        <translation>Tegla za napojnice. Kupite nam kafu bez naloga. Ko-fi ne uzima proviziju za jednokratne napojnice.</translation>
     </message>
     <message>
         <source>One-time</source>
@@ -2622,28 +2673,12 @@
         <translation>Kartica, Apple Pay, Google Pay, PayPal</translation>
     </message>
     <message>
-        <source>Dish, Satellite, and every client are free, open source, ad-free, and analytics-free. No paywalled features, no upsells — donations are what keep them true.</source>
-        <translation>Dish, Satellite i svaki klijent su besplatni, otvorenog koda, bez reklama i bez analitike. Bez funkcija iza paywalla, bez upsellova — donacije su ono što ih drži takvima.</translation>
-    </message>
-    <message>
         <source>Sponsor on GitHub Sponsors</source>
         <translation>Sponzorišite na GitHub Sponsors</translation>
     </message>
     <message>
-        <source>Recommended — lowest fees, matched by GitHub where eligible.</source>
-        <translation>Preporučeno — najniže naknade, GitHub ih uparuje gdje je moguće.</translation>
-    </message>
-    <message>
-        <source>Thank you. Every dollar, every star, every shared link. — Emir</source>
-        <translation>Hvala vam. Svaki dolar, svaka zvjezdica, svaki podijeljeni link. — Emir</translation>
-    </message>
-    <message>
         <source>Monthly sponsorship, processed by GitHub. Lowest fees, no platform cut, and the most stable way to support Dish month after month.</source>
         <translation>Mjesečno sponzorstvo, obrađuje ga GitHub. Najniže naknade, bez rezanja platforme i najstabilniji način podrške Dishu iz mjeseca u mjesec.</translation>
-    </message>
-    <message>
-        <source>Tip jar. Buy us a coffee, no account required — Ko-fi takes no cut on one-time tips.</source>
-        <translation>Tegla za napojnice. Kupite nam kafu, bez potrebe za nalogom — Ko-fi ne uzima ništa na jednokratne napojnice.</translation>
     </message>
     <message>
         <source>Either</source>
@@ -2652,6 +2687,18 @@
     <message>
         <source>Card, Apple Pay, Google Pay</source>
         <translation>Kartica, Apple Pay, Google Pay</translation>
+    </message>
+    <message>
+        <source>Dish, Satellite, and every client are free, open source, ad-free, and analytics-free. No paywalled features, no upsells. Donations are what keep them true.</source>
+        <translation>Dish, Satellite i svaki klijent su besplatni, otvorenog koda, bez oglasa i analitike. Bez zaključanih opcija i dodatne prodaje. Donacije ih održavaju takvima.</translation>
+    </message>
+    <message>
+        <source>Recommended: lowest fees, matched by GitHub where eligible.</source>
+        <translation>Preporučeno: najniže naknade, uz GitHub podudaranje gdje je primjenjivo.</translation>
+    </message>
+    <message>
+        <source>Thank you. Every dollar, every star, every shared link. Emir</source>
+        <translation>Hvala. Svaki dolar, svaka zvjezdica, svaki podijeljeni link. Emir</translation>
     </message>
     <message>
         <source>Recommended</source>
@@ -2670,6 +2717,10 @@
         <translation>Šta vaša donacija plaća</translation>
     </message>
     <message>
+        <source>&lt;b&gt;Hosting:&lt;/b&gt; dish.tinkernorth.com and every signed-installer mirror. &lt;b&gt;Code signing:&lt;/b&gt; the EV certificate that keeps SmartScreen friendly, renewed yearly. &lt;b&gt;Store fees:&lt;/b&gt; listings and policy upkeep. &lt;b&gt;Time:&lt;/b&gt; honest answer, most of it.</source>
+        <translation>&lt;b&gt;Hosting:&lt;/b&gt; dish.tinkernorth.com i sva ogledala potpisanih instalera. &lt;b&gt;Potpisivanje koda:&lt;/b&gt; EV certifikat koji održava SmartScreen naklonjenim, obnavlja se godišnje. &lt;b&gt;Naknade prodavnica:&lt;/b&gt; objave i održavanje. &lt;b&gt;Vrijeme:&lt;/b&gt; iskreno, većina toga.</translation>
+    </message>
+    <message>
         <source>GitHub Sponsors</source>
         <translation>GitHub Sponsors</translation>
     </message>
@@ -2684,10 +2735,6 @@
     <message>
         <source>Quick one-time gift or a monthly membership. Great if you don’t have a GitHub account.</source>
         <translation>Brzi jednokratni poklon ili mjesečno članstvo. Odlično ako nemate GitHub nalog.</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Hosting&lt;/b&gt; — dish.tinkernorth.com and every signed-installer mirror. &lt;b&gt;Code signing&lt;/b&gt; — the EV certificate that keeps SmartScreen friendly, renewed yearly. &lt;b&gt;Store fees&lt;/b&gt; — listings and policy upkeep. &lt;b&gt;Time&lt;/b&gt; — honest answer: most of it.</source>
-        <translation>&lt;b&gt;Hosting&lt;/b&gt; — dish.tinkernorth.com i svaki signed-installer mirror. &lt;b&gt;Potpisivanje koda&lt;/b&gt; — EV sertifikat zbog kojeg SmartScreen sarađuje, obnavlja se svake godine. &lt;b&gt;Naknade prodavnica&lt;/b&gt; — oglasi i održavanje usklađenosti s pravilima. &lt;b&gt;Vrijeme&lt;/b&gt; — iskren odgovor: većina toga.</translation>
     </message>
 </context>
 <context>
@@ -3008,6 +3055,21 @@
     </message>
 </context>
 <context>
+    <name>HandheldPromptBar</name>
+    <message>
+        <source>Select</source>
+        <translation>Odaberi</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Nazad</translation>
+    </message>
+    <message>
+        <source>Switch tab</source>
+        <translation>Promijeni karticu</translation>
+    </message>
+</context>
+<context>
     <name>HelpScreen</name>
     <message>
         <source>CONCEPTS</source>
@@ -3026,12 +3088,20 @@
         <translation>Što je Satellite?</translation>
     </message>
     <message>
+        <source>Satellite is a small, free, open-source program that runs on your PC. It receives input from Dish over Wi-Fi and presents itself to that PC’s games as a regular controller. Without Satellite, games can’t see your controller. Install it from dish.tinkernorth.com/downloads/satellite.</source>
+        <translation>Satellite je mali, besplatan program otvorenog koda koji radi na vašem računaru. Prima unos iz Disha preko Wi-Fi mreže i igrama na tom računaru predstavlja se kao običan kontroler. Bez Satellitea igre ne vide vaš kontroler. Instalirajte ga sa dish.tinkernorth.com/downloads/satellite.</translation>
+    </message>
+    <message>
+        <source>Motion is a controller’s gyroscope used as aim assist, forwarded as the gyro inside a PlayStation pad. The touchpad forwards a DualSense or PlayStation 4 controller touchpad. Both need a PlayStation-style controller and a Satellite connection.</source>
+        <translation>Pokret koristi žiroskop kontrolera za nišanjenje i prosljeđuje ga kao žiroskop u PlayStation kontroleru. Dodirna površina prosljeđuje touchpad DualSense ili PlayStation 4 kontrolera. Za oboje su potrebni PlayStation tip kontrolera i Satellite veza.</translation>
+    </message>
+    <message>
         <source>BEST PERFORMANCE</source>
         <translation>NAJBOLJE PERFORMANSE</translation>
     </message>
     <message>
-        <source>Both PCs on the same router, wired Ethernet where you can, 5 GHz Wi-Fi otherwise. Dish needs this PC and the host PC on the same local network — it sends input as small UDP packets, so a fast LAN keeps the delay tiny.</source>
-        <translation>Oba PC-a na istom usmjerivaču, žičani Ethernet gdje god možete, inače 5 GHz Wi-Fi. Dish traži da ovaj PC i PC domaćin budu na istoj lokalnoj mreži — unos šalje kao male UDP pakete, pa brz LAN drži kašnjenje minimalnim.</translation>
+        <source>Motion needs three things: a Satellite connection, a controller with a gyroscope (DualSense, PlayStation 4, or Switch Pro), and a PlayStation-style controller type on the slot. Switch the emulated type to PlayStation to enable the motion channel.</source>
+        <translation>Za pokret su potrebne tri stvari: Satellite veza, kontroler sa žiroskopom (DualSense, PlayStation 4 ili Switch Pro) i PlayStation tip kontrolera na slotu. Promijenite emulirani tip na PlayStation da uključite kanal pokreta.</translation>
     </message>
     <message>
         <source>Is wired better than wireless?</source>
@@ -3046,16 +3116,20 @@
         <translation>RJEŠAVANJE PROBLEMA</translation>
     </message>
     <message>
+        <source>Check that Satellite is running on your PC (its tray icon should be visible). Confirm both devices are on the same network. Guest networks and 2.4 GHz vs 5 GHz on the same router count as different. Click Scan in Connections to retry.</source>
+        <translation>Provjerite da li Satellite radi na vašem računaru (ikona u traci treba biti vidljiva). Potvrdite da su oba uređaja na istoj mreži. Gostujuće mreže i 2.4 GHz naspram 5 GHz na istom ruteru mogu biti odvojene. Kliknite Skeniraj u Veze da pokušate ponovo.</translation>
+    </message>
+    <message>
         <source>My PIN keeps getting rejected.</source>
         <translation>PIN mi se stalno odbija.</translation>
     </message>
     <message>
-        <source>My controller keeps disconnecting mid-game.</source>
-        <translation>Kontroler mi se stalno prekida usred igre.</translation>
+        <source>The PIN is shown by Satellite on your PC and changes if you restart it. Check the digits right before you type, and make sure you’re pairing with the right Satellite if more than one is listed.</source>
+        <translation>PIN prikazuje Satellite na vašem računaru i mijenja se pri ponovnom pokretanju. Provjerite cifre neposredno prije unosa i uvjerite se da uparujete pravi Satellite ako ih je više na listi.</translation>
     </message>
     <message>
-        <source>Motion needs three things: a Satellite connection, a controller with a gyroscope (DualSense, DualShock 4, Switch Pro), and a PlayStation-style controller type on the slot. Switch the emulated type to PlayStation to enable the motion channel.</source>
-        <translation>Za pokret su potrebne tri stvari: Satellite veza, kontroler sa žiroskopom (DualSense, DualShock 4, Switch Pro) i tip kontrolera u PlayStation stilu na slotu. Prebacite emulirani tip na PlayStation da omogućite kanal za pokret.</translation>
+        <source>My controller keeps disconnecting mid-game.</source>
+        <translation>Kontroler mi se stalno prekida usred igre.</translation>
     </message>
     <message>
         <source>ABOUT DISH</source>
@@ -3072,6 +3146,10 @@
     <message>
         <source>What does Dish collect?</source>
         <translation>Što Dish prikuplja?</translation>
+    </message>
+    <message>
+        <source>Almost nothing. Dish doesn’t send gameplay or controller input anywhere except your PC on your local network. Anonymous crash reports are on by default and can be turned off (Settings → Diagnostics). See the privacy policy for the full list.</source>
+        <translation>Gotovo ništa. Dish ne šalje podatke o igranju niti unos kontrolera nigdje osim vašem računaru na lokalnoj mreži. Anonimni izvještaji o padu su uključeni po zadanim postavkama i mogu se isključiti (Postavke → Dijagnostika). Pogledajte politiku privatnosti za potpunu listu.</translation>
     </message>
     <message>
         <source>LINKS</source>
@@ -3098,24 +3176,16 @@
         <translation>Što je pokret, a što dodirna ploča?</translation>
     </message>
     <message>
-        <source>Motion is a controller’s gyroscope used as aim assist, forwarded as the gyro inside a PlayStation pad. The touchpad forwards a DualSense / DualShock 4 touchpad. Both need a PlayStation-style controller and a Satellite connection.</source>
-        <translation>Pokret je žiroskop kontrolera koji se koristi kao pomoć pri nišanjenju i prosljeđuje se kao žiro unutar PlayStation pada. Dodirna ploča prosljeđuje dodirnu ploču s DualSensea / DualShocka 4. Za oboje su potrebni kontroler u PlayStation stilu i Satellite veza.</translation>
-    </message>
-    <message>
         <source>What’s the best setup for low latency?</source>
         <translation>Koja je najbolja postavka za nisko kašnjenje?</translation>
     </message>
     <message>
+        <source>Both PCs on the same router, wired Ethernet where you can, 5 GHz Wi-Fi otherwise. Dish needs this device and your PC on the same local network. It sends input as small UDP packets, so a fast LAN keeps the delay tiny.</source>
+        <translation>Oba računara na istom ruteru, žičani Ethernet kad god možete, inače 5 GHz Wi-Fi. Dish zahtijeva da ovaj uređaj i vaš računar budu na istoj lokalnoj mreži. Unos se šalje u malim UDP paketima, pa brza lokalna mreža održava kašnjenje minimalnim.</translation>
+    </message>
+    <message>
         <source>Dish can’t find any satellites. What now?</source>
         <translation>Dish ne može pronaći nijedan satelit. Što sad?</translation>
-    </message>
-    <message>
-        <source>Check that Satellite is running on the host PC (its tray icon should be visible). Confirm both PCs are on the same network. Guest networks and 2.4 GHz vs 5 GHz on the same router count as different. Click Scan in Connections to retry.</source>
-        <translation>Provjerite radi li Satellite na PC-u domaćinu (njegova ikona u traci treba biti vidljiva). Potvrdite da su oba PC-a na istoj mreži. Gostujuće mreže i 2,4 GHz naspram 5 GHz na istom usmjerivaču računaju se kao različite. Kliknite Skeniraj u Vezama da pokušate ponovo.</translation>
-    </message>
-    <message>
-        <source>The PIN is shown by Satellite on the host PC and changes if you restart it. Check the digits right before you type, and make sure you’re pairing with the right Satellite if more than one is listed.</source>
-        <translation>PIN prikazuje Satellite na PC-u domaćinu i mijenja se ako ga ponovo pokrenete. Provjerite cifre neposredno prije unosa i pazite da se uparujete s ispravnim satelitom ako ih je navedeno više.</translation>
     </message>
     <message>
         <source>Most disconnects come from Wi-Fi switching bands or the controller’s own wireless dropping. Prefer wired Ethernet on both PCs and a wired controller. Dish keeps the session alive while the app is open.</source>
@@ -3124,14 +3194,6 @@
     <message>
         <source>Motion (gyro aim) isn’t working.</source>
         <translation>Pokret (žiro nišanjenje) ne radi.</translation>
-    </message>
-    <message>
-        <source>Almost nothing. Dish doesn’t send gameplay or controller input anywhere except the host PC on your local network. Anonymous crash reports are on by default and can be turned off (Settings → Diagnostics). See the privacy policy for the full list.</source>
-        <translation>Gotovo ništa. Dish ne šalje igru ni unos kontrolera nigdje osim na PC domaćin na vašoj lokalnoj mreži. Anonimni izvještaji o padovima uključeni su po zadanom i mogu se isključiti (Podešavanja → Dijagnostika). Cijeli spisak potražite u politici privatnosti.</translation>
-    </message>
-    <message>
-        <source>Satellite is a small, free, open-source program that runs on the host PC. It receives input from Dish over Wi-Fi and presents itself to that PC’s games as a regular controller. Without Satellite, games can’t see your controller. Install it from dish.tinkernorth.com/downloads/satellite.</source>
-        <translation>Satellite je mali, besplatan program otvorenog koda koji radi na PC-u domaćinu. Prima unos iz Disha preko Wi-Fija i predstavlja se igrama na tom PC-u kao obični kontroler. Bez programa Satellite igre ne mogu vidjeti vaš kontroler. Instalirajte ga s dish.tinkernorth.com/downloads/satellite.</translation>
     </message>
 </context>
 <context>
@@ -3219,6 +3281,14 @@
     <message>
         <source>Open</source>
         <translation>Otvori</translation>
+    </message>
+    <message>
+        <source>All apps</source>
+        <translation>Sve aplikacije</translation>
+    </message>
+    <message>
+        <source>Wake PC</source>
+        <translation>Probudi računar</translation>
     </message>
     <message>
         <source>Show window</source>
@@ -3815,8 +3885,8 @@
         <translation>Vibracija</translation>
     </message>
     <message>
-        <source>Direct mode can’t drive it — switch the connection to Standard.</source>
-        <translation>Brzi način ovo ne može pokrenuti — prebacite vezu na Standardni.</translation>
+        <source>Direct mode can’t drive it. Switch the connection to Standard.</source>
+        <translation>Direktni način rada ne može njime upravljati. Prebacite vezu na Standardni.</translation>
     </message>
     <message>
         <source>Gyro</source>
@@ -4287,8 +4357,8 @@
         <translation>Toast · greška</translation>
     </message>
     <message>
-        <source>Server unreachable — has it moved networks?</source>
-        <translation>Server nedostupan — je li promijenio mrežu?</translation>
+        <source>Server unreachable. Has it moved networks?</source>
+        <translation>Server nije dostupan. Da li je promijenio mrežu?</translation>
     </message>
     <message>
         <source>Page</source>
@@ -4488,6 +4558,46 @@
         <translation>Dish</translation>
     </message>
     <message>
+        <source>PC</source>
+        <translation>Računar</translation>
+    </message>
+    <message>
+        <source>Desktop</source>
+        <translation>Radna površina</translation>
+    </message>
+    <message>
+        <source>Close app</source>
+        <translation>Zatvori aplikaciju</translation>
+    </message>
+    <message>
+        <source>Close %1?</source>
+        <translation>Zatvoriti %1?</translation>
+    </message>
+    <message>
+        <source>The PC asks the app to close. Anything not saved in the app may be lost.</source>
+        <translation>Računar traži od aplikacije da se zatvori. Sve što nije sačuvano može biti izgubljeno.</translation>
+    </message>
+    <message>
+        <source>The picture stops on every device when it has closed.</source>
+        <translation>Slika se zaustavlja na svim uređajima kada se zatvori.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Otkaži</translation>
+    </message>
+    <message>
+        <source>Force close</source>
+        <translation>Prisilno zatvori</translation>
+    </message>
+    <message>
+        <source>Force close %1?</source>
+        <translation>Prisilno zatvoriti %1?</translation>
+    </message>
+    <message>
+        <source>Unsaved progress in %1 will be lost.</source>
+        <translation>Nesačuvani napredak u %1 će biti izgubljen.</translation>
+    </message>
+    <message>
         <source>Streaming</source>
         <translation>Striming</translation>
     </message>
@@ -4555,28 +4665,71 @@
         <translation>%1 nije odgovorio. Provjerite je li uključen i na ovoj mreži.</translation>
     </message>
     <message>
-        <source>%1 turned the request down. Check that pairing is allowed on the host.</source>
-        <translation>%1 je odbio zahtjev. Provjerite je li uparivanje dozvoljeno na hostu.</translation>
+        <source>%1 turned the request down. Check that pairing is allowed on the PC.</source>
+        <translation>%1 je odbio zahtjev. Provjerite da li je uparivanje dozvoljeno na računaru.</translation>
+    </message>
+    <message>
+        <source>Check that the code went into the right PC, then try again.</source>
+        <translation>Provjerite da ste unijeli kod na pravi računar, pa pokušajte ponovo.</translation>
+    </message>
+    <message>
+        <source>Enter %1 in %2 on %3.</source>
+        <translation>Unesite %1 u %2 na %3.</translation>
+    </message>
+    <message>
+        <source>Moonlight host</source>
+        <translation>Moonlight host</translation>
+    </message>
+    <message>
+        <source>Open %1 web UI</source>
+        <translation>Otvori %1 web sučelje</translation>
+    </message>
+    <message>
+        <source>Choose what this device can control in %1 on %2.</source>
+        <translation>Odaberite šta ovaj uređaj može kontrolisati u %1 na %2.</translation>
+    </message>
+    <message>
+        <source>Waiting for %1 to accept the PIN…</source>
+        <translation>Čeka se da %1 prihvati PIN…</translation>
     </message>
     <message>
         <source>Dish could not prepare its own identity for pairing. Try again.</source>
         <translation>Dish nije mogao pripremiti vlastiti identitet za uparivanje. Pokušajte ponovo.</translation>
     </message>
     <message>
-        <source>Check that the code went into the right host, then try again.</source>
-        <translation>Provjerite je li kod unesen na pravi host, pa pokušajte ponovo.</translation>
-    </message>
-    <message>
-        <source>Type %1 into the Moonlight or Sunshine page on %2.</source>
-        <translation>Upišite %1 na Moonlight ili Sunshine stranicu na %2.</translation>
-    </message>
-    <message>
-        <source>Waiting for the host to accept the PIN…</source>
-        <translation>Čeka se da host prihvati PIN…</translation>
-    </message>
-    <message>
         <source>New code</source>
         <translation>Novi kod</translation>
+    </message>
+</context>
+<context>
+    <name>OnScreenKeyboard</name>
+    <message>
+        <source>Esc</source>
+        <translation>Esc</translation>
+    </message>
+    <message>
+        <source>Bksp</source>
+        <translation>Bris.</translation>
+    </message>
+    <message>
+        <source>Tab</source>
+        <translation>Tab</translation>
+    </message>
+    <message>
+        <source>Shift</source>
+        <translation>Shift</translation>
+    </message>
+    <message>
+        <source>Enter</source>
+        <translation>Enter</translation>
+    </message>
+    <message>
+        <source>Space</source>
+        <translation>Razmak</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Gotovo</translation>
     </message>
 </context>
 <context>
@@ -4622,16 +4775,16 @@
         <translation>Čekanje odobrenja na satelitu…</translation>
     </message>
     <message>
-        <source>Approved — connecting…</source>
-        <translation>Odobreno — povezivanje…</translation>
+        <source>Approved. Connecting…</source>
+        <translation>Odobreno. Povezivanje…</translation>
+    </message>
+    <message>
+        <source>No approval. The code expired.</source>
+        <translation>Nema odobrenja. Kod je istekao.</translation>
     </message>
     <message>
         <source>The operator declined the pairing.</source>
         <translation>Operater je odbio uparivanje.</translation>
-    </message>
-    <message>
-        <source>No approval — the code expired.</source>
-        <translation>Nema odobrenja — kod je istekao.</translation>
     </message>
     <message>
         <source>This satellite&apos;s security identity changed. If it was reinstalled, forget it here and pair again.</source>
@@ -4779,10 +4932,6 @@
         <translation>Ovaj računar više nije sačuvan</translation>
     </message>
     <message>
-        <source>Moonlight</source>
-        <translation>Moonlight</translation>
-    </message>
-    <message>
         <source>Satellite</source>
         <translation>Satelit</translation>
     </message>
@@ -4919,10 +5068,6 @@
         <translation>v%1</translation>
     </message>
     <message>
-        <source>—</source>
-        <translation>—</translation>
-    </message>
-    <message>
         <source>Backend</source>
         <translation>Pozadinski servis</translation>
     </message>
@@ -4949,6 +5094,14 @@
     <message>
         <source>Screen and sound</source>
         <translation>Ekran i zvuk</translation>
+    </message>
+    <message>
+        <source>Stream quality</source>
+        <translation>Kvalitet prijenosa</translation>
+    </message>
+    <message>
+        <source>All apps</source>
+        <translation>Sve aplikacije</translation>
     </message>
     <message>
         <source>Screen</source>
@@ -5119,10 +5272,6 @@
         <translation>Zaboraviti %1?</translation>
     </message>
     <message>
-        <source>Its pairing key is deleted — you’ll need to pair again.</source>
-        <translation>Ključ za uparivanje je obrisan — moraćete se ponovo upariti.</translation>
-    </message>
-    <message>
         <source>Also stops the screen on %1.</source>
         <translation>Također zaustavlja ekran na %1.</translation>
     </message>
@@ -5141,6 +5290,26 @@
     <message>
         <source>Cancel</source>
         <translation>Otkaži</translation>
+    </message>
+    <message>
+        <source>Put PC to sleep</source>
+        <translation>Uspavaj računar</translation>
+    </message>
+    <message>
+        <source>Waking…</source>
+        <translation>Buđenje…</translation>
+    </message>
+    <message>
+        <source>Wake PC</source>
+        <translation>Probudi računar</translation>
+    </message>
+    <message>
+        <source>Unknown</source>
+        <translation>Nepoznato</translation>
+    </message>
+    <message>
+        <source>Its pairing key is deleted. You’ll need to pair again.</source>
+        <translation>Ključ uparivanja je obrisan. Moraćete se ponovo upariti.</translation>
     </message>
     <message>
         <source>Address or hostname</source>
@@ -5353,6 +5522,34 @@
         <translation>%1 · %2</translation>
     </message>
     <message>
+        <source>Sound muted</source>
+        <translation>Zvuk utišan</translation>
+    </message>
+    <message>
+        <source>Sound elsewhere</source>
+        <translation>Zvuk na drugom uređaju</translation>
+    </message>
+    <message>
+        <source>Video packets are not arriving on UDP 9880. Check firewall rules on this device and your PC.</source>
+        <translation>Video paketi ne stižu na UDP 9880. Provjerite pravila zaštitnog zida na ovom uređaju i vašem računaru.</translation>
+    </message>
+    <message>
+        <source>Network congestion is affecting stream smoothness.</source>
+        <translation>Zagušenje mreže utiče na glatkoću prijenosa.</translation>
+    </message>
+    <message>
+        <source>Hardware video decoding is unavailable. Using software decoding.</source>
+        <translation>Hardversko dekodiranje videa nije dostupno. Koristi se softversko dekodiranje.</translation>
+    </message>
+    <message>
+        <source>Lower bitrate</source>
+        <translation>Smanji protok</translation>
+    </message>
+    <message>
+        <source>Switch to H.264</source>
+        <translation>Prebaci na H.264</translation>
+    </message>
+    <message>
         <source>Mute</source>
         <translation>Utišaj</translation>
     </message>
@@ -5373,8 +5570,76 @@
         <translation>Zvuk nije podržan</translation>
     </message>
     <message>
+        <source>Telemetry · Compact</source>
+        <translation>Telemetrija · Kompaktna</translation>
+    </message>
+    <message>
+        <source>Telemetry · Full</source>
+        <translation>Telemetrija · Puna</translation>
+    </message>
+    <message>
         <source>Resume</source>
         <translation>Nastavi</translation>
+    </message>
+    <message>
+        <source>Switch app</source>
+        <translation>Promijeni aplikaciju</translation>
+    </message>
+    <message>
+        <source>Input: Desktop</source>
+        <translation>Unos: Radna površina</translation>
+    </message>
+    <message>
+        <source>Input: Game</source>
+        <translation>Unos: Igra</translation>
+    </message>
+    <message>
+        <source>Quick settings</source>
+        <translation>Brze postavke</translation>
+    </message>
+    <message>
+        <source>Special keys</source>
+        <translation>Posebne tipke</translation>
+    </message>
+    <message>
+        <source>Alt+Tab</source>
+        <translation>Alt+Tab</translation>
+    </message>
+    <message>
+        <source>Start / Win</source>
+        <translation>Start / Win</translation>
+    </message>
+    <message>
+        <source>Ctrl+Alt+Del</source>
+        <translation>Ctrl+Alt+Del</translation>
+    </message>
+    <message>
+        <source>Alt+F4</source>
+        <translation>Alt+F4</translation>
+    </message>
+    <message>
+        <source>Task Manager (Ctrl+Shift+Esc)</source>
+        <translation>Upravitelj zadataka (Ctrl+Shift+Esc)</translation>
+    </message>
+    <message>
+        <source>F11</source>
+        <translation>F11</translation>
+    </message>
+    <message>
+        <source>Escape</source>
+        <translation>Escape</translation>
+    </message>
+    <message>
+        <source>Print Screen</source>
+        <translation>Print Screen</translation>
+    </message>
+    <message>
+        <source>Keyboard</source>
+        <translation>Tastatura</translation>
+    </message>
+    <message>
+        <source>Send Guide</source>
+        <translation>Pošalji Guide</translation>
     </message>
     <message>
         <source>Leave stream</source>
@@ -5389,6 +5654,10 @@
         <translation>Prisilno zatvori</translation>
     </message>
     <message>
+        <source>Select</source>
+        <translation>Odaberi</translation>
+    </message>
+    <message>
         <source>Telemetry</source>
         <translation>Telemetrija</translation>
     </message>
@@ -5399,6 +5668,149 @@
     <message>
         <source>Full screen</source>
         <translation>Cijeli ekran</translation>
+    </message>
+</context>
+<context>
+    <name>PlayQuickSettingsDrawer</name>
+    <message>
+        <source>Auto</source>
+        <translation>Automatski</translation>
+    </message>
+    <message>
+        <source>1280×800 90</source>
+        <translation>1280×800 90</translation>
+    </message>
+    <message>
+        <source>1080p 60</source>
+        <translation>1080p 60</translation>
+    </message>
+    <message>
+        <source>1080p 120</source>
+        <translation>1080p 120</translation>
+    </message>
+    <message>
+        <source>1440p 60</source>
+        <translation>1440p 60</translation>
+    </message>
+    <message>
+        <source>1440p 120</source>
+        <translation>1440p 120</translation>
+    </message>
+    <message>
+        <source>4K 60</source>
+        <translation>4K 60</translation>
+    </message>
+    <message>
+        <source>4K 120</source>
+        <translation>4K 120</translation>
+    </message>
+    <message>
+        <source>20 Mbps</source>
+        <translation>20 Mbps</translation>
+    </message>
+    <message>
+        <source>50 Mbps</source>
+        <translation>50 Mbps</translation>
+    </message>
+    <message>
+        <source>100 Mbps</source>
+        <translation>100 Mbps</translation>
+    </message>
+    <message>
+        <source>150 Mbps</source>
+        <translation>150 Mbps</translation>
+    </message>
+    <message>
+        <source>250 Mbps</source>
+        <translation>250 Mbps</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Isključeno</translation>
+    </message>
+    <message>
+        <source>Lowest latency</source>
+        <translation>Najmanje kašnjenje</translation>
+    </message>
+    <message>
+        <source>Balanced</source>
+        <translation>Uravnoteženo</translation>
+    </message>
+    <message>
+        <source>Smooth</source>
+        <translation>Glatko</translation>
+    </message>
+    <message>
+        <source>AV1</source>
+        <translation>AV1</translation>
+    </message>
+    <message>
+        <source>HEVC</source>
+        <translation>HEVC</translation>
+    </message>
+    <message>
+        <source>H.264</source>
+        <translation>H.264</translation>
+    </message>
+    <message>
+        <source>PyroWave</source>
+        <translation>PyroWave</translation>
+    </message>
+    <message>
+        <source>Stereo</source>
+        <translation>Stereo</translation>
+    </message>
+    <message>
+        <source>5.1</source>
+        <translation>5.1</translation>
+    </message>
+    <message>
+        <source>7.1</source>
+        <translation>7.1</translation>
+    </message>
+    <message>
+        <source>Stream quality</source>
+        <translation>Kvalitet prijenosa</translation>
+    </message>
+    <message>
+        <source>Automatic · tuned for your display and network</source>
+        <translation>Automatski · prilagođeno vašem ekranu i mreži</translation>
+    </message>
+    <message>
+        <source>Custom overrides active</source>
+        <translation>Prilagođene postavke aktivne</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Gotovo</translation>
+    </message>
+    <message>
+        <source>Resolution &amp; refresh</source>
+        <translation>Rezolucija i osvježavanje</translation>
+    </message>
+    <message>
+        <source>Bitrate limit</source>
+        <translation>Ograničenje protoka</translation>
+    </message>
+    <message>
+        <source>HDR</source>
+        <translation>HDR</translation>
+    </message>
+    <message>
+        <source>Frame pacing</source>
+        <translation>Usklađivanje sličica</translation>
+    </message>
+    <message>
+        <source>Codec</source>
+        <translation>Kodek</translation>
+    </message>
+    <message>
+        <source>Sound format</source>
+        <translation>Format zvuka</translation>
+    </message>
+    <message>
+        <source>Reset to Auto</source>
+        <translation>Vrati na automatski</translation>
     </message>
 </context>
 <context>
@@ -5778,6 +6190,18 @@
         <translation>Sustav</translation>
     </message>
     <message>
+        <source>Auto</source>
+        <translation>Automatski</translation>
+    </message>
+    <message>
+        <source>Desktop</source>
+        <translation>Radna površina</translation>
+    </message>
+    <message>
+        <source>Handheld</source>
+        <translation>Ručna konzola</translation>
+    </message>
+    <message>
         <source>Follow game</source>
         <translation>Prati igru</translation>
     </message>
@@ -5914,6 +6338,14 @@
         <translation>Pratite razmjeru teksta sistema ili odaberite izričitu razmjeru do 225%. Aktivno: %1%.</translation>
     </message>
     <message>
+        <source>Layout</source>
+        <translation>Raspored</translation>
+    </message>
+    <message>
+        <source>Auto switches to Handheld Mode in SteamOS Gaming Mode or on supported gaming handhelds.</source>
+        <translation>Automatski prelazi u režim za ručne konzole u SteamOS Gaming Mode-u ili na podržanim konzolama.</translation>
+    </message>
+    <message>
         <source>Forwarded features</source>
         <translation>Proslijeđene funkcije</translation>
     </message>
@@ -6020,6 +6452,38 @@
     <message>
         <source>70-dish-hidraw.rules is installed. Supported USB controllers can use Direct raw-HID mode.</source>
         <translation>70-dish-hidraw.rules je instalirano. Podržani USB kontroleri mogu koristiti Direct raw-HID režim.</translation>
+    </message>
+    <message>
+        <source>Clipboard sync in Desktop Mode</source>
+        <translation>Sinhronizacija međuspremnika u režimu radne površine</translation>
+    </message>
+    <message>
+        <source>Allow copying and pasting plain text between this device and the PC during Desktop Mode sessions.</source>
+        <translation>Dozvoli kopiranje i lijepljenje običnog teksta između ovog uređaja i računara tokom sesija radne površine.</translation>
+    </message>
+    <message>
+        <source>Steam Gaming Mode</source>
+        <translation>Steam Gaming Mode</translation>
+    </message>
+    <message>
+        <source>Add Dish as a non-Steam app with artwork and a gamepad input template so you can launch it directly from Steam Gaming Mode.</source>
+        <translation>Dodajte Dish kao non-Steam aplikaciju sa grafikom i predloškom za kontroler kako biste ga pokretali direktno iz Steam Gaming Mode-a.</translation>
+    </message>
+    <message>
+        <source>Add Dish to Steam Gaming Mode</source>
+        <translation>Dodaj Dish u Steam Gaming Mode</translation>
+    </message>
+    <message>
+        <source>Dish shortcut refreshed in Steam. Restart Steam to see updates.</source>
+        <translation>Prečica za Dish je osvježena u Steamu. Ponovo pokrenite Steam da vidite izmjene.</translation>
+    </message>
+    <message>
+        <source>Added Dish to Steam. Restart Steam to see it in Gaming Mode.</source>
+        <translation>Dish je dodat u Steam. Ponovo pokrenite Steam da ga vidite u Gaming Mode-u.</translation>
+    </message>
+    <message>
+        <source>Couldn’t add Dish to Steam: %1</source>
+        <translation>Nije moguće dodati Dish u Steam: %1</translation>
     </message>
     <message>
         <source>Updates and controller database</source>
@@ -6301,20 +6765,28 @@
         <translation>odaberite jedan</translation>
     </message>
     <message>
+        <source>Not set</source>
+        <translation>Nije postavljeno</translation>
+    </message>
+    <message>
+        <source>as default</source>
+        <translation>kao zadano</translation>
+    </message>
+    <message>
+        <source>Direct wasn’t available. %1 is bound over Standard.</source>
+        <translation>Direktni način rada nije bio dostupan. %1 je povezan preko Standardnog.</translation>
+    </message>
+    <message>
+        <source>Controller bound. %1 is live on %2.</source>
+        <translation>Kontroler povezan. %1 je aktivan na %2.</translation>
+    </message>
+    <message>
         <source>Searching…</source>
         <translation>Pretraživanje…</translation>
     </message>
     <message>
         <source>binding…</source>
         <translation>povezivanje…</translation>
-    </message>
-    <message>
-        <source>—</source>
-        <translation>—</translation>
-    </message>
-    <message>
-        <source>as —</source>
-        <translation>kao —</translation>
     </message>
     <message>
         <source>as %1 · %2</source>
@@ -6335,14 +6807,6 @@
     <message>
         <source>%1 refused the binding. Try again.</source>
         <translation>%1 je odbio povezivanje. Pokušajte ponovo.</translation>
-    </message>
-    <message>
-        <source>Direct wasn’t available — %1 is bound over Standard.</source>
-        <translation>Brzi nije bio dostupan — %1 je povezan preko Standardnog.</translation>
-    </message>
-    <message>
-        <source>Controller bound — %1 is live on %2.</source>
-        <translation>Kontroler povezan — %1 je aktivan na %2.</translation>
     </message>
     <message>
         <source>‹ Back</source>
@@ -6416,12 +6880,12 @@
         <translation>na čekanju</translation>
     </message>
     <message>
-        <source>%1 — %2 · %3</source>
-        <translation>%1 — %2 · %3</translation>
+        <source>%1: %2 · %3</source>
+        <translation>%1: %2 · %3</translation>
     </message>
     <message>
-        <source>%1 — %2</source>
-        <translation>%1 — %2</translation>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
     </message>
 </context>
 <context>
@@ -6461,72 +6925,28 @@
 <context>
     <name>WelcomeScreen</name>
     <message>
-        <source>Welcome</source>
-        <translation>Dobrodošli</translation>
+        <source>Welcome to Dish</source>
+        <translation>Dobrodošli u Dish</translation>
     </message>
     <message>
-        <source>Your controller, on your PC</source>
-        <translation>Vaš kontroler, na vašem PC-u</translation>
+        <source>Play your PC anywhere on your network</source>
+        <translation>Igrajte sa svog računara bilo gdje na mreži</translation>
     </message>
     <message>
-        <source>Dish forwards a real game controller plugged into this PC to another PC running Satellite, over your local network. Plug in a pad and it shows up ready to play.</source>
-        <translation>Dish prosljeđuje pravi kontroler priključen na ovaj PC drugom PC-u na kojem radi Satellite, preko vaše lokalne mreže. Priključite pad i on se pojavi spreman za igru.</translation>
+        <source>Stream games and desktop apps from your PC with Satellite, Sunshine, or Apollo, or forward a controller plugged into this device with low latency.</source>
+        <translation>Prenesite igre i aplikacije sa svog računara pomoću Satellite, Sunshine ili Apollo, ili proslijedite kontroler povezan na ovaj uređaj uz nisko kašnjenje.</translation>
     </message>
     <message>
-        <source>How it works</source>
-        <translation>Kako radi</translation>
+        <source>Play on this device</source>
+        <translation>Igraj na ovom uređaju</translation>
     </message>
     <message>
-        <source>A short hop over Wi-Fi</source>
-        <translation>Kratak skok preko Wi-Fija</translation>
+        <source>Use as controller</source>
+        <translation>Koristi kao kontroler</translation>
     </message>
     <message>
-        <source>One more thing</source>
-        <translation>Još jedna stvar</translation>
-    </message>
-    <message>
-        <source>Install Satellite on the host PC</source>
-        <translation>Instalirajte Satellite na PC domaćin</translation>
-    </message>
-    <message>
-        <source>Satellite is free and open source. Grab it from dish.tinkernorth.com, run the installer, and Dish will find it automatically. You can finish this intro now and install Satellite later.</source>
-        <translation>Satellite je besplatan i otvorenog koda. Preuzmite ga sa dish.tinkernorth.com, pokrenite instalacijski program i Dish će ga pronaći automatski. Ovaj uvod možete završiti sada, a Satellite instalirati kasnije.</translation>
-    </message>
-    <message>
-        <source>Open download page</source>
-        <translation>Otvori stranicu za preuzimanje</translation>
-    </message>
-    <message>
-        <source>Ready when you are</source>
-        <translation>Spremni kad i vi</translation>
-    </message>
-    <message>
-        <source>Back</source>
-        <translation>Natrag</translation>
-    </message>
-    <message>
-        <source>Skip</source>
-        <translation>Preskoči</translation>
-    </message>
-    <message>
-        <source>Next</source>
-        <translation>Dalje</translation>
-    </message>
-    <message>
-        <source>Your controller’s button presses, sticks, and motion travel to a small free helper called Satellite running on the host PC. Satellite shows up to its games as a regular gamepad. No extra setup per game.</source>
-        <translation>Pritisci dugmadi, palice i pokret vašeg kontrolera putuju do malog besplatnog pomoćnika Satellite koji radi na PC-u domaćinu. Satellite se igrama na njemu prikazuje kao običan gamepad. Nema dodatnog postavljanja po igri.</translation>
-    </message>
-    <message>
-        <source>You’re set</source>
-        <translation>Sve je spremno</translation>
-    </message>
-    <message>
-        <source>Finish walks you through input, destination and binding — about a minute. You can also skip and do it later from Set up in the rail.</source>
-        <translation>Završi vas vodi kroz ulaz, odredište i povezivanje — otprilike minuta. Možete i preskočiti pa to uraditi kasnije preko dugmeta „Podesi“ u navigacijskoj traci.</translation>
-    </message>
-    <message>
-        <source>Finish</source>
-        <translation>Završi</translation>
+        <source>Install Satellite on your PC</source>
+        <translation>Instalirajte Satellite na svoj računar</translation>
     </message>
 </context>
 <context>
@@ -6544,8 +6964,8 @@
         <translation>nije započeto</translation>
     </message>
     <message>
-        <source>%1 — %2</source>
-        <translation>%1 — %2</translation>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
     </message>
     <message>
         <source>Input</source>
@@ -6582,10 +7002,6 @@
         <source>The scan keeps running while you read.</source>
         <translation>Skeniranje se nastavlja dok čitate.</translation>
     </message>
-    <message>
-        <source>0 slots free — one pad will be unbound</source>
-        <translation>0 slobodnih utora — jedan pad će biti odvezan</translation>
-    </message>
     <message numerus="yes">
         <source>%n slots free</source>
         <translation>
@@ -6621,6 +7037,10 @@
     <message>
         <source>Looking for PCs on your network…</source>
         <translation>Traženje računara na vašoj mreži…</translation>
+    </message>
+    <message>
+        <source>0 slots free. One pad will be unbound.</source>
+        <translation>0 slobodnih mjesta. Jedan kontroler će biti odvezan.</translation>
     </message>
     <message>
         <source>Found on network</source>
@@ -6766,8 +7186,8 @@
         <translation>Prikazani su samo dodaci koje podržavaju i vaš ulaz i vaše odredište.</translation>
     </message>
     <message>
-        <source>%1 — %2</source>
-        <translation>%1 — %2</translation>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
     </message>
     <message>
         <source>Nothing here is saved yet. Everything travels with the bind on the next step.</source>
@@ -6807,10 +7227,6 @@
     <message>
         <source>Which controller?</source>
         <translation>Koji kontroler?</translation>
-    </message>
-    <message>
-        <source>Into any USB port, or turn on a pad already paired to this machine. The system sees it, and it appears here — there is no list to add it to.</source>
-        <translation>U bilo koji USB port ili uključite pad koji je već uparen s ovim računarom. Sistem ga vidi i on se pojavljuje ovdje — ne postoji lista u koju ga treba dodati.</translation>
     </message>
     <message>
         <source>Each is drawn as the node it will become on Home, with what it can carry beside it.</source>
@@ -6853,24 +7269,16 @@
         <translation>Sistemski sloj za gamepad. Bez upita.</translation>
     </message>
     <message>
-        <source>Read over Bluetooth — the system gamepad layer.</source>
-        <translation>Čita se preko Bluetootha — sistemski sloj za gamepad.</translation>
+        <source>Nothing appearing? A pad the system itself doesn’t list won’t reach Dish either. Check your desktop’s own device settings first.</source>
+        <translation>Ništa se ne pojavljuje? Kontroler koji sam sistem ne vidi neće doći ni do Disha. Prvo provjerite postavke uređaja na sistemu.</translation>
     </message>
     <message>
         <source>Read through the system gamepad layer.</source>
         <translation>Čita se kroz sistemski sloj za gamepad.</translation>
     </message>
     <message>
-        <source>This machine has no Bluetooth adapter — plug a pad in over USB.</source>
-        <translation>Ovaj računar nema Bluetooth adapter — priključite pad preko USB-a.</translation>
-    </message>
-    <message>
         <source>Bluetooth is off on this machine. Turn it on in your system settings to use a wireless pad, or plug one in over USB.</source>
         <translation>Bluetooth je isključen na ovom računaru. Uključite ga u podešavanjima sistema da koristite bežični pad ili priključite jedan preko USB-a.</translation>
-    </message>
-    <message>
-        <source>Nothing appearing? A pad the system itself doesn’t list won’t reach Dish either — check your desktop’s own device settings first.</source>
-        <translation>Ništa se ne pojavljuje? Pad koji ni sam sistem ne navodi neće stići ni do Disha — prvo provjerite postavke uređaja na svom desktopu.</translation>
     </message>
     <message>
         <source>Recommended</source>
@@ -6885,16 +7293,28 @@
         <translation>Raspored pogođen</translation>
     </message>
     <message>
-        <source>Not recognised — Direct would guess this pad’s layout. Try it, then switch if it feels off.</source>
-        <translation>Nije prepoznato — Brzi bi pogađao raspored ovog pada. Isprobajte ga, pa se prebacite ako ne odgovara.</translation>
-    </message>
-    <message>
         <source>Open Bluetooth settings ↗</source>
         <translation>Otvori Bluetooth podešavanja ↗</translation>
     </message>
     <message>
         <source>No rumble</source>
         <translation>Nema vibracije</translation>
+    </message>
+    <message>
+        <source>Into any USB port, or turn on a pad already paired to this machine. The system sees it, and it appears here with no list to add it to.</source>
+        <translation>U bilo koji USB port, ili uključite kontroler koji je već uparen s ovim uređajem. Sistem ga vidi i pojaviće se ovdje bez dodatnog dodavanja.</translation>
+    </message>
+    <message>
+        <source>Not recognised. Direct would guess this pad’s layout. Try it, then switch if it feels off.</source>
+        <translation>Nije prepoznat. Direktni način rada bi pretpostavio raspored ovog kontrolera. Isprobajte ga, pa promijenite ako nešto ne odgovara.</translation>
+    </message>
+    <message>
+        <source>Read over Bluetooth through the system gamepad layer.</source>
+        <translation>Čita se preko Bluetootha kroz sistemski sloj za kontrolere.</translation>
+    </message>
+    <message>
+        <source>This machine has no Bluetooth adapter. Plug a pad in over USB.</source>
+        <translation>Ovaj uređaj nema Bluetooth adapter. Povežite kontroler preko USB-a.</translation>
     </message>
     <message>
         <source>Bluetooth is off on this machine. Flatpak apps cannot open system Bluetooth settings directly. Turn Bluetooth on in your desktop settings, or plug a controller in over USB.</source>
@@ -7004,8 +7424,8 @@
         <translation>Prima</translation>
     </message>
     <message>
-        <source>%1 is full — %2 will be unbound when this binding lands.</source>
-        <translation>%1 je pun — %2 će biti odvezan kada ovo povezivanje stigne.</translation>
+        <source>%1 is full. %2 will be unbound when this binding lands.</source>
+        <translation>%1 je pun. %2 će biti odvezan kada se ovo povezivanje primijeni.</translation>
     </message>
     <message>
         <source>Nothing on %1 has changed yet. Bind is the first and only write.</source>
@@ -7314,8 +7734,8 @@
         <translation>Dish traži od %1 da priključi ovaj kontroler. Neki hostovi nadjačaju izbor.</translation>
     </message>
     <message>
-        <source>Pick the controller the PC should report. Each unlocks different extras — this pad limits all three the same way.</source>
-        <translation>Odaberite kontroler koji PC treba prijaviti. Svaki otključava različite dodatke — ovaj pad ograničava sva tri na isti način.</translation>
+        <source>Pick the controller the PC should report. Each unlocks different extras, though this pad limits all three the same way.</source>
+        <translation>Odaberite kontroler koji će računar prijavljivati. Svaki otključava drugačije dodatke, iako ovaj kontroler jednako ograničava sva tri.</translation>
     </message>
     <message>
         <source>Reading %1’s controller catalog…</source>
@@ -7357,14 +7777,6 @@
         <translation>%1 je ostao na Brzom načinu.</translation>
     </message>
     <message>
-        <source>The satellite wouldn’t accept that controller — binding undone.</source>
-        <translation>Satelit nije prihvatio taj kontroler — povezivanje poništeno.</translation>
-    </message>
-    <message>
-        <source>That host is already running an app. Stop it on the host, then try again.</source>
-        <translation>Taj host već pokreće aplikaciju. Zaustavi je na hostu, pa pokušaj ponovo.</translation>
-    </message>
-    <message>
         <source>The Moonlight session ended.</source>
         <translation>Moonlight sesija je završena.</translation>
     </message>
@@ -7373,8 +7785,16 @@
         <translation>Ta veza više nije sačuvana.</translation>
     </message>
     <message>
-        <source>Couldn’t switch %1 to Direct mode — keeping it on Standard.</source>
-        <translation>Nije moguće prebaciti %1 na Brzi način — ostaje na Standardnom.</translation>
+        <source>The satellite wouldn’t accept that controller. Binding undone.</source>
+        <translation>Satellite nije prihvatio taj kontroler. Povezivanje je poništeno.</translation>
+    </message>
+    <message>
+        <source>That PC is already running an app. Stop it on the PC, then try again.</source>
+        <translation>Taj računar već pokreće aplikaciju. Zaustavite je na računaru, pa pokušajte ponovo.</translation>
+    </message>
+    <message>
+        <source>Couldn’t switch %1 to Direct mode. Keeping it on Standard.</source>
+        <translation>Nije moguće prebaciti %1 u Direktni način rada. Ostaje na Standardnom.</translation>
     </message>
     <message>
         <source>Couldn’t return %1 to Standard mode.</source>
@@ -7383,6 +7803,10 @@
     <message>
         <source>This Steam Deck&apos;s controls</source>
         <translation>Kontrole ovog Steam Decka</translation>
+    </message>
+    <message>
+        <source>Built-in controls</source>
+        <translation>Ugrađene kontrole</translation>
     </message>
     <message>
         <source>Auto</source>
@@ -7401,12 +7825,12 @@
         <translation>Xbox</translation>
     </message>
     <message>
-        <source>Controller disconnected — its binding was removed.</source>
-        <translation>Kontroler isključen — njegovo povezivanje je uklonjeno.</translation>
+        <source>Controller disconnected. Its binding was removed.</source>
+        <translation>Kontroler je isključen. Njegovo povezivanje je uklonjeno.</translation>
     </message>
     <message>
-        <source>Controller disconnected — unbound from %1.</source>
-        <translation>Kontroler isključen — odvezan od %1.</translation>
+        <source>Controller disconnected. Unbound from %1.</source>
+        <translation>Kontroler je isključen. Odvezan je sa %1.</translation>
     </message>
 </context>
 <context>
@@ -7458,8 +7882,8 @@
 <context>
     <name>dish::net::WifiConnectionManager</name>
     <message>
-        <source>Server unreachable — check it&apos;s powered on and on the same Wi-Fi.</source>
-        <translation>Server nedostupan — provjerite je li uključen i na istom Wi-Fiju.</translation>
+        <source>Server unreachable. Check it&apos;s powered on and on the same Wi-Fi.</source>
+        <translation>Server nije dostupan. Provjerite je li uključen i na istoj Wi-Fi mreži.</translation>
     </message>
     <message>
         <source>That machine is reachable, but no satellite is listening on it. Start Satellite there, then try again.</source>
@@ -7615,6 +8039,18 @@
     <message>
         <source>Couldn’t open browser</source>
         <translation>Nije moguće otvoriti preglednik</translation>
+    </message>
+    <message>
+        <source>Moonlight host</source>
+        <translation>Moonlight host</translation>
+    </message>
+    <message>
+        <source>Enter an IP address or hostname.</source>
+        <translation>Unesite IP adresu ili naziv računara.</translation>
+    </message>
+    <message>
+        <source>No PC answered at %1. Check that Satellite, Sunshine, or Apollo is running.</source>
+        <translation>Nijedan računar nije odgovorio na %1. Provjerite da li rade Satellite, Sunshine ili Apollo.</translation>
     </message>
     <message>
         <source>Enter an IPv4 address or hostname, optionally with :port.</source>
@@ -7924,6 +8360,14 @@
         <translation>Satelit</translation>
     </message>
     <message>
+        <source>Moonlight host</source>
+        <translation>Moonlight host</translation>
+    </message>
+    <message>
+        <source>Saved</source>
+        <translation>Sačuvano</translation>
+    </message>
+    <message>
         <source>Allowed</source>
         <translation>Dozvoljeno</translation>
     </message>
@@ -7960,6 +8404,18 @@
         <translation>Drugi uređaj je preuzeo zvuk</translation>
     </message>
     <message>
+        <source>Putting the PC to sleep.</source>
+        <translation>Uspavljivanje računara.</translation>
+    </message>
+    <message>
+        <source>Allow remote sleep in Satellite on the PC first.</source>
+        <translation>Prvo dozvolite daljinsko uspavljivanje u Satelliteu na računaru.</translation>
+    </message>
+    <message>
+        <source>Couldn’t put the PC to sleep.</source>
+        <translation>Nije moguće uspavati računar.</translation>
+    </message>
+    <message>
         <source>Couldn’t play the sound</source>
         <translation>Reprodukcija zvuka nije uspjela</translation>
     </message>
@@ -7970,6 +8426,25 @@
     <message>
         <source>Sound stopped</source>
         <translation>Zvuk zaustavljen</translation>
+    </message>
+</context>
+<context>
+    <name>dish::source::system::SteamShortcutInstaller</name>
+    <message>
+        <source>No local Steam profile was found.</source>
+        <translation>Nije pronađen lokalni Steam profil.</translation>
+    </message>
+    <message>
+        <source>Dish shortcut updated. Restart Steam to see changes in Gaming Mode.</source>
+        <translation>Prečica za Dish je ažurirana. Ponovo pokrenite Steam da vidite izmjene u Gaming Mode-u.</translation>
+    </message>
+    <message>
+        <source>Dish added to Steam. Restart Steam to launch it from Gaming Mode.</source>
+        <translation>Dish je dodat u Steam. Ponovo pokrenite Steam da ga pokrenete iz Gaming Mode-a.</translation>
+    </message>
+    <message>
+        <source>Couldn’t write to Steam’s shortcuts file.</source>
+        <translation>Nije moguće zapisati u Steam datoteku prečica.</translation>
     </message>
 </context>
 </TS>

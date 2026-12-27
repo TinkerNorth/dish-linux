@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// 5 ms 48 kHz stereo Opus decoder with REDUNDANT packet recovery, bounded PLC,
-// zero-alloc state reset, adaptive jitter depth, and 1 ms crossfade on skip.
+// 5 ms 48 kHz Opus decoder supporting 2.0 stereo (elementary Opus) and 5.1/7.1
+// surround (RFC 7845 Mapping Family 1 Opus Multistream remapped directly to
+// OS/PipeWire/ALSA channel order), plus optional uncompressed PCM16 wired LAN
+// packets, REDUNDANT packet recovery, bounded PLC, zero-alloc state reset,
+// adaptive jitter depth, and 1 ms crossfade on skip.
 
 #pragma once
 
@@ -15,12 +18,23 @@
 #include <memory>
 
 struct OpusDecoder;
+struct OpusMSDecoder;
 
 namespace dish::screen {
 
 struct OpusDecoderFree {
     void operator()(::OpusDecoder* decoder) const noexcept;
 };
+
+struct OpusMsDecoderFree {
+    void operator()(::OpusMSDecoder* decoder) const noexcept;
+};
+
+// In-place Vorbis/Opus surround channel order -> OS/PipeWire/ALSA channel order:
+//   5.1: [FL, FC, FR, RL, RR, LFE] -> [FL, FR, FC, LFE, RL, RR]
+//   7.1: [FL, FC, FR, SL, SR, RL, RR, LFE] -> [FL, FR, FC, LFE, RL, RR, SL, SR]
+void remapVorbisSurroundToOsOrder(std::int16_t* interleaved, std::size_t frames,
+                                  std::size_t channels) noexcept;
 
 class SoundDecoder {
   public:
@@ -29,13 +43,18 @@ class SoundDecoder {
     static constexpr std::uint32_t kSteadyPackets = 400U; // 2 s
     static constexpr std::size_t kSpareFrames = kSoundPacketFrames * 2;
 
-    explicit SoundDecoder(PlaybackBuffer& buffer);
+    explicit SoundDecoder(PlaybackBuffer& buffer, std::size_t channels = kSoundChannels);
     ~SoundDecoder();
 
     SoundDecoder(const SoundDecoder&) = delete;
     SoundDecoder& operator=(const SoundDecoder&) = delete;
 
-    bool isReady() const noexcept { return decoder_ != nullptr && fresh_ != nullptr; }
+    std::size_t channels() const noexcept { return channels_; }
+
+    bool isReady() const noexcept {
+        if (channels_ > 2U) { return msDecoder_ != nullptr && msFresh_ != nullptr; }
+        return decoder_ != nullptr && fresh_ != nullptr;
+    }
 
     void take(const SoundPacket& packet) noexcept;
     void forget() noexcept;
@@ -45,18 +64,24 @@ class SoundDecoder {
     std::uint64_t skipped() const noexcept { return skipped_; }
 
   private:
-    using Samples = std::array<std::int16_t, kSoundPacketFrames * kSoundChannels>;
+    using Samples = std::array<std::int16_t, kSoundPacketFrames * kMaxSoundChannels>;
 
     void startOver() noexcept;
     void decode(const std::uint8_t* packet, std::size_t len) noexcept;
-    void add(Samples& samples) noexcept;
+    void decodePcm16(const std::uint8_t* data, std::size_t len) noexcept;
+    void add(Samples& samples, std::size_t frames) noexcept;
     void adapt(const SoundPacket& packet) noexcept;
     void setDepth(std::uint32_t frames) noexcept;
     void setLeastDepth(std::uint32_t frames) noexcept;
 
     PlaybackBuffer& buffer_;
+    std::size_t channels_ = kSoundChannels;
+    int msStreams_ = 1;
+    int msCoupledStreams_ = 1;
     std::unique_ptr<::OpusDecoder, OpusDecoderFree> decoder_;
     std::unique_ptr<::OpusDecoder, OpusDecoderFree> fresh_;
+    std::unique_ptr<::OpusMSDecoder, OpusMsDecoderFree> msDecoder_;
+    std::unique_ptr<::OpusMSDecoder, OpusMsDecoderFree> msFresh_;
     Samples samples_{};
     Samples skippedSamples_{};
     bool hasSkipped_ = false;

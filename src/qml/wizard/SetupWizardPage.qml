@@ -217,9 +217,9 @@ Kit.Page {
         if (wizard.applying)
             return qsTr("binding…");
         if (wizard.step < 2)
-            return qsTr("—");
+            return qsTr("Not set");
         if (!wizard.draft.hasType || wizard.draft.typeName.length === 0)
-            return qsTr("as —");
+            return qsTr("as default");
         if (wizard.step >= wizard.lastStep && reviewPage.extrasSummary.length > 0)
             return qsTr("as %1 · %2").arg(wizard.draft.typeName).arg(reviewPage.extrasSummary);
         return qsTr("as %1").arg(wizard.draft.typeName);
@@ -307,10 +307,10 @@ Kit.Page {
         wizard.applied = true;
         if (directFellBack) {
             // The binding applied on Standard. A warning, never an error.
-            wizard.notify(qsTr("Direct wasn’t available — %1 is bound over Standard.")
+            wizard.notify(qsTr("Direct wasn’t available. %1 is bound over Standard.")
                             .arg(wizard.draft.padName), "warning");
         }
-        wizard.notify(qsTr("Controller bound — %1 is live on %2.")
+        wizard.notify(qsTr("Controller bound. %1 is live on %2.")
                         .arg(wizard.draft.padName).arg(wizard.draft.hostName), "success");
         wizard.leaveNow();
     }

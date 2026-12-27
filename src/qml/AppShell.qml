@@ -32,10 +32,11 @@ Item {
     // max(2 * cardWidth(s) + cardGap, 640) px beside the expanded rail (>= 993 px
     // at 1.0x). Explicitly references Tokens.textScale so Interface scale changes
     // update the rail immediately.
+    readonly property bool handheldMode: App.handheldMode
     readonly property bool autoCollapsed:
         Tokens.textScale > 0 && Tokens.shouldCollapseRail(Math.round(shell.width))
     readonly property bool collapsed: shell.autoCollapsed || App.railCollapsed
-    readonly property real contentWidth: Math.max(0, shell.width - rail.Layout.preferredWidth)
+    readonly property real contentWidth: Math.max(0, shell.width - (shell.handheldMode ? 0 : rail.Layout.preferredWidth))
     readonly property bool compactHeader: shell.contentWidth < Tokens.windowMedium
                                           || Tokens.textScale >= 1.5
 
@@ -64,6 +65,16 @@ Item {
         if (shellMoonlightPairDialog.visible && shellMoonlightPairDialog.hostId === hostId)
             return;
         shellMoonlightPairDialog.openFor(hostId, hostName || hostId);
+    }
+
+    function openAppLibrary(connectionId, pcName, isMoonlight) {
+        if (!connectionId || connectionId.length === 0)
+            return;
+        shellAppLibrarySheet.openFor(connectionId, pcName || "", Boolean(isMoonlight));
+    }
+
+    function openStreamQuickSettings() {
+        shellQuickSettingsDrawer.open();
     }
 
     function sessionEntriesEqual(a, b) {
@@ -368,6 +379,28 @@ Item {
             }
         }
         function onMoonlightChanged() { shell.refreshSessions(); }
+        function onGamepadPrevTab() {
+            if (App.playSurfaceOpen || shellQuickSettingsDrawer.drawerOpen)
+                return;
+            const prev = (shell.currentIndex - 1 + shell.destinations.length) % shell.destinations.length;
+            shell.requestNavigation(function () { shell.selectDestination(prev); });
+        }
+        function onGamepadNextTab() {
+            if (App.playSurfaceOpen || shellQuickSettingsDrawer.drawerOpen)
+                return;
+            const next = (shell.currentIndex + 1) % shell.destinations.length;
+            shell.requestNavigation(function () { shell.selectDestination(next); });
+        }
+        function onGamepadBack() {
+            if (App.playSurfaceOpen)
+                return;
+            if (shellQuickSettingsDrawer.drawerOpen) {
+                shellQuickSettingsDrawer.close();
+                return;
+            }
+            if (shell.backVisible)
+                shell.requestNavigation(function () { shell.navigateBack(); });
+        }
     }
     Connections {
         target: App.connectionModel
@@ -434,10 +467,13 @@ Item {
         spacing: Tokens.s0
 
         // ---- Left navigation rail: 236px labeled / 48px compact icon strip. ----
+        // Hidden in Handheld Mode (D-100), replaced by the 48 px top LB/RB tab bar.
         Rectangle {
             id: rail
+            visible: !shell.handheldMode
             Layout.fillHeight: true
-            Layout.preferredWidth: shell.collapsed ? Tokens.railCompact : Tokens.railExpanded
+            Layout.preferredWidth: shell.handheldMode ? 0
+                                 : (shell.collapsed ? Tokens.railCompact : Tokens.railExpanded)
             color: Theme.surface
             clip: true
 
@@ -745,11 +781,121 @@ Item {
             }
         }
 
-        // ---- Content column: per-page header + StackView. ----
+        // ---- Content column: optional Handheld 48 px nav + per-page header + StackView + PromptBar. ----
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: Tokens.s0
+
+            // D-100 SteamOS / Handheld 48 px top tab bar (LB | Tabs | RB)
+            Rectangle {
+                id: handheldTopNav
+                objectName: "handheldTopNav"
+                visible: shell.handheldMode
+                Layout.fillWidth: true
+                Layout.preferredHeight: Tokens.handheldNavBar
+                color: Theme.surface
+
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    height: 1
+                    color: Theme.outline
+                }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: Tokens.s6
+                    anchors.rightMargin: Tokens.s6
+                    spacing: Tokens.s4
+
+                    Kit.AppMark {
+                        Layout.preferredWidth: Tokens.glyphSm
+                        Layout.preferredHeight: Tokens.glyphSm
+                    }
+
+                    Rectangle {
+                        implicitWidth: lbBadge.implicitWidth + Tokens.s4
+                        implicitHeight: Tokens.glyphMd
+                        radius: Tokens.radiusChip
+                        color: Theme.surfaceDim
+                        border.width: 1
+                        border.color: Theme.outlineStrong
+                        Text {
+                            id: lbBadge
+                            anchors.centerIn: parent
+                            text: App.activeGamepadFamily === "playstation" || App.activeGamepadFamily === "steamDeck"
+                                  ? "L1" : (App.activeGamepadFamily === "nintendo" ? "L" : "LB")
+                            font.family: Tokens.monoFamily
+                            font.pixelSize: Tokens.textCaption
+                            font.weight: Font.DemiBold
+                            color: Theme.muted
+                        }
+                    }
+
+                    Repeater {
+                        model: shell.destinations
+                        delegate: AbstractButton {
+                            id: navTab
+                            required property var modelData
+                            required property int index
+                            readonly property bool active: navTab.index === shell.currentIndex
+
+                            leftPadding: Tokens.s5
+                            rightPadding: Tokens.s5
+                            implicitHeight: Tokens.minTouch
+                            hoverEnabled: true
+                            focusPolicy: Qt.StrongFocus
+                            Accessible.role: Accessible.PageTab
+                            Accessible.name: navTab.modelData.label
+
+                            onClicked: shell.requestNavigation(function () {
+                                shell.selectDestination(navTab.index);
+                            })
+
+                            background: Rectangle {
+                                radius: Tokens.radiusButton
+                                color: navTab.active ? Theme.primaryFill
+                                     : navTab.hovered ? Theme.primaryHover
+                                     : "transparent"
+                                border.width: navTab.visualFocus ? 2 : 0
+                                border.color: Theme.focusRing
+                            }
+
+                            contentItem: Label {
+                                text: navTab.modelData.label
+                                color: navTab.active ? Theme.primary : Theme.muted
+                                font.pixelSize: Tokens.textBase
+                                font.weight: navTab.active ? Font.DemiBold : Font.Normal
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        implicitWidth: rbBadge.implicitWidth + Tokens.s4
+                        implicitHeight: Tokens.glyphMd
+                        radius: Tokens.radiusChip
+                        color: Theme.surfaceDim
+                        border.width: 1
+                        border.color: Theme.outlineStrong
+                        Text {
+                            id: rbBadge
+                            anchors.centerIn: parent
+                            text: App.activeGamepadFamily === "playstation" || App.activeGamepadFamily === "steamDeck"
+                                  ? "R1" : (App.activeGamepadFamily === "nintendo" ? "R" : "RB")
+                            font.family: Tokens.monoFamily
+                            font.pixelSize: Tokens.textCaption
+                            font.weight: Font.DemiBold
+                            color: Theme.muted
+                        }
+                    }
+
+                    Item { Layout.fillWidth: true }
+                }
+            }
 
             ColumnLayout {
                 Layout.fillWidth: true
@@ -1148,10 +1294,26 @@ Item {
                 Component.onCompleted: contentStack.push(
                     Qt.resolvedUrl(shell.destinations[0].source), {}, StackView.Immediate)
             }
+
+            // D-100 Handheld 36 px bottom contextual Button Prompt Bar
+            HandheldPromptBar {
+                id: handheldPromptBar
+                objectName: "handheldPromptBar"
+                visible: shell.handheldMode
+                Layout.fillWidth: true
+                confirmLabel: qsTr("Select")
+                backLabel: shell.backVisible ? qsTr("Back") : ""
+                showTabSwitch: contentStack.depth <= 1
+            }
         }
     }
 
     CustomConnectionDialog { id: deepLinkCustomDialog }
+    AppLibrarySheet { id: shellAppLibrarySheet }
+    PlayQuickSettingsDrawer {
+        id: shellQuickSettingsDrawer
+        anchors.fill: parent
+    }
 
     // Single shell-owned pairing dialogs (D-96 pairing continuity): navigating
     // between Home, Connections, PcDetailPage, or the wizard never tears down

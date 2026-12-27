@@ -21,7 +21,10 @@ cd "${repo_root}"
 # shellcheck source=scripts/tools.sh
 source scripts/tools.sh
 
-arch="${ARCH:-x86_64}"
+arch="${ARCH:-$(uname -m)}"
+if [ "${arch}" = "arm64" ]; then
+    arch="aarch64"
+fi
 build_dir="${repo_root}/build-appimage"
 appdir="${build_dir}/AppDir"
 tools_dir="${build_dir}/tools"

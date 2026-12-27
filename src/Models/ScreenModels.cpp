@@ -100,6 +100,14 @@ QJsonObject ScreenAppDto::toJson() const {
         {"name", name},
         {"running", running},
     };
+    if (!source.isEmpty()) { obj.insert("source", source); }
+    if (!category.isEmpty()) { obj.insert("category", category); }
+    if (steamAppId > 0) { obj.insert("steamAppId", steamAppId); }
+    if (hasArt) { obj.insert("hasArt", true); }
+    if (!artEtag.isEmpty()) { obj.insert("artEtag", artEtag); }
+    if (!closable) { obj.insert("closable", false); }
+    if (stillRunning) { obj.insert("stillRunning", true); }
+    if (!sessionModeHint.isEmpty()) { obj.insert("sessionModeHint", sessionModeHint); }
     if (closing) { obj.insert("closing", true); }
     if (!closeState.isEmpty()) { obj.insert("closeState", closeState); }
     return obj;
@@ -110,13 +118,23 @@ ScreenAppDto ScreenAppDto::fromJson(const QJsonObject& obj) {
     a.id = optString(obj, "id");
     a.kind = optString(obj, "kind");
     a.name = optString(obj, "name");
+    a.source = optString(obj, "source");
+    a.category = optString(obj, "category");
+    a.steamAppId = intOr(obj, "steamAppId", 0);
+    a.hasArt = boolOr(obj, "hasArt", false);
+    a.artEtag = optString(obj, "artEtag");
     a.running = boolOr(obj, "running", false);
     a.closing = boolOr(obj, "closing", false);
+    a.stillRunning = boolOr(obj, "stillRunning", false);
+    a.closable = boolOr(obj, "closable",
+                        a.kind != QLatin1String("desktop") && a.id != QLatin1String("desktop"));
+    a.sessionModeHint = optString(obj, "sessionModeHint");
     const QString rawCloseState = optString(obj, "closeState");
     if (!rawCloseState.isEmpty()) {
         a.closeState = rawCloseState;
-    } else if (boolOr(obj, "closeTimedOut", false)) {
+    } else if (a.stillRunning || boolOr(obj, "closeTimedOut", false)) {
         a.closeState = QStringLiteral("stillRunning");
+        a.stillRunning = true;
     } else if (a.closing) {
         a.closeState = QStringLiteral("closing");
     }
@@ -158,6 +176,7 @@ ScreenSoundDto ScreenSoundDto::fromJson(const QJsonObject& obj) {
 StreamVideoDto StreamVideoDto::fromJson(const QJsonObject& obj) {
     StreamVideoDto v;
     v.codec = optString(obj, "codec");
+    v.chroma = optString(obj, "chroma");
     v.width = intOr(obj, "width", 0);
     v.height = intOr(obj, "height", 0);
     v.fps = intOr(obj, "fps", 0);
@@ -167,6 +186,7 @@ StreamVideoDto StreamVideoDto::fromJson(const QJsonObject& obj) {
     v.displayMode = optString(obj, "displayMode");
     v.virtualRefreshHz = intOr(obj, "virtualRefreshHz", 0);
     v.cursorChannel = boolOr(obj, "cursorChannel", false);
+    v.fecMode = optString(obj, "fecMode");
     return v;
 }
 
@@ -174,6 +194,7 @@ StreamAudioDto StreamAudioDto::fromJson(const QJsonObject& obj) {
     StreamAudioDto a;
     a.codec = optString(obj, "codec");
     a.channels = intOr(obj, "channels", 2);
+    a.channelLayout = optString(obj, "channelLayout");
     a.sampleRate = intOr(obj, "sampleRate", 48000);
     a.frameUs = intOr(obj, "frameUs", 5000);
     a.soundStrategy = optString(obj, "soundStrategy");
@@ -245,6 +266,10 @@ EndedViewingDto EndedViewingDto::fromJson(const QJsonObject& obj) {
 ScreenStateDto ScreenStateDto::fromJson(const QJsonObject& obj) {
     ScreenStateDto s;
     s.epoch = u32Or(obj, "epoch", 0);
+    s.sessionMode = optString(obj, "sessionMode");
+    s.onGameExit = optString(obj, "onGameExit");
+    s.cursorSeparate = boolOr(obj, "cursorSeparate", false);
+    s.captureStrategy = optString(obj, "captureStrategy");
     for (const auto& entry : obj.value(QLatin1String("apps")).toArray()) {
         if (entry.isObject()) { s.apps.append(ScreenAppDto::fromJson(entry.toObject())); }
     }
@@ -259,6 +284,16 @@ ScreenStateDto ScreenStateDto::fromJson(const QJsonObject& obj) {
     const auto ended = obj.value(QLatin1String("ended"));
     if (ended.isObject()) { s.ended = EndedViewingDto::fromJson(ended.toObject()); }
     return s;
+}
+
+ScreenLibraryResponse ScreenLibraryResponse::fromJson(const QJsonObject& obj) {
+    ScreenLibraryResponse r;
+    r.epoch = u32Or(obj, "epoch", 0);
+    for (const auto& entry : obj.value(QLatin1String("apps")).toArray()) {
+        if (entry.isObject()) { r.apps.append(ScreenAppDto::fromJson(entry.toObject())); }
+    }
+    r.reachable = true;
+    return r;
 }
 
 bool ScreenResponse::screenNotGranted() const {
@@ -309,10 +344,16 @@ CastTargetsResponse CastTargetsResponse::fromJson(const QJsonObject& obj) {
 }
 
 QJsonObject ViewerVideoOfferDto::toJson() const {
-    return QJsonObject{
+    QJsonObject obj{
         {"codec", codec},   {"maxWidth", maxWidth}, {"maxHeight", maxHeight},
         {"maxFps", maxFps}, {"hdr10", hdr10},
     };
+    if (!chroma.isEmpty()) {
+        QJsonArray arr;
+        for (const auto& c : chroma) { arr.append(c); }
+        obj.insert(QStringLiteral("chroma"), arr);
+    }
+    return obj;
 }
 
 QJsonObject ViewerDisplayOfferDto::toJson() const {
@@ -358,6 +399,9 @@ QJsonObject ScreenWriteRequest::toJson() const {
     if (app.has_value()) { obj.insert("app", *app); }
     if (video.has_value()) { obj.insert("video", *video); }
     if (audio.has_value()) { obj.insert("audio", *audio); }
+    if (sessionMode.has_value()) { obj.insert("sessionMode", *sessionMode); }
+    if (onGameExit.has_value()) { obj.insert("onGameExit", *onGameExit); }
+    if (quickSettings.has_value()) { obj.insert("quickSettings", *quickSettings); }
     if (keep.has_value()) { obj.insert("keep", static_cast<qint64>(*keep)); }
     if (viewer.has_value()) { obj.insert("viewer", viewer->toJson()); }
     return obj;

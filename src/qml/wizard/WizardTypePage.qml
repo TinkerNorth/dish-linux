@@ -175,7 +175,7 @@ ColumnLayout {
         text: page.moonlight
               ? qsTr("Dish asks %1 to plug in this controller. Some hosts override the choice.")
                   .arg(page.draft.hostName)
-              : qsTr("Pick the controller the PC should report. Each unlocks different extras — this pad limits all three the same way.")
+              : qsTr("Pick the controller the PC should report. Each unlocks different extras, though this pad limits all three the same way.")
         color: Theme.muted
         font.pixelSize: Tokens.textSummary
         lineHeight: 1.5

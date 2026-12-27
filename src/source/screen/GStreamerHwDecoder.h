@@ -3,12 +3,17 @@
 //
 // Runtime-dlopen GStreamer 1.0 hardware video decoder for AppImage / FFmpeg-free
 // builds. Loads libgstreamer-1.0.so.0, libgstapp-1.0.so.0, libgstvideo-1.0.so.0,
-// and libgobject-2.0.so.0 with RTLD_NODELETE at runtime (zero DT_NEEDED, zero
+// libgstallocators-1.0.so.0 (optional, for zero-copy DMA-BUF export), and
+// libgobject-2.0.so.0 with RTLD_NODELETE at runtime (zero DT_NEEDED, zero
 // build-time GStreamer headers) and probes host GPU hardware decoder factories:
-//   - vah264dec / vahevcdec         (modern VA-API: AMD Mesa, Intel iHD)
-//   - vaapih264dec / vaapihevcdec   (legacy VA-API: AMD, Intel, nvidia-vaapi)
-//   - nvh264dec / nvhevcdec         (NVIDIA NVDEC via gst-plugins-bad nvcodec)
-//   - v4l2h264dec / v4l2hevcdec     (ARM Linux V4L2-M2M SoCs)
+//   - vah264dec / vahevcdec / vaav1dec         (modern VA-API: AMD Mesa, Intel iHD)
+//   - vaapih264dec / vaapihevcdec / vaapiav1dec (legacy VA-API: AMD, Intel, nvidia-vaapi)
+//   - nvh264dec / nvhevcdec / nvav1dec         (NVIDIA NVDEC via gst-plugins-bad nvcodec)
+//   - v4l2h264dec / v4l2hevcdec / v4l2av1dec   (ARM Linux V4L2-M2M SoCs)
+//
+// Prefers zero-copy video/x-raw(memory:DMABuf) directly from the hardware
+// decoder without videoconvert CPU readback, falling back to CPU semi-planar
+// NV12/P010 only when the host driver does not negotiate DMA-BUF memory caps.
 
 #pragma once
 
@@ -26,33 +31,48 @@ enum class GstHwBackendKind : std::uint8_t {
     V4l2,
 };
 
+enum class GstCodecKind : std::uint8_t {
+    H264,
+    Hevc,
+    Av1,
+};
+
 enum class GstPullStatus : std::uint8_t {
     Frame,
     Empty,
     Error,
 };
 
-constexpr const char* gstHwFactoryName(bool isHevc, GstHwBackendKind kind) noexcept {
+constexpr const char* gstHwFactoryName(GstCodecKind codec, GstHwBackendKind kind) noexcept {
     switch (kind) {
     case GstHwBackendKind::Va:
-        return isHevc ? "vahevcdec" : "vah264dec";
+        if (codec == GstCodecKind::Av1) { return "vaav1dec"; }
+        return codec == GstCodecKind::Hevc ? "vahevcdec" : "vah264dec";
     case GstHwBackendKind::Vaapi:
-        return isHevc ? "vaapihevcdec" : "vaapih264dec";
+        if (codec == GstCodecKind::Av1) { return "vaapiav1dec"; }
+        return codec == GstCodecKind::Hevc ? "vaapihevcdec" : "vaapih264dec";
     case GstHwBackendKind::Nvdec:
-        return isHevc ? "nvhevcdec" : "nvh264dec";
+        if (codec == GstCodecKind::Av1) { return "nvav1dec"; }
+        return codec == GstCodecKind::Hevc ? "nvhevcdec" : "nvh264dec";
     case GstHwBackendKind::V4l2:
-        return isHevc ? "v4l2hevcdec" : "v4l2h264dec";
+        if (codec == GstCodecKind::Av1) { return "v4l2av1dec"; }
+        return codec == GstCodecKind::Hevc ? "v4l2hevcdec" : "v4l2h264dec";
     }
-    return isHevc ? "vahevcdec" : "vah264dec";
+    return "vah264dec";
+}
+
+constexpr const char* gstHwFactoryName(bool isHevc, GstHwBackendKind kind) noexcept {
+    return gstHwFactoryName(isHevc ? GstCodecKind::Hevc : GstCodecKind::H264, kind);
 }
 
 // Runtime-probes whether host GStreamer 1.0 can instantiate and transition the
 // specified hardware decoder pipeline to GST_STATE_READY.
+bool probeGStreamerHwDecoder(GstCodecKind codec, GstHwBackendKind kind) noexcept;
 bool probeGStreamerHwDecoder(bool isHevc, GstHwBackendKind kind) noexcept;
 
-// Runtime-probes whether host GStreamer 1.0 HEVC hardware decoder accepts
+// Runtime-probes whether host GStreamer 1.0 HEVC/AV1 hardware decoder accepts
 // 10-bit Main10 P010_10LE output caps.
-bool probeGStreamerHwHdr10(GstHwBackendKind kind) noexcept;
+bool probeGStreamerHwHdr10(GstHwBackendKind kind, GstCodecKind codec = GstCodecKind::Hevc) noexcept;
 
 class GStreamerHwSession {
   public:
@@ -62,9 +82,14 @@ class GStreamerHwSession {
     GStreamerHwSession(const GStreamerHwSession&) = delete;
     GStreamerHwSession& operator=(const GStreamerHwSession&) = delete;
 
-    bool open(bool isHevc, GstHwBackendKind kind, bool preferP010 = false) noexcept;
+    bool open(GstCodecKind codec, GstHwBackendKind kind, bool preferP010 = false,
+              bool allowDmaBuf = true) noexcept;
+    bool open(bool isHevc, GstHwBackendKind kind, bool preferP010 = false) noexcept {
+        return open(isHevc ? GstCodecKind::Hevc : GstCodecKind::H264, kind, preferP010, true);
+    }
     void close() noexcept;
     bool isOpen() const noexcept { return pipeline_ != nullptr; }
+    bool zeroCopyDmaBufActive() const noexcept { return dmaBufPipeline_; }
 
     bool pushAccessUnit(const std::uint8_t* data, std::size_t size, std::uint32_t frameId) noexcept;
     GstPullStatus pullFrame(VideoFrame& dst, std::uint32_t& outFrameId,
@@ -75,6 +100,7 @@ class GStreamerHwSession {
     void* appsrc_ = nullptr;
     void* appsink_ = nullptr;
     void* bus_ = nullptr;
+    bool dmaBufPipeline_ = false;
 };
 
 } // namespace dish::source::screen

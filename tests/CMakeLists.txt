@@ -316,7 +316,8 @@ set(DISH_TEST_SOURCES
     test_screen_decoder.cpp
     test_screen_play_window.cpp
     test_critical_flows.cpp
-    test_screen_thread_a.cpp)
+    test_screen_thread_a.cpp
+    test_d98_d102_suite.cpp)
 
 add_executable(DishTests ${DISH_TEST_SOURCES})
 target_link_libraries(DishTests

@@ -116,7 +116,13 @@ void HTTPClient::putSession(const QString& ip, int port, const QString& deviceId
                             PinVerifier peerCheckOverride, bool requestScreen) {
     const QString url = QStringLiteral("https://%1:%2/api/connections").arg(ip).arg(port);
     QJsonObject hostFeatures{{"mouseControl", mouseControl}};
-    if (requestScreen) { hostFeatures.insert("screen", true); }
+    if (requestScreen) {
+        hostFeatures.insert("screen", true);
+        if (proto::settledSpeaksV7(protocolVersion)) {
+            hostFeatures.insert("keyboardControl", true);
+            hostFeatures.insert("clipboard", true);
+        }
+    }
     QJsonObject obj{
         {"deviceId", deviceId},
         {"deviceName", deviceName},
@@ -296,6 +302,34 @@ void HTTPClient::getCapabilities(const QString& ip, int port, CapabilitiesCb cb)
     });
 }
 
+void HTTPClient::getHost(const QString& ip, int port, HostProbeCb cb, int timeoutMs) {
+    const QString url = QStringLiteral("https://%1:%2/api/host").arg(ip).arg(port);
+    perform(
+        url, "GET", {}, {}, {}, {}, {},
+        [cb = std::move(cb)](const RawReply& r) {
+            models::HostProbeDto probe;
+            if (r.reachable) { probe = models::HostProbeDto::fromJson(parseObject(r.body)); }
+            probe.httpStatus = r.status;
+            probe.reachable = r.reachable;
+            cb(probe);
+        },
+        timeoutMs,
+        [](const QString&, const QByteArray&, bool&) {
+            // Unauthenticated discovery probe: do not pin on speculative probe.
+            return true;
+        });
+}
+
+void HTTPClient::postHostSleep(const QString& ip, int port, const QString& deviceId,
+                               const QString& hmacProof, AckCb cb) {
+    const QString url = QStringLiteral("https://%1:%2/api/host/sleep").arg(ip).arg(port);
+    perform(url, "POST", "{}", deviceId, hmacProof, {}, {},
+            [cb = std::move(cb)](const RawReply& r) {
+                const auto code = models::SessionResponse::fromJson(parseObject(r.body)).code;
+                cb(r.status, r.reachable, code.value_or(QString()));
+            });
+}
+
 void HTTPClient::getCatalog(const QString& ip, int port, const QString& acceptLanguage,
                             const QString& etag, CatalogCb cb) {
     const QString url = QStringLiteral("https://%1:%2/api/catalog").arg(ip).arg(port);
@@ -367,6 +401,37 @@ void HTTPClient::getScreenTargets(const QString& ip, int port, const QString& de
         resp.reachable = r.reachable;
         cb(resp);
     });
+}
+
+void HTTPClient::getScreenLibrary(const QString& ip, int port, const QString& deviceId,
+                                  const QString& hmacProof, const QString& acceptLanguage,
+                                  const QString& etag, ScreenLibraryCb cb) {
+    const QString url = QStringLiteral("https://%1:%2/api/screen/library").arg(ip).arg(port);
+    perform(url, "GET", {}, deviceId, hmacProof, acceptLanguage, etag,
+            [cb = std::move(cb)](const RawReply& r) {
+                models::ScreenLibraryResponse resp;
+                if (r.status != 304 && r.reachable) {
+                    resp = models::ScreenLibraryResponse::fromJson(parseObject(r.body));
+                }
+                resp.httpStatus = r.status;
+                resp.notModified = r.status == 304;
+                resp.reachable = r.reachable;
+                resp.etag = r.etag;
+                cb(resp);
+            });
+}
+
+void HTTPClient::getScreenAppArt(const QString& ip, int port, const QString& appId,
+                                 const QString& variant, const QString& deviceId,
+                                 const QString& hmacProof, const QString& etag, ArtCb cb) {
+    const QString encodedId = QString::fromUtf8(QUrl::toPercentEncoding(appId));
+    const QString safeVariant = variant.isEmpty() ? QStringLiteral("capsule") : variant;
+    const QString url = QStringLiteral("https://%1:%2/api/screen/apps/%3/art?variant=%4")
+                            .arg(ip)
+                            .arg(port)
+                            .arg(encodedId, safeVariant);
+    perform(url, "GET", {}, deviceId, hmacProof, {}, etag,
+            [cb = std::move(cb)](const RawReply& r) { cb(r.status, r.body, r.etag); });
 }
 
 } // namespace dish::net

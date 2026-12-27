@@ -2,6 +2,41 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="de_DE" sourcelanguage="en_US">
 <context>
+    <name>AppLibrarySheet</name>
+    <message>
+        <source>Apps</source>
+        <translation>Apps</translation>
+    </message>
+    <message>
+        <source>All apps</source>
+        <translation>Alle Apps</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Schließen</translation>
+    </message>
+    <message>
+        <source>Filter apps…</source>
+        <translation>Apps filtern…</translation>
+    </message>
+    <message>
+        <source>Filter apps</source>
+        <translation>Apps filtern</translation>
+    </message>
+    <message>
+        <source>No apps reported by this PC yet.</source>
+        <translation>Dieser PC hat noch keine Apps gemeldet.</translation>
+    </message>
+    <message>
+        <source>No apps match &quot;%1&quot;.</source>
+        <translation>Keine Apps entsprechen „%1“.</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>Läuft</translation>
+    </message>
+</context>
+<context>
     <name>AppShell</name>
     <message>
         <source>Home</source>
@@ -131,6 +166,10 @@
     <message>
         <source>Mic muted</source>
         <translation>Mikrofon stumm</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>Auswählen</translation>
     </message>
     <message>
         <source>Update available: Dish %1. See Settings for the release.</source>
@@ -759,6 +798,14 @@
         <translation>Instabil</translation>
     </message>
     <message>
+        <source>Off</source>
+        <translation>Aus</translation>
+    </message>
+    <message>
+        <source>Unknown</source>
+        <translation>Unbekannt</translation>
+    </message>
+    <message>
         <source>Disconnect</source>
         <translation>Trennen</translation>
     </message>
@@ -797,10 +844,6 @@
     <message>
         <source>Idle</source>
         <translation>Inaktiv</translation>
-    </message>
-    <message>
-        <source>—</source>
-        <translation>—</translation>
     </message>
     <message>
         <source>Blocked by elevated window</source>
@@ -1597,10 +1640,6 @@
         <translation>Klicke auf ein Bedienelement, um es neu zu belegen</translation>
     </message>
     <message>
-        <source>Press the input on your controller to assign &lt;b&gt;%1&lt;/b&gt;. Idle jitter is ignored — a resting pad never self-assigns.</source>
-        <translation>Drücke die Eingabe an deinem Controller, um &lt;b&gt;%1&lt;/b&gt; zuzuweisen. Ruhe-Jitter wird ignoriert — ein ruhendes Pad weist sich nie selbst zu.</translation>
-    </message>
-    <message>
         <source>Stop capture</source>
         <translation>Erfassung stoppen</translation>
     </message>
@@ -1669,8 +1708,24 @@
         <translation>Steuerkreuz rechts</translation>
     </message>
     <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>Press the input on your controller to assign &lt;b&gt;%1&lt;/b&gt;. Idle jitter is ignored, so a resting pad never self-assigns.</source>
+        <translation>Drücke die gewünschte Eingabe auf deinem Controller, um &lt;b&gt;%1&lt;/b&gt; zuzuweisen. Ruhe-Zittern wird ignoriert, sodass sich ein ruhender Controller nie selbst zuweist.</translation>
+    </message>
+    <message>
+        <source>No input seen. Click the row to try again.</source>
+        <translation>Keine Eingabe erkannt. Klicke auf die Zeile, um es erneut zu versuchen.</translation>
+    </message>
+    <message>
         <source>Sticks &amp; triggers</source>
         <translation>Sticks &amp; Trigger</translation>
+    </message>
+    <message>
+        <source>Stored for this controller model. Applies on the next report, no re-attach.</source>
+        <translation>Für dieses Controller-Modell gespeichert. Gilt ab dem nächsten Bericht ohne erneutes Verbinden.</translation>
     </message>
     <message>
         <source>Left stick X</source>
@@ -1709,16 +1764,8 @@
         <translation>Rechten Stick Y invertieren</translation>
     </message>
     <message>
-        <source>Stored for this controller model — applies on the next report, no re-attach.</source>
-        <translation>Für dieses Controller-Modell gespeichert — wirkt ab dem nächsten Report, kein erneutes Anstecken nötig.</translation>
-    </message>
-    <message>
         <source>Reset to defaults</source>
         <translation>Auf Standard zurücksetzen</translation>
-    </message>
-    <message>
-        <source>%1 — %2</source>
-        <translation>%1 — %2</translation>
     </message>
     <message>
         <source>Activate, then press the input to assign it.</source>
@@ -1739,10 +1786,6 @@
     <message>
         <source>Then physically press or move the input on your controller to bind it. Esc cancels.</source>
         <translation>Drücke oder bewege die Eingabe dann tatsächlich am Controller, um sie zuzuordnen. Esc bricht ab.</translation>
-    </message>
-    <message>
-        <source>No input seen — click the row to try again.</source>
-        <translation>Keine Eingabe erkannt — klicke die Zeile an, um es erneut zu versuchen.</translation>
     </message>
 </context>
 <context>
@@ -1799,20 +1842,12 @@
         <translation>Satellit</translation>
     </message>
     <message>
-        <source>Moonlight</source>
-        <translation>Moonlight</translation>
-    </message>
-    <message>
         <source>UDP port must be between 1 and 65535.</source>
         <translation>Der UDP-Port muss zwischen 1 und 65535 liegen.</translation>
     </message>
     <message>
         <source>Connections</source>
         <translation>Verbindungen</translation>
-    </message>
-    <message>
-        <source>Custom connection</source>
-        <translation>Benutzerdefinierte Verbindung</translation>
     </message>
     <message>
         <source>Cancel</source>
@@ -1823,8 +1858,20 @@
         <translation>Verbinden</translation>
     </message>
     <message>
-        <source>Enter a PC address or hostname. Pick Satellite or Moonlight, or leave Auto to detect by port.</source>
-        <translation>Gib eine PC-Adresse oder einen Hostnamen ein. Wähle Satellit oder Moonlight, oder belasse Automatisch für die Erkennung über den Port.</translation>
+        <source>Sunshine / Apollo</source>
+        <translation>Sunshine / Apollo</translation>
+    </message>
+    <message>
+        <source>Punktfunk</source>
+        <translation>Punktfunk</translation>
+    </message>
+    <message>
+        <source>Connect by address</source>
+        <translation>Über Adresse verbinden</translation>
+    </message>
+    <message>
+        <source>Enter an IP address or hostname. Dish checks Satellite, Sunshine, Apollo, and compatible hosts automatically.</source>
+        <translation>Gib eine IP-Adresse oder einen Hostnamen ein. Dish prüft automatisch Satellite, Sunshine, Apollo und kompatible Hosts.</translation>
     </message>
     <message>
         <source>192.168.1.50 or hostname[:port]</source>
@@ -1839,28 +1886,28 @@
         <translation>Name (optional)</translation>
     </message>
     <message>
-        <source>Host name</source>
-        <translation>Hostname</translation>
+        <source>PC name</source>
+        <translation>PC-Name</translation>
     </message>
     <message>
-        <source>Hide UDP streaming port</source>
-        <translation>UDP-Streaming-Port ausblenden</translation>
+        <source>Hide advanced</source>
+        <translation>Erweitert ausblenden</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Erweitert</translation>
+    </message>
+    <message>
+        <source>Protocol</source>
+        <translation>Protokoll</translation>
     </message>
     <message>
         <source>Custom UDP streaming port (default 9876)</source>
         <translation>Eigener UDP-Streaming-Port (Standard 9876)</translation>
     </message>
     <message>
-        <source>UDP streaming port (default 9876)</source>
-        <translation>UDP-Streaming-Port (Standard 9876)</translation>
-    </message>
-    <message>
         <source>UDP streaming port</source>
         <translation>UDP-Streaming-Port</translation>
-    </message>
-    <message>
-        <source>Satellite uses IPv4 over LAN or Tailscale (HTTPS control port 9443, UDP streaming port 9876). Use Moonlight or port 47989 for Sunshine, Apollo, or Wolf.</source>
-        <translation>Satellite verwendet IPv4 über LAN oder Tailscale (HTTPS-Steuerport 9443, UDP-Streaming-Port 9876). Nutze Moonlight oder Port 47989 für Sunshine, Apollo oder Wolf.</translation>
     </message>
     <message>
         <source>Connecting…</source>
@@ -1874,8 +1921,8 @@
         <translation>Totzonen &amp; Bewegung</translation>
     </message>
     <message>
-        <source>Per-device tuning — applied live</source>
-        <translation>Feinabstimmung pro Gerät — live angewendet</translation>
+        <source>Per-device tuning, applied live</source>
+        <translation>Gerätespezifische Anpassung, sofort wirksam</translation>
     </message>
     <message>
         <source>Connect a controller to adjust its dead zones.</source>
@@ -1902,14 +1949,6 @@
         <translation>Bewegung weiterleiten (Gyro)</translation>
     </message>
     <message>
-        <source>Send gyroscope and accelerometer readings to the host.</source>
-        <translation>Sendet Gyroskop- und Beschleunigungsmesswerte an den Host.</translation>
-    </message>
-    <message>
-        <source>Motion forwarding unavailable — this device has no gyroscope.</source>
-        <translation>Bewegungsweiterleitung nicht verfügbar — dieses Gerät hat kein Gyroskop.</translation>
-    </message>
-    <message>
         <source>No controllers connected</source>
         <translation>Keine Controller verbunden</translation>
     </message>
@@ -1920,6 +1959,14 @@
     <message>
         <source>Reset dead zones for %1</source>
         <translation>Totzonen für %1 zurücksetzen</translation>
+    </message>
+    <message>
+        <source>Send gyroscope and accelerometer readings to the PC.</source>
+        <translation>Gyroskop- und Beschleunigungssensor-Daten an den PC senden.</translation>
+    </message>
+    <message>
+        <source>Motion forwarding unavailable. This device has no gyroscope.</source>
+        <translation>Bewegungsweiterleitung nicht verfügbar. Dieses Gerät hat kein Gyroskop.</translation>
     </message>
     <message>
         <source>Overrides are stored per device and take effect immediately.</source>
@@ -2582,10 +2629,6 @@
         <translation>Dish unterstützen</translation>
     </message>
     <message>
-        <source>Dish is free and open source — donations keep it that way</source>
-        <translation>Dish ist kostenlos und Open Source — Spenden halten es so</translation>
-    </message>
-    <message>
         <source>Support the project</source>
         <translation>Projekt unterstützen</translation>
     </message>
@@ -2598,8 +2641,16 @@
         <translation>Wiederkehrend</translation>
     </message>
     <message>
+        <source>Dish is free and open source. Donations keep it that way.</source>
+        <translation>Dish ist kostenlos und Open Source. Spenden sorgen dafür, dass es so bleibt.</translation>
+    </message>
+    <message>
         <source>Card, PayPal, GitHub credit</source>
         <translation>Karte, PayPal, GitHub-Guthaben</translation>
+    </message>
+    <message>
+        <source>Tip jar. Buy us a coffee, no account required. Ko-fi takes no cut on one-time tips.</source>
+        <translation>Kaffeekasse. Spendiere uns einen Kaffee, kein Konto nötig. Ko-fi behält bei einmaligen Spenden nichts ein.</translation>
     </message>
     <message>
         <source>One-time</source>
@@ -2610,28 +2661,12 @@
         <translation>Karte, Apple Pay, Google Pay, PayPal</translation>
     </message>
     <message>
-        <source>Dish, Satellite, and every client are free, open source, ad-free, and analytics-free. No paywalled features, no upsells — donations are what keep them true.</source>
-        <translation>Dish, Satellite und jeder Client sind kostenlos, Open Source, werbefrei und analysefrei. Keine Paywall-Features, keine Upsells — Spenden sind das, was dafür sorgt, dass es so bleibt.</translation>
-    </message>
-    <message>
         <source>Sponsor on GitHub Sponsors</source>
         <translation>Auf GitHub Sponsors sponsern</translation>
     </message>
     <message>
-        <source>Recommended — lowest fees, matched by GitHub where eligible.</source>
-        <translation>Empfohlen — niedrigste Gebühren, von GitHub verdoppelt, wo förderfähig.</translation>
-    </message>
-    <message>
-        <source>Thank you. Every dollar, every star, every shared link. — Emir</source>
-        <translation>Danke. Jeder Euro, jeder Stern, jeder geteilte Link. — Emir</translation>
-    </message>
-    <message>
         <source>Monthly sponsorship, processed by GitHub. Lowest fees, no platform cut, and the most stable way to support Dish month after month.</source>
         <translation>Monatliches Sponsoring, abgewickelt über GitHub. Niedrigste Gebühren, keine Plattformbeteiligung und der stabilste Weg, Dish Monat für Monat zu unterstützen.</translation>
-    </message>
-    <message>
-        <source>Tip jar. Buy us a coffee, no account required — Ko-fi takes no cut on one-time tips.</source>
-        <translation>Trinkgeldkasse. Spendier uns einen Kaffee, kein Konto nötig — Ko-fi nimmt bei einmaligen Trinkgeldern keine Gebühr.</translation>
     </message>
     <message>
         <source>Either</source>
@@ -2640,6 +2675,18 @@
     <message>
         <source>Card, Apple Pay, Google Pay</source>
         <translation>Karte, Apple Pay, Google Pay</translation>
+    </message>
+    <message>
+        <source>Dish, Satellite, and every client are free, open source, ad-free, and analytics-free. No paywalled features, no upsells. Donations are what keep them true.</source>
+        <translation>Dish, Satellite und jeder Client sind kostenlos, Open Source, werbefrei und ohne Analyse-Tracking. Keine Paywalls, keine Upsells. Spenden halten das so.</translation>
+    </message>
+    <message>
+        <source>Recommended: lowest fees, matched by GitHub where eligible.</source>
+        <translation>Empfohlen: geringste Gebühren, von GitHub bei Eignung aufgestockt.</translation>
+    </message>
+    <message>
+        <source>Thank you. Every dollar, every star, every shared link. Emir</source>
+        <translation>Danke. Jeder Dollar, jeder Stern, jeder geteilte Link. Emir</translation>
     </message>
     <message>
         <source>Recommended</source>
@@ -2658,6 +2705,10 @@
         <translation>Wofür deine Spende verwendet wird</translation>
     </message>
     <message>
+        <source>&lt;b&gt;Hosting:&lt;/b&gt; dish.tinkernorth.com and every signed-installer mirror. &lt;b&gt;Code signing:&lt;/b&gt; the EV certificate that keeps SmartScreen friendly, renewed yearly. &lt;b&gt;Store fees:&lt;/b&gt; listings and policy upkeep. &lt;b&gt;Time:&lt;/b&gt; honest answer, most of it.</source>
+        <translation>&lt;b&gt;Hosting:&lt;/b&gt; dish.tinkernorth.com und alle Spiegel für signierte Installer. &lt;b&gt;Codesignatur:&lt;/b&gt; das jährlich erneuerte EV-Zertifikat für SmartScreen. &lt;b&gt;Store-Gebühren:&lt;/b&gt; Einträge und Pflege. &lt;b&gt;Zeit:&lt;/b&gt; ehrlich gesagt der größte Teil.</translation>
+    </message>
+    <message>
         <source>GitHub Sponsors</source>
         <translation>GitHub Sponsors</translation>
     </message>
@@ -2672,10 +2723,6 @@
     <message>
         <source>Quick one-time gift or a monthly membership. Great if you don’t have a GitHub account.</source>
         <translation>Schnelles Einmal-Geschenk oder eine monatliche Mitgliedschaft. Ideal, wenn du kein GitHub-Konto hast.</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;Hosting&lt;/b&gt; — dish.tinkernorth.com and every signed-installer mirror. &lt;b&gt;Code signing&lt;/b&gt; — the EV certificate that keeps SmartScreen friendly, renewed yearly. &lt;b&gt;Store fees&lt;/b&gt; — listings and policy upkeep. &lt;b&gt;Time&lt;/b&gt; — honest answer: most of it.</source>
-        <translation>&lt;b&gt;Hosting&lt;/b&gt; — dish.tinkernorth.com und jeder signierte Installer-Mirror. &lt;b&gt;Code-Signing&lt;/b&gt; — das EV-Zertifikat, das SmartScreen freundlich stimmt, jährlich erneuert. &lt;b&gt;Store-Gebühren&lt;/b&gt; — Einträge und Richtlinienpflege. &lt;b&gt;Zeit&lt;/b&gt; — ehrliche Antwort: das meiste davon.</translation>
     </message>
 </context>
 <context>
@@ -2996,6 +3043,21 @@
     </message>
 </context>
 <context>
+    <name>HandheldPromptBar</name>
+    <message>
+        <source>Select</source>
+        <translation>Auswählen</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Zurück</translation>
+    </message>
+    <message>
+        <source>Switch tab</source>
+        <translation>Tab wechseln</translation>
+    </message>
+</context>
+<context>
     <name>HelpScreen</name>
     <message>
         <source>CONCEPTS</source>
@@ -3014,12 +3076,20 @@
         <translation>Was ist Satellite?</translation>
     </message>
     <message>
+        <source>Satellite is a small, free, open-source program that runs on your PC. It receives input from Dish over Wi-Fi and presents itself to that PC’s games as a regular controller. Without Satellite, games can’t see your controller. Install it from dish.tinkernorth.com/downloads/satellite.</source>
+        <translation>Satellite ist ein kleines, kostenloses Open-Source-Programm für deinen PC. Es empfängt Eingaben von Dish über WLAN und meldet sich bei Spielen als regulärer Controller an. Ohne Satellite sehen Spiele deinen Controller nicht. Lade es unter dish.tinkernorth.com/downloads/satellite herunter.</translation>
+    </message>
+    <message>
+        <source>Motion is a controller’s gyroscope used as aim assist, forwarded as the gyro inside a PlayStation pad. The touchpad forwards a DualSense or PlayStation 4 controller touchpad. Both need a PlayStation-style controller and a Satellite connection.</source>
+        <translation>Bewegung nutzt das Gyroskop eines Controllers zum Zielen und leitet es als Gyroskop eines PlayStation-Controllers weiter. Das Touchpad leitet das Touchpad eines DualSense- oder PlayStation-4-Controllers weiter. Beides erfordert einen PlayStation-Typ und eine Satellite-Verbindung.</translation>
+    </message>
+    <message>
         <source>BEST PERFORMANCE</source>
         <translation>BESTE LEISTUNG</translation>
     </message>
     <message>
-        <source>Both PCs on the same router, wired Ethernet where you can, 5 GHz Wi-Fi otherwise. Dish needs this PC and the host PC on the same local network — it sends input as small UDP packets, so a fast LAN keeps the delay tiny.</source>
-        <translation>Beide PCs am selben Router, kabelgebundenes Ethernet wo es geht, sonst 5-GHz-WLAN. Dish braucht diesen PC und den Host-PC im selben lokalen Netzwerk — Eingaben gehen als kleine UDP-Pakete raus, ein schnelles LAN hält die Verzögerung also winzig.</translation>
+        <source>Motion needs three things: a Satellite connection, a controller with a gyroscope (DualSense, PlayStation 4, or Switch Pro), and a PlayStation-style controller type on the slot. Switch the emulated type to PlayStation to enable the motion channel.</source>
+        <translation>Bewegung braucht drei Dinge: eine Satellite-Verbindung, einen Controller mit Gyroskop (DualSense, PlayStation 4 oder Switch Pro) und einen PlayStation-Typ im Slot. Stelle den emulierten Typ auf PlayStation um, um den Bewegungskanal zu aktivieren.</translation>
     </message>
     <message>
         <source>Is wired better than wireless?</source>
@@ -3034,16 +3104,20 @@
         <translation>FEHLERBEHEBUNG</translation>
     </message>
     <message>
+        <source>Check that Satellite is running on your PC (its tray icon should be visible). Confirm both devices are on the same network. Guest networks and 2.4 GHz vs 5 GHz on the same router count as different. Click Scan in Connections to retry.</source>
+        <translation>Prüfe, ob Satellite auf deinem PC läuft (das Tray-Symbol sollte sichtbar sein). Stelle sicher, dass beide Geräte im selben Netzwerk sind. Gastnetzwerke oder getrennte 2,4-GHz-/5-GHz-Netze zählen als verschieden. Klicke in Verbindungen auf Suchen.</translation>
+    </message>
+    <message>
         <source>My PIN keeps getting rejected.</source>
         <translation>Meine PIN wird immer wieder abgelehnt.</translation>
     </message>
     <message>
-        <source>My controller keeps disconnecting mid-game.</source>
-        <translation>Mein Controller trennt sich immer wieder mitten im Spiel.</translation>
+        <source>The PIN is shown by Satellite on your PC and changes if you restart it. Check the digits right before you type, and make sure you’re pairing with the right Satellite if more than one is listed.</source>
+        <translation>Die PIN wird von Satellite auf deinem PC angezeigt und ändert sich nach einem Neustart. Prüfe die Ziffern direkt vor der Eingabe und achte bei mehreren Einträgen auf den richtigen Satellite.</translation>
     </message>
     <message>
-        <source>Motion needs three things: a Satellite connection, a controller with a gyroscope (DualSense, DualShock 4, Switch Pro), and a PlayStation-style controller type on the slot. Switch the emulated type to PlayStation to enable the motion channel.</source>
-        <translation>Bewegung braucht drei Dinge: eine Satellite-Verbindung, einen Controller mit Gyroskop (DualSense, DualShock 4, Switch Pro) und einen Controller-Typ im PlayStation-Stil auf dem Slot. Stelle den emulierten Typ auf PlayStation um, um den Bewegungskanal zu aktivieren.</translation>
+        <source>My controller keeps disconnecting mid-game.</source>
+        <translation>Mein Controller trennt sich immer wieder mitten im Spiel.</translation>
     </message>
     <message>
         <source>ABOUT DISH</source>
@@ -3060,6 +3134,10 @@
     <message>
         <source>What does Dish collect?</source>
         <translation>Was erfasst Dish?</translation>
+    </message>
+    <message>
+        <source>Almost nothing. Dish doesn’t send gameplay or controller input anywhere except your PC on your local network. Anonymous crash reports are on by default and can be turned off (Settings → Diagnostics). See the privacy policy for the full list.</source>
+        <translation>Fast nichts. Dish sendet Spiel- und Controller-Eingaben ausschließlich an deinen PC im lokalen Netzwerk. Anonyme Absturzberichte sind standardmäßig aktiv und lassen sich abschalten (Einstellungen → Diagnose). Die vollständige Liste steht in der Datenschutzerklärung.</translation>
     </message>
     <message>
         <source>LINKS</source>
@@ -3086,24 +3164,16 @@
         <translation>Was ist Bewegung und was ist das Touchpad?</translation>
     </message>
     <message>
-        <source>Motion is a controller’s gyroscope used as aim assist, forwarded as the gyro inside a PlayStation pad. The touchpad forwards a DualSense / DualShock 4 touchpad. Both need a PlayStation-style controller and a Satellite connection.</source>
-        <translation>Bewegung ist das Gyroskop eines Controllers als Zielhilfe, weitergeleitet als das Gyro in einem PlayStation-Pad. Das Touchpad leitet ein DualSense- / DualShock-4-Touchpad weiter. Beides braucht einen Controller im PlayStation-Stil und eine Satellite-Verbindung.</translation>
-    </message>
-    <message>
         <source>What’s the best setup for low latency?</source>
         <translation>Was ist das beste Setup für niedrige Latenz?</translation>
     </message>
     <message>
+        <source>Both PCs on the same router, wired Ethernet where you can, 5 GHz Wi-Fi otherwise. Dish needs this device and your PC on the same local network. It sends input as small UDP packets, so a fast LAN keeps the delay tiny.</source>
+        <translation>Beide Geräte am selben Router, möglichst per Ethernet-Kabel, sonst über 5-GHz-WLAN. Dish benötigt dieses Gerät und deinen PC im selben lokalen Netzwerk. Eingaben gehen als kleine UDP-Pakete raus, daher hält ein schnelles LAN die Verzögerung minimal.</translation>
+    </message>
+    <message>
         <source>Dish can’t find any satellites. What now?</source>
         <translation>Dish findet keine Satelliten. Was nun?</translation>
-    </message>
-    <message>
-        <source>Check that Satellite is running on the host PC (its tray icon should be visible). Confirm both PCs are on the same network. Guest networks and 2.4 GHz vs 5 GHz on the same router count as different. Click Scan in Connections to retry.</source>
-        <translation>Prüfe, ob Satellite auf dem Host-PC läuft (das Symbol in der Taskleiste sollte sichtbar sein). Stelle sicher, dass beide PCs im selben Netzwerk sind. Gastnetzwerke sowie 2,4 GHz und 5 GHz am selben Router zählen als verschiedene Netzwerke. Klicke unter Verbindungen auf Suchen, um es erneut zu versuchen.</translation>
-    </message>
-    <message>
-        <source>The PIN is shown by Satellite on the host PC and changes if you restart it. Check the digits right before you type, and make sure you’re pairing with the right Satellite if more than one is listed.</source>
-        <translation>Die PIN wird von Satellite auf dem Host-PC angezeigt und ändert sich, wenn du es neu startest. Prüfe die Ziffern direkt vor der Eingabe und achte darauf, dass du dich mit dem richtigen Satellite koppelst, falls mehrere aufgelistet sind.</translation>
     </message>
     <message>
         <source>Most disconnects come from Wi-Fi switching bands or the controller’s own wireless dropping. Prefer wired Ethernet on both PCs and a wired controller. Dish keeps the session alive while the app is open.</source>
@@ -3112,14 +3182,6 @@
     <message>
         <source>Motion (gyro aim) isn’t working.</source>
         <translation>Bewegung (Gyro-Zielen) funktioniert nicht.</translation>
-    </message>
-    <message>
-        <source>Almost nothing. Dish doesn’t send gameplay or controller input anywhere except the host PC on your local network. Anonymous crash reports are on by default and can be turned off (Settings → Diagnostics). See the privacy policy for the full list.</source>
-        <translation>Fast nichts. Dish sendet Spielgeschehen und Controller-Eingaben nirgendwohin außer an den Host-PC in deinem lokalen Netzwerk. Anonyme Absturzberichte sind standardmäßig aktiviert und lassen sich abschalten (Einstellungen → Diagnose). Die vollständige Liste findest du in der Datenschutzerklärung.</translation>
-    </message>
-    <message>
-        <source>Satellite is a small, free, open-source program that runs on the host PC. It receives input from Dish over Wi-Fi and presents itself to that PC’s games as a regular controller. Without Satellite, games can’t see your controller. Install it from dish.tinkernorth.com/downloads/satellite.</source>
-        <translation>Satellite ist ein kleines, kostenloses Open-Source-Programm, das auf dem Host-PC läuft. Es empfängt Eingaben von Dish über WLAN und meldet sich bei den Spielen dieses PCs als ganz normaler Controller an. Ohne Satellite können Spiele deinen Controller nicht sehen. Installiere es von dish.tinkernorth.com/downloads/satellite.</translation>
     </message>
 </context>
 <context>
@@ -3204,6 +3266,14 @@
     <message>
         <source>Open</source>
         <translation>Öffnen</translation>
+    </message>
+    <message>
+        <source>All apps</source>
+        <translation>Alle Apps</translation>
+    </message>
+    <message>
+        <source>Wake PC</source>
+        <translation>PC aufwecken</translation>
     </message>
     <message>
         <source>Show window</source>
@@ -3800,8 +3870,8 @@
         <translation>Vibration</translation>
     </message>
     <message>
-        <source>Direct mode can’t drive it — switch the connection to Standard.</source>
-        <translation>Der Direktmodus kann das nicht ansteuern — wechsle die Verbindung zu Standard.</translation>
+        <source>Direct mode can’t drive it. Switch the connection to Standard.</source>
+        <translation>Der Direktmodus kann das nicht ansteuern. Wechsle die Verbindung auf Standard.</translation>
     </message>
     <message>
         <source>Gyro</source>
@@ -4272,8 +4342,8 @@
         <translation>Toast · Fehler</translation>
     </message>
     <message>
-        <source>Server unreachable — has it moved networks?</source>
-        <translation>Server nicht erreichbar — hat er das Netzwerk gewechselt?</translation>
+        <source>Server unreachable. Has it moved networks?</source>
+        <translation>Server nicht erreichbar. Hat er das Netzwerk gewechselt?</translation>
     </message>
     <message>
         <source>Page</source>
@@ -4473,6 +4543,46 @@
         <translation>Dish</translation>
     </message>
     <message>
+        <source>PC</source>
+        <translation>PC</translation>
+    </message>
+    <message>
+        <source>Desktop</source>
+        <translation>Desktop</translation>
+    </message>
+    <message>
+        <source>Close app</source>
+        <translation>App schließen</translation>
+    </message>
+    <message>
+        <source>Close %1?</source>
+        <translation>%1 schließen?</translation>
+    </message>
+    <message>
+        <source>The PC asks the app to close. Anything not saved in the app may be lost.</source>
+        <translation>Der PC bittet die App, sich zu schließen. Nicht gespeicherte Daten können verloren gehen.</translation>
+    </message>
+    <message>
+        <source>The picture stops on every device when it has closed.</source>
+        <translation>Das Bild stoppt auf allen Geräten, sobald sie geschlossen ist.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Force close</source>
+        <translation>Schließen erzwingen</translation>
+    </message>
+    <message>
+        <source>Force close %1?</source>
+        <translation>Schließen von %1 erzwingen?</translation>
+    </message>
+    <message>
+        <source>Unsaved progress in %1 will be lost.</source>
+        <translation>Ungespeicherter Fortschritt in %1 geht verloren.</translation>
+    </message>
+    <message>
         <source>Streaming</source>
         <translation>Streaming</translation>
     </message>
@@ -4539,28 +4649,71 @@
         <translation>%1 hat nicht geantwortet. Prüfe, ob der Host eingeschaltet und in diesem Netzwerk ist.</translation>
     </message>
     <message>
-        <source>%1 turned the request down. Check that pairing is allowed on the host.</source>
-        <translation>%1 hat die Anfrage abgelehnt. Prüfe, ob Kopplung auf dem Host erlaubt ist.</translation>
+        <source>%1 turned the request down. Check that pairing is allowed on the PC.</source>
+        <translation>%1 hat die Anfrage abgelehnt. Prüfe, ob das Koppeln auf dem PC erlaubt ist.</translation>
+    </message>
+    <message>
+        <source>Check that the code went into the right PC, then try again.</source>
+        <translation>Prüfe, ob der Code auf dem richtigen PC eingegeben wurde, und versuche es erneut.</translation>
+    </message>
+    <message>
+        <source>Enter %1 in %2 on %3.</source>
+        <translation>Gib %1 in %2 auf %3 ein.</translation>
+    </message>
+    <message>
+        <source>Moonlight host</source>
+        <translation>Moonlight-Host</translation>
+    </message>
+    <message>
+        <source>Open %1 web UI</source>
+        <translation>%1-Weboberfläche öffnen</translation>
+    </message>
+    <message>
+        <source>Choose what this device can control in %1 on %2.</source>
+        <translation>Wähle in %1 auf %2 aus, was dieses Gerät steuern darf.</translation>
+    </message>
+    <message>
+        <source>Waiting for %1 to accept the PIN…</source>
+        <translation>Warte darauf, dass %1 die PIN akzeptiert…</translation>
     </message>
     <message>
         <source>Dish could not prepare its own identity for pairing. Try again.</source>
         <translation>Dish konnte seine eigene Identität für die Kopplung nicht vorbereiten. Versuche es erneut.</translation>
     </message>
     <message>
-        <source>Check that the code went into the right host, then try again.</source>
-        <translation>Prüfe, ob der Code beim richtigen Host gelandet ist, und versuche es erneut.</translation>
-    </message>
-    <message>
-        <source>Type %1 into the Moonlight or Sunshine page on %2.</source>
-        <translation>Gib %1 auf der Moonlight- oder Sunshine-Seite von %2 ein.</translation>
-    </message>
-    <message>
-        <source>Waiting for the host to accept the PIN…</source>
-        <translation>Warte darauf, dass der Host die PIN annimmt…</translation>
-    </message>
-    <message>
         <source>New code</source>
         <translation>Neuer Code</translation>
+    </message>
+</context>
+<context>
+    <name>OnScreenKeyboard</name>
+    <message>
+        <source>Esc</source>
+        <translation>Esc</translation>
+    </message>
+    <message>
+        <source>Bksp</source>
+        <translation>Rück</translation>
+    </message>
+    <message>
+        <source>Tab</source>
+        <translation>Tab</translation>
+    </message>
+    <message>
+        <source>Shift</source>
+        <translation>Umsch</translation>
+    </message>
+    <message>
+        <source>Enter</source>
+        <translation>Enter</translation>
+    </message>
+    <message>
+        <source>Space</source>
+        <translation>Leertaste</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Fertig</translation>
     </message>
 </context>
 <context>
@@ -4606,16 +4759,16 @@
         <translation>Warte auf die Bestätigung am Satelliten…</translation>
     </message>
     <message>
-        <source>Approved — connecting…</source>
-        <translation>Bestätigt — verbindet…</translation>
+        <source>Approved. Connecting…</source>
+        <translation>Bestätigt. Verbindung wird hergestellt…</translation>
+    </message>
+    <message>
+        <source>No approval. The code expired.</source>
+        <translation>Keine Bestätigung. Der Code ist abgelaufen.</translation>
     </message>
     <message>
         <source>The operator declined the pairing.</source>
         <translation>Die Kopplung wurde am Satelliten abgelehnt.</translation>
-    </message>
-    <message>
-        <source>No approval — the code expired.</source>
-        <translation>Keine Bestätigung — der Code ist abgelaufen.</translation>
     </message>
     <message>
         <source>This satellite&apos;s security identity changed. If it was reinstalled, forget it here and pair again.</source>
@@ -4762,10 +4915,6 @@
         <translation>Dieser PC ist nicht mehr gespeichert</translation>
     </message>
     <message>
-        <source>Moonlight</source>
-        <translation>Moonlight</translation>
-    </message>
-    <message>
         <source>Satellite</source>
         <translation>Satellit</translation>
     </message>
@@ -4902,10 +5051,6 @@
         <translation>v%1</translation>
     </message>
     <message>
-        <source>—</source>
-        <translation>—</translation>
-    </message>
-    <message>
         <source>Backend</source>
         <translation>Backend</translation>
     </message>
@@ -4932,6 +5077,14 @@
     <message>
         <source>Screen and sound</source>
         <translation>Bildschirm und Ton</translation>
+    </message>
+    <message>
+        <source>Stream quality</source>
+        <translation>Stream-Qualität</translation>
+    </message>
+    <message>
+        <source>All apps</source>
+        <translation>Alle Apps</translation>
     </message>
     <message>
         <source>Screen</source>
@@ -5102,10 +5255,6 @@
         <translation>%1 entfernen?</translation>
     </message>
     <message>
-        <source>Its pairing key is deleted — you’ll need to pair again.</source>
-        <translation>Der Kopplungsschlüssel wird gelöscht — du musst erneut koppeln.</translation>
-    </message>
-    <message>
         <source>Also stops the screen on %1.</source>
         <translation>Stoppt auch den Bildschirm auf %1.</translation>
     </message>
@@ -5123,6 +5272,26 @@
     <message>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Put PC to sleep</source>
+        <translation>PC in Standby versetzen</translation>
+    </message>
+    <message>
+        <source>Waking…</source>
+        <translation>Weckt auf…</translation>
+    </message>
+    <message>
+        <source>Wake PC</source>
+        <translation>PC aufwecken</translation>
+    </message>
+    <message>
+        <source>Unknown</source>
+        <translation>Unbekannt</translation>
+    </message>
+    <message>
+        <source>Its pairing key is deleted. You’ll need to pair again.</source>
+        <translation>Der Kopplungsschlüssel wurde gelöscht. Du musst neu koppeln.</translation>
     </message>
     <message>
         <source>Address or hostname</source>
@@ -5333,6 +5502,34 @@
         <translation>%1 · %2</translation>
     </message>
     <message>
+        <source>Sound muted</source>
+        <translation>Ton stumm</translation>
+    </message>
+    <message>
+        <source>Sound elsewhere</source>
+        <translation>Ton woanders</translation>
+    </message>
+    <message>
+        <source>Video packets are not arriving on UDP 9880. Check firewall rules on this device and your PC.</source>
+        <translation>Videopakete kommen auf UDP 9880 nicht an. Prüfe die Firewall-Regeln auf diesem Gerät und deinem PC.</translation>
+    </message>
+    <message>
+        <source>Network congestion is affecting stream smoothness.</source>
+        <translation>Netzwerküberlastung beeinträchtigt die Flüssigkeit des Streams.</translation>
+    </message>
+    <message>
+        <source>Hardware video decoding is unavailable. Using software decoding.</source>
+        <translation>Hardware-Videodekodierung nicht verfügbar. Software-Dekodierung wird verwendet.</translation>
+    </message>
+    <message>
+        <source>Lower bitrate</source>
+        <translation>Bitrate senken</translation>
+    </message>
+    <message>
+        <source>Switch to H.264</source>
+        <translation>Auf H.264 wechseln</translation>
+    </message>
+    <message>
         <source>Mute</source>
         <translation>Stumm</translation>
     </message>
@@ -5353,8 +5550,76 @@
         <translation>Ton nicht unterstützt</translation>
     </message>
     <message>
+        <source>Telemetry · Compact</source>
+        <translation>Telemetrie · Kompakt</translation>
+    </message>
+    <message>
+        <source>Telemetry · Full</source>
+        <translation>Telemetrie · Vollständig</translation>
+    </message>
+    <message>
         <source>Resume</source>
         <translation>Fortsetzen</translation>
+    </message>
+    <message>
+        <source>Switch app</source>
+        <translation>App wechseln</translation>
+    </message>
+    <message>
+        <source>Input: Desktop</source>
+        <translation>Eingabe: Desktop</translation>
+    </message>
+    <message>
+        <source>Input: Game</source>
+        <translation>Eingabe: Spiel</translation>
+    </message>
+    <message>
+        <source>Quick settings</source>
+        <translation>Schnelleinstellungen</translation>
+    </message>
+    <message>
+        <source>Special keys</source>
+        <translation>Sondertasten</translation>
+    </message>
+    <message>
+        <source>Alt+Tab</source>
+        <translation>Alt+Tab</translation>
+    </message>
+    <message>
+        <source>Start / Win</source>
+        <translation>Start / Win</translation>
+    </message>
+    <message>
+        <source>Ctrl+Alt+Del</source>
+        <translation>Strg+Alt+Entf</translation>
+    </message>
+    <message>
+        <source>Alt+F4</source>
+        <translation>Alt+F4</translation>
+    </message>
+    <message>
+        <source>Task Manager (Ctrl+Shift+Esc)</source>
+        <translation>Task-Manager (Strg+Umschalt+Esc)</translation>
+    </message>
+    <message>
+        <source>F11</source>
+        <translation>F11</translation>
+    </message>
+    <message>
+        <source>Escape</source>
+        <translation>Escape</translation>
+    </message>
+    <message>
+        <source>Print Screen</source>
+        <translation>Druck</translation>
+    </message>
+    <message>
+        <source>Keyboard</source>
+        <translation>Tastatur</translation>
+    </message>
+    <message>
+        <source>Send Guide</source>
+        <translation>Guide senden</translation>
     </message>
     <message>
         <source>Leave stream</source>
@@ -5369,6 +5634,10 @@
         <translation>Beenden erzwingen</translation>
     </message>
     <message>
+        <source>Select</source>
+        <translation>Auswählen</translation>
+    </message>
+    <message>
         <source>Telemetry</source>
         <translation>Telemetrie</translation>
     </message>
@@ -5379,6 +5648,149 @@
     <message>
         <source>Full screen</source>
         <translation>Vollbild</translation>
+    </message>
+</context>
+<context>
+    <name>PlayQuickSettingsDrawer</name>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>1280×800 90</source>
+        <translation>1280×800 90</translation>
+    </message>
+    <message>
+        <source>1080p 60</source>
+        <translation>1080p 60</translation>
+    </message>
+    <message>
+        <source>1080p 120</source>
+        <translation>1080p 120</translation>
+    </message>
+    <message>
+        <source>1440p 60</source>
+        <translation>1440p 60</translation>
+    </message>
+    <message>
+        <source>1440p 120</source>
+        <translation>1440p 120</translation>
+    </message>
+    <message>
+        <source>4K 60</source>
+        <translation>4K 60</translation>
+    </message>
+    <message>
+        <source>4K 120</source>
+        <translation>4K 120</translation>
+    </message>
+    <message>
+        <source>20 Mbps</source>
+        <translation>20 Mbit/s</translation>
+    </message>
+    <message>
+        <source>50 Mbps</source>
+        <translation>50 Mbit/s</translation>
+    </message>
+    <message>
+        <source>100 Mbps</source>
+        <translation>100 Mbit/s</translation>
+    </message>
+    <message>
+        <source>150 Mbps</source>
+        <translation>150 Mbit/s</translation>
+    </message>
+    <message>
+        <source>250 Mbps</source>
+        <translation>250 Mbit/s</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Aus</translation>
+    </message>
+    <message>
+        <source>Lowest latency</source>
+        <translation>Niedrigste Latenz</translation>
+    </message>
+    <message>
+        <source>Balanced</source>
+        <translation>Ausgewogen</translation>
+    </message>
+    <message>
+        <source>Smooth</source>
+        <translation>Flüssig</translation>
+    </message>
+    <message>
+        <source>AV1</source>
+        <translation>AV1</translation>
+    </message>
+    <message>
+        <source>HEVC</source>
+        <translation>HEVC</translation>
+    </message>
+    <message>
+        <source>H.264</source>
+        <translation>H.264</translation>
+    </message>
+    <message>
+        <source>PyroWave</source>
+        <translation>PyroWave</translation>
+    </message>
+    <message>
+        <source>Stereo</source>
+        <translation>Stereo</translation>
+    </message>
+    <message>
+        <source>5.1</source>
+        <translation>5.1</translation>
+    </message>
+    <message>
+        <source>7.1</source>
+        <translation>7.1</translation>
+    </message>
+    <message>
+        <source>Stream quality</source>
+        <translation>Stream-Qualität</translation>
+    </message>
+    <message>
+        <source>Automatic · tuned for your display and network</source>
+        <translation>Automatisch · abgestimmt auf dein Display und Netzwerk</translation>
+    </message>
+    <message>
+        <source>Custom overrides active</source>
+        <translation>Benutzerdefinierte Vorgaben aktiv</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Fertig</translation>
+    </message>
+    <message>
+        <source>Resolution &amp; refresh</source>
+        <translation>Auflösung &amp; Bildwiederholrate</translation>
+    </message>
+    <message>
+        <source>Bitrate limit</source>
+        <translation>Bitratenlimit</translation>
+    </message>
+    <message>
+        <source>HDR</source>
+        <translation>HDR</translation>
+    </message>
+    <message>
+        <source>Frame pacing</source>
+        <translation>Bildtaktung</translation>
+    </message>
+    <message>
+        <source>Codec</source>
+        <translation>Codec</translation>
+    </message>
+    <message>
+        <source>Sound format</source>
+        <translation>Tonformat</translation>
+    </message>
+    <message>
+        <source>Reset to Auto</source>
+        <translation>Auf Auto zurücksetzen</translation>
     </message>
 </context>
 <context>
@@ -5756,6 +6168,18 @@
         <translation>System</translation>
     </message>
     <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>Desktop</source>
+        <translation>Desktop</translation>
+    </message>
+    <message>
+        <source>Handheld</source>
+        <translation>Handheld</translation>
+    </message>
+    <message>
         <source>Follow game</source>
         <translation>Spiel folgen</translation>
     </message>
@@ -5892,6 +6316,14 @@
         <translation>Folge der Textskalierung deines Desktops oder wähle eine feste Skalierung bis 225 %. Aktiv: %1 %.</translation>
     </message>
     <message>
+        <source>Layout</source>
+        <translation>Layout</translation>
+    </message>
+    <message>
+        <source>Auto switches to Handheld Mode in SteamOS Gaming Mode or on supported gaming handhelds.</source>
+        <translation>Wechselt im SteamOS-Gaming-Modus oder auf unterstützten Gaming-Handhelds automatisch in den Handheld-Modus.</translation>
+    </message>
+    <message>
         <source>Forwarded features</source>
         <translation>Weitergeleitete Funktionen</translation>
     </message>
@@ -5998,6 +6430,38 @@
     <message>
         <source>70-dish-hidraw.rules is installed. Supported USB controllers can use Direct raw-HID mode.</source>
         <translation>70-dish-hidraw.rules ist installiert. Unterstützte USB-Controller können den Direct-Raw-HID-Modus nutzen.</translation>
+    </message>
+    <message>
+        <source>Clipboard sync in Desktop Mode</source>
+        <translation>Zwischenablage im Desktop-Modus synchronisieren</translation>
+    </message>
+    <message>
+        <source>Allow copying and pasting plain text between this device and the PC during Desktop Mode sessions.</source>
+        <translation>Erlaubt das Kopieren und Einfügen von Klartext zwischen diesem Gerät und dem PC während Desktop-Modus-Sitzungen.</translation>
+    </message>
+    <message>
+        <source>Steam Gaming Mode</source>
+        <translation>Steam-Gaming-Modus</translation>
+    </message>
+    <message>
+        <source>Add Dish as a non-Steam app with artwork and a gamepad input template so you can launch it directly from Steam Gaming Mode.</source>
+        <translation>Füge Dish mit Artwork und Gamepad-Vorlage als Nicht-Steam-App hinzu, um es direkt aus dem Steam-Gaming-Modus zu starten.</translation>
+    </message>
+    <message>
+        <source>Add Dish to Steam Gaming Mode</source>
+        <translation>Dish zum Steam-Gaming-Modus hinzufügen</translation>
+    </message>
+    <message>
+        <source>Dish shortcut refreshed in Steam. Restart Steam to see updates.</source>
+        <translation>Dish-Verknüpfung in Steam aktualisiert. Starte Steam neu, um die Änderungen zu sehen.</translation>
+    </message>
+    <message>
+        <source>Added Dish to Steam. Restart Steam to see it in Gaming Mode.</source>
+        <translation>Dish wurde zu Steam hinzugefügt. Starte Steam neu, um es im Gaming-Modus zu sehen.</translation>
+    </message>
+    <message>
+        <source>Couldn’t add Dish to Steam: %1</source>
+        <translation>Dish konnte nicht zu Steam hinzugefügt werden: %1</translation>
     </message>
     <message>
         <source>Updates and controller database</source>
@@ -6277,20 +6741,28 @@
         <translation>bitte wählen</translation>
     </message>
     <message>
+        <source>Not set</source>
+        <translation>Nicht festgelegt</translation>
+    </message>
+    <message>
+        <source>as default</source>
+        <translation>als Standard</translation>
+    </message>
+    <message>
+        <source>Direct wasn’t available. %1 is bound over Standard.</source>
+        <translation>Direktmodus war nicht verfügbar. %1 ist über Standard verbunden.</translation>
+    </message>
+    <message>
+        <source>Controller bound. %1 is live on %2.</source>
+        <translation>Controller verbunden. %1 ist auf %2 aktiv.</translation>
+    </message>
+    <message>
         <source>Searching…</source>
         <translation>Suche läuft…</translation>
     </message>
     <message>
         <source>binding…</source>
         <translation>wird zugeordnet…</translation>
-    </message>
-    <message>
-        <source>—</source>
-        <translation>—</translation>
-    </message>
-    <message>
-        <source>as —</source>
-        <translation>als —</translation>
     </message>
     <message>
         <source>as %1 · %2</source>
@@ -6311,14 +6783,6 @@
     <message>
         <source>%1 refused the binding. Try again.</source>
         <translation>%1 hat die Zuordnung abgelehnt. Versuche es erneut.</translation>
-    </message>
-    <message>
-        <source>Direct wasn’t available — %1 is bound over Standard.</source>
-        <translation>Direkt war nicht verfügbar — %1 ist über Standard verknüpft.</translation>
-    </message>
-    <message>
-        <source>Controller bound — %1 is live on %2.</source>
-        <translation>Controller verknüpft — %1 ist auf %2 aktiv.</translation>
     </message>
     <message>
         <source>‹ Back</source>
@@ -6392,12 +6856,12 @@
         <translation>ausstehend</translation>
     </message>
     <message>
-        <source>%1 — %2 · %3</source>
-        <translation>%1 — %2 · %3</translation>
+        <source>%1: %2 · %3</source>
+        <translation>%1: %2 · %3</translation>
     </message>
     <message>
-        <source>%1 — %2</source>
-        <translation>%1 — %2</translation>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
     </message>
 </context>
 <context>
@@ -6437,72 +6901,28 @@
 <context>
     <name>WelcomeScreen</name>
     <message>
-        <source>Welcome</source>
-        <translation>Willkommen</translation>
+        <source>Welcome to Dish</source>
+        <translation>Willkommen bei Dish</translation>
     </message>
     <message>
-        <source>Your controller, on your PC</source>
-        <translation>Dein Controller, auf deinem PC</translation>
+        <source>Play your PC anywhere on your network</source>
+        <translation>Spiele deinen PC überall in deinem Netzwerk</translation>
     </message>
     <message>
-        <source>Dish forwards a real game controller plugged into this PC to another PC running Satellite, over your local network. Plug in a pad and it shows up ready to play.</source>
-        <translation>Dish leitet einen echten Gamecontroller, der an diesem PC steckt, über dein lokales Netzwerk an einen anderen PC weiter, auf dem Satellite läuft. Schließ ein Pad an und es ist spielbereit.</translation>
+        <source>Stream games and desktop apps from your PC with Satellite, Sunshine, or Apollo, or forward a controller plugged into this device with low latency.</source>
+        <translation>Streame Spiele und Desktop-Apps von deinem PC mit Satellite, Sunshine oder Apollo oder leite einen hier angeschlossenen Controller mit geringer Latenz weiter.</translation>
     </message>
     <message>
-        <source>How it works</source>
-        <translation>So funktioniert es</translation>
+        <source>Play on this device</source>
+        <translation>Auf diesem Gerät spielen</translation>
     </message>
     <message>
-        <source>A short hop over Wi-Fi</source>
-        <translation>Ein kurzer Sprung über WLAN</translation>
+        <source>Use as controller</source>
+        <translation>Als Controller nutzen</translation>
     </message>
     <message>
-        <source>One more thing</source>
-        <translation>Noch eine Sache</translation>
-    </message>
-    <message>
-        <source>Install Satellite on the host PC</source>
-        <translation>Satellite auf dem Host-PC installieren</translation>
-    </message>
-    <message>
-        <source>Satellite is free and open source. Grab it from dish.tinkernorth.com, run the installer, and Dish will find it automatically. You can finish this intro now and install Satellite later.</source>
-        <translation>Satellite ist kostenlos und Open Source. Hol es dir von dish.tinkernorth.com, führe den Installer aus, und Dish findet es automatisch. Du kannst diese Einführung jetzt abschließen und Satellite später installieren.</translation>
-    </message>
-    <message>
-        <source>Open download page</source>
-        <translation>Download-Seite öffnen</translation>
-    </message>
-    <message>
-        <source>Ready when you are</source>
-        <translation>Bereit, wenn du es bist</translation>
-    </message>
-    <message>
-        <source>Back</source>
-        <translation>Zurück</translation>
-    </message>
-    <message>
-        <source>Skip</source>
-        <translation>Überspringen</translation>
-    </message>
-    <message>
-        <source>Next</source>
-        <translation>Weiter</translation>
-    </message>
-    <message>
-        <source>Your controller’s button presses, sticks, and motion travel to a small free helper called Satellite running on the host PC. Satellite shows up to its games as a regular gamepad. No extra setup per game.</source>
-        <translation>Tastendrücke, Sticks und Bewegung deines Controllers wandern zu einem kleinen kostenlosen Helfer namens Satellite auf dem Host-PC. Für dessen Spiele erscheint Satellite als ganz normales Gamepad. Keine zusätzliche Einrichtung pro Spiel.</translation>
-    </message>
-    <message>
-        <source>You’re set</source>
-        <translation>Alles bereit</translation>
-    </message>
-    <message>
-        <source>Finish walks you through input, destination and binding — about a minute. You can also skip and do it later from Set up in the rail.</source>
-        <translation>„Fertig“ führt dich durch Eingabe, Ziel und Zuordnung — etwa eine Minute. Du kannst auch überspringen und es später über „Einrichten“ in der Navigationsleiste erledigen.</translation>
-    </message>
-    <message>
-        <source>Finish</source>
-        <translation>Fertig</translation>
+        <source>Install Satellite on your PC</source>
+        <translation>Satellite auf deinem PC installieren</translation>
     </message>
 </context>
 <context>
@@ -6520,8 +6940,8 @@
         <translation>nicht begonnen</translation>
     </message>
     <message>
-        <source>%1 — %2</source>
-        <translation>%1 — %2</translation>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
     </message>
     <message>
         <source>Input</source>
@@ -6558,10 +6978,6 @@
         <source>The scan keeps running while you read.</source>
         <translation>Die Suche läuft weiter, während du liest.</translation>
     </message>
-    <message>
-        <source>0 slots free — one pad will be unbound</source>
-        <translation>0 Slots frei — ein Pad verliert die Verknüpfung</translation>
-    </message>
     <message numerus="yes">
         <source>%n slots free</source>
         <translation>
@@ -6596,6 +7012,10 @@
     <message>
         <source>Looking for PCs on your network…</source>
         <translation>Suche nach PCs in deinem Netzwerk…</translation>
+    </message>
+    <message>
+        <source>0 slots free. One pad will be unbound.</source>
+        <translation>0 freie Plätze. Ein Controller wird gelöst.</translation>
     </message>
     <message>
         <source>Found on network</source>
@@ -6740,8 +7160,8 @@
         <translation>Es werden nur die Extras angezeigt, die Eingabe und Ziel beide unterstützen.</translation>
     </message>
     <message>
-        <source>%1 — %2</source>
-        <translation>%1 — %2</translation>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
     </message>
     <message>
         <source>Nothing here is saved yet. Everything travels with the bind on the next step.</source>
@@ -6781,10 +7201,6 @@
     <message>
         <source>Which controller?</source>
         <translation>Welcher Controller?</translation>
-    </message>
-    <message>
-        <source>Into any USB port, or turn on a pad already paired to this machine. The system sees it, and it appears here — there is no list to add it to.</source>
-        <translation>In einen beliebigen USB-Port, oder schalte ein Pad ein, das bereits mit diesem Rechner gekoppelt ist. Das System erkennt es und es erscheint hier — es gibt keine Liste, in die du es eintragen müsstest.</translation>
     </message>
     <message>
         <source>Each is drawn as the node it will become on Home, with what it can carry beside it.</source>
@@ -6827,24 +7243,16 @@
         <translation>Die Gamepad-Ebene des Systems. Keine Nachfrage.</translation>
     </message>
     <message>
-        <source>Read over Bluetooth — the system gamepad layer.</source>
-        <translation>Wird über Bluetooth gelesen — die Gamepad-Ebene des Systems.</translation>
+        <source>Nothing appearing? A pad the system itself doesn’t list won’t reach Dish either. Check your desktop’s own device settings first.</source>
+        <translation>Nichts zu sehen? Ein Controller, den das System selbst nicht auflistet, erreicht auch Dish nicht. Prüfe zuerst die Geräteeinstellungen deines Desktops.</translation>
     </message>
     <message>
         <source>Read through the system gamepad layer.</source>
         <translation>Wird über die Gamepad-Schicht des Systems gelesen.</translation>
     </message>
     <message>
-        <source>This machine has no Bluetooth adapter — plug a pad in over USB.</source>
-        <translation>Dieser Rechner hat keinen Bluetooth-Adapter — schließe ein Pad per USB an.</translation>
-    </message>
-    <message>
         <source>Bluetooth is off on this machine. Turn it on in your system settings to use a wireless pad, or plug one in over USB.</source>
         <translation>Bluetooth ist auf diesem Rechner aus. Schalte es in deinen Systemeinstellungen ein, um ein kabelloses Pad zu nutzen, oder schließe eines per USB an.</translation>
-    </message>
-    <message>
-        <source>Nothing appearing? A pad the system itself doesn’t list won’t reach Dish either — check your desktop’s own device settings first.</source>
-        <translation>Es erscheint nichts? Ein Pad, das das System selbst nicht auflistet, erreicht auch Dish nicht — sieh zuerst in den Geräteeinstellungen deines Desktops nach.</translation>
     </message>
     <message>
         <source>Recommended</source>
@@ -6859,16 +7267,28 @@
         <translation>Belegung geraten</translation>
     </message>
     <message>
-        <source>Not recognised — Direct would guess this pad’s layout. Try it, then switch if it feels off.</source>
-        <translation>Nicht erkannt — Direkt würde die Belegung dieses Pads erraten. Probier es aus und wechsle, wenn es sich falsch anfühlt.</translation>
-    </message>
-    <message>
         <source>Open Bluetooth settings ↗</source>
         <translation>Bluetooth-Einstellungen öffnen ↗</translation>
     </message>
     <message>
         <source>No rumble</source>
         <translation>Keine Vibration</translation>
+    </message>
+    <message>
+        <source>Into any USB port, or turn on a pad already paired to this machine. The system sees it, and it appears here with no list to add it to.</source>
+        <translation>In einen beliebigen USB-Anschluss stecken oder einen bereits gekoppelten Controller einschalten. Das System erkennt ihn und er erscheint sofort hier.</translation>
+    </message>
+    <message>
+        <source>Not recognised. Direct would guess this pad’s layout. Try it, then switch if it feels off.</source>
+        <translation>Nicht erkannt. Im Direktmodus wird das Layout dieses Controllers geschätzt. Probiere es aus und wechsle bei Bedarf.</translation>
+    </message>
+    <message>
+        <source>Read over Bluetooth through the system gamepad layer.</source>
+        <translation>Wird über Bluetooth durch die System-Gamepad-Schicht gelesen.</translation>
+    </message>
+    <message>
+        <source>This machine has no Bluetooth adapter. Plug a pad in over USB.</source>
+        <translation>Dieses Gerät hat keinen Bluetooth-Adapter. Schließe einen Controller per USB an.</translation>
     </message>
     <message>
         <source>Bluetooth is off on this machine. Flatpak apps cannot open system Bluetooth settings directly. Turn Bluetooth on in your desktop settings, or plug a controller in over USB.</source>
@@ -6978,8 +7398,8 @@
         <translation>Erhält</translation>
     </message>
     <message>
-        <source>%1 is full — %2 will be unbound when this binding lands.</source>
-        <translation>%1 ist voll — %2 wird getrennt, sobald diese Zuordnung greift.</translation>
+        <source>%1 is full. %2 will be unbound when this binding lands.</source>
+        <translation>%1 ist voll. %2 wird gelöst, sobald diese Zuordnung übernommen wird.</translation>
     </message>
     <message>
         <source>Nothing on %1 has changed yet. Bind is the first and only write.</source>
@@ -7288,8 +7708,8 @@
         <translation>Dish bittet %1, diesen Controller einzustecken. Manche Hosts überschreiben die Wahl.</translation>
     </message>
     <message>
-        <source>Pick the controller the PC should report. Each unlocks different extras — this pad limits all three the same way.</source>
-        <translation>Wähle den Controller, den der PC melden soll. Jeder schaltet andere Extras frei — dieses Pad begrenzt alle drei gleich.</translation>
+        <source>Pick the controller the PC should report. Each unlocks different extras, though this pad limits all three the same way.</source>
+        <translation>Wähle den Controller, den der PC melden soll. Jeder schaltet andere Extras frei, auch wenn dieser Controller alle drei gleich begrenzt.</translation>
     </message>
     <message>
         <source>Reading %1’s controller catalog…</source>
@@ -7331,14 +7751,6 @@
         <translation>%1 ist im Direktmodus geblieben.</translation>
     </message>
     <message>
-        <source>The satellite wouldn’t accept that controller — binding undone.</source>
-        <translation>Der Satellit hat diesen Controller nicht akzeptiert — Zuordnung rückgängig gemacht.</translation>
-    </message>
-    <message>
-        <source>That host is already running an app. Stop it on the host, then try again.</source>
-        <translation>Auf diesem Host läuft bereits eine App. Beende sie auf dem Host und versuche es dann erneut.</translation>
-    </message>
-    <message>
         <source>The Moonlight session ended.</source>
         <translation>Die Moonlight-Sitzung wurde beendet.</translation>
     </message>
@@ -7347,8 +7759,16 @@
         <translation>Diese Verbindung ist nicht mehr gespeichert.</translation>
     </message>
     <message>
-        <source>Couldn’t switch %1 to Direct mode — keeping it on Standard.</source>
-        <translation>%1 konnte nicht in den Direktmodus wechseln — bleibt im Standardmodus.</translation>
+        <source>The satellite wouldn’t accept that controller. Binding undone.</source>
+        <translation>Der Satellite hat diesen Controller nicht akzeptiert. Zuordnung rückgängig gemacht.</translation>
+    </message>
+    <message>
+        <source>That PC is already running an app. Stop it on the PC, then try again.</source>
+        <translation>Auf diesem PC läuft bereits eine App. Beende sie auf dem PC und versuche es erneut.</translation>
+    </message>
+    <message>
+        <source>Couldn’t switch %1 to Direct mode. Keeping it on Standard.</source>
+        <translation>%1 konnte nicht in den Direktmodus wechseln. Bleibt im Standardmodus.</translation>
     </message>
     <message>
         <source>Couldn’t return %1 to Standard mode.</source>
@@ -7357,6 +7777,10 @@
     <message>
         <source>This Steam Deck&apos;s controls</source>
         <translation>Die Bedienelemente dieses Steam Decks</translation>
+    </message>
+    <message>
+        <source>Built-in controls</source>
+        <translation>Integrierte Steuerung</translation>
     </message>
     <message>
         <source>Auto</source>
@@ -7375,12 +7799,12 @@
         <translation>Xbox</translation>
     </message>
     <message>
-        <source>Controller disconnected — its binding was removed.</source>
-        <translation>Controller getrennt — seine Zuordnung wurde entfernt.</translation>
+        <source>Controller disconnected. Its binding was removed.</source>
+        <translation>Controller getrennt. Seine Zuordnung wurde entfernt.</translation>
     </message>
     <message>
-        <source>Controller disconnected — unbound from %1.</source>
-        <translation>Controller getrennt — Verknüpfung mit %1 aufgehoben.</translation>
+        <source>Controller disconnected. Unbound from %1.</source>
+        <translation>Controller getrennt. Von %1 gelöst.</translation>
     </message>
 </context>
 <context>
@@ -7430,8 +7854,8 @@
 <context>
     <name>dish::net::WifiConnectionManager</name>
     <message>
-        <source>Server unreachable — check it&apos;s powered on and on the same Wi-Fi.</source>
-        <translation>Server nicht erreichbar — prüfe, ob er eingeschaltet und im selben WLAN ist.</translation>
+        <source>Server unreachable. Check it&apos;s powered on and on the same Wi-Fi.</source>
+        <translation>Server nicht erreichbar. Prüfe, ob er eingeschaltet und im selben WLAN ist.</translation>
     </message>
     <message>
         <source>That machine is reachable, but no satellite is listening on it. Start Satellite there, then try again.</source>
@@ -7584,6 +8008,18 @@
     <message>
         <source>Couldn’t open browser</source>
         <translation>Browser konnte nicht geöffnet werden</translation>
+    </message>
+    <message>
+        <source>Moonlight host</source>
+        <translation>Moonlight-Host</translation>
+    </message>
+    <message>
+        <source>Enter an IP address or hostname.</source>
+        <translation>Gib eine IP-Adresse oder einen Hostnamen ein.</translation>
+    </message>
+    <message>
+        <source>No PC answered at %1. Check that Satellite, Sunshine, or Apollo is running.</source>
+        <translation>Kein PC hat unter %1 geantwortet. Prüfe, ob Satellite, Sunshine oder Apollo läuft.</translation>
     </message>
     <message>
         <source>Enter an IPv4 address or hostname, optionally with :port.</source>
@@ -7889,6 +8325,14 @@
         <translation>Satellit</translation>
     </message>
     <message>
+        <source>Moonlight host</source>
+        <translation>Moonlight-Host</translation>
+    </message>
+    <message>
+        <source>Saved</source>
+        <translation>Gespeichert</translation>
+    </message>
+    <message>
         <source>Allowed</source>
         <translation>Erlaubt</translation>
     </message>
@@ -7924,6 +8368,18 @@
         <translation>Ein anderes Gerät hat den Ton übernommen</translation>
     </message>
     <message>
+        <source>Putting the PC to sleep.</source>
+        <translation>PC wird in den Standby versetzt.</translation>
+    </message>
+    <message>
+        <source>Allow remote sleep in Satellite on the PC first.</source>
+        <translation>Erlaube zuerst den Remote-Standby in Satellite auf dem PC.</translation>
+    </message>
+    <message>
+        <source>Couldn’t put the PC to sleep.</source>
+        <translation>Der PC konnte nicht in den Standby versetzt werden.</translation>
+    </message>
+    <message>
         <source>Couldn’t play the sound</source>
         <translation>Ton konnte nicht wiedergegeben werden</translation>
     </message>
@@ -7934,6 +8390,25 @@
     <message>
         <source>Sound stopped</source>
         <translation>Ton gestoppt</translation>
+    </message>
+</context>
+<context>
+    <name>dish::source::system::SteamShortcutInstaller</name>
+    <message>
+        <source>No local Steam profile was found.</source>
+        <translation>Es wurde kein lokales Steam-Profil gefunden.</translation>
+    </message>
+    <message>
+        <source>Dish shortcut updated. Restart Steam to see changes in Gaming Mode.</source>
+        <translation>Dish-Verknüpfung aktualisiert. Starte Steam neu, um die Änderungen im Gaming-Modus zu sehen.</translation>
+    </message>
+    <message>
+        <source>Dish added to Steam. Restart Steam to launch it from Gaming Mode.</source>
+        <translation>Dish wurde zu Steam hinzugefügt. Starte Steam neu, um es im Gaming-Modus zu starten.</translation>
+    </message>
+    <message>
+        <source>Couldn’t write to Steam’s shortcuts file.</source>
+        <translation>In die Steam-Verknüpfungsdatei konnte nicht geschrieben werden.</translation>
     </message>
 </context>
 </TS>

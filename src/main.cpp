@@ -121,6 +121,7 @@ int main(int argc, char* argv[]) {
     model.start();
     dish::qml::QmlLaunchOptions qmlLaunch;
     qmlLaunch.startInBackground = launch.startInBackground;
+    qmlLaunch.handheldMode = launch.handheldMode;
     qmlLaunch.initialDeepLink = launch.deepLink;
     qmlLaunch.singleInstance = &singleInstance;
     return dish::qml::runQmlApp(model, qmlLaunch);

@@ -315,8 +315,24 @@ class AppViewModel : public QObject {
     Q_PROPERTY(QVariantMap playTelemetryState READ playTelemetryState NOTIFY screenStatsChanged)
     Q_PROPERTY(bool playTelemetryHudEnabled READ playTelemetryHudEnabled WRITE
                    setPlayTelemetryHudEnabled NOTIFY playTelemetryHudEnabledChanged)
+    Q_PROPERTY(QString playTelemetryHudMode READ playTelemetryHudMode WRITE setPlayTelemetryHudMode
+                   NOTIFY playTelemetryHudModeChanged)
+    Q_PROPERTY(QString playInputMode READ playInputMode NOTIFY screenStateChanged)
+    Q_PROPERTY(bool clipboardSyncEnabled READ clipboardSyncEnabled WRITE setClipboardSyncEnabled
+                   NOTIFY clipboardSyncChanged)
+    Q_PROPERTY(
+        QVariantMap streamQuickSettings READ streamQuickSettings NOTIFY streamQuickSettingsChanged)
     Q_PROPERTY(int playWindowWidth READ playWindowWidth CONSTANT)
     Q_PROPERTY(int playWindowHeight READ playWindowHeight CONSTANT)
+
+    // ── D-100 SteamOS / Gamescope Handheld Form Factor ───────────────────────
+    Q_PROPERTY(bool handheldMode READ handheldMode NOTIFY handheldModeChanged)
+    Q_PROPERTY(bool insideGamescope READ insideGamescope NOTIFY handheldModeChanged)
+    Q_PROPERTY(bool singleWindowPlay READ singleWindowPlay NOTIFY handheldModeChanged)
+    Q_PROPERTY(QString layoutMode READ layoutMode WRITE setLayoutMode NOTIFY handheldModeChanged)
+    Q_PROPERTY(
+        QString activeGamepadFamily READ activeGamepadFamily NOTIFY activeGamepadFamilyChanged)
+    Q_PROPERTY(bool steamInstalledLocally READ steamInstalledLocally CONSTANT)
 
   public:
     explicit AppViewModel(dish::AppModel* model, QObject* parent = nullptr);
@@ -896,6 +912,60 @@ class AppViewModel : public QObject {
     Q_INVOKABLE void setPlaySurfaceVisible(bool visible);
     Q_INVOKABLE void cancelPendingPlay(const QString& connectionId);
 
+    // ── D-100 Handheld / Gamescope & Steam Shortcut Installer ────────────────
+    bool handheldMode() const;
+    bool insideGamescope() const;
+    bool singleWindowPlay() const;
+    QString layoutMode() const { return uiPrefs_.layoutMode(); }
+    Q_INVOKABLE void setLayoutMode(const QString& mode);
+    void setCliHandheldMode(bool cliHandheld);
+    QString activeGamepadFamily() const;
+    bool steamInstalledLocally() const;
+    Q_INVOKABLE QVariantMap installSteamShortcut();
+    Q_INVOKABLE void setPlayOverlayOpen(bool open);
+
+    // ── D-101 Telemetry HUD Mode, Stream Quick Settings, WoL ─────────────────
+    QString playTelemetryHudMode() const { return uiPrefs_.playTelemetryHudMode(); }
+    Q_INVOKABLE void setPlayTelemetryHudMode(const QString& mode);
+    QVariantMap streamQuickSettings() const;
+    Q_INVOKABLE void setStreamQuickSettings(const QVariantMap& map);
+    Q_INVOKABLE void resetStreamQuickSettings();
+    Q_INVOKABLE void lowerBitrateForCongestion();
+    Q_INVOKABLE void switchCodecToH264();
+    Q_INVOKABLE bool wakePc(const QString& connectionId, const QString& andPlayAppId = QString());
+    Q_INVOKABLE bool putPcToSleep(const QString& connectionId);
+    Q_INVOKABLE bool canWakePc(const QString& connectionId) const;
+    Q_INVOKABLE bool isWakingPc(const QString& connectionId) const;
+
+    // ── D-99 Game Mode vs. Desktop Mode & App Library ────────────────────────
+    QString playInputMode() const;
+    Q_INVOKABLE void setPlayInputMode(const QString& mode);
+    Q_INVOKABLE void togglePlayInputMode();
+    bool clipboardSyncEnabled() const { return uiPrefs_.clipboardSyncEnabled(); }
+    Q_INVOKABLE void setClipboardSyncEnabled(bool enabled);
+    Q_INVOKABLE void sendPlayKeyEvent(int qtKey, int qtModifiers, bool pressed,
+                                      bool autoRepeat = false);
+    Q_INVOKABLE void sendPlayTextCommit(const QString& text);
+    Q_INVOKABLE void sendPlayPointerAbs(double normX, double normY, int buttons, int wheelV = 0,
+                                        int wheelH = 0);
+    Q_INVOKABLE void sendPlayPointerRel(int dx, int dy, int buttons, int wheelV = 0,
+                                        int wheelH = 0);
+    Q_INVOKABLE void sendPlayMouseButton(int buttonMask, bool pressed, int moonlightBtn = 0);
+    Q_INVOKABLE void sendPlaySpecialKey(const QString& chordId);
+    Q_INVOKABLE void sendPlayGuideButton();
+    Q_INVOKABLE void releaseAllPlayKeys();
+    Q_INVOKABLE void refreshAppLibrary(const QString& connectionId);
+    Q_INVOKABLE QVariantList allAppsFor(const QString& connectionId) const;
+
+    // ── D-98 Universal Multi-Protocol Auto-Probe & Moonlight Play ────────────
+    Q_INVOKABLE void probeAndConnectAddress(const QString& rawAddress,
+                                            const QString& protocolHint = QStringLiteral("auto"),
+                                            int customPort = 0, const QString& name = QString());
+    Q_INVOKABLE void playMoonlightApp(const QString& hostUuid, const QString& appId,
+                                      const QString& appName = QString());
+    Q_INVOKABLE void openMoonlightWebUi(const QString& address);
+    Q_INVOKABLE QString moonlightVendorLabel(const QString& uuid) const;
+
   signals:
     // Folds AppModel's stateChanged and the coordinator's connectionsChanged.
     void stateChanged();
@@ -999,6 +1069,20 @@ class AppViewModel : public QObject {
     void screenStateChanged();
     void screenStatsChanged();
     void playTelemetryHudEnabledChanged();
+    void playTelemetryHudModeChanged();
+    void clipboardSyncChanged();
+    void streamQuickSettingsChanged();
+    void handheldModeChanged();
+    void activeGamepadFamilyChanged();
+    void gamepadNavigate(const QString& direction);
+    void gamepadConfirm();
+    void gamepadBack();
+    void gamepadSecondary();
+    void gamepadTertiary();
+    void gamepadPrevTab();
+    void gamepadNextTab();
+    void playOverlayChordTriggered();
+    void playModeToggleChordTriggered();
     void raisePlayWindowRequested();
     void quitReady();
 
@@ -1081,6 +1165,7 @@ class AppViewModel : public QObject {
     bool telemetryActive_ = false;
     bool windowVisible_ = true;
     bool startInBackground_ = false;
+    bool cliHandheldMode_ = false;
     std::optional<reducer::DeepLink> initialDeepLink_;
 
     bool pairingActive_ = false;

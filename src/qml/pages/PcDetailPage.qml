@@ -53,7 +53,9 @@ Kit.Page {
     readonly property string headerSub: {
         if (!page.detail.exists)
             return qsTr("This PC is no longer saved");
-        const kindWord = page.isMoonlight ? qsTr("Moonlight") : qsTr("Satellite");
+        const kindWord = page.isMoonlight
+                         ? App.moonlightVendorLabel(page.connectionId)
+                         : qsTr("Satellite");
         const addr = page.detail.address || "";
         return addr.length > 0 ? kindWord + " · " + addr : kindWord;
     }
@@ -394,6 +396,18 @@ Kit.Page {
                                     text: qsTr("Disconnect")
                                     onClicked: App.disconnectConnection(page.connectionId)
                                 }
+                                Kit.OutlineButton {
+                                    visible: !page.isMoonlight && page.detail.live
+                                    text: qsTr("Put PC to sleep")
+                                    onClicked: App.putPcToSleep(page.connectionId)
+                                }
+                                Kit.KitButton {
+                                    visible: !page.detail.live && App.canWakePc(page.connectionId)
+                                    enabled: !App.isWakingPc(page.connectionId)
+                                    text: App.isWakingPc(page.connectionId)
+                                          ? qsTr("Waking…") : qsTr("Wake PC")
+                                    onClicked: App.wakePc(page.connectionId, "")
+                                }
                                 Label {
                                     visible: !page.isMoonlight && page.detail.live
                                              && String(page.screenSection.castName || "").length > 0
@@ -648,7 +662,7 @@ Kit.Page {
                                 Layout.fillWidth: page.compactRows
                                 text: page.detail.settledProtocolVersion && Number(page.detail.settledProtocolVersion) > 0
                                       ? qsTr("v%1").arg(page.detail.settledProtocolVersion)
-                                      : qsTr("—")
+                                      : qsTr("Unknown")
                                 color: Theme.muted
                                 font.family: Tokens.monoFamily
                                 font.pixelSize: Tokens.textDetail
@@ -674,7 +688,9 @@ Kit.Page {
                                                     && String(page.detail.backendId).length > 0;
                                     const name = hasName
                                                  ? String(page.detail.backendId)
-                                                 : (page.isMoonlight ? qsTr("Moonlight") : qsTr("—"));
+                                                 : (page.isMoonlight
+                                                    ? App.moonlightVendorLabel(page.connectionId)
+                                                    : qsTr("Unknown"));
                                     if (!page.isMoonlight && page.detail.backendAvailable !== undefined) {
                                         if (Number(page.detail.backendAvailable) === 1)
                                             return hasName ? qsTr("%1 · Ready").arg(name) : qsTr("Ready");
@@ -723,7 +739,25 @@ Kit.Page {
                 Layout.fillWidth: true
                 spacing: Tokens.s4
 
-                Kit.SectionHeader { glyph: "tv"; label: qsTr("Screen and sound") }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Tokens.s3
+                    Kit.SectionHeader {
+                        glyph: "tv"
+                        label: qsTr("Screen and sound")
+                        Layout.fillWidth: true
+                    }
+                    Kit.OutlineButton {
+                        size: Kit.DishButton.Small
+                        text: qsTr("Stream quality")
+                        onClicked: if (page.shellApi) page.shellApi.openStreamQuickSettings()
+                    }
+                    Kit.OutlineButton {
+                        size: Kit.DishButton.Small
+                        text: qsTr("All apps")
+                        onClicked: if (page.shellApi) page.shellApi.openAppLibrary(page.connectionId, page.detail.label, false)
+                    }
+                }
 
                 Kit.Card {
                     Layout.fillWidth: true
@@ -1217,6 +1251,16 @@ Kit.Page {
 
                         Kit.OutlineButton {
                             size: Kit.DishButton.Small
+                            text: qsTr("Stream quality")
+                            onClicked: if (page.shellApi) page.shellApi.openStreamQuickSettings()
+                        }
+                        Kit.OutlineButton {
+                            size: Kit.DishButton.Small
+                            text: qsTr("All apps")
+                            onClicked: if (page.shellApi) page.shellApi.openAppLibrary(page.connectionId, page.detail.label, true)
+                        }
+                        Kit.OutlineButton {
+                            size: Kit.DishButton.Small
                             text: qsTr("Refresh apps")
                             onClicked: App.refreshMoonlightApps(page.connectionId)
                         }
@@ -1254,17 +1298,29 @@ Kit.Page {
                             model: appsModel
                             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-                            delegate: Kit.RowButton {
+                            delegate: RowLayout {
                                 id: appRow
                                 required property string appId
                                 required property string appTitle
                                 width: appsList.width
-                                title: appRow.appTitle
-                                subtitle: appRow.appId === page.detail.appId
-                                          ? qsTr("Selected for next session") : ""
-                                onClicked: App.setMoonlightApp(page.connectionId,
-                                                               appRow.appId,
-                                                               appRow.appTitle)
+                                spacing: Tokens.s2
+
+                                Kit.RowButton {
+                                    Layout.fillWidth: true
+                                    title: appRow.appTitle
+                                    subtitle: appRow.appId === page.detail.appId
+                                              ? qsTr("Selected for next session") : ""
+                                    onClicked: App.setMoonlightApp(page.connectionId,
+                                                                   appRow.appId,
+                                                                   appRow.appTitle)
+                                }
+                                Kit.KitButton {
+                                    size: Kit.DishButton.Small
+                                    text: qsTr("Play")
+                                    onClicked: App.playMoonlightApp(page.connectionId,
+                                                                    appRow.appId,
+                                                                    appRow.appTitle)
+                                }
                             }
                         }
                     }
@@ -1331,7 +1387,7 @@ Kit.Page {
         property var pads: []
         eyebrow: qsTr("Forget PC")
         heading: qsTr("Forget %1?").arg(page.detail.label || "")
-        bodyText: qsTr("Its pairing key is deleted — you’ll need to pair again.")
+        bodyText: qsTr("Its pairing key is deleted. You’ll need to pair again.")
                   + (!page.isMoonlight && page.screenSection.castSentBySelf === true
                      && String(page.screenSection.castName || "").length > 0
                      ? "\n" + qsTr("Also stops the screen on %1.")

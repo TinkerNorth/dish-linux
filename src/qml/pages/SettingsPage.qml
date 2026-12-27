@@ -22,6 +22,11 @@ Kit.Page {
 
     // Order matches App.themeMode (0=Light, 1=Dark, 2=System).
     readonly property var themeOptions: [qsTr("Light"), qsTr("Dark"), qsTr("System")]
+    readonly property var layoutOptions: [
+        { token: "auto",     label: qsTr("Auto") },
+        { token: "desktop",  label: qsTr("Desktop") },
+        { token: "handheld", label: qsTr("Handheld") }
+    ]
     readonly property string lightbarOn: qsTr("Follow game")
     readonly property string lightbarOff: qsTr("Off")
     // Order matches App.keepAwakeMode (0=Never, 1=While playing, 2=While connected).
@@ -103,6 +108,29 @@ Kit.Page {
             settingsPage.shellApi.pushDetail(Qt.resolvedUrl(file), title);
         else
             settingsPage.shellView.push(Qt.resolvedUrl(file));
+    }
+
+    function layoutLabels() {
+        const out = [];
+        for (let i = 0; i < settingsPage.layoutOptions.length; ++i)
+            out.push(settingsPage.layoutOptions[i].label);
+        return out;
+    }
+
+    function currentLayoutLabel() {
+        for (let i = 0; i < settingsPage.layoutOptions.length; ++i) {
+            if (settingsPage.layoutOptions[i].token === App.layoutMode)
+                return settingsPage.layoutOptions[i].label;
+        }
+        return qsTr("Auto");
+    }
+
+    function layoutTokenFor(label) {
+        for (let i = 0; i < settingsPage.layoutOptions.length; ++i) {
+            if (settingsPage.layoutOptions[i].label === label)
+                return settingsPage.layoutOptions[i].token;
+        }
+        return "auto";
     }
 
     function scaleLabels() {
@@ -300,6 +328,39 @@ Kit.Page {
                                 value: settingsPage.currentScaleLabel()
                                 onPicked: function (option) {
                                     App.setUiScale(settingsPage.scaleValueForLabel(option));
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 1
+                            color: Theme.outlineSubtle
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: Tokens.s2
+
+                            Label {
+                                text: qsTr("Layout")
+                                color: Theme.onSurface
+                                font.pixelSize: Tokens.textBase
+                                font.weight: Font.DemiBold
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("Auto switches to Handheld Mode in SteamOS Gaming Mode or on supported gaming handhelds.")
+                                color: Theme.muted
+                                font.pixelSize: Tokens.textDetail
+                                wrapMode: Text.WordWrap
+                            }
+                            Kit.SegmentedControl {
+                                Layout.topMargin: Tokens.s2
+                                options: settingsPage.layoutLabels()
+                                value: settingsPage.currentLayoutLabel()
+                                onPicked: function (option) {
+                                    App.setLayoutMode(settingsPage.layoutTokenFor(option));
                                 }
                             }
                         }
@@ -600,6 +661,58 @@ Kit.Page {
                                 size: Kit.DishButton.Small
                                 text: qsTr("Check again")
                                 onClicked: App.refreshUdevRuleState()
+                            }
+                        }
+                    }
+                }
+
+                Kit.Card {
+                    Layout.fillWidth: true
+                    contentItem: Kit.LabeledSwitch {
+                        label: qsTr("Clipboard sync in Desktop Mode")
+                        description: qsTr("Allow copying and pasting plain text between this device and the PC during Desktop Mode sessions.")
+                        checked: App.clipboardSyncEnabled
+                        onToggled: function (checked) { App.setClipboardSyncEnabled(checked); }
+                    }
+                }
+
+                Kit.Card {
+                    Layout.fillWidth: true
+                    visible: App.steamInstalledLocally
+                    contentItem: ColumnLayout {
+                        spacing: Tokens.s3
+
+                        Label {
+                            text: qsTr("Steam Gaming Mode")
+                            color: Theme.onSurface
+                            font.pixelSize: Tokens.textBase
+                            font.weight: Font.DemiBold
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: qsTr("Add Dish as a non-Steam app with artwork and a gamepad input template so you can launch it directly from Steam Gaming Mode.")
+                            color: Theme.muted
+                            font.pixelSize: Tokens.textDetail
+                            wrapMode: Text.WordWrap
+                        }
+                        Kit.OutlineButton {
+                            size: Kit.DishButton.Small
+                            text: qsTr("Add Dish to Steam Gaming Mode")
+                            onClicked: {
+                                const res = App.installSteamShortcut();
+                                if (settingsPage.shellApi) {
+                                    if (res.ok) {
+                                        settingsPage.shellApi.toast(
+                                            res.alreadyPresent
+                                            ? qsTr("Dish shortcut refreshed in Steam. Restart Steam to see updates.")
+                                            : qsTr("Added Dish to Steam. Restart Steam to see it in Gaming Mode."),
+                                            "success");
+                                    } else {
+                                        settingsPage.shellApi.toast(
+                                            qsTr("Couldn’t add Dish to Steam: %1").arg(String(res.detail || "")),
+                                            "warning");
+                                    }
+                                }
                             }
                         }
                     }

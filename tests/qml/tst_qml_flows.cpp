@@ -250,8 +250,22 @@ class QmlFlowApp final : public QObject {
     Q_PROPERTY(QVariantMap playTelemetryState READ playTelemetryState NOTIFY screenStatsChanged)
     Q_PROPERTY(bool playTelemetryHudEnabled READ playTelemetryHudEnabled WRITE
                    setPlayTelemetryHudEnabled NOTIFY playTelemetryHudEnabledChanged)
+    Q_PROPERTY(QString playTelemetryHudMode READ playTelemetryHudMode WRITE setPlayTelemetryHudMode
+                   NOTIFY playTelemetryHudModeChanged)
     Q_PROPERTY(int playWindowWidth READ playWindowWidth CONSTANT)
     Q_PROPERTY(int playWindowHeight READ playWindowHeight CONSTANT)
+    Q_PROPERTY(bool handheldMode READ handheldMode NOTIFY handheldModeChanged)
+    Q_PROPERTY(bool insideGamescope READ insideGamescope NOTIFY handheldModeChanged)
+    Q_PROPERTY(bool singleWindowPlay READ singleWindowPlay NOTIFY handheldModeChanged)
+    Q_PROPERTY(QString layoutMode READ layoutMode WRITE setLayoutMode NOTIFY handheldModeChanged)
+    Q_PROPERTY(
+        QString activeGamepadFamily READ activeGamepadFamily NOTIFY activeGamepadFamilyChanged)
+    Q_PROPERTY(bool steamInstalledLocally READ steamInstalledLocally CONSTANT)
+    Q_PROPERTY(
+        QVariantMap streamQuickSettings READ streamQuickSettings NOTIFY streamQuickSettingsChanged)
+    Q_PROPERTY(QString playInputMode READ playInputMode NOTIFY screenStateChanged)
+    Q_PROPERTY(bool clipboardSyncEnabled READ clipboardSyncEnabled WRITE setClipboardSyncEnabled
+                   NOTIFY clipboardSyncChanged)
 
     // Test inspection counters
     Q_PROPERTY(int reverseRequestCalls READ reverseRequestCalls NOTIFY testMetricsChanged)
@@ -295,6 +309,11 @@ class QmlFlowApp final : public QObject {
         playClosingApp_ = false;
         playMutedLocally_ = false;
         playTelemetryHudEnabled_ = false;
+        playTelemetryHudMode_ = QStringLiteral("off");
+        handheldMode_ = false;
+        layoutMode_ = QStringLiteral("auto");
+        playInputMode_ = QStringLiteral("game");
+        clipboardSyncEnabled_ = false;
 
         reverseRequestCalls_ = 0;
         cancelReverseCalls_ = 0;
@@ -612,10 +631,91 @@ class QmlFlowApp final : public QObject {
     }
     bool playTelemetryHudEnabled() const { return playTelemetryHudEnabled_; }
     Q_INVOKABLE void setPlayTelemetryHudEnabled(bool enabled) {
-        if (playTelemetryHudEnabled_ == enabled) { return; }
-        playTelemetryHudEnabled_ = enabled;
-        emit playTelemetryHudEnabledChanged();
+        setPlayTelemetryHudMode(enabled ? QStringLiteral("full") : QStringLiteral("off"));
     }
+    QString playTelemetryHudMode() const { return playTelemetryHudMode_; }
+    Q_INVOKABLE void setPlayTelemetryHudMode(const QString& mode) {
+        const QString norm = (mode == QLatin1String("compact") || mode == QLatin1String("full"))
+                                 ? mode
+                                 : QStringLiteral("off");
+        const bool nextEnabled = norm != QLatin1String("off");
+        const bool modeMoved = norm != playTelemetryHudMode_;
+        const bool enabledMoved = nextEnabled != playTelemetryHudEnabled_;
+        playTelemetryHudMode_ = norm;
+        playTelemetryHudEnabled_ = nextEnabled;
+        if (modeMoved) { emit playTelemetryHudModeChanged(); }
+        if (enabledMoved) { emit playTelemetryHudEnabledChanged(); }
+    }
+    bool handheldMode() const { return handheldMode_; }
+    bool insideGamescope() const { return false; }
+    bool singleWindowPlay() const { return handheldMode_; }
+    QString layoutMode() const { return layoutMode_; }
+    Q_INVOKABLE void setLayoutMode(const QString& mode) {
+        layoutMode_ = mode;
+        handheldMode_ = (mode == QLatin1String("handheld"));
+        emit handheldModeChanged();
+    }
+    QString activeGamepadFamily() const { return QStringLiteral("xbox"); }
+    bool steamInstalledLocally() const { return false; }
+    Q_INVOKABLE QVariantMap installSteamShortcut() {
+        return {{QStringLiteral("ok"), true}, {QStringLiteral("alreadyPresent"), false}};
+    }
+    Q_INVOKABLE void setPlayOverlayOpen(bool) {}
+    QVariantMap streamQuickSettings() const {
+        return {
+            {QStringLiteral("maxWidth"), 0},
+            {QStringLiteral("maxHeight"), 0},
+            {QStringLiteral("maxFps"), 0},
+            {QStringLiteral("maxBitrateKbps"), 0},
+            {QStringLiteral("hdr"), QStringLiteral("auto")},
+            {QStringLiteral("pacing"), QStringLiteral("lowestLatency")},
+            {QStringLiteral("codec"), QStringLiteral("auto")},
+            {QStringLiteral("audioChannels"), 0},
+            {QStringLiteral("isAuto"), true},
+        };
+    }
+    Q_INVOKABLE void setStreamQuickSettings(const QVariantMap&) {
+        emit streamQuickSettingsChanged();
+    }
+    Q_INVOKABLE void resetStreamQuickSettings() { emit streamQuickSettingsChanged(); }
+    Q_INVOKABLE void lowerBitrateForCongestion() {}
+    Q_INVOKABLE void switchCodecToH264() {}
+    Q_INVOKABLE bool wakePc(const QString&, const QString& = QString()) { return false; }
+    Q_INVOKABLE bool putPcToSleep(const QString&) { return false; }
+    Q_INVOKABLE bool canWakePc(const QString&) const { return false; }
+    Q_INVOKABLE bool isWakingPc(const QString&) const { return false; }
+    QString playInputMode() const { return playInputMode_; }
+    Q_INVOKABLE void setPlayInputMode(const QString& mode) {
+        playInputMode_ = mode;
+        emit screenStateChanged();
+    }
+    Q_INVOKABLE void togglePlayInputMode() {
+        playInputMode_ = playInputMode_ == QLatin1String("desktop") ? QStringLiteral("game")
+                                                                    : QStringLiteral("desktop");
+        emit screenStateChanged();
+    }
+    bool clipboardSyncEnabled() const { return clipboardSyncEnabled_; }
+    Q_INVOKABLE void setClipboardSyncEnabled(bool enabled) {
+        clipboardSyncEnabled_ = enabled;
+        emit clipboardSyncChanged();
+    }
+    Q_INVOKABLE void sendPlayKeyEvent(int, int, bool, bool = false) {}
+    Q_INVOKABLE void sendPlayTextCommit(const QString&) {}
+    Q_INVOKABLE void sendPlayPointerAbs(double, double, int, int = 0, int = 0) {}
+    Q_INVOKABLE void sendPlayPointerRel(int, int, int, int = 0, int = 0) {}
+    Q_INVOKABLE void sendPlayMouseButton(int, bool, int = 1) {}
+    Q_INVOKABLE void sendPlaySpecialKey(const QString&) {}
+    Q_INVOKABLE void sendPlayGuideButton() {}
+    Q_INVOKABLE void releaseAllPlayKeys() {}
+    Q_INVOKABLE void refreshAppLibrary(const QString&) {}
+    Q_INVOKABLE QVariantList allAppsFor(const QString&) const { return {}; }
+    Q_INVOKABLE void playMoonlightApp(const QString&, const QString&, const QString& = QString()) {}
+    Q_INVOKABLE void openMoonlightWebUi(const QString&) {}
+    Q_INVOKABLE QString moonlightVendorLabel(const QString&) const {
+        return QStringLiteral("Sunshine");
+    }
+    Q_INVOKABLE void probeAndConnectAddress(const QString&, const QString& = QStringLiteral("auto"),
+                                            int = 0, const QString& = QString()) {}
     Q_INVOKABLE QString resolvePlayEscapeAction(bool confirmOpen, bool overlayOpen,
                                                 bool isFullScreen) const {
         switch (dish::screen::resolvePlayEscape(confirmOpen, overlayOpen, isFullScreen)) {
@@ -987,6 +1087,20 @@ class QmlFlowApp final : public QObject {
     void screenStateChanged();
     void screenStatsChanged();
     void playTelemetryHudEnabledChanged();
+    void playTelemetryHudModeChanged();
+    void handheldModeChanged();
+    void activeGamepadFamilyChanged();
+    void streamQuickSettingsChanged();
+    void clipboardSyncChanged();
+    void gamepadNavigate(const QString& dir);
+    void gamepadConfirm();
+    void gamepadBack();
+    void gamepadSecondary();
+    void gamepadTertiary();
+    void gamepadPrevTab();
+    void gamepadNextTab();
+    void playOverlayChordTriggered();
+    void playModeToggleChordTriggered();
     void raisePlayWindowRequested();
     void quitReady();
     void testMetricsChanged();
@@ -1037,6 +1151,11 @@ class QmlFlowApp final : public QObject {
     bool playClosingApp_ = false;
     bool playMutedLocally_ = false;
     bool playTelemetryHudEnabled_ = false;
+    QString playTelemetryHudMode_ = QStringLiteral("off");
+    bool handheldMode_ = false;
+    QString layoutMode_ = QStringLiteral("auto");
+    QString playInputMode_ = QStringLiteral("game");
+    bool clipboardSyncEnabled_ = false;
 
     int reverseRequestCalls_ = 0;
     int cancelReverseCalls_ = 0;
@@ -1084,9 +1203,13 @@ class QuickFlowSetup final : public QObject {
             const char* name;
             const char* rel;
         };
-        static constexpr std::array<QmlEntry, 39> kComponents = {{
+        static constexpr std::array<QmlEntry, 43> kComponents = {{
             {"AppShell", "AppShell.qml"},
+            {"AppLibrarySheet", "AppLibrarySheet.qml"},
+            {"HandheldPromptBar", "HandheldPromptBar.qml"},
+            {"OnScreenKeyboard", "OnScreenKeyboard.qml"},
             {"PlayCommandOverlay", "PlayCommandOverlay.qml"},
+            {"PlayQuickSettingsDrawer", "PlayQuickSettingsDrawer.qml"},
             {"PlayStatusBanner", "PlayStatusBanner.qml"},
             {"PlayTelemetryHud", "PlayTelemetryHud.qml"},
             {"ScreenPlaySurface", "ScreenPlaySurface.qml"},
@@ -1149,6 +1272,7 @@ class QuickFlowSetup final : public QObject {
         }
         engine->setImportPathList(importPaths);
         engine->addImageProvider(QStringLiteral("brand"), new DummyImageProvider);
+        engine->addImageProvider(QStringLiteral("dishart"), new DummyImageProvider);
     }
 
   private:

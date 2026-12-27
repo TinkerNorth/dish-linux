@@ -31,7 +31,17 @@ int openMediaSocket() noexcept {
     if (sock < 0) { return -1; }
     trySetSockOpt(sock, IPPROTO_IP, IP_TOS, kMediaTosAf41);
     trySetSockOpt(sock, IPPROTO_IP, IP_MTU_DISCOVER, IP_PMTUDISC_DO);
+#ifdef SO_RCVBUFFORCE
+    if (!trySetSockOpt(sock, SOL_SOCKET, SO_RCVBUFFORCE, kMediaReceiveBufferBytes)) {
+        trySetSockOpt(sock, SOL_SOCKET, SO_RCVBUF, kMediaReceiveBufferBytes);
+    }
+#else
     trySetSockOpt(sock, SOL_SOCKET, SO_RCVBUF, kMediaReceiveBufferBytes);
+#endif
+#ifdef SO_BUSY_POLL
+    constexpr int kMediaBusyPollUs = 50;
+    trySetSockOpt(sock, SOL_SOCKET, SO_BUSY_POLL, kMediaBusyPollUs);
+#endif
 
     sockaddr_in any{};
     any.sin_family = AF_INET;

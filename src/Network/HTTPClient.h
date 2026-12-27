@@ -46,9 +46,12 @@ class HTTPClient : public QObject {
     using ControllerCb = std::function<void(const models::ControllerPutResponse&)>;
     using ViewCb = std::function<void(const models::SessionViewDto&)>;
     using CapabilitiesCb = std::function<void(const models::CapabilitiesDto&)>;
+    using HostProbeCb = std::function<void(const models::HostProbeDto&)>;
     using CatalogCb = std::function<void(const models::CatalogDto&)>;
     using ScreenCb = std::function<void(const models::ScreenResponse&)>;
+    using ScreenLibraryCb = std::function<void(const models::ScreenLibraryResponse&)>;
     using ScreenTargetsCb = std::function<void(const models::CastTargetsResponse&)>;
+    using ArtCb = std::function<void(int httpStatus, const QByteArray& bytes, const QString& etag)>;
     // For routes the caller does not decode; `reachable` distinguishes a real
     // 401 from a dead transport.
     using AckCb = std::function<void(int httpStatus, bool reachable, const QString& code)>;
@@ -119,6 +122,13 @@ class HTTPClient : public QObject {
     // GET /api/server/capabilities — unauthenticated backend health.
     void getCapabilities(const QString& ip, int port, CapabilitiesCb cb);
 
+    // GET /api/host — compact unauthenticated probe (<300 B, <800 ms LAN timeout).
+    void getHost(const QString& ip, int port, HostProbeCb cb, int timeoutMs = 800);
+
+    // POST /api/host/sleep — authed remote PC sleep (gated by allowRemoteSleep).
+    void postHostSleep(const QString& ip, int port, const QString& deviceId,
+                       const QString& hmacProof, AckCb cb);
+
     // GET /api/catalog — unauthenticated, localized by `acceptLanguage`. A
     // non-empty `etag` rides If-None-Match, so a 304 means serve the cache.
     void getCatalog(const QString& ip, int port, const QString& acceptLanguage, const QString& etag,
@@ -140,6 +150,15 @@ class HTTPClient : public QObject {
 
     void getScreenTargets(const QString& ip, int port, const QString& deviceId,
                           const QString& hmacProof, ScreenTargetsCb cb);
+
+    // Protocol 7: full discovered local app library + offline box-art fetch.
+    void getScreenLibrary(const QString& ip, int port, const QString& deviceId,
+                          const QString& hmacProof, const QString& acceptLanguage,
+                          const QString& etag, ScreenLibraryCb cb);
+
+    void getScreenAppArt(const QString& ip, int port, const QString& appId, const QString& variant,
+                         const QString& deviceId, const QString& hmacProof, const QString& etag,
+                         ArtCb cb);
 
   private:
     struct RawReply {

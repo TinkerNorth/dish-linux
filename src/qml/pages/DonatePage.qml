@@ -20,7 +20,7 @@ Kit.Page {
     title: qsTr("Support Dish")
 
     readonly property string headerTitle: qsTr("Support Dish")
-    readonly property string headerSub: qsTr("Dish is free and open source — donations keep it that way")
+    readonly property string headerSub: qsTr("Dish is free and open source. Donations keep it that way.")
 
     readonly property string urlSponsors: App.donateSponsorsUrl
     readonly property string urlKofi: App.donateKofiUrl
@@ -43,7 +43,7 @@ Kit.Page {
         {
             name: qsTr("Ko-fi"),
             recommended: false,
-            blurb: qsTr("Tip jar. Buy us a coffee, no account required — Ko-fi takes no cut on "
+            blurb: qsTr("Tip jar. Buy us a coffee, no account required. Ko-fi takes no cut on "
                       + "one-time tips."),
             cadence: qsTr("One-time"),
             currencies: qsTr("Card, Apple Pay, Google Pay, PayPal"),
@@ -117,7 +117,7 @@ Kit.Page {
             Label {
                 Layout.fillWidth: true
                 text: qsTr("Dish, Satellite, and every client are free, open source, ad-free, and "
-                         + "analytics-free. No paywalled features, no upsells — donations are what "
+                         + "analytics-free. No paywalled features, no upsells. Donations are what "
                          + "keep them true.")
                 color: Theme.muted
                 font.pixelSize: Tokens.textSummary
@@ -185,7 +185,7 @@ Kit.Page {
 
             Label {
                 Layout.fillWidth: true
-                text: qsTr("Recommended — lowest fees, matched by GitHub where eligible.")
+                text: qsTr("Recommended: lowest fees, matched by GitHub where eligible.")
                 color: Theme.muted
                 font.pixelSize: Tokens.textCaption
                 wrapMode: Text.WordWrap
@@ -194,7 +194,7 @@ Kit.Page {
             Label {
                 Layout.fillWidth: true
                 Layout.topMargin: Tokens.s8
-                text: qsTr("Thank you. Every dollar, every star, every shared link. — Emir")
+                text: qsTr("Thank you. Every dollar, every star, every shared link. Emir")
                 color: Theme.muted
                 font.pixelSize: Tokens.textDetail
                 wrapMode: Text.WordWrap
@@ -276,10 +276,10 @@ Kit.Page {
                     Label {
                         Layout.fillWidth: true
                         textFormat: Text.StyledText
-                        text: qsTr("<b>Hosting</b> — dish.tinkernorth.com and every signed-installer "
-                                 + "mirror. <b>Code signing</b> — the EV certificate that keeps "
-                                 + "SmartScreen friendly, renewed yearly. <b>Store fees</b> — "
-                                 + "listings and policy upkeep. <b>Time</b> — honest answer: most "
+                        text: qsTr("<b>Hosting:</b> dish.tinkernorth.com and every signed-installer "
+                                 + "mirror. <b>Code signing:</b> the EV certificate that keeps "
+                                 + "SmartScreen friendly, renewed yearly. <b>Store fees:</b> "
+                                 + "listings and policy upkeep. <b>Time:</b> honest answer, most "
                                  + "of it.")
                         color: Theme.muted
                         font.pixelSize: Tokens.textDetail

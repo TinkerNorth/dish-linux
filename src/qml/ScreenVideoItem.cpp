@@ -384,6 +384,21 @@ class Nv12VideoMaterial final : public QSGMaterial {
 #endif
 
   private:
+    struct EglCachedImage {
+        void* leasePool = nullptr;
+        std::uint32_t leaseSlot = 0U;
+        std::uint32_t drmFormat = 0U;
+        std::uint32_t offset = 0U;
+        std::uint32_t stride = 0U;
+        std::uint64_t modifier = dish::source::screen::kDrmFormatModInvalid;
+        int width = 0;
+        int height = 0;
+        EglImageKhr image = nullptr;
+        EglDisplay display = nullptr;
+    };
+
+    static constexpr std::size_t kEglImageCacheSlots = 8U;
+
     bool importDmaBufEgl(QQuickWindow* window, const VideoFrame& frame,
                          const DmaBufSurface& dma) noexcept {
         QOpenGLContext* glCtx = QOpenGLContext::currentContext();
@@ -397,34 +412,72 @@ class Nv12VideoMaterial final : public QSGMaterial {
         const int uvW = (yW + 1) / 2;
         const int uvH = (yH + 1) / 2;
 
-        auto bindPlane = [&](EglPlaneBinding& binding, const DmaBufPlane& plane, int w,
-                             int h) -> bool {
+        auto bindPlane = [&](EglPlaneBinding& binding,
+                             std::array<EglCachedImage, kEglImageCacheSlots>& cache,
+                             const DmaBufPlane& plane, int w, int h) -> bool {
             if (plane.fd < 0) { return false; }
-            std::array<EglInt, 17> attrs{};
-            std::size_t idx = 0U;
-            attrs[idx++] = kEglWidth;
-            attrs[idx++] = w;
-            attrs[idx++] = kEglHeight;
-            attrs[idx++] = h;
-            attrs[idx++] = kEglLinuxDrmFourccExt;
-            attrs[idx++] = static_cast<EglInt>(plane.drmFormat);
-            attrs[idx++] = kEglDmaBufPlane0FdExt;
-            attrs[idx++] = plane.fd;
-            attrs[idx++] = kEglDmaBufPlane0OffsetExt;
-            attrs[idx++] = static_cast<EglInt>(plane.offset);
-            attrs[idx++] = kEglDmaBufPlane0PitchExt;
-            attrs[idx++] = static_cast<EglInt>(plane.stride);
-            if (plane.modifier != dish::source::screen::kDrmFormatModInvalid) {
-                attrs[idx++] = kEglDmaBufPlane0ModLoExt;
-                attrs[idx++] = static_cast<EglInt>(plane.modifier & 0xFFFFFFFFULL);
-                attrs[idx++] = kEglDmaBufPlane0ModHiExt;
-                attrs[idx++] = static_cast<EglInt>((plane.modifier >> 32U) & 0xFFFFFFFFULL);
-            }
-            attrs[idx++] = kEglNone;
 
-            EglImageKhr img =
-                eglProcs_.createImage(dpy, nullptr, kEglLinuxDmaBufExt, nullptr, attrs.data());
-            if (img == nullptr) { return false; }
+            // Reuse cached EGLImageKHR when the pooled VA-API/V4L2 slot repeats
+            // with identical geometry/modifier (D-101 P0-L2).
+            EglImageKhr img = nullptr;
+            bool cacheHit = false;
+            if (dma.lease.pool != nullptr && dma.lease.slotIndex < kEglImageCacheSlots) {
+                EglCachedImage& entry = cache[dma.lease.slotIndex];
+                if (entry.image != nullptr && entry.display == dpy &&
+                    entry.leasePool == dma.lease.pool && entry.leaseSlot == dma.lease.slotIndex &&
+                    entry.drmFormat == plane.drmFormat && entry.offset == plane.offset &&
+                    entry.stride == plane.stride && entry.modifier == plane.modifier &&
+                    entry.width == w && entry.height == h) {
+                    img = entry.image;
+                    cacheHit = true;
+                }
+            }
+
+            if (!cacheHit) {
+                std::array<EglInt, 17> attrs{};
+                std::size_t idx = 0U;
+                attrs[idx++] = kEglWidth;
+                attrs[idx++] = w;
+                attrs[idx++] = kEglHeight;
+                attrs[idx++] = h;
+                attrs[idx++] = kEglLinuxDrmFourccExt;
+                attrs[idx++] = static_cast<EglInt>(plane.drmFormat);
+                attrs[idx++] = kEglDmaBufPlane0FdExt;
+                attrs[idx++] = plane.fd;
+                attrs[idx++] = kEglDmaBufPlane0OffsetExt;
+                attrs[idx++] = static_cast<EglInt>(plane.offset);
+                attrs[idx++] = kEglDmaBufPlane0PitchExt;
+                attrs[idx++] = static_cast<EglInt>(plane.stride);
+                if (plane.modifier != dish::source::screen::kDrmFormatModInvalid) {
+                    attrs[idx++] = kEglDmaBufPlane0ModLoExt;
+                    attrs[idx++] = static_cast<EglInt>(plane.modifier & 0xFFFFFFFFULL);
+                    attrs[idx++] = kEglDmaBufPlane0ModHiExt;
+                    attrs[idx++] = static_cast<EglInt>((plane.modifier >> 32U) & 0xFFFFFFFFULL);
+                }
+                attrs[idx++] = kEglNone;
+
+                img =
+                    eglProcs_.createImage(dpy, nullptr, kEglLinuxDmaBufExt, nullptr, attrs.data());
+                if (img == nullptr) { return false; }
+
+                if (dma.lease.pool != nullptr && dma.lease.slotIndex < kEglImageCacheSlots) {
+                    EglCachedImage& entry = cache[dma.lease.slotIndex];
+                    if (entry.image != nullptr && entry.display != nullptr &&
+                        eglProcs_.destroyImage != nullptr) {
+                        eglProcs_.destroyImage(entry.display, entry.image);
+                    }
+                    entry = EglCachedImage{dma.lease.pool,
+                                           dma.lease.slotIndex,
+                                           plane.drmFormat,
+                                           plane.offset,
+                                           plane.stride,
+                                           plane.modifier,
+                                           w,
+                                           h,
+                                           img,
+                                           dpy};
+                }
+            }
 
             if (binding.texId == 0U) { gl->glGenTextures(1, &binding.texId); }
             gl->glBindTexture(kGlTexture2D, binding.texId);
@@ -435,9 +488,11 @@ class Nv12VideoMaterial final : public QSGMaterial {
             eglProcs_.imageTargetTexture2D(kGlTexture2D, img);
             gl->glBindTexture(kGlTexture2D, 0U);
 
-            binding.releaseImage(eglProcs_);
-            binding.image = img;
-            binding.display = dpy;
+            if (dma.lease.pool == nullptr || dma.lease.slotIndex >= kEglImageCacheSlots) {
+                binding.releaseImage(eglProcs_);
+                binding.image = img;
+                binding.display = dpy;
+            }
             return true;
         };
 
@@ -446,8 +501,8 @@ class Nv12VideoMaterial final : public QSGMaterial {
         const bool needRewrapUV =
             texUV_ == nullptr || !usingEglTextures_ || eglUV_.width != uvW || eglUV_.height != uvH;
 
-        if (!bindPlane(eglY_, dma.planes[0], yW, yH) ||
-            !bindPlane(eglUV_, dma.planes[1], uvW, uvH)) {
+        if (!bindPlane(eglY_, eglYCache_, dma.planes[0], yW, yH) ||
+            !bindPlane(eglUV_, eglUVCache_, dma.planes[1], uvW, uvH)) {
             return false;
         }
 
@@ -796,6 +851,18 @@ class Nv12VideoMaterial final : public QSGMaterial {
     void releaseGpuResources() noexcept {
         texY_.reset();
         texUV_.reset();
+        for (auto& c : eglYCache_) {
+            if (c.image != nullptr && c.display != nullptr && eglProcs_.destroyImage != nullptr) {
+                eglProcs_.destroyImage(c.display, c.image);
+            }
+            c = EglCachedImage{};
+        }
+        for (auto& c : eglUVCache_) {
+            if (c.image != nullptr && c.display != nullptr && eglProcs_.destroyImage != nullptr) {
+                eglProcs_.destroyImage(c.display, c.image);
+            }
+            c = EglCachedImage{};
+        }
         eglY_.releaseImage(eglProcs_);
         eglUV_.releaseImage(eglProcs_);
         if (QOpenGLContext* glCtx = QOpenGLContext::currentContext(); glCtx != nullptr) {
@@ -840,6 +907,8 @@ class Nv12VideoMaterial final : public QSGMaterial {
     EglDmaBufProcs eglProcs_;
     EglPlaneBinding eglY_;
     EglPlaneBinding eglUV_;
+    std::array<EglCachedImage, kEglImageCacheSlots> eglYCache_{};
+    std::array<EglCachedImage, kEglImageCacheSlots> eglUVCache_{};
     DmaBufLease activeDmaBufLease_;
     DmaBufLease prevDmaBufLease_;
 

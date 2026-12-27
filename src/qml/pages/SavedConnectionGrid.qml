@@ -140,7 +140,7 @@ Kit.CardGrid {
 
     function satellitePointerText(mouseControlState, pointerRefused, live) {
         if (!live)
-            return qsTranslate("ConnectionsPage", "—");
+            return qsTranslate("ConnectionsPage", "Off");
         if (pointerRefused)
             return qsTranslate("ConnectionsPage", "Blocked by elevated window");
         if (mouseControlState === "granted")
@@ -149,7 +149,7 @@ Kit.CardGrid {
             return qsTranslate("ConnectionsPage", "Mouse control is off");
         if (mouseControlState === "notSupported")
             return qsTranslate("ConnectionsPage", "Mouse control not supported");
-        return qsTranslate("ConnectionsPage", "—");
+        return qsTranslate("ConnectionsPage", "Unknown");
     }
     PcContextMenu {
         id: pcContextMenu

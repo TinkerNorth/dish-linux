@@ -384,10 +384,15 @@ inline constexpr qreal pressedOpacity = 0.12;
 inline constexpr qreal draggedOpacity = 0.16;
 inline constexpr qreal disabledOpacity = 0.38;
 inline constexpr qreal pressScale = 0.97;
+inline constexpr qreal tvFocusScale = 1.07;
+inline constexpr qreal handheldFocusScale = 1.04;
 } // namespace Motion
 
 namespace Size {
 inline constexpr int targetPointer = 32;
+inline constexpr int tvFocusRing = 3;
+inline constexpr int handheldNavBar = 48;
+inline constexpr int handheldPromptBar = 36;
 inline constexpr int rowPointer = 44;
 inline constexpr int statusDot = 8;
 inline constexpr int glyphSm = 16;
@@ -416,6 +421,12 @@ inline constexpr int windowDefaultHeight = 660;
 inline constexpr int desktopCardWidth = 340; // D-40
 inline constexpr int setupColumn = 600;
 inline constexpr int floatingBarMaxWidth = 520;
+inline constexpr int tvSafeXApple = 90;
+inline constexpr int tvSafeYApple = 60;
+inline constexpr int tvSafeXAndroid = 48;
+inline constexpr int tvSafeYAndroid = 27;
+inline constexpr int tvDrawerWidth = 380;
+inline constexpr int handheldDrawerWidth = 340;
 } // namespace Layout
 
 } // namespace DishTokens

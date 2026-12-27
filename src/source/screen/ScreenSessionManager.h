@@ -19,6 +19,7 @@
 #include "core/screen/ScreenDecisions.h"
 #include "core/screen/ScreenTelemetry.h"
 #include "core/screen/StreamClock.h"
+#include "core/screen/StreamQuickSettings.h"
 #include "core/screen/ViewerIdentity.h"
 #include "core/screen/ViewerLink.h"
 #include "source/screen/ScreenAudioOutput.h"
@@ -27,6 +28,7 @@
 #include "source/screen/ScreenVideoDecoder.h"
 #include "source/screen/VideoFrameSurface.h"
 
+#include <QByteArray>
 #include <QHash>
 #include <QObject>
 #include <QSocketNotifier>
@@ -50,6 +52,10 @@ class WifiConnectionManager;
 namespace dish::source {
 class DishNotifications;
 class PriorityRequester;
+class StreamQuickSettingsStore;
+namespace moon {
+class MoonlightManager;
+}
 } // namespace dish::source
 
 namespace dish::source::screen {
@@ -75,7 +81,8 @@ class ScreenSessionManager : public QObject {
 
     ScreenSessionManager(net::WifiConnectionManager* wifi, DishNotifications* notifications,
                          PriorityRequester* priority, HostHooks hooks = {},
-                         QObject* parent = nullptr);
+                         QObject* parent = nullptr, moon::MoonlightManager* moonlight = nullptr,
+                         StreamQuickSettingsStore* quickSettings = nullptr);
     ~ScreenSessionManager() override;
 
     ScreenSessionManager(const ScreenSessionManager&) = delete;
@@ -145,6 +152,49 @@ class ScreenSessionManager : public QObject {
     void setMainWindowVisible(bool visible);
     void cancelPendingPlay(const QString& connectionId);
 
+    // ── D-100 Steam Deck / Linux Sleep/Resume Recovery (< 1.5 s) ─────────────
+    void prepareForSleep();
+    void resumeFromSleep();
+    bool isReconnectingFromSleep() const noexcept { return sleepResumeActive_; }
+
+    // ── D-101 Wake-on-LAN & Remote Sleep ─────────────────────────────────────
+    bool wakePc(const QString& connectionId, const QString& andPlayAppId = QString());
+    bool putPcToSleep(const QString& connectionId);
+    bool canWakePc(const QString& connectionId) const;
+    bool isWakingPc(const QString& connectionId) const;
+
+    // ── D-101 6-Control Stream Quick Settings ────────────────────────────────
+    dish::screen::StreamQuickSettings quickSettings() const;
+    void setQuickSettings(const dish::screen::StreamQuickSettings& settings);
+    void lowerBitrateForCongestion();
+    void switchCodecToH264();
+
+    // ── D-99 Game Mode vs. Desktop Mode & Full Desktop Input ─────────────────
+    QString playInputMode() const; // "game" | "desktop"
+    void setPlayInputMode(const QString& mode, bool userOverride = true);
+    void togglePlayInputMode();
+    void sendPlayKeyEvent(int qtKey, std::uint32_t qtModifiers, bool pressed,
+                          bool autoRepeat = false);
+    void sendPlayTextCommit(const QString& text);
+    void sendPlayPointerAbs(double normX, double normY, std::uint8_t buttons, int wheelV = 0,
+                            int wheelH = 0);
+    void sendPlayPointerRel(int dx, int dy, std::uint8_t buttons, int wheelV = 0, int wheelH = 0);
+    void sendPlayMouseButton(std::uint8_t buttonMask, bool pressed, int moonlightBtn = 0);
+    void sendPlaySpecialKey(const QString& chordId);
+    void sendPlayGuideButton();
+    void releaseAllPlayKeys();
+
+    // ── D-99 App Library & Offline Artwork Cache ─────────────────────────────
+    void refreshAppLibrary(const QString& connectionId);
+    QVariantList allAppsFor(const QString& connectionId) const;
+    QByteArray cachedAppArt(const QString& connectionId, const QString& appId) const;
+    void requestAppArt(const QString& connectionId, const QString& appId);
+
+    // ── D-98 Moonlight First-Class Play Support ──────────────────────────────
+    bool isMoonlightPlayOpen() const noexcept;
+    void playMoonlightApp(const QString& hostUuid, const QString& appId,
+                          const QString& appName = QString());
+
     // Stops any active picture/sound stream cleanly before teardown. Returns
     // true if an async stop request was dispatched to Satellite.
     bool shutdown(std::function<void()> onDispatchedDone = {});
@@ -174,7 +224,11 @@ class ScreenSessionManager : public QObject {
         models::ScreenStateDto lastState;
         bool hasScreenState = false;
         QList<models::ScreenAppDto> rememberedApps;
+        QList<models::ScreenAppDto> libraryApps;
+        QString libraryEtag;
         std::optional<QString> pendingPlayAppId;
+        std::optional<QString> wakePlayAppId;
+        std::int64_t wakingUntilMs = 0;
         std::optional<QString> closingAppId;
         std::int64_t closingStartedMs = 0;
         std::optional<QString> stillRunningAppId;
@@ -303,7 +357,26 @@ class ScreenSessionManager : public QObject {
     net::WifiConnectionManager* wifi_ = nullptr;
     DishNotifications* notifications_ = nullptr;
     PriorityRequester* priority_ = nullptr;
+    moon::MoonlightManager* moonlight_ = nullptr;
+    StreamQuickSettingsStore* quickSettingsStore_ = nullptr;
     HostHooks hooks_;
+
+    QString activeMoonlightHostUuid_;
+    QString activeMoonlightAppId_;
+    QString activeMoonlightAppName_;
+    QString playInputMode_ = QStringLiteral("game");
+    bool playInputModeUserOverride_ = false;
+    std::uint16_t playInputSeq_ = 0U;
+    std::uint8_t playPointerButtons_ = 0U;
+
+    bool sleepResumeActive_ = false;
+    QString sleepResumeConnId_;
+    QString sleepResumeAppId_;
+    bool sleepResumeWasMoonlight_ = false;
+    std::int64_t sleepResumeUntilMs_ = 0;
+
+    QHash<QString, QByteArray> artCache_; // key = connId + "/" + appId
+    QSet<QString> artInFlight_;
 
     dish::screen::ViewerIdentity identity_;
     VideoCapabilities videoCaps_;

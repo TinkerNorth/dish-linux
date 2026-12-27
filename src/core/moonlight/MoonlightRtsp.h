@@ -31,10 +31,27 @@ struct StreamConfig {
     int width = 1280;
     int height = 720;
     int fps = 30;
+    int refreshRateX100 = 0; // 0 -> fps * 100 (or * 200 when doubleRefresh)
     int bitrateKbps = 500;
     int packetSize = 1024;
-    int audioChannels = 2;
+    int audioChannels = 2;   // 2 (stereo), 6 (5.1), 8 (7.1)
+    int bitStreamFormat = 0; // 0 = H.264, 1 = HEVC, 2 = AV1
+    bool hdr10 = false;
+    bool chroma444 = false;
+    std::uint32_t encryptionEnabled = 0U; // moonproto::kEnc* bitmask
+    bool doubleRefresh = false;           // Apollo/Vibepollo double_refresh
+    bool refPicInvalidation = false;
 };
+
+struct DescribeCaps {
+    std::uint32_t featureFlags = 0U;
+    std::uint32_t encryptionSupported = 0U;
+    std::uint32_t encryptionRequested = 0U;
+    bool supportsHevc = false;
+    bool supportsAv1 = false;
+};
+
+DescribeCaps parseDescribeCaps(std::string_view sdpPayload);
 
 // `target` is the rtsp://host:port string the launch response handed out,
 // parroted back verbatim — Wolf matches sessions on it, so it is never

@@ -80,7 +80,11 @@ struct WireCounts {
 class WireCounters {
   public:
     void countSent(std::uint16_t msgType) noexcept {
-        const std::uint16_t key = msgType == proto::kMsgPointer ? proto::kMsgTouchpad : msgType;
+        const std::uint16_t key =
+            (msgType == proto::kMsgPointer || msgType == proto::kMsgPointerAbs ||
+             msgType == proto::kMsgPointerRel)
+                ? proto::kMsgTouchpad
+                : msgType;
         bump(sent_, wireKindIndex(kSentKinds, key));
     }
     void countReceived(std::uint16_t msgType) noexcept {

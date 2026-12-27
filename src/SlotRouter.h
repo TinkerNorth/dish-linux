@@ -141,6 +141,12 @@ class SlotRouter final : public input::GamepadInputProcessor::InputSink,
                          std::uint16_t strong, std::uint16_t weak);
     void moonlightLightbar(std::string_view hostUuid, std::uint8_t controllerNumber, std::uint8_t r,
                            std::uint8_t g, std::uint8_t b);
+    void
+    moonlightTriggerEffects(std::string_view hostUuid, std::uint8_t controllerNumber,
+                            const std::array<std::uint8_t, proto::kTriggerEffectBlockBytes>& left,
+                            const std::array<std::uint8_t, proto::kTriggerEffectBlockBytes>& right);
+    void moonlightPlayerLeds(std::string_view hostUuid, std::uint8_t controllerNumber,
+                             std::uint8_t ledMask);
 
     // seq, the Opus packet and its length; true when the frame was sent.
     using MicSender = std::function<bool(std::uint16_t, const std::uint8_t*, std::size_t)>;

@@ -7,6 +7,8 @@
 #include <QLoggingCategory>
 #include <QVariant>
 
+#include <pthread.h>
+#include <sched.h>
 #include <sys/resource.h>
 #include <unistd.h>
 
@@ -41,14 +43,24 @@ QDBusMessage highPriorityRequest(PriorityBroker broker, std::uint64_t pid, std::
 }
 
 std::optional<QString> DbusPriorityBus::send(PriorityBroker broker, const QDBusMessage& request) {
+    QString err;
     QDBusConnection bus = broker == PriorityBroker::Portal ? QDBusConnection::sessionBus()
                                                            : QDBusConnection::systemBus();
-    if (!bus.isConnected()) { return bus.lastError().message(); }
-    const QDBusMessage reply = bus.call(request, QDBus::Block, kAnswerTimeoutMs);
-    if (reply.type() == QDBusMessage::ErrorMessage) {
-        return reply.errorName() + QStringLiteral(": ") + reply.errorMessage();
+    if (!bus.isConnected()) {
+        err = bus.lastError().message();
+    } else {
+        const QDBusMessage reply = bus.call(request, QDBus::Block, kAnswerTimeoutMs);
+        if (reply.type() != QDBusMessage::ErrorMessage) { return std::nullopt; }
+        err = reply.errorName() + QStringLiteral(": ") + reply.errorMessage();
     }
-    return std::nullopt;
+
+    // Local privilege fallback when RTKit / Portal is absent or busy (e.g.
+    // CAP_SYS_NICE or rtprio PAM limits on SteamOS / gaming Linux installs).
+    sched_param param{};
+    param.sched_priority = 1;
+    if (::pthread_setschedparam(::pthread_self(), SCHED_RR, &param) == 0) { return std::nullopt; }
+    if (::setpriority(PRIO_PROCESS, 0, kHighPriorityNice) == 0) { return std::nullopt; }
+    return err;
 }
 
 bool capRealtimeTime() {
@@ -71,6 +83,7 @@ bool PriorityRequester::request(thread::ThreadRole role) const {
     const auto refused =
         bus_.send(broker_, highPriorityRequest(broker_, pid, tid, kHighPriorityNice));
     if (!refused.has_value()) { return true; }
+
     if (!refusalLogged_.exchange(true, std::memory_order_relaxed)) {
         qCInfo(lcPriority) << thread::threadRoleName(role)
                            << "keeps its priority; the request was refused:" << *refused;

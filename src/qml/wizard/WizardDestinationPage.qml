@@ -99,7 +99,7 @@ ColumnLayout {
         const free = page.accounting >= 0
                    ? App.hostSlotCapacityFor(connectionId) - App.hostBoundSlotCount(connectionId) : 0;
         if (free <= 0)
-            return qsTr("0 slots free — one pad will be unbound");
+            return qsTr("0 slots free. One pad will be unbound.");
         return qsTr("%n slots free", "", free);
     }
 

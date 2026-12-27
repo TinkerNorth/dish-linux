@@ -135,6 +135,155 @@ std::size_t encodeMouseMoveRel(std::uint8_t* out, std::int16_t deltaX, std::int1
     return kMouseMoveRelSize;
 }
 
+std::size_t encodeMouseMoveAbs(std::uint8_t* out, std::int16_t x, std::int16_t y,
+                               std::int16_t refWidth, std::int16_t refHeight) {
+    // body: x(i16 BE) + y(i16 BE) + unused(2) + width(i16 BE) + height(i16 BE) = 10 B.
+    std::size_t off = putInputHeader(out, moonproto::kInputMouseMoveAbs, 10);
+    util::putU16Be(out + off + 0, static_cast<std::uint16_t>(x));
+    util::putU16Be(out + off + 2, static_cast<std::uint16_t>(y));
+    out[off + 4] = 0;
+    out[off + 5] = 0;
+    util::putU16Be(out + off + 6, static_cast<std::uint16_t>(refWidth));
+    util::putU16Be(out + off + 8, static_cast<std::uint16_t>(refHeight));
+    return kMouseMoveAbsSize;
+}
+
+std::size_t encodeMouseButton(std::uint8_t* out, bool pressed, std::uint8_t button) {
+    const std::uint32_t kind =
+        pressed ? moonproto::kInputMouseButtonDown : moonproto::kInputMouseButtonUp;
+    std::size_t off = putInputHeader(out, kind, 1);
+    out[off] = button;
+    return kMouseButtonSize;
+}
+
+std::size_t encodeMouseScroll(std::uint8_t* out, std::int16_t amount) {
+    // body: scrollAmt1(i16 BE) + scrollAmt2(i16 BE) + zero(2) = 6 B.
+    std::size_t off = putInputHeader(out, moonproto::kInputMouseScroll, 6);
+    util::putU16Be(out + off + 0, static_cast<std::uint16_t>(amount));
+    util::putU16Be(out + off + 2, static_cast<std::uint16_t>(amount));
+    out[off + 4] = 0;
+    out[off + 5] = 0;
+    return kMouseScrollSize;
+}
+
+std::size_t encodeMouseHScroll(std::uint8_t* out, std::int16_t amount) {
+    std::size_t off = putInputHeader(out, moonproto::kInputMouseHScroll, 2);
+    util::putU16Be(out + off, static_cast<std::uint16_t>(amount));
+    return kMouseHScrollSize;
+}
+
+std::size_t encodeKeyboard(std::uint8_t* out, bool pressed, std::uint16_t winVk,
+                           std::uint8_t modifiers, std::uint8_t flags) {
+    // body: flags(1) + keyCode(u16 LE) + modifiers(1) + zero(2) = 6 B.
+    const std::uint32_t kind =
+        pressed ? moonproto::kInputKeyboardDown : moonproto::kInputKeyboardUp;
+    std::size_t off = putInputHeader(out, kind, 6);
+    out[off + 0] = flags;
+    putU16Le(out + off + 1, static_cast<std::uint16_t>(0x8000U | (winVk & 0x00FFU)));
+    out[off + 3] = modifiers;
+    out[off + 4] = 0;
+    out[off + 5] = 0;
+    return kKeyboardSize;
+}
+
+std::size_t encodeUtf8Text(std::uint8_t* out, const char* utf8, std::size_t utf8Len) {
+    if (utf8 == nullptr || utf8Len == 0U || utf8Len > kUtf8TextMaxBytes) { return 0U; }
+    std::size_t off = putInputHeader(out, moonproto::kInputUtf8Text, utf8Len);
+    std::memcpy(out + off, utf8, utf8Len);
+    return off + utf8Len;
+}
+
+std::size_t encodeMultiTouch(std::uint8_t* out, std::uint8_t eventType, std::uint32_t pointerId,
+                             float x, float y, float pressure, float contactMajor,
+                             float contactMinor, std::uint16_t rotation) {
+    // body: eventType(1)+zero(1)+rotation(2)+pointerId(4)+x(4)+y(4)+pressure(4)+major(4)+minor(4) =
+    // 28 B.
+    std::size_t off = putInputHeader(out, moonproto::kInputMultiTouch, 24);
+    out[off + 0] = eventType;
+    out[off + 1] = 0;
+    putU16Le(out + off + 2, rotation);
+    putU32Le(out + off + 4, pointerId);
+    putF32Le(out + off + 8, x);
+    putF32Le(out + off + 12, y);
+    putF32Le(out + off + 16, pressure);
+    // Compact contact size packed in remaining 4 bytes as major/minor u16 normalized.
+    const auto encArea = [](float v) -> std::uint16_t {
+        if (v <= 0.0F) { return 0U; }
+        if (v >= 1.0F) { return 65535U; }
+        return static_cast<std::uint16_t>(v * 65535.0F);
+    };
+    putU16Le(out + off + 20, encArea(contactMajor));
+    putU16Le(out + off + 22, encArea(contactMinor));
+    return kMultiTouchSize;
+}
+
+std::size_t encodePen(std::uint8_t* out, std::uint8_t eventType, std::uint8_t toolType,
+                      std::uint8_t penButtons, float x, float y, float pressure, float contactMajor,
+                      float contactMinor, std::uint16_t rotation, std::uint8_t tilt) {
+    std::size_t off = putInputHeader(out, moonproto::kInputPen, 24);
+    out[off + 0] = eventType;
+    out[off + 1] = toolType;
+    out[off + 2] = penButtons;
+    out[off + 3] = tilt;
+    putF32Le(out + off + 4, x);
+    putF32Le(out + off + 8, y);
+    putF32Le(out + off + 12, pressure);
+    putU16Le(out + off + 16, rotation);
+    const auto encArea = [](float v) -> std::uint16_t {
+        if (v <= 0.0F) { return 0U; }
+        if (v >= 1.0F) { return 65535U; }
+        return static_cast<std::uint16_t>(v * 65535.0F);
+    };
+    putU16Le(out + off + 18, encArea(contactMajor));
+    putU16Le(out + off + 20, encArea(contactMinor));
+    putU16Le(out + off + 22, 0U);
+    return kPenSize;
+}
+
+std::size_t encodeRequestIdr(std::uint8_t* out) {
+    putU16Le(out + 0, moonproto::kPktRequestIdr);
+    putU16Le(out + 2, 8);
+    std::memset(out + 4, 0, 8);
+    return kRequestIdrSize;
+}
+
+std::size_t encodeInvalidateRefFrames(std::uint8_t* out, std::int64_t firstFrame,
+                                      std::int64_t lastFrame) {
+    putU16Le(out + 0, moonproto::kPktInvalidateRefFrames);
+    putU16Le(out + 2, 20);
+    const auto f1 = static_cast<std::uint64_t>(firstFrame);
+    const auto f2 = static_cast<std::uint64_t>(lastFrame);
+    putU32Le(out + 4, static_cast<std::uint32_t>(f1 & 0xFFFFFFFFULL));
+    putU32Le(out + 8, static_cast<std::uint32_t>(f1 >> 32U));
+    putU32Le(out + 12, static_cast<std::uint32_t>(f2 & 0xFFFFFFFFULL));
+    putU32Le(out + 16, static_cast<std::uint32_t>(f2 >> 32U));
+    putU32Le(out + 20, 0U);
+    return kInvalidateRefFramesSize;
+}
+
+std::size_t encodeFrameFecStatus(std::uint8_t* out, std::uint32_t frameIndex,
+                                 std::uint16_t highestRcvdSeq, std::uint16_t nextContiguousSeq,
+                                 std::uint16_t missingBeforeHighest, std::uint16_t totalData,
+                                 std::uint16_t totalParity, std::uint16_t receivedData,
+                                 std::uint16_t receivedParity, std::uint8_t fecPct,
+                                 std::uint8_t blockIdx, std::uint8_t blockCount) {
+    putU16Le(out + 0, moonproto::kPktFrameFecStatus);
+    putU16Le(out + 2, 28);
+    putU32Le(out + 4, frameIndex);
+    putU16Le(out + 8, highestRcvdSeq);
+    putU16Le(out + 10, nextContiguousSeq);
+    putU16Le(out + 12, missingBeforeHighest);
+    putU16Le(out + 14, totalData);
+    putU16Le(out + 16, totalParity);
+    putU16Le(out + 18, receivedData);
+    putU16Le(out + 20, receivedParity);
+    out[22] = fecPct;
+    out[23] = blockIdx;
+    out[24] = blockCount;
+    std::memset(out + 25, 0, 7);
+    return kFrameFecStatusSize;
+}
+
 std::size_t encodePeriodicPing(std::uint8_t* out) {
     // Byte-for-byte the keep-alive a real client sends (Wolf testControl.cpp's
     // captured session): type 0x0200, len 8, then the fixed payload.
@@ -216,6 +365,43 @@ std::optional<HostEvent> decodeHostEvent(const std::uint8_t* data, std::size_t l
         ev.red = body[2];
         ev.green = body[3];
         ev.blue = body[4];
+        return ev;
+    }
+    case moonproto::kPktAdaptiveTriggers: {
+        // [ctrl u16][eventFlags u8][typeLeft u8][left 10B][typeRight u8][right 10B] = 25 B
+        if (bodyLen < 25) { return std::nullopt; }
+        ev.type = HostEventType::AdaptiveTriggers;
+        ev.controllerNumber = readU16Le(body);
+        ev.triggerEventFlags = body[2];
+        // Pack mode + 10 params into Dish's 11-byte DualSense trigger block.
+        std::memcpy(ev.triggerLeft.data(), body + 3, 11);
+        std::memcpy(ev.triggerRight.data(), body + 14, 11);
+        return ev;
+    }
+    case moonproto::kPktPlayerLeds: {
+        // [ctrl u16][ledMask u8]
+        if (bodyLen < 3) { return std::nullopt; }
+        ev.type = HostEventType::PlayerLeds;
+        ev.controllerNumber = readU16Le(body);
+        ev.playerLedMask = body[2];
+        return ev;
+    }
+    case moonproto::kPktHdrMode: {
+        // [enabled u8] + optional 24-byte SS_HDR_METADATA (12x u16 LE)
+        if (bodyLen < 1) { return std::nullopt; }
+        ev.type = HostEventType::HdrMode;
+        ev.hdrEnabled = body[0] != 0;
+        if (bodyLen >= 25) {
+            for (std::size_t i = 0; i < 6; ++i) {
+                ev.hdrMeta.displayPrimaries[i] = readU16Le(body + 1 + (i * 2));
+            }
+            ev.hdrMeta.whitePointX = readU16Le(body + 13);
+            ev.hdrMeta.whitePointY = readU16Le(body + 15);
+            ev.hdrMeta.maxDisplayLuminance = readU16Le(body + 17);
+            ev.hdrMeta.minDisplayLuminance = readU16Le(body + 19);
+            ev.hdrMeta.maxContentLightLevel = readU16Le(body + 21);
+            ev.hdrMeta.maxFrameAverageLightLevel = readU16Le(body + 23);
+        }
         return ev;
     }
     case moonproto::kPktTermination:

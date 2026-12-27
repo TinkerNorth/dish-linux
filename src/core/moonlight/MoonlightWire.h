@@ -12,6 +12,7 @@
 
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -25,11 +26,22 @@ inline constexpr std::size_t kControllerTouchSize = 32;
 inline constexpr std::size_t kControllerMotionSize = 28;
 inline constexpr std::size_t kControllerBatterySize = 16;
 inline constexpr std::size_t kMouseMoveRelSize = 16;
+inline constexpr std::size_t kMouseMoveAbsSize = 22;
+inline constexpr std::size_t kMouseButtonSize = 13;
+inline constexpr std::size_t kMouseScrollSize = 18;
+inline constexpr std::size_t kMouseHScrollSize = 14;
+inline constexpr std::size_t kKeyboardSize = 18;
+inline constexpr std::size_t kUtf8TextMaxBytes = 32;
+inline constexpr std::size_t kMultiTouchSize = 36;
+inline constexpr std::size_t kPenSize = 36;
+inline constexpr std::size_t kRequestIdrSize = 12;
+inline constexpr std::size_t kInvalidateRefFramesSize = 24;
+inline constexpr std::size_t kFrameFecStatusSize = 32;
 inline constexpr std::size_t kPeriodicPingSize = 12;
 inline constexpr std::size_t kTerminationSize = 8;
 
 // Large enough for any plaintext this client encodes.
-inline constexpr std::size_t kMaxPlaintextSize = 64;
+inline constexpr std::size_t kMaxPlaintextSize = 96;
 
 // RTP hole-punch ping datagrams (plaintext UDP, not control-stream sealed).
 inline constexpr std::size_t kRtpPingLegacySize = 4; // "PING"
@@ -75,6 +87,43 @@ std::size_t encodeControllerBattery(std::uint8_t* out, std::uint8_t controllerNu
 // everything else in the payload.
 std::size_t encodeMouseMoveRel(std::uint8_t* out, std::int16_t deltaX, std::int16_t deltaY);
 
+// Absolute mouse position within reference dimensions (all big-endian on wire).
+std::size_t encodeMouseMoveAbs(std::uint8_t* out, std::int16_t x, std::int16_t y,
+                               std::int16_t refWidth, std::int16_t refHeight);
+
+// Mouse button press/release (1=Left, 2=Middle, 3=Right, 4=X1, 5=X2).
+std::size_t encodeMouseButton(std::uint8_t* out, bool pressed, std::uint8_t button);
+
+// Vertical (0x0000000A) and horizontal (0x55000003) mouse wheel scroll (120/notch).
+std::size_t encodeMouseScroll(std::uint8_t* out, std::int16_t amount);
+std::size_t encodeMouseHScroll(std::uint8_t* out, std::int16_t amount);
+
+// Keyboard press/release using Win32 virtual-key code + Moonlight modifier byte.
+std::size_t encodeKeyboard(std::uint8_t* out, bool pressed, std::uint16_t winVk,
+                           std::uint8_t modifiers, std::uint8_t flags = 0);
+
+// UTF-8 text commit (<= 32 bytes per packet). Returns 0 on empty/oversize input.
+std::size_t encodeUtf8Text(std::uint8_t* out, const char* utf8, std::size_t utf8Len);
+
+// Multi-touch (0x55000001) and stylus/pen (0x55000002) events.
+std::size_t encodeMultiTouch(std::uint8_t* out, std::uint8_t eventType, std::uint32_t pointerId,
+                             float x, float y, float pressure, float contactMajor,
+                             float contactMinor, std::uint16_t rotation);
+std::size_t encodePen(std::uint8_t* out, std::uint8_t eventType, std::uint8_t toolType,
+                      std::uint8_t penButtons, float x, float y, float pressure, float contactMajor,
+                      float contactMinor, std::uint16_t rotation, std::uint8_t tilt);
+
+// Video feedback / recovery messages (C->H).
+std::size_t encodeRequestIdr(std::uint8_t* out);
+std::size_t encodeInvalidateRefFrames(std::uint8_t* out, std::int64_t firstFrame,
+                                      std::int64_t lastFrame);
+std::size_t encodeFrameFecStatus(std::uint8_t* out, std::uint32_t frameIndex,
+                                 std::uint16_t highestRcvdSeq, std::uint16_t nextContiguousSeq,
+                                 std::uint16_t missingBeforeHighest, std::uint16_t totalData,
+                                 std::uint16_t totalParity, std::uint16_t receivedData,
+                                 std::uint16_t receivedParity, std::uint8_t fecPct,
+                                 std::uint8_t blockIdx, std::uint8_t blockCount);
+
 // Keep-alive, byte-for-byte the plaintext a real client sends.
 std::size_t encodePeriodicPing(std::uint8_t* out);
 
@@ -97,7 +146,20 @@ enum class HostEventType : std::uint8_t {
     RumbleTriggers,
     MotionRequest,
     RgbLed,
+    AdaptiveTriggers,
+    PlayerLeds,
+    HdrMode,
     Termination,
+};
+
+struct HdrMetadata {
+    std::array<std::uint16_t, 6> displayPrimaries{}; // Rx,Ry,Gx,Gy,Bx,By
+    std::uint16_t whitePointX = 0;
+    std::uint16_t whitePointY = 0;
+    std::uint16_t maxDisplayLuminance = 1000;
+    std::uint16_t minDisplayLuminance = 50;
+    std::uint16_t maxContentLightLevel = 1000;
+    std::uint16_t maxFrameAverageLightLevel = 400;
 };
 
 struct HostEvent {
@@ -119,6 +181,18 @@ struct HostEvent {
     std::uint8_t red = 0;
     std::uint8_t green = 0;
     std::uint8_t blue = 0;
+
+    // AdaptiveTriggers (0x5503): eventFlags bit0=right, bit1=left; 10-byte raw blocks.
+    std::uint8_t triggerEventFlags = 0;
+    std::array<std::uint8_t, 11> triggerLeft{};
+    std::array<std::uint8_t, 11> triggerRight{};
+
+    // PlayerLeds (0x5504).
+    std::uint8_t playerLedMask = 0;
+
+    // HdrMode (0x010E).
+    bool hdrEnabled = false;
+    HdrMetadata hdrMeta{};
 };
 
 // Decodes one decrypted control plaintext ([type u16 LE][len u16 LE][body]).

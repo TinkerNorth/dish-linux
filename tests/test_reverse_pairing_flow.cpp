@@ -39,7 +39,7 @@ namespace {
 // What the manager says for a satellite that does not answer, as WifiConnectionManager.cpp words
 // it.
 const QString kUnreachableMsg =
-    QStringLiteral("Server unreachable — check it's powered on and on the same Wi-Fi.");
+    QStringLiteral("Server unreachable. Check it's powered on and on the same Wi-Fi.");
 
 // The satellite's answers, by path: the first POST is the Path-B grant it stages for the operator,
 // and every status poll gets `statusReply`.

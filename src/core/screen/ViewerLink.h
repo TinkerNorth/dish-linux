@@ -57,6 +57,7 @@ struct SoundPacket {
     std::uint32_t sendTimeUs = 0U;
     std::uint16_t primaryBytes = 0U;
     std::uint16_t previousBytes = 0U;
+    bool pcm16 = false;
     std::array<std::uint8_t, kMaxSoundPacketBytes> bytes{};
 };
 
@@ -89,6 +90,7 @@ struct ViewerCounters {
     std::atomic<std::int16_t> cursorX{0};
     std::atomic<std::int16_t> cursorY{0};
     std::atomic<std::uint16_t> cursorShapeGen{0U};
+    std::atomic<std::uint8_t> cursorStandardShape{0U};
     std::atomic<std::uint32_t> endReason{0U};
     std::atomic<bool> ended{false};
     std::atomic<bool> cannotCapture{false};
@@ -120,6 +122,7 @@ struct ViewerCounters {
         cursorX.store(0, kRelaxed);
         cursorY.store(0, kRelaxed);
         cursorShapeGen.store(0U, kRelaxed);
+        cursorStandardShape.store(0U, kRelaxed);
         endReason.store(0U, kRelaxed);
         ended.store(false, std::memory_order_release);
         cannotCapture.store(false, kRelaxed);

@@ -1,17 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// ScreenPlayWindow — D-96 dedicated desktop Play window separate from Dish's
-// single four-place main window. Uses native compositor server-side decorations
-// (K-4), restores clamped windowed size only on Wayland (1280x720 default
-// clamped to 85% work area at 16:9, 480x270 floor), draws ZERO persistent
-// chrome at rest over live video, shows PlayStatusBanner strictly for abnormal
-// or in-flight conditions, hosts the opt-in non-interactive 2 Hz PlayTelemetryHud,
-// summons PlayCommandOverlay only on explicit intent (debounced single-click on
-// picture, windowed Escape, Tab, Shift+F10, Menu), follows exact Escape
-// precedence (closeDialog -> dismissOverlay -> exitFullScreen -> summonOverlay),
-// stops picture and attached sound on window close (Close / Alt+F4 / Ctrl+W),
-// and suspends display-sleep inhibition while minimized.
+// ScreenPlayWindow — D-96/D-99/D-100/D-101 dedicated desktop Play window
+// separate from Dish's main shell window. Automatically suppressed when
+// App.singleWindowPlay is true (Gamescope / Handheld Mode pushes Play directly
+// onto the single fullscreen Main window).
 
 pragma ComponentBehavior: Bound
 
@@ -29,6 +22,12 @@ ApplicationWindow {
     readonly property string pcLabel: String(playWindow.stateMap.pcLabel || qsTr("PC"))
     readonly property string appId: String(playWindow.stateMap.appId || "")
     readonly property string appKind: String(playWindow.stateMap.appKind || "")
+    readonly property string inputMode: App.playInputMode
+    readonly property bool desktopInputActive: playWindow.inputMode === "desktop"
+                                               && !playWindow.overlayVisible
+                                               && !quickSettingsDrawer.drawerOpen
+                                               && !osk.keyboardOpen
+                                               && !playWindow.anyConfirmOpen
     readonly property string displayAppName: {
         const raw = String(playWindow.stateMap.appName || "");
         if (raw.length > 0)
@@ -101,7 +100,7 @@ ApplicationWindow {
 
     function noteCursorActivity() {
         playWindow.cursorIdle = false;
-        if (playWindow.isFullScreen)
+        if (playWindow.isFullScreen && !playWindow.desktopInputActive)
             cursorHideTimer.restart();
         else
             cursorHideTimer.stop();
@@ -123,6 +122,8 @@ ApplicationWindow {
         playWindow.cursorIdle = false;
         cursorHideTimer.stop();
         commandOverlay.dismiss();
+        quickSettingsDrawer.close();
+        osk.close();
         App.preparePlayWindowFormat(playWindow, Boolean(playWindow.stateMap.hdrActive));
         playWindow.showNormal();
         App.activateWindow(playWindow, "");
@@ -131,6 +132,8 @@ ApplicationWindow {
     }
 
     function bringToFront() {
+        if (App.singleWindowPlay)
+            return;
         if (!playWindow.visible) {
             playWindow.openWindowed();
             return;
@@ -163,7 +166,25 @@ ApplicationWindow {
             App.setScreenSoundRoute(playWindow.pcId, "picture");
     }
 
+    function cycleTelemetryMode() {
+        const cur = App.playTelemetryHudMode;
+        if (cur === "off")
+            App.setPlayTelemetryHudMode("compact");
+        else if (cur === "compact")
+            App.setPlayTelemetryHudMode("full");
+        else
+            App.setPlayTelemetryHudMode("off");
+    }
+
     function handleEscapeKey() {
+        if (quickSettingsDrawer.drawerOpen) {
+            quickSettingsDrawer.close();
+            return;
+        }
+        if (osk.keyboardOpen) {
+            osk.close();
+            return;
+        }
         const action = App.resolvePlayEscapeAction(
             playWindow.anyConfirmOpen, playWindow.overlayVisible, playWindow.isFullScreen);
         if (action === "closeDialog") {
@@ -181,14 +202,26 @@ ApplicationWindow {
     }
 
     function syncPlayOpenState() {
+        if (App.singleWindowPlay) {
+            if (playWindow.visible) {
+                commandOverlay.dismiss();
+                quickSettingsDrawer.close();
+                osk.close();
+                playWindow.hide();
+            }
+            return;
+        }
         if (App.playSurfaceOpen) {
             if (!playWindow.visible)
                 playWindow.openWindowed();
         } else if (playWindow.visible) {
             saveTimer.stop();
             cursorHideTimer.stop();
+            desktopEscHoldTimer.stop();
             playWindow.persistSize();
             commandOverlay.dismiss();
+            quickSettingsDrawer.close();
+            osk.close();
             if (closeAppConfirm.visible)
                 closeAppConfirm.close();
             if (forceCloseConfirm.visible)
@@ -205,13 +238,26 @@ ApplicationWindow {
         onTriggered: playWindow.persistSize()
     }
 
-    // D-96: 4 s idle cursor hide in fullscreen only; never reveals chrome.
+    // D-99 Desktop Mode: holding Esc for 1.2 s summons the overlay without
+    // interfering with single Esc presses inside remote apps.
+    Timer {
+        id: desktopEscHoldTimer
+        interval: 1200
+        repeat: false
+        onTriggered: {
+            App.releaseAllPlayKeys();
+            commandOverlay.summon(true);
+        }
+    }
+
+    // D-96: 4 s idle cursor hide in fullscreen Game Mode only; never reveals chrome.
     Timer {
         id: cursorHideTimer
         interval: 4000
         repeat: false
         onTriggered: {
-            if (playWindow.isFullScreen && !playWindow.overlayVisible && !playWindow.anyConfirmOpen)
+            if (playWindow.isFullScreen && !playWindow.desktopInputActive
+                && !playWindow.overlayVisible && !playWindow.anyConfirmOpen)
                 playWindow.cursorIdle = true;
         }
     }
@@ -222,23 +268,26 @@ ApplicationWindow {
         playWindow.scheduleSizeSave();
         playWindow.noteCursorActivity();
     }
-    onPlaySurfaceVisibleChanged: App.setPlaySurfaceVisible(playWindow.playSurfaceVisible)
+    onPlaySurfaceVisibleChanged: {
+        if (!App.singleWindowPlay)
+            App.setPlaySurfaceVisible(playWindow.playSurfaceVisible);
+    }
     onActiveChanged: {
         if (playWindow.active)
             Tokens.refreshScreenReaderState();
+        else
+            App.releaseAllPlayKeys();
     }
 
-    // Closing the Play window (Close button or Alt+F4) performs Leave stream:
-    // POST /api/screen {"video":"none"}, leaving the app running on the PC and
-    // keeping Dish's main shell window intact.
     onClosing: function (close) {
         saveTimer.stop();
         cursorHideTimer.stop();
+        desktopEscHoldTimer.stop();
         playWindow.persistSize();
-        if (App.playSurfaceOpen) {
+        if (App.playSurfaceOpen && !App.singleWindowPlay) {
             close.accepted = false;
             App.leavePlaySurface();
-        } else {
+        } else if (!App.singleWindowPlay) {
             App.setPlaySurfaceVisible(false);
         }
     }
@@ -255,18 +304,41 @@ ApplicationWindow {
         onActivated: playWindow.quitDishRequested()
     }
 
+    Shortcut {
+        sequence: "Ctrl+Shift+O"
+        enabled: playWindow.visible
+        onActivated: {
+            App.releaseAllPlayKeys();
+            if (playWindow.overlayVisible)
+                commandOverlay.dismiss();
+            else
+                commandOverlay.summon(true);
+        }
+    }
+
     Connections {
         target: App
         function onScreenStateChanged() { playWindow.syncPlayOpenState(); }
+        function onHandheldModeChanged() { playWindow.syncPlayOpenState(); }
         function onRaisePlayWindowRequested() { playWindow.bringToFront(); }
+        function onPlayOverlayChordTriggered() {
+            if (!playWindow.visible)
+                return;
+            if (playWindow.overlayVisible)
+                commandOverlay.dismiss();
+            else
+                commandOverlay.summon(true);
+        }
     }
 
     Component.onCompleted: playWindow.syncPlayOpenState()
     Component.onDestruction: {
         saveTimer.stop();
         cursorHideTimer.stop();
+        desktopEscHoldTimer.stop();
         playWindow.persistSize();
-        App.setPlaySurfaceVisible(false);
+        if (!App.singleWindowPlay)
+            App.setPlaySurfaceVisible(false);
     }
 
     Item {
@@ -275,6 +347,27 @@ ApplicationWindow {
         focus: true
 
         Keys.onPressed: function (event) {
+            // Ctrl+Shift+O always toggles overlay regardless of mode
+            if (event.key === Qt.Key_O
+                && (event.modifiers & Qt.ControlModifier)
+                && (event.modifiers & Qt.ShiftModifier)) {
+                App.releaseAllPlayKeys();
+                if (playWindow.overlayVisible)
+                    commandOverlay.dismiss();
+                else
+                    commandOverlay.summon(true);
+                event.accepted = true;
+                return;
+            }
+
+            if (playWindow.desktopInputActive) {
+                if (event.key === Qt.Key_Escape && !event.isAutoRepeat)
+                    desktopEscHoldTimer.restart();
+                App.sendPlayKeyEvent(event.key, event.modifiers, true, event.isAutoRepeat);
+                event.accepted = true;
+                return;
+            }
+
             if (event.key === Qt.Key_F11) {
                 playWindow.toggleFullscreen();
                 event.accepted = true;
@@ -294,11 +387,24 @@ ApplicationWindow {
             }
         }
 
+        Keys.onReleased: function (event) {
+            if (event.key === Qt.Key_Escape)
+                desktopEscHoldTimer.stop();
+            if (playWindow.desktopInputActive) {
+                App.sendPlayKeyEvent(event.key, event.modifiers, false, event.isAutoRepeat);
+                event.accepted = true;
+            }
+        }
+
         ScreenPlaySurface {
             id: surface
             objectName: "playSurface"
             anchors.fill: parent
+            desktopMode: playWindow.inputMode === "desktop"
+            overlayOpen: playWindow.overlayVisible || quickSettingsDrawer.drawerOpen
+                         || osk.keyboardOpen || playWindow.anyConfirmOpen
             hideCursor: playWindow.isFullScreen
+                        && !playWindow.desktopInputActive
                         && playWindow.cursorIdle
                         && !playWindow.overlayVisible
                         && !playWindow.anyConfirmOpen
@@ -309,6 +415,7 @@ ApplicationWindow {
                 else
                     commandOverlay.summon(false);
             }
+            onSummonOverlayRequested: commandOverlay.summon(true)
             onToggleFullscreenRequested: playWindow.toggleFullscreen()
         }
 
@@ -322,6 +429,7 @@ ApplicationWindow {
                 ? (Tokens.s11 + Tokens.s8 + Tokens.s4)
                 : Tokens.s8
             hudEnabled: App.playTelemetryHudEnabled
+            hudMode: App.playTelemetryHudMode
             overlayVisible: playWindow.overlayVisible
             stateMap: App.playTelemetryState
 
@@ -378,9 +486,16 @@ ApplicationWindow {
             appStillRunning: Boolean(playWindow.stateMap.appStillRunning)
                              || Boolean(playWindow.stateMap.stillRunningTransient)
             telemetryEnabled: App.playTelemetryHudEnabled
+            telemetryMode: App.playTelemetryHudMode
             isFullScreen: playWindow.isFullScreen
-            confirmOpen: playWindow.anyConfirmOpen
+            confirmOpen: playWindow.anyConfirmOpen || quickSettingsDrawer.drawerOpen || osk.keyboardOpen
             screenReaderActive: Tokens.screenReaderActive
+            inputMode: playWindow.inputMode
+            handheldMode: App.handheldMode
+            soundMuted: Boolean(playWindow.stateMap.soundMuted)
+            soundElsewhere: Boolean(playWindow.stateMap.soundElsewhere)
+            switchApps: playWindow.stateMap.switchApps || []
+            diagnosticToken: String(playWindow.stateMap.diagnosticToken || "")
 
             onDismissed: rootItem.forceActiveFocus(Qt.OtherFocusReason)
             onLeaveStreamRequested: {
@@ -390,7 +505,7 @@ ApplicationWindow {
             onCloseAppRequested: closeAppConfirm.open()
             onForceCloseRequested: forceCloseConfirm.open()
             onToggleTelemetryRequested: {
-                App.setPlayTelemetryHudEnabled(!App.playTelemetryHudEnabled);
+                playWindow.cycleTelemetryMode();
                 commandOverlay.restartAutoHide();
             }
             onSoundActionRequested: {
@@ -401,6 +516,45 @@ ApplicationWindow {
                 playWindow.toggleFullscreen();
                 commandOverlay.restartAutoHide();
             }
+            onToggleInputModeRequested: App.togglePlayInputMode()
+            onOpenQuickSettingsRequested: {
+                commandOverlay.dismiss();
+                quickSettingsDrawer.open();
+            }
+            onOpenKeyboardRequested: {
+                commandOverlay.dismiss();
+                osk.open();
+            }
+            onSwitchAppRequested: function (targetAppId) {
+                commandOverlay.dismiss();
+                if (Boolean(playWindow.stateMap.isMoonlight))
+                    App.playMoonlightApp(playWindow.pcId, targetAppId, "");
+                else
+                    App.playScreenApp(playWindow.pcId, targetAppId);
+            }
+            onSpecialKeyRequested: function (chordId) {
+                App.sendPlaySpecialKey(chordId);
+                commandOverlay.dismiss();
+            }
+            onSendGuideRequested: App.sendPlayGuideButton()
+            onDiagnosticFixRequested: function (token) {
+                if (token === "congestion")
+                    App.lowerBitrateForCongestion();
+                else if (token === "swDecode")
+                    App.switchCodecToH264();
+            }
+        }
+
+        PlayQuickSettingsDrawer {
+            id: quickSettingsDrawer
+            anchors.fill: parent
+            onClosed: rootItem.forceActiveFocus(Qt.OtherFocusReason)
+        }
+
+        OnScreenKeyboard {
+            id: osk
+            anchors.fill: parent
+            onClosed: rootItem.forceActiveFocus(Qt.OtherFocusReason)
         }
     }
 

@@ -177,6 +177,7 @@ void LaneReceiver::onAudio(std::span<const std::uint8_t> inner, std::uint64_t no
     packet.sendTimeUs = msg->header.sendTimeUs;
     packet.primaryBytes = static_cast<std::uint16_t>(msg->primary.size());
     packet.previousBytes = static_cast<std::uint16_t>(msg->previous.size());
+    packet.pcm16 = msg->header.pcm16;
     if (!msg->primary.empty()) {
         std::memcpy(packet.bytes.data(), msg->primary.data(), msg->primary.size());
     }
@@ -228,6 +229,11 @@ void LaneReceiver::onCursor(std::span<const std::uint8_t> inner) noexcept {
     counters_.cursorX.store(msg->x, kRelaxed);
     counters_.cursorY.store(msg->y, kRelaxed);
     counters_.cursorShapeGen.store(msg->shapeGen, kRelaxed);
+    if (msg->standardShape) {
+        counters_.cursorStandardShape.store(msg->standardShapeId, kRelaxed);
+    } else if (msg->hasShape) {
+        counters_.cursorStandardShape.store(kCursorStandardCustom, kRelaxed);
+    }
 }
 
 void LaneReceiver::updateLossCounter() noexcept {

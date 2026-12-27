@@ -117,6 +117,35 @@ class BrandGlyphImageProvider final : public QQuickImageProvider {
     QHash<QString, QImage> renderedCache_;
 };
 
+// Serves cached offline box art fetched from Satellite (/api/screen/apps/{id}/art)
+// or Moonlight (/appasset?appid=<id>) via `image://dishart/<connId>/<appId>`.
+class AppArtImageProvider final : public QQuickImageProvider {
+  public:
+    explicit AppArtImageProvider(dish::source::screen::ScreenSessionManager* screen)
+        : QQuickImageProvider(QQuickImageProvider::Image), screen_(screen) {}
+
+    QImage requestImage(const QString& id, QSize* size, const QSize& requestedSize) override {
+        if (screen_ == nullptr) { return {}; }
+        const qsizetype slash = id.indexOf(QLatin1Char('/'));
+        if (slash <= 0 || slash + 1 >= id.size()) { return {}; }
+        const QString connId = id.left(slash);
+        const QString appId = id.mid(slash + 1);
+        const QByteArray bytes = screen_->cachedAppArt(connId, appId);
+        if (bytes.isEmpty()) { return {}; }
+        QImage img;
+        if (!img.loadFromData(bytes)) { return {}; }
+        if (requestedSize.isValid() && !requestedSize.isEmpty()) {
+            img =
+                img.scaled(requestedSize, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+        }
+        if (size != nullptr) { *size = img.size(); }
+        return img;
+    }
+
+  private:
+    dish::source::screen::ScreenSessionManager* screen_ = nullptr;
+};
+
 // Uncreatable: instances are only ever vended through App.slotModel / App.connectionModel, but QML
 // must be able to name the type in a delegate. By instance for the same LTO reason the singletons
 // below are; the matching QML_FOREIGN declarations in ForeignTypes.h are what put the two names
@@ -184,17 +213,21 @@ void wireThemeRefresh(QQmlApplicationEngine& engine, dish::AppModel& model,
         [&appVm, themeBridge](QObject* obj, const QUrl&) {
             auto* window = qobject_cast<QQuickWindow*>(obj);
             if (window == nullptr) { return; }
-            QScreen* screen = window->screen();
-            if (screen == nullptr) { screen = QGuiApplication::primaryScreen(); }
-            if (screen != nullptr) {
-                const QRect avail = screen->availableGeometry();
-                const dish::ui::WindowSize launch = dish::ui::clampedRestoredWindowSize(
-                    appVm.windowWidth(), appVm.windowHeight(), avail.width(), avail.height());
-                window->setWidth(launch.width);
-                window->setHeight(launch.height);
-            }
-            if (appVm.windowMaximized() && window->isVisible()) {
-                window->setVisibility(QWindow::Maximized);
+            if (appVm.insideGamescope() || appVm.handheldMode()) {
+                window->setVisibility(QWindow::FullScreen);
+            } else {
+                QScreen* screen = window->screen();
+                if (screen == nullptr) { screen = QGuiApplication::primaryScreen(); }
+                if (screen != nullptr) {
+                    const QRect avail = screen->availableGeometry();
+                    const dish::ui::WindowSize launch = dish::ui::clampedRestoredWindowSize(
+                        appVm.windowWidth(), appVm.windowHeight(), avail.width(), avail.height());
+                    window->setWidth(launch.width);
+                    window->setHeight(launch.height);
+                }
+                if (appVm.windowMaximized() && window->isVisible()) {
+                    window->setVisibility(QWindow::Maximized);
+                }
             }
             if (themeBridge != nullptr) { themeBridge->refresh(); }
         },
@@ -238,6 +271,7 @@ int runQmlApp(dish::AppModel& model, const QmlLaunchOptions& options) {
     // Declared before the engine so it outlives it.
     dish::qml::AppViewModel appVm(&model);
     appVm.setStartInBackground(options.startInBackground);
+    appVm.setCliHandheldMode(options.handheldMode);
     if (options.initialDeepLink.has_value()) { appVm.setInitialDeepLink(*options.initialDeepLink); }
     if (options.singleInstance != nullptr) {
         QObject::connect(options.singleInstance, &dish::source::SingleInstance::activateRequested,
@@ -261,6 +295,8 @@ int runQmlApp(dish::AppModel& model, const QmlLaunchOptions& options) {
 
     QQmlApplicationEngine engine;
     engine.addImageProvider(QStringLiteral("brand"), new BrandGlyphImageProvider);
+    engine.addImageProvider(QStringLiteral("dishart"),
+                            new AppArtImageProvider(model.screenManager()));
     wireThemeRefresh(engine, model, appVm, bridges.theme);
     // A false return falls through to App.errorMessage (the QML toast channel).
     appVm.setExternalOpenSink([](const QString& url) { return dish::ui::openExternalUrl(url); });

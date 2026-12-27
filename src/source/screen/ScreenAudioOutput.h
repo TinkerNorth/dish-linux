@@ -53,7 +53,8 @@ class ScreenAudioOutput {
     using DeviceLostCallback = std::function<void()>;
 
     ScreenAudioOutput(dish::screen::SoundLink& link, DeviceLostCallback onDeviceLost = {},
-                      PriorityRequester* priority = nullptr, int externalWakeFd = -1);
+                      PriorityRequester* priority = nullptr, int externalWakeFd = -1,
+                      std::size_t channels = dish::screen::kSoundChannels);
     ~ScreenAudioOutput();
 
     ScreenAudioOutput(const ScreenAudioOutput&) = delete;
@@ -77,6 +78,8 @@ class ScreenAudioOutput {
 
     AudioOutputBackend backend() const noexcept { return backend_.load(std::memory_order_acquire); }
     std::uint32_t underruns() const noexcept { return playback_.timesDry(); }
+    std::size_t channels() const noexcept { return channels_; }
+    double driftRatio() const noexcept { return playback_.currentDriftRatio(); }
 
   private:
     void decodeLoop() noexcept;
@@ -91,6 +94,7 @@ class ScreenAudioOutput {
     dish::screen::SoundLink& link_;
     DeviceLostCallback onDeviceLost_;
     PriorityRequester* priority_ = nullptr;
+    std::size_t channels_ = dish::screen::kSoundChannels;
 
     dish::screen::PlaybackBuffer playback_;
     dish::screen::SoundDecoder decoder_;

@@ -186,8 +186,8 @@ TEST_CASE("Linux high-contrast, accent focus lift, and KDE scale parsing", "[dis
     CHECK(*kdeScale == 1.5);
 }
 
-TEST_CASE("Protocol v5 wire constants and session pointer framing", "[dish10][protocol]") {
-    CHECK(dish::proto::kProtocolVersion == 6);
+TEST_CASE("Protocol v7 wire constants and session pointer framing", "[dish10][protocol]") {
+    CHECK(dish::proto::kProtocolVersion == 7);
     CHECK(dish::proto::kMsgPointer == 0x0016);
     CHECK(dish::proto::kMsgPointerRefused == 0x0017);
     CHECK(dish::proto::kPointerRefusedCleared == 0);
@@ -616,10 +616,9 @@ TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA inv
     CHECK(customDialog.contains(QStringLiteral("udpPortActive")));
     CHECK(customDialog.contains(QStringLiteral("udpPortField.clear()")));
     CHECK(customDialog.contains(QStringLiteral("dialog.selectedTransport = \"auto\"")));
-    CHECK(
-        customDialog.contains(QStringLiteral("dialog.advancedExpanded ? String(portNum) : \"\"")));
+    CHECK(customDialog.contains(QStringLiteral("App.probeAndConnectAddress")));
     CHECK(customDialog.contains(QStringLiteral("9876")));
-    CHECK(customDialog.contains(QStringLiteral("9443")));
+    CHECK(customDialog.contains(QStringLiteral("qsTr(\"Advanced\")")));
     CHECK_FALSE(customDialog.contains(
         QStringLiteral("visible: dialog.selectedTransport === \"moonlight\"")));
 

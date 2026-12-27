@@ -84,7 +84,7 @@ reducer::RestReply restReplyOf(const models::SessionResponse& resp, bool pinMism
 QString unreachableMsg() {
     return QCoreApplication::translate(
         "dish::net::WifiConnectionManager",
-        "Server unreachable — check it's powered on and on the same Wi-Fi.");
+        "Server unreachable. Check it's powered on and on the same Wi-Fi.");
 }
 // One sentence per cause the user can act on. Everything else falls back to the
 // generic line: a wrong-but-specific diagnosis is worse than an honest vague one.
@@ -2421,6 +2421,84 @@ bool WifiConnectionManager::fetchScreenTargets(const QString& id, HTTPClient::Sc
 
 void WifiConnectionManager::updateClientScreenEpoch(const QString& id, std::uint32_t screenEpoch) {
     if (auto* conn = connections_.value(id, nullptr)) { conn->setClientScreenEpoch(screenEpoch); }
+}
+
+bool WifiConnectionManager::fetchScreenLibrary(const QString& id, const QString& acceptLanguage,
+                                               const QString& etag,
+                                               HTTPClient::ScreenLibraryCb cb) {
+    const WifiConnection* conn = connections_.value(id, nullptr);
+    if (conn == nullptr || !conn->screenGranted()) { return false; }
+    if (conn->state() != SessionState::Live && conn->state() != SessionState::Faltering) {
+        return false;
+    }
+    const auto creds = credentialsFor(id);
+    if (!creds.has_value()) { return false; }
+    const models::DiscoveredServer server = conn->server();
+    http_->getScreenLibrary(server.ip, server.httpPort, deviceId_, creds->proof, acceptLanguage,
+                            etag, std::move(cb));
+    return true;
+}
+
+bool WifiConnectionManager::fetchScreenAppArt(const QString& id, const QString& appId,
+                                              const QString& variant, const QString& etag,
+                                              HTTPClient::ArtCb cb) {
+    const WifiConnection* conn = connections_.value(id, nullptr);
+    if (conn == nullptr || !conn->screenGranted()) { return false; }
+    if (conn->state() != SessionState::Live && conn->state() != SessionState::Faltering) {
+        return false;
+    }
+    const auto creds = credentialsFor(id);
+    if (!creds.has_value()) { return false; }
+    const models::DiscoveredServer server = conn->server();
+    http_->getScreenAppArt(server.ip, server.httpPort, appId, variant, deviceId_, creds->proof,
+                           etag, std::move(cb));
+    return true;
+}
+
+bool WifiConnectionManager::putHostToSleep(const QString& id, HTTPClient::AckCb cb) {
+    const WifiConnection* conn = connections_.value(id, nullptr);
+    if (conn == nullptr) { return false; }
+    if (conn->state() != SessionState::Live && conn->state() != SessionState::Faltering) {
+        return false;
+    }
+    const auto creds = credentialsFor(id);
+    if (!creds.has_value()) { return false; }
+    const models::DiscoveredServer server = conn->server();
+    http_->postHostSleep(server.ip, server.httpPort, deviceId_, creds->proof, std::move(cb));
+    return true;
+}
+
+QString WifiConnectionManager::macAddressFor(const QString& id) const {
+    if (const auto* conn = connections_.value(id, nullptr)) {
+        if (!conn->server().macAddress.isEmpty()) { return conn->server().macAddress; }
+        if (const auto& caps = conn->lastCapabilities();
+            caps.has_value() && !caps->macAddress.isEmpty()) {
+            return caps->macAddress;
+        }
+    }
+    for (const auto& r : store_->remembered()) {
+        if (r.id == id && !r.macAddress.isEmpty()) { return r.macAddress; }
+    }
+    for (const auto& d : discovered_) {
+        if (d.id() == id && !d.macAddress.isEmpty()) { return d.macAddress; }
+    }
+    return {};
+}
+
+void WifiConnectionManager::rememberMacAddress(const QString& id, const QString& macAddress) {
+    const QString trimmed = macAddress.trimmed();
+    if (id.isEmpty() || trimmed.isEmpty()) { return; }
+    if (auto* conn = connections_.value(id, nullptr)) {
+        auto srv = conn->server();
+        if (srv.macAddress != trimmed) {
+            srv.macAddress = trimmed;
+            conn->updateServer(srv);
+            if (isRemembered(id)) { store_->remember(srv); }
+        }
+    } else if (auto srv = resolveKnownServer(id); srv.has_value() && srv->macAddress != trimmed) {
+        srv->macAddress = trimmed;
+        if (isRemembered(id)) { store_->remember(*srv); }
+    }
 }
 
 std::optional<std::array<std::uint8_t, 32>>

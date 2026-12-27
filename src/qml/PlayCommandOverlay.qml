@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// PlayCommandOverlay — D-96 on-demand video-player command overlay for the
-// desktop Play window. Completely hidden at rest; summoned only on explicit
-// user intent (single-click on picture, windowed Escape, Tab, Shift+F10, Menu)
-// and dismissed on Resume, second click, Escape, or 4 s idle (paused while
-// hovered, keyboard-focused, confirmation dialog open, or screen reader active).
+// PlayCommandOverlay — D-96/D-99/D-100/D-101/D-102 on-demand command overlay
+// for the Play surface. Completely hidden at rest; summoned only on explicit
+// user intent (Game Mode click, Escape, Ctrl+Shift+O, Tab, Shift+F10, Menu, or
+// gamepad chord LB+RB+Select+Start / Hold Select+Start / L5).
 
 pragma ComponentBehavior: Bound
 
@@ -25,15 +24,25 @@ FocusScope {
     property bool showCloseApp: false
     property bool appStillRunning: false
     property bool telemetryEnabled: false
+    property string telemetryMode: overlay.telemetryEnabled ? "full" : "off" // off | compact | full
     property bool isFullScreen: false
     property bool confirmOpen: false
     property bool screenReaderActive: false
     property int autoHideIntervalMs: 4000
 
+    // D-99 / D-100 / D-101 / D-102 extensions
+    property string inputMode: "game" // game | desktop
+    property bool handheldMode: false
+    property bool soundMuted: false
+    property bool soundElsewhere: false
+    property var switchApps: []
+    property string diagnosticToken: "" // "" | "mediaBlocked" | "congestion" | "swDecode"
+
     property bool overlayOpen: false
 
     readonly property bool interactionActive: topBarHover.hovered
                                               || bottomBarHover.hovered
+                                              || specialKeysMenu.opened
                                               || overlay.activeFocus
                                               || overlay.confirmOpen
                                               || overlay.screenReaderActive
@@ -41,6 +50,32 @@ FocusScope {
     readonly property string titleText: overlay.displayAppName.length > 0
         ? qsTr("%1 · %2").arg(overlay.displayAppName).arg(overlay.pcLabel)
         : overlay.pcLabel
+
+    readonly property string soundBadgeText: {
+        if (overlay.soundMuted)
+            return qsTr("Sound muted");
+        if (overlay.soundElsewhere)
+            return qsTr("Sound elsewhere");
+        return "";
+    }
+
+    readonly property string diagnosticText: {
+        if (overlay.diagnosticToken === "mediaBlocked")
+            return qsTr("Video packets are not arriving on UDP 9880. Check firewall rules on this device and your PC.");
+        if (overlay.diagnosticToken === "congestion")
+            return qsTr("Network congestion is affecting stream smoothness.");
+        if (overlay.diagnosticToken === "swDecode")
+            return qsTr("Hardware video decoding is unavailable. Using software decoding.");
+        return "";
+    }
+
+    readonly property string diagnosticActionLabel: {
+        if (overlay.diagnosticToken === "congestion")
+            return qsTr("Lower bitrate");
+        if (overlay.diagnosticToken === "swDecode")
+            return qsTr("Switch to H.264");
+        return "";
+    }
 
     readonly property string soundButtonLabel: {
         if (overlay.soundAction === "mute")
@@ -56,6 +91,14 @@ FocusScope {
         return qsTr("Mute");
     }
 
+    readonly property string telemetryButtonLabel: {
+        if (overlay.telemetryMode === "compact")
+            return qsTr("Telemetry · Compact");
+        if (overlay.telemetryMode === "full")
+            return qsTr("Telemetry · Full");
+        return qsTr("Telemetry");
+    }
+
     signal dismissed()
     signal leaveStreamRequested()
     signal closeAppRequested()
@@ -63,6 +106,13 @@ FocusScope {
     signal toggleTelemetryRequested()
     signal soundActionRequested()
     signal toggleFullscreenRequested()
+    signal toggleInputModeRequested()
+    signal openQuickSettingsRequested()
+    signal openKeyboardRequested()
+    signal switchAppRequested(string appId)
+    signal specialKeyRequested(string chordId)
+    signal sendGuideRequested()
+    signal diagnosticFixRequested(string token)
 
     function summon(focusBar) {
         overlay.overlayOpen = true;
@@ -73,6 +123,8 @@ FocusScope {
 
     function dismiss() {
         autoHideTimer.stop();
+        if (specialKeysMenu.opened)
+            specialKeysMenu.close();
         if (!overlay.overlayOpen)
             return;
         overlay.overlayOpen = false;
@@ -86,6 +138,7 @@ FocusScope {
             autoHideTimer.stop();
     }
 
+    onOverlayOpenChanged: App.setPlayOverlayOpen(overlay.overlayOpen)
     onInteractionActiveChanged: overlay.restartAutoHide()
 
     opacity: overlay.overlayOpen ? 1.0 : 0.0
@@ -205,7 +258,6 @@ FocusScope {
 
         HoverHandler { id: topBarHover }
 
-        // Eat clicks on the top bar so they don't fall through to the picture.
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.LeftButton
@@ -227,6 +279,28 @@ FocusScope {
                 elide: Text.ElideRight
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignVCenter
+            }
+
+            // D-101 top-bar sound badge when muted or playing elsewhere
+            Rectangle {
+                objectName: "playOverlaySoundBadge"
+                visible: overlay.soundBadgeText.length > 0
+                implicitWidth: soundBadgeLabel.implicitWidth + Tokens.s5
+                implicitHeight: soundBadgeLabel.implicitHeight + Tokens.s2
+                radius: Tokens.radiusPill
+                color: Theme.playPillSurface
+                border.width: 1
+                border.color: Theme.playPillWarning
+                Layout.alignment: Qt.AlignVCenter
+
+                Text {
+                    id: soundBadgeLabel
+                    anchors.centerIn: parent
+                    text: overlay.soundBadgeText
+                    font.pixelSize: Tokens.textDetail
+                    font.weight: Font.DemiBold
+                    color: Theme.playPillWarning
+                }
             }
 
             AbstractButton {
@@ -266,7 +340,46 @@ FocusScope {
         }
     }
 
-    // ── Soft bottom edge scrim + floating video-player command bar ───────────
+    // ── D-102 Actionable single-fix diagnostic pill ──────────────────────────
+    Rectangle {
+        id: diagnosticBanner
+        objectName: "playOverlayDiagnosticBanner"
+        visible: overlay.diagnosticText.length > 0
+        anchors.top: topBar.bottom
+        anchors.topMargin: Tokens.s2
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: Math.min(diagRow.implicitWidth + Tokens.s8, parent.width - Tokens.s11)
+        implicitHeight: Math.max(Tokens.minTouch, diagRow.implicitHeight + Tokens.s4)
+        radius: Tokens.radiusFloating
+        color: Theme.playPillSurface
+        border.width: 1
+        border.color: Theme.playPillWarning
+
+        RowLayout {
+            id: diagRow
+            anchors.fill: parent
+            anchors.leftMargin: Tokens.s5
+            anchors.rightMargin: Tokens.s4
+            spacing: Tokens.s4
+
+            Text {
+                Layout.fillWidth: true
+                text: overlay.diagnosticText
+                font.pixelSize: Tokens.textDetail
+                color: Theme.playPillWarning
+                wrapMode: Text.WordWrap
+            }
+
+            OverlayButton {
+                visible: overlay.diagnosticActionLabel.length > 0
+                text: overlay.diagnosticActionLabel
+                activeState: true
+                onClicked: overlay.diagnosticFixRequested(overlay.diagnosticToken)
+            }
+        }
+    }
+
+    // ── Soft bottom edge scrim + switch-app strip + floating command bar ─────
     Rectangle {
         id: bottomScrim
         anchors.bottom: parent.bottom
@@ -279,11 +392,53 @@ FocusScope {
         }
     }
 
+    // D-99 Switch app strip (shown when PC offers 2+ apps)
+    Rectangle {
+        id: switchAppStrip
+        objectName: "playOverlaySwitchApps"
+        visible: (overlay.switchApps || []).length > 1
+        anchors.bottom: commandBar.top
+        anchors.bottomMargin: Tokens.s3
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: Math.min(switchRow.implicitWidth + Tokens.s6, parent.width - Tokens.s11)
+        implicitHeight: switchRow.implicitHeight + Tokens.s3
+        radius: Tokens.radiusFloating
+        color: Theme.playPillSurface
+        border.width: 1
+        border.color: Theme.playPillBorder
+
+        RowLayout {
+            id: switchRow
+            anchors.centerIn: parent
+            spacing: Tokens.s2
+
+            Text {
+                text: qsTr("Switch app")
+                font.pixelSize: Tokens.textDetail
+                color: Theme.playPillMuted
+                Layout.leftMargin: Tokens.s2
+                Layout.rightMargin: Tokens.s2
+            }
+
+            Repeater {
+                model: overlay.switchApps || []
+                delegate: OverlayButton {
+                    required property var modelData
+                    text: String(modelData.name || "")
+                    activeState: Boolean(modelData.selected)
+                    onClicked: overlay.switchAppRequested(String(modelData.appId || ""))
+                }
+            }
+        }
+    }
+
     Rectangle {
         id: commandBar
         objectName: "playOverlayCommandBar"
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: Tokens.s8
+        anchors.bottomMargin: overlay.handheldMode
+            ? (Tokens.handheldPromptBar + Tokens.s4)
+            : Tokens.s8
         anchors.horizontalCenter: parent.horizontalCenter
         width: Math.min(commandFlow.implicitWidth + Tokens.s6,
                         Math.max(Tokens.cardMinWidth, parent.width - Tokens.s11))
@@ -323,6 +478,89 @@ FocusScope {
             }
 
             OverlayButton {
+                id: inputModeBtn
+                objectName: "playOverlayInputModeButton"
+                text: overlay.inputMode === "desktop"
+                      ? qsTr("Input: Desktop")
+                      : qsTr("Input: Game")
+                activeState: overlay.inputMode === "desktop"
+                onClicked: {
+                    overlay.toggleInputModeRequested();
+                    overlay.restartAutoHide();
+                }
+            }
+
+            OverlayButton {
+                id: quickSettingsBtn
+                objectName: "playOverlayQuickSettingsButton"
+                text: qsTr("Quick settings")
+                onClicked: overlay.openQuickSettingsRequested()
+            }
+
+            OverlayButton {
+                id: specialKeysBtn
+                objectName: "playOverlaySpecialKeysButton"
+                visible: overlay.inputMode === "desktop"
+                text: qsTr("Special keys")
+                onClicked: specialKeysMenu.popup(specialKeysBtn, 0, -specialKeysMenu.height)
+
+                Menu {
+                    id: specialKeysMenu
+                    MenuItem {
+                        text: qsTr("Alt+Tab")
+                        onTriggered: overlay.specialKeyRequested("altTab")
+                    }
+                    MenuItem {
+                        text: qsTr("Start / Win")
+                        onTriggered: overlay.specialKeyRequested("win")
+                    }
+                    MenuItem {
+                        text: qsTr("Ctrl+Alt+Del")
+                        onTriggered: overlay.specialKeyRequested("ctrlAltDel")
+                    }
+                    MenuItem {
+                        text: qsTr("Alt+F4")
+                        onTriggered: overlay.specialKeyRequested("altF4")
+                    }
+                    MenuItem {
+                        text: qsTr("Task Manager (Ctrl+Shift+Esc)")
+                        onTriggered: overlay.specialKeyRequested("ctrlShiftEsc")
+                    }
+                    MenuItem {
+                        text: qsTr("F11")
+                        onTriggered: overlay.specialKeyRequested("f11")
+                    }
+                    MenuItem {
+                        text: qsTr("Escape")
+                        onTriggered: overlay.specialKeyRequested("esc")
+                    }
+                    MenuItem {
+                        text: qsTr("Print Screen")
+                        onTriggered: overlay.specialKeyRequested("printScreen")
+                    }
+                }
+            }
+
+            OverlayButton {
+                id: keyboardBtn
+                objectName: "playOverlayKeyboardButton"
+                visible: overlay.inputMode === "desktop" || overlay.handheldMode
+                text: qsTr("Keyboard")
+                onClicked: overlay.openKeyboardRequested()
+            }
+
+            OverlayButton {
+                id: sendGuideBtn
+                objectName: "playOverlaySendGuideButton"
+                visible: overlay.handheldMode
+                text: qsTr("Send Guide")
+                onClicked: {
+                    overlay.sendGuideRequested();
+                    overlay.dismiss();
+                }
+            }
+
+            OverlayButton {
                 id: leaveStreamBtn
                 objectName: "playOverlayLeaveStreamButton"
                 text: qsTr("Leave stream")
@@ -349,8 +587,8 @@ FocusScope {
             OverlayButton {
                 id: telemetryBtn
                 objectName: "playOverlayTelemetryButton"
-                text: qsTr("Telemetry")
-                activeState: overlay.telemetryEnabled
+                text: overlay.telemetryButtonLabel
+                activeState: overlay.telemetryMode !== "off"
                 onClicked: overlay.toggleTelemetryRequested()
             }
 
@@ -365,10 +603,22 @@ FocusScope {
             OverlayButton {
                 id: fullscreenBtn
                 objectName: "playOverlayFullscreenButton"
+                visible: !overlay.handheldMode
                 text: overlay.isFullScreen ? qsTr("Exit full screen") : qsTr("Full screen")
                 shortcutHint: "F11"
                 onClicked: overlay.toggleFullscreenRequested()
             }
         }
+    }
+
+    HandheldPromptBar {
+        visible: overlay.handheldMode
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        overVideo: true
+        showTabSwitch: false
+        confirmLabel: qsTr("Select")
+        backLabel: qsTr("Resume")
     }
 }

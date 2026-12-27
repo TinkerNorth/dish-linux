@@ -290,11 +290,11 @@ Kit.ContentDialog {
                 text: App.reversePairingPhase === "awaiting"
                           ? qsTr("Waiting for approval on the satellite…")
                       : App.reversePairingPhase === "approved"
-                          ? qsTr("Approved — connecting…")
+                          ? qsTr("Approved. Connecting…")
                       : App.reversePairingPhase === "declined"
                           ? qsTr("The operator declined the pairing.")
                       : App.reversePairingPhase === "timedout"
-                          ? qsTr("No approval — the code expired.")
+                          ? qsTr("No approval. The code expired.")
                       : App.reversePairingPhase === "identitychanged"
                           ? qsTr("This satellite's security identity changed. If it was reinstalled, forget it here and pair again.")
                       : App.reversePairingPhase === "versionmismatch"

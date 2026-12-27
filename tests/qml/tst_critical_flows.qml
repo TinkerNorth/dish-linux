@@ -293,23 +293,30 @@ Item {
             compare(App.resolvePlayEscapeAction(false, false, true), "exitFullScreen");
             compare(App.resolvePlayEscapeAction(false, false, false), "summonOverlay");
 
-            // 5. Telemetry toggle persists and displays pointer-passthrough 4-line HUD.
+            // 5. Telemetry toggle cycles Off -> Compact -> Full -> Off, displaying
+            //    pointer-passthrough 1-line compact and 4-line full HUDs (D-101).
             win.handleEscapeKey();
             tryVerify(function () { return win.overlayVisible; });
             const telemetryBtn = root.findObject(win.contentItem, "playOverlayTelemetryButton");
             verify(telemetryBtn !== null);
             telemetryBtn.clicked();
             compare(App.playTelemetryHudEnabled, true);
+            compare(App.playTelemetryHudMode, "compact");
             tryVerify(function () { return hud.visible; });
             compare(hud.enabled, false);
             const line1 = root.findObject(hud, "playTelemetryLine1");
             const line2 = root.findObject(hud, "playTelemetryLine2");
             const line3 = root.findObject(hud, "playTelemetryLine3");
             const line4 = root.findObject(hud, "playTelemetryLine4");
-            verify(line1 !== null && line1.text === "1920x1080 \u00B7 60 fps");
-            verify(line2 !== null && line2.text === "HEVC \u00B7 Virtual");
-            verify(line3 !== null && line3.text.indexOf("RTT 2 ms") >= 0);
-            verify(line4 !== null && line4.text.indexOf("Sound on") >= 0);
+            verify(line1 !== null && line1.visible && line1.text === "1920x1080 \u00B7 60 fps");
+            verify(line2 !== null && !line2.visible);
+
+            telemetryBtn.clicked();
+            compare(App.playTelemetryHudMode, "full");
+            verify(line1 !== null && line1.visible && line1.text === "1920x1080 \u00B7 60 fps");
+            verify(line2 !== null && line2.visible && line2.text === "HEVC \u00B7 Virtual");
+            verify(line3 !== null && line3.visible && line3.text.indexOf("RTT 2 ms") >= 0);
+            verify(line4 !== null && line4.visible && line4.text.indexOf("Sound on") >= 0);
 
             // 6. Close app -> confirm -> Escape closes confirm without dismissing overlay ->
             //    stillRunning escalates to persistent banner + Force close -> second confirm.
