@@ -68,12 +68,14 @@ std::optional<reducer::BatterySample> padBatteryFromPowerLevel(SDL_JoystickPower
 }
 
 constexpr std::uint16_t packBattery(std::uint8_t level, std::uint8_t status) noexcept {
-    return static_cast<std::uint16_t>((static_cast<std::uint16_t>(level) << 8U) | status);
+    return static_cast<std::uint16_t>((static_cast<std::uint32_t>(level) << 8U) |
+                                      static_cast<std::uint32_t>(status));
 }
 
 reducer::BatterySample unpackBattery(std::uint16_t packed) noexcept {
-    return reducer::BatterySample{static_cast<std::uint8_t>((packed >> 8U) & 0xFFU),
-                                  static_cast<std::uint8_t>(packed & 0xFFU)};
+    const std::uint32_t raw = packed;
+    return reducer::BatterySample{static_cast<std::uint8_t>((raw >> 8U) & 0xFFU),
+                                  static_cast<std::uint8_t>(raw & 0xFFU)};
 }
 
 constexpr std::chrono::seconds kBatteryPollInterval{30};
