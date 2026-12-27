@@ -568,10 +568,8 @@ TEST_CASE("D-94 ScreenSessionManager lifecycle: open, raise, minimize-wake, clos
     ScreenSessionManager mgr(rig.wifi.get(), &notifications, nullptr);
     mgr.setHeadlessAudioForTest(true);
     int raiseRequests = 0;
-    int stateChangeCount = 0;
     QObject::connect(&mgr, &ScreenSessionManager::raisePlayWindowRequested,
                      [&] { ++raiseRequests; });
-    QObject::connect(&mgr, &ScreenSessionManager::stateChanged, [&] { ++stateChangeCount; });
 
     // Pair and connect the live Protocol 6 Satellite PC.
     rig.wifi->pairWithPin(rig.server, QStringLiteral("1234"));
@@ -598,11 +596,17 @@ TEST_CASE("D-94 ScreenSessionManager lifecycle: open, raise, minimize-wake, clos
     CHECK(mgr.soundAlonePcName().value().empty());
     REQUIRE(dish::test::spinFor(
         [&] {
-            std::lock_guard<std::mutex> lock(mu);
-            return !screenWrites.empty() &&
-                   screenWrites.back().value(QStringLiteral("audio")).toString() ==
-                       QStringLiteral("none") &&
-                   !screenWrites.back().contains(QStringLiteral("video"));
+            bool wroteStop = false;
+            {
+                std::lock_guard<std::mutex> lock(mu);
+                wroteStop = !screenWrites.empty() &&
+                            screenWrites.back().value(QStringLiteral("audio")).toString() ==
+                                QStringLiteral("none") &&
+                            !screenWrites.back().contains(QStringLiteral("video"));
+            }
+            return wroteStop &&
+                   mgr.screenSectionFor(pcId).value(QStringLiteral("currentSound")).toString() ==
+                       QStringLiteral("none");
         },
         5000));
 
@@ -612,7 +616,6 @@ TEST_CASE("D-94 ScreenSessionManager lifecycle: open, raise, minimize-wake, clos
     mgr.setMainWindowVisible(false);
     postedToasts.clear();
     const int getsBefore = screenGetCount.load(std::memory_order_relaxed);
-    const int changesBefore = stateChangeCount;
     std::uint32_t endedEpoch = 0;
     {
         std::lock_guard<std::mutex> lock(mu);
@@ -625,8 +628,9 @@ TEST_CASE("D-94 ScreenSessionManager lifecycle: open, raise, minimize-wake, clos
     emit rig.wifi->screenEpochChanged(pcId, endedEpoch);
     REQUIRE(dish::test::spinFor(
         [&] {
-            return screenGetCount.load(std::memory_order_relaxed) > getsBefore &&
-                   stateChangeCount > changesBefore;
+            const auto* conn = rig.wifi->get(pcId);
+            return screenGetCount.load(std::memory_order_relaxed) > getsBefore && conn != nullptr &&
+                   conn->clientScreenEpoch() == endedEpoch;
         },
         5000));
     CHECK(postedToasts.empty());
@@ -683,19 +687,23 @@ TEST_CASE("D-94 ScreenSessionManager lifecycle: open, raise, minimize-wake, clos
 
         // Close Play window (leavePlaySurface) -> immediately closes Play window, releases display
         // wake, and sends sparse POST /api/screen {"video":"none"}.
-        const int changesBeforeLeave = stateChangeCount;
         mgr.leavePlaySurface();
         CHECK_FALSE(mgr.playSurfaceOpen());
         CHECK_FALSE(mgr.screenPictureAwake().value());
         REQUIRE(dish::test::spinFor(
             [&] {
-                std::lock_guard<std::mutex> lock(mu);
-                const bool wroteStop =
-                    !screenWrites.empty() &&
-                    screenWrites.back().value(QStringLiteral("video")).toString() ==
-                        QStringLiteral("none") &&
-                    !screenWrites.back().contains(QStringLiteral("audio"));
-                return wroteStop && stateChangeCount > changesBeforeLeave + 1 &&
+                bool wroteStop = false;
+                {
+                    std::lock_guard<std::mutex> lock(mu);
+                    wroteStop = !screenWrites.empty() &&
+                                screenWrites.back().value(QStringLiteral("video")).toString() ==
+                                    QStringLiteral("none") &&
+                                !screenWrites.back().contains(QStringLiteral("audio"));
+                }
+                return wroteStop &&
+                       mgr.screenSectionFor(pcId)
+                               .value(QStringLiteral("currentShowOn"))
+                               .toString() == QStringLiteral("none") &&
                        !mgr.playCards().isEmpty() &&
                        !mgr.playCards()[0].toMap().value(QStringLiteral("showingHere")).toBool();
             },
@@ -1011,8 +1019,14 @@ TEST_CASE("ScreenSessionManager: dynamic keep transitions, coalesced first-frame
         mgr.setSoundRoute(pcId, QStringLiteral("self"));
         REQUIRE(dish::test::spinFor(
             [&] {
-                std::lock_guard<std::mutex> lock(mu);
-                return audioRoute == QLatin1String("device");
+                bool routedToDevice = false;
+                {
+                    std::lock_guard<std::mutex> lock(mu);
+                    routedToDevice = audioRoute == QLatin1String("device");
+                }
+                return routedToDevice && mgr.screenSectionFor(pcId)
+                                                 .value(QStringLiteral("currentSound"))
+                                                 .toString() == QStringLiteral("self");
             },
             5000));
         mgr.showScreenOn(pcId, QStringLiteral("cast:tv1"));
