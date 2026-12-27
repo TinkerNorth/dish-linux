@@ -31,7 +31,12 @@ namespace dish::proto {
 // 6 adds screen, sound and apps: hostFeatures.screen grant, 4-byte screenEpoch
 // payload in HEARTBEAT when holding the grant, SCREEN_STATE (0x0018), the
 // /api/screen REST control plane, and the sealed UDP media lane on port 9880.
-inline constexpr int kProtocolVersion = 6;
+// 7 adds Game Mode vs. Desktop Mode full desktop input (0x0019..0x0020, plus
+// 0x0016 length-extended to 24 bytes with scrollH + eventTimeUs), additive
+// media flags (4:4:4, GF16, intra-only, PCM16, 5.1/7.1 surround, standard
+// cursor shapes), /api/host, /api/screen/library, /api/screen/apps/{id}/art,
+// and /api/host/sleep.
+inline constexpr int kProtocolVersion = 7;
 
 // The oldest version this client still speaks end to end. A session that
 // settles on 1 streams the 16-byte TOUCHPAD frame and gets no feedback return
@@ -63,6 +68,13 @@ inline constexpr bool settledSpeaksSessionPointer(int settledVersion) {
 inline constexpr int kProtocolVersionScreen = 6;
 inline constexpr bool settledSpeaksScreen(int settledVersion) {
     return settledVersion >= kProtocolVersionScreen;
+}
+
+// Whether a settled session speaks protocol 7's Game Mode vs. Desktop Mode
+// input and session-mode messages (0x0019..0x0020 and 24-byte 0x0016).
+inline constexpr int kProtocolVersionV7 = 7;
+inline constexpr bool settledSpeaksV7(int settledVersion) {
+    return settledVersion >= kProtocolVersionV7;
 }
 
 // ── UDP opcodes ─────────────────────────────────────────────────────────────
@@ -105,11 +117,97 @@ inline constexpr std::uint16_t kMsgHapticAudio = 0x0015;
 inline constexpr std::uint16_t kMsgPointer = 0x0016;
 inline constexpr std::uint16_t kMsgPointerRefused = 0x0017;
 // Protocol 6: screen-state change notice (s→c, 4-byte u32 BE screenEpoch).
+// Occupied permanently; Protocol 7 opcodes begin cleanly at 0x0019.
 inline constexpr std::uint16_t kMsgScreenState = 0x0018;
+// Protocol 7: desktop input, touch/pen, opt-in clipboard, and Game/Desktop mode sync.
+inline constexpr std::uint16_t kMsgKeyboard =
+    0x0019; // c→s 10 B (HID usage + flags + mods + seq + eventTimeUs)
+inline constexpr std::uint16_t kMsgText = 0x001A; // c→s 4 + 1..256 B (seq + utf8Len + utf8)
+inline constexpr std::uint16_t kMsgPointerAbs =
+    0x001B; // c→s 16 B (normX/Y + btns + flags + wheelV/H + seq + us)
+inline constexpr std::uint16_t kMsgPointerRel =
+    0x001C; // c→s 14 B (dx/dy + btns + flags + wheelV/H + us)
+inline constexpr std::uint16_t kMsgTouch = 0x001D; // c→s 4 + 14*N B (1..10 contacts)
+inline constexpr std::uint16_t kMsgPen = 0x001E;   // c→s 18 B (stylus event)
+inline constexpr std::uint16_t kMsgClipboard =
+    0x001F; // bidirectional 10 + 0..1400 B (opt-in UTF-8)
+inline constexpr std::uint16_t kMsgSessionMode =
+    0x0020; // bidirectional 8 B (mode + reason + flags + epoch)
 
 inline constexpr int kScreenStatePayloadBytes = 4;
 inline constexpr int kHeartbeatScreenEpochBytes = 4;
 inline constexpr int kDefaultScreenPort = 9880;
+
+// Protocol 7 payload sizes & flag bitmasks.
+inline constexpr int kPointerV7PayloadBytes = 24;
+inline constexpr int kKeyboardPayloadBytes = 10;
+inline constexpr int kTextHeaderBytes = 4;
+inline constexpr std::size_t kTextMaxUtf8Bytes = 256;
+inline constexpr int kPointerAbsPayloadBytes = 16;
+inline constexpr int kPointerRelPayloadBytes = 14;
+inline constexpr int kTouchHeaderBytes = 4;
+inline constexpr int kTouchContactBytes = 14;
+inline constexpr std::size_t kTouchMaxContacts = 10;
+inline constexpr int kPenPayloadBytes = 18;
+inline constexpr int kClipboardHeaderBytes = 10;
+inline constexpr std::size_t kClipboardMaxChunkBytes = 1400;
+inline constexpr std::size_t kClipboardMaxTotalBytes = std::size_t{64U} * 1024U;
+inline constexpr int kSessionModePayloadBytes = 8;
+
+inline constexpr std::uint8_t kKeyFlagDown = 0x01;
+inline constexpr std::uint8_t kKeyFlagAutoRepeat = 0x02;
+inline constexpr std::uint8_t kKeyFlagReleaseAll = 0x04;
+
+inline constexpr std::uint8_t kHidModLCtrl = 0x01;
+inline constexpr std::uint8_t kHidModLShift = 0x02;
+inline constexpr std::uint8_t kHidModLAlt = 0x04;
+inline constexpr std::uint8_t kHidModLMeta = 0x08;
+inline constexpr std::uint8_t kHidModRCtrl = 0x10;
+inline constexpr std::uint8_t kHidModRShift = 0x20;
+inline constexpr std::uint8_t kHidModRAlt = 0x40;
+inline constexpr std::uint8_t kHidModRMeta = 0x80;
+
+inline constexpr std::uint8_t kPointerButtonX1 = 0x08;
+inline constexpr std::uint8_t kPointerButtonX2 = 0x10;
+
+inline constexpr std::uint8_t kPointerAbsFlagMove = 0x01;
+inline constexpr std::uint8_t kPointerAbsFlagButtons = 0x02;
+inline constexpr std::uint8_t kPointerAbsFlagScroll = 0x04;
+
+inline constexpr std::uint8_t kPointerRelFlagRawGameDelta = 0x01;
+inline constexpr std::uint8_t kPointerRelFlagButtons = 0x02;
+
+inline constexpr std::uint8_t kTouchEventDown = 1;
+inline constexpr std::uint8_t kTouchEventMove = 2;
+inline constexpr std::uint8_t kTouchEventUp = 3;
+inline constexpr std::uint8_t kTouchEventCancel = 4;
+inline constexpr std::uint8_t kTouchEventHover = 5;
+
+inline constexpr std::uint8_t kPenEventDown = 1;
+inline constexpr std::uint8_t kPenEventMove = 2;
+inline constexpr std::uint8_t kPenEventUp = 3;
+inline constexpr std::uint8_t kPenEventHover = 4;
+inline constexpr std::uint8_t kPenEventLeave = 5;
+inline constexpr std::uint8_t kPenEventCancel = 6;
+inline constexpr std::uint8_t kPenToolPen = 0x01;
+inline constexpr std::uint8_t kPenToolEraser = 0x02;
+inline constexpr std::uint8_t kPenBtnTip = 0x10;
+inline constexpr std::uint8_t kPenBtnBarrelPrimary = 0x20;
+inline constexpr std::uint8_t kPenBtnBarrelSecondary = 0x40;
+inline constexpr std::uint8_t kPenBtnInverted = 0x80;
+
+inline constexpr std::uint8_t kClipboardFlagRequestSync = 0x01;
+inline constexpr std::uint8_t kClipboardFlagAck = 0x02;
+inline constexpr std::uint8_t kClipboardMimeUtf8 = 0x00;
+
+inline constexpr std::uint8_t kSessionModeDesktop = 0;
+inline constexpr std::uint8_t kSessionModeGame = 1;
+inline constexpr std::uint8_t kSessionModeReasonAutoApp = 0;
+inline constexpr std::uint8_t kSessionModeReasonUserOverride = 1;
+inline constexpr std::uint8_t kSessionModeReasonGameLaunched = 2;
+inline constexpr std::uint8_t kSessionModeReasonGameExited = 3;
+inline constexpr std::uint16_t kSessionModeFlagCursorSeparate = 0x0001;
+inline constexpr std::uint16_t kSessionModeFlagHdrActive = 0x0002;
 
 inline constexpr std::uint8_t kPointerRefusedCleared = 0;
 inline constexpr std::uint8_t kPointerRefusedBlocked = 1;
@@ -420,10 +518,12 @@ inline constexpr std::string_view kHostDenyDisabledByHost = "disabledByHost";
 inline constexpr std::string_view kHostDenyBackendUnavailable = "backendUnavailable";
 inline constexpr std::string_view kHostDenyDenied = "denied";
 
-// ── Protocol 6 screen route error codes ─────────────────────────────────────
+// ── Protocol 6 & 7 screen route error codes ─────────────────────────────────
 inline constexpr std::string_view kErrCodeScreenNotGranted = "SCREEN_NOT_GRANTED";
 inline constexpr std::string_view kErrUnknownApp = "unknownApp";
 inline constexpr std::string_view kErrUnknownTarget = "unknownTarget";
 inline constexpr std::string_view kErrNothingPlayable = "nothingPlayable";
+inline constexpr std::string_view kErrPinBurned = "pinBurned";
+inline constexpr std::string_view kErrNotClosable = "notClosable";
 
 } // namespace dish::proto

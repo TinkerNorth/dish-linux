@@ -190,6 +190,14 @@ class WifiConnectionManager : public QObject {
     bool closeScreenApp(const QString& id, const QString& appId, const QString& acceptLanguage,
                         HTTPClient::ScreenCb cb, bool force = false);
     bool fetchScreenTargets(const QString& id, HTTPClient::ScreenTargetsCb cb);
+    bool fetchScreenLibrary(const QString& id, const QString& acceptLanguage, const QString& etag,
+                            HTTPClient::ScreenLibraryCb cb);
+    bool fetchScreenAppArt(const QString& id, const QString& appId, const QString& variant,
+                           const QString& etag, HTTPClient::ArtCb cb);
+    bool putHostToSleep(const QString& id, HTTPClient::AckCb cb);
+    QString macAddressFor(const QString& id) const;
+    void rememberMacAddress(const QString& id, const QString& macAddress);
+    HTTPClient* httpClient() const noexcept { return http_; }
     void updateClientScreenEpoch(const QString& id, std::uint32_t screenEpoch);
 
     // Exposes the live session's pairing key + device id for deriving the media

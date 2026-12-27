@@ -770,7 +770,7 @@ TEST_CASE("D-96 static invariants: ScreenPlayWindow, PlayCommandOverlay, PlaySta
     const QString mainQml = readRepoFile(QStringLiteral("src/qml/Main.qml"));
     CHECK(mainQml.contains(QStringLiteral("ScreenPlayWindow {")));
     CHECK(mainQml.contains(QStringLiteral("App.prepareQuit()")));
-    CHECK_FALSE(mainQml.contains(QStringLiteral("App.setPlaySurfaceVisible")));
+    CHECK(mainQml.contains(QStringLiteral("App.singleWindowPlay")));
 
     for (const QString& manifestPath :
          {QStringLiteral("packaging/flatpak/com.tinkernorth.Dish.yml"),

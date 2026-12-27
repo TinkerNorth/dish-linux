@@ -282,6 +282,9 @@ set(DISH_CORE_SOURCES
     src/core/moonlight/MoonlightPadSlots.h
     src/core/moonlight/MoonlightSessionUi.h
     src/core/moonlight/MoonlightButtonMap.h
+    src/core/moonlight/MoonlightRtp.h
+    src/core/moonlight/MoonlightRtp.cpp
+    src/core/moonlight/PunktfunkTransportAdapter.h
     # Protocol 6 screen, sound and apps: pure Qt-free C++20 media core.
     src/core/screen/Secret.h
     src/core/screen/Gf256.h
@@ -311,6 +314,11 @@ set(DISH_CORE_SOURCES
     src/core/screen/HdrColorMath.h
     src/core/screen/ScreenTelemetry.h
     src/core/screen/ScreenDecisions.h
+    src/core/screen/StreamQuickSettings.h
+    src/core/steam/SteamShortcutVdf.h
+    src/core/steam/SteamShortcutVdf.cpp
+    src/core/net/WakeOnLan.h
+    src/core/net/WakeOnLan.cpp
     src/core/model/Protocol.h
     src/core/model/IdentityKey.h
     src/core/net/Tofu.h
@@ -406,6 +414,7 @@ set(DISH_CORE_SOURCES
     src/core/reducer/DirectPadKey.h
     src/core/reducer/SlotIdentity.h
     src/core/reducer/UsbTwinDedup.h
+    src/core/reducer/HostDedup.h
     src/core/reducer/SatelliteLinkState.h
     src/core/reducer/SleepCycle.h
     src/core/reducer/TrayPresentation.h
@@ -418,6 +427,7 @@ set(DISH_CORE_SOURCES
     src/core/reducer/FoundVisibility.h
     src/core/reducer/ForegroundDiscovery.h
     src/core/reducer/LinuxPlatformPolicy.h
+    src/core/reducer/HandheldEnvironment.h
     src/core/reducer/RumbleRouting.h
     src/core/reducer/BatteryRouting.h
     src/core/reducer/BatteryUi.h
@@ -472,6 +482,8 @@ set(DISH_CORE_SOURCES
     src/core/catalog/BundledCatalog.h
     src/core/catalog/LegacyCatalogTranslator.h
     src/core/input/GamepadButtonLayouts.h
+    src/core/input/DesktopInputMap.h
+    src/core/input/VirtualMouseController.h
     src/core/input/CaptureMode.h
     src/core/input/Deadzones.h
     src/core/input/PhysicalMotionSource.h
@@ -532,6 +544,10 @@ set(DISH_CORE_SOURCES
     src/source/connection/MdnsScan.cpp
     src/source/connection/DiscoveryGateway.h
     src/source/connection/DiscoveryGateway.cpp
+    src/source/connection/ParallelHostProbe.h
+    src/source/connection/ParallelHostProbe.cpp
+    src/source/connection/WakeOnLanSender.h
+    src/source/connection/WakeOnLanSender.cpp
     # Moonlight-host IO edge: HTTP/RTSP/ENet transports, discovery, pairing,
     # the session coordinator and the subsystem manager.
     src/source/moonlight/MoonlightLog.h
@@ -542,6 +558,8 @@ set(DISH_CORE_SOURCES
     src/source/moonlight/MoonlightRtspClient.cpp
     src/source/moonlight/MoonlightControlStream.h
     src/source/moonlight/MoonlightControlStream.cpp
+    src/source/moonlight/MoonlightMediaReceiver.h
+    src/source/moonlight/MoonlightMediaReceiver.cpp
     src/source/moonlight/MoonlightDiscovery.h
     src/source/moonlight/MoonlightDiscovery.cpp
     src/source/moonlight/MoonlightPairingFlow.h
@@ -588,6 +606,7 @@ set(DISH_CORE_SOURCES
     src/source/store/CrashReportingStore.cpp
     src/source/store/TouchpadModeStore.h
     src/source/store/UiPreferenceStore.h
+    src/source/store/StreamQuickSettingsStore.h
     src/source/store/BackgroundPreferenceStore.h
     src/source/store/KeepAwakePreferenceStore.h
     src/source/store/UpdatePreferenceStore.h
@@ -619,6 +638,8 @@ set(DISH_CORE_SOURCES
     src/source/screen/GStreamerHwDecoder.cpp
     src/source/screen/ScreenVideoDecoder.h
     src/source/screen/ScreenVideoDecoder.cpp
+    src/source/screen/WaylandVideoHints.h
+    src/source/screen/WaylandVideoHints.cpp
     src/source/screen/ScreenAudioOutput.h
     src/source/screen/ScreenAudioOutput.cpp
     src/source/screen/ScreenMpris.h
@@ -627,6 +648,8 @@ set(DISH_CORE_SOURCES
     src/source/screen/ScreenSessionManager.cpp
     src/source/inputrate/SlotInputRates.h
     src/source/input/ControllerActivitySource.h
+    src/source/input/GamepadNavBridge.h
+    src/source/input/GamepadNavBridge.cpp
     src/source/inputrate/InputRateStore.h
     src/source/inputrate/InputRateStore.cpp
     src/source/system/BackgroundPortal.h
@@ -648,6 +671,8 @@ set(DISH_CORE_SOURCES
     src/source/system/WakeInhibitor.cpp
     src/source/system/ThreadPriority.h
     src/source/system/ThreadPriority.cpp
+    src/source/system/SteamShortcutInstaller.h
+    src/source/system/SteamShortcutInstaller.cpp
     src/source/tray/TrayIcon.h
     src/source/tray/SniIcon.h
     src/source/tray/SniIcon.cpp
@@ -991,7 +1016,11 @@ qt_add_qml_module(Dish
     QML_FILES
         src/qml/Main.qml
         src/qml/AppShell.qml
+        src/qml/AppLibrarySheet.qml
+        src/qml/HandheldPromptBar.qml
+        src/qml/OnScreenKeyboard.qml
         src/qml/PlayCommandOverlay.qml
+        src/qml/PlayQuickSettingsDrawer.qml
         src/qml/PlayStatusBanner.qml
         src/qml/PlayTelemetryHud.qml
         src/qml/ScreenPlaySurface.qml
@@ -1120,8 +1149,10 @@ if(TARGET Qt6::GuiPrivate)
         endforeach()
     endif()
     if(_dish_qrhi_ok AND _dish_qrhi_header)
+        target_link_libraries(dish_core PRIVATE Qt6::GuiPrivate)
+        target_compile_definitions(dish_core PRIVATE DISH_HAS_QT_GUI_PRIVATE=1)
         target_link_libraries(Dish PRIVATE Qt6::GuiPrivate)
-        target_compile_definitions(Dish PRIVATE DISH_HAS_QRHI=1)
+        target_compile_definitions(Dish PRIVATE DISH_HAS_QRHI=1 DISH_HAS_QT_GUI_PRIVATE=1)
         message(STATUS "dish: Qt6::GuiPrivate QRhi persistent texture upload enabled")
     else()
         message(STATUS "dish: Qt6::GuiPrivate headers absent — falling back to public Qt6 QImage upload")

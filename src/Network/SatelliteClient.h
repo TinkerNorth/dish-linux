@@ -67,6 +67,14 @@ class SatelliteClient {
     static constexpr std::uint16_t kMsgPointer = proto::kMsgPointer;
     static constexpr std::uint16_t kMsgPointerRefused = proto::kMsgPointerRefused;
     static constexpr std::uint16_t kMsgScreenState = proto::kMsgScreenState;
+    static constexpr std::uint16_t kMsgKeyboard = proto::kMsgKeyboard;
+    static constexpr std::uint16_t kMsgText = proto::kMsgText;
+    static constexpr std::uint16_t kMsgPointerAbs = proto::kMsgPointerAbs;
+    static constexpr std::uint16_t kMsgPointerRel = proto::kMsgPointerRel;
+    static constexpr std::uint16_t kMsgTouch = proto::kMsgTouch;
+    static constexpr std::uint16_t kMsgPen = proto::kMsgPen;
+    static constexpr std::uint16_t kMsgClipboard = proto::kMsgClipboard;
+    static constexpr std::uint16_t kMsgSessionMode = proto::kMsgSessionMode;
 
     // Carried in the REST descriptor's caps object.
     static constexpr std::uint16_t kCapAnalogTriggers = proto::kCapAnalogTriggers;
@@ -209,12 +217,66 @@ class SatelliteClient {
                       std::int16_t scrollV = 0);
 
     // Protocol 5 controller-free session pointer (0x0016): 18-byte TouchpadReportV2 with NO
-    // ctrlIdx. Sends only when the settled session speaks protocol 5+.
+    // ctrlIdx, length-extended to 24 bytes (scrollH + eventTimeUs) on Protocol 7+.
     bool sendSessionPointer(bool finger0Active, std::uint8_t finger0Id, std::int16_t finger0X,
                             std::int16_t finger0Y, bool finger1Active, std::uint8_t finger1Id,
                             std::int16_t finger1X, std::int16_t finger1Y, bool buttonPressed,
                             std::uint32_t eventTimeMs, bool rightPressed = false,
-                            std::int16_t scrollV = 0);
+                            std::int16_t scrollV = 0, std::int16_t scrollH = 0,
+                            std::uint32_t eventTimeUs = 0);
+
+    // ── Protocol 7 Desktop Input, Touch/Pen, Clipboard, and Session Mode ─────
+    struct TouchContactV7 {
+        std::uint32_t pointerId = 0;
+        std::uint8_t eventType = proto::kTouchEventMove;
+        std::uint8_t rotationDeg = 0xFFU;
+        std::uint16_t normX = 0;
+        std::uint16_t normY = 0;
+        std::uint16_t pressure = 0;
+        std::uint16_t contactRadius = 0;
+    };
+
+    bool sendKeyboard(std::uint16_t hidUsage, std::uint8_t flags, std::uint8_t modifiers,
+                      std::uint16_t seq, std::uint32_t eventTimeUs);
+    bool sendText(std::uint16_t seq, const char* utf8, std::size_t utf8Len);
+    bool sendPointerAbs(std::uint16_t normX, std::uint16_t normY, std::uint8_t buttons,
+                        std::uint8_t flags, std::int16_t wheelV, std::int16_t wheelH,
+                        std::uint16_t seq, std::uint32_t eventTimeUs);
+    bool sendPointerRel(std::int16_t dx, std::int16_t dy, std::uint8_t buttons, std::uint8_t flags,
+                        std::int16_t wheelV, std::int16_t wheelH, std::uint32_t eventTimeUs);
+    bool sendTouchV7(const TouchContactV7* contacts, std::size_t count,
+                     std::uint8_t displayTarget = 0);
+    bool sendPenV7(std::uint8_t eventType, std::uint8_t toolAndBtns, std::uint16_t normX,
+                   std::uint16_t normY, std::uint16_t pressure, std::int16_t tiltXDeg,
+                   std::int16_t tiltYDeg, std::uint16_t rotationDeg, std::uint32_t eventTimeUs);
+    bool sendClipboardChunk(std::uint32_t transferId, std::uint16_t chunkIdx,
+                            std::uint16_t chunkTotal, std::uint8_t flags, const std::uint8_t* utf8,
+                            std::size_t utf8Len);
+    bool sendSessionMode(std::uint8_t mode, std::uint8_t reason, std::uint16_t flags = 0,
+                         std::uint32_t screenEpoch = 0);
+
+    static std::array<std::uint8_t, 24>
+    encodeSessionPointerV7Payload(const reducer::TouchpadForward& f, std::int16_t scrollH,
+                                  std::uint32_t eventTimeUs);
+    static std::array<std::uint8_t, 10>
+    encodeKeyboardPayload(std::uint16_t hidUsage, std::uint8_t flags, std::uint8_t modifiers,
+                          std::uint16_t seq, std::uint32_t eventTimeUs);
+    static std::array<std::uint8_t, 16>
+    encodePointerAbsPayload(std::uint16_t normX, std::uint16_t normY, std::uint8_t buttons,
+                            std::uint8_t flags, std::int16_t wheelV, std::int16_t wheelH,
+                            std::uint16_t seq, std::uint32_t eventTimeUs);
+    static std::array<std::uint8_t, 14>
+    encodePointerRelPayload(std::int16_t dx, std::int16_t dy, std::uint8_t buttons,
+                            std::uint8_t flags, std::int16_t wheelV, std::int16_t wheelH,
+                            std::uint32_t eventTimeUs);
+    static std::array<std::uint8_t, 18>
+    encodePenPayload(std::uint8_t eventType, std::uint8_t toolAndBtns, std::uint16_t normX,
+                     std::uint16_t normY, std::uint16_t pressure, std::int16_t tiltXDeg,
+                     std::int16_t tiltYDeg, std::uint16_t rotationDeg, std::uint32_t eventTimeUs);
+    static std::array<std::uint8_t, 8> encodeSessionModePayload(std::uint8_t mode,
+                                                                std::uint8_t reason,
+                                                                std::uint16_t flags,
+                                                                std::uint32_t screenEpoch);
 
     // MSG_MIC_AUDIO: ctrlIdx(1) + seq(u16 BE) + exactly one 20 ms Opus packet.
     // `seq` wraps and exists only for the receiver's gap detection and
@@ -421,6 +483,35 @@ class SatelliteClient {
     static constexpr std::size_t kScreenStatePayloadLen =
         static_cast<std::size_t>(proto::kScreenStatePayloadBytes);
     static std::optional<ScreenStateMessage> parseScreenStateMessage(const std::uint8_t* payload,
+                                                                     std::size_t len);
+
+    // Protocol 7: bidirectional opt-in UTF-8 clipboard chunk (0x001F).
+    struct ClipboardMessage {
+        std::uint32_t transferId = 0;
+        std::uint16_t chunkIdx = 0;
+        std::uint16_t chunkTotal = 0;
+        std::uint8_t flags = 0;
+        std::uint8_t mimeType = proto::kClipboardMimeUtf8;
+        const std::uint8_t* utf8 = nullptr; // borrowed from receive buffer
+        std::size_t utf8Len = 0;
+    };
+    using ClipboardHandler = std::function<void(const ClipboardMessage&)>;
+    void setClipboardHandler(ClipboardHandler handler);
+    static std::optional<ClipboardMessage> parseClipboardMessage(const std::uint8_t* payload,
+                                                                 std::size_t len);
+
+    // Protocol 7: host -> client Game/Desktop session mode notice (0x0020).
+    struct SessionModeMessage {
+        std::uint8_t mode = proto::kSessionModeDesktop;
+        std::uint8_t reason = proto::kSessionModeReasonAutoApp;
+        std::uint16_t flags = 0;
+        std::uint32_t screenEpoch = 0;
+    };
+    using SessionModeHandler = std::function<void(const SessionModeMessage&)>;
+    void setSessionModeHandler(SessionModeHandler handler);
+    static constexpr std::size_t kSessionModePayloadLen =
+        static_cast<std::size_t>(proto::kSessionModePayloadBytes);
+    static std::optional<SessionModeMessage> parseSessionModeMessage(const std::uint8_t* payload,
                                                                      std::size_t len);
 
     // Controls whether HEARTBEAT (0x0002) appends the 4-byte BE screenEpoch
@@ -632,6 +723,8 @@ class SatelliteClient {
         MicLedHandler micLed;
         PointerRefusedHandler pointerRefused;
         ScreenStateHandler screenState;
+        ClipboardHandler clipboard;
+        SessionModeHandler sessionMode;
         HeartbeatAckHandler ack;
         CloseHandler close;
     };

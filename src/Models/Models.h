@@ -62,6 +62,12 @@ struct DiscoveredServer {
     // Stable per-install satellite identity from the beacon ("machineId") /
     // mDNS TXT ("mid"). Empty for satellites that predate it.
     QString machineId;
+    // Normalized primary LAN MAC ("AA:BB:CC:DD:EE:FF" or 12-hex) for zero-config
+    // Wake-on-LAN and LAN IP/MAC deduplication across protocols (D-98, D-101).
+    QString macAddress;
+    // Additive Protocol 7 mDNS TXT hints (`proto=7`, `gs=1`).
+    int advertisedProtocolVersion = 0;
+    bool gamestreamHostEnabled = false;
     // Not serialised: `toJson`/`fromJson` omit it, so a decoded beacon keeps
     // the Broadcast default.
     DiscoverySource source = DiscoverySource::Broadcast;
@@ -169,6 +175,8 @@ struct SessionResponse {
     int supportedProtocolMin = 0;
     QList<ControllerApplyDto> controllers;
     HostFeatureGrant mouseControl;
+    HostFeatureGrant keyboardControl;
+    HostFeatureGrant clipboard;
     HostFeatureGrant screen;
     bool screenGrantPresent = false;
     std::optional<QString> error;
@@ -226,6 +234,8 @@ struct SessionViewDto {
     int maxControllers = 16;
     QList<SessionViewControllerDto> controllers;
     HostFeatureGrant mouseControl;
+    HostFeatureGrant keyboardControl;
+    HostFeatureGrant clipboard;
     HostFeatureGrant screen;
     bool screenGrantPresent = false;
     std::optional<QString> error;
@@ -349,6 +359,8 @@ struct CapabilitiesDto {
     // unparsed DTO must never look like it agreed to the newest frames.
     int protocolVersion = proto::kProtocolVersionMin;
     QString serverVersion;
+    QString macAddress;
+    QStringList macAddresses;
     int maxControllers = 16;
     QString backendId;
     bool hasBackendBlock = false;
@@ -371,7 +383,14 @@ struct CapabilitiesDto {
     HostCapabilityDto hostCatalog;
     HostCapabilityDto hostMouseControl;
     HostCapabilityDto hostKeyboardControl;
+    HostCapabilityDto hostClipboard;
+    HostCapabilityDto hostTouchPen;
     HostCapabilityDto hostRumble;
+    bool hostPowerSleepSupported = false;
+    bool hostPowerSleepAllowed = false;
+    bool hostGamestreamEnabled = false;
+    int hostGamestreamHttpPort = 47989;
+    int hostGamestreamHttpsPort = 47984;
     bool hasHostScreen = false;
     HostCapabilityDto hostScreen;
     HostScreenCapabilitiesDto hostScreenDetail;
@@ -396,6 +415,27 @@ struct CapabilitiesDto {
     bool reachable = false;
 
     static CapabilitiesDto fromJson(const QJsonObject& obj);
+};
+
+// GET /api/host: compact (<300 B) unauthenticated probe for <800 ms parallel
+// protocol auto-detection and LAN MAC deduplication (D-98, D-101).
+struct HostProbeDto {
+    QString software; // "satellite"
+    QString machineId;
+    QString hostName;
+    QString serverVersion;
+    int protocolVersion = proto::kProtocolVersionMin;
+    QString macAddress;
+    QStringList macAddresses;
+    bool gamestreamEnabled = false;
+    int gamestreamHttpPort = 47989;
+    int gamestreamHttpsPort = 47984;
+    int httpStatus = 0;
+    bool reachable = false;
+
+    bool ok() const { return reachable && httpStatus >= 200 && httpStatus <= 299; }
+
+    static HostProbeDto fromJson(const QJsonObject& obj);
 };
 
 // GET /api/catalog sub-DTOs — the localized controller-type catalog behind the
@@ -655,6 +695,8 @@ struct RememberedWifi {
     int httpPort = kDefaultHttpPort;
     // Persisted so a remembered satellite that changes IP keeps its identity.
     QString machineId;
+    // Auto-learned primary LAN MAC for zero-config Wake-on-LAN & LAN dedup.
+    QString macAddress;
 
     DiscoveredServer toDiscovered() const;
     QJsonObject toJson() const;

@@ -264,10 +264,310 @@ ApplicationWindow {
         initialItem: AppShell { id: shell }
     }
 
-    // Dedicated D-94 desktop Play window beside the main shell window.
+    // Dedicated D-94 desktop Play window beside the main shell window (disabled
+    // in Gamescope / Handheld Mode where Play renders inline in this window).
     ScreenPlayWindow {
         id: playWindow
         onQuitDishRequested: root.requestQuit()
+    }
+
+    // D-100 Single-window borderless fullscreen Play layer for Gamescope /
+    // SteamOS Gaming Mode and Handheld Mode (NEVER spawns a second OS window).
+    Loader {
+        id: inlinePlayLoader
+        anchors.fill: parent
+        z: 50
+        active: App.singleWindowPlay && App.playSurfaceOpen
+        visible: active
+        onActiveChanged: {
+            if (App.singleWindowPlay)
+                App.setPlaySurfaceVisible(inlinePlayLoader.active && root.foregroundVisible);
+            if (inlinePlayLoader.active && inlinePlayLoader.item)
+                inlinePlayLoader.item.forceActiveFocus(Qt.OtherFocusReason);
+        }
+        sourceComponent: FocusScope {
+            id: inlinePlay
+            focus: true
+
+            readonly property var stateMap: App.playWindowState
+            readonly property string pcId: String(inlinePlay.stateMap.pcId || "")
+            readonly property string pcLabel: String(inlinePlay.stateMap.pcLabel || qsTr("PC"))
+            readonly property string appId: String(inlinePlay.stateMap.appId || "")
+            readonly property string displayAppName: {
+                const raw = String(inlinePlay.stateMap.appName || "");
+                if (raw.length > 0)
+                    return raw;
+                const kind = String(inlinePlay.stateMap.appKind || "");
+                if (kind === "desktop" || inlinePlay.appId === "desktop")
+                    return qsTr("Desktop");
+                return "";
+            }
+            readonly property string stillRunningAppId: String(inlinePlay.stateMap.stillRunningAppId || inlinePlay.appId)
+            readonly property string stillRunningAppName: {
+                const raw = String(inlinePlay.stateMap.stillRunningAppName || "");
+                return raw.length > 0 ? raw : inlinePlay.displayAppName;
+            }
+            readonly property string inputMode: App.playInputMode
+            readonly property bool desktopInputActive: inlinePlay.inputMode === "desktop"
+                                                       && !inlineOverlay.overlayOpen
+                                                       && !inlineQuickSettings.drawerOpen
+                                                       && !inlineOsk.keyboardOpen
+                                                       && !inlineCloseConfirm.visible
+                                                       && !inlineForceCloseConfirm.visible
+
+            function runSoundAction() {
+                if (inlinePlay.pcId.length <= 0)
+                    return;
+                const act = String(inlinePlay.stateMap.soundAction || inlinePlay.stateMap.pillSoundAction || "mute");
+                if (act === "mute")
+                    App.setScreenSoundRoute(inlinePlay.pcId, "none");
+                else if (act === "unmute" || act === "soundWithScreen" || act === "soundHere")
+                    App.setScreenSoundRoute(inlinePlay.pcId, "picture");
+            }
+
+            function cycleTelemetryMode() {
+                const cur = App.playTelemetryHudMode;
+                if (cur === "off")
+                    App.setPlayTelemetryHudMode("compact");
+                else if (cur === "compact")
+                    App.setPlayTelemetryHudMode("full");
+                else
+                    App.setPlayTelemetryHudMode("off");
+            }
+
+            Connections {
+                target: App
+                function onPlayStateChanged() {
+                    App.preparePlayWindowFormat(root, Boolean(inlinePlay.stateMap.hdrActive));
+                }
+                function onStreamQuickSettingsChanged() {
+                    App.preparePlayWindowFormat(root, Boolean(inlinePlay.stateMap.hdrActive));
+                }
+                function onPlayOverlayChordTriggered() {
+                    if (inlineQuickSettings.drawerOpen) {
+                        inlineQuickSettings.close();
+                        return;
+                    }
+                    if (inlineOsk.keyboardOpen) {
+                        inlineOsk.close();
+                        return;
+                    }
+                    if (inlineOverlay.overlayOpen)
+                        inlineOverlay.dismiss();
+                    else
+                        inlineOverlay.summon(true);
+                }
+                function onGamepadBack() {
+                    if (inlineQuickSettings.drawerOpen)
+                        inlineQuickSettings.close();
+                    else if (inlineOsk.keyboardOpen)
+                        inlineOsk.close();
+                    else if (inlineOverlay.overlayOpen)
+                        inlineOverlay.dismiss();
+                }
+            }
+
+            Keys.onPressed: function (event) {
+                if (event.key === Qt.Key_O
+                    && (event.modifiers & Qt.ControlModifier)
+                    && (event.modifiers & Qt.ShiftModifier)) {
+                    App.releaseAllPlayKeys();
+                    if (inlineOverlay.overlayOpen)
+                        inlineOverlay.dismiss();
+                    else
+                        inlineOverlay.summon(true);
+                    event.accepted = true;
+                    return;
+                }
+                if (inlinePlay.desktopInputActive) {
+                    App.sendPlayKeyEvent(event.key, event.modifiers, true, event.isAutoRepeat);
+                    event.accepted = true;
+                    return;
+                }
+                if (event.key === Qt.Key_Escape) {
+                    if (inlineQuickSettings.drawerOpen)
+                        inlineQuickSettings.close();
+                    else if (inlineOsk.keyboardOpen)
+                        inlineOsk.close();
+                    else if (inlineOverlay.overlayOpen)
+                        inlineOverlay.dismiss();
+                    else
+                        inlineOverlay.summon(true);
+                    event.accepted = true;
+                }
+            }
+
+            Keys.onReleased: function (event) {
+                if (inlinePlay.desktopInputActive) {
+                    App.sendPlayKeyEvent(event.key, event.modifiers, false, event.isAutoRepeat);
+                    event.accepted = true;
+                }
+            }
+
+            ScreenPlaySurface {
+                id: inlineSurface
+                anchors.fill: parent
+                desktopMode: inlinePlay.inputMode === "desktop"
+                overlayOpen: inlineOverlay.overlayOpen || inlineQuickSettings.drawerOpen
+                             || inlineOsk.keyboardOpen
+                             || inlineCloseConfirm.visible || inlineForceCloseConfirm.visible
+                hideCursor: !inlinePlay.desktopInputActive && !inlineOverlay.overlayOpen
+                onPictureSingleClicked: {
+                    if (inlineOverlay.overlayOpen)
+                        inlineOverlay.dismiss();
+                    else
+                        inlineOverlay.summon(false);
+                }
+                onSummonOverlayRequested: inlineOverlay.summon(true)
+            }
+
+            PlayTelemetryHud {
+                anchors.left: parent.left
+                anchors.leftMargin: Tokens.s8
+                anchors.top: parent.top
+                anchors.topMargin: inlineOverlay.overlayOpen
+                    ? (Tokens.s11 + Tokens.s8 + Tokens.s4)
+                    : Tokens.s8
+                hudEnabled: App.playTelemetryHudEnabled
+                hudMode: App.playTelemetryHudMode
+                overlayVisible: inlineOverlay.overlayOpen
+                stateMap: App.playTelemetryState
+            }
+
+            PlayStatusBanner {
+                anchors.top: parent.top
+                anchors.topMargin: inlineOverlay.overlayOpen
+                    ? (Tokens.s11 + Tokens.s8 + Tokens.s4)
+                    : Tokens.s8
+                anchors.horizontalCenter: parent.horizontalCenter
+                appStarting: Boolean(inlinePlay.stateMap.appStarting)
+                hasFirstFrame: Boolean(inlinePlay.stateMap.hasFirstFrame) || inlineSurface.hasPicture
+                viewerStalled: Boolean(inlinePlay.stateMap.viewerStalled)
+                cannotCapture: Boolean(inlinePlay.stateMap.cannotCapture)
+                closingApp: Boolean(inlinePlay.stateMap.closingApp)
+                appStillRunning: Boolean(inlinePlay.stateMap.appStillRunning)
+                                 || Boolean(inlinePlay.stateMap.stillRunningTransient)
+                stillRunningAppName: inlinePlay.stillRunningAppName
+                soundFailedTransient: Boolean(inlinePlay.stateMap.soundFailedTransient)
+                soundOffTransient: Boolean(inlinePlay.stateMap.soundOffTransient)
+                onForceCloseRequested: inlineForceCloseConfirm.open()
+                onDismissStillRunningRequested: {
+                    if (inlinePlay.pcId.length > 0)
+                        App.dismissStillRunningBanner(inlinePlay.pcId);
+                }
+            }
+
+            PlayCommandOverlay {
+                id: inlineOverlay
+                anchors.fill: parent
+                pcLabel: inlinePlay.pcLabel
+                displayAppName: inlinePlay.displayAppName
+                soundAction: String(inlinePlay.stateMap.soundAction
+                                    || inlinePlay.stateMap.pillSoundAction || "mute")
+                showCloseApp: Boolean(inlinePlay.stateMap.showCloseApp)
+                appStillRunning: Boolean(inlinePlay.stateMap.appStillRunning)
+                                 || Boolean(inlinePlay.stateMap.stillRunningTransient)
+                telemetryEnabled: App.playTelemetryHudEnabled
+                telemetryMode: App.playTelemetryHudMode
+                isFullScreen: true
+                confirmOpen: inlineCloseConfirm.visible || inlineForceCloseConfirm.visible
+                             || inlineQuickSettings.drawerOpen || inlineOsk.keyboardOpen
+                screenReaderActive: Tokens.screenReaderActive
+                inputMode: inlinePlay.inputMode
+                handheldMode: true
+                soundMuted: Boolean(inlinePlay.stateMap.soundMuted)
+                soundElsewhere: Boolean(inlinePlay.stateMap.soundElsewhere)
+                switchApps: inlinePlay.stateMap.switchApps || []
+                diagnosticToken: String(inlinePlay.stateMap.diagnosticToken || "")
+
+                onDismissed: inlinePlay.forceActiveFocus(Qt.OtherFocusReason)
+                onLeaveStreamRequested: {
+                    inlineOverlay.dismiss();
+                    App.leavePlaySurface();
+                }
+                onCloseAppRequested: inlineCloseConfirm.open()
+                onForceCloseRequested: inlineForceCloseConfirm.open()
+                onToggleTelemetryRequested: {
+                    inlinePlay.cycleTelemetryMode();
+                    inlineOverlay.restartAutoHide();
+                }
+                onSoundActionRequested: {
+                    inlinePlay.runSoundAction();
+                    inlineOverlay.restartAutoHide();
+                }
+                onToggleInputModeRequested: App.togglePlayInputMode()
+                onOpenQuickSettingsRequested: {
+                    inlineOverlay.dismiss();
+                    inlineQuickSettings.open();
+                }
+                onOpenKeyboardRequested: {
+                    inlineOverlay.dismiss();
+                    inlineOsk.open();
+                }
+                onSwitchAppRequested: function (targetAppId) {
+                    inlineOverlay.dismiss();
+                    if (Boolean(inlinePlay.stateMap.isMoonlight))
+                        App.playMoonlightApp(inlinePlay.pcId, targetAppId, "");
+                    else
+                        App.playScreenApp(inlinePlay.pcId, targetAppId);
+                }
+                onSpecialKeyRequested: function (chordId) {
+                    App.sendPlaySpecialKey(chordId);
+                    inlineOverlay.dismiss();
+                }
+                onSendGuideRequested: App.sendPlayGuideButton()
+                onDiagnosticFixRequested: function (token) {
+                    if (token === "congestion")
+                        App.lowerBitrateForCongestion();
+                    else if (token === "swDecode")
+                        App.switchCodecToH264();
+                }
+            }
+
+            PlayQuickSettingsDrawer {
+                id: inlineQuickSettings
+                anchors.fill: parent
+                onClosed: inlinePlay.forceActiveFocus(Qt.OtherFocusReason)
+            }
+
+            OnScreenKeyboard {
+                id: inlineOsk
+                anchors.fill: parent
+                onClosed: inlinePlay.forceActiveFocus(Qt.OtherFocusReason)
+            }
+
+            Kit.ConfirmDialog {
+                id: inlineCloseConfirm
+                eyebrow: qsTr("Close app")
+                heading: qsTr("Close %1?").arg(inlinePlay.displayAppName)
+                bodyText: qsTr("The PC asks the app to close. Anything not saved in the app may be lost.")
+                          + "\n\n"
+                          + qsTr("The picture stops on every device when it has closed.")
+                acceptText: qsTr("Close app")
+                rejectText: qsTr("Cancel")
+                destructiveAccept: true
+                onAccepted: {
+                    inlineCloseConfirm.close();
+                    if (inlinePlay.pcId.length > 0 && inlinePlay.appId.length > 0)
+                        App.closeScreenApp(inlinePlay.pcId, inlinePlay.appId);
+                }
+            }
+
+            Kit.ConfirmDialog {
+                id: inlineForceCloseConfirm
+                eyebrow: qsTr("Force close")
+                heading: qsTr("Force close %1?").arg(inlinePlay.stillRunningAppName)
+                bodyText: qsTr("Unsaved progress in %1 will be lost.").arg(inlinePlay.stillRunningAppName)
+                acceptText: qsTr("Force close")
+                rejectText: qsTr("Cancel")
+                destructiveAccept: true
+                onAccepted: {
+                    inlineForceCloseConfirm.close();
+                    if (inlinePlay.pcId.length > 0 && inlinePlay.stillRunningAppId.length > 0)
+                        App.forceCloseScreenApp(inlinePlay.pcId, inlinePlay.stillRunningAppId);
+                }
+            }
+        }
     }
 
     Kit.ConfirmDialog {
@@ -323,7 +623,10 @@ ApplicationWindow {
         root.lastNormalWidth = targetW;
         root.lastNormalHeight = targetH;
 
-        if (App.startInBackground) {
+        if (App.insideGamescope) {
+            root.restoreMaximizedOnFirstShow = false;
+            root.showFullScreen();
+        } else if (App.startInBackground) {
             const keepHidden = App.runInBackground && !App.onboardingNeeded
                                && (App.trayAvailable || App.trayWatcherPresent);
             if (!keepHidden)

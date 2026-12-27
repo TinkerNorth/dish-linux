@@ -137,8 +137,9 @@ TEST_CASE("moonlight http: a call the host sits on ends at its own timeout",
 
     CHECK(got.status == 0);
     CHECK(host.requests().size() == 1);
-    // The deadline is a coarse QTimer, which Qt lets fire up to 5% early.
-    CHECK(clock.elapsed() >= kShortCallMs * 95 / 100);
+    // The deadline is a coarse QTimer, which Qt lets fire up to 5% early (plus
+    // integer millisecond truncation against QElapsedTimer).
+    CHECK(clock.elapsed() >= (kShortCallMs * 95 / 100) - 5);
     // Its own timeout, not the ten seconds every other call gets.
     CHECK(clock.elapsed() < MoonlightHttp::kDefaultTimeoutMs);
 }

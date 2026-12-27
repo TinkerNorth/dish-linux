@@ -57,14 +57,17 @@
 #include "source/audio/MicCaptureEngine.h"
 #include "source/audio/SdlAudioGateway.h"
 #include "source/audio/SpeakerPlayoutEngine.h"
+#include "source/connection/ParallelHostProbe.h"
 #include "source/controllerdb/ControllerDbGateway.h"
 #include "source/controllerdb/ControllerDbStore.h"
 #include "source/input/ControllerActivitySource.h"
+#include "source/input/GamepadNavBridge.h"
 #include "source/inputrate/InputRateStore.h"
 #include "source/http/SatelliteCatalogRepository.h"
 #include "source/notification/DesktopNotifier.h"
 #include "source/notification/DishNotifications.h"
 #include "source/screen/ScreenSessionManager.h"
+#include "source/store/StreamQuickSettingsStore.h"
 #include "source/store/BackgroundPreferenceStore.h"
 #include "source/store/ControllerDbPreferenceStore.h"
 #include "source/store/ControllerTypeStore.h"
@@ -153,11 +156,14 @@ class AppModel : public QObject {
     // The app's in-app toast bus, including one-shot per-toast actions (e.g.
     // Undo for D-91 bindings made by playing).
     source::DishNotifications* notifications() { return &notifications_; }
-    // Protocol 6 screen, sound and app streaming coordinator.
+    // Protocol 6/7 screen, sound and app streaming coordinator.
     source::screen::ScreenSessionManager* screenManager() { return screenManager_.get(); }
     const source::screen::ScreenSessionManager* screenManager() const {
         return screenManager_.get();
     }
+    source::StreamQuickSettingsStore* quickSettingsStore() { return &quickSettingsStore_; }
+    source::nav::GamepadNavBridge* gamepadNav() { return &gamepadNav_; }
+    source::connection::ParallelHostProbe* parallelProbe() { return parallelProbe_; }
 
     // The derived wake intent, where `reach` is how far the hold reaches.
     // Read-only; the header's streaming pill subscribes to it.
@@ -944,6 +950,9 @@ class AppModel : public QObject {
     // talks to both and holds a subscription to the preference store.
     source::ControllerDbPreferenceStore controllerDbPrefs_;
     source::DishNotifications notifications_;
+    source::StreamQuickSettingsStore quickSettingsStore_;
+    source::nav::GamepadNavBridge gamepadNav_;
+    source::connection::ParallelHostProbe* parallelProbe_ = nullptr;
     std::unique_ptr<source::screen::ScreenSessionManager> screenManager_;
     arch::Observable<bool>::Subscription screenPictureAwakeSub_;
     arch::Observable<std::string>::Subscription soundAlonePcNameSub_;

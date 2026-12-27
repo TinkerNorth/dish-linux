@@ -126,6 +126,18 @@ class LaneReceiver {
 
     std::array<std::uint8_t, kReportMaxBytes> inner_{};
     std::array<std::uint8_t, kReportMaxBytes + kMediaOverheadBytes> outgoing_{};
+
+    // Pre-allocated scratch buffer for multi-chunk custom RGBA cursor shapes
+    // (0x07 CURSOR downlink) — zero allocations on MediaReceive.
+    std::uint16_t cursorAssemblingGen_ = 0U;
+    std::uint16_t cursorAssemblingW_ = 0U;
+    std::uint16_t cursorAssemblingH_ = 0U;
+    std::uint16_t cursorAssemblingHotX_ = 0U;
+    std::uint16_t cursorAssemblingHotY_ = 0U;
+    std::uint8_t cursorAssemblingTotal_ = 0U;
+    std::uint8_t cursorAssemblingGot_ = 0U;
+    std::size_t cursorAssemblingBytes_ = 0U;
+    std::array<std::uint8_t, CursorShapeSnapshot::kMaxRgbaBytes> cursorAssemblingRgba_{};
 };
 
 } // namespace dish::screen

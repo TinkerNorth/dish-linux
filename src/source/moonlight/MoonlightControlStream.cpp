@@ -299,6 +299,63 @@ void MoonlightControlStream::encodeAndQueue(const OutboundCmd& cmd, bool& queued
         if (sealAndQueue(plaintext, len)) { queuedAny = true; }
         return;
     }
+    case CmdKind::Keyboard: {
+        const std::size_t len = moonwire::encodeKeyboard(plaintext, cmd.extraByte != 0U,
+                                                         cmd.activeMask, cmd.rightTrigger);
+        if (sealAndQueue(plaintext, len)) { queuedAny = true; }
+        return;
+    }
+    case CmdKind::MouseMoveAbs: {
+        const std::size_t len =
+            moonwire::encodeMouseMoveAbs(plaintext, cmd.lx, cmd.ly, cmd.rx, cmd.ry);
+        if (sealAndQueue(plaintext, len)) { queuedAny = true; }
+        return;
+    }
+    case CmdKind::MouseMoveRel: {
+        const std::size_t len = moonwire::encodeMouseMoveRel(plaintext, cmd.lx, cmd.ly);
+        if (sealAndQueue(plaintext, len)) { queuedAny = true; }
+        return;
+    }
+    case CmdKind::MouseButton: {
+        const std::size_t len =
+            moonwire::encodeMouseButton(plaintext, cmd.extraByte != 0U, cmd.subType);
+        if (sealAndQueue(plaintext, len)) { queuedAny = true; }
+        return;
+    }
+    case CmdKind::MouseScroll: {
+        const std::size_t len = moonwire::encodeMouseScroll(plaintext, cmd.lx);
+        if (sealAndQueue(plaintext, len)) { queuedAny = true; }
+        return;
+    }
+    case CmdKind::MouseHScroll: {
+        const std::size_t len = moonwire::encodeMouseHScroll(plaintext, cmd.lx);
+        if (sealAndQueue(plaintext, len)) { queuedAny = true; }
+        return;
+    }
+    case CmdKind::Utf8Text: {
+        const std::size_t len = moonwire::encodeUtf8Text(plaintext, cmd.text.data(), cmd.textLen);
+        if (len > 0U && sealAndQueue(plaintext, len)) { queuedAny = true; }
+        return;
+    }
+    case CmdKind::RequestIdr: {
+        const std::size_t len = moonwire::encodeRequestIdr(plaintext);
+        if (sealAndQueue(plaintext, len)) { queuedAny = true; }
+        return;
+    }
+    case CmdKind::InvalidateRefFrames: {
+        const std::size_t len = moonwire::encodeInvalidateRefFrames(
+            plaintext, static_cast<std::int64_t>(cmd.flags), static_cast<std::int64_t>(cmd.u32b));
+        if (sealAndQueue(plaintext, len)) { queuedAny = true; }
+        return;
+    }
+    case CmdKind::FrameFecStatus: {
+        const std::size_t len = moonwire::encodeFrameFecStatus(
+            plaintext, cmd.flags, static_cast<std::uint16_t>(cmd.lx),
+            static_cast<std::uint16_t>(cmd.ly), static_cast<std::uint16_t>(cmd.rx), cmd.u16a,
+            cmd.u16b, cmd.u16c, cmd.u16d, cmd.rightTrigger, cmd.subType, cmd.extraByte);
+        if (sealAndQueue(plaintext, len)) { queuedAny = true; }
+        return;
+    }
     }
 }
 
@@ -539,6 +596,103 @@ void MoonlightControlStream::sendControllerTouch(std::uint8_t controllerNumber,
     cmd.fx = x;
     cmd.fy = y;
     cmd.fz = pressure;
+    enqueue(cmd);
+}
+
+void MoonlightControlStream::sendKeyboard(bool pressed, std::uint16_t winVk,
+                                          std::uint8_t modifiers) {
+    OutboundCmd cmd;
+    cmd.kind = CmdKind::Keyboard;
+    cmd.extraByte = pressed ? 1U : 0U;
+    cmd.activeMask = winVk;
+    cmd.rightTrigger = modifiers;
+    enqueue(cmd);
+}
+
+void MoonlightControlStream::sendMouseMoveAbs(std::int16_t x, std::int16_t y, std::int16_t refWidth,
+                                              std::int16_t refHeight) {
+    OutboundCmd cmd;
+    cmd.kind = CmdKind::MouseMoveAbs;
+    cmd.lx = x;
+    cmd.ly = y;
+    cmd.rx = refWidth;
+    cmd.ry = refHeight;
+    enqueue(cmd);
+}
+
+void MoonlightControlStream::sendMouseMoveRel(std::int16_t dx, std::int16_t dy) {
+    OutboundCmd cmd;
+    cmd.kind = CmdKind::MouseMoveRel;
+    cmd.lx = dx;
+    cmd.ly = dy;
+    enqueue(cmd);
+}
+
+void MoonlightControlStream::sendMouseButton(bool pressed, std::uint8_t button) {
+    OutboundCmd cmd;
+    cmd.kind = CmdKind::MouseButton;
+    cmd.extraByte = pressed ? 1U : 0U;
+    cmd.subType = button;
+    enqueue(cmd);
+}
+
+void MoonlightControlStream::sendMouseScroll(std::int16_t amount) {
+    OutboundCmd cmd;
+    cmd.kind = CmdKind::MouseScroll;
+    cmd.lx = amount;
+    enqueue(cmd);
+}
+
+void MoonlightControlStream::sendMouseHScroll(std::int16_t amount) {
+    OutboundCmd cmd;
+    cmd.kind = CmdKind::MouseHScroll;
+    cmd.lx = amount;
+    enqueue(cmd);
+}
+
+void MoonlightControlStream::sendUtf8Text(const char* utf8, std::size_t utf8Len) {
+    if (utf8 == nullptr || utf8Len == 0U) { return; }
+    OutboundCmd cmd;
+    cmd.kind = CmdKind::Utf8Text;
+    const std::size_t clamped = std::min(utf8Len, moonwire::kUtf8TextMaxBytes);
+    cmd.textLen = static_cast<std::uint8_t>(clamped);
+    std::memcpy(cmd.text.data(), utf8, clamped);
+    enqueue(cmd);
+}
+
+void MoonlightControlStream::sendRequestIdr() {
+    OutboundCmd cmd;
+    cmd.kind = CmdKind::RequestIdr;
+    enqueue(cmd);
+}
+
+void MoonlightControlStream::sendInvalidateRefFrames(std::int64_t firstFrame,
+                                                     std::int64_t lastFrame) {
+    OutboundCmd cmd;
+    cmd.kind = CmdKind::InvalidateRefFrames;
+    cmd.flags = static_cast<std::uint32_t>(firstFrame);
+    cmd.u32b = static_cast<std::uint32_t>(lastFrame);
+    enqueue(cmd);
+}
+
+void MoonlightControlStream::sendFrameFecStatus(
+    std::uint32_t frameIndex, std::uint16_t highestRcvdSeq, std::uint16_t nextContiguousSeq,
+    std::uint16_t missingBeforeHighest, std::uint16_t totalData, std::uint16_t totalParity,
+    std::uint16_t receivedData, std::uint16_t receivedParity, std::uint8_t fecPct,
+    std::uint8_t blockIdx, std::uint8_t blockCount) {
+    OutboundCmd cmd;
+    cmd.kind = CmdKind::FrameFecStatus;
+    cmd.flags = frameIndex;
+    cmd.lx = static_cast<std::int16_t>(highestRcvdSeq);
+    cmd.ly = static_cast<std::int16_t>(nextContiguousSeq);
+    cmd.rx = static_cast<std::int16_t>(missingBeforeHighest);
+    cmd.u16a = totalData;
+    cmd.u16b = totalParity;
+    cmd.u16c = receivedData;
+    cmd.u16d = receivedParity;
+    cmd.rightTrigger = fecPct;
+    cmd.subType = blockIdx;
+    cmd.extraByte = blockCount;
     enqueue(cmd);
 }
 

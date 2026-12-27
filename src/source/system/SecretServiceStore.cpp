@@ -237,7 +237,7 @@ bool SecretServiceStore::write(const QString& id, const QString& secretHex) {
 
     QVariantMap properties;
     properties.insert(QStringLiteral("org.freedesktop.Secret.Item.Label"),
-                      QStringLiteral("Dish pairing key — %1").arg(id));
+                      QStringLiteral("Dish pairing key: %1").arg(id));
     properties.insert(QStringLiteral("org.freedesktop.Secret.Item.Attributes"),
                       QVariant::fromValue(attributesFor(id)));
 

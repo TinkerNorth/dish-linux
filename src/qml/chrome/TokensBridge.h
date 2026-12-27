@@ -142,10 +142,15 @@ class TokensBridge : public QObject {
     Q_PROPERTY(qreal draggedOpacity READ draggedOpacity CONSTANT)
     Q_PROPERTY(qreal disabledOpacity READ disabledOpacity CONSTANT)
     Q_PROPERTY(qreal pressScale READ pressScale CONSTANT)
+    Q_PROPERTY(qreal tvFocusScale READ tvFocusScale CONSTANT)
+    Q_PROPERTY(qreal handheldFocusScale READ handheldFocusScale CONSTANT)
 
     // Shell & Layout metrics
     Q_PROPERTY(int railCompact READ railCompact CONSTANT)
     Q_PROPERTY(int railExpanded READ railExpanded CONSTANT)
+    Q_PROPERTY(int tvFocusRing READ tvFocusRing CONSTANT)
+    Q_PROPERTY(int handheldNavBar READ handheldNavBar CONSTANT)
+    Q_PROPERTY(int handheldPromptBar READ handheldPromptBar CONSTANT)
     Q_PROPERTY(int navItemHeight READ navItemHeight CONSTANT)
     Q_PROPERTY(int hitRow READ hitRow CONSTANT)
     Q_PROPERTY(int minTouch READ minTouch CONSTANT)
@@ -171,6 +176,8 @@ class TokensBridge : public QObject {
     Q_PROPERTY(int desktopCardWidth READ desktopCardWidth CONSTANT)
     Q_PROPERTY(int setupColumn READ setupColumn CONSTANT)
     Q_PROPERTY(int floatingBarMaxWidth READ floatingBarMaxWidth CONSTANT)
+    Q_PROPERTY(int tvDrawerWidth READ tvDrawerWidth CONSTANT)
+    Q_PROPERTY(int handheldDrawerWidth READ handheldDrawerWidth CONSTANT)
     Q_PROPERTY(int narrowBreakpoint READ narrowBreakpoint CONSTANT)
     Q_PROPERTY(int stackBreakpoint READ stackBreakpoint CONSTANT)
     Q_PROPERTY(int wideBreakpoint READ wideBreakpoint CONSTANT)
@@ -272,9 +279,14 @@ class TokensBridge : public QObject {
     qreal draggedOpacity() const { return DishTokens::Motion::draggedOpacity; }
     qreal disabledOpacity() const { return DishTokens::Motion::disabledOpacity; }
     qreal pressScale() const { return DishTokens::Motion::pressScale; }
+    qreal tvFocusScale() const { return DishTokens::Motion::tvFocusScale; }
+    qreal handheldFocusScale() const { return DishTokens::Motion::handheldFocusScale; }
 
     int railCompact() const { return DishTokens::Size::railCompact; }
     int railExpanded() const { return DishTokens::Size::railExpanded; }
+    int tvFocusRing() const { return DishTokens::Size::tvFocusRing; }
+    int handheldNavBar() const { return DishTokens::Size::handheldNavBar; }
+    int handheldPromptBar() const { return DishTokens::Size::handheldPromptBar; }
     int navItemHeight() const { return 40; }
     int hitRow() const { return DishTokens::Size::rowPointer; }
     int minTouch() const { return DishTokens::Size::targetPointer; }
@@ -301,6 +313,8 @@ class TokensBridge : public QObject {
     int desktopCardWidth() const { return DishTokens::Layout::desktopCardWidth; }
     int setupColumn() const { return DishTokens::Layout::setupColumn; }
     int floatingBarMaxWidth() const { return DishTokens::Layout::floatingBarMaxWidth; }
+    int tvDrawerWidth() const { return DishTokens::Layout::tvDrawerWidth; }
+    int handheldDrawerWidth() const { return DishTokens::Layout::handheldDrawerWidth; }
     int narrowBreakpoint() const { return 860; }
     int stackBreakpoint() const { return 760; }
     int wideBreakpoint() const { return 980; }

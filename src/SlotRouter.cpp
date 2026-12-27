@@ -442,6 +442,23 @@ void SlotRouter::moonlightLightbar(std::string_view hostUuid, std::uint8_t contr
         });
 }
 
+void SlotRouter::moonlightTriggerEffects(
+    std::string_view hostUuid, std::uint8_t controllerNumber,
+    const std::array<std::uint8_t, proto::kTriggerEffectBlockBytes>& left,
+    const std::array<std::uint8_t, proto::kTriggerEffectBlockBytes>& right) {
+    withMoonlightFeedback(hostUuid, controllerNumber,
+                          [this, &left, &right](const FeedbackRoute& route) {
+                              routeTriggerEffects(route, left, right);
+                          });
+}
+
+void SlotRouter::moonlightPlayerLeds(std::string_view hostUuid, std::uint8_t controllerNumber,
+                                     std::uint8_t ledMask) {
+    withMoonlightFeedback(hostUuid, controllerNumber, [this, ledMask](const FeedbackRoute& route) {
+        routePlayerLeds(route, ledMask);
+    });
+}
+
 void SlotRouter::report(DeviceIndex index, const DeviceId& /*id*/, const DeviceState& s) {
     const thread::GraceGuard guard(grace_, index);
     const RouteTable* table = table_.load(std::memory_order_seq_cst);

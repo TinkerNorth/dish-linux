@@ -281,23 +281,219 @@ SatelliteClient::encodePointerPayload(std::uint8_t controllerIndex,
     return out;
 }
 
+std::array<std::uint8_t, 24>
+SatelliteClient::encodeSessionPointerV7Payload(const reducer::TouchpadForward& f,
+                                               std::int16_t scrollH, std::uint32_t eventTimeUs) {
+    std::array<std::uint8_t, 24> out{};
+    const auto base = encodeSessionPointerPayload(f);
+    std::memcpy(out.data(), base.data(), base.size());
+    bits::storeLe16(out.data() + 18, bits::asUint16(scrollH));
+    bits::storeLe32(out.data() + 20, eventTimeUs);
+    return out;
+}
+
+std::array<std::uint8_t, 10> SatelliteClient::encodeKeyboardPayload(std::uint16_t hidUsage,
+                                                                    std::uint8_t flags,
+                                                                    std::uint8_t modifiers,
+                                                                    std::uint16_t seq,
+                                                                    std::uint32_t eventTimeUs) {
+    std::array<std::uint8_t, 10> out{};
+    bits::storeLe16(out.data() + 0, hidUsage);
+    out[2] = flags;
+    out[3] = modifiers;
+    bits::storeLe16(out.data() + 4, seq);
+    bits::storeLe32(out.data() + 6, eventTimeUs);
+    return out;
+}
+
+std::array<std::uint8_t, 16> SatelliteClient::encodePointerAbsPayload(
+    std::uint16_t normX, std::uint16_t normY, std::uint8_t buttons, std::uint8_t flags,
+    std::int16_t wheelV, std::int16_t wheelH, std::uint16_t seq, std::uint32_t eventTimeUs) {
+    std::array<std::uint8_t, 16> out{};
+    bits::storeLe16(out.data() + 0, normX);
+    bits::storeLe16(out.data() + 2, normY);
+    out[4] = buttons;
+    out[5] = flags;
+    bits::storeLe16(out.data() + 6, bits::asUint16(wheelV));
+    bits::storeLe16(out.data() + 8, bits::asUint16(wheelH));
+    bits::storeLe16(out.data() + 10, seq);
+    bits::storeLe32(out.data() + 12, eventTimeUs);
+    return out;
+}
+
+std::array<std::uint8_t, 14>
+SatelliteClient::encodePointerRelPayload(std::int16_t dx, std::int16_t dy, std::uint8_t buttons,
+                                         std::uint8_t flags, std::int16_t wheelV,
+                                         std::int16_t wheelH, std::uint32_t eventTimeUs) {
+    std::array<std::uint8_t, 14> out{};
+    bits::storeLe16(out.data() + 0, bits::asUint16(dx));
+    bits::storeLe16(out.data() + 2, bits::asUint16(dy));
+    out[4] = buttons;
+    out[5] = flags;
+    bits::storeLe16(out.data() + 6, bits::asUint16(wheelV));
+    bits::storeLe16(out.data() + 8, bits::asUint16(wheelH));
+    bits::storeLe32(out.data() + 10, eventTimeUs);
+    return out;
+}
+
+std::array<std::uint8_t, 18>
+SatelliteClient::encodePenPayload(std::uint8_t eventType, std::uint8_t toolAndBtns,
+                                  std::uint16_t normX, std::uint16_t normY, std::uint16_t pressure,
+                                  std::int16_t tiltXDeg, std::int16_t tiltYDeg,
+                                  std::uint16_t rotationDeg, std::uint32_t eventTimeUs) {
+    std::array<std::uint8_t, 18> out{};
+    out[0] = eventType;
+    out[1] = toolAndBtns;
+    bits::storeLe16(out.data() + 2, normX);
+    bits::storeLe16(out.data() + 4, normY);
+    bits::storeLe16(out.data() + 6, pressure);
+    bits::storeLe16(out.data() + 8, bits::asUint16(tiltXDeg));
+    bits::storeLe16(out.data() + 10, bits::asUint16(tiltYDeg));
+    bits::storeLe16(out.data() + 12, rotationDeg);
+    bits::storeLe32(out.data() + 14, eventTimeUs);
+    return out;
+}
+
+std::array<std::uint8_t, 8> SatelliteClient::encodeSessionModePayload(std::uint8_t mode,
+                                                                      std::uint8_t reason,
+                                                                      std::uint16_t flags,
+                                                                      std::uint32_t screenEpoch) {
+    std::array<std::uint8_t, 8> out{};
+    out[0] = mode;
+    out[1] = reason;
+    putU16Be(out.data() + 2, flags);
+    putU32Be(out.data() + 4, screenEpoch);
+    return out;
+}
+
 bool SatelliteClient::sendSessionPointer(bool finger0Active, std::uint8_t finger0Id,
                                          std::int16_t finger0X, std::int16_t finger0Y,
                                          bool finger1Active, std::uint8_t finger1Id,
                                          std::int16_t finger1X, std::int16_t finger1Y,
                                          bool buttonPressed, std::uint32_t eventTimeMs,
-                                         bool rightPressed, std::int16_t scrollV) {
-    if (!proto::settledSpeaksSessionPointer(
-            settledProtocolVersion_.load(std::memory_order_relaxed))) {
-        return false;
-    }
+                                         bool rightPressed, std::int16_t scrollV,
+                                         std::int16_t scrollH, std::uint32_t eventTimeUs) {
+    const int settled = settledProtocolVersion_.load(std::memory_order_relaxed);
+    if (!proto::settledSpeaksSessionPointer(settled)) { return false; }
     reducer::TouchpadForward f = reducer::assembleTouchpadForward(
         finger0Active, finger0Id, finger0X, finger0Y, finger1Active, finger1Id, finger1X, finger1Y,
         buttonPressed, eventTimeMs);
     f.rightPressed = rightPressed;
     f.scrollV = scrollV;
+    if (proto::settledSpeaksV7(settled)) {
+        const auto payload = encodeSessionPointerV7Payload(f, scrollH, eventTimeUs);
+        return sendEncrypted(kMsgPointer, payload.data(), payload.size());
+    }
     const auto payload = encodeSessionPointerPayload(f);
     return sendEncrypted(kMsgPointer, payload.data(), payload.size());
+}
+
+bool SatelliteClient::sendKeyboard(std::uint16_t hidUsage, std::uint8_t flags,
+                                   std::uint8_t modifiers, std::uint16_t seq,
+                                   std::uint32_t eventTimeUs) {
+    if (!proto::settledSpeaksV7(settledProtocolVersion_.load(std::memory_order_relaxed))) {
+        return false;
+    }
+    const auto payload = encodeKeyboardPayload(hidUsage, flags, modifiers, seq, eventTimeUs);
+    return sendEncrypted(kMsgKeyboard, payload.data(), payload.size());
+}
+
+bool SatelliteClient::sendText(std::uint16_t seq, const char* utf8, std::size_t utf8Len) {
+    if (!proto::settledSpeaksV7(settledProtocolVersion_.load(std::memory_order_relaxed))) {
+        return false;
+    }
+    if (utf8 == nullptr || utf8Len == 0U || utf8Len > proto::kTextMaxUtf8Bytes) { return false; }
+    std::array<std::uint8_t, 4> hdr{};
+    bits::storeLe16(hdr.data() + 0, seq);
+    bits::storeLe16(hdr.data() + 2, static_cast<std::uint16_t>(utf8Len));
+    return sendEncryptedParts(kMsgText, hdr.data(), hdr.size(),
+                              reinterpret_cast<const std::uint8_t*>(utf8), utf8Len);
+}
+
+bool SatelliteClient::sendPointerAbs(std::uint16_t normX, std::uint16_t normY, std::uint8_t buttons,
+                                     std::uint8_t flags, std::int16_t wheelV, std::int16_t wheelH,
+                                     std::uint16_t seq, std::uint32_t eventTimeUs) {
+    if (!proto::settledSpeaksV7(settledProtocolVersion_.load(std::memory_order_relaxed))) {
+        return false;
+    }
+    const auto payload =
+        encodePointerAbsPayload(normX, normY, buttons, flags, wheelV, wheelH, seq, eventTimeUs);
+    return sendEncrypted(kMsgPointerAbs, payload.data(), payload.size());
+}
+
+bool SatelliteClient::sendPointerRel(std::int16_t dx, std::int16_t dy, std::uint8_t buttons,
+                                     std::uint8_t flags, std::int16_t wheelV, std::int16_t wheelH,
+                                     std::uint32_t eventTimeUs) {
+    if (!proto::settledSpeaksV7(settledProtocolVersion_.load(std::memory_order_relaxed))) {
+        return false;
+    }
+    const auto payload =
+        encodePointerRelPayload(dx, dy, buttons, flags, wheelV, wheelH, eventTimeUs);
+    return sendEncrypted(kMsgPointerRel, payload.data(), payload.size());
+}
+
+bool SatelliteClient::sendTouchV7(const TouchContactV7* contacts, std::size_t count,
+                                  std::uint8_t displayTarget) {
+    if (!proto::settledSpeaksV7(settledProtocolVersion_.load(std::memory_order_relaxed))) {
+        return false;
+    }
+    if (contacts == nullptr || count == 0U || count > proto::kTouchMaxContacts) { return false; }
+    std::array<std::uint8_t, 4U + (proto::kTouchMaxContacts * 14U)> buf{};
+    buf[0] = static_cast<std::uint8_t>(count);
+    buf[1] = static_cast<std::uint8_t>(displayTarget & 0x0FU);
+    buf[2] = 0U;
+    buf[3] = 0U;
+    for (std::size_t i = 0; i < count; ++i) {
+        std::uint8_t* p = buf.data() + 4U + (i * 14U);
+        bits::storeLe32(p + 0, contacts[i].pointerId);
+        p[4] = contacts[i].eventType;
+        p[5] = contacts[i].rotationDeg;
+        bits::storeLe16(p + 6, contacts[i].normX);
+        bits::storeLe16(p + 8, contacts[i].normY);
+        bits::storeLe16(p + 10, contacts[i].pressure);
+        bits::storeLe16(p + 12, contacts[i].contactRadius);
+    }
+    return sendEncrypted(kMsgTouch, buf.data(), 4U + (count * 14U));
+}
+
+bool SatelliteClient::sendPenV7(std::uint8_t eventType, std::uint8_t toolAndBtns,
+                                std::uint16_t normX, std::uint16_t normY, std::uint16_t pressure,
+                                std::int16_t tiltXDeg, std::int16_t tiltYDeg,
+                                std::uint16_t rotationDeg, std::uint32_t eventTimeUs) {
+    if (!proto::settledSpeaksV7(settledProtocolVersion_.load(std::memory_order_relaxed))) {
+        return false;
+    }
+    const auto payload = encodePenPayload(eventType, toolAndBtns, normX, normY, pressure, tiltXDeg,
+                                          tiltYDeg, rotationDeg, eventTimeUs);
+    return sendEncrypted(kMsgPen, payload.data(), payload.size());
+}
+
+bool SatelliteClient::sendClipboardChunk(std::uint32_t transferId, std::uint16_t chunkIdx,
+                                         std::uint16_t chunkTotal, std::uint8_t flags,
+                                         const std::uint8_t* utf8, std::size_t utf8Len) {
+    if (!proto::settledSpeaksV7(settledProtocolVersion_.load(std::memory_order_relaxed))) {
+        return false;
+    }
+    if (utf8Len > proto::kClipboardMaxChunkBytes || (utf8Len > 0U && utf8 == nullptr)) {
+        return false;
+    }
+    std::array<std::uint8_t, 10> hdr{};
+    putU32Be(hdr.data() + 0, transferId);
+    putU16Be(hdr.data() + 4, chunkIdx);
+    putU16Be(hdr.data() + 6, chunkTotal);
+    hdr[8] = flags;
+    hdr[9] = proto::kClipboardMimeUtf8;
+    if (utf8Len == 0U) { return sendEncrypted(kMsgClipboard, hdr.data(), hdr.size()); }
+    return sendEncryptedParts(kMsgClipboard, hdr.data(), hdr.size(), utf8, utf8Len);
+}
+
+bool SatelliteClient::sendSessionMode(std::uint8_t mode, std::uint8_t reason, std::uint16_t flags,
+                                      std::uint32_t screenEpoch) {
+    if (!proto::settledSpeaksV7(settledProtocolVersion_.load(std::memory_order_relaxed))) {
+        return false;
+    }
+    const auto payload = encodeSessionModePayload(mode, reason, flags, screenEpoch);
+    return sendEncrypted(kMsgSessionMode, payload.data(), payload.size());
 }
 
 void SatelliteClient::sendTouchpad(int controllerIndex, bool finger0Active, std::uint8_t finger0Id,
@@ -700,6 +896,12 @@ void SatelliteClient::dispatchIncoming(std::uint16_t msgType, const std::uint8_t
     case kMsgScreenState:
         onScreenState(body, bodyLen);
         return;
+    case kMsgClipboard:
+        callHandler(h.clipboard, parseClipboardMessage(body, bodyLen));
+        return;
+    case kMsgSessionMode:
+        callHandler(h.sessionMode, parseSessionModeMessage(body, bodyLen));
+        return;
     case kMsgSessionClose:
         onSessionClose(body, bodyLen);
         return;
@@ -767,6 +969,14 @@ void SatelliteClient::setScreenStateHandler(ScreenStateHandler handler) {
     editHandlers([&handler](Handlers& h) { h.screenState = std::move(handler); });
 }
 
+void SatelliteClient::setClipboardHandler(ClipboardHandler handler) {
+    editHandlers([&handler](Handlers& h) { h.clipboard = std::move(handler); });
+}
+
+void SatelliteClient::setSessionModeHandler(SessionModeHandler handler) {
+    editHandlers([&handler](Handlers& h) { h.sessionMode = std::move(handler); });
+}
+
 void SatelliteClient::setHeartbeatAckHandler(HeartbeatAckHandler handler) {
     editHandlers([&handler](Handlers& h) { h.ack = std::move(handler); });
 }
@@ -799,6 +1009,35 @@ std::optional<SatelliteClient::ScreenStateMessage>
 SatelliteClient::parseScreenStateMessage(const std::uint8_t* payload, std::size_t len) {
     if (payload == nullptr || len != kScreenStatePayloadLen) { return std::nullopt; }
     return ScreenStateMessage{bits::loadBe32(payload)};
+}
+
+std::optional<SatelliteClient::ClipboardMessage>
+SatelliteClient::parseClipboardMessage(const std::uint8_t* payload, std::size_t len) {
+    if (payload == nullptr || len < static_cast<std::size_t>(proto::kClipboardHeaderBytes)) {
+        return std::nullopt;
+    }
+    const std::size_t utf8Len = len - static_cast<std::size_t>(proto::kClipboardHeaderBytes);
+    if (utf8Len > proto::kClipboardMaxChunkBytes) { return std::nullopt; }
+    ClipboardMessage msg;
+    msg.transferId = bits::loadBe32(payload + 0);
+    msg.chunkIdx = readU16Be(payload + 4);
+    msg.chunkTotal = readU16Be(payload + 6);
+    msg.flags = payload[8];
+    msg.mimeType = payload[9];
+    msg.utf8 = utf8Len > 0U ? (payload + 10) : nullptr;
+    msg.utf8Len = utf8Len;
+    return msg;
+}
+
+std::optional<SatelliteClient::SessionModeMessage>
+SatelliteClient::parseSessionModeMessage(const std::uint8_t* payload, std::size_t len) {
+    if (payload == nullptr || len != kSessionModePayloadLen) { return std::nullopt; }
+    SessionModeMessage msg;
+    msg.mode = payload[0];
+    msg.reason = payload[1];
+    msg.flags = readU16Be(payload + 2);
+    msg.screenEpoch = bits::loadBe32(payload + 4);
+    return msg;
 }
 
 std::optional<SatelliteClient::HeartbeatAck>

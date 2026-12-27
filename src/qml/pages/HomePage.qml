@@ -114,9 +114,30 @@ Kit.Page {
                             fixFilled: Boolean(playCell.modelData.fixFilled)
 
                             onCardActivated: page.openPcDetail(playCell.connId, playCell.pcName)
-                            onAllAppsActivated: page.openPcDetail(playCell.connId, playCell.pcName)
+                            onAllAppsActivated: {
+                                if (page.shellApi) {
+                                    page.shellApi.openAppLibrary(
+                                        playCell.connId,
+                                        playCell.pcName,
+                                        Boolean(playCell.modelData.isMoonlight));
+                                } else {
+                                    page.openPcDetail(playCell.connId, playCell.pcName);
+                                }
+                            }
                             onAppActivated: function (appId) {
-                                App.playScreenApp(playCell.connId, appId);
+                                if (Boolean(playCell.modelData.isMoonlight)) {
+                                    let title = "";
+                                    const list = playCell.modelData.tiles || [];
+                                    for (let i = 0; i < list.length; ++i) {
+                                        if (String(list[i].appId || "") === appId) {
+                                            title = String(list[i].name || "");
+                                            break;
+                                        }
+                                    }
+                                    App.playMoonlightApp(playCell.connId, appId, title);
+                                } else {
+                                    App.playScreenApp(playCell.connId, appId);
+                                }
                             }
                             onSoundHereClicked: App.toggleSoundHere(playCell.connId)
                             onStopClicked: App.stopScreen(playCell.connId)
@@ -306,6 +327,25 @@ Kit.Page {
                                            String(playContextMenu.cardData.name || ""))
         }
         MenuItem {
+            visible: String(playContextMenu.cardData.connectionId || "").length > 0
+            height: visible ? implicitHeight : 0
+            text: qsTr("All apps")
+            onTriggered: {
+                if (page.shellApi) {
+                    page.shellApi.openAppLibrary(
+                        String(playContextMenu.cardData.connectionId || ""),
+                        String(playContextMenu.cardData.name || ""),
+                        Boolean(playContextMenu.cardData.isMoonlight));
+                }
+            }
+        }
+        MenuItem {
+            visible: Boolean(playContextMenu.cardData.canWake)
+            height: visible ? implicitHeight : 0
+            text: qsTr("Wake PC")
+            onTriggered: App.wakePc(String(playContextMenu.cardData.connectionId || ""), "")
+        }
+        MenuItem {
             visible: String(playContextMenu.cardData.fixText || "").length > 0
             height: visible ? implicitHeight : 0
             text: String(playContextMenu.cardData.fixText || "")
@@ -400,8 +440,14 @@ Kit.Page {
         const pcName = String(data.name || "");
         const action = String(data.fixAction || "");
         if (action === "pair") {
-            if (page.shellApi)
-                page.shellApi.openSatellitePairing(connId, pcName);
+            if (page.shellApi) {
+                if (Boolean(data.isMoonlight))
+                    page.shellApi.openMoonlightPairing(connId, pcName);
+                else
+                    page.shellApi.openSatellitePairing(connId, pcName);
+            }
+        } else if (action === "wake" && connId.length > 0) {
+            App.wakePc(connId, "");
         } else if (action === "updateSatellite") {
             App.openExternalUrl(page.satelliteUrl);
         } else if (action === "updateDish") {

@@ -35,19 +35,19 @@ Kit.Page {
         ListElement {
             kind: "faq"
             heading: QT_TR_NOOP("What is Satellite?")
-            answer: QT_TR_NOOP("Satellite is a small, free, open-source program that runs on the host PC. It receives input from Dish over Wi-Fi and presents itself to that PC’s games as a regular controller. Without Satellite, games can’t see your controller. Install it from dish.tinkernorth.com/downloads/satellite.")
+            answer: QT_TR_NOOP("Satellite is a small, free, open-source program that runs on your PC. It receives input from Dish over Wi-Fi and presents itself to that PC’s games as a regular controller. Without Satellite, games can’t see your controller. Install it from dish.tinkernorth.com/downloads/satellite.")
         }
         ListElement {
             kind: "faq"
             heading: QT_TR_NOOP("What’s motion and what’s the touchpad?")
-            answer: QT_TR_NOOP("Motion is a controller’s gyroscope used as aim assist, forwarded as the gyro inside a PlayStation pad. The touchpad forwards a DualSense / DualShock 4 touchpad. Both need a PlayStation-style controller and a Satellite connection.")
+            answer: QT_TR_NOOP("Motion is a controller’s gyroscope used as aim assist, forwarded as the gyro inside a PlayStation pad. The touchpad forwards a DualSense or PlayStation 4 controller touchpad. Both need a PlayStation-style controller and a Satellite connection.")
         }
 
         ListElement { kind: "section"; heading: QT_TR_NOOP("BEST PERFORMANCE") }
         ListElement {
             kind: "faq"
             heading: QT_TR_NOOP("What’s the best setup for low latency?")
-            answer: QT_TR_NOOP("Both PCs on the same router, wired Ethernet where you can, 5 GHz Wi-Fi otherwise. Dish needs this PC and the host PC on the same local network — it sends input as small UDP packets, so a fast LAN keeps the delay tiny.")
+            answer: QT_TR_NOOP("Both PCs on the same router, wired Ethernet where you can, 5 GHz Wi-Fi otherwise. Dish needs this device and your PC on the same local network. It sends input as small UDP packets, so a fast LAN keeps the delay tiny.")
         }
         ListElement {
             kind: "faq"
@@ -59,12 +59,12 @@ Kit.Page {
         ListElement {
             kind: "faq"
             heading: QT_TR_NOOP("Dish can’t find any satellites. What now?")
-            answer: QT_TR_NOOP("Check that Satellite is running on the host PC (its tray icon should be visible). Confirm both PCs are on the same network. Guest networks and 2.4 GHz vs 5 GHz on the same router count as different. Click Scan in Connections to retry.")
+            answer: QT_TR_NOOP("Check that Satellite is running on your PC (its tray icon should be visible). Confirm both devices are on the same network. Guest networks and 2.4 GHz vs 5 GHz on the same router count as different. Click Scan in Connections to retry.")
         }
         ListElement {
             kind: "faq"
             heading: QT_TR_NOOP("My PIN keeps getting rejected.")
-            answer: QT_TR_NOOP("The PIN is shown by Satellite on the host PC and changes if you restart it. Check the digits right before you type, and make sure you’re pairing with the right Satellite if more than one is listed.")
+            answer: QT_TR_NOOP("The PIN is shown by Satellite on your PC and changes if you restart it. Check the digits right before you type, and make sure you’re pairing with the right Satellite if more than one is listed.")
         }
         ListElement {
             kind: "faq"
@@ -74,7 +74,7 @@ Kit.Page {
         ListElement {
             kind: "faq"
             heading: QT_TR_NOOP("Motion (gyro aim) isn’t working.")
-            answer: QT_TR_NOOP("Motion needs three things: a Satellite connection, a controller with a gyroscope (DualSense, DualShock 4, Switch Pro), and a PlayStation-style controller type on the slot. Switch the emulated type to PlayStation to enable the motion channel.")
+            answer: QT_TR_NOOP("Motion needs three things: a Satellite connection, a controller with a gyroscope (DualSense, PlayStation 4, or Switch Pro), and a PlayStation-style controller type on the slot. Switch the emulated type to PlayStation to enable the motion channel.")
         }
 
         ListElement { kind: "section"; heading: QT_TR_NOOP("ABOUT DISH") }
@@ -86,7 +86,7 @@ Kit.Page {
         ListElement {
             kind: "faq"
             heading: QT_TR_NOOP("What does Dish collect?")
-            answer: QT_TR_NOOP("Almost nothing. Dish doesn’t send gameplay or controller input anywhere except the host PC on your local network. Anonymous crash reports are on by default and can be turned off (Settings → Diagnostics). See the privacy policy for the full list.")
+            answer: QT_TR_NOOP("Almost nothing. Dish doesn’t send gameplay or controller input anywhere except your PC on your local network. Anonymous crash reports are on by default and can be turned off (Settings → Diagnostics). See the privacy policy for the full list.")
         }
 
         ListElement { kind: "section"; heading: QT_TR_NOOP("LINKS") }

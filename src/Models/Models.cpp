@@ -62,11 +62,13 @@ HostCapabilityDto hostCapabilityFromJson(const QJsonObject& obj) {
 } // namespace
 
 QJsonObject DiscoveredServer::toJson() const {
-    return QJsonObject{
+    QJsonObject obj{
         {"name", name},         {"ip", ip},
         {"udpPort", udpPort},   {"pairPort", pairPort},
         {"httpPort", httpPort}, {"machineId", machineId},
     };
+    if (!macAddress.isEmpty()) { obj.insert("macAddress", macAddress); }
+    return obj;
 }
 
 DiscoveredServer DiscoveredServer::fromJson(const QJsonObject& obj) {
@@ -80,6 +82,8 @@ DiscoveredServer DiscoveredServer::fromJson(const QJsonObject& obj) {
     // both discovery transports populate the keying identity.
     s.machineId = optString(obj, "machineId");
     if (s.machineId.isEmpty()) { s.machineId = optString(obj, "mid"); }
+    s.macAddress = optString(obj, "macAddress");
+    if (s.macAddress.isEmpty()) { s.macAddress = optString(obj, "mac"); }
     return s;
 }
 
@@ -145,6 +149,9 @@ SessionResponse SessionResponse::fromJson(const QJsonObject& obj) {
     }
     const auto hf = obj.value(QLatin1String("hostFeatures")).toObject();
     r.mouseControl = HostFeatureGrant::fromJson(hf.value(QLatin1String("mouseControl")).toObject());
+    r.keyboardControl =
+        HostFeatureGrant::fromJson(hf.value(QLatin1String("keyboardControl")).toObject());
+    r.clipboard = HostFeatureGrant::fromJson(hf.value(QLatin1String("clipboard")).toObject());
     const auto screenVal = hf.value(QLatin1String("screen"));
     if (screenVal.isObject()) {
         r.screen = HostFeatureGrant::fromJson(screenVal.toObject());
@@ -202,6 +209,9 @@ SessionViewDto SessionViewDto::fromJson(const QJsonObject& obj) {
     }
     const auto hf = obj.value(QLatin1String("hostFeatures")).toObject();
     r.mouseControl = HostFeatureGrant::fromJson(hf.value(QLatin1String("mouseControl")).toObject());
+    r.keyboardControl =
+        HostFeatureGrant::fromJson(hf.value(QLatin1String("keyboardControl")).toObject());
+    r.clipboard = HostFeatureGrant::fromJson(hf.value(QLatin1String("clipboard")).toObject());
     const auto screenVal = hf.value(QLatin1String("screen"));
     if (screenVal.isObject()) {
         r.screen = HostFeatureGrant::fromJson(screenVal.toObject());
@@ -270,7 +280,22 @@ void readHostBlock(const QJsonObject& obj, CapabilitiesDto& c) {
     c.hostMouseControl = hostCapabilityFromJson(ho.value(QLatin1String("mouseControl")).toObject());
     c.hostKeyboardControl =
         hostCapabilityFromJson(ho.value(QLatin1String("keyboardControl")).toObject());
+    c.hostClipboard = hostCapabilityFromJson(ho.value(QLatin1String("clipboard")).toObject());
+    c.hostTouchPen = hostCapabilityFromJson(ho.value(QLatin1String("touchPen")).toObject());
     c.hostRumble = hostCapabilityFromJson(ho.value(QLatin1String("rumble")).toObject());
+    const auto power = ho.value(QLatin1String("power"));
+    if (power.isObject()) {
+        const auto po = power.toObject();
+        c.hostPowerSleepSupported = boolOr(po, "sleepSupported", false);
+        c.hostPowerSleepAllowed = boolOr(po, "sleepAllowed", false);
+    }
+    const auto gs = ho.value(QLatin1String("gamestreamHost"));
+    if (gs.isObject()) {
+        const auto go = gs.toObject();
+        c.hostGamestreamEnabled = boolOr(go, "enabled", false);
+        c.hostGamestreamHttpPort = intOr(go, "httpPort", 47989);
+        c.hostGamestreamHttpsPort = intOr(go, "httpsPort", 47984);
+    }
     const auto screen = ho.value(QLatin1String("screen"));
     if (screen.isObject()) {
         const auto screenObj = screen.toObject();
@@ -403,6 +428,11 @@ CapabilitiesDto CapabilitiesDto::fromJson(const QJsonObject& obj) {
     CapabilitiesDto c;
     c.protocolVersion = intOr(obj, "protocolVersion", proto::kProtocolVersionMin);
     c.serverVersion = optString(obj, "serverVersion");
+    c.macAddress = optString(obj, "macAddress");
+    for (const auto& m : obj.value(QLatin1String("macAddresses")).toArray()) {
+        if (m.isString() && !m.toString().isEmpty()) { c.macAddresses.append(m.toString()); }
+    }
+    if (c.macAddress.isEmpty() && !c.macAddresses.isEmpty()) { c.macAddress = c.macAddresses[0]; }
     c.maxControllers = intOr(obj, "maxControllers", 16);
     readActiveBackend(obj, c);
     c.motionAvailable = boolOr(obj.value(QLatin1String("motion")).toObject(), "available", false);
@@ -411,6 +441,29 @@ CapabilitiesDto CapabilitiesDto::fromJson(const QJsonObject& obj) {
     readHostBlock(obj, c);
     c.reachable = true;
     return c;
+}
+
+HostProbeDto HostProbeDto::fromJson(const QJsonObject& obj) {
+    HostProbeDto h;
+    h.software = optString(obj, "software");
+    h.machineId = optString(obj, "machineId");
+    h.hostName = optString(obj, "hostName");
+    h.serverVersion = optString(obj, "serverVersion");
+    h.protocolVersion = intOr(obj, "protocolVersion", proto::kProtocolVersionMin);
+    h.macAddress = optString(obj, "macAddress");
+    for (const auto& m : obj.value(QLatin1String("macAddresses")).toArray()) {
+        if (m.isString() && !m.toString().isEmpty()) { h.macAddresses.append(m.toString()); }
+    }
+    if (h.macAddress.isEmpty() && !h.macAddresses.isEmpty()) { h.macAddress = h.macAddresses[0]; }
+    const auto gs = obj.value(QLatin1String("gamestreamHost"));
+    if (gs.isObject()) {
+        const auto go = gs.toObject();
+        h.gamestreamEnabled = boolOr(go, "enabled", false);
+        h.gamestreamHttpPort = intOr(go, "httpPort", 47989);
+        h.gamestreamHttpsPort = intOr(go, "httpsPort", 47984);
+    }
+    h.reachable = true;
+    return h;
 }
 
 CatalogTypeDto CatalogTypeDto::fromJson(const QJsonObject& obj) {
@@ -509,11 +562,12 @@ DiscoveredServer RememberedWifi::toDiscovered() const {
     s.pairPort = pairPort;
     s.httpPort = httpPort;
     s.machineId = machineId;
+    s.macAddress = macAddress;
     return s;
 }
 
 QJsonObject RememberedWifi::toJson() const {
-    return QJsonObject{
+    QJsonObject obj{
         {"id", id},
         {"name", name},
         {"ip", ip},
@@ -523,6 +577,8 @@ QJsonObject RememberedWifi::toJson() const {
         {"httpPort", httpPort},
         {"machineId", machineId},
     };
+    if (!macAddress.isEmpty()) { obj.insert("macAddress", macAddress); }
+    return obj;
 }
 
 RememberedWifi RememberedWifi::fromJson(const QJsonObject& obj) {
@@ -535,6 +591,7 @@ RememberedWifi RememberedWifi::fromJson(const QJsonObject& obj) {
     r.pairPort = intOr(obj, "pairPort", kDefaultPairPort);
     r.httpPort = intOr(obj, "httpPort", kDefaultHttpPort);
     r.machineId = optString(obj, "machineId");
+    r.macAddress = optString(obj, "macAddress");
     return r;
 }
 

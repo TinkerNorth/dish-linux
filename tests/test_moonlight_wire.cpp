@@ -358,8 +358,15 @@ TEST_CASE("decodes the GFE-era TERMINATION type as a termination too", "[moonlig
     CHECK(ev->type == HostEventType::Termination);
 }
 
-TEST_CASE("unknown types decode as Unknown, not an error", "[moonlight][wire]") {
-    const auto pkt = bytesOf("0e01020000ff"); // HDR_MODE, unhandled
+TEST_CASE("HDR_MODE (0x010E) decodes as HdrMode and unknown types decode as Unknown",
+          "[moonlight][wire]") {
+    const auto hdrPkt = bytesOf("0e0102000100");
+    const auto hdrEv = decodeHostEvent(hdrPkt.data(), hdrPkt.size());
+    REQUIRE(hdrEv.has_value());
+    CHECK(hdrEv->type == HostEventType::HdrMode);
+    CHECK(hdrEv->hdrEnabled);
+
+    const auto pkt = bytesOf("7777020000ff"); // genuinely unknown opcode
     const auto ev = decodeHostEvent(pkt.data(), pkt.size());
     REQUIRE(ev.has_value());
     CHECK(ev->type == HostEventType::Unknown);

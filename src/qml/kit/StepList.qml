@@ -64,10 +64,10 @@ Column {
 
             Accessible.role: Accessible.StaticText
             Accessible.name: stepRow.stepMeta.length > 0
-                             ? qsTr("%1 — %2 · %3").arg(stepRow.stepLabel)
+                             ? qsTr("%1: %2 · %3").arg(stepRow.stepLabel)
                                                    .arg(list.stateLabel(stepRow.stepState))
                                                    .arg(stepRow.stepMeta)
-                             : qsTr("%1 — %2").arg(stepRow.stepLabel)
+                             : qsTr("%1: %2").arg(stepRow.stepLabel)
                                               .arg(list.stateLabel(stepRow.stepState))
 
             Item {

@@ -34,9 +34,11 @@ int sdlEventWatchThunk(void* userdata, SDL_Event* event) noexcept {
 } // namespace
 
 ScreenAudioOutput::ScreenAudioOutput(dish::screen::SoundLink& link, DeviceLostCallback onDeviceLost,
-                                     PriorityRequester* priority, int externalWakeFd)
-    : link_(link), onDeviceLost_(std::move(onDeviceLost)), priority_(priority), decoder_(playback_),
-      wakeFd_(externalWakeFd >= 0 ? externalWakeFd : openWakeFd()),
+                                     PriorityRequester* priority, int externalWakeFd,
+                                     std::size_t channels)
+    : link_(link), onDeviceLost_(std::move(onDeviceLost)), priority_(priority),
+      channels_(dish::screen::clampSoundChannels(channels)), playback_(channels_),
+      decoder_(playback_, channels_), wakeFd_(externalWakeFd >= 0 ? externalWakeFd : openWakeFd()),
       ownsWakeFd_(externalWakeFd < 0) {}
 
 ScreenAudioOutput::~ScreenAudioOutput() {
@@ -61,7 +63,8 @@ void ScreenAudioOutput::pipeWireLostThunk(void* userdata) noexcept {
 void ScreenAudioOutput::sdlAudioCallback(void* userdata, std::uint8_t* stream, int len) noexcept {
     auto* self = static_cast<ScreenAudioOutput*>(userdata);
     if (self == nullptr || stream == nullptr || len <= 0) { return; }
-    const std::size_t frames = static_cast<std::size_t>(len) / (sizeof(std::int16_t) * 2U);
+    const std::size_t frames =
+        static_cast<std::size_t>(len) / (sizeof(std::int16_t) * self->channels_);
     self->pullSamples(reinterpret_cast<std::int16_t*>(stream), frames);
 }
 
@@ -90,9 +93,10 @@ bool ScreenAudioOutput::openBackend(bool headlessManual) noexcept {
         return true;
     }
 
-    // 1. Primary: native PipeWire via runtime dlopen (5 ms = 240/48000).
-    pwStream_ = dish_pw_stream_open(&ScreenAudioOutput::pipeWirePullThunk,
-                                    &ScreenAudioOutput::pipeWireLostThunk, this);
+    // 1. Primary: native PipeWire via runtime dlopen (5 ms = 240/48000, 2.0/5.1/7.1).
+    pwStream_ = dish_pw_stream_open_channels(&ScreenAudioOutput::pipeWirePullThunk,
+                                             &ScreenAudioOutput::pipeWireLostThunk, this,
+                                             static_cast<std::uint32_t>(channels_));
     if (pwStream_ != nullptr) {
         backend_.store(AudioOutputBackend::PipeWire, std::memory_order_release);
         return true;
@@ -105,7 +109,7 @@ bool ScreenAudioOutput::openBackend(bool headlessManual) noexcept {
     SDL_AudioSpec want{};
     want.freq = static_cast<int>(dish::screen::kSoundRateHz);
     want.format = AUDIO_S16SYS;
-    want.channels = static_cast<Uint8>(dish::screen::kSoundChannels);
+    want.channels = static_cast<Uint8>(channels_);
     want.samples = static_cast<Uint16>(dish::screen::kSoundPacketFrames);
     want.callback = &ScreenAudioOutput::sdlAudioCallback;
     want.userdata = this;

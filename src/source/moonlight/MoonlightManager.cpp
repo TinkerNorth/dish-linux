@@ -147,9 +147,17 @@ MoonlightRow MoonlightManager::rememberedRow(const repository::MoonlightHost& ho
     row.lastAppName = host.lastAppName;
     row.controllerType = host.controllerType;
     row.httpPort = host.httpPort;
+    row.macAddress = host.macAddress;
+    row.vendor = host.vendor.isEmpty() ? QStringLiteral("moonlight") : host.vendor;
+    if (const auto pit = probes_.constFind(host.uuid); pit != probes_.constEnd()) {
+        if (row.macAddress.isEmpty()) { row.macAddress = pit->macAddress; }
+        if (!pit->vendor.isEmpty()) { row.vendor = pit->vendor; }
+        row.apolloViewOnly = pit->apolloViewOnly;
+    }
     const auto* session = sessions_.value(host.uuid, nullptr);
     if (session != nullptr) {
         row.link = session->linkState();
+        row.playStreaming = session->isPlayStreaming();
         // ONLY WHAT IS ACTUALLY RIDING THE HOST. The pads stay attached to
         // a session that has been stopped, because their bindings are
         // durable intent and a restart re-announces every one of them. The
@@ -526,14 +534,28 @@ void MoonlightManager::onPlainServerInfo(const QString& uuid, const ProbeTarget&
         return;
     }
     result.appVersion = QString::fromStdString(info->appVersion);
+    result.macAddress = QString::fromStdString(info->mac);
+    result.vendor = QString::fromLatin1(moonproto::hostVendorToken(info->vendor));
+    result.apolloViewOnly = info->isApolloViewOnly();
     int effectiveHttpsPort = target.httpsPort;
-    if (info->httpsPort > 0 && info->httpsPort != target.httpsPort) {
-        effectiveHttpsPort = info->httpsPort;
-        if (auto stored = hostRepo_.get(uuid);
-            stored.has_value() && stored->httpsPort != effectiveHttpsPort) {
+    if (auto stored = hostRepo_.get(uuid); stored.has_value()) {
+        bool dirty = false;
+        if (info->httpsPort > 0 && stored->httpsPort != info->httpsPort) {
+            effectiveHttpsPort = info->httpsPort;
             stored->httpsPort = effectiveHttpsPort;
-            hostRepo_.put(uuid, *stored);
+            dirty = true;
         }
+        if (!result.macAddress.isEmpty() && stored->macAddress != result.macAddress) {
+            stored->macAddress = result.macAddress;
+            dirty = true;
+        }
+        if (info->vendor != moonproto::HostVendor::Unknown && stored->vendor != result.vendor) {
+            stored->vendor = result.vendor;
+            dirty = true;
+        }
+        if (dirty) { hostRepo_.put(uuid, *stored); }
+    } else if (info->httpsPort > 0) {
+        effectiveHttpsPort = info->httpsPort;
     }
     result.identityChanged =
         moonlight::hostIdentityChanged(target.rememberedUuid.toStdString(), info->uuid);
@@ -571,6 +593,13 @@ void MoonlightManager::onTlsServerInfo(const QString& uuid, const QString& addre
                                       : std::optional<moonxml::ServerInfo>{};
     verdict.paired = secure && secure->pairStatus == 1;
     verdict.trustRejected = !verdict.paired;
+    if (secure) {
+        verdict.apolloViewOnly = secure->isApolloViewOnly();
+        if (!secure->mac.empty()) { verdict.macAddress = QString::fromStdString(secure->mac); }
+        if (secure->vendor != moonproto::HostVendor::Unknown) {
+            verdict.vendor = QString::fromLatin1(moonproto::hostVendorToken(secure->vendor));
+        }
+    }
     qCInfo(lcMoon) << "probe of" << address << "over TLS: paired" << verdict.paired << "HTTP"
                    << status;
     finishProbe(uuid);
@@ -779,6 +808,68 @@ void MoonlightManager::wireSession(MoonlightSession* session, const QString& uui
                                                              std::uint8_t g, std::uint8_t b) {
         if (ledSink_) { ledSink_(host, number, r, g, b); }
     });
+    session->setTriggerEffectsHandler(
+        [this, host = uuid.toStdString()](std::uint8_t number,
+                                          const std::array<std::uint8_t, 11>& left,
+                                          const std::array<std::uint8_t, 11>& right) {
+            if (triggerEffectsSink_) { triggerEffectsSink_(host, number, left, right); }
+        });
+    session->setPlayerLedsHandler(
+        [this, host = uuid.toStdString()](std::uint8_t number, std::uint8_t ledMask) {
+            if (playerLedsSink_) { playerLedsSink_(host, number, ledMask); }
+        });
+}
+
+void MoonlightManager::fetchAppAsset(const QString& uuid, const QString& appId, AppAssetCb cb) {
+    if (!cb) { return; }
+    const auto host = hostRepo_.get(uuid);
+    if (!host.has_value() || !host->paired() || appId.isEmpty()) {
+        cb(0, {});
+        return;
+    }
+    ensureIdentityLoaded();
+    QUrlQuery query;
+    query.addQueryItem(QStringLiteral("appid"), appId);
+    query.addQueryItem(QStringLiteral("AssetType"), QStringLiteral("2"));
+    query.addQueryItem(QStringLiteral("AssetIdx"), QStringLiteral("0"));
+    http_->getTls(host->address, host->httpsPort, QStringLiteral("/appasset"), query,
+                  host->serverCertPem,
+                  [cb = std::move(cb)](int status, const QByteArray& body) { cb(status, body); });
+}
+
+bool MoonlightManager::startPlayApp(const QString& uuid, const QString& appId,
+                                    const QString& appName,
+                                    const moonrtsp::StreamConfig& streamConfig,
+                                    screen::VideoFrameExchange* frameExchange,
+                                    const screen::VideoCapabilities& videoCaps,
+                                    PriorityRequester* mediaPriority) {
+    const auto host = hostRepo_.get(uuid);
+    if (!host.has_value() || !host->paired() || frameExchange == nullptr) { return false; }
+    if (!activePlayUuid_.isEmpty() && activePlayUuid_ != uuid) { stopPlayApp(); }
+    ensureIdentityLoaded();
+    MoonlightSession* session = ensureSession(*host);
+    if (session == nullptr) { return false; }
+    activePlayUuid_ = uuid;
+    const QString effectiveAppId = appId.isEmpty() ? QString::fromLatin1(kDefaultAppId) : appId;
+    setLastApp(uuid, effectiveAppId, appName);
+    session->startPlayStream(effectiveAppId, appName, streamConfig, frameExchange, videoCaps,
+                             mediaPriority);
+    emit rowsChanged();
+    return true;
+}
+
+void MoonlightManager::stopPlayApp() {
+    if (activePlayUuid_.isEmpty()) { return; }
+    const QString prev = activePlayUuid_;
+    activePlayUuid_.clear();
+    if (auto* session = sessions_.value(prev, nullptr)) { session->stop(/*handBackApp=*/false); }
+    emit rowsChanged();
+}
+
+const dish::screen::ViewerCounters* MoonlightManager::activePlayCounters() const noexcept {
+    if (activePlayUuid_.isEmpty()) { return nullptr; }
+    const auto* session = sessions_.value(activePlayUuid_, nullptr);
+    return session != nullptr ? session->activePlayCounters() : nullptr;
 }
 
 void MoonlightManager::ensureSessionRunning(MoonlightSession* session,

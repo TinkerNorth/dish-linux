@@ -79,6 +79,10 @@ struct MoonlightRow {
     QString lastAppName;
     int controllerType = repository::kMoonlightControllerTypeAuto;
     int httpPort = 47989;
+    QString macAddress;
+    QString vendor; // "apollo"|"vibepollo"|"sunshine"|"wolf"|"punktfunk"|"moonlight"
+    bool apolloViewOnly = false;
+    bool playStreaming = false;
 };
 
 class MoonlightManager : public QObject {
@@ -144,6 +148,22 @@ class MoonlightManager : public QObject {
     // the UI renders rather than an empty list it would present as truth.
     void refreshApps(const QString& uuid);
     QList<MoonlightApp> apps(const QString& uuid) const;
+
+    // GET /appasset?appid=<id> over pinned mutual-TLS for Play Card & All Apps box art.
+    using AppAssetCb = std::function<void(int httpStatus, const QByteArray& imageBytes)>;
+    void fetchAppAsset(const QString& uuid, const QString& appId, AppAssetCb cb);
+
+    // Starts/stops a full video+audio Play session backed by Dish's hardware
+    // video decoder and PipeWire/SDL2 audio output (D-98).
+    bool startPlayApp(const QString& uuid, const QString& appId, const QString& appName,
+                      const moonrtsp::StreamConfig& streamConfig,
+                      screen::VideoFrameExchange* frameExchange,
+                      const screen::VideoCapabilities& videoCaps,
+                      PriorityRequester* mediaPriority = nullptr);
+    void stopPlayApp();
+    QString activePlayHostUuid() const { return activePlayUuid_; }
+    const dish::screen::ViewerCounters* activePlayCounters() const noexcept;
+    MoonlightHttp* httpClient() const noexcept { return http_; }
 
     // Drops EVERYTHING this subsystem holds about one host: the remembered row
     // (the pairing anchor lives in it, so the pin goes with it), the discovered
@@ -211,10 +231,17 @@ class MoonlightManager : public QObject {
                            std::uint16_t strong, std::uint16_t weak)>;
     using LedSink = std::function<void(const std::string& hostUuid, std::uint8_t controllerNumber,
                                        std::uint8_t r, std::uint8_t g, std::uint8_t b)>;
+    using TriggerEffectsSink = std::function<void(
+        const std::string& hostUuid, std::uint8_t controllerNumber,
+        const std::array<std::uint8_t, 11>& left, const std::array<std::uint8_t, 11>& right)>;
+    using PlayerLedsSink = std::function<void(const std::string& hostUuid,
+                                              std::uint8_t controllerNumber, std::uint8_t ledMask)>;
     // Every session's stop, now: its control thread is joined before this returns.
     void stopSessions();
     void setRumbleSink(RumbleSink sink) { rumbleSink_ = std::move(sink); }
     void setLedSink(LedSink sink) { ledSink_ = std::move(sink); }
+    void setTriggerEffectsSink(TriggerEffectsSink sink) { triggerEffectsSink_ = std::move(sink); }
+    void setPlayerLedsSink(PlayerLedsSink sink) { playerLedsSink_ = std::move(sink); }
 
     // The pad's Motion switch: whether the user lets a slot's motion reach its host. Asked on the
     // main thread when the slot binds and again by refreshMotionSwitches, and handed to the
@@ -257,6 +284,9 @@ class MoonlightManager : public QObject {
         // The host's own version from the last plaintext /serverinfo that answered, for the
         // support report.
         QString appVersion;
+        QString macAddress;
+        QString vendor;
+        bool apolloViewOnly = false;
     };
 
     // The /applist read for one host.
@@ -372,6 +402,9 @@ class MoonlightManager : public QObject {
 
     RumbleSink rumbleSink_;
     LedSink ledSink_;
+    TriggerEffectsSink triggerEffectsSink_;
+    PlayerLedsSink playerLedsSink_;
+    QString activePlayUuid_;
     MotionSwitch motionSwitch_;
     TouchpadPick touchpadPick_;
     const PriorityRequester* const priority_ = nullptr;

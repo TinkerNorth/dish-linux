@@ -59,6 +59,7 @@ struct DishPipeWireStream {
     DishPipeWirePullFn pullFn;
     DishPipeWireDeviceLostFn deviceLostFn;
     void* userdata;
+    uint32_t channels;
     bool everStreaming;
     _Atomic bool closing;
 };
@@ -123,7 +124,7 @@ static void on_pw_process(void* userdata) {
         return;
     }
 
-    const uint32_t stride = sizeof(int16_t) * 2U;
+    const uint32_t stride = (uint32_t)(sizeof(int16_t) * self->channels);
     const uint32_t maxFrames = spaBuf->datas[0].maxsize / stride;
     uint32_t wantFrames = 240U;
 #if defined(PW_CHECK_VERSION) && PW_CHECK_VERSION(0, 3, 49)
@@ -160,10 +161,13 @@ static void on_pw_state_changed(void* userdata, enum pw_stream_state oldState,
     }
 }
 
-DishPipeWireStream* dish_pw_stream_open(DishPipeWirePullFn pullFn,
-                                        DishPipeWireDeviceLostFn deviceLostFn, void* userdata) {
+DishPipeWireStream* dish_pw_stream_open_channels(DishPipeWirePullFn pullFn,
+                                                 DishPipeWireDeviceLostFn deviceLostFn,
+                                                 void* userdata, uint32_t channels) {
     pthread_once(&g_pw_once, init_pipewire_once);
     if (!g_pw_loaded) { return NULL; }
+
+    const uint32_t ch = (channels == 6U || channels == 8U) ? channels : 2U;
 
     DishPipeWireStream* self = (DishPipeWireStream*)calloc(1, sizeof(DishPipeWireStream));
     if (self == NULL) { return NULL; }
@@ -172,6 +176,7 @@ DishPipeWireStream* dish_pw_stream_open(DishPipeWirePullFn pullFn,
     self->pullFn = pullFn;
     self->deviceLostFn = deviceLostFn;
     self->userdata = userdata;
+    self->channels = ch;
     atomic_init(&self->closing, false);
 
     self->loop = self->api.loopNew("dish-screen-audio", NULL);
@@ -196,15 +201,28 @@ DishPipeWireStream* dish_pw_stream_open(DishPipeWirePullFn pullFn,
         return NULL;
     }
 
-    uint8_t podBuf[256];
+    uint8_t podBuf[384];
     struct spa_pod_builder builder = SPA_POD_BUILDER_INIT(podBuf, sizeof(podBuf));
     struct spa_audio_info_raw info;
     memset(&info, 0, sizeof(info));
     info.format = SPA_AUDIO_FORMAT_S16;
-    info.channels = 2;
+    info.channels = ch;
     info.rate = 48000;
     info.position[0] = SPA_AUDIO_CHANNEL_FL;
     info.position[1] = SPA_AUDIO_CHANNEL_FR;
+    if (ch == 6U) {
+        info.position[2] = SPA_AUDIO_CHANNEL_FC;
+        info.position[3] = SPA_AUDIO_CHANNEL_LFE;
+        info.position[4] = SPA_AUDIO_CHANNEL_RL;
+        info.position[5] = SPA_AUDIO_CHANNEL_RR;
+    } else if (ch == 8U) {
+        info.position[2] = SPA_AUDIO_CHANNEL_FC;
+        info.position[3] = SPA_AUDIO_CHANNEL_LFE;
+        info.position[4] = SPA_AUDIO_CHANNEL_RL;
+        info.position[5] = SPA_AUDIO_CHANNEL_RR;
+        info.position[6] = SPA_AUDIO_CHANNEL_SL;
+        info.position[7] = SPA_AUDIO_CHANNEL_SR;
+    }
 
     const struct spa_pod* params[1];
     params[0] = spa_format_audio_raw_build(&builder, SPA_PARAM_EnumFormat, &info);
@@ -227,6 +245,11 @@ DishPipeWireStream* dish_pw_stream_open(DishPipeWirePullFn pullFn,
     }
 
     return self;
+}
+
+DishPipeWireStream* dish_pw_stream_open(DishPipeWirePullFn pullFn,
+                                        DishPipeWireDeviceLostFn deviceLostFn, void* userdata) {
+    return dish_pw_stream_open_channels(pullFn, deviceLostFn, userdata, 2U);
 }
 
 void dish_pw_stream_close(DishPipeWireStream* stream) {

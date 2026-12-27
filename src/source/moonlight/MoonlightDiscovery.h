@@ -11,6 +11,8 @@
 
 #pragma once
 
+#include "core/moonlight/MoonlightProtocol.h"
+
 #include <QList>
 #include <QString>
 
@@ -25,10 +27,13 @@ struct DiscoveredMoonlightHost {
     QString name;    // the service instance label
     QString address; // resolved IPv4
     int httpPort = 47989;
+    moonproto::HostVendor vendor = moonproto::HostVendor::Unknown;
+    QString macAddress;
 
     bool isValid() const { return !address.isEmpty(); }
     bool operator==(const DiscoveredMoonlightHost& o) const {
-        return name == o.name && address == o.address && httpPort == o.httpPort;
+        return name == o.name && address == o.address && httpPort == o.httpPort &&
+               vendor == o.vendor && macAddress == o.macAddress;
     }
 };
 

@@ -175,7 +175,8 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
       sleepMonitor_(std::make_unique<source::LogindSleepMonitor>()),
       backgroundCoordinator_(new composer::BackgroundCoordinator(
           &backgroundStore_, tray_.get(), notifier_.get(), this, backgroundPortal_.get())),
-      sleepCoordinator_(new composer::SleepCoordinator(sleepMonitor_.get(), connections_, this)),
+      sleepCoordinator_(
+          new composer::SleepCoordinator(sleepMonitor_.get(), connections_, nullptr, this)),
       trayComposer_(backgroundCoordinator_->windowVisible(), streamingSlotCount_, onlinePcsCount_,
                     troublePcsCount_, scanningActive_, micIndicatorObs_, soundAlonePcName_),
       trayController_(trayComposer_.state(), tray_.get()), updateChecker_(&updatePrefs_, this),
@@ -202,11 +203,10 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
                      &AppModel::onWifiEvent);
     // ConnectionHub rolls the binding back on a rejected descriptor, so without
     // this the user watches their bind undo itself with no reason given.
-    QObject::connect(wifi_, &net::WifiConnectionManager::slotRegistrationFailed, this,
-                     [this](const QString&) {
-                         emit errorMessage(
-                             tr("The satellite wouldn’t accept that controller — binding undone."));
-                     });
+    QObject::connect(
+        wifi_, &net::WifiConnectionManager::slotRegistrationFailed, this, [this](const QString&) {
+            emit errorMessage(tr("The satellite wouldn’t accept that controller. Binding undone."));
+        });
     // The toast for this already fires from onWifiEvent; this is the typed edge
     // the pairing sheet needs to stay open and mark the field inline.
     QObject::connect(wifi_, &net::WifiConnectionManager::pairingFailed, this,
@@ -298,7 +298,7 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
                      [this](const QString&, const QString& reasonToken) {
                          if (reasonToken == QLatin1String("appAlreadyRunning")) {
                              emit errorMessage(
-                                 tr("That host is already running an app. Stop it on the host, "
+                                 tr("That PC is already running an app. Stop it on the PC, "
                                     "then try again."));
                              return;
                          }
@@ -314,6 +314,16 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
     moonlight_->setLedSink(
         [this](const std::string& host, std::uint8_t number, std::uint8_t r, std::uint8_t g,
                std::uint8_t b) { router_->moonlightLightbar(host, number, r, g, b); });
+    moonlight_->setTriggerEffectsSink(
+        [this](const std::string& host, std::uint8_t number,
+               const std::array<std::uint8_t, proto::kTriggerEffectBlockBytes>& left,
+               const std::array<std::uint8_t, proto::kTriggerEffectBlockBytes>& right) {
+            router_->moonlightTriggerEffects(host, number, left, right);
+        });
+    moonlight_->setPlayerLedsSink(
+        [this](const std::string& host, std::uint8_t number, std::uint8_t ledMask) {
+            router_->moonlightPlayerLeds(host, number, ledMask);
+        });
     // A pad's Motion switch, for the slots bound to a Moonlight host: read when a slot binds and
     // again whenever the store moves, whoever moved it.
     moonlight_->setMotionSwitch([this](const QString& slotId) {
@@ -538,8 +548,26 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
         for (const QString& slotId : slotIds) { hub_->unbind(slotId); }
     };
     screenHooks.raiseWindow = [this] { emit raiseWindowRequested(); };
+    parallelProbe_ = new source::connection::ParallelHostProbe(wifi_->httpClient(),
+                                                               moonlight_->httpClient(), this);
+    bridge_->setNavIntercept(
+        [](void* ctx, const input::SDLGamepadBridge::RawButtonState& state) noexcept {
+            return source::nav::GamepadNavBridge::sdlInterceptThunk(
+                ctx, state.buttons, state.lx, state.ly, state.rx, state.ry, state.lt, state.rt,
+                state.extButtons);
+        },
+        &gamepadNav_);
+
     screenManager_ = std::make_unique<source::screen::ScreenSessionManager>(
-        wifi_, &notifications_, &priority_, std::move(screenHooks), this);
+        wifi_, &notifications_, &priority_, std::move(screenHooks), this, moonlight_,
+        &quickSettingsStore_);
+    QObject::connect(&gamepadNav_, &source::nav::GamepadNavBridge::virtualMouseMoved, this,
+                     [this](int dx, int dy, std::uint8_t buttons, int wheelV, int wheelH) {
+                         if (screenManager_ != nullptr) {
+                             screenManager_->sendPlayPointerRel(dx, dy, buttons, wheelV, wheelH);
+                         }
+                     });
+    sleepCoordinator_->setScreenManager(screenManager_.get());
     screenManager_->setMainWindowVisible(backgroundCoordinator_->windowVisible().value());
     screenPictureAwakeSub_ = screenManager_->screenPictureAwake().subscribe(
         [this](bool awake) { screenPictureAwake_.set(awake); }, true);
@@ -552,6 +580,8 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
 AppModel::~AppModel() {
     soundAlonePcNameSub_ = arch::Observable<std::string>::Subscription{};
     screenPictureAwakeSub_ = arch::Observable<bool>::Subscription{};
+    bridge_->setNavIntercept(nullptr, nullptr);
+    if (sleepCoordinator_ != nullptr) { sleepCoordinator_->setScreenManager(nullptr); }
     if (screenManager_ != nullptr) { screenManager_->shutdown(); }
     screenManager_.reset();
     benchClock_.reset();
@@ -800,6 +830,15 @@ void AppModel::clearPairingTarget() {
 
 void AppModel::onHubChanged() {
     state_.connections = hub_->connections();
+    // Zero-config Wake-on-LAN MAC learning: whenever a live Satellite reports its
+    // LAN MAC address in /api/capabilities, persist it alongside the PC record.
+    for (const auto* conn : wifi_->connections()) {
+        if (conn == nullptr) { continue; }
+        const auto caps = conn->lastCapabilities();
+        if (caps.has_value() && !caps->macAddress.trimmed().isEmpty()) {
+            wifi_->rememberMacAddress(conn->id(), caps->macAddress.trimmed());
+        }
+    }
     rebuild();
 }
 
@@ -888,6 +927,20 @@ void AppModel::onBridgeDevicesChanged() {
     // FIRST report, hence the re-push on every device change.
     pushJoystickRemapsToBridge();
 
+    // Keep dynamic prompt bar glyph family aligned with the active controller
+    // (prefer built-in handheld controller if present, else first connected pad).
+    const input::SDLGamepadBridge::Device* primary = nullptr;
+    for (const auto& d : devices) {
+        if (reducer::isHostBuiltInPad(d.vendorId, d.productId)) {
+            primary = &d;
+            break;
+        }
+        if (primary == nullptr) { primary = &d; }
+    }
+    if (primary != nullptr) {
+        gamepadNav_.updateActiveFamily(primary->vendorId, primary->productId, primary->name);
+    }
+
     // An SDL device appearing or disappearing is a framework up/down signal for
     // the USB FSM, since SDL is the "framework" path here.
     syncFrameworkPresence();
@@ -956,7 +1009,7 @@ void AppModel::onUsbNotice(const reducer::UsbController& c, reducer::UsbNotice n
     QString msg;
     switch (notice) {
     case reducer::UsbNotice::SwitchToDirectFailed:
-        msg = tr("Couldn’t switch %1 to Direct mode — keeping it on Standard.").arg(name);
+        msg = tr("Couldn’t switch %1 to Direct mode. Keeping it on Standard.").arg(name);
         break;
     case reducer::UsbNotice::NeedsReplug:
         msg = tr("%1 needs to be unplugged and reconnected.").arg(name);
@@ -1244,7 +1297,13 @@ void AppModel::appendSdlSlots(const QList<input::SDLGamepadBridge::Device>& sdlD
         s.vendorId = d.vendorId;
         s.productId = d.productId;
         s.hostBuiltIn = reducer::isHostBuiltInPad(d.vendorId, d.productId);
-        s.name = s.hostBuiltIn ? tr("This Steam Deck's controls") : d.name;
+        if (s.hostBuiltIn) {
+            s.name = (d.vendorId == 0x28DE && d.productId == 0x1205)
+                         ? tr("This Steam Deck's controls")
+                         : tr("Built-in controls");
+        } else {
+            s.name = d.name;
+        }
         s.padIdentity = d.identity;
         s.capabilities.hasMotion = d.motionCapable;
         s.capabilities.hasLightbar = d.hasLightbar;
@@ -1992,8 +2051,8 @@ void AppModel::applyBindingPresence() {
     // whatever it reaches must be free to call back into this model.
     for (const auto& label : notices) {
         emit errorMessage(label.isEmpty()
-                              ? tr("Controller disconnected — its binding was removed.")
-                              : tr("Controller disconnected — unbound from %1.").arg(label));
+                              ? tr("Controller disconnected. Its binding was removed.")
+                              : tr("Controller disconnected. Unbound from %1.").arg(label));
     }
 }
 

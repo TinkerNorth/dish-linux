@@ -25,6 +25,10 @@ QJsonObject MoonlightHost::toJson() const {
     obj.insert(QStringLiteral("lastAppId"), lastAppId);
     obj.insert(QStringLiteral("lastAppName"), lastAppName);
     obj.insert(QStringLiteral("controllerType"), controllerType);
+    if (!macAddress.isEmpty()) { obj.insert(QStringLiteral("macAddress"), macAddress); }
+    if (!vendor.isEmpty()) { obj.insert(QStringLiteral("vendor"), vendor); }
+    if (doubleRefresh) { obj.insert(QStringLiteral("doubleRefresh"), true); }
+    if (!virtualDisplay) { obj.insert(QStringLiteral("virtualDisplay"), false); }
     return obj;
 }
 
@@ -43,6 +47,10 @@ std::optional<MoonlightHost> MoonlightHost::fromJson(const QJsonObject& obj) {
     // 0 for Auto, and 0 on the wire is CONTROLLER_TYPE_UNKNOWN.
     host.controllerType = moonlight::migrateControllerType(
         obj.value(QLatin1String("controllerType")).toInt(kMoonlightControllerTypeAuto));
+    host.macAddress = obj.value(QLatin1String("macAddress")).toString();
+    host.vendor = obj.value(QLatin1String("vendor")).toString();
+    host.doubleRefresh = obj.value(QLatin1String("doubleRefresh")).toBool(false);
+    host.virtualDisplay = obj.value(QLatin1String("virtualDisplay")).toBool(true);
     return host;
 }
 
@@ -126,6 +134,8 @@ void MoonlightHostRepository::upsert(const MoonlightHost& host) {
             merged.lastAppName = it->lastAppName;
         }
         if (merged.name.isEmpty()) { merged.name = it->name; }
+        if (merged.macAddress.isEmpty()) { merged.macAddress = it->macAddress; }
+        if (merged.vendor.isEmpty()) { merged.vendor = it->vendor; }
         hosts.insert(host.uuid, merged);
     }
     store(hosts);

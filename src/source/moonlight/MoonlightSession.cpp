@@ -12,6 +12,7 @@
 #include "core/moonlight/MoonlightProtocol.h"
 #include "core/moonlight/MoonlightXml.h"
 #include "source/moonlight/MoonlightLog.h"
+#include "source/screen/ScreenMediaSocket.h"
 
 #include <QMetaType>
 #include <QPointer>
@@ -142,7 +143,28 @@ MoonlightSession::~MoonlightSession() {
     teardown();
 }
 
+MoonlightSession::MediaPipeline::~MediaPipeline() {
+    // Stop receiver FIRST so MediaReceive joins and never signals wake fds or
+    // pushes slots into decoderLink/soundLink while decoder/audio tear down.
+    if (receiver != nullptr) { receiver->stop(); }
+    if (decoder != nullptr) { decoder->stop(); }
+    if (audio != nullptr) { audio->stop(); }
+    receiver.reset();
+    audio.reset();
+    decoder.reset();
+    if (decoderWakeFd >= 0) {
+        ::close(decoderWakeFd);
+        decoderWakeFd = -1;
+    }
+    if (audioWakeFd >= 0) {
+        ::close(audioWakeFd);
+        audioWakeFd = -1;
+    }
+}
+
 void MoonlightSession::start(const QString& appId, const QString& appName) {
+    playMode_ = false;
+    frameExchange_ = nullptr;
     appId_ = appId;
     appName_ = appName;
     rtspCseq_ = 1;
@@ -155,6 +177,67 @@ void MoonlightSession::start(const QString& appId, const QString& appName) {
     qCInfo(lcMoon) << "session start on" << host_.address << "app" << appId_ << "pads"
                    << slots_.size();
     dispatch(moonlight::moon_event::StartRequested{});
+}
+
+void MoonlightSession::startPlayStream(const QString& appId, const QString& appName,
+                                       const moonrtsp::StreamConfig& desiredConfig,
+                                       screen::VideoFrameExchange* frameExchange,
+                                       const screen::VideoCapabilities& videoCaps,
+                                       PriorityRequester* priority) {
+    playMode_ = true;
+    desiredPlayStream_ = desiredConfig;
+    frameExchange_ = frameExchange;
+    videoCaps_ = videoCaps;
+    mediaPriority_ = priority;
+    appId_ = appId;
+    appName_ = appName;
+    rtspCseq_ = 1;
+    rikeyReady_ = false;
+    launched_ = false;
+    wentLive_ = false;
+    everStarted_ = true;
+    refusalMessage_.clear();
+    stream_ = desiredConfig;
+    qCInfo(lcMoon) << "play stream start on" << host_.address << "app" << appId_ << "mode"
+                   << stream_.width << "x" << stream_.height << "@" << stream_.fps;
+    dispatch(moonlight::moon_event::StartRequested{});
+}
+
+void MoonlightSession::sendKeyboard(bool pressed, std::uint16_t winVk, std::uint8_t modifiers) {
+    if (control_) { control_->sendKeyboard(pressed, winVk, modifiers); }
+}
+
+void MoonlightSession::sendMouseMoveAbs(std::int16_t x, std::int16_t y, std::int16_t refWidth,
+                                        std::int16_t refHeight) {
+    if (control_) { control_->sendMouseMoveAbs(x, y, refWidth, refHeight); }
+}
+
+void MoonlightSession::sendMouseMoveRel(std::int16_t dx, std::int16_t dy) {
+    if (control_) { control_->sendMouseMoveRel(dx, dy); }
+}
+
+void MoonlightSession::sendMouseButton(bool pressed, std::uint8_t button) {
+    if (control_) { control_->sendMouseButton(pressed, button); }
+}
+
+void MoonlightSession::sendMouseScroll(std::int16_t amount) {
+    if (control_) { control_->sendMouseScroll(amount); }
+}
+
+void MoonlightSession::sendMouseHScroll(std::int16_t amount) {
+    if (control_) { control_->sendMouseHScroll(amount); }
+}
+
+void MoonlightSession::sendUtf8Text(const QString& text) {
+    if (!control_ || text.isEmpty()) { return; }
+    const QByteArray utf8 = text.toUtf8();
+    qsizetype off = 0;
+    while (off < utf8.size()) {
+        const qsizetype chunk = std::min<qsizetype>(
+            utf8.size() - off, static_cast<qsizetype>(moonwire::kUtf8TextMaxBytes));
+        control_->sendUtf8Text(utf8.constData() + off, static_cast<std::size_t>(chunk));
+        off += chunk;
+    }
 }
 
 void MoonlightSession::stop(bool handBackApp) {
@@ -430,6 +513,31 @@ void MoonlightSession::askTrust() {
                       }
                       ev.paired = info->pairStatus == 1;
                       ev.currentGame = info->currentGame;
+                      hostCodecModeSupport_ = info->serverCodecModeSupport;
+                      if (playMode_) {
+                          // Intersect desired stream config with host's advertised codecs/HDR.
+                          stream_ = desiredPlayStream_;
+                          if (stream_.bitStreamFormat == 2 &&
+                              (hostCodecModeSupport_ & moonproto::kCodecModeAv1) == 0U) {
+                              stream_.bitStreamFormat =
+                                  (hostCodecModeSupport_ & moonproto::kCodecModeHevc) != 0U ? 1 : 0;
+                          }
+                          if (stream_.bitStreamFormat == 1 &&
+                              (hostCodecModeSupport_ & moonproto::kCodecModeHevc) == 0U &&
+                              hostCodecModeSupport_ != 0U) {
+                              stream_.bitStreamFormat = 0;
+                          }
+                          if (stream_.hdr10 && hostCodecModeSupport_ != 0U) {
+                              const std::uint32_t hdrMask = stream_.bitStreamFormat == 2
+                                                                ? moonproto::kCodecModeAv1Hdr10
+                                                                : moonproto::kCodecModeHevcHdr10;
+                              if ((hostCodecModeSupport_ & hdrMask) == 0U) {
+                                  stream_.hdr10 = false;
+                              }
+                          }
+                          stream_.doubleRefresh =
+                              host_.doubleRefresh && info->supportsDoubleRefresh;
+                      }
                       qCInfo(lcMoon)
                           << "serverinfo on" << host_.address << "over TLS: paired" << ev.paired
                           << "currentgame" << info->currentGame << "mode" << stream_.width << "x"
@@ -464,17 +572,30 @@ QUrlQuery MoonlightSession::launchQuery(bool resuming) const {
             QStringLiteral("mode"),
             QStringLiteral("%1x%2x%3").arg(stream_.width).arg(stream_.height).arg(stream_.fps));
         query.addQueryItem(QStringLiteral("additionalStates"), QStringLiteral("1"));
-        // sops=0: never let the host change the user's display settings.
-        query.addQueryItem(QStringLiteral("sops"), QStringLiteral("0"));
+        query.addQueryItem(QStringLiteral("sops"),
+                           playMode_ ? QStringLiteral("1") : QStringLiteral("0"));
+        if (playMode_ && host_.virtualDisplay &&
+            (host_.vendor == QLatin1String("apollo") ||
+             host_.vendor == QLatin1String("vibepollo"))) {
+            query.addQueryItem(QStringLiteral("virtualDisplay"), QStringLiteral("1"));
+            if (stream_.doubleRefresh) {
+                query.addQueryItem(QStringLiteral("double_refresh"), QStringLiteral("1"));
+            }
+        }
     }
     query.addQueryItem(QStringLiteral("rikey"),
                        QString::fromStdString(util::toHex(rikey_.data(), rikey_.size())));
     query.addQueryItem(QStringLiteral("rikeyid"), QString::number(rikeyId_));
-    // 1, not 0. The user of a dish is sitting AT the host with the pad in their hands, so asking
-    // the host not to play audio locally would silence their own speakers for the length of the
-    // session.
-    query.addQueryItem(QStringLiteral("localAudioPlayMode"), QStringLiteral("1"));
-    query.addQueryItem(QStringLiteral("surroundAudioInfo"), QString::number(kStereoAudio));
+    // Controller-only sessions keep host local audio on (1); Play sessions route
+    // PC audio to Dish (0) with 2.0 / 5.1 / 7.1 surround negotiation.
+    query.addQueryItem(QStringLiteral("localAudioPlayMode"),
+                       playMode_ ? QStringLiteral("0") : QStringLiteral("1"));
+    const std::uint32_t surround =
+        !playMode_ ? kStereoAudio
+                   : (stream_.audioChannels == 8   ? moonproto::kSurroundInfo71
+                      : stream_.audioChannels == 6 ? moonproto::kSurroundInfo51
+                                                   : moonproto::kSurroundInfoStereo);
+    query.addQueryItem(QStringLiteral("surroundAudioInfo"), QString::number(surround));
     return query;
 }
 
@@ -600,7 +721,19 @@ void MoonlightSession::onRtspReply(moonlight::RtspStep step,
     if (const auto id = moonrtsp::sessionId(*response); id && rtspSessionId_.isEmpty()) {
         rtspSessionId_ = QString::fromStdString(*id);
     }
-    if (step == moonlight::RtspStep::SetupAudio) {
+    if (step == moonlight::RtspStep::Describe) {
+        describeCaps_ = moonrtsp::parseDescribeCaps(response->payload);
+        if (playMode_) {
+            stream_.encryptionEnabled = moonproto::kEncControlV2;
+            if ((describeCaps_.encryptionRequested & moonproto::kEncVideo) != 0U) {
+                stream_.encryptionEnabled |= moonproto::kEncVideo;
+            }
+            if ((describeCaps_.encryptionRequested & moonproto::kEncAudio) != 0U) {
+                stream_.encryptionEnabled |= moonproto::kEncAudio;
+            }
+            stream_.refPicInvalidation = true;
+        }
+    } else if (step == moonlight::RtspStep::SetupAudio) {
         absorbMediaSetup("audio", *response, audioPort_, audioPingPayload_);
     } else if (step == moonlight::RtspStep::SetupVideo) {
         absorbMediaSetup("video", *response, videoPort_, videoPingPayload_);
@@ -646,7 +779,138 @@ void MoonlightSession::startStreaming() {
         control_->sendControllerMulti(it->number, activeMask_.load(std::memory_order_relaxed), 0, 0,
                                       0, 0, 0, 0, 0);
     }
-    ensureRtpPings();
+    if (playMode_ && frameExchange_ != nullptr) {
+        startMediaPipeline();
+    } else {
+        ensureRtpPings();
+    }
+}
+
+void MoonlightSession::startMediaPipeline() {
+    stopMediaPipeline();
+    if (frameExchange_ == nullptr) { return; }
+
+    const std::string addrStr = host_.address.toStdString();
+    in_addr v4Check{};
+    const int family = ::inet_pton(AF_INET, addrStr.c_str(), &v4Check) == 1 ? AF_INET : AF_INET6;
+    if (rtpVideoFd_ < 0 && videoPort_ > 0) {
+        rtpVideoFd_ = screen::openMediaSocket(family);
+    } else if (rtpVideoFd_ >= 0) {
+        screen::tuneMediaSocket(rtpVideoFd_, family);
+    }
+    if (rtpAudioFd_ < 0 && audioPort_ > 0) {
+        rtpAudioFd_ = screen::openMediaSocket(family);
+    } else if (rtpAudioFd_ >= 0) {
+        screen::tuneMediaSocket(rtpAudioFd_, family);
+    }
+    if (control_) { control_->setDiscardSockets(-1, -1); }
+    if (rtpPingTimer_ != nullptr) { rtpPingTimer_->stop(); }
+
+    const auto codecId = stream_.bitStreamFormat == 2   ? screen::VideoCodecId::Av1
+                         : stream_.bitStreamFormat == 1 ? screen::VideoCodecId::Hevc
+                                                        : screen::VideoCodecId::H264;
+    const screen::ProbedVideoCodec* probed = videoCaps_.find(codecId);
+    if (probed == nullptr || probed->backends.empty()) {
+        qCWarning(lcMoon) << "no video decoder available for negotiated moonlight codec";
+        return;
+    }
+
+    auto pipe = std::make_unique<MediaPipeline>();
+    pipe->decoderWakeFd = screen::openWakeFd();
+    pipe->audioWakeFd = screen::openWakeFd();
+    if (pipe->decoderWakeFd < 0 || pipe->audioWakeFd < 0) { return; }
+
+    pipe->rxCtx =
+        MediaPipeline::ReceiverWakeCtx{pipe->decoderWakeFd, pipe->audioWakeFd, control_.get()};
+    pipe->decCtx = MediaPipeline::DecoderWakeCtx{control_.get()};
+
+    pipe->clock = std::make_unique<dish::screen::StreamClock>();
+    pipe->decoderLink = std::make_unique<dish::screen::DecoderLink>();
+    pipe->soundLink = std::make_unique<dish::screen::SoundLink>();
+    pipe->counters = std::make_unique<dish::screen::ViewerCounters>();
+    hdr10Active_.store(stream_.hdr10, std::memory_order_release);
+    pipe->counters->hdr10Active.store(stream_.hdr10, std::memory_order_relaxed);
+
+    screen::ScreenVideoDecoder::Callbacks decCbs;
+    decCbs.context = &pipe->decCtx;
+    decCbs.requestRecoveryWake = [](void* ctx) {
+        const auto* c = static_cast<const MediaPipeline::DecoderWakeCtx*>(ctx);
+        if (c != nullptr && c->control != nullptr) { c->control->sendRequestIdr(); }
+    };
+    pipe->decoder = std::make_unique<screen::ScreenVideoDecoder>(
+        codecId, probed->backends, stream_.fps > 0 ? static_cast<std::uint32_t>(stream_.fps) : 60U,
+        *pipe->decoderLink, *pipe->clock, *frameExchange_, decCbs, pipe->decoderWakeFd,
+        stream_.hdr10, 2U * 1024U * 1024U, mediaPriority_);
+    if (!pipe->decoder->start()) {
+        qCWarning(lcMoon) << "failed to start moonlight video decoder";
+        return;
+    }
+
+    const std::size_t ch = (stream_.audioChannels == 6 || stream_.audioChannels == 8)
+                               ? static_cast<std::size_t>(stream_.audioChannels)
+                               : dish::screen::kSoundChannels;
+    pipe->audio = std::make_unique<screen::ScreenAudioOutput>(
+        *pipe->soundLink, screen::ScreenAudioOutput::DeviceLostCallback{}, mediaPriority_,
+        pipe->audioWakeFd, ch);
+    (void)pipe->audio->start(false);
+
+    MoonlightMediaReceiver::Config rxCfg;
+    rxCfg.videoSockFd = rtpVideoFd_;
+    rxCfg.audioSockFd = rtpAudioFd_;
+    if (const auto vp = screen::makeMediaPeer(addrStr, static_cast<std::uint16_t>(videoPort_))) {
+        rxCfg.videoPeer = *vp;
+    }
+    if (const auto ap = screen::makeMediaPeer(addrStr, static_cast<std::uint16_t>(audioPort_))) {
+        rxCfg.audioPeer = *ap;
+    }
+    rxCfg.videoPingPayload = videoPingPayload_.toStdString();
+    rxCfg.audioPingPayload = audioPingPayload_.toStdString();
+    rxCfg.rikey = rikey_;
+    rxCfg.rikeyId = rikeyId_;
+    rxCfg.encryptVideo = (stream_.encryptionEnabled & moonproto::kEncVideo) != 0U;
+    rxCfg.encryptAudio = (stream_.encryptionEnabled & moonproto::kEncAudio) != 0U;
+    rxCfg.hdr10Flag = &hdr10Active_;
+
+    MoonlightMediaReceiver::Callbacks rxCbs;
+    rxCbs.context = &pipe->rxCtx;
+    rxCbs.frameReady = [](void* ctx) {
+        const auto* c = static_cast<const MediaPipeline::ReceiverWakeCtx*>(ctx);
+        if (c != nullptr) { screen::signalWakeFd(c->decoderWakeFd); }
+    };
+    rxCbs.soundReady = [](void* ctx) {
+        const auto* c = static_cast<const MediaPipeline::ReceiverWakeCtx*>(ctx);
+        if (c != nullptr) { screen::signalWakeFd(c->audioWakeFd); }
+    };
+    rxCbs.sendFecStatus = [](void* ctx, const moonrtp::VideoFrameFecReport& r) {
+        const auto* c = static_cast<const MediaPipeline::ReceiverWakeCtx*>(ctx);
+        if (c != nullptr && c->control != nullptr) {
+            c->control->sendFrameFecStatus(r.frameIndex, r.highestRcvdSeq, r.nextContiguousSeq,
+                                           r.missingBeforeHighest, r.totalData, r.totalParity,
+                                           r.receivedData, r.receivedParity, r.fecPct, r.blockIndex,
+                                           r.blockCount);
+        }
+    };
+    rxCbs.requestIdr = [](void* ctx) {
+        const auto* c = static_cast<const MediaPipeline::ReceiverWakeCtx*>(ctx);
+        if (c != nullptr && c->control != nullptr) { c->control->sendRequestIdr(); }
+    };
+    rxCbs.invalidateRefFrames = [](void* ctx, std::uint32_t lostFrame) {
+        const auto* c = static_cast<const MediaPipeline::ReceiverWakeCtx*>(ctx);
+        if (c != nullptr && c->control != nullptr) {
+            c->control->sendInvalidateRefFrames(lostFrame, lostFrame);
+        }
+    };
+
+    pipe->receiver = std::make_unique<MoonlightMediaReceiver>(
+        rxCfg, *pipe->clock, *pipe->decoderLink, *pipe->soundLink, *pipe->counters, rxCbs,
+        mediaPriority_);
+    if (!pipe->receiver->start()) { return; }
+    mediaPipeline_ = std::move(pipe);
+}
+
+void MoonlightSession::stopMediaPipeline() {
+    mediaPipeline_.reset();
+    if (playMode_ && frameExchange_ != nullptr) { frameExchange_->clear(); }
 }
 
 void MoonlightSession::setRumbleHandler(RumbleHandler handler) {
@@ -661,13 +925,33 @@ void MoonlightSession::setLedHandler(LedHandler handler) {
     handlersBox_.publish(std::make_unique<const DirectHandlers>(handlersDraft_));
 }
 
+void MoonlightSession::setTriggerEffectsHandler(TriggerEffectsHandler handler) {
+    const std::lock_guard<thread::TrackedMutex> lock(handlersMtx_);
+    handlersDraft_.triggerEffects = std::move(handler);
+    handlersBox_.publish(std::make_unique<const DirectHandlers>(handlersDraft_));
+}
+
+void MoonlightSession::setPlayerLedsHandler(PlayerLedsHandler handler) {
+    const std::lock_guard<thread::TrackedMutex> lock(handlersMtx_);
+    handlersDraft_.playerLeds = std::move(handler);
+    handlersBox_.publish(std::make_unique<const DirectHandlers>(handlersDraft_));
+}
+
+void MoonlightSession::setHdrModeHandler(HdrModeHandler handler) {
+    const std::lock_guard<thread::TrackedMutex> lock(handlersMtx_);
+    handlersDraft_.hdrMode = std::move(handler);
+    handlersBox_.publish(std::make_unique<const DirectHandlers>(handlersDraft_));
+}
+
 void MoonlightSession::ensureRtpPings() {
     const std::string addrStr = host_.address.toStdString();
     in_addr v4{};
     const int family = ::inet_pton(AF_INET, addrStr.c_str(), &v4) == 1 ? AF_INET : AF_INET6;
     const auto makeSocket = [family](int port) -> int {
         if (port <= 0) { return -1; }
-        return ::socket(family, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, IPPROTO_UDP);
+        const int fd = ::socket(family, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, IPPROTO_UDP);
+        if (fd >= 0) { screen::tuneMediaSocket(fd, family); }
+        return fd;
     };
     if (rtpVideoFd_ < 0) { rtpVideoFd_ = makeSocket(videoPort_); }
     if (rtpAudioFd_ < 0) { rtpAudioFd_ = makeSocket(audioPort_); }
@@ -728,10 +1012,13 @@ void MoonlightSession::teardown() {
     }
     launched_ = false;
     wentLive_ = false;
+    // Stop control stream strictly BEFORE tearing down mediaPipeline_ so
+    // MoonlightRx has joined before any shared pipeline state is destroyed.
     if (control_) {
         control_->stop(false);
         control_->setDiscardSockets(-1, -1);
     }
+    stopMediaPipeline();
     if (rtsp_) { rtsp_->close(); }
     if (rtpPingTimer_ != nullptr) { rtpPingTimer_->stop(); }
     if (rtpVideoFd_ >= 0) {
@@ -897,6 +1184,24 @@ void MoonlightSession::onHostEvent(const moonwire::HostEvent& event) {
             rxHandlers_->led(static_cast<std::uint8_t>(event.controllerNumber), event.red,
                              event.green, event.blue);
         }
+        break;
+    case moonwire::HostEventType::AdaptiveTriggers:
+        if (event.controllerNumber >= moonlight::kMaxPads) { break; }
+        if (rxHandlers_->triggerEffects) {
+            rxHandlers_->triggerEffects(static_cast<std::uint8_t>(event.controllerNumber),
+                                        event.triggerLeft, event.triggerRight);
+        }
+        break;
+    case moonwire::HostEventType::PlayerLeds:
+        if (event.controllerNumber >= moonlight::kMaxPads) { break; }
+        if (rxHandlers_->playerLeds) {
+            rxHandlers_->playerLeds(static_cast<std::uint8_t>(event.controllerNumber),
+                                    event.playerLedMask);
+        }
+        break;
+    case moonwire::HostEventType::HdrMode:
+        hdr10Active_.store(event.hdrEnabled, std::memory_order_release);
+        if (rxHandlers_->hdrMode) { rxHandlers_->hdrMode(event.hdrEnabled, event.hdrMeta); }
         break;
     case moonwire::HostEventType::MotionRequest:
         // Per (pad, type) and at the requested rate; 0 stops that one stream.

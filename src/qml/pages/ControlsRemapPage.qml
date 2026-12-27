@@ -268,7 +268,7 @@ Kit.Page {
                 hoverEnabled: true
 
                 Accessible.role: Accessible.Button
-                Accessible.name: qsTr("%1 — %2").arg(assignRow.modelData.label)
+                Accessible.name: qsTr("%1: %2").arg(assignRow.modelData.label)
                                                 .arg(assignRow.modelData.value)
                 Accessible.description: qsTr("Activate, then press the input to assign it.")
 
@@ -417,7 +417,7 @@ Kit.Page {
                             Layout.fillWidth: true
                             textFormat: Text.StyledText
                             text: page.capturing
-                                  ? qsTr("Press the input on your controller to assign <b>%1</b>. Idle jitter is ignored — a resting pad never self-assigns.").arg(page.capturingLabel)
+                                  ? qsTr("Press the input on your controller to assign <b>%1</b>. Idle jitter is ignored, so a resting pad never self-assigns.").arg(page.capturingLabel)
                                   : qsTr("Then physically press or move the input on your controller to bind it. Esc cancels.")
                             color: Theme.muted
                             font.pixelSize: Tokens.textDetail
@@ -437,7 +437,7 @@ Kit.Page {
                 Label {
                     visible: page.captureExpired && !page.capturing
                     Layout.fillWidth: true
-                    text: qsTr("No input seen — click the row to try again.")
+                    text: qsTr("No input seen. Click the row to try again.")
                     color: Theme.mutedStrong
                     font.pixelSize: Tokens.textDetail
                     wrapMode: Text.WordWrap
@@ -537,7 +537,7 @@ Kit.Page {
 
                     Label {
                         Layout.fillWidth: true
-                        text: qsTr("Stored for this controller model — applies on the next report, no re-attach.")
+                        text: qsTr("Stored for this controller model. Applies on the next report, no re-attach.")
                         color: Theme.muted
                         font.pixelSize: Tokens.textDetail
                         wrapMode: Text.WordWrap

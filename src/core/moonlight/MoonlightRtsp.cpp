@@ -104,6 +104,16 @@ std::string buildAnnouncePayload(const StreamConfig& config) {
     const auto arg = [&line](const std::string& key, int value) {
         line("a=" + key + ":" + std::to_string(value));
     };
+    const int effectiveRefreshX100 =
+        config.refreshRateX100 > 0 ? config.refreshRateX100 : (config.fps * 100);
+    const int advertisedRefreshX100 =
+        config.doubleRefresh ? (effectiveRefreshX100 * 2) : effectiveRefreshX100;
+    const int channelMask = config.audioChannels == 8   ? 0x063F
+                            : config.audioChannels == 6 ? 0x003F
+                                                        : 0x0003;
+    const int surroundEnable = config.audioChannels > 2 ? 1 : 0;
+    const int cscMode = config.hdr10 ? 5 : 0; // BT.2020 limited for HDR10, BT.709 for SDR
+
     line("v=0");
     line("o=android 0 14 IN IPv4 0.0.0.0");
     line("s=NVIDIA Streaming Client");
@@ -114,13 +124,14 @@ std::string buildAnnouncePayload(const StreamConfig& config) {
     arg("x-nv-video[0].rateControlMode", 4);
     arg("x-nv-video[0].timeoutLengthMs", 7000);
     arg("x-nv-video[0].framesWithInvalidRefThreshold", 0);
-    arg("x-nv-video[0].refPicInvalidation", 0);
-    arg("x-nv-video[0].encoderCscMode", 0);
-    arg("x-nv-video[0].dynamicRangeMode", 0);
+    arg("x-nv-video[0].refPicInvalidation", config.refPicInvalidation ? 1 : 0);
+    arg("x-nv-video[0].encoderCscMode", cscMode);
+    arg("x-nv-video[0].dynamicRangeMode", config.hdr10 ? 1 : 0);
+    if (config.chroma444) { arg("x-nv-video[0].chromaSamplingType", 1); }
     arg("x-nv-video[0].maxNumReferenceFrames", 1);
     arg("x-nv-video[0].videoEncoderSlicesPerFrame", 1);
-    arg("x-nv-video[0].clientRefreshRateX100", config.fps * 100);
-    arg("x-nv-vqos[0].bitStreamFormat", 0); // H.264, every host's floor
+    arg("x-nv-video[0].clientRefreshRateX100", advertisedRefreshX100);
+    arg("x-nv-vqos[0].bitStreamFormat", config.bitStreamFormat);
     arg("x-nv-vqos[0].bw.minimumBitrateKbps", config.bitrateKbps);
     arg("x-nv-vqos[0].bw.maximumBitrateKbps", config.bitrateKbps);
     arg("x-nv-vqos[0].fec.enable", 1);
@@ -132,15 +143,42 @@ std::string buildAnnouncePayload(const StreamConfig& config) {
     arg("x-nv-aqos.qosTrafficType", 4);
     arg("x-nv-aqos.packetDuration", 5);
     arg("x-nv-audio.surround.numChannels", config.audioChannels);
-    arg("x-nv-audio.surround.channelMask", 3);
-    arg("x-nv-audio.surround.enable", 0);
+    arg("x-nv-audio.surround.channelMask", channelMask);
+    arg("x-nv-audio.surround.enable", surroundEnable);
     arg("x-nv-audio.surround.AudioQuality", 0);
     arg("x-nv-general.useReliableUdp", 13);
     arg("x-nv-general.featureFlags", 167);
     arg("x-ml-general.featureFlags", 3);
-    arg("x-ss-general.encryptionEnabled", 0);
+    arg("x-ss-general.encryptionEnabled", static_cast<int>(config.encryptionEnabled));
     line("t=0 0");
     return p;
+}
+
+DescribeCaps parseDescribeCaps(std::string_view sdpPayload) {
+    DescribeCaps caps;
+    std::size_t pos = 0;
+    while (pos < sdpPayload.size()) {
+        std::size_t end = sdpPayload.find('\n', pos);
+        if (end == std::string_view::npos) { end = sdpPayload.size(); }
+        const std::string_view line = trimmed(sdpPayload.substr(pos, end - pos));
+        pos = end + 1;
+        if (line.find("H265") != std::string_view::npos ||
+            line.find("HEVC") != std::string_view::npos) {
+            caps.supportsHevc = true;
+        }
+        if (line.find("AV1") != std::string_view::npos) { caps.supportsAv1 = true; }
+        const auto readAttrU32 = [&](std::string_view prefix, std::uint32_t& out) {
+            if (line.size() > prefix.size() && line.substr(0, prefix.size()) == prefix) {
+                if (const auto v = parseInt(line.substr(prefix.size())); v.has_value() && *v >= 0) {
+                    out = static_cast<std::uint32_t>(*v);
+                }
+            }
+        };
+        readAttrU32("a=x-ss-general.featureFlags:", caps.featureFlags);
+        readAttrU32("a=x-ml-general.encryptionSupported:", caps.encryptionSupported);
+        readAttrU32("a=x-ml-general.encryptionRequested:", caps.encryptionRequested);
+    }
+    return caps;
 }
 
 std::optional<std::string> Response::option(std::string_view name) const {

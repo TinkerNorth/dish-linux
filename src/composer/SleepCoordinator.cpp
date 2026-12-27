@@ -4,6 +4,7 @@
 #include "composer/SleepCoordinator.h"
 
 #include "composer/ConnectionCoordinator.h"
+#include "source/screen/ScreenSessionManager.h"
 #include "source/system/SleepMonitor.h"
 
 #include <utility>
@@ -11,23 +12,31 @@
 namespace dish::composer {
 
 SleepCoordinator::SleepCoordinator(source::SleepMonitor* monitor,
-                                   ConnectionCoordinator* connections, QObject* parent)
-    : SleepCoordinator(
-          monitor,
-          [connections](reducer::SleepEffect effect) {
-              if (connections == nullptr) { return; }
-              switch (effect) {
-              case reducer::SleepEffect::None:
-                  break;
-              case reducer::SleepEffect::TearDown:
-                  connections->prepareForSleep();
-                  break;
-              case reducer::SleepEffect::Reconnect:
-                  connections->resumeFromSleep();
-                  break;
-              }
-          },
-          parent) {}
+                                   ConnectionCoordinator* connections,
+                                   source::screen::ScreenSessionManager* screenManager,
+                                   QObject* parent)
+    : QObject(parent), screenManager_(screenManager) {
+    sink_ = [this, connections](reducer::SleepEffect effect) {
+        switch (effect) {
+        case reducer::SleepEffect::None:
+            break;
+        case reducer::SleepEffect::TearDown:
+            // Pause active UDP 9880 / VA-API / PipeWire cleanly BEFORE
+            // tearing down connections so Steam Deck sleep takes <1.5 s.
+            if (screenManager_ != nullptr) { screenManager_->prepareForSleep(); }
+            if (connections != nullptr) { connections->prepareForSleep(); }
+            break;
+        case reducer::SleepEffect::Reconnect:
+            if (connections != nullptr) { connections->resumeFromSleep(); }
+            if (screenManager_ != nullptr) { screenManager_->resumeFromSleep(); }
+            break;
+        }
+    };
+    if (monitor != nullptr) {
+        QObject::connect(monitor, &source::SleepMonitor::preparingForSleep, this,
+                         &SleepCoordinator::onPreparingForSleep);
+    }
+}
 
 SleepCoordinator::SleepCoordinator(source::SleepMonitor* monitor, EffectSink sink, QObject* parent)
     : QObject(parent), sink_(std::move(sink)) {

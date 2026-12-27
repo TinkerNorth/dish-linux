@@ -43,6 +43,14 @@ struct MoonlightHost {
     // the seed, not the authority.
     // moonproto::kControllerType*, or kControllerTypeAuto for "match the pad".
     int controllerType = moonproto::kControllerTypeAuto;
+    // Auto-learned primary LAN MAC ("AA:BB:CC:DD:EE:FF") for Wake-on-LAN & LAN dedup.
+    QString macAddress;
+    // Detected software vendor token
+    // ("apollo"|"vibepollo"|"sunshine"|"wolf"|"punktfunk"|"moonlight").
+    QString vendor;
+    // Apollo/Vibepollo per-host preferences.
+    bool doubleRefresh = false;
+    bool virtualDisplay = true;
 
     bool paired() const { return !serverCertPem.isEmpty(); }
 
@@ -53,7 +61,9 @@ struct MoonlightHost {
         return uuid == o.uuid && name == o.name && address == o.address && httpPort == o.httpPort &&
                httpsPort == o.httpsPort && serverCertPem == o.serverCertPem &&
                lastAppId == o.lastAppId && lastAppName == o.lastAppName &&
-               controllerType == o.controllerType;
+               controllerType == o.controllerType && macAddress == o.macAddress &&
+               vendor == o.vendor && doubleRefresh == o.doubleRefresh &&
+               virtualDisplay == o.virtualDisplay;
     }
     bool operator!=(const MoonlightHost& o) const { return !(*this == o); }
 };

@@ -3,13 +3,19 @@
 
 #include "source/screen/GStreamerHwDecoder.h"
 
+#include "core/thread/MpscQueue.h"
+
 #include <dlfcn.h>
+#include <fcntl.h>
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <new>
 
 namespace dish::source::screen {
 
@@ -27,7 +33,7 @@ constexpr int kGstMapRead = 1;
 constexpr unsigned int kGstMessageError = 1U << 1U;
 constexpr std::uint64_t kGstClockTimeNone = ~std::uint64_t{0ULL};
 constexpr std::uint64_t kPtsUnitNs = 1'000'000ULL;
-constexpr unsigned int kAppsinkMaxBuffers = 2U;
+constexpr unsigned int kAppsinkMaxBuffers = 1U;
 
 struct GstMiniObjectLayout {
     std::size_t type = 0U;
@@ -61,6 +67,21 @@ struct GstMapInfoLayout {
     std::array<void*, 4> reserved{};
 };
 
+// Prefix of GstVideoMeta ABI (stable across GStreamer 1.x).
+struct GstVideoMetaLayout {
+    void* metaFlags = nullptr;
+    const void* metaInfo = nullptr;
+    void* buffer = nullptr;
+    int flags = 0;
+    int format = 0;
+    int id = 0;
+    unsigned int width = 0U;
+    unsigned int height = 0U;
+    unsigned int nPlanes = 0U;
+    std::array<std::size_t, 4> offset{};
+    std::array<int, 4> stride{};
+};
+
 struct GstApi {
     using InitCheckFn = int (*)(int*, char***, void**);
     using FactoryFindFn = void* (*)(const char*);
@@ -72,6 +93,7 @@ struct GstApi {
     using ElementGetBusFn = void* (*)(void*);
     using BusPopFilteredFn = void* (*)(void*, unsigned int);
     using ObjectUnrefFn = void (*)(void*);
+    using MiniObjectRefFn = void* (*)(void*);
     using MiniObjectUnrefFn = void (*)(void*);
     using CapsFromStringFn = void* (*)(const char*);
     using CapsGetStructureFn = const void* (*)(const void*, unsigned int);
@@ -81,6 +103,8 @@ struct GstApi {
     using BufferFillFn = std::size_t (*)(void*, std::size_t, const void*, std::size_t);
     using BufferMapFn = int (*)(void*, GstMapInfoLayout*, int);
     using BufferUnmapFn = void (*)(void*, GstMapInfoLayout*);
+    using BufferNMemoryFn = unsigned int (*)(void*);
+    using BufferPeekMemoryFn = void* (*)(void*, unsigned int);
     using SampleGetCapsFn = void* (*)(void*);
     using SampleGetBufferFn = void* (*)(void*);
 
@@ -97,6 +121,9 @@ struct GstApi {
     using VideoMetaMapFn = int (*)(void*, unsigned int, GstMapInfoLayout*, void**, int*, int);
     using VideoMetaUnmapFn = int (*)(void*, unsigned int, GstMapInfoLayout*);
 
+    using IsDmaBufMemoryFn = int (*)(void*);
+    using DmaBufMemoryGetFdFn = int (*)(void*);
+
     using ObjectSetFn = void (*)(void*, const char*, ...);
 
     InitCheckFn initCheck = nullptr;
@@ -109,6 +136,7 @@ struct GstApi {
     ElementGetBusFn elementGetBus = nullptr;
     BusPopFilteredFn busPopFiltered = nullptr;
     ObjectUnrefFn objectUnref = nullptr;
+    MiniObjectRefFn miniObjectRef = nullptr;
     MiniObjectUnrefFn miniObjectUnref = nullptr;
     CapsFromStringFn capsFromString = nullptr;
     CapsGetStructureFn capsGetStructure = nullptr;
@@ -118,6 +146,8 @@ struct GstApi {
     BufferFillFn bufferFill = nullptr;
     BufferMapFn bufferMap = nullptr;
     BufferUnmapFn bufferUnmap = nullptr;
+    BufferNMemoryFn bufferNMemory = nullptr;
+    BufferPeekMemoryFn bufferPeekMemory = nullptr;
     SampleGetCapsFn sampleGetCaps = nullptr;
     SampleGetBufferFn sampleGetBuffer = nullptr;
 
@@ -134,9 +164,13 @@ struct GstApi {
     VideoMetaMapFn videoMetaMap = nullptr;
     VideoMetaUnmapFn videoMetaUnmap = nullptr;
 
+    IsDmaBufMemoryFn isDmaBufMemory = nullptr;
+    DmaBufMemoryGetFdFn dmaBufMemoryGetFd = nullptr;
+
     ObjectSetFn objectSet = nullptr;
 
     bool loaded = false;
+    bool hasDmaBuf = false;
 };
 
 template <typename Fn> bool loadSym(void* handle, const char* name, Fn& out) noexcept {
@@ -150,8 +184,6 @@ const GstApi& gstApi() noexcept {
     static std::once_flag once;
     static GstApi api;
     std::call_once(once, []() noexcept {
-        // RTLD_NODELETE: GStreamer/GLib register global GType metadata that
-        // cannot be safely unloaded for the remainder of the process lifetime.
         constexpr int kFlags = RTLD_LAZY | RTLD_LOCAL | RTLD_NODELETE;
         void* libGst = ::dlopen("libgstreamer-1.0.so.0", kFlags);
         if (libGst == nullptr) { return; }
@@ -196,6 +228,17 @@ const GstApi& gstApi() noexcept {
                         loadSym(libVideo, "gst_video_meta_unmap", api.videoMetaUnmap) &&
                         loadSym(libGObj, "g_object_set", api.objectSet);
         if (!ok) { return; }
+
+        // Optional zero-copy DMA-BUF allocator symbols (libgstallocators-1.0).
+        void* libAlloc = ::dlopen("libgstallocators-1.0.so.0", kFlags);
+        if (libAlloc != nullptr) {
+            api.hasDmaBuf = loadSym(libGst, "gst_mini_object_ref", api.miniObjectRef) &&
+                            loadSym(libGst, "gst_buffer_n_memory", api.bufferNMemory) &&
+                            loadSym(libGst, "gst_buffer_peek_memory", api.bufferPeekMemory) &&
+                            loadSym(libAlloc, "gst_is_dmabuf_memory", api.isDmaBufMemory) &&
+                            loadSym(libAlloc, "gst_dmabuf_memory_get_fd", api.dmaBufMemoryGetFd);
+        }
+
         if (api.initCheck(nullptr, nullptr, nullptr) == 0) { return; }
         api.loaded = true;
     });
@@ -209,11 +252,37 @@ bool factoryExists(const GstApi& api, const char* name) noexcept {
     return true;
 }
 
+const char* parserNameFor(GstCodecKind codec) noexcept {
+    switch (codec) {
+    case GstCodecKind::Av1:
+        return "av1parse";
+    case GstCodecKind::Hevc:
+        return "h265parse";
+    case GstCodecKind::H264:
+        return "h264parse";
+    }
+    return "h264parse";
+}
+
+const char* inputCapsFor(GstCodecKind codec, bool preferP010) noexcept {
+    switch (codec) {
+    case GstCodecKind::Av1:
+        return "video/x-av1,stream-format=obu-stream,alignment=tu";
+    case GstCodecKind::Hevc:
+        return preferP010 ? "video/x-h265,stream-format=byte-stream,alignment=au,profile=main-10"
+                          : "video/x-h265,stream-format=byte-stream,alignment=au";
+    case GstCodecKind::H264:
+        return "video/x-h264,stream-format=byte-stream,alignment=au";
+    }
+    return "video/x-h264,stream-format=byte-stream,alignment=au";
+}
+
 struct BuiltPipeline {
     void* pipeline = nullptr;
     void* appsrc = nullptr;
     void* appsink = nullptr;
     void* bus = nullptr;
+    bool zeroCopyDmaBuf = false;
 };
 
 void destroyPipeline(const GstApi& api, BuiltPipeline& built) noexcept {
@@ -228,16 +297,18 @@ void destroyPipeline(const GstApi& api, BuiltPipeline& built) noexcept {
     }
     built.appsrc = nullptr;
     built.appsink = nullptr;
+    built.zeroCopyDmaBuf = false;
 }
 
-bool buildPipeline(const GstApi& api, bool isHevc, GstHwBackendKind kind, bool preferP010,
-                   BuiltPipeline& out) noexcept {
+bool buildPipeline(const GstApi& api, GstCodecKind codec, GstHwBackendKind kind, bool preferP010,
+                   bool zeroCopyDmaBuf, BuiltPipeline& out) noexcept {
     out = BuiltPipeline{};
-    const char* parserName = isHevc ? "h265parse" : "h264parse";
-    const char* decoderName = gstHwFactoryName(isHevc, kind);
+    const char* parserName = parserNameFor(codec);
+    const char* decoderName = gstHwFactoryName(codec, kind);
+    const bool needsConvert = !zeroCopyDmaBuf;
     if (!factoryExists(api, "appsrc") || !factoryExists(api, parserName) ||
-        !factoryExists(api, decoderName) || !factoryExists(api, "videoconvert") ||
-        !factoryExists(api, "appsink")) {
+        !factoryExists(api, decoderName) || !factoryExists(api, "appsink") ||
+        (needsConvert && !factoryExists(api, "videoconvert"))) {
         return false;
     }
 
@@ -257,21 +328,24 @@ bool buildPipeline(const GstApi& api, bool isHevc, GstHwBackendKind kind, bool p
     void* appsrc = makeAndAdd("appsrc", "src");
     void* parser = makeAndAdd(parserName, "parse");
     void* hwdec = makeAndAdd(decoderName, "hwdec");
-    void* convert = makeAndAdd("videoconvert", "conv");
+    void* convert = needsConvert ? makeAndAdd("videoconvert", "conv") : nullptr;
     void* appsink = makeAndAdd("appsink", "sink");
-    if (appsrc == nullptr || parser == nullptr || hwdec == nullptr || convert == nullptr ||
-        appsink == nullptr) {
+    if (appsrc == nullptr || parser == nullptr || hwdec == nullptr || appsink == nullptr ||
+        (needsConvert && convert == nullptr)) {
         destroyPipeline(api, out);
         return false;
     }
 
-    const char* inCapsStr = isHevc ? (preferP010 ? "video/x-h265,stream-format=byte-stream,"
-                                                   "alignment=au,profile=main-10"
-                                                 : "video/x-h265,stream-format=byte-stream,"
-                                                   "alignment=au")
-                                   : "video/x-h264,stream-format=byte-stream,alignment=au";
-    const char* outCapsStr =
-        preferP010 ? "video/x-raw,format=P010_10LE" : "video/x-raw,format={NV12,P010_10LE}";
+    const char* inCapsStr = inputCapsFor(codec, preferP010);
+    const char* outCapsStr = nullptr;
+    if (zeroCopyDmaBuf) {
+        outCapsStr = preferP010 ? "video/x-raw(memory:DMABuf),format=P010_10LE"
+                                : "video/x-raw(memory:DMABuf),format={NV12,P010_10LE}";
+    } else {
+        outCapsStr =
+            preferP010 ? "video/x-raw,format=P010_10LE" : "video/x-raw,format={NV12,P010_10LE}";
+    }
+
     void* inCaps = api.capsFromString(inCapsStr);
     void* outCaps = api.capsFromString(outCapsStr);
     if (inCaps == nullptr || outCaps == nullptr) {
@@ -294,9 +368,14 @@ bool buildPipeline(const GstApi& api, bool isHevc, GstHwBackendKind kind, bool p
     api.miniObjectUnref(inCaps);
     api.miniObjectUnref(outCaps);
 
-    const bool linked =
-        api.elementLink(appsrc, parser) != 0 && api.elementLink(parser, hwdec) != 0 &&
-        api.elementLink(hwdec, convert) != 0 && api.elementLink(convert, appsink) != 0;
+    bool linked = api.elementLink(appsrc, parser) != 0 && api.elementLink(parser, hwdec) != 0;
+    if (linked) {
+        if (needsConvert) {
+            linked = api.elementLink(hwdec, convert) != 0 && api.elementLink(convert, appsink) != 0;
+        } else {
+            linked = api.elementLink(hwdec, appsink) != 0;
+        }
+    }
     if (!linked) {
         destroyPipeline(api, out);
         return false;
@@ -305,6 +384,7 @@ bool buildPipeline(const GstApi& api, bool isHevc, GstHwBackendKind kind, bool p
     out.appsrc = appsrc;
     out.appsink = appsink;
     out.bus = api.elementGetBus(out.pipeline);
+    out.zeroCopyDmaBuf = zeroCopyDmaBuf;
     return true;
 }
 
@@ -313,6 +393,165 @@ bool busHasError(const GstApi& api, void* bus) noexcept {
     void* msg = api.busPopFiltered(bus, kGstMessageError);
     if (msg == nullptr) { return false; }
     api.miniObjectUnref(msg);
+    return true;
+}
+
+// Fixed 8-slot lock-free GstSample lease pool (mirrors DmaBufFramePool):
+// eliminates per-frame new/delete on the VideoDecode thread and recycles
+// samples back from the Qt render thread via a bounded MPSC ring.
+class GstSamplePool {
+  public:
+    static constexpr std::size_t kPoolSize = 8U;
+
+    GstSamplePool(GstApi::MiniObjectRefFn refFn, GstApi::MiniObjectUnrefFn unrefFn) noexcept
+        : refFn_(refFn), unrefFn_(unrefFn), epoch_(nextDmaBufPoolEpoch()) {
+        for (std::uint32_t i = 0U; i < static_cast<std::uint32_t>(kPoolSize); ++i) {
+            freeSlots_[freeCount_++] = i;
+        }
+    }
+
+    ~GstSamplePool() noexcept {
+        for (void*& s : samples_) {
+            if (s != nullptr && unrefFn_ != nullptr) { unrefFn_(s); }
+            s = nullptr;
+        }
+    }
+
+    GstSamplePool(const GstSamplePool&) = delete;
+    GstSamplePool& operator=(const GstSamplePool&) = delete;
+    GstSamplePool(GstSamplePool&&) = delete;
+    GstSamplePool& operator=(GstSamplePool&&) = delete;
+
+    std::uint64_t epoch() const noexcept { return epoch_; }
+
+    // Called exclusively on the VideoDecode thread.
+    bool acquire(void* sample, DmaBufLease& outLease) noexcept {
+        outLease.reset();
+        if (sample == nullptr || refFn_ == nullptr || unrefFn_ == nullptr) { return false; }
+        reclaimReturned();
+        if (freeCount_ == 0U) { return false; }
+
+        const std::uint32_t idx = freeSlots_[--freeCount_];
+        samples_[idx] = refFn_(sample);
+        if (samples_[idx] == nullptr) {
+            freeSlots_[freeCount_++] = idx;
+            return false;
+        }
+        slotRefs_[idx].store(1U, std::memory_order_release);
+        liveOwners_.fetch_add(1U, std::memory_order_relaxed);
+        outLease = DmaBufLease{this, idx, &retainSlot, &releaseSlot};
+        return true;
+    }
+
+    void detachSession() noexcept {
+        reclaimReturned();
+        if (liveOwners_.fetch_sub(1U, std::memory_order_acq_rel) == 1U) { delete this; }
+    }
+
+  private:
+    void reclaimReturned() noexcept {
+        std::uint32_t idx = 0U;
+        while (returned_.pop(idx)) {
+            if (idx < static_cast<std::uint32_t>(kPoolSize)) {
+                if (samples_[idx] != nullptr && unrefFn_ != nullptr) { unrefFn_(samples_[idx]); }
+                samples_[idx] = nullptr;
+                if (freeCount_ < kPoolSize) { freeSlots_[freeCount_++] = idx; }
+            }
+        }
+    }
+
+    static void retainSlot(void* rawPool, std::uint32_t idx) noexcept {
+        auto* pool = static_cast<GstSamplePool*>(rawPool);
+        pool->slotRefs_[idx].fetch_add(1U, std::memory_order_relaxed);
+    }
+
+    static void releaseSlot(void* rawPool, std::uint32_t idx) noexcept {
+        auto* pool = static_cast<GstSamplePool*>(rawPool);
+        if (pool->slotRefs_[idx].fetch_sub(1U, std::memory_order_acq_rel) != 1U) { return; }
+        static_cast<void>(pool->returned_.push([idx](std::uint32_t& dst) { dst = idx; }));
+        if (pool->liveOwners_.fetch_sub(1U, std::memory_order_acq_rel) == 1U) { delete pool; }
+    }
+
+    GstApi::MiniObjectRefFn refFn_ = nullptr;
+    GstApi::MiniObjectUnrefFn unrefFn_ = nullptr;
+    std::uint64_t epoch_ = 0ULL;
+    std::array<void*, kPoolSize> samples_{};
+    std::array<std::atomic<std::uint32_t>, kPoolSize> slotRefs_{};
+    std::array<std::uint32_t, kPoolSize> freeSlots_{};
+    std::size_t freeCount_ = 0U;
+    dish::thread::MpscQueue<std::uint32_t, 16> returned_;
+    std::atomic<std::uint32_t> liveOwners_{1U};
+};
+
+bool tryExportGstDmaBuf(const GstApi& api, GstSamplePool* pool, void* sample, void* rawBuf,
+                        std::uint32_t width, std::uint32_t height, bool isP010,
+                        std::uint64_t drmModifier, VideoFrame& dst) noexcept {
+    if (!api.hasDmaBuf || pool == nullptr || sample == nullptr || rawBuf == nullptr) {
+        return false;
+    }
+    const unsigned int nMem = api.bufferNMemory(rawBuf);
+    if (nMem == 0U) { return false; }
+    void* mem0 = api.bufferPeekMemory(rawBuf, 0U);
+    if (mem0 == nullptr || api.isDmaBufMemory(mem0) == 0) { return false; }
+
+    const int fd0 = api.dmaBufMemoryGetFd(mem0);
+    if (fd0 < 0) { return false; }
+
+    const auto* vmeta = static_cast<const GstVideoMetaLayout*>(api.bufferGetVideoMeta(rawBuf));
+    const std::uint32_t yRowBytes = isP010 ? (width * 2U) : width;
+    const std::uint32_t alignedH = (height + 1U) & ~1U;
+    std::uint32_t yOffset = 0U;
+    std::uint32_t yStride = yRowBytes;
+    std::uint32_t uvOffset = yRowBytes * alignedH;
+    std::uint32_t uvStride = yRowBytes;
+    if (vmeta != nullptr && vmeta->nPlanes >= 2U && vmeta->stride[0] > 0 && vmeta->stride[1] > 0) {
+        yOffset = static_cast<std::uint32_t>(vmeta->offset[0]);
+        yStride = static_cast<std::uint32_t>(vmeta->stride[0]);
+        uvOffset = static_cast<std::uint32_t>(vmeta->offset[1]);
+        uvStride = static_cast<std::uint32_t>(vmeta->stride[1]);
+    }
+
+    int fd1 = fd0;
+    if (nMem >= 2U) {
+        void* mem1 = api.bufferPeekMemory(rawBuf, 1U);
+        if (mem1 != nullptr && api.isDmaBufMemory(mem1) != 0) {
+            const int candidate = api.dmaBufMemoryGetFd(mem1);
+            if (candidate >= 0) { fd1 = candidate; }
+        }
+    }
+
+    const int dup0 = ::fcntl(fd0, F_DUPFD_CLOEXEC, 0);
+    if (dup0 < 0) { return false; }
+    const int dup1 = ::fcntl(fd1, F_DUPFD_CLOEXEC, 0);
+    if (dup1 < 0) {
+        ::close(dup0);
+        return false;
+    }
+
+    DmaBufLease lease;
+    if (!pool->acquire(sample, lease)) {
+        ::close(dup0);
+        ::close(dup1);
+        return false;
+    }
+
+    DmaBufSurface surface;
+    surface.drmFourcc = isP010 ? kDrmFormatP010 : kDrmFormatNv12;
+    surface.codedWidth = width;
+    surface.codedHeight = height;
+    surface.planeCount = 2U;
+    surface.surfaceId = dmaBufFdSurfaceId(fd0);
+    surface.poolEpoch = pool->epoch();
+    surface.planes[0] =
+        DmaBufPlane{dup0, yOffset, yStride, drmModifier, isP010 ? kDrmFormatR16 : kDrmFormatR8};
+    surface.planes[1] = DmaBufPlane{dup1, uvOffset, uvStride, drmModifier,
+                                    isP010 ? kDrmFormatGr1616 : kDrmFormatGr88};
+    surface.lease = std::move(lease);
+
+    dst.width = width;
+    dst.height = height;
+    dst.format = isP010 ? VideoPixelFormat::P010 : VideoPixelFormat::Nv12;
+    dst.dmaBuf = std::move(surface);
     return true;
 }
 
@@ -358,69 +597,148 @@ bool colorimetryIsHdr10(const char* colorimetry) noexcept {
 
 } // namespace
 
+std::uint64_t parseGstDmaBufModifier(const char* drmFormat) noexcept {
+    if (drmFormat == nullptr) { return kDrmFormatModInvalid; }
+    const char* colon = std::strchr(drmFormat, ':');
+    if (colon == nullptr || colon[1] == '\0') { return kDrmFormatModInvalid; }
+    const char* p = colon + 1;
+    if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) { p += 2; }
+    if (*p == '\0') { return kDrmFormatModInvalid; }
+    std::uint64_t value = 0ULL;
+    std::size_t digits = 0U;
+    while (*p != '\0') {
+        const char c = *p++;
+        std::uint64_t nibble = 0ULL;
+        if (c >= '0' && c <= '9') {
+            nibble = static_cast<std::uint64_t>(static_cast<unsigned char>(c)) -
+                     static_cast<std::uint64_t>('0');
+        } else if (c >= 'a' && c <= 'f') {
+            nibble =
+                std::uint64_t{10U} + (static_cast<std::uint64_t>(static_cast<unsigned char>(c)) -
+                                      static_cast<std::uint64_t>('a'));
+        } else if (c >= 'A' && c <= 'F') {
+            nibble =
+                std::uint64_t{10U} + (static_cast<std::uint64_t>(static_cast<unsigned char>(c)) -
+                                      static_cast<std::uint64_t>('A'));
+        } else {
+            return kDrmFormatModInvalid;
+        }
+        if (digits >= 16U) { return kDrmFormatModInvalid; }
+        value = (value << 4U) | nibble;
+        ++digits;
+    }
+    return value;
+}
+
+bool probeGStreamerHwDecoder(GstCodecKind codec, GstHwBackendKind kind) noexcept {
+    const GstApi& api = gstApi();
+    if (!api.loaded) { return false; }
+
+    BuiltPipeline built;
+    const bool tryDma =
+        api.hasDmaBuf && (kind == GstHwBackendKind::Va || kind == GstHwBackendKind::Vaapi ||
+                          kind == GstHwBackendKind::V4l2);
+    if (tryDma &&
+        buildPipeline(api, codec, kind, /*preferP010=*/false, /*zeroCopyDmaBuf=*/true, built)) {
+        const int rc = api.elementSetState(built.pipeline, kGstStateReady);
+        const bool ok = (rc != kGstStateChangeFailure) && !busHasError(api, built.bus);
+        destroyPipeline(api, built);
+        if (ok) { return true; }
+    }
+
+    if (!buildPipeline(api, codec, kind, /*preferP010=*/false, /*zeroCopyDmaBuf=*/false, built)) {
+        return false;
+    }
+    const int rc = api.elementSetState(built.pipeline, kGstStateReady);
+    const bool ok = (rc != kGstStateChangeFailure) && !busHasError(api, built.bus);
+    destroyPipeline(api, built);
+    return ok;
+}
+
 bool probeGStreamerHwDecoder(bool isHevc, GstHwBackendKind kind) noexcept {
+    return probeGStreamerHwDecoder(isHevc ? GstCodecKind::Hevc : GstCodecKind::H264, kind);
+}
+
+bool probeGStreamerHwHdr10(GstHwBackendKind kind, GstCodecKind codec) noexcept {
     const GstApi& api = gstApi();
     if (!api.loaded) { return false; }
 
     BuiltPipeline built;
-    if (!buildPipeline(api, isHevc, kind, /*preferP010=*/false, built)) { return false; }
+    if (api.hasDmaBuf &&
+        buildPipeline(api, codec, kind, /*preferP010=*/true, /*zeroCopyDmaBuf=*/true, built)) {
+        const int rc = api.elementSetState(built.pipeline, kGstStateReady);
+        const bool ok = (rc != kGstStateChangeFailure) && !busHasError(api, built.bus);
+        destroyPipeline(api, built);
+        if (ok) { return true; }
+    }
 
+    if (!buildPipeline(api, codec, kind, /*preferP010=*/true, /*zeroCopyDmaBuf=*/false, built)) {
+        return false;
+    }
     const int rc = api.elementSetState(built.pipeline, kGstStateReady);
     const bool ok = (rc != kGstStateChangeFailure) && !busHasError(api, built.bus);
     destroyPipeline(api, built);
     return ok;
 }
 
-bool probeGStreamerHwHdr10(GstHwBackendKind kind) noexcept {
-    const GstApi& api = gstApi();
-    if (!api.loaded) { return false; }
-
-    BuiltPipeline built;
-    if (!buildPipeline(api, /*isHevc=*/true, kind, /*preferP010=*/true, built)) { return false; }
-
-    const int rc = api.elementSetState(built.pipeline, kGstStateReady);
-    const bool ok = (rc != kGstStateChangeFailure) && !busHasError(api, built.bus);
-    destroyPipeline(api, built);
-    return ok;
-}
-
-bool GStreamerHwSession::open(bool isHevc, GstHwBackendKind kind, bool preferP010) noexcept {
+bool GStreamerHwSession::open(GstCodecKind codec, GstHwBackendKind kind, bool preferP010,
+                              bool allowDmaBuf) noexcept {
     close();
     const GstApi& api = gstApi();
     if (!api.loaded) { return false; }
 
-    BuiltPipeline built;
-    if (!buildPipeline(api, isHevc, kind, preferP010, built)) {
-        if (!preferP010 || !buildPipeline(api, isHevc, kind, /*preferP010=*/false, built)) {
+    auto tryStart = [&](bool wantP010, bool wantDmaBuf, BuiltPipeline& out) noexcept -> bool {
+        if (!buildPipeline(api, codec, kind, wantP010, wantDmaBuf, out)) { return false; }
+        if (api.elementSetState(out.pipeline, kGstStatePlaying) == kGstStateChangeFailure ||
+            busHasError(api, out.bus)) {
+            destroyPipeline(api, out);
             return false;
         }
-    }
+        return true;
+    };
 
-    if (api.elementSetState(built.pipeline, kGstStatePlaying) == kGstStateChangeFailure ||
-        busHasError(api, built.bus)) {
-        destroyPipeline(api, built);
-        return false;
+    BuiltPipeline built;
+    const bool tryDma = allowDmaBuf && api.hasDmaBuf &&
+                        (kind == GstHwBackendKind::Va || kind == GstHwBackendKind::Vaapi ||
+                         kind == GstHwBackendKind::V4l2);
+    bool started = false;
+    if (tryDma) {
+        started = tryStart(preferP010, true, built) || (preferP010 && tryStart(false, true, built));
     }
+    if (!started) {
+        started =
+            tryStart(preferP010, false, built) || (preferP010 && tryStart(false, false, built));
+    }
+    if (!started) { return false; }
 
     pipeline_ = built.pipeline;
     appsrc_ = built.appsrc;
     appsink_ = built.appsink;
     bus_ = built.bus;
+    dmaBufPipeline_ = built.zeroCopyDmaBuf;
+    if (dmaBufPipeline_) {
+        samplePool_ = new (std::nothrow) GstSamplePool(api.miniObjectRef, api.miniObjectUnref);
+    }
     return true;
 }
 
 void GStreamerHwSession::close() noexcept {
+    if (samplePool_ != nullptr) {
+        static_cast<GstSamplePool*>(samplePool_)->detachSession();
+        samplePool_ = nullptr;
+    }
     if (pipeline_ == nullptr && bus_ == nullptr) { return; }
     const GstApi& api = gstApi();
     if (api.loaded) {
         if (appsrc_ != nullptr) { api.appSrcEndOfStream(appsrc_); }
-        BuiltPipeline built{pipeline_, appsrc_, appsink_, bus_};
+        BuiltPipeline built{pipeline_, appsrc_, appsink_, bus_, dmaBufPipeline_};
         destroyPipeline(api, built);
     }
     pipeline_ = nullptr;
     appsrc_ = nullptr;
     appsink_ = nullptr;
     bus_ = nullptr;
+    dmaBufPipeline_ = false;
 }
 
 bool GStreamerHwSession::pushAccessUnit(const std::uint8_t* data, std::size_t size,
@@ -442,7 +760,6 @@ bool GStreamerHwSession::pushAccessUnit(const std::uint8_t* data, std::size_t si
     buf->pts = static_cast<std::uint64_t>(frameId) * kPtsUnitNs;
     buf->dts = kGstClockTimeNone;
 
-    // gst_app_src_push_buffer takes full ownership of rawBuf even on error.
     return api.appSrcPushBuffer(appsrc_, rawBuf) == kGstFlowOk;
 }
 
@@ -478,7 +795,10 @@ GstPullStatus GStreamerHwSession::pullFrame(VideoFrame& dst, std::uint32_t& outF
                     ? VideoColorRange::Full
                     : VideoColorRange::Limited;
     const char* formatStr = api.structureGetString(structure, "format");
-    const bool isP010 = formatStr != nullptr && std::strcmp(formatStr, "P010_10LE") == 0;
+    const char* drmFormatStr = api.structureGetString(structure, "drm-format");
+    const bool isP010 = (formatStr != nullptr && std::strcmp(formatStr, "P010_10LE") == 0) ||
+                        (drmFormatStr != nullptr && std::strncmp(drmFormatStr, "P010", 4U) == 0);
+    const std::uint64_t drmModifier = parseGstDmaBufModifier(drmFormatStr);
     dst.colorSpace = colorimetryIsHdr10(colorimetry) ? dish::screen::VideoColorSpace::Bt2020PqHdr10
                                                      : dish::screen::VideoColorSpace::Bt709Sdr;
 
@@ -489,8 +809,15 @@ GstPullStatus GStreamerHwSession::pullFrame(VideoFrame& dst, std::uint32_t& outF
 
     const auto uw = static_cast<std::uint32_t>(width);
     const auto uh = static_cast<std::uint32_t>(height);
-    bool copied = false;
 
+    // Zero-copy DMA-BUF fast path: export directly without CPU readback.
+    if (dmaBufPipeline_ && tryExportGstDmaBuf(api, static_cast<GstSamplePool*>(samplePool_), sample,
+                                              rawBuf, uw, uh, isP010, drmModifier, dst)) {
+        api.miniObjectUnref(sample);
+        return GstPullStatus::Frame;
+    }
+
+    bool copied = false;
     void* meta = api.bufferGetVideoMeta(rawBuf);
     if (meta != nullptr) {
         GstMapInfoLayout mapY{};

@@ -70,9 +70,27 @@ enum class MediaKind : std::uint8_t {
 inline constexpr std::uint8_t kVideoFlagKeyframe = 0x01U;
 inline constexpr std::uint8_t kVideoFlagRepair = 0x02U;
 inline constexpr std::uint8_t kVideoFlagHdr10 = 0x04U;
+inline constexpr std::uint8_t kVideoFlagChroma444 = 0x08U;
+inline constexpr std::uint8_t kVideoFlagFecGf16 = 0x10U;
+inline constexpr std::uint8_t kVideoFlagIntraOnly = 0x20U;
 inline constexpr std::uint8_t kCursorFlagVisible = 0x01U;
 inline constexpr std::uint8_t kCursorFlagHasShape = 0x02U;
+inline constexpr std::uint8_t kCursorFlagStandardShape = 0x04U;
 inline constexpr std::uint8_t kAudioFlagRedundant = 0x01U;
+inline constexpr std::uint8_t kAudioFlagPcm16 = 0x02U;
+
+inline constexpr std::uint8_t kCursorStandardCustom = 0U;
+inline constexpr std::uint8_t kCursorStandardArrow = 1U;
+inline constexpr std::uint8_t kCursorStandardIBeam = 2U;
+inline constexpr std::uint8_t kCursorStandardHand = 3U;
+inline constexpr std::uint8_t kCursorStandardWait = 4U;
+inline constexpr std::uint8_t kCursorStandardCrosshair = 5U;
+inline constexpr std::uint8_t kCursorStandardResizeNS = 6U;
+inline constexpr std::uint8_t kCursorStandardResizeEW = 7U;
+inline constexpr std::uint8_t kCursorStandardResizeNESW = 8U;
+inline constexpr std::uint8_t kCursorStandardResizeNWSE = 9U;
+inline constexpr std::uint8_t kCursorStandardMove = 10U;
+inline constexpr std::uint8_t kCursorStandardNotAllowed = 11U;
 inline constexpr std::uint8_t kReportFlagGap = 0x01U;
 inline constexpr std::uint8_t kReportFlagNeedKeyframe = 0x02U;
 inline constexpr std::uint8_t kReportFlagBehind = 0x04U;
@@ -139,6 +157,9 @@ struct VideoHeader {
     constexpr bool keyframe() const noexcept { return bits::anySet(flags, kVideoFlagKeyframe); }
     constexpr bool repair() const noexcept { return bits::anySet(flags, kVideoFlagRepair); }
     constexpr bool hdr10() const noexcept { return bits::anySet(flags, kVideoFlagHdr10); }
+    constexpr bool chroma444() const noexcept { return bits::anySet(flags, kVideoFlagChroma444); }
+    constexpr bool fecGf16() const noexcept { return bits::anySet(flags, kVideoFlagFecGf16); }
+    constexpr bool intraOnly() const noexcept { return bits::anySet(flags, kVideoFlagIntraOnly); }
 };
 
 struct VideoMessage {
@@ -151,6 +172,7 @@ struct AudioHeader {
     std::uint32_t seq = 0U;
     std::uint32_t sendTimeUs = 0U;
     std::uint32_t captureAgeUs = 0U;
+    bool pcm16 = false;
 };
 
 struct AudioMessage {
@@ -185,11 +207,14 @@ struct EndMessage {
     std::uint8_t reason = 0U;
 };
 
-// Optional Protocol 6 additive 0x07 CURSOR downlink message (gated on
-// viewer.cursor == true).
+// Optional Protocol 6/7 additive 0x07 CURSOR downlink message (gated on
+// viewer.cursor == true). When standardShape is true (and hasShape is false),
+// byte 12 carries standardShapeId (13 B total, zero bitmap bandwidth).
 struct CursorMessage {
     bool visible = false;
     bool hasShape = false;
+    bool standardShape = false;
+    std::uint8_t standardShapeId = kCursorStandardCustom;
     std::uint16_t shapeGen = 0U;
     std::int16_t x = 0;
     std::int16_t y = 0;

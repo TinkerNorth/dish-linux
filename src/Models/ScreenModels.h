@@ -47,13 +47,21 @@ struct RememberedScreenGrant {
     static RememberedScreenGrant fromJson(const QJsonObject& obj);
 };
 
-// One app offered by GET /api/screen.
+// One app offered by GET /api/screen or GET /api/screen/library.
 struct ScreenAppDto {
     QString id;
-    QString kind; // desktop | steamBigPicture | playnite | unknown
+    QString kind; // desktop | steamBigPicture | playnite | game | unknown
     QString name;
+    QString source;   // system | steam | playnite | heroic | lutris | custom
+    QString category; // desktop | launcher | game
+    int steamAppId = 0;
+    bool hasArt = false;
+    QString artEtag;
     bool running = false;
     bool closing = false;
+    bool stillRunning = false;
+    bool closable = true;
+    QString sessionModeHint; // game | desktop | empty
     // D-96 graceful close progression: "none" | "closing" | "stillRunning".
     QString closeState;
 
@@ -99,17 +107,19 @@ struct ScreenSoundDto {
 };
 
 struct StreamVideoDto {
-    QString codec; // hevc | h264
+    QString codec;  // av1 | hevc | h264 | pyrowave
+    QString chroma; // 420 | 444
     int width = 0;
     int height = 0;
     int fps = 0;
-    // Additive D-95 stream descriptor fields (empty/defaults on older Satellites).
+    // Additive D-95/D-99 stream descriptor fields (empty/defaults on older Satellites).
     QString hdr;         // "sdr" | "hdr10"
     int bitDepth = 8;    // 8 | 10
     QString colorSpace;  // "bt709" | "bt2020pq"
     QString displayMode; // "virtual_driver_encode" | "virtual_capture" | "physical_mirror"
     int virtualRefreshHz = 0;
     bool cursorChannel = false;
+    QString fecMode; // "gf8" | "gf16"
 
     bool isHdr10() const {
         return hdr.compare(QLatin1String("hdr10"), Qt::CaseInsensitive) == 0 || bitDepth == 10 ||
@@ -124,6 +134,7 @@ struct StreamVideoDto {
 struct StreamAudioDto {
     QString codec; // opus
     int channels = 2;
+    QString channelLayout; // "2.0" | "5.1" | "7.1"
     int sampleRate = 48000;
     int frameUs = 5000;
     // Additive D-95 sound strategy reported by Satellite.
@@ -193,6 +204,10 @@ struct EndedViewingDto {
 // DELETE /api/screen/apps/{id}.
 struct ScreenStateDto {
     std::uint32_t epoch = 0;
+    QString sessionMode; // "game" | "desktop" | empty on v6
+    QString onGameExit;  // "stop" | "desktop" | "launcher"
+    bool cursorSeparate = false;
+    QString captureStrategy; // "virtual" | "mirror"
     QList<ScreenAppDto> apps;
     std::optional<CurrentAppDto> app;
     ScreenPlaceDto video;
@@ -203,6 +218,22 @@ struct ScreenStateDto {
     bool operator==(const ScreenStateDto&) const = default;
 
     static ScreenStateDto fromJson(const QJsonObject& obj);
+};
+
+// GET /api/screen/library response (full local discovered game/app catalog).
+struct ScreenLibraryResponse {
+    std::uint32_t epoch = 0;
+    QList<ScreenAppDto> apps;
+    QString etag;
+    bool notModified = false;
+    int httpStatus = 0;
+    bool reachable = false;
+
+    bool ok() const {
+        return reachable && (httpStatus == 304 || (httpStatus >= 200 && httpStatus <= 299));
+    }
+
+    static ScreenLibraryResponse fromJson(const QJsonObject& obj);
 };
 
 struct ScreenResponse {
@@ -257,11 +288,12 @@ struct CastTargetsResponse {
 };
 
 struct ViewerVideoOfferDto {
-    QString codec; // hevc | h264
+    QString codec; // av1 | hevc | h264 | pyrowave
     int maxWidth = 1920;
     int maxHeight = 1080;
     int maxFps = 60;
     bool hdr10 = false;
+    QStringList chroma; // ["420", "444"]
 
     QJsonObject toJson() const;
 };
@@ -300,12 +332,18 @@ struct ViewerOfferDto {
 // Only fields populated here are serialized; omitted fields stay untouched on the host.
 struct ScreenWriteRequest {
     std::optional<QString> app;
-    std::optional<QString> video; // self | none | cast:<id>
-    std::optional<QString> audio; // picture | self | none
+    std::optional<QString> video;       // self | none | cast:<id>
+    std::optional<QString> audio;       // picture | self | none
+    std::optional<QString> sessionMode; // auto | game | desktop
+    std::optional<QString> onGameExit;  // stop | desktop | launcher
+    std::optional<QJsonObject> quickSettings;
     std::optional<std::uint32_t> keep;
     std::optional<ViewerOfferDto> viewer;
 
-    bool isEmpty() const { return !app.has_value() && !video.has_value() && !audio.has_value(); }
+    bool isEmpty() const {
+        return !app.has_value() && !video.has_value() && !audio.has_value() &&
+               !sessionMode.has_value() && !onGameExit.has_value() && !quickSettings.has_value();
+    }
 
     QJsonObject toJson() const;
 };

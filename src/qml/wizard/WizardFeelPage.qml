@@ -183,7 +183,7 @@ ColumnLayout {
             Layout.fillWidth: true
 
             Accessible.role: Accessible.StaticText
-            Accessible.name: qsTr("%1 — %2").arg(feelRow.modelData.label)
+            Accessible.name: qsTr("%1: %2").arg(feelRow.modelData.label)
                                             .arg(page.bodyFor(feelRow.modelData))
 
             GridLayout {

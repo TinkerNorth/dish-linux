@@ -114,7 +114,7 @@ Item {
 
         Accessible.role: Accessible.StaticText
         Accessible.name: slot.sub.length > 0 && slot.showSub
-                         ? qsTr("%1 — %2").arg(slot.title).arg(slot.sub)
+                         ? qsTr("%1: %2").arg(slot.title).arg(slot.sub)
                          : slot.title
 
         Rectangle {

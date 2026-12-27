@@ -186,6 +186,27 @@ class SDLGamepadBridge : public QObject {
     void postPlayerLeds(GamepadInputProcessor::DeviceIndex device, std::uint8_t ledMask);
     void postMicLed(GamepadInputProcessor::DeviceIndex device, std::uint8_t state);
 
+    // Optional lock-free observer invoked on SdlInput for controller navigation
+    // and chords (D-100 GamepadNavBridge). Installed once before start().
+    struct RawButtonState {
+        int vendorId = 0;
+        int productId = 0;
+        std::uint16_t buttons = 0;
+        std::uint32_t extButtons = 0;
+        std::uint8_t lt = 0;
+        std::uint8_t rt = 0;
+        std::int16_t lx = 0;
+        std::int16_t ly = 0;
+        std::int16_t rx = 0;
+        std::int16_t ry = 0;
+        bool suppressed = false;
+    };
+    using NavInterceptFn = bool (*)(void* ctx, const RawButtonState& state) noexcept;
+    void setNavIntercept(NavInterceptFn fn, void* ctx) noexcept {
+        navInterceptCtx_.store(ctx, std::memory_order_relaxed);
+        navInterceptFn_.store(fn, std::memory_order_release);
+    }
+
   signals:
     void devicesChanged();
 
@@ -293,15 +314,27 @@ class SDLGamepadBridge : public QObject {
     // Hands the GUI a fresh device list and tells it so.
     void publishDevices();
 
-    // Every open pad's mailbox, applied with SDL's calls (rumble, SetLED, SendEffect) on the SDL
-    // thread. Called once per pump cycle.
-    void drainMailboxes();
-    // Through the handle the pad's kind has: a raw joystick has no game-controller handle.
-    void applyOutput(Pad& pad, const OutputMailbox::Taken& taken);
-    void applyControllerOutput(Pad& pad, const OutputMailbox::Taken& taken);
-    static void applyJoystickOutput(Pad& pad, const OutputMailbox::Taken& taken);
-    // Build one effect kind's DualSense report and hand its body to SDL_GameControllerSendEffect.
-    static void sendEffect(Pad& pad, std::size_t reportBytes,
+    // Dedicated off-thread feedback worker so blocking SDL HID rumble/LED/effect
+    // writes never stall the 2 kHz SdlInput loop (D-101 P1-L5).
+    struct FeedbackSlot {
+        // bit 0: active handle present; bits 1..31: in-flight reader refcount.
+        std::atomic<std::uint32_t> state{0U};
+        PadKind kind = PadKind::Free;
+        SDL_GameController* gc = nullptr;
+        SDL_Joystick* js = nullptr;
+        usbparse::HidParser parser = usbparse::HidParser::None;
+        usbout::FeedbackState effectState{};
+    };
+
+    void feedbackLoop();
+    void publishFeedbackSlot(const Pad& pad);
+    void retireFeedbackSlot(std::optional<GamepadInputProcessor::DeviceIndex> index);
+    void drainFeedbackMailboxes();
+    static void applyFeedbackOutput(FeedbackSlot& slot, const OutputMailbox::Taken& taken);
+    static void applyFeedbackControllerOutput(FeedbackSlot& slot,
+                                              const OutputMailbox::Taken& taken);
+    static void applyFeedbackJoystickOutput(FeedbackSlot& slot, const OutputMailbox::Taken& taken);
+    static void sendEffect(SDL_GameController* gc, std::size_t reportBytes,
                            const std::array<std::uint8_t, usbout::kMaxOutputReportBytes>& report);
     void rebuildState(Pad& pad);
     // RAW-joystick twin of rebuildState: reads an open SDL_Joystick's current
@@ -329,10 +362,17 @@ class SDLGamepadBridge : public QObject {
 
     GamepadInputProcessor* processor_;
     std::thread thread_;
+    std::thread feedbackThread_;
     std::thread hostBatteryThread_;
+    thread::WorkerWake feedbackWake_;
     thread::WorkerWake hostBatteryWake_;
+    std::atomic<bool> started_{false};
     std::atomic<bool> running_{false};
+    std::atomic<bool> feedbackRunning_{false};
+    std::atomic<bool> feedbackPending_{false};
     std::atomic<bool> sdlReady_{false};
+    std::atomic<NavInterceptFn> navInterceptFn_{nullptr};
+    std::atomic<void*> navInterceptCtx_{nullptr};
     pump::PumpPolicy policy_{};
     const source::PriorityRequester* const priority_;
     const controllerdb::PadModelResolver* const resolver_;
@@ -387,9 +427,10 @@ class SDLGamepadBridge : public QObject {
     std::atomic<std::uint64_t> pumpCycles_{0};
     thread::WorkerWake idleWake_;
 
-    // One mailbox per processor device index: written by whoever routes feedback to the device,
-    // taken by the SDL thread, which alone may call SDL on a pad it might also close.
+    // One mailbox and lock-free handle slot per processor device index: written
+    // by whoever routes feedback to the device and consumed on feedbackThread_.
     std::array<OutputMailbox, GamepadInputProcessor::kMaxDevices> mailboxes_;
+    std::array<FeedbackSlot, GamepadInputProcessor::kMaxDevices> feedbackSlots_;
 };
 
 } // namespace dish::input

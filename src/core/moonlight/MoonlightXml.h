@@ -10,6 +10,9 @@
 
 #pragma once
 
+#include "core/moonlight/MoonlightProtocol.h"
+
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -68,11 +71,30 @@ struct ServerInfo {
     int pairStatus = 0;
     // Running app id, 0 or -1 for none; drives launch-vs-resume.
     int currentGame = 0;
+    // Primary LAN MAC ("AA:BB:CC:DD:EE:FF") for zero-config WoL & LAN dedup.
+    std::string mac;
+    // Bitmask of server-supported codecs/HDR/4:4:4 (moonproto::kCodecMode*).
+    std::uint32_t serverCodecModeSupport = 0U;
+    // Apollo/Vibepollo permission bitmask (0 = not reported / unrestricted).
+    std::uint32_t permission = 0U;
+    bool supportsOtpPair = false;
+    bool supportsVirtualDisplay = false;
+    bool supportsDoubleRefresh = false;
+    moonproto::HostVendor vendor = moonproto::HostVendor::Unknown;
     // Every <SupportedDisplayMode> row, in document order.
     std::vector<DisplayMode> displayModes;
 
     bool busy() const { return state.find("_SERVER_BUSY") != std::string::npos; }
+    // True when Apollo reported a view-only permission mask (no input bits set).
+    bool isApolloViewOnly() const noexcept {
+        return vendor == moonproto::HostVendor::Apollo && permission != 0U &&
+               (permission & 0x00FF0000U) == 0U;
+    }
 };
+
+// Detects host software identity (Apollo, Vibepollo, Sunshine, Wolf, Punktfunk)
+// from a /serverinfo XML payload.
+moonproto::HostVendor detectHostVendor(std::string_view xml, const ServerInfo& info);
 
 // The advertised mode closest to the host's own display: the largest area, and
 // the highest refresh rate offered at that size. nullopt when none were

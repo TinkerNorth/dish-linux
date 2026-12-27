@@ -94,6 +94,17 @@ bool containsNoCase(std::string_view haystack, std::string_view needle) {
     return false;
 }
 
+std::optional<std::uint32_t> parseU32(std::string_view text) {
+    if (text.empty()) { return std::nullopt; }
+    unsigned long long v = 0;
+    for (const char c : text) {
+        if (c < '0' || c > '9') { return std::nullopt; }
+        v = (v * 10ULL) + static_cast<unsigned long long>(c - '0');
+        if (v > 0xFFFFFFFFULL) { return std::nullopt; }
+    }
+    return static_cast<std::uint32_t>(v);
+}
+
 // Every <DisplayMode> block inside <SupportedDisplayMode>, in document order.
 std::vector<DisplayMode> parseDisplayModes(std::string_view xml) {
     std::vector<DisplayMode> modes;
@@ -180,6 +191,29 @@ std::optional<DisplayMode> preferredDisplayMode(const std::vector<DisplayMode>& 
     return best;
 }
 
+moonproto::HostVendor detectHostVendor(std::string_view xml, const ServerInfo& info) {
+    if (containsNoCase(xml, "punktfunk") || containsNoCase(info.state, "PUNKTFUNK")) {
+        return moonproto::HostVendor::Punktfunk;
+    }
+    if (containsNoCase(xml, "vibepollo") || containsNoCase(info.state, "VIBEPOLLO") ||
+        tagValue(xml, "PyroWave").has_value()) {
+        return moonproto::HostVendor::Vibepollo;
+    }
+    if (containsNoCase(xml, "apollo") || containsNoCase(info.state, "APOLLO") ||
+        tagValue(xml, "Permission").has_value() || tagValue(xml, "OtpPair").has_value() ||
+        containsNoCase(xml, "SudoVDA")) {
+        return moonproto::HostVendor::Apollo;
+    }
+    if (containsNoCase(xml, "wolf") || containsNoCase(info.state, "WOLF")) {
+        return moonproto::HostVendor::Wolf;
+    }
+    if (containsNoCase(xml, "sunshine") || containsNoCase(info.state, "SUNSHINE") ||
+        info.appVersion.rfind("7.1.431", 0) == 0) {
+        return moonproto::HostVendor::Sunshine;
+    }
+    return moonproto::HostVendor::Unknown;
+}
+
 std::optional<ServerInfo> parseServerInfo(std::string_view xml) {
     if (statusCode(xml).value_or(kDefaultOk) != 200) { return std::nullopt; }
     const auto hostname = tagValue(xml, "hostname");
@@ -193,6 +227,22 @@ std::optional<ServerInfo> parseServerInfo(std::string_view xml) {
     info.externalPort = tagInt(xml, "ExternalPort").value_or(0);
     info.pairStatus = tagInt(xml, "PairStatus").value_or(0);
     info.currentGame = tagInt(xml, "currentgame").value_or(0);
+    info.mac = tagValue(xml, "mac").value_or("");
+    if (const auto rawCodec = rawTagValue(xml, "ServerCodecModeSupport")) {
+        info.serverCodecModeSupport = parseU32(*rawCodec).value_or(0U);
+    }
+    if (const auto rawPerm = rawTagValue(xml, "Permission")) {
+        info.permission = parseU32(*rawPerm).value_or(0U);
+    }
+    info.vendor = detectHostVendor(xml, info);
+    info.supportsOtpPair = info.vendor == moonproto::HostVendor::Apollo ||
+                           info.vendor == moonproto::HostVendor::Vibepollo ||
+                           tagInt(xml, "OtpPair").value_or(0) != 0;
+    info.supportsVirtualDisplay = info.vendor == moonproto::HostVendor::Apollo ||
+                                  info.vendor == moonproto::HostVendor::Vibepollo ||
+                                  containsNoCase(xml, "SudoVDA");
+    info.supportsDoubleRefresh = info.vendor == moonproto::HostVendor::Apollo ||
+                                 info.vendor == moonproto::HostVendor::Vibepollo;
     info.displayModes = parseDisplayModes(xml);
     return info;
 }

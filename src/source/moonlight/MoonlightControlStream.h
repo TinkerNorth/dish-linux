@@ -95,17 +95,52 @@ class MoonlightControlStream {
     void sendControllerTouch(std::uint8_t controllerNumber, std::uint8_t eventType,
                              std::uint32_t pointerId, float x, float y, float pressure);
 
+    // ── Desktop input, touch/pen, and video FEC/IDR control (lock-free) ──────
+    void sendKeyboard(bool pressed, std::uint16_t winVk, std::uint8_t modifiers);
+    void sendMouseMoveAbs(std::int16_t x, std::int16_t y, std::int16_t refWidth,
+                          std::int16_t refHeight);
+    void sendMouseMoveRel(std::int16_t dx, std::int16_t dy);
+    void sendMouseButton(bool pressed, std::uint8_t button);
+    void sendMouseScroll(std::int16_t amount);
+    void sendMouseHScroll(std::int16_t amount);
+    void sendUtf8Text(const char* utf8, std::size_t utf8Len);
+    void sendRequestIdr();
+    void sendInvalidateRefFrames(std::int64_t firstFrame, std::int64_t lastFrame);
+    void sendFrameFecStatus(std::uint32_t frameIndex, std::uint16_t highestRcvdSeq,
+                            std::uint16_t nextContiguousSeq, std::uint16_t missingBeforeHighest,
+                            std::uint16_t totalData, std::uint16_t totalParity,
+                            std::uint16_t receivedData, std::uint16_t receivedParity,
+                            std::uint8_t fecPct, std::uint8_t blockIdx, std::uint8_t blockCount);
+
   private:
-    enum class CmdKind : std::uint8_t { Multi, Arrival, Replug, Motion, Battery, Touch };
+    enum class CmdKind : std::uint8_t {
+        Multi,
+        Arrival,
+        Replug,
+        Motion,
+        Battery,
+        Touch,
+        Keyboard,
+        MouseMoveAbs,
+        MouseMoveRel,
+        MouseButton,
+        MouseScroll,
+        MouseHScroll,
+        Utf8Text,
+        RequestIdr,
+        InvalidateRefFrames,
+        FrameFecStatus,
+    };
 
     struct OutboundCmd {
         CmdKind kind = CmdKind::Multi;
         std::uint8_t controllerNumber = 0;
         std::uint8_t subType = 0;      // controllerType / motionType / batteryState / touchEvent
-        std::uint8_t extraByte = 0;    // capabilities / batteryPercentage / leftTrigger
-        std::uint8_t rightTrigger = 0; // Multi
-        std::uint16_t activeMask = 0;  // Multi / Replug otherPadsMask
-        std::uint32_t flags = 0;       // Multi buttonFlags / Arrival supportedButtons / pointerId
+        std::uint8_t extraByte = 0;    // capabilities / batteryPercentage / leftTrigger / pressed
+        std::uint8_t rightTrigger = 0; // Multi / modifiers / fecPct
+        std::uint16_t activeMask = 0;  // Multi / Replug otherPadsMask / winVk
+        std::uint32_t flags =
+            0; // Multi buttonFlags / Arrival supportedButtons / pointerId / frameIndex
         std::int16_t lx = 0;
         std::int16_t ly = 0;
         std::int16_t rx = 0;
@@ -113,6 +148,13 @@ class MoonlightControlStream {
         float fx = 0.0F;
         float fy = 0.0F;
         float fz = 0.0F; // motion z / touch pressure
+        std::uint16_t u16a = 0;
+        std::uint16_t u16b = 0;
+        std::uint16_t u16c = 0;
+        std::uint16_t u16d = 0;
+        std::uint32_t u32b = 0;
+        std::uint8_t textLen = 0;
+        std::array<char, moonwire::kUtf8TextMaxBytes> text{};
     };
     static constexpr std::size_t kOutboundQueueCapacity = 512;
 

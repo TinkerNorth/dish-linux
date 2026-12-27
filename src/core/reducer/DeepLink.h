@@ -58,12 +58,13 @@ struct DeepLink {
 
 struct LaunchOptions {
     bool startInBackground = false;
+    bool handheldMode = false;
     std::string rawUri;
     std::optional<DeepLink> deepLink;
 
     bool operator==(const LaunchOptions& o) const {
-        return startInBackground == o.startInBackground && rawUri == o.rawUri &&
-               deepLink == o.deepLink;
+        return startInBackground == o.startInBackground && handheldMode == o.handheldMode &&
+               rawUri == o.rawUri && deepLink == o.deepLink;
     }
     bool operator!=(const LaunchOptions& o) const { return !(*this == o); }
 };
@@ -321,6 +322,10 @@ inline LaunchOptions parseLaunchArgs(const std::vector<std::string>& args) {
         const std::string& arg = args[i];
         if (arg == "--background") {
             out.startInBackground = true;
+            continue;
+        }
+        if (arg == "--handheld" || arg == "--gamescope") {
+            out.handheldMode = true;
             continue;
         }
         if (out.rawUri.empty() && detail::startsWithIgnoreCase(arg, "dish://")) {

@@ -22,6 +22,7 @@ namespace dish::qml {
 
 struct QmlLaunchOptions {
     bool startInBackground = false;
+    bool handheldMode = false;
     std::optional<reducer::DeepLink> initialDeepLink;
     source::SingleInstance* singleInstance = nullptr;
 };

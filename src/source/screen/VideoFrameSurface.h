@@ -10,7 +10,9 @@
 #pragma once
 
 #include "core/screen/HdrColorMath.h"
+#include "core/screen/ViewerLink.h"
 
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <array>
@@ -32,6 +34,32 @@ inline constexpr std::uint32_t kDrmFormatGr1616 = 0x32335247U; // 'GR32'
 inline constexpr std::uint32_t kDrmFormatNv12 = 0x3231564EU;   // 'NV12'
 inline constexpr std::uint32_t kDrmFormatP010 = 0x30313050U;   // 'P010'
 inline constexpr std::uint64_t kDrmFormatModInvalid = 0x00FFFFFFFFFFFFFFULL;
+
+// Monotonic process-wide epoch generator for DMA-BUF surface pools. Each
+// newly constructed decoder pool receives a distinct non-zero epoch so
+// render-thread EGLImageKHR caches flush immediately on reconnect/resolution
+// change without pinning old GEM BOs.
+inline std::uint64_t nextDmaBufPoolEpoch() noexcept {
+    static std::atomic<std::uint64_t> counter{0ULL};
+    return counter.fetch_add(1ULL, std::memory_order_relaxed) + 1ULL;
+}
+
+// Derives a stable underlying hardware buffer identity from a DMA-BUF fd's
+// kernel (st_dev, st_ino) pair via fstat(). Returns 0 if unavailable, which
+// instructs the renderer to bypass EGLImageKHR caching for that frame.
+inline std::uint64_t dmaBufFdSurfaceId(int fd) noexcept {
+    if (fd < 0) { return 0ULL; }
+    struct stat st{};
+    if (::fstat(fd, &st) != 0 || st.st_ino == 0U) { return 0ULL; }
+    std::uint64_t h =
+        (static_cast<std::uint64_t>(st.st_dev) << 32U) ^ static_cast<std::uint64_t>(st.st_ino);
+    h ^= h >> 30U;
+    h *= 0xBF58476D1CE4E5B9ULL;
+    h ^= h >> 27U;
+    h *= 0x94D049BB133111EBULL;
+    h ^= h >> 31U;
+    return h == 0ULL ? 1ULL : h;
+}
 
 enum class VideoPixelFormat : std::uint8_t {
     Nv12, // 8-bit 4:2:0 semi-planar (Y R8 + UV RG8)
@@ -117,6 +145,11 @@ struct DmaBufSurface {
     std::uint32_t codedWidth = 0U;
     std::uint32_t codedHeight = 0U;
     std::uint32_t planeCount = 0U;
+    // Underlying hardware surface identity (e.g. VASurfaceID or DMA-BUF inode
+    // hash). Zero means unknown identity -> bypass EGLImageKHR caching.
+    std::uint64_t surfaceId = 0ULL;
+    // Monotonic pool epoch; changes invalidate cached EGLImageKHR handles.
+    std::uint64_t poolEpoch = 0ULL;
     std::array<DmaBufPlane, 4> planes{};
     // Retains a pooled FFmpeg VA-API / V4L2-M2M AVFrame slot so the decoder
     // pool never overwrites this GPU surface while queued or sampled by Qt.
@@ -130,8 +163,11 @@ struct DmaBufSurface {
 
     DmaBufSurface(DmaBufSurface&& other) noexcept
         : drmFourcc(other.drmFourcc), codedWidth(other.codedWidth), codedHeight(other.codedHeight),
-          planeCount(other.planeCount), planes(other.planes), lease(std::move(other.lease)) {
+          planeCount(other.planeCount), surfaceId(other.surfaceId), poolEpoch(other.poolEpoch),
+          planes(other.planes), lease(std::move(other.lease)) {
         other.planeCount = 0U;
+        other.surfaceId = 0ULL;
+        other.poolEpoch = 0ULL;
         for (auto& p : other.planes) { p.fd = -1; }
     }
 
@@ -142,9 +178,13 @@ struct DmaBufSurface {
             codedWidth = other.codedWidth;
             codedHeight = other.codedHeight;
             planeCount = other.planeCount;
+            surfaceId = other.surfaceId;
+            poolEpoch = other.poolEpoch;
             planes = other.planes;
             lease = std::move(other.lease);
             other.planeCount = 0U;
+            other.surfaceId = 0ULL;
+            other.poolEpoch = 0ULL;
             for (auto& p : other.planes) { p.fd = -1; }
         }
         return *this;
@@ -158,6 +198,8 @@ struct DmaBufSurface {
             }
         }
         planeCount = 0U;
+        surfaceId = 0ULL;
+        poolEpoch = 0ULL;
         lease.reset();
     }
 };
@@ -252,6 +294,11 @@ class VideoFrameExchange {
         if (fd >= 0) { writeWakeEvent(fd); }
     }
 
+    // Wait-free hardware cursor mailbox published from LaneReceiver's 0x07
+    // CURSOR downlink and consumed by ScreenVideoItem on the GUI thread.
+    dish::screen::CursorMailbox& cursorMailbox() noexcept { return cursorMailbox_; }
+    const dish::screen::CursorMailbox& cursorMailbox() const noexcept { return cursorMailbox_; }
+
     // Consumer side (Qt render thread exclusively). Swaps in a newer frame if
     // available and returns a pointer that remains owned by the consumer until
     // the next acquireLatest(). Never races with publishClear() / clear().
@@ -340,6 +387,7 @@ class VideoFrameExchange {
 
     std::atomic<int> notifyFd_{-1};
     std::atomic<bool> allowDmaBuf_{true};
+    dish::screen::CursorMailbox cursorMailbox_;
 };
 
 } // namespace dish::source::screen

@@ -21,12 +21,18 @@
 #include "core/moonlight/MoonlightTriggerRumble.h"
 #include "core/moonlight/MoonlightWire.h"
 #include "core/moonlight/MoonlightXml.h"
+#include "core/screen/StreamClock.h"
+#include "core/screen/ViewerLink.h"
 #include "core/thread/LatestValue.h"
 #include "core/thread/TrackedMutex.h"
 #include "repository/MoonlightHostRepository.h"
 #include "source/moonlight/MoonlightControlStream.h"
 #include "source/moonlight/MoonlightHttp.h"
+#include "source/moonlight/MoonlightMediaReceiver.h"
 #include "source/moonlight/MoonlightRtspClient.h"
+#include "source/screen/ScreenAudioOutput.h"
+#include "source/screen/ScreenVideoDecoder.h"
+#include "source/screen/VideoFrameSurface.h"
 
 #include <QByteArray>
 #include <QHash>
@@ -79,9 +85,29 @@ class MoonlightSession : public QObject {
     const QString& refusalMessage() const { return refusalMessage_; }
 
     void start(const QString& appId, const QString& appName);
+    // Starts a full video + audio Play session backed by Dish's hardware video
+    // decoder and PipeWire/SDL2 audio output (D-98).
+    void startPlayStream(const QString& appId, const QString& appName,
+                         const moonrtsp::StreamConfig& desiredConfig,
+                         screen::VideoFrameExchange* frameExchange,
+                         const screen::VideoCapabilities& videoCaps,
+                         PriorityRequester* priority = nullptr);
+    bool isPlayStreaming() const noexcept {
+        return playMode_ && linkState_ == MoonlightLinkState::Live;
+    }
     // `handBackApp` forces the /cancel a normal teardown only sends for an app
     // that never went live: the LAST unbind must not strand a running app.
     void stop(bool handBackApp = false);
+
+    // ── Desktop input forwarding (lock-free, safe from GUI/input threads) ────
+    void sendKeyboard(bool pressed, std::uint16_t winVk, std::uint8_t modifiers);
+    void sendMouseMoveAbs(std::int16_t x, std::int16_t y, std::int16_t refWidth,
+                          std::int16_t refHeight);
+    void sendMouseMoveRel(std::int16_t dx, std::int16_t dy);
+    void sendMouseButton(bool pressed, std::uint8_t button);
+    void sendMouseScroll(std::int16_t amount);
+    void sendMouseHScroll(std::int16_t amount);
+    void sendUtf8Text(const QString& text);
 
     // ── Controllers riding this session (reference counting lives here) ──────
     // Assigns the lowest free controller number and announces the pad, either
@@ -143,6 +169,12 @@ class MoonlightSession : public QObject {
         motionGate_.clear(controllerNumber);
     }
 
+    // Read-only telemetry counters for the live Moonlight Play pipeline
+    // (GUI thread only; returns nullptr when controller-only or stopped).
+    const dish::screen::ViewerCounters* activePlayCounters() const noexcept {
+        return mediaPipeline_ != nullptr ? mediaPipeline_->counters.get() : nullptr;
+    }
+
     // Host->client actuation, delivered on the control stream's service thread:
     // a handler touches nothing that belongs to the Qt thread. The controller
     // number is carried through: a session drives up to four pads, so an event
@@ -157,8 +189,17 @@ class MoonlightSession : public QObject {
                                              std::uint16_t weak)>;
     using LedHandler = std::function<void(std::uint8_t controllerNumber, std::uint8_t r,
                                           std::uint8_t g, std::uint8_t b)>;
+    using TriggerEffectsHandler =
+        std::function<void(std::uint8_t controllerNumber, const std::array<std::uint8_t, 11>& left,
+                           const std::array<std::uint8_t, 11>& right)>;
+    using PlayerLedsHandler =
+        std::function<void(std::uint8_t controllerNumber, std::uint8_t ledMask)>;
+    using HdrModeHandler = std::function<void(bool enabled, const moonwire::HdrMetadata& meta)>;
     void setRumbleHandler(RumbleHandler handler);
     void setLedHandler(LedHandler handler);
+    void setTriggerEffectsHandler(TriggerEffectsHandler handler);
+    void setPlayerLedsHandler(PlayerLedsHandler handler);
+    void setHdrModeHandler(HdrModeHandler handler);
 
   signals:
     void linkStateChanged();
@@ -330,12 +371,52 @@ class MoonlightSession : public QObject {
     int rtspCseq_ = 1;
 
     // The RTP hole-punch senders, alive only while Streaming. Non-blocking POSIX
-    // sockets drained via recvmmsg on MoonlightRx so incoming RTP traffic never
-    // wakes the Qt GUI thread.
+    // sockets drained via recvmmsg on MoonlightRx in controller-only mode, or
+    // consumed directly by MoonlightMediaReceiver during full Play streaming.
     int rtpVideoFd_ = -1;
     int rtpAudioFd_ = -1;
     QTimer* rtpPingTimer_ = nullptr;
     std::uint32_t rtpPingSequence_ = 0;
+
+    // Full Play media decode pipeline (active only when playMode_ == true).
+    struct MediaPipeline {
+        // Immutable callback contexts owned by MediaPipeline so MediaReceive
+        // and VideoDecode never dereference MoonlightSession::mediaPipeline_.
+        struct ReceiverWakeCtx {
+            int decoderWakeFd = -1;
+            int audioWakeFd = -1;
+            MoonlightControlStream* control = nullptr;
+        };
+        struct DecoderWakeCtx {
+            MoonlightControlStream* control = nullptr;
+        };
+
+        int decoderWakeFd = -1;
+        int audioWakeFd = -1;
+        ReceiverWakeCtx rxCtx{};
+        DecoderWakeCtx decCtx{};
+        std::unique_ptr<dish::screen::StreamClock> clock;
+        std::unique_ptr<dish::screen::DecoderLink> decoderLink;
+        std::unique_ptr<dish::screen::SoundLink> soundLink;
+        std::unique_ptr<dish::screen::ViewerCounters> counters;
+        std::unique_ptr<MoonlightMediaReceiver> receiver;
+        std::unique_ptr<screen::ScreenVideoDecoder> decoder;
+        std::unique_ptr<screen::ScreenAudioOutput> audio;
+
+        ~MediaPipeline();
+    };
+    void startMediaPipeline();
+    void stopMediaPipeline();
+
+    bool playMode_ = false;
+    std::atomic<bool> hdr10Active_{false};
+    moonrtsp::StreamConfig desiredPlayStream_{};
+    moonrtsp::DescribeCaps describeCaps_{};
+    std::uint32_t hostCodecModeSupport_ = 0U;
+    screen::VideoFrameExchange* frameExchange_ = nullptr;
+    screen::VideoCapabilities videoCaps_{};
+    PriorityRequester* mediaPriority_ = nullptr;
+    std::unique_ptr<MediaPipeline> mediaPipeline_;
 
     // Written from the control-stream receive thread, read from the input
     // thread; the gate carries its own lock.
@@ -347,6 +428,9 @@ class MoonlightSession : public QObject {
     struct DirectHandlers {
         RumbleHandler rumble;
         LedHandler led;
+        TriggerEffectsHandler triggerEffects;
+        PlayerLedsHandler playerLeds;
+        HdrModeHandler hdrMode;
     };
     thread::TrackedMutex handlersMtx_{"moonlight.handlers"};
     DirectHandlers handlersDraft_;

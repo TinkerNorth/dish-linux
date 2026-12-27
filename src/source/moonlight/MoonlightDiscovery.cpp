@@ -25,11 +25,11 @@ constexpr std::uint16_t kClassInQu = 0x8001;
 
 std::uint16_t read16(const std::uint8_t* p) { return bits::loadBe16(p); }
 
-std::vector<std::uint8_t> buildQuery() {
+std::vector<std::uint8_t> buildQueryFor(const char* service, const char* proto) {
     std::vector<std::uint8_t> q;
     const std::uint8_t header[12] = {0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0};
     q.insert(q.end(), header, header + 12);
-    for (const char* label : {"_nvstream", "_tcp", "local"}) {
+    for (const char* label : {service, proto, "local"}) {
         const auto len = static_cast<std::uint8_t>(std::strlen(label));
         q.push_back(len);
         q.insert(q.end(), label, label + len);
@@ -121,9 +121,11 @@ QList<DiscoveredMoonlightHost> MoonlightDiscovery::discover(int timeoutMs,
                                                             const std::atomic<bool>* cancel) {
     QList<DiscoveredMoonlightHost> result;
     QSet<QString> seen;
-    // Keyed on the address alone: a Moonlight host serves one session, whatever ports it names.
+    const int halfBudget = std::max(300, timeoutMs / 2);
+    // Scan _nvstream._tcp.local. (Sunshine, Apollo, Vibepollo, Wolf, Satellite
+    // GameStream mode) and _punktfunk._udp.local. (Punktfunk).
     net::mdnsScan(
-        buildQuery(), timeoutMs,
+        buildQueryFor("_nvstream", "_tcp"), halfBudget,
         [&](const std::uint8_t* p, std::size_t n) {
             const auto host = detail::parseMoonlightResponse(p, n);
             if (!host) { return false; }
@@ -133,6 +135,27 @@ QList<DiscoveredMoonlightHost> MoonlightDiscovery::discover(int timeoutMs,
             return true;
         },
         cancel);
+    if (cancel == nullptr || !cancel->load(std::memory_order_relaxed)) {
+        net::mdnsScan(
+            buildQueryFor("_punktfunk", "_udp"), halfBudget,
+            [&](const std::uint8_t* p, std::size_t n) {
+                auto host = detail::parseMoonlightResponse(p, n);
+                if (!host) { return false; }
+                host->vendor = moonproto::HostVendor::Punktfunk;
+                if (seen.contains(host->address)) {
+                    for (auto& existing : result) {
+                        if (existing.address == host->address) {
+                            existing.vendor = moonproto::HostVendor::Punktfunk;
+                        }
+                    }
+                    return false;
+                }
+                seen.insert(host->address);
+                result.append(*host);
+                return true;
+            },
+            cancel);
+    }
     return result;
 }
 

@@ -31,6 +31,7 @@
 #include "core/screen/ViewerLink.h"
 #include "source/screen/ScreenMediaSocket.h"
 #include "source/screen/VideoFrameSurface.h"
+#include "source/system/ThreadPriority.h"
 
 #include <array>
 #include <atomic>
@@ -46,6 +47,7 @@ namespace dish::source::screen {
 enum class VideoCodecId : std::uint8_t {
     H264,
     Hevc,
+    Av1,
 };
 
 enum class DecoderBackend : std::uint8_t {
@@ -61,7 +63,15 @@ enum class DecoderBackend : std::uint8_t {
 };
 
 constexpr const char* videoCodecWireName(VideoCodecId codec) noexcept {
-    return codec == VideoCodecId::Hevc ? "hevc" : "h264";
+    switch (codec) {
+    case VideoCodecId::Av1:
+        return "av1";
+    case VideoCodecId::Hevc:
+        return "hevc";
+    case VideoCodecId::H264:
+        return "h264";
+    }
+    return "h264";
 }
 
 constexpr const char* decoderBackendName(DecoderBackend backend) noexcept {
@@ -93,6 +103,7 @@ struct ProbedVideoCodec {
     std::string wireName;
     std::vector<DecoderBackend> backends; // Ordered highest-priority first
     bool hdr10 = false;                   // True iff HW Main10 + P010 decode probed cleanly
+    bool chroma444 = false;               // True iff YUV 4:4:4 decode path supported
 };
 
 struct VideoCapabilities {
@@ -152,7 +163,8 @@ class ScreenVideoDecoder {
                        const dish::screen::StreamClock& clock, VideoFrameExchange& exchange,
                        const Callbacks& callbacks, int externalWakeFd = -1,
                        bool streamHdr10 = false,
-                       std::uint32_t maxFrameBytes = kDefaultMaxFrameBytes);
+                       std::uint32_t maxFrameBytes = kDefaultMaxFrameBytes,
+                       const PriorityRequester* priority = nullptr);
     ~ScreenVideoDecoder();
 
     ScreenVideoDecoder(const ScreenVideoDecoder&) = delete;
@@ -191,6 +203,7 @@ class ScreenVideoDecoder {
     bool ownsWakeFd_ = true;
     bool streamHdr10_ = false;
     std::uint32_t maxFrameBytes_ = kDefaultMaxFrameBytes;
+    const PriorityRequester* priority_ = nullptr;
     std::atomic<bool> stopping_{false};
     std::atomic<bool> failed_{false};
     std::atomic<DecoderBackend> activeBackend_{DecoderBackend::Software};

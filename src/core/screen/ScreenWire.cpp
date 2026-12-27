@@ -175,7 +175,8 @@ std::size_t encodeAudio(const AudioHeader& header, std::span<const std::uint8_t>
     if (primary.empty() || bytes > kMediaInnerMaxBytes || out.size() < bytes) { return 0U; }
     if (!beginMessage(out, MediaKind::Audio, kAudioHeaderBytes)) { return 0U; }
     std::uint8_t* p = out.data();
-    p[1] = previous.empty() ? std::uint8_t{0} : kAudioFlagRedundant;
+    p[1] = bits::lowByte((previous.empty() ? 0U : bits::u32(kAudioFlagRedundant)) |
+                         (header.pcm16 ? bits::u32(kAudioFlagPcm16) : 0U));
     bits::storeBe16(p + 2, static_cast<std::uint16_t>(primary.size()));
     bits::storeBe32(p + 4, header.seq);
     bits::storeBe32(p + 8, header.sendTimeUs);
@@ -197,6 +198,7 @@ std::optional<AudioMessage> decodeAudio(std::span<const std::uint8_t> inner) noe
     out.header.seq = bits::loadBe32(p + 4);
     out.header.sendTimeUs = bits::loadBe32(p + 8);
     out.header.captureAgeUs = bits::loadBe32(p + 12);
+    out.header.pcm16 = bits::anySet(p[1], kAudioFlagPcm16);
     out.primary = packets.first(primaryBytes);
     if (bits::anySet(p[1], kAudioFlagRedundant)) { out.previous = packets.subspan(primaryBytes); }
     return out;
@@ -261,15 +263,18 @@ std::optional<EndMessage> decodeEnd(std::span<const std::uint8_t> inner) noexcep
 }
 
 std::size_t encodeCursor(const CursorMessage& cursor, std::span<std::uint8_t> out) noexcept {
-    const std::size_t headerBytes =
-        kCursorHeaderBytes + (cursor.hasShape ? kCursorShapeHeaderBytes : 0U);
+    const bool useStandard = cursor.standardShape && !cursor.hasShape;
+    const std::size_t headerBytes = kCursorHeaderBytes +
+                                    (cursor.hasShape ? kCursorShapeHeaderBytes : 0U) +
+                                    (useStandard ? 1U : 0U);
     const std::size_t totalBytes = headerBytes + (cursor.hasShape ? cursor.shapeData.size() : 0U);
     if (totalBytes > kMediaInnerMaxBytes || !beginMessage(out, MediaKind::Cursor, totalBytes)) {
         return 0U;
     }
     std::uint8_t* p = out.data();
     p[1] = bits::lowByte((cursor.visible ? bits::u32(kCursorFlagVisible) : 0U) |
-                         (cursor.hasShape ? bits::u32(kCursorFlagHasShape) : 0U));
+                         (cursor.hasShape ? bits::u32(kCursorFlagHasShape) : 0U) |
+                         (useStandard ? bits::u32(kCursorFlagStandardShape) : 0U));
     bits::storeBe16(p + 2, cursor.shapeGen);
     bits::storeBe16(p + 4, bits::asUint16(cursor.x));
     bits::storeBe16(p + 6, bits::asUint16(cursor.y));
@@ -284,6 +289,8 @@ std::size_t encodeCursor(const CursorMessage& cursor, std::span<std::uint8_t> ou
             std::copy(cursor.shapeData.begin(), cursor.shapeData.end(),
                       out.begin() + static_cast<std::ptrdiff_t>(headerBytes));
         }
+    } else if (useStandard) {
+        p[12] = cursor.standardShapeId;
     }
     return totalBytes;
 }
@@ -294,11 +301,17 @@ std::optional<CursorMessage> decodeCursor(std::span<const std::uint8_t> inner) n
     CursorMessage out;
     out.visible = bits::anySet(p[1], kCursorFlagVisible);
     out.hasShape = bits::anySet(p[1], kCursorFlagHasShape);
+    out.standardShape = !out.hasShape && bits::anySet(p[1], kCursorFlagStandardShape);
     out.shapeGen = bits::loadBe16(p + 2);
     out.x = bits::asInt16(bits::loadBe16(p + 4));
     out.y = bits::asInt16(bits::loadBe16(p + 6));
     out.hotspotX = bits::loadBe16(p + 8);
     out.hotspotY = bits::loadBe16(p + 10);
+    if (out.standardShape) {
+        if (inner.size() < kCursorHeaderBytes + 1U) { return std::nullopt; }
+        out.standardShapeId = p[12];
+        return out;
+    }
     if (!out.hasShape) { return out; }
     constexpr std::size_t kFullHeaderBytes = kCursorHeaderBytes + kCursorShapeHeaderBytes;
     if (inner.size() < kFullHeaderBytes) { return std::nullopt; }
