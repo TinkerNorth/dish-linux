@@ -87,6 +87,7 @@ SpeakerPlayoutEngine::~SpeakerPlayoutEngine() {
 void SpeakerPlayoutEngine::dispatchControl(ControlOp& op) {
     if (dispatch_ == PlayoutDispatch::Inline) {
         applyControl(op);
+        op.ack.acquire();
         return;
     }
     while (!controlQueue_.push([&](ControlOp*& slot) { slot = &op; })) {
@@ -94,7 +95,7 @@ void SpeakerPlayoutEngine::dispatchControl(ControlOp& op) {
         std::this_thread::yield();
     }
     wake_.notify();
-    op.ackWake.sleepUnless([&op] { return op.done.load(std::memory_order_acquire); });
+    op.ack.acquire();
 }
 
 void SpeakerPlayoutEngine::applyControl(ControlOp& op) {
@@ -112,8 +113,9 @@ void SpeakerPlayoutEngine::applyControl(ControlOp& op) {
             }
         }
     }
-    op.done.store(true, std::memory_order_release);
-    op.ackWake.notify();
+    // Must be the worker's final access to `op`: caller may immediately return
+    // and pop `op` from its stack once ack.acquire() unblocks.
+    op.ack.release();
 }
 
 void SpeakerPlayoutEngine::drainControlOnWorker() {

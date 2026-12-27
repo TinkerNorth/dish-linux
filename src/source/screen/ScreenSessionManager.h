@@ -156,7 +156,6 @@ class ScreenSessionManager : public QObject {
 
   Q_SIGNALS:
     void stateChanged();
-    void frameAvailable();
     void statsChanged();
     void raisePlayWindowRequested();
 

@@ -44,6 +44,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <semaphore>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -169,8 +170,7 @@ class SpeakerPlayoutEngine {
         Voice* addVoice = nullptr;
         int removeHandle = kNoAudioDevice;
         std::unique_ptr<Voice> removedVoice;
-        std::atomic<bool> done{false};
-        thread::WorkerWake ackWake;
+        std::binary_semaphore ack{0};
     };
 
     void dispatchControl(ControlOp& op);

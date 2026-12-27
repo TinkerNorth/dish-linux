@@ -170,6 +170,11 @@ qt_standard_project_setup(REQUIRES 6.7)
 # Optional: without qttools the .ts → .qm step is skipped and every qsTr()
 # falls back to its English source string, which still builds a working app.
 find_package(Qt6 6.7 QUIET OPTIONAL_COMPONENTS LinguistTools)
+# Optional QRhi private headers (present in aqt Qt 6.12, Flatpak KDE SDK, AppImage,
+# and distros with qt6-base-private-dev): enables persistent QRhiTexture uploads on
+# non-OpenGL RHI (Vulkan) without breaking minimal distro .deb/.rpm builds.
+set(QT_NO_PRIVATE_MODULE_WARNING ON)
+find_package(Qt6 6.7 QUIET OPTIONAL_COMPONENTS GuiPrivate)
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SODIUM REQUIRED IMPORTED_TARGET libsodium)
@@ -1075,6 +1080,10 @@ else()
 endif()
 
 target_link_libraries(Dish PRIVATE dish_kit_face dish_kit_faceplugin Qt6::Quick Qt6::Qml Qt6::QuickControls2)
+if(TARGET Qt6::GuiPrivate)
+    target_link_libraries(Dish PRIVATE Qt6::GuiPrivate)
+    target_compile_definitions(Dish PRIVATE DISH_HAS_QRHI=1)
+endif()
 
 # --------------------------------------------------------------------------
 # Translations (Qt Linguist)

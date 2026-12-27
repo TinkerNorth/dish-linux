@@ -472,8 +472,7 @@ TEST_CASE("a family without the surface writes nothing and counts the refusal", 
 
 TEST_CASE("the fd writer hands the node the report exactly as built", "[output-worker][hid]") {
     PipePad pipe;
-    dish::thread::TrackedMutex writeMtx{"hid.write"};
-    FdReportWriter writer(pipe.node(), &writeMtx);
+    FdReportWriter writer(pipe.node());
     const std::array<std::uint8_t, 3> report{0x05, 0x11, 0x22};
     CHECK(writer.write(report.data(), report.size()));
     CHECK_FALSE(writer.write(report.data(), 0));
@@ -485,8 +484,7 @@ TEST_CASE("the fd writer hands the node the report exactly as built", "[output-w
 }
 
 TEST_CASE("the fd writer refuses a node that is not open", "[output-worker][hid]") {
-    dish::thread::TrackedMutex writeMtx{"hid.write"};
-    FdReportWriter writer(-1, &writeMtx);
+    FdReportWriter writer(-1);
     const std::array<std::uint8_t, 3> report{0x05, 0x11, 0x22};
     CHECK_FALSE(writer.write(report.data(), report.size()));
 }
@@ -503,26 +501,24 @@ TEST_CASE("a feature write that failed because the device left says the pad is g
 TEST_CASE("the fd writer reports a feature write the node refuses", "[output-worker][hid]") {
     // A pipe takes no HIDIOCSFEATURE, the way a node that is no hidraw would not.
     PipePad pipe;
-    dish::thread::TrackedMutex writeMtx{"hid.write"};
-    FdReportWriter writer(pipe.node(), &writeMtx);
+    FdReportWriter writer(pipe.node());
     const std::array<std::uint8_t, 3> report{0x01, 0x87, 0x03};
     CHECK(writer.writeFeature(report.data(), report.size()) == FeatureWrite::Refused);
     CHECK(writer.writeFeature(report.data(), 0) == FeatureWrite::Refused);
     CHECK(writer.writeFeature(nullptr, report.size()) == FeatureWrite::Refused);
-    FdReportWriter closed(-1, &writeMtx);
+    FdReportWriter closed(-1);
     CHECK(closed.writeFeature(report.data(), report.size()) == FeatureWrite::Refused);
 }
 
 TEST_CASE("the fd writer keeps the errno of the write that failed", "[output-worker][hid]") {
     PipePad pipe;
-    dish::thread::TrackedMutex writeMtx{"hid.write"};
     const std::array<std::uint8_t, 3> report{0x05, 0x11, 0x22};
     // The pipe's read end takes no write, the way a node opened for reading would not.
-    FdReportWriter readOnly(pipe.pad(), &writeMtx);
+    FdReportWriter readOnly(pipe.pad());
     CHECK_FALSE(readOnly.write(report.data(), report.size()));
     CHECK(readOnly.lastError() == static_cast<std::uint32_t>(EBADF));
     SECTION("a feature report the node is no hidraw for") {
-        FdReportWriter writer(pipe.node(), &writeMtx);
+        FdReportWriter writer(pipe.node());
         CHECK(writer.writeFeature(report.data(), report.size()) == FeatureWrite::Refused);
         CHECK(writer.lastError() == static_cast<std::uint32_t>(ENOTTY));
         SECTION("a write that goes clears it") {

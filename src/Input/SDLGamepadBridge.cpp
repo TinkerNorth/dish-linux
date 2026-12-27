@@ -146,23 +146,23 @@ void SDLGamepadBridge::stop() {
 
 void SDLGamepadBridge::hostBatteryLoop() {
     const thread::ScopedThreadRole role(thread::ThreadRole::Other);
-    while (running_.load(std::memory_order_acquire)) {
+    while (running_.load(std::memory_order_seq_cst)) {
         const util::BatteryReading reading = util::readHostBattery();
         hostBatteryPacked_.store(packBattery(reading.level, reading.status),
                                  std::memory_order_release);
         const auto deadline = std::chrono::steady_clock::now() + kBatteryPollInterval;
         hostBatteryWake_.sleepUnlessUntil(
-            [this] { return !running_.load(std::memory_order_acquire); }, deadline);
+            [this] { return !running_.load(std::memory_order_seq_cst); }, deadline);
     }
 }
 
 void SDLGamepadBridge::drainRetiredInputs() const {
+    std::lock_guard<thread::TrackedMutex> lock(retiredInputsMtx_);
     const Inputs* retired = nullptr;
     while (retiredInputs_.pop(retired)) { delete retired; }
 }
 
 QList<SDLGamepadBridge::Device> SDLGamepadBridge::devices() const {
-    drainRetiredInputs();
     std::lock_guard<thread::TrackedMutex> lock(devicesMtx_);
     if (auto next = devicesBox_.take()) { devices_ = std::move(*next); }
     QList<Device> out = devices_;
@@ -655,27 +655,31 @@ void SDLGamepadBridge::postRumble(GamepadInputProcessor::DeviceIndex device,
 }
 
 void SDLGamepadBridge::setSuppressedDeviceIds(const std::unordered_set<std::string>& ids) {
-    drainRetiredInputs();
     {
         std::lock_guard<thread::TrackedMutex> lock(inputsMtx_);
         inputsDraft_.suppressed = ids;
         inputsBox_.publish(std::make_unique<const Inputs>(inputsDraft_));
     }
+    drainRetiredInputs();
     wakeIdle();
 }
 
 void SDLGamepadBridge::setJoystickRemap(int vendorId, int productId, const JoystickRemap& remap) {
+    {
+        std::lock_guard<thread::TrackedMutex> lock(inputsMtx_);
+        inputsDraft_.remaps[{vendorId, productId}] = remap;
+        inputsBox_.publish(std::make_unique<const Inputs>(inputsDraft_));
+    }
     drainRetiredInputs();
-    std::lock_guard<thread::TrackedMutex> lock(inputsMtx_);
-    inputsDraft_.remaps[{vendorId, productId}] = remap;
-    inputsBox_.publish(std::make_unique<const Inputs>(inputsDraft_));
 }
 
 void SDLGamepadBridge::clearJoystickRemap(int vendorId, int productId) {
+    {
+        std::lock_guard<thread::TrackedMutex> lock(inputsMtx_);
+        inputsDraft_.remaps.erase({vendorId, productId});
+        inputsBox_.publish(std::make_unique<const Inputs>(inputsDraft_));
+    }
     drainRetiredInputs();
-    std::lock_guard<thread::TrackedMutex> lock(inputsMtx_);
-    inputsDraft_.remaps.erase({vendorId, productId});
-    inputsBox_.publish(std::make_unique<const Inputs>(inputsDraft_));
 }
 
 void SDLGamepadBridge::setJoystickCaptureEnabled(bool enabled) {

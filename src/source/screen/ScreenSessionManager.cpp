@@ -598,7 +598,6 @@ void ScreenSessionManager::onFrameEventReadable() {
     lastFrameMs_ = steadyNowMs();
     updatePictureWakeHold();
     if (frameWakeCallback_) { frameWakeCallback_(); }
-    Q_EMIT frameAvailable();
     if (firstFrame) { Q_EMIT stateChanged(); }
 }
 
@@ -1094,7 +1093,8 @@ bool ScreenSessionManager::startVideoDecoderOn(ActiveStream& active, const QStri
     };
     active.decoder = std::make_unique<ScreenVideoDecoder>(
         *codecId, probed->backends, video.fps > 0 ? static_cast<std::uint32_t>(video.fps) : 60U,
-        *active.decoderLink, *active.clock, frameExchange_, decCbs, active.decoderWakeFd);
+        *active.decoderLink, *active.clock, frameExchange_, decCbs, active.decoderWakeFd,
+        active.maxFrameBytes);
     if (!active.decoder->start()) {
         active.decoder.reset();
         records_[connectionId].localPictureEnd = dish::screen::PlayEndKind::CouldNotShow;

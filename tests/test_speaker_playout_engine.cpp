@@ -16,11 +16,18 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
+#include <atomic>
+#include <chrono>
 #include <cstdint>
+#include <cstring>
 #include <memory>
+#include <thread>
 #include <vector>
 
 using dish::audio::RefusedSlots;
+using dish::source::audio::AudioDeviceGateway;
+using dish::source::audio::kNoAudioDevice;
 using dish::source::audio::PlayoutDispatch;
 using dish::source::audio::PlayoutLane;
 using dish::source::audio::SpeakerPlayoutEngine;
@@ -501,4 +508,103 @@ TEST_CASE("a refused voice reopens once its endpoint width changes", "[audio][pl
     auto* playback = h.gateway.playbackFor("ds5");
     REQUIRE(playback != nullptr);
     CHECK(playback->channels == 4);
+}
+
+TEST_CASE("Worker dispatch: concurrent reconcile add/remove cycles and frame delivery stay UAF- "
+          "and deadlock-free",
+          "[audio][playout][worker][stress]") {
+    class ConcurrentGateway final : public AudioDeviceGateway {
+      public:
+        std::vector<std::string> captureDeviceNames() override { return {}; }
+        std::vector<std::string> playbackDeviceNames() override { return {"ds5"}; }
+        int playbackDeviceChannels(const std::string&) override { return 4; }
+        int openCapture(const std::string&,
+                        std::function<void(const std::int16_t*, std::size_t)>) override {
+            return kNoAudioDevice;
+        }
+        void closeCapture(int) override {}
+        int openPlayback(const std::string&, int) override {
+            return nextHandle_.fetch_add(1, std::memory_order_relaxed);
+        }
+        void closePlayback(int) override { closes_.fetch_add(1U, std::memory_order_relaxed); }
+        bool queuePlayback(int, const std::int16_t*, std::size_t) override {
+            queued_.fetch_add(1U, std::memory_order_relaxed);
+            return true;
+        }
+        std::size_t queuedPlaybackBytes(int) override { return 3840U; }
+        void resumePlayback(int) override {}
+
+        std::uint64_t queued() const noexcept { return queued_.load(std::memory_order_relaxed); }
+        std::uint64_t closes() const noexcept { return closes_.load(std::memory_order_relaxed); }
+
+      private:
+        std::atomic<int> nextHandle_{1};
+        std::atomic<std::uint64_t> queued_{0U};
+        std::atomic<std::uint64_t> closes_{0U};
+    };
+
+    class FastDecoder final : public dish::audio::IAudioDecoder {
+      public:
+        std::size_t decode(const std::uint8_t*, std::size_t, std::int16_t* pcmOut,
+                           std::size_t maxFrames) override {
+            const auto target = static_cast<std::size_t>(dish::proto::kAudioFrameSamples);
+            const std::size_t frames = maxFrames < target ? maxFrames : target;
+            std::memset(pcmOut, 0, frames * 2U * sizeof(std::int16_t));
+            return frames;
+        }
+        std::size_t conceal(std::int16_t* pcmOut, std::size_t maxFrames) override {
+            return decode(nullptr, 0U, pcmOut, maxFrames);
+        }
+        std::size_t decodeFec(const std::uint8_t* opus, std::size_t opusLen, std::int16_t* pcmOut,
+                              std::size_t maxFrames) override {
+            return decode(opus, opusLen, pcmOut, maxFrames);
+        }
+    };
+
+    ConcurrentGateway gw;
+    SpeakerPlayoutEngine engine(
+        &gw,
+        []() -> std::unique_ptr<dish::audio::IAudioDecoder> {
+            return std::make_unique<FastDecoder>();
+        },
+        PlayoutDispatch::Worker);
+
+    const SpeakerVoiceTarget speaker =
+        Harness::voice("sat", 0, "slot", "ds5", PlayoutLane::Speaker, 4);
+    const SpeakerVoiceTarget haptic =
+        Harness::voice("sat", 0, "slot", "ds5", PlayoutLane::Haptic, 4);
+
+    std::atomic<bool> stopProducers{false};
+    const std::array<std::uint8_t, 24> opus{0xF8U, 0x01U, 0x02U};
+    auto producerFn = [&](PlayoutLane lane) {
+        std::uint16_t seq = 1U;
+        while (!stopProducers.load(std::memory_order_acquire)) {
+            engine.deliver("sat", 0, lane, seq++, opus.data(), opus.size());
+            std::this_thread::yield();
+        }
+    };
+    std::thread speakerRx(producerFn, PlayoutLane::Speaker);
+    std::thread hapticRx(producerFn, PlayoutLane::Haptic);
+
+    // Rapid add/remove ControlOp handoffs across the stack-allocated ControlOp
+    // + MpscQueue + WorkerWake path under concurrent frame delivery.
+    for (int i = 0; i < 150; ++i) {
+        engine.reconcile({speaker, haptic});
+        engine.reconcile({speaker});
+        engine.reconcile({});
+    }
+    engine.reconcile({speaker, haptic});
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (gw.queued() < 10U && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+
+    stopProducers.store(true, std::memory_order_release);
+    speakerRx.join();
+    hapticRx.join();
+    engine.reconcile({});
+
+    CHECK(gw.closes() >= 300U);
+    CHECK(gw.queued() >= 10U);
 }

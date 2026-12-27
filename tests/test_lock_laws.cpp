@@ -103,9 +103,8 @@ constexpr std::array<LockName, 0> kScreenAudioMayAcquire{};
 
 constexpr std::array<LockName, 0> kPlayoutMayAcquire{};
 
-// The Linux sendto is MSG_DONTWAIT and carries no marker. A Direct pad's hidraw write holds
-// hid.write on the claim's output worker, off every role here, and the rig's fake gateway never
-// reaches it.
+// The Linux sendto is MSG_DONTWAIT and carries no marker, and a Direct pad's
+// hidraw output writer is single-writer with zero locks across blocking I/O.
 constexpr std::array<LockPair, 0> kBlockingMayHold{};
 
 constexpr std::array<LockPair, 0> kOrderMayNest{};
@@ -1001,9 +1000,13 @@ TEST_CASE("lock law 9: SpeakerPlayoutEngine takes zero locks on Playout and Rece
                 engine.deliver(speaker.connectionId, 0, PlayoutLane::Haptic, seq, opus.data(),
                                opus.size());
             });
-            for (int i = 0; i < 6; ++i) {
-                std::this_thread::sleep_for(25ms);
-                engine.reconcile({speaker, haptic});
+            for (int i = 0; i < 8; ++i) {
+                std::this_thread::sleep_for(15ms);
+                if ((i % 2) == 0) {
+                    engine.reconcile({speaker});
+                } else {
+                    engine.reconcile({speaker, haptic});
+                }
             }
             const auto deadline = hp::Clock::now() + 2s;
             while (gw.queued() < 20U && hp::Clock::now() < deadline) {

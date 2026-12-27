@@ -637,8 +637,6 @@ AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
     if (auto* screen = model_->screenManager()) {
         QObject::connect(screen, &source::screen::ScreenSessionManager::stateChanged, this,
                          &AppViewModel::screenStateChanged);
-        QObject::connect(screen, &source::screen::ScreenSessionManager::frameAvailable, this,
-                         &AppViewModel::screenFrameAvailable);
         QObject::connect(screen, &source::screen::ScreenSessionManager::statsChanged, this,
                          &AppViewModel::screenStatsChanged);
         QObject::connect(screen, &source::screen::ScreenSessionManager::raisePlayWindowRequested,

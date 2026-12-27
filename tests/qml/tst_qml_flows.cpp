@@ -980,7 +980,6 @@ class QmlFlowApp final : public QObject {
     void reportReadyChanged();
     void controllerCaptureChanged();
     void screenStateChanged();
-    void screenFrameAvailable();
     void screenStatsChanged();
     void playTelemetryHudEnabledChanged();
     void raisePlayWindowRequested();

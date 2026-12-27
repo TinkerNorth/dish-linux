@@ -702,7 +702,7 @@ ClaimResult HidrawGateway::claim(const UsbDeviceInfo& device,
     const bool receiverSlot = device.model.isReceiver();
     auto claimed = std::make_unique<Claimed>();
     if (isSteam2015 && receiverSlot) {
-        FdReportWriter writer(fd, &claimed->writeMtx);
+        FdReportWriter writer(fd);
         if (!askSteamReceiverSlot(writer)) {
             ::close(fd);
             return ClaimResult::fail(reducer::DirectClaimFailure::InitFailed,
@@ -933,18 +933,18 @@ HidrawGateway::Claimed* HidrawGateway::claimedFor(int syntheticId) const {
     return it == claimed_.end() ? nullptr : it->second.get();
 }
 
-// The claim's own node and write lock; the manager stops the worker that holds the writer before
+// The claim's own node; the manager stops the worker that holds the writer before
 // it releases the claim, which is what closes the node.
 std::unique_ptr<HidReportWriter> HidrawGateway::openReportWriter(int syntheticId) {
     Claimed* c = claimedFor(syntheticId);
     if (c == nullptr || c->fd < 0) { return UsbDeviceGateway::openReportWriter(syntheticId); }
-    return std::make_unique<FdReportWriter>(c->fd, &c->writeMtx);
+    return std::make_unique<FdReportWriter>(c->fd);
 }
 
 bool HidrawGateway::writeOutputReport(int syntheticId, const std::uint8_t* data, std::size_t len) {
     Claimed* c = claimedFor(syntheticId);
     if (c == nullptr) { return false; }
-    return FdReportWriter(c->fd, &c->writeMtx).write(data, len);
+    return FdReportWriter(c->fd).write(data, len);
 }
 
 } // namespace dish::source::usb

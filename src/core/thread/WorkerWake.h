@@ -16,16 +16,17 @@ namespace dish::thread {
 class WorkerWake {
   public:
     void notify() noexcept {
-        if (sleeping_.load(std::memory_order_seq_cst) &&
-            sleeping_.exchange(false, std::memory_order_seq_cst)) {
-            wake_.release();
-        }
+        // Atomic seq_cst RMW provides a full StoreLoad barrier on x86-64/ARM64
+        // (even after release-ordered producers such as mutex unlock) while
+        // remaining 100% TSan-tracked without standalone atomic_thread_fence.
+        if (sleeping_.exchange(false, std::memory_order_seq_cst)) { wake_.release(); }
     }
 
     template <typename HasWork> void sleepUnless(HasWork&& hasWork) {
         sleeping_.store(true, std::memory_order_seq_cst);
-        if (!hasWork()) { wake_.acquire(); }
-        sleeping_.store(false, std::memory_order_seq_cst);
+        const bool waited = !hasWork();
+        if (waited) { wake_.acquire(); }
+        if (!sleeping_.exchange(false, std::memory_order_seq_cst) && !waited) { wake_.acquire(); }
     }
 
     // sleepUnless, but no later than `deadline`. A producer that saw this sleep owes it exactly

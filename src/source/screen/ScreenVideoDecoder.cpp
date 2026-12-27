@@ -3,6 +3,7 @@
 
 #include "source/screen/ScreenVideoDecoder.h"
 
+#include "core/thread/MpscQueue.h"
 #include "core/thread/TrackedMutex.h"
 #include "source/screen/GStreamerHwDecoder.h"
 
@@ -19,6 +20,7 @@
 #include <cstring>
 #include <limits>
 #include <memory>
+#include <new>
 #include <optional>
 #include <string>
 #include <thread>
@@ -511,40 +513,113 @@ bool tryOpenBackend(VideoCodecId codecId, DecoderBackend backend, OpenedCodec& o
     return true;
 }
 
-std::shared_ptr<void> makeOwnedAvFrame(AVFrame* ownedFrame) noexcept {
-    if (ownedFrame == nullptr) { return {}; }
-    return {ownedFrame, [](void* p) noexcept {
-                auto* frame = static_cast<AVFrame*>(p);
-                av_frame_free(&frame);
-            }};
-}
+// Pre-allocated pool of AVFrame shells for zero-copy DRM_PRIME DMA-BUF export.
+// Eliminates per-frame av_frame_alloc() + std::shared_ptr allocations on the
+// VideoDecode thread and recycles retired slots back over a lock-free ring so
+// the Qt render thread never calls av_frame_free() in steady state.
+class DmaBufFramePool {
+  public:
+    static constexpr std::size_t kPoolSize = 8U;
+
+    DmaBufFramePool() noexcept {
+        for (std::uint32_t i = 0U; i < static_cast<std::uint32_t>(kPoolSize); ++i) {
+            shells_[i] = av_frame_alloc();
+            if (shells_[i] != nullptr) { freeSlots_[freeCount_++] = i; }
+        }
+    }
+
+    ~DmaBufFramePool() noexcept {
+        for (AVFrame*& shell : shells_) {
+            if (shell != nullptr) { av_frame_free(&shell); }
+        }
+    }
+
+    DmaBufFramePool(const DmaBufFramePool&) = delete;
+    DmaBufFramePool& operator=(const DmaBufFramePool&) = delete;
+    DmaBufFramePool(DmaBufFramePool&&) = delete;
+    DmaBufFramePool& operator=(DmaBufFramePool&&) = delete;
+
+    // Called exclusively on the VideoDecode thread.
+    bool acquireForExport(const AVFrame* hwFrame, AVFrame*& outFrame,
+                          DmaBufLease& outLease) noexcept {
+        outFrame = nullptr;
+        outLease.reset();
+        reclaimReturned();
+        if (freeCount_ == 0U) { return false; }
+
+        const std::uint32_t idx = freeSlots_[--freeCount_];
+        AVFrame* shell = shells_[idx];
+        av_frame_unref(shell);
+
+        bool mapped = false;
+        if (hwFrame->format == AV_PIX_FMT_DRM_PRIME) {
+            mapped = av_frame_ref(shell, hwFrame) >= 0;
+        } else if (hwFrame->format == AV_PIX_FMT_VAAPI) {
+            shell->format = AV_PIX_FMT_DRM_PRIME;
+            mapped = av_hwframe_map(shell, hwFrame, AV_HWFRAME_MAP_READ) == 0;
+        }
+        if (!mapped || shell->data[0] == nullptr) {
+            av_frame_unref(shell);
+            freeSlots_[freeCount_++] = idx;
+            return false;
+        }
+
+        slotRefs_[idx].store(1U, std::memory_order_release);
+        liveOwners_.fetch_add(1U, std::memory_order_relaxed);
+        outFrame = shell;
+        outLease = DmaBufLease{this, idx, &retainSlot, &releaseSlot};
+        return true;
+    }
+
+    // Called by the decoder on close/fallback; destroys the pool immediately if
+    // no leases remain in GPU flight, otherwise defers destruction to the last
+    // lease release.
+    void detachDecoder() noexcept {
+        if (liveOwners_.fetch_sub(1U, std::memory_order_acq_rel) == 1U) { delete this; }
+    }
+
+  private:
+    void reclaimReturned() noexcept {
+        std::uint32_t idx = 0U;
+        while (returned_.pop(idx)) {
+            if (idx < static_cast<std::uint32_t>(kPoolSize) && shells_[idx] != nullptr) {
+                av_frame_unref(shells_[idx]);
+                if (freeCount_ < kPoolSize) { freeSlots_[freeCount_++] = idx; }
+            }
+        }
+    }
+
+    static void retainSlot(void* rawPool, std::uint32_t idx) noexcept {
+        auto* pool = static_cast<DmaBufFramePool*>(rawPool);
+        pool->slotRefs_[idx].fetch_add(1U, std::memory_order_relaxed);
+    }
+
+    static void releaseSlot(void* rawPool, std::uint32_t idx) noexcept {
+        auto* pool = static_cast<DmaBufFramePool*>(rawPool);
+        if (pool->slotRefs_[idx].fetch_sub(1U, std::memory_order_acq_rel) != 1U) { return; }
+        // Capacity 16 exceeds kPoolSize (8), so push always succeeds immediately.
+        static_cast<void>(pool->returned_.push([idx](std::uint32_t& dst) { dst = idx; }));
+        if (pool->liveOwners_.fetch_sub(1U, std::memory_order_acq_rel) == 1U) { delete pool; }
+    }
+
+    std::array<AVFrame*, kPoolSize> shells_{};
+    std::array<std::atomic<std::uint32_t>, kPoolSize> slotRefs_{};
+    std::array<std::uint32_t, kPoolSize> freeSlots_{};
+    std::size_t freeCount_ = 0U;
+    dish::thread::MpscQueue<std::uint32_t, 16> returned_;
+    // 1 for the decoder owner + 1 per leased slot currently alive.
+    std::atomic<std::uint32_t> liveOwners_{1U};
+};
 
 // Attempts zero-copy DRM_PRIME DMA-BUF export from a hardware AVFrame (VA-API
-// or V4L2-M2M). Attaches a ref-counted AVFrame owner inside DmaBufSurface so
-// FFmpeg's decoder pool never overwrites the surface while Qt renders it.
-bool exportDmaBuf(const AVFrame* hwFrame, VideoFrame& dst) noexcept {
+// or V4L2-M2M). Attaches a pooled zero-alloc DmaBufLease inside DmaBufSurface
+// so FFmpeg's decoder pool never overwrites the surface while Qt renders it.
+bool exportDmaBuf(const AVFrame* hwFrame, DmaBufFramePool* pool, VideoFrame& dst) noexcept {
+    if (pool == nullptr) { return false; }
     AVFrame* ownedDrmFrame = nullptr;
-    if (hwFrame->format == AV_PIX_FMT_DRM_PRIME) {
-        ownedDrmFrame = av_frame_alloc();
-        if (ownedDrmFrame == nullptr || av_frame_ref(ownedDrmFrame, hwFrame) < 0) {
-            if (ownedDrmFrame != nullptr) { av_frame_free(&ownedDrmFrame); }
-            return false;
-        }
-    } else if (hwFrame->format == AV_PIX_FMT_VAAPI) {
-        ownedDrmFrame = av_frame_alloc();
-        if (ownedDrmFrame == nullptr) { return false; }
-        ownedDrmFrame->format = AV_PIX_FMT_DRM_PRIME;
-        if (av_hwframe_map(ownedDrmFrame, hwFrame, AV_HWFRAME_MAP_READ) != 0) {
-            av_frame_free(&ownedDrmFrame);
-            return false;
-        }
-    }
-    if (ownedDrmFrame == nullptr || ownedDrmFrame->data[0] == nullptr) {
-        if (ownedDrmFrame != nullptr) { av_frame_free(&ownedDrmFrame); }
-        return false;
-    }
+    DmaBufLease lease;
+    if (!pool->acquireForExport(hwFrame, ownedDrmFrame, lease)) { return false; }
 
-    std::shared_ptr<void> owner = makeOwnedAvFrame(ownedDrmFrame);
     const auto* desc = reinterpret_cast<const AVDRMFrameDescriptor*>(ownedDrmFrame->data[0]);
     if (desc->nb_objects <= 0 || desc->nb_layers <= 0 || desc->nb_layers > 4) { return false; }
 
@@ -564,7 +639,7 @@ bool exportDmaBuf(const AVFrame* hwFrame, VideoFrame& dst) noexcept {
     DmaBufSurface surface;
     surface.codedWidth = static_cast<std::uint32_t>(std::max(0, ownedDrmFrame->width));
     surface.codedHeight = static_cast<std::uint32_t>(std::max(0, ownedDrmFrame->height));
-    surface.owner = std::move(owner);
+    surface.lease = std::move(lease);
 
     std::uint32_t outPlane = 0U;
     for (int li = 0; li < desc->nb_layers && outPlane < 2U; ++li) {
@@ -839,6 +914,7 @@ struct ScreenVideoDecoder::Impl {
     AVPacket* pkt = nullptr;
     AVFrame* frame = nullptr;
     AVFrame* swFrame = nullptr;
+    DmaBufFramePool* dmaPool = nullptr;
 
     Impl() noexcept : pkt(av_packet_alloc()), frame(av_frame_alloc()), swFrame(av_frame_alloc()) {}
 
@@ -859,6 +935,10 @@ struct ScreenVideoDecoder::Impl {
         openh264.reset();
 #endif
 #ifdef DISH_HAS_FFMPEG
+        if (dmaPool != nullptr) {
+            dmaPool->detachDecoder();
+            dmaPool = nullptr;
+        }
         opened.reset();
 #endif
         engine = Engine::None;
@@ -870,9 +950,10 @@ ScreenVideoDecoder::ScreenVideoDecoder(VideoCodecId codec,
                                        std::uint32_t expectedFps, dish::screen::DecoderLink& link,
                                        const dish::screen::StreamClock& clock,
                                        VideoFrameExchange& exchange, const Callbacks& callbacks,
-                                       int externalWakeFd)
+                                       int externalWakeFd, std::uint32_t maxFrameBytes)
     : codec_(codec), ladder_(ladder), expectedFps_(expectedFps > 0U ? expectedFps : 60U),
-      link_(link), clock_(clock), exchange_(exchange), callbacks_(callbacks),
+      maxFrameBytes_(maxFrameBytes > 0U ? maxFrameBytes : kDefaultMaxFrameBytes), link_(link),
+      clock_(clock), exchange_(exchange), callbacks_(callbacks),
       wakeFd_(externalWakeFd >= 0 ? externalWakeFd : openWakeFd()), ownsWakeFd_(externalWakeFd < 0),
       impl_(new Impl()) {}
 
@@ -902,6 +983,9 @@ bool ScreenVideoDecoder::openAtLadderIndex(std::size_t index) noexcept {
         }
 #ifdef DISH_HAS_FFMPEG
         if (tryOpenBackend(codec_, backend, impl_->opened)) {
+            if (backend != DecoderBackend::Software) {
+                impl_->dmaPool = new (std::nothrow) DmaBufFramePool();
+            }
             impl_->engine = Impl::Engine::Ffmpeg;
             ladderIndex_ = i;
             activeBackend_.store(backend, std::memory_order_release);
@@ -973,7 +1057,9 @@ void ScreenVideoDecoder::run() noexcept {
 
     dish::screen::DecoderLoad load;
     std::vector<std::uint8_t> packetBuf;
-    packetBuf.reserve((std::size_t{1024U} * std::size_t{1024U}) + kInputBufferPadding);
+    packetBuf.reserve(
+        std::max<std::size_t>(maxFrameBytes_, std::size_t{256U} * std::size_t{1024U}) +
+        kInputBufferPadding);
 
     std::size_t consecutiveErrors = 0U;
     std::array<std::uint64_t, kFpsWindowFrames> frameTimes{};
@@ -1259,7 +1345,8 @@ void ScreenVideoDecoder::run() noexcept {
                                       impl_->frame->format == AV_PIX_FMT_VULKAN ||
                                       impl_->frame->format == AV_PIX_FMT_CUDA;
                     if (isHw) {
-                        if (exchange_.dmaBufAllowed() && exportDmaBuf(impl_->frame, dst)) {
+                        if (exchange_.dmaBufAllowed() &&
+                            exportDmaBuf(impl_->frame, impl_->dmaPool, dst)) {
                             published = true;
                         } else {
                             av_frame_unref(impl_->swFrame);

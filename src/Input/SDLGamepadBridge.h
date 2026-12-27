@@ -359,6 +359,9 @@ class SDLGamepadBridge : public QObject {
     TimePoint lastBatterySweep_{};
     std::unique_ptr<const Inputs> inputs_ = std::make_unique<const Inputs>();
     mutable thread::SpscRing<const Inputs*, 16> retiredInputs_;
+    // Serializes non-SDL consumers draining retiredInputs_ (never taken by the
+    // SDL input thread and never nested with inputsMtx_ or devicesMtx_).
+    mutable thread::TrackedMutex retiredInputsMtx_{"bridge.retiredInputs"};
 
     // The device list, from the SDL thread to devices(); readers keep the latest under devicesMtx_.
     mutable thread::LatestValue<QList<Device>> devicesBox_;
