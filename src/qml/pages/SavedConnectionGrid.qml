@@ -9,8 +9,6 @@ import Dish.Chrome
 Kit.CardGrid {
     id: page
     required property var shellApi
-    required property var satellitePairing
-    required property var moonlightPairing
     property bool availableOnly: false
     readonly property int count: cards.count
 
@@ -118,7 +116,8 @@ Kit.CardGrid {
             return;
         }
         if (row.chip === "needsPairing" || row.sessionFailure === "authRejected") {
-            page.satellitePairing.openFor(row.connectionId, row.label);
+            if (page.shellApi)
+                page.shellApi.openSatellitePairing(row.connectionId, row.label);
             return;
         }
         if (row.liveLink || row.linkState === "connecting") {
@@ -156,10 +155,12 @@ Kit.CardGrid {
         id: pcContextMenu
         shellApi: page.shellApi
         onPairSatelliteRequested: function (serverId, label) {
-            page.satellitePairing.openFor(serverId, label);
+            if (page.shellApi)
+                page.shellApi.openSatellitePairing(serverId, label);
         }
         onPairMoonlightRequested: function (uuid, label) {
-            page.moonlightPairing.openFor(uuid, label);
+            if (page.shellApi)
+                page.shellApi.openMoonlightPairing(uuid, label);
         }
     }
 

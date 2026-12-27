@@ -158,6 +158,10 @@ QColor ThemeBridge::playPillMuted() const {
 }
 QColor ThemeBridge::playPillHover() const { return QColor::fromRgba(DishTokens::kDark.hoverWash); }
 QColor ThemeBridge::playPillPrimary() const { return QColor::fromRgba(DishTokens::kDark.primary); }
+QColor ThemeBridge::playPillActiveFill() const {
+    return dish::ui::activeHighContrast() ? primaryFill()
+                                          : withAlpha(DishTokens::kDark.primary, 56);
+}
 QColor ThemeBridge::playPillWarning() const { return QColor::fromRgba(DishTokens::kDark.warning); }
 QColor ThemeBridge::playPillError() const { return QColor::fromRgba(DishTokens::kDark.error); }
 QColor ThemeBridge::playPillErrorFill() const {
@@ -165,6 +169,18 @@ QColor ThemeBridge::playPillErrorFill() const {
 }
 QColor ThemeBridge::playPillDisabled() const {
     return QColor::fromRgba(DishTokens::kDark.disabled);
+}
+QColor ThemeBridge::playTelemetrySurface() const {
+    // D-96: rgba(6, 8, 24, 0.74) over live video; solid dark floating surface under high contrast.
+    return dish::ui::activeHighContrast() ? QColor::fromRgba(DishTokens::kDark.surfaceFloating)
+                                          : QColor(6, 8, 24, 189);
+}
+QColor ThemeBridge::playTelemetryBorder() const {
+    return QColor::fromRgba(dish::ui::activeHighContrast() ? DishTokens::kDark.onSurface
+                                                           : DishTokens::kDark.outlineSubtle);
+}
+QColor ThemeBridge::playOverlayScrim() const {
+    return dish::ui::activeHighContrast() ? QColor(Qt::transparent) : QColor(0, 0, 0, 174);
 }
 QColor ThemeBridge::sessionPillFill() const {
     return QColor::fromRgba(dish::ui::Theme::sessionPillFill);

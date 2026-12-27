@@ -131,10 +131,22 @@ class WifiConnectionManager : public QObject {
     // core it leans on, reducer::nextReversePairingAction, is tested on its own as well.
     void requestReversePairing(const models::DiscoveredServer& server);
     void cancelReversePairing();
+    // Explicitly abandons an in-progress pairing attempt (Cancel / dialog close)
+    // and drops any non-persisted unpaired connection created for it.
+    void abandonPairing(const QString& id);
+
+    // True iff `id` has a persisted pairing key or remembered entry on disk.
+    // Unpaired discovered PCs undergoing pairing return false so they stay in
+    // "Found on network" until pairing actually succeeds.
+    bool hasPersistedPairing(const QString& id) const;
 
     ReversePairingPhase reversePairingPhase() const { return reversePhase_; }
     QString reversePairingPin() const { return reversePin_; }
     QString reversePairingServerName() const { return reverseServerName_; }
+    QString reversePairingServerId() const {
+        return reverseServer_.isValid() ? reverseServer_.id() : QString();
+    }
+    int reversePairingRemainingSec() const;
 
     // The plain teardown: a session death, a suspend and a forget all take it, and the silent
     // reconnects still pick the satellite up afterwards.
@@ -176,7 +188,7 @@ class WifiConnectionManager : public QObject {
     bool writeScreen(const QString& id, const models::ScreenWriteRequest& request,
                      const QString& acceptLanguage, HTTPClient::ScreenCb cb);
     bool closeScreenApp(const QString& id, const QString& appId, const QString& acceptLanguage,
-                        HTTPClient::ScreenCb cb);
+                        HTTPClient::ScreenCb cb, bool force = false);
     bool fetchScreenTargets(const QString& id, HTTPClient::ScreenTargetsCb cb);
     void updateClientScreenEpoch(const QString& id, std::uint32_t screenEpoch);
 
@@ -393,8 +405,9 @@ class WifiConnectionManager : public QObject {
 
     // Reverse pairing in order: arm an attempt, send it, read the reply, and poll for the
     // operator's answer. The same names dish-windows uses for the same steps.
-    static QString drawReversePin();
-    void armReverseAttempt(const models::DiscoveredServer& server);
+    static QString drawReversePin(const QString& avoid = QString());
+    void armReverseAttempt(const models::DiscoveredServer& server,
+                           const QString& avoidPin = QString());
     bool reverseAttemptIsCurrent(const models::DiscoveredServer& server, const QString& pin) const;
     void startReversePoll();
     void adoptReverseGrant(const models::DiscoveredServer& server, const QString& sharedKeyHex);

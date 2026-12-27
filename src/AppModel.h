@@ -52,6 +52,7 @@
 #include "core/diagnostics/WriteVerdict.h"
 #include "core/audio/AudioRefusal.h"
 #include "core/audio/PadAudioMatcher.h"
+#include "core/thread/MpscQueue.h"
 #include "core/thread/TrackedMutex.h"
 #include "source/audio/MicCaptureEngine.h"
 #include "source/audio/SdlAudioGateway.h"
@@ -838,28 +839,49 @@ class AppModel : public QObject {
             owner_->onUsbNotice(c, n);
         }
 
-        // Fires on the GATEWAY READ THREAD (as does padBatteryChanged); queued
-        // across so the store, the lamp and the engines are touched only on
-        // the main thread.
+        // Fires on the GATEWAY READ THREAD (as does padBatteryChanged); pushed
+        // into lock-free MPSC rings polled on the GUI timer so nice -10
+        // UsbReader never calls QMetaObject::invokeMethod or allocates.
         void padMicMuteChanged(const reducer::DirectPadKey& pad, bool muted) override {
-            AppModel* owner = owner_;
-            QMetaObject::invokeMethod(
-                owner, [owner, pad, muted] { owner->onPadMicMuteChanged(pad, muted); },
-                Qt::QueuedConnection);
+            owner_->enqueuePadMicMute(pad, muted);
         }
 
         void padBatteryChanged(const reducer::DirectPadKey& pad, std::uint8_t level,
                                std::uint8_t status) override {
-            AppModel* owner = owner_;
-            QMetaObject::invokeMethod(
-                owner,
-                [owner, pad, level, status] { owner->onPadBatteryChanged(pad, level, status); },
-                Qt::QueuedConnection);
+            owner_->enqueuePadBattery(pad, level, status);
         }
 
       private:
         AppModel* owner_;
     };
+
+    struct PendingUsbMicMute {
+        reducer::DirectPadKey pad{};
+        bool muted = false;
+    };
+    struct PendingUsbBattery {
+        reducer::DirectPadKey pad{};
+        std::uint8_t level = 0U;
+        std::uint8_t status = 0U;
+    };
+
+    void enqueuePadMicMute(const reducer::DirectPadKey& pad, bool muted) noexcept {
+        static_cast<void>(pendingUsbMicMutes_.push([&](PendingUsbMicMute& dst) {
+            dst.pad = pad;
+            dst.muted = muted;
+        }));
+    }
+
+    void enqueuePadBattery(const reducer::DirectPadKey& pad, std::uint8_t level,
+                           std::uint8_t status) noexcept {
+        static_cast<void>(pendingUsbBatteries_.push([&](PendingUsbBattery& dst) {
+            dst.pad = pad;
+            dst.level = level;
+            dst.status = status;
+        }));
+    }
+
+    void drainUsbReaderEvents();
 
     source::UsbPathPreferenceRepository usbPathRepo_;
     source::UsbPathPreferenceStore usbPathStore_;
@@ -867,6 +889,9 @@ class AppModel : public QObject {
     UsbObserver usbObserver_;
     std::unique_ptr<source::usb::UsbGamepadManager> usbManager_;
     QTimer* usbScanTimer_;
+    QTimer* usbEventsTimer_;
+    thread::MpscQueue<PendingUsbMicMute, 32> pendingUsbMicMutes_;
+    thread::MpscQueue<PendingUsbBattery, 64> pendingUsbBatteries_;
     reducer::PollRateSampler usbPollSampler_;
     // Keyed by the Direct pad's slot id (reducer::directSlotId). Main-thread-only.
     // A pad that leaves the slot list is pruned so a reused id can't show a

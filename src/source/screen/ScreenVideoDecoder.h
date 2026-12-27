@@ -145,11 +145,14 @@ class ScreenVideoDecoder {
         void (*onFatalDecoderFailure)(void* context) = nullptr;
     };
 
+    static constexpr std::uint32_t kDefaultMaxFrameBytes = 2U * 1024U * 1024U;
+
     ScreenVideoDecoder(VideoCodecId codec, const std::vector<DecoderBackend>& ladder,
                        std::uint32_t expectedFps, dish::screen::DecoderLink& link,
                        const dish::screen::StreamClock& clock, VideoFrameExchange& exchange,
                        const Callbacks& callbacks, int externalWakeFd = -1,
-                       bool streamHdr10 = false, std::uint32_t maxFrameBytes = 0U);
+                       bool streamHdr10 = false,
+                       std::uint32_t maxFrameBytes = kDefaultMaxFrameBytes);
     ~ScreenVideoDecoder();
 
     ScreenVideoDecoder(const ScreenVideoDecoder&) = delete;
@@ -187,7 +190,7 @@ class ScreenVideoDecoder {
     int wakeFd_ = -1;
     bool ownsWakeFd_ = true;
     bool streamHdr10_ = false;
-    std::uint32_t maxFrameBytes_ = 0U;
+    std::uint32_t maxFrameBytes_ = kDefaultMaxFrameBytes;
     std::atomic<bool> stopping_{false};
     std::atomic<bool> failed_{false};
     std::atomic<DecoderBackend> activeBackend_{DecoderBackend::Software};

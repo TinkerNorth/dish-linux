@@ -484,6 +484,7 @@ Kit.Page {
                 WizardDestinationPage {
                     id: destinationPage
                     draft: wizard.draft
+                    shellApi: wizard.shellApi
                     visible: wizard.step === 1
                     width: stepHost.width
                     height: stepHost.height

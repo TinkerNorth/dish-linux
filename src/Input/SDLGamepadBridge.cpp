@@ -67,9 +67,15 @@ std::optional<reducer::BatterySample> padBatteryFromPowerLevel(SDL_JoystickPower
     }
 }
 
-reducer::BatterySample hostBatterySample() {
-    const util::BatteryReading reading = util::readHostBattery();
-    return reducer::BatterySample{reading.level, reading.status};
+constexpr std::uint16_t packBattery(std::uint8_t level, std::uint8_t status) noexcept {
+    return static_cast<std::uint16_t>((static_cast<std::uint32_t>(level) << 8U) |
+                                      static_cast<std::uint32_t>(status));
+}
+
+reducer::BatterySample unpackBattery(std::uint16_t packed) noexcept {
+    const std::uint32_t raw = packed;
+    return reducer::BatterySample{static_cast<std::uint8_t>((raw >> 8U) & 0xFFU),
+                                  static_cast<std::uint8_t>(raw & 0xFFU)};
 }
 
 constexpr std::chrono::seconds kBatteryPollInterval{30};
@@ -105,27 +111,77 @@ usbparse::HidParser SDLGamepadBridge::resolvedFamily(int vendorId, int productId
 SDLGamepadBridge::SDLGamepadBridge(GamepadInputProcessor* processor,
                                    const source::PriorityRequester* priority,
                                    const controllerdb::PadModelResolver* models, QObject* parent)
-    : QObject(parent), processor_(processor), priority_(priority), resolver_(models) {}
+    : QObject(parent), processor_(processor), priority_(priority), resolver_(models),
+      batteryNotifyTimer_(new QTimer(this)) {
+    batteryNotifyTimer_->setInterval(1000);
+    QObject::connect(batteryNotifyTimer_, &QTimer::timeout, this, [this] {
+        drainRetiredInputs();
+        if (batteryChanged_.exchange(false, std::memory_order_acq_rel)) { Q_EMIT devicesChanged(); }
+    });
+}
 
-SDLGamepadBridge::~SDLGamepadBridge() { stop(); }
+SDLGamepadBridge::~SDLGamepadBridge() {
+    stop();
+    drainRetiredInputs();
+}
 
 void SDLGamepadBridge::start(pump::PumpPolicy policy) {
     if (running_.exchange(true)) { return; }
     sdlReady_.store(false, std::memory_order_release);
     policy_ = policy;
+    hostBatteryThread_ = std::thread([this] { hostBatteryLoop(); });
     thread_ = std::thread([this] { runLoop(); });
+    if (batteryNotifyTimer_ != nullptr) { batteryNotifyTimer_->start(); }
 }
 
 void SDLGamepadBridge::stop() {
+    if (batteryNotifyTimer_ != nullptr) { batteryNotifyTimer_->stop(); }
     if (!running_.exchange(false, std::memory_order_seq_cst)) { return; }
     idleWake_.notify();
+    hostBatteryWake_.notify();
     if (thread_.joinable()) { thread_.join(); }
+    if (hostBatteryThread_.joinable()) { hostBatteryThread_.join(); }
+    drainRetiredInputs();
+}
+
+void SDLGamepadBridge::hostBatteryLoop() {
+    const thread::ScopedThreadRole role(thread::ThreadRole::Other);
+    while (running_.load(std::memory_order_seq_cst)) {
+        const util::BatteryReading reading = util::readHostBattery();
+        hostBatteryPacked_.store(packBattery(reading.level, reading.status),
+                                 std::memory_order_release);
+        const auto deadline = std::chrono::steady_clock::now() + kBatteryPollInterval;
+        hostBatteryWake_.sleepUnlessUntil(
+            [this] { return !running_.load(std::memory_order_seq_cst); }, deadline);
+    }
+}
+
+void SDLGamepadBridge::drainRetiredInputs() const {
+    std::lock_guard<thread::TrackedMutex> lock(retiredInputsMtx_);
+    const Inputs* retired = nullptr;
+    while (retiredInputs_.pop(retired)) { delete retired; }
 }
 
 QList<SDLGamepadBridge::Device> SDLGamepadBridge::devices() const {
     std::lock_guard<thread::TrackedMutex> lock(devicesMtx_);
     if (auto next = devicesBox_.take()) { devices_ = std::move(*next); }
-    return devices_;
+    QList<Device> out = devices_;
+    for (Device& d : out) {
+        if (!d.id.startsWith(QLatin1String("sdl:"))) { continue; }
+        bool ok = false;
+        const int iid = d.id.mid(4).toInt(&ok);
+        if (!ok) { continue; }
+        for (const PadBatterySlot& slot : padBatteries_) {
+            if (slot.iid.load(std::memory_order_acquire) == iid) {
+                const reducer::BatterySample sample =
+                    unpackBattery(slot.packed.load(std::memory_order_acquire));
+                d.batteryLevel = sample.level;
+                d.batteryStatus = sample.status;
+                break;
+            }
+        }
+    }
+    return out;
 }
 
 void SDLGamepadBridge::publishDevices() {
@@ -189,13 +245,16 @@ SDLGamepadBridge::Pad* SDLGamepadBridge::padFor(int iid) {
 }
 
 SDLGamepadBridge::Pad* SDLGamepadBridge::claimPad(int iid, PadKind kind) {
-    for (Pad& pad : pads_) {
+    for (std::size_t idx = 0; idx < pads_.size(); ++idx) {
+        Pad& pad = pads_[idx];
         if (pad.kind != PadKind::Free) { continue; }
         pad = Pad{};
         pad.iid = iid;
         pad.kind = kind;
         pad.id = "sdl:" + std::to_string(iid);
         pad.device.id = QString::fromStdString(pad.id);
+        padBatteries_[idx].packed.store(packBattery(0xFF, 0), std::memory_order_relaxed);
+        padBatteries_[idx].iid.store(iid, std::memory_order_release);
         ++openPads_;
         return &pad;
     }
@@ -203,6 +262,11 @@ SDLGamepadBridge::Pad* SDLGamepadBridge::claimPad(int iid, PadKind kind) {
 }
 
 void SDLGamepadBridge::releasePad(Pad& pad) {
+    const auto idx = static_cast<std::size_t>(&pad - pads_.data());
+    if (idx < padBatteries_.size()) {
+        padBatteries_[idx].iid.store(-1, std::memory_order_release);
+        padBatteries_[idx].packed.store(packBattery(0xFF, 0), std::memory_order_relaxed);
+    }
     if (!pad.id.empty()) { processor_->remove(pad.id); }
     pad = Pad{};
     --openPads_;
@@ -228,7 +292,14 @@ void SDLGamepadBridge::applyInputs(Pad& pad) const {
 void SDLGamepadBridge::adoptInputs() {
     auto next = inputsBox_.take();
     if (!next) { return; }
+    std::unique_ptr<const Inputs> old = std::move(inputs_);
     inputs_ = std::move(next);
+    // Defer freeing the old Inputs snapshot onto the GUI thread so SdlInput
+    // never invokes heap deallocation on its nice -10 loop.
+    if (old != nullptr) {
+        const Inputs* retired = old.release();
+        if (!retiredInputs_.push(retired)) { old.reset(retired); }
+    }
     for (Pad& pad : pads_) {
         if (pad.kind != PadKind::Free) { applyInputs(pad); }
     }
@@ -589,19 +660,26 @@ void SDLGamepadBridge::setSuppressedDeviceIds(const std::unordered_set<std::stri
         inputsDraft_.suppressed = ids;
         inputsBox_.publish(std::make_unique<const Inputs>(inputsDraft_));
     }
+    drainRetiredInputs();
     wakeIdle();
 }
 
 void SDLGamepadBridge::setJoystickRemap(int vendorId, int productId, const JoystickRemap& remap) {
-    std::lock_guard<thread::TrackedMutex> lock(inputsMtx_);
-    inputsDraft_.remaps[{vendorId, productId}] = remap;
-    inputsBox_.publish(std::make_unique<const Inputs>(inputsDraft_));
+    {
+        std::lock_guard<thread::TrackedMutex> lock(inputsMtx_);
+        inputsDraft_.remaps[{vendorId, productId}] = remap;
+        inputsBox_.publish(std::make_unique<const Inputs>(inputsDraft_));
+    }
+    drainRetiredInputs();
 }
 
 void SDLGamepadBridge::clearJoystickRemap(int vendorId, int productId) {
-    std::lock_guard<thread::TrackedMutex> lock(inputsMtx_);
-    inputsDraft_.remaps.erase({vendorId, productId});
-    inputsBox_.publish(std::make_unique<const Inputs>(inputsDraft_));
+    {
+        std::lock_guard<thread::TrackedMutex> lock(inputsMtx_);
+        inputsDraft_.remaps.erase({vendorId, productId});
+        inputsBox_.publish(std::make_unique<const Inputs>(inputsDraft_));
+    }
+    drainRetiredInputs();
 }
 
 void SDLGamepadBridge::setJoystickCaptureEnabled(bool enabled) {
@@ -713,14 +791,18 @@ void SDLGamepadBridge::handleTouchpadEvent(const SDL_ControllerTouchpadEvent& ev
 // the device list keeps the pad's own level, or this machine's where SDL has none. This machine's
 // battery is read once per sweep, and only when a pad is due.
 void SDLGamepadBridge::pollBatteries(TimePoint now) {
-    bool anyChange = false;
     std::optional<reducer::BatterySample> host;
-    for (Pad& pad : pads_) {
+    for (std::size_t idx = 0; idx < pads_.size(); ++idx) {
+        Pad& pad = pads_[idx];
         if (pad.kind == PadKind::Free || pad.js == nullptr) { continue; }
         const bool first = pad.lastBatteryPoll == TimePoint{};
         if (!first && (now - pad.lastBatteryPoll) < kBatteryPollInterval) { continue; }
         pad.lastBatteryPoll = now;
-        if (!host.has_value()) { host = hostBatterySample(); }
+        // Host battery is sampled off-thread into hostBatteryPacked_: zero
+        // /sys/class/power_supply I/O on the nice -10 SdlInput thread.
+        if (!host.has_value()) {
+            host = unpackBattery(hostBatteryPacked_.load(std::memory_order_acquire));
+        }
         const auto own = padBatteryFromPowerLevel(SDL_JoystickCurrentPowerLevel(pad.js));
         const reducer::RoutedBattery routed = reducer::resolveBattery(own, host);
         if (pad.index.has_value()) {
@@ -733,10 +815,10 @@ void SDLGamepadBridge::pollBatteries(TimePoint now) {
         }
         pad.device.batteryLevel = shown.level;
         pad.device.batteryStatus = shown.status;
-        anyChange = true;
+        padBatteries_[idx].packed.store(packBattery(shown.level, shown.status),
+                                        std::memory_order_release);
+        batteryChanged_.store(true, std::memory_order_release);
     }
-    // One list per sweep, not per device, so the UI rebuilds once.
-    if (anyChange) { publishDevices(); }
 }
 
 void SDLGamepadBridge::postTriggerRumble(GamepadInputProcessor::DeviceIndex device,
@@ -806,6 +888,7 @@ void SDLGamepadBridge::applyJoystickOutput(Pad& pad, const OutputMailbox::Taken&
     const bool wantsRumble = (taken.kinds & output::kRumble) != 0;
     if (!wantsRumble) { return; }
     const OutputState& s = taken.state;
+    thread::blockingRegion("sdl.output");
     SDL_JoystickRumble(pad.js, s.strong, s.weak, s.durationMs);
 }
 
@@ -814,13 +897,18 @@ void SDLGamepadBridge::applyJoystickOutput(Pad& pad, const OutputMailbox::Taken&
 void SDLGamepadBridge::applyControllerOutput(Pad& pad, const OutputMailbox::Taken& taken) {
     const OutputState& s = taken.state;
     if ((taken.kinds & output::kRumble) != 0) {
+        thread::blockingRegion("sdl.output");
         SDL_GameControllerRumble(pad.gc, s.strong, s.weak, s.durationMs);
     }
     if ((taken.kinds & output::kTriggerRumble) != 0) {
+        thread::blockingRegion("sdl.output");
         SDL_GameControllerRumbleTriggers(pad.gc, s.leftTriggerMotor, s.rightTriggerMotor,
                                          s.triggerRumbleMs);
     }
-    if ((taken.kinds & output::kLightbar) != 0) { SDL_GameControllerSetLED(pad.gc, s.r, s.g, s.b); }
+    if ((taken.kinds & output::kLightbar) != 0) {
+        thread::blockingRegion("sdl.output");
+        SDL_GameControllerSetLED(pad.gc, s.r, s.g, s.b);
+    }
     // The family pinned at attach from the pad's USB identity, which a Bluetooth pad reports too.
     // The builders answer 0 for any family without the surface, and the router only sends a
     // DualSense here.
@@ -853,6 +941,7 @@ void SDLGamepadBridge::sendEffect(
     Pad& pad, std::size_t reportBytes,
     const std::array<std::uint8_t, usbout::kMaxOutputReportBytes>& report) {
     if (reportBytes < usbout::kDs5EffectBodyOffset + usbout::kDs5EffectBodyBytes) { return; }
+    thread::blockingRegion("sdl.output");
     SDL_GameControllerSendEffect(pad.gc, report.data() + usbout::kDs5EffectBodyOffset,
                                  static_cast<int>(usbout::kDs5EffectBodyBytes));
 }

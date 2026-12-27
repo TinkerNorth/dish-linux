@@ -21,6 +21,8 @@
 #include "core/screen/ViewerLink.h"
 #include "core/thread/TrackedMutex.h"
 #include "repository/MoonlightHostRepository.h"
+#include "source/audio/AudioDeviceGateway.h"
+#include "source/audio/SpeakerPlayoutEngine.h"
 #include "source/moonlight/MoonlightManager.h"
 #include "source/moonlight/MoonlightSession.h"
 #include "source/screen/ScreenAudioOutput.h"
@@ -99,6 +101,8 @@ constexpr std::array<LockName, 0> kMediaReceiveMayAcquire{};
 constexpr std::array<LockName, 0> kVideoDecodeMayAcquire{};
 
 constexpr std::array<LockName, 0> kScreenAudioMayAcquire{};
+
+constexpr std::array<LockName, 0> kPlayoutMayAcquire{};
 
 // The Linux sendto is MSG_DONTWAIT and carries no marker, and a Direct pad's
 // hidraw output writer is single-writer with zero locks across blocking I/O.
@@ -946,4 +950,178 @@ TEST_CASE("lock law 8: Protocol 6 media hot paths take zero locks on MediaReceiv
     INFO("cycle: " << joined(cycle));
     CHECK_FALSE(cyclic);
     expectExactly("Screen order law", edges, kOrderMayNest);
+}
+
+TEST_CASE("lock law 9: SpeakerPlayoutEngine takes zero locks on Playout and Receive under "
+          "concurrent reconcile and frame delivery",
+          "[lockstats][laws][audio]") {
+    using namespace dish::source::audio;
+
+    class LockFreeTestGateway final : public AudioDeviceGateway {
+      public:
+        std::vector<std::string> captureDeviceNames() override { return {}; }
+        std::vector<std::string> playbackDeviceNames() override { return {"DualSense Test"}; }
+        int playbackDeviceChannels(const std::string&) override { return 4; }
+        int openCapture(const std::string&,
+                        std::function<void(const std::int16_t*, std::size_t)>) override {
+            return kNoAudioDevice;
+        }
+        void closeCapture(int) override {}
+        int openPlayback(const std::string&, int) override {
+            return nextHandle_.fetch_add(1, std::memory_order_relaxed);
+        }
+        void closePlayback(int) override {}
+        bool queuePlayback(int, const std::int16_t*, std::size_t) override {
+            queued_.fetch_add(1U, std::memory_order_relaxed);
+            return true;
+        }
+        std::size_t queuedPlaybackBytes(int) override { return 3840U; }
+        void resumePlayback(int) override {}
+
+        std::uint64_t queued() const noexcept { return queued_.load(std::memory_order_relaxed); }
+
+      private:
+        std::atomic<int> nextHandle_{1};
+        std::atomic<std::uint64_t> queued_{0U};
+    };
+
+    class StubDecoder final : public dish::audio::IAudioDecoder {
+      public:
+        std::size_t decode(const std::uint8_t*, std::size_t, std::int16_t* pcmOut,
+                           std::size_t maxFrames) override {
+            const auto target = static_cast<std::size_t>(dish::proto::kAudioFrameSamples);
+            const std::size_t frames = maxFrames < target ? maxFrames : target;
+            std::memset(pcmOut, 0, frames * 2U * sizeof(std::int16_t));
+            return frames;
+        }
+        std::size_t conceal(std::int16_t* pcmOut, std::size_t maxFrames) override {
+            return decode(nullptr, 0U, pcmOut, maxFrames);
+        }
+        std::size_t decodeFec(const std::uint8_t* opus, std::size_t opusLen, std::int16_t* pcmOut,
+                              std::size_t maxFrames) override {
+            return decode(opus, opusLen, pcmOut, maxFrames);
+        }
+    };
+
+    const dt::ScopedThreadRole gui(dt::ThreadRole::Gui);
+    lockstats::reset();
+
+    LockFreeTestGateway gw;
+    {
+        SpeakerPlayoutEngine engine(
+            &gw,
+            []() -> std::unique_ptr<dish::audio::IAudioDecoder> {
+                return std::make_unique<StubDecoder>();
+            },
+            PlayoutDispatch::Worker);
+
+        SpeakerVoiceTarget speaker;
+        speaker.connectionId = "mid:playout-lock-law";
+        speaker.controllerIndex = 0;
+        speaker.slotId = "slot-0";
+        speaker.playbackDeviceName = "DualSense Test";
+        speaker.lane = PlayoutLane::Speaker;
+        speaker.deviceChannels = 4;
+
+        SpeakerVoiceTarget haptic = speaker;
+        haptic.lane = PlayoutLane::Haptic;
+
+        engine.reconcile({speaker, haptic});
+
+        const std::array<std::uint8_t, 32> opus{0xF8U, 0x01U, 0x02U};
+        {
+            const Worker rx(dt::ThreadRole::Receive, 2ms, [&](std::uint32_t tick) {
+                const auto seq = static_cast<std::uint16_t>(tick + 1U);
+                engine.deliver(speaker.connectionId, 0, PlayoutLane::Speaker, seq, opus.data(),
+                               opus.size());
+                engine.deliver(speaker.connectionId, 0, PlayoutLane::Haptic, seq, opus.data(),
+                               opus.size());
+            });
+            for (int i = 0; i < 8; ++i) {
+                std::this_thread::sleep_for(15ms);
+                if ((i % 2) == 0) {
+                    engine.reconcile({speaker});
+                } else {
+                    engine.reconcile({speaker, haptic});
+                }
+            }
+            const auto deadline = hp::Clock::now() + 2s;
+            while (gw.queued() < 20U && hp::Clock::now() < deadline) {
+                std::this_thread::sleep_for(5ms);
+            }
+        }
+        engine.reconcile({});
+    }
+
+    const lockstats::Snapshot snap = lockstats::snapshot();
+    REQUIRE(snap.overflows == 0U);
+    CHECK(gw.queued() >= 20U);
+    expectExactly("Playout law", acquiredBy(snap, dt::ThreadRole::Playout), kPlayoutMayAcquire);
+    expectExactly("Playout Receive law", acquiredBy(snap, dt::ThreadRole::Receive),
+                  kReceiveMayAcquire);
+    expectExactly("Playout blocking law", pairsOf(snap.blocking), kBlockingMayHold);
+    expectExactly("Playout order law", pairsOf(snap.edges), kOrderMayNest);
+}
+
+TEST_CASE("lock law 10: VideoFrameExchange concurrent publishWrite, publishClear, and "
+          "acquireLatest take zero locks and stay race-free",
+          "[lockstats][laws][screen]") {
+    namespace sscr = dish::source::screen;
+    lockstats::reset();
+
+    sscr::VideoFrameExchange exchange;
+    std::atomic<bool> consumerReady{false};
+    std::atomic<bool> stopConsumer{false};
+    std::atomic<std::uint64_t> reads{0U};
+    std::atomic<std::uint64_t> validFrames{0U};
+
+    std::thread consumer([&] {
+        const dt::ScopedThreadRole renderRole(dt::ThreadRole::Other);
+        consumerReady.store(true, std::memory_order_release);
+        while (!stopConsumer.load(std::memory_order_acquire)) {
+            const sscr::VideoFrame* f = exchange.acquireLatest();
+            reads.fetch_add(1U, std::memory_order_relaxed);
+            if (f != nullptr) {
+                // Verify frame integrity while live render thread holds consumerSlot_.
+                if (f->width == 32U && f->height == 32U && f->yPlane.size() == 1024U) {
+                    validFrames.fetch_add(1U, std::memory_order_relaxed);
+                }
+            }
+            std::this_thread::yield();
+        }
+    });
+
+    while (!consumerReady.load(std::memory_order_acquire)) { std::this_thread::yield(); }
+
+    {
+        const dt::ScopedThreadRole decRole(dt::ThreadRole::VideoDecode);
+        for (int cycle = 0; cycle < 10; ++cycle) {
+            for (std::uint32_t i = 1U; i <= 25U; ++i) {
+                sscr::VideoFrame& dst = exchange.beginWrite();
+                dst.frameId = i;
+                dst.width = 32U;
+                dst.height = 32U;
+                dst.yStride = 32U;
+                dst.uvStride = 32U;
+                dst.yPlane.assign(1024U, static_cast<std::uint8_t>(i & 0xFFU));
+                dst.uvPlane.assign(512U, 0x80U);
+                exchange.publishWrite(600U, 2U);
+                if ((i % 5U) == 0U) { std::this_thread::yield(); }
+            }
+            exchange.publishClear();
+            std::this_thread::sleep_for(1ms);
+        }
+    }
+
+    stopConsumer.store(true, std::memory_order_release);
+    consumer.join();
+
+    const lockstats::Snapshot snap = lockstats::snapshot();
+    REQUIRE(snap.overflows == 0U);
+    CHECK(reads.load() > 0U);
+    CHECK(exchange.acquireLatest() == nullptr);
+    expectExactly("VideoFrameExchange VideoDecode law",
+                  acquiredBy(snap, dt::ThreadRole::VideoDecode), kVideoDecodeMayAcquire);
+    expectExactly("VideoFrameExchange blocking law", pairsOf(snap.blocking), kBlockingMayHold);
+    expectExactly("VideoFrameExchange order law", pairsOf(snap.edges), kOrderMayNest);
 }

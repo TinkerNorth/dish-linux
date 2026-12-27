@@ -174,6 +174,10 @@ class AppViewModel : public QObject {
     Q_PROPERTY(QString reversePairingPin READ reversePairingPin NOTIFY reversePairingChanged)
     Q_PROPERTY(
         QString reversePairingServerName READ reversePairingServerName NOTIFY reversePairingChanged)
+    Q_PROPERTY(
+        QString reversePairingServerId READ reversePairingServerId NOTIFY reversePairingChanged)
+    Q_PROPERTY(
+        int reversePairingRemainingSec READ reversePairingRemainingSec NOTIFY reversePairingChanged)
     // How many digits the satellite's own PIN has, the one typed into the sheet.
     Q_PROPERTY(int satellitePinDigits READ satellitePinDigits CONSTANT)
 
@@ -308,6 +312,9 @@ class AppViewModel : public QObject {
     Q_PROPERTY(QString playSurfaceStatus READ playSurfaceStatus NOTIFY screenStateChanged)
     Q_PROPERTY(QString playSurfaceStats READ playSurfaceStats NOTIFY screenStatsChanged)
     Q_PROPERTY(QVariantMap playWindowState READ playWindowState NOTIFY screenStateChanged)
+    Q_PROPERTY(QVariantMap playTelemetryState READ playTelemetryState NOTIFY screenStatsChanged)
+    Q_PROPERTY(bool playTelemetryHudEnabled READ playTelemetryHudEnabled WRITE
+                   setPlayTelemetryHudEnabled NOTIFY playTelemetryHudEnabledChanged)
     Q_PROPERTY(int playWindowWidth READ playWindowWidth CONSTANT)
     Q_PROPERTY(int playWindowHeight READ playWindowHeight CONSTANT)
 
@@ -388,6 +395,8 @@ class AppViewModel : public QObject {
     QString reversePairingPhase() const;
     QString reversePairingPin() const;
     QString reversePairingServerName() const;
+    QString reversePairingServerId() const;
+    int reversePairingRemainingSec() const;
     int satellitePinDigits() const { return reducer::kSatellitePinDigits; }
     QString donateSponsorsUrl() const;
     QString donateKofiUrl() const;
@@ -555,6 +564,7 @@ class AppViewModel : public QObject {
 
     Q_INVOKABLE void requestReversePairing(const QString& serverId);
     Q_INVOKABLE void cancelReversePairing();
+    Q_INVOKABLE void abandonPairing(const QString& serverId);
 
     // ── Moonlight host commands ──────────────────────────────────────────────
     Q_INVOKABLE void scanMoonlight();
@@ -857,6 +867,11 @@ class AppViewModel : public QObject {
     QString playSurfaceStatus() const;
     QString playSurfaceStats() const;
     QVariantMap playWindowState() const;
+    QVariantMap playTelemetryState() const;
+    bool playTelemetryHudEnabled() const;
+    Q_INVOKABLE void setPlayTelemetryHudEnabled(bool enabled);
+    Q_INVOKABLE QString resolvePlayEscapeAction(bool confirmOpen, bool overlayOpen,
+                                                bool isFullScreen) const;
     int playWindowWidth() const { return uiPrefs_.playWindowWidth(); }
     int playWindowHeight() const { return uiPrefs_.playWindowHeight(); }
 
@@ -874,6 +889,8 @@ class AppViewModel : public QObject {
     Q_INVOKABLE void toggleSoundHere(const QString& connectionId);
     Q_INVOKABLE void setScreenSoundRoute(const QString& connectionId, const QString& route);
     Q_INVOKABLE void closeScreenApp(const QString& connectionId, const QString& appId);
+    Q_INVOKABLE void forceCloseScreenApp(const QString& connectionId, const QString& appId);
+    Q_INVOKABLE void dismissStillRunningBanner(const QString& connectionId);
     Q_INVOKABLE void refreshScreenTargets(const QString& connectionId);
     Q_INVOKABLE void leavePlaySurface();
     Q_INVOKABLE void setPlaySurfaceVisible(bool visible);
@@ -981,6 +998,7 @@ class AppViewModel : public QObject {
     void controllerCaptureChanged();
     void screenStateChanged();
     void screenStatsChanged();
+    void playTelemetryHudEnabledChanged();
     void raisePlayWindowRequested();
     void quitReady();
 

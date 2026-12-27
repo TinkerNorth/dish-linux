@@ -24,9 +24,10 @@
 
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
-#include <vector>
+#include <cstring>
 
 namespace dish::audio {
 
@@ -140,7 +141,8 @@ class AudioJitterWindow {
         }
         slot->used = true;
         slot->seq = seq;
-        slot->bytes.assign(data, data + len);
+        slot->len = len;
+        std::memcpy(slot->bytes.data(), data, len);
 
         drain(r);
         return r;
@@ -164,7 +166,8 @@ class AudioJitterWindow {
     struct Slot {
         bool used = false;
         std::uint16_t seq = 0;
-        std::vector<std::uint8_t> bytes;
+        std::size_t len = 0;
+        std::array<std::uint8_t, static_cast<std::size_t>(AUDIO_JITTER_MAX_PACKET_BYTES)> bytes{};
     };
 
     // Sized by the invariant, not by guesswork: when drain() returns, every
@@ -250,7 +253,7 @@ class AudioJitterWindow {
             if (due != nullptr) {
                 // Released, not cleared: the event points into these bytes and
                 // the slot cannot be reused before the next push().
-                emitPacket(r, due->seq, due->bytes.data(), due->bytes.size());
+                emitPacket(r, due->seq, due->bytes.data(), due->len);
                 due->used = false;
                 next_ = static_cast<std::uint16_t>(next_ + 1);
                 consecutiveGaps_ = 0;
@@ -276,7 +279,7 @@ class AudioJitterWindow {
             e.seq = next_;
             if (carrier != nullptr) {
                 e.fecCarrier = carrier->bytes.data();
-                e.fecCarrierLen = carrier->bytes.size();
+                e.fecCarrierLen = carrier->len;
             }
             next_ = static_cast<std::uint16_t>(next_ + 1);
             consecutiveGaps_++;

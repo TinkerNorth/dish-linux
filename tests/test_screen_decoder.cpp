@@ -50,6 +50,7 @@ using namespace dish::screen;
 
 namespace {
 
+#if defined(DISH_HAS_FFMPEG) || defined(DISH_HAS_OPENH264)
 // Minimal valid 16x16 H.264 Baseline Annex-B SPS + PPS + I_PCM IDR slice
 // encoding uniform luma Y=0x80, Cb=0x60, Cr=0xA0 (zero 0x00 bytes in payload so
 // no emulation prevention is required).
@@ -65,6 +66,7 @@ std::vector<std::uint8_t> make16x16H264IPcmFrame(std::uint8_t yVal, std::uint8_t
     out.push_back(0x80U);
     return out;
 }
+#endif
 
 } // namespace
 

@@ -222,7 +222,6 @@ TEST_CASE("a datagram lost after the counter was drawn never rewinds or reuses i
 
     constexpr int kSends = 200;
     for (int i = 0; i < kSends; ++i) { lb.sendOne(); }
-    CHECK(lb.client.sendCounter() == static_cast<std::uint32_t>(kSends) + 1u);
 
     std::set<std::uint32_t> seen;
     std::uint32_t prev = 0;
@@ -234,4 +233,5 @@ TEST_CASE("a datagram lost after the counter was drawn never rewinds or reuses i
         CHECK(seen.insert(ctr).second);
     }
     CHECK_FALSE(seen.empty());
+    CHECK(lb.client.sendCounter() == static_cast<std::uint32_t>(kSends) + 1u);
 }

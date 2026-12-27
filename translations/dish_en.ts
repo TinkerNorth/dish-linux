@@ -831,6 +831,10 @@
         <translation>No PCs found yet</translation>
     </message>
     <message>
+        <source>Pairing… · %1</source>
+        <translation>Pairing… · %1</translation>
+    </message>
+    <message>
         <source>Found</source>
         <translation>Found</translation>
     </message>
@@ -852,6 +856,14 @@
     <message>
         <source>No new PCs found. Start Satellite, Sunshine, Apollo, or Wolf on a PC on the same network.</source>
         <translation>No new PCs found. Start Satellite, Sunshine, Apollo, or Wolf on a PC on the same network.</translation>
+    </message>
+    <message>
+        <source>Pairing…</source>
+        <translation>Pairing…</translation>
+    </message>
+    <message>
+        <source>Show pairing</source>
+        <translation>Show pairing</translation>
     </message>
     <message>
         <source>Not available</source>
@@ -4630,12 +4642,20 @@
         <translation>This satellite&apos;s security identity changed. If it was reinstalled, forget it here and pair again.</translation>
     </message>
     <message>
-        <source>New code</source>
-        <translation>New code</translation>
+        <source>Try again</source>
+        <translation>Try again</translation>
     </message>
     <message>
-        <source>~2 min</source>
-        <translation>~2 min</translation>
+        <source>Device name: %1</source>
+        <translation>Device name: %1</translation>
+    </message>
+    <message>
+        <source>Rename this PC</source>
+        <translation>Rename this PC</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Save</translation>
     </message>
 </context>
 <context>
@@ -4794,6 +4814,10 @@
         <translation>Address updated</translation>
     </message>
     <message>
+        <source>Show pairing</source>
+        <translation>Show pairing</translation>
+    </message>
+    <message>
         <source>Copy address</source>
         <translation>Copy address</translation>
     </message>
@@ -4808,6 +4832,14 @@
     <message>
         <source>The screen stays on %1.</source>
         <translation>The screen stays on %1.</translation>
+    </message>
+    <message>
+        <source>Pairing in progress · Code %1 · %2</source>
+        <translation>Pairing in progress · Code %1 · %2</translation>
+    </message>
+    <message>
+        <source>Enter PIN %1 on your Moonlight host</source>
+        <translation>Enter PIN %1 on your Moonlight host</translation>
     </message>
     <message>
         <source>This PC is busy right now (all slots or session capacity are in use). Wait a moment and try again.</source>
@@ -4910,12 +4942,20 @@
         <translation>Apps</translation>
     </message>
     <message>
+        <source>%1 is still running.</source>
+        <translation>%1 is still running.</translation>
+    </message>
+    <message>
         <source>Closing…</source>
         <translation>Closing…</translation>
     </message>
     <message>
         <source>Running</source>
         <translation>Running</translation>
+    </message>
+    <message>
+        <source>Force close</source>
+        <translation>Force close</translation>
     </message>
     <message>
         <source>Close</source>
@@ -5046,6 +5086,14 @@
         <translation>Close app</translation>
     </message>
     <message>
+        <source>Force close %1?</source>
+        <translation>Force close %1?</translation>
+    </message>
+    <message>
+        <source>Unsaved progress in %1 will be lost.</source>
+        <translation>Unsaved progress in %1 will be lost.</translation>
+    </message>
+    <message>
         <source>Forget PC</source>
         <translation>Forget PC</translation>
     </message>
@@ -5121,6 +5169,10 @@
         <translation>Starting Moonlight session…</translation>
     </message>
     <message>
+        <source>Pairing in progress</source>
+        <translation>Pairing in progress</translation>
+    </message>
+    <message>
         <source>Not paired</source>
         <translation>Not paired</translation>
     </message>
@@ -5139,6 +5191,10 @@
     <message>
         <source>Satellite update required</source>
         <translation>Satellite update required</translation>
+    </message>
+    <message>
+        <source>Found on network · Not paired</source>
+        <translation>Found on network · Not paired</translation>
     </message>
     <message>
         <source>Pairing required</source>
@@ -5271,7 +5327,62 @@
     </message>
 </context>
 <context>
-    <name>PlayPill</name>
+    <name>PlayCommandOverlay</name>
+    <message>
+        <source>%1 · %2</source>
+        <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>Mute</source>
+        <translation>Mute</translation>
+    </message>
+    <message>
+        <source>Unmute</source>
+        <translation>Unmute</translation>
+    </message>
+    <message>
+        <source>Sound with the screen</source>
+        <translation>Sound with the screen</translation>
+    </message>
+    <message>
+        <source>Sound here</source>
+        <translation>Sound here</translation>
+    </message>
+    <message>
+        <source>Sound not supported</source>
+        <translation>Sound not supported</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Resume</translation>
+    </message>
+    <message>
+        <source>Leave stream</source>
+        <translation>Leave stream</translation>
+    </message>
+    <message>
+        <source>Close app</source>
+        <translation>Close app</translation>
+    </message>
+    <message>
+        <source>Force close</source>
+        <translation>Force close</translation>
+    </message>
+    <message>
+        <source>Telemetry</source>
+        <translation>Telemetry</translation>
+    </message>
+    <message>
+        <source>Exit full screen</source>
+        <translation>Exit full screen</translation>
+    </message>
+    <message>
+        <source>Full screen</source>
+        <translation>Full screen</translation>
+    </message>
+</context>
+<context>
+    <name>PlayStatusBanner</name>
     <message>
         <source>Starting…</source>
         <translation>Starting…</translation>
@@ -5289,6 +5400,10 @@
         <translation>Closing…</translation>
     </message>
     <message>
+        <source>%1 is still running.</source>
+        <translation>%1 is still running.</translation>
+    </message>
+    <message>
         <source>Still running</source>
         <translation>Still running</translation>
     </message>
@@ -5301,40 +5416,12 @@
         <translation>Sound off</translation>
     </message>
     <message>
-        <source>%1 · %2</source>
-        <translation>%1 · %2</translation>
+        <source>Force close</source>
+        <translation>Force close</translation>
     </message>
     <message>
-        <source>Sound with the screen</source>
-        <translation>Sound with the screen</translation>
-    </message>
-    <message>
-        <source>Sound here</source>
-        <translation>Sound here</translation>
-    </message>
-    <message>
-        <source>Sound not supported</source>
-        <translation>Sound not supported</translation>
-    </message>
-    <message>
-        <source>Picture</source>
-        <translation>Picture</translation>
-    </message>
-    <message>
-        <source>Exit full screen</source>
-        <translation>Exit full screen</translation>
-    </message>
-    <message>
-        <source>Full screen</source>
-        <translation>Full screen</translation>
-    </message>
-    <message>
-        <source>Close app</source>
-        <translation>Close app</translation>
-    </message>
-    <message>
-        <source>Stop</source>
-        <translation>Stop</translation>
+        <source>Dismiss</source>
+        <translation>Dismiss</translation>
     </message>
 </context>
 <context>
@@ -5524,6 +5611,18 @@
     <message>
         <source>Cancel</source>
         <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>Force close</source>
+        <translation>Force close</translation>
+    </message>
+    <message>
+        <source>Force close %1?</source>
+        <translation>Force close %1?</translation>
+    </message>
+    <message>
+        <source>Unsaved progress in %1 will be lost.</source>
+        <translation>Unsaved progress in %1 will be lost.</translation>
     </message>
 </context>
 <context>
@@ -7720,6 +7819,10 @@
     <message>
         <source>Still running</source>
         <translation>Still running</translation>
+    </message>
+    <message>
+        <source>%1 is still running.</source>
+        <translation>%1 is still running.</translation>
     </message>
     <message>
         <source>Sound off</source>

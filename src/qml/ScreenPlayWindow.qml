@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// ScreenPlayWindow — D-94 dedicated desktop Play window separate from Dish's
+// ScreenPlayWindow — D-96 dedicated desktop Play window separate from Dish's
 // single four-place main window. Uses native compositor server-side decorations
 // (K-4), restores clamped windowed size only on Wayland (1280x720 default
-// clamped to 85% work area at 16:9, 480x270 floor), hosts ScreenPlaySurface and
-// auto-hiding PlayPill, toggles native fullscreen (F11 / double-click / pill
-// menu), keeps Escape strictly for closing dialogs/menus or exiting fullscreen
-// (never stopping a windowed picture), stops picture and attached sound on
-// window close (Close / Alt+F4 / Ctrl+W), and suspends display-sleep inhibition
-// while minimized while keeping picture and sound live.
+// clamped to 85% work area at 16:9, 480x270 floor), draws ZERO persistent
+// chrome at rest over live video, shows PlayStatusBanner strictly for abnormal
+// or in-flight conditions, hosts the opt-in non-interactive 2 Hz PlayTelemetryHud,
+// summons PlayCommandOverlay only on explicit intent (debounced single-click on
+// picture, windowed Escape, Tab, Shift+F10, Menu), follows exact Escape
+// precedence (closeDialog -> dismissOverlay -> exitFullScreen -> summonOverlay),
+// stops picture and attached sound on window close (Close / Alt+F4 / Ctrl+W),
+// and suspends display-sleep inhibition while minimized.
 
 pragma ComponentBehavior: Bound
 
@@ -35,14 +37,24 @@ ApplicationWindow {
             return qsTr("Desktop");
         return "";
     }
+    readonly property string stillRunningAppId: String(playWindow.stateMap.stillRunningAppId || playWindow.appId)
+    readonly property string stillRunningAppName: {
+        const raw = String(playWindow.stateMap.stillRunningAppName || "");
+        if (raw.length > 0)
+            return raw;
+        return playWindow.displayAppName;
+    }
     readonly property bool isFullScreen: playWindow.visibility === Window.FullScreen
     readonly property bool playSurfaceVisible: playWindow.visible
                                                && playWindow.visibility !== Window.Minimized
+    readonly property bool anyConfirmOpen: closeAppConfirm.visible || forceCloseConfirm.visible
+    readonly property bool overlayVisible: commandOverlay.overlayOpen
 
     property int priorVisibility: Window.Windowed
     property bool geometryReady: false
     property int normalWidth: Tokens.playWindowDefaultWidth
     property int normalHeight: Tokens.playWindowDefaultHeight
+    property bool cursorIdle: false
 
     signal quitDishRequested()
 
@@ -87,6 +99,14 @@ ApplicationWindow {
         saveTimer.restart();
     }
 
+    function noteCursorActivity() {
+        playWindow.cursorIdle = false;
+        if (playWindow.isFullScreen)
+            cursorHideTimer.restart();
+        else
+            cursorHideTimer.stop();
+    }
+
     function openWindowed() {
         Tokens.refreshScreenReaderState();
         const availW = Screen.desktopAvailableWidth > 0 ? Screen.desktopAvailableWidth : 0;
@@ -100,11 +120,13 @@ ApplicationWindow {
             playWindow.normalHeight = sz.height;
         }
         playWindow.priorVisibility = Window.Windowed;
+        playWindow.cursorIdle = false;
+        cursorHideTimer.stop();
+        commandOverlay.dismiss();
         App.preparePlayWindowFormat(playWindow, Boolean(playWindow.stateMap.hdrActive));
         playWindow.showNormal();
         App.activateWindow(playWindow, "");
         playWindow.geometryReady = true;
-        pill.reveal();
         App.setPlaySurfaceVisible(playWindow.playSurfaceVisible);
     }
 
@@ -114,7 +136,6 @@ ApplicationWindow {
             return;
         }
         App.activateWindow(playWindow, "");
-        pill.reveal();
     }
 
     function toggleFullscreen() {
@@ -129,7 +150,34 @@ ApplicationWindow {
                 ? Window.Maximized : Window.Windowed;
             playWindow.showFullScreen();
         }
-        pill.reveal();
+        playWindow.noteCursorActivity();
+    }
+
+    function runSoundAction() {
+        if (playWindow.pcId.length <= 0)
+            return;
+        const act = String(playWindow.stateMap.soundAction || playWindow.stateMap.pillSoundAction || "mute");
+        if (act === "mute")
+            App.setScreenSoundRoute(playWindow.pcId, "none");
+        else if (act === "unmute" || act === "soundWithScreen" || act === "soundHere")
+            App.setScreenSoundRoute(playWindow.pcId, "picture");
+    }
+
+    function handleEscapeKey() {
+        const action = App.resolvePlayEscapeAction(
+            playWindow.anyConfirmOpen, playWindow.overlayVisible, playWindow.isFullScreen);
+        if (action === "closeDialog") {
+            if (forceCloseConfirm.visible)
+                forceCloseConfirm.close();
+            else if (closeAppConfirm.visible)
+                closeAppConfirm.close();
+        } else if (action === "dismissOverlay") {
+            commandOverlay.dismiss();
+        } else if (action === "exitFullScreen") {
+            playWindow.toggleFullscreen();
+        } else if (action === "summonOverlay") {
+            commandOverlay.summon(true);
+        }
     }
 
     function syncPlayOpenState() {
@@ -138,10 +186,13 @@ ApplicationWindow {
                 playWindow.openWindowed();
         } else if (playWindow.visible) {
             saveTimer.stop();
+            cursorHideTimer.stop();
             playWindow.persistSize();
-            pill.closeMenu();
+            commandOverlay.dismiss();
             if (closeAppConfirm.visible)
                 closeAppConfirm.close();
+            if (forceCloseConfirm.visible)
+                forceCloseConfirm.close();
             playWindow.hide();
             App.setPlaySurfaceVisible(false);
         }
@@ -154,20 +205,35 @@ ApplicationWindow {
         onTriggered: playWindow.persistSize()
     }
 
+    // D-96: 4 s idle cursor hide in fullscreen only; never reveals chrome.
+    Timer {
+        id: cursorHideTimer
+        interval: 4000
+        repeat: false
+        onTriggered: {
+            if (playWindow.isFullScreen && !playWindow.overlayVisible && !playWindow.anyConfirmOpen)
+                playWindow.cursorIdle = true;
+        }
+    }
+
     onWidthChanged: playWindow.scheduleSizeSave()
     onHeightChanged: playWindow.scheduleSizeSave()
-    onVisibilityChanged: playWindow.scheduleSizeSave()
+    onVisibilityChanged: {
+        playWindow.scheduleSizeSave();
+        playWindow.noteCursorActivity();
+    }
     onPlaySurfaceVisibleChanged: App.setPlaySurfaceVisible(playWindow.playSurfaceVisible)
     onActiveChanged: {
         if (playWindow.active)
             Tokens.refreshScreenReaderState();
     }
 
-    // Closing the Play window (Close button or Alt+F4) stops the picture and its
-    // attached sound via POST /api/screen {"video":"none"} and leaves the main
-    // shell window intact.
+    // Closing the Play window (Close button or Alt+F4) performs Leave stream:
+    // POST /api/screen {"video":"none"}, leaving the app running on the PC and
+    // keeping Dish's main shell window intact.
     onClosing: function (close) {
         saveTimer.stop();
+        cursorHideTimer.stop();
         playWindow.persistSize();
         if (App.playSurfaceOpen) {
             close.accepted = false;
@@ -198,6 +264,7 @@ ApplicationWindow {
     Component.onCompleted: playWindow.syncPlayOpenState()
     Component.onDestruction: {
         saveTimer.stop();
+        cursorHideTimer.stop();
         playWindow.persistSize();
         App.setPlaySurfaceVisible(false);
     }
@@ -212,71 +279,134 @@ ApplicationWindow {
                 playWindow.toggleFullscreen();
                 event.accepted = true;
             } else if (event.key === Qt.Key_Escape) {
-                if (closeAppConfirm.visible) {
-                    closeAppConfirm.close();
-                    event.accepted = true;
-                } else if (pill.menuOpen) {
-                    pill.closeMenu();
-                    event.accepted = true;
-                } else if (playWindow.isFullScreen) {
-                    playWindow.toggleFullscreen();
+                playWindow.handleEscapeKey();
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Tab) {
+                if (!playWindow.overlayVisible) {
+                    commandOverlay.summon(true);
                     event.accepted = true;
                 }
-                // Windowed Escape never closes the Play window or stops the picture (D-94).
-            } else if (event.key === Qt.Key_Tab) {
-                pill.reveal();
             } else if (event.key === Qt.Key_Menu
                        || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))
                        || (event.key === Qt.Key_M && (event.modifiers & Qt.ControlModifier))) {
-                pill.openMenu();
+                commandOverlay.summon(true);
                 event.accepted = true;
             }
         }
 
         ScreenPlaySurface {
             id: surface
+            objectName: "playSurface"
             anchors.fill: parent
-            hideCursor: playWindow.isFullScreen && !pill.pillVisible && !closeAppConfirm.visible
-            onPointerActivity: pill.reveal()
+            hideCursor: playWindow.isFullScreen
+                        && playWindow.cursorIdle
+                        && !playWindow.overlayVisible
+                        && !playWindow.anyConfirmOpen
+            onCursorActivity: playWindow.noteCursorActivity()
+            onPictureSingleClicked: {
+                if (playWindow.overlayVisible)
+                    commandOverlay.dismiss();
+                else
+                    commandOverlay.summon(false);
+            }
             onToggleFullscreenRequested: playWindow.toggleFullscreen()
         }
 
-        PlayPill {
-            id: pill
+        PlayTelemetryHud {
+            id: telemetryHud
+            objectName: "playTelemetryHud"
+            anchors.left: parent.left
+            anchors.leftMargin: Tokens.s8
             anchors.top: parent.top
-            anchors.topMargin: Tokens.s8
+            anchors.topMargin: playWindow.overlayVisible
+                ? (Tokens.s11 + Tokens.s8 + Tokens.s4)
+                : Tokens.s8
+            hudEnabled: App.playTelemetryHudEnabled
+            overlayVisible: playWindow.overlayVisible
+            stateMap: App.playTelemetryState
+
+            Behavior on anchors.topMargin {
+                NumberAnimation {
+                    duration: Tokens.reducedMotion ? 0 : Tokens.durFast
+                    easing.type: Easing.OutCubic
+                }
+            }
+        }
+
+        PlayStatusBanner {
+            id: statusBanner
+            objectName: "playStatusBanner"
+            anchors.top: parent.top
+            anchors.topMargin: playWindow.overlayVisible
+                ? (Tokens.s11 + Tokens.s8 + Tokens.s4)
+                : Tokens.s8
             anchors.horizontalCenter: parent.horizontalCenter
-            pcLabel: playWindow.pcLabel
             appStarting: Boolean(playWindow.stateMap.appStarting)
             hasFirstFrame: Boolean(playWindow.stateMap.hasFirstFrame) || surface.hasPicture
             viewerStalled: Boolean(playWindow.stateMap.viewerStalled)
             cannotCapture: Boolean(playWindow.stateMap.cannotCapture)
             closingApp: Boolean(playWindow.stateMap.closingApp)
-            stillRunningTransient: Boolean(playWindow.stateMap.stillRunningTransient)
+            appStillRunning: Boolean(playWindow.stateMap.appStillRunning)
+                             || Boolean(playWindow.stateMap.stillRunningTransient)
+            stillRunningAppName: playWindow.stillRunningAppName
             soundFailedTransient: Boolean(playWindow.stateMap.soundFailedTransient)
             soundOffTransient: Boolean(playWindow.stateMap.soundOffTransient)
-            soundAction: String(playWindow.stateMap.pillSoundAction || "none")
-            pictureFigures: App.playSurfaceStats
-            isFullScreen: playWindow.isFullScreen
+
+            onForceCloseRequested: forceCloseConfirm.open()
+            onDismissStillRunningRequested: {
+                if (playWindow.pcId.length > 0)
+                    App.dismissStillRunningBanner(playWindow.pcId);
+            }
+
+            Behavior on anchors.topMargin {
+                NumberAnimation {
+                    duration: Tokens.reducedMotion ? 0 : Tokens.durFast
+                    easing.type: Easing.OutCubic
+                }
+            }
+        }
+
+        PlayCommandOverlay {
+            id: commandOverlay
+            objectName: "playCommandOverlay"
+            anchors.fill: parent
+            pcLabel: playWindow.pcLabel
+            displayAppName: playWindow.displayAppName
+            soundAction: String(playWindow.stateMap.soundAction
+                                || playWindow.stateMap.pillSoundAction || "mute")
             showCloseApp: Boolean(playWindow.stateMap.showCloseApp)
+            appStillRunning: Boolean(playWindow.stateMap.appStillRunning)
+                             || Boolean(playWindow.stateMap.stillRunningTransient)
+            telemetryEnabled: App.playTelemetryHudEnabled
+            isFullScreen: playWindow.isFullScreen
+            confirmOpen: playWindow.anyConfirmOpen
             screenReaderActive: Tokens.screenReaderActive
 
-            onSoundWithScreenRequested: {
-                if (playWindow.pcId.length > 0)
-                    App.setScreenSoundRoute(playWindow.pcId, "picture");
+            onDismissed: rootItem.forceActiveFocus(Qt.OtherFocusReason)
+            onLeaveStreamRequested: {
+                commandOverlay.dismiss();
+                App.leavePlaySurface();
             }
-            onSoundHereRequested: {
-                if (playWindow.pcId.length > 0)
-                    App.setScreenSoundRoute(playWindow.pcId, "picture");
-            }
-            onToggleFullscreenRequested: playWindow.toggleFullscreen()
             onCloseAppRequested: closeAppConfirm.open()
-            onStopRequested: App.leavePlaySurface()
+            onForceCloseRequested: forceCloseConfirm.open()
+            onToggleTelemetryRequested: {
+                App.setPlayTelemetryHudEnabled(!App.playTelemetryHudEnabled);
+                commandOverlay.restartAutoHide();
+            }
+            onSoundActionRequested: {
+                playWindow.runSoundAction();
+                commandOverlay.restartAutoHide();
+            }
+            onToggleFullscreenRequested: {
+                playWindow.toggleFullscreen();
+                commandOverlay.restartAutoHide();
+            }
         }
     }
 
     Kit.ConfirmDialog {
         id: closeAppConfirm
+        objectName: "playCloseAppConfirm"
         eyebrow: qsTr("Close app")
         heading: qsTr("Close %1?").arg(playWindow.displayAppName)
         bodyText: qsTr("The PC asks the app to close. Anything not saved in the app may be lost.")
@@ -289,6 +419,22 @@ ApplicationWindow {
             closeAppConfirm.close();
             if (playWindow.pcId.length > 0 && playWindow.appId.length > 0)
                 App.closeScreenApp(playWindow.pcId, playWindow.appId);
+        }
+    }
+
+    Kit.ConfirmDialog {
+        id: forceCloseConfirm
+        objectName: "playForceCloseConfirm"
+        eyebrow: qsTr("Force close")
+        heading: qsTr("Force close %1?").arg(playWindow.stillRunningAppName)
+        bodyText: qsTr("Unsaved progress in %1 will be lost.").arg(playWindow.stillRunningAppName)
+        acceptText: qsTr("Force close")
+        rejectText: qsTr("Cancel")
+        destructiveAccept: true
+        onAccepted: {
+            forceCloseConfirm.close();
+            if (playWindow.pcId.length > 0 && playWindow.stillRunningAppId.length > 0)
+                App.forceCloseScreenApp(playWindow.pcId, playWindow.stillRunningAppId);
         }
     }
 }

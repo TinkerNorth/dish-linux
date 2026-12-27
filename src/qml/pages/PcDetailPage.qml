@@ -24,6 +24,8 @@ Kit.Page {
     property string pendingCloseAppId: ""
     property string pendingCloseAppName: ""
     property bool pendingCloseAppCurrent: false
+    property string pendingForceCloseAppId: ""
+    property string pendingForceCloseAppName: ""
 
     // Keyed models updated in place so status/latency/state ticks never
     // destroy and recreate bound-controller rows or Moonlight app delegates.
@@ -31,6 +33,22 @@ Kit.Page {
     ListModel { id: appsModel }
 
     readonly property bool isMoonlight: page.detail.exists && page.detail.kind === "moonlight"
+    readonly property bool satelliteReversePairingActive: !page.isMoonlight
+        && page.connectionId.length > 0
+        && App.reversePairingPhase === "awaiting"
+        && App.reversePairingServerId === page.connectionId
+    readonly property string reversePairingCountdownText: {
+        const total = Math.max(0, Number(App.reversePairingRemainingSec || 0));
+        const mins = Math.floor(total / 60);
+        const secs = total % 60;
+        return mins + ":" + (secs < 10 ? "0" : "") + secs;
+    }
+    readonly property bool moonlightPairingForThisHost: page.isMoonlight
+        && App.moonlightPairingActive
+        && App.moonlightPairingHost === page.connectionId
+    readonly property bool isUnpairedSatellite: !page.isMoonlight
+        && page.detail.exists === true
+        && page.detail.paired !== true
     readonly property string headerTitle: page.detail.exists ? page.detail.label : qsTr("PC")
     readonly property string headerSub: {
         if (!page.detail.exists)
@@ -42,6 +60,8 @@ Kit.Page {
     readonly property string headerDot: {
         if (!page.detail.exists)
             return "muted";
+        if (page.satelliteReversePairingActive || page.moonlightPairingForThisHost)
+            return "warning";
         if (page.detail.sessionFailure && page.detail.sessionFailure.length > 0)
             return page.detail.sessionFailure === "busy" ? "warning" : "error";
         if (page.detail.chip === "driverUnavailable")
@@ -218,6 +238,10 @@ Kit.Page {
     Connections {
         target: App
         function onStateChanged() { page.refresh(false); }
+        function onDiscoveredChanged() {
+            if (!page.isMoonlight)
+                page.refresh(false);
+        }
         function onScreenStateChanged() {
             if (!page.isMoonlight)
                 page.screenSection = App.screenSectionFor(page.connectionId);
@@ -331,15 +355,25 @@ Kit.Page {
 
                                 Kit.KitButton {
                                     visible: !page.isMoonlight
-                                             && (page.detail.chip === "needsPairing"
+                                             && (page.isUnpairedSatellite
+                                                 || page.satelliteReversePairingActive
+                                                 || page.detail.chip === "needsPairing"
                                                  || page.detail.sessionFailure === "authRejected")
-                                    text: qsTr("Pair")
-                                    onClicked: pairDialog.openFor(page.connectionId, page.detail.label)
+                                    text: page.satelliteReversePairingActive
+                                          ? qsTr("Show pairing") : qsTr("Pair")
+                                    onClicked: {
+                                        if (page.shellApi)
+                                            page.shellApi.openSatellitePairing(page.connectionId, page.detail.label);
+                                    }
                                 }
                                 Kit.KitButton {
                                     visible: page.isMoonlight && !page.detail.paired
-                                    text: qsTr("Pair")
-                                    onClicked: moonPairDialog.openFor(page.connectionId, page.detail.label)
+                                    text: page.moonlightPairingForThisHost
+                                          ? qsTr("Show pairing") : qsTr("Pair")
+                                    onClicked: {
+                                        if (page.shellApi)
+                                            page.shellApi.openMoonlightPairing(page.connectionId, page.detail.label);
+                                    }
                                 }
                                 Kit.OutlineButton {
                                     visible: (page.detail.address || "").length > 0
@@ -376,6 +410,8 @@ Kit.Page {
                                 }
                                 Kit.OutlineButton {
                                     visible: !page.isMoonlight && !page.detail.live
+                                             && !page.isUnpairedSatellite
+                                             && !page.satelliteReversePairingActive
                                              && page.detail.linkState !== "connecting"
                                              && page.detail.chip !== "needsPairing"
                                              && page.detail.sessionFailure !== "authRejected"
@@ -383,6 +419,50 @@ Kit.Page {
                                           ? qsTr("Try again")
                                           : qsTr("Connect")
                                     onClicked: App.reconnectConnection(page.connectionId)
+                                }
+                            }
+                        }
+
+                        // Active Path B pairing banner (D-96 pairing continuity): keeps the
+                        // live 4-digit code and 1 Hz m:ss countdown visible on PcDetailPage.
+                        Kit.Callout {
+                            id: activePairingBanner
+                            objectName: "pcDetailActivePairingBanner"
+                            Layout.fillWidth: true
+                            visible: page.satelliteReversePairingActive
+                            tone: Kit.Callout.Info
+                            text: qsTr("Pairing in progress · Code %1 · %2")
+                                  .arg(App.reversePairingPin)
+                                  .arg(page.reversePairingCountdownText)
+
+                            Kit.OutlineButton {
+                                objectName: "pcDetailShowPairingButton"
+                                size: Kit.DishButton.Small
+                                text: qsTr("Show pairing")
+                                onClicked: {
+                                    if (page.shellApi)
+                                        page.shellApi.openSatellitePairing(page.connectionId, page.detail.label);
+                                }
+                            }
+                        }
+
+                        // Active Moonlight pairing banner when the modal is minimized/closed
+                        Kit.Callout {
+                            id: activeMoonlightPairingBanner
+                            objectName: "pcDetailMoonlightPairingBanner"
+                            Layout.fillWidth: true
+                            visible: page.moonlightPairingForThisHost
+                                     && !(page.shellApi && page.shellApi.pairingDialogOpen)
+                            tone: Kit.Callout.Info
+                            text: qsTr("Enter PIN %1 on your Moonlight host")
+                                  .arg(App.moonlightPairingPin)
+
+                            Kit.OutlineButton {
+                                size: Kit.DishButton.Small
+                                text: qsTr("Show pairing")
+                                onClicked: {
+                                    if (page.shellApi)
+                                        page.shellApi.openMoonlightPairing(page.connectionId, page.detail.label);
                                 }
                             }
                         }
@@ -764,17 +844,37 @@ Kit.Page {
                                                 elide: Text.ElideRight
                                             }
                                             Label {
-                                                visible: Boolean(screenAppRow.modelData.closing)
+                                                visible: Boolean(screenAppRow.modelData.stillRunning)
+                                                         || Boolean(screenAppRow.modelData.closing)
                                                          || Boolean(screenAppRow.modelData.running)
-                                                text: Boolean(screenAppRow.modelData.closing)
-                                                      ? qsTr("Closing…") : qsTr("Running")
-                                                color: screenAppRow.isSelected ? Theme.onPrimaryFill : Theme.success
+                                                text: Boolean(screenAppRow.modelData.stillRunning)
+                                                      ? qsTr("%1 is still running.")
+                                                            .arg(String(screenAppRow.modelData.name || ""))
+                                                      : (Boolean(screenAppRow.modelData.closing)
+                                                         ? qsTr("Closing…") : qsTr("Running"))
+                                                color: screenAppRow.isSelected
+                                                       ? Theme.onPrimaryFill
+                                                       : (Boolean(screenAppRow.modelData.stillRunning)
+                                                          ? Theme.warning : Theme.success)
                                                 font.pixelSize: Tokens.textDetail
+                                            }
+                                        }
+
+                                        Kit.DishButton {
+                                            visible: Boolean(screenAppRow.modelData.canForceClose)
+                                            variant: Kit.DishButton.Destructive
+                                            size: Kit.DishButton.Small
+                                            text: qsTr("Force close")
+                                            onClicked: {
+                                                page.pendingForceCloseAppId = String(screenAppRow.modelData.appId || "");
+                                                page.pendingForceCloseAppName = String(screenAppRow.modelData.name || "");
+                                                forceCloseAppConfirm.open();
                                             }
                                         }
 
                                         Kit.OutlineButton {
                                             visible: Boolean(screenAppRow.modelData.canClose)
+                                                     && !Boolean(screenAppRow.modelData.canForceClose)
                                             size: Kit.DishButton.Small
                                             text: qsTr("Close")
                                             onClicked: {
@@ -1173,6 +1273,7 @@ Kit.Page {
 
             // ── Danger Zone: Forget PC ───────────────────────────────────────
             RowLayout {
+                visible: Boolean(page.detail.paired)
                 Layout.fillWidth: true
                 spacing: Tokens.s4
 
@@ -1207,6 +1308,21 @@ Kit.Page {
             closeAppConfirm.close();
             if (page.pendingCloseAppId.length > 0)
                 App.closeScreenApp(page.connectionId, page.pendingCloseAppId);
+        }
+    }
+
+    Kit.ConfirmDialog {
+        id: forceCloseAppConfirm
+        eyebrow: qsTr("Force close")
+        heading: qsTr("Force close %1?").arg(page.pendingForceCloseAppName)
+        bodyText: qsTr("Unsaved progress in %1 will be lost.").arg(page.pendingForceCloseAppName)
+        acceptText: qsTr("Force close")
+        rejectText: qsTr("Cancel")
+        destructiveAccept: true
+        onAccepted: {
+            forceCloseAppConfirm.close();
+            if (page.pendingForceCloseAppId.length > 0)
+                App.forceCloseScreenApp(page.connectionId, page.pendingForceCloseAppId);
         }
     }
 
@@ -1345,25 +1461,28 @@ Kit.Page {
         }
     }
 
-    PairingDialog { id: pairDialog }
-    MoonlightPairingDialog { id: moonPairDialog }
-
     function statusSummary() {
         if (page.isMoonlight) {
             if (page.detail.live)
                 return qsTr("Streaming via Moonlight");
             if (page.detail.linkState === "connecting")
                 return qsTr("Starting Moonlight session…");
+            if (page.moonlightPairingForThisHost)
+                return qsTr("Pairing in progress");
             if (!page.detail.paired)
                 return qsTr("Not paired");
             return qsTr("Paired and ready");
         }
+        if (page.satelliteReversePairingActive)
+            return qsTr("Pairing in progress");
         if (page.detail.sessionFailure === "busy")
             return qsTr("PC is busy");
         if (page.detail.sessionFailure === "identityChanged")
             return qsTr("Host identity changed");
         if (page.detail.sessionFailure === "versionMismatch")
             return qsTr("Satellite update required");
+        if (page.isUnpairedSatellite)
+            return qsTr("Found on network · Not paired");
         if (page.detail.chip === "needsPairing" || page.detail.sessionFailure === "authRejected")
             return qsTr("Pairing required");
         if (page.detail.chip === "driverUnavailable")

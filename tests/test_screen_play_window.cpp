@@ -200,7 +200,9 @@ TEST_CASE("D-94 PlayPill pure decision table: priority, sound actions, and auto-
         CHECK(playPillStatusFor(in) == PlayPillStatus::Idle);
     }
 
-    // 2. Auto-hide vs stay-visible: hides ONLY when Idle and none of the hold flags are set.
+    // 2. D-96 zero-chrome-at-rest: hides when Idle unless overlay is explicitly open
+    //    AND held by hover/focus/confirm/screenReader/activity; passive mouse movement
+    //    alone (`recentActivity` without `overlayOpen`) NEVER reveals chrome.
     {
         PlayPillInputs idle;
         idle.hasFirstFrame = true;
@@ -208,10 +210,15 @@ TEST_CASE("D-94 PlayPill pure decision table: priority, sound actions, and auto-
         CHECK_FALSE(hidden.hasStatus);
         CHECK_FALSE(hidden.visible);
 
+        PlayPillInputs passiveHover = idle;
+        passiveHover.recentActivity = true;
+        CHECK_FALSE(derivePlayPillState(passiveHover).visible);
+
         for (auto flag :
-             {&PlayPillInputs::menuOpen, &PlayPillInputs::hovered, &PlayPillInputs::focused,
+             {&PlayPillInputs::hovered, &PlayPillInputs::focused, &PlayPillInputs::confirmOpen,
               &PlayPillInputs::screenReaderActive, &PlayPillInputs::recentActivity}) {
             PlayPillInputs held = idle;
+            held.overlayOpen = true;
             held.*flag = true;
             CHECK(derivePlayPillState(held).visible);
         }
@@ -223,8 +230,9 @@ TEST_CASE("D-94 PlayPill pure decision table: priority, sound actions, and auto-
         CHECK(st.visible);
     }
 
-    // 3. Pill menu sound action: omitted when playing here, SoundWithScreen when off, SoundHere
-    //    when on another device, SoundNotSupported when PC cannot give sound.
+    // 3. D-96 command overlay sound action: Mute when playing here, Unmute when muted locally,
+    //    SoundWithScreen when off on PC, SoundHere when on another device, SoundNotSupported
+    //    when PC cannot give sound.
     {
         ScreenSnapshot s;
         s.hostSoundKnown = true;
@@ -232,18 +240,19 @@ TEST_CASE("D-94 PlayPill pure decision table: priority, sound actions, and auto-
         s.videoOn = PlaceOn::Self;
         s.audioOn = PlaceOn::Self;
         s.audioRoute = AudioRoute::Picture;
-        CHECK(playPillSoundActionFor(s) == PlayPillSoundAction::None);
+        CHECK(playPillSoundActionFor(s, false) == PlayPillSoundAction::Mute);
 
         s.audioOn = PlaceOn::None;
         s.audioRoute = AudioRoute::Off;
-        CHECK(playPillSoundActionFor(s) == PlayPillSoundAction::SoundWithScreen);
+        CHECK(playPillSoundActionFor(s, false) == PlayPillSoundAction::SoundWithScreen);
+        CHECK(playPillSoundActionFor(s, true) == PlayPillSoundAction::Unmute);
 
         s.audioOn = PlaceOn::Other;
         s.audioRoute = AudioRoute::Device;
-        CHECK(playPillSoundActionFor(s) == PlayPillSoundAction::SoundHere);
+        CHECK(playPillSoundActionFor(s, false) == PlayPillSoundAction::SoundHere);
 
         s.hostSoundSupported = false;
-        CHECK(playPillSoundActionFor(s) == PlayPillSoundAction::SoundNotSupported);
+        CHECK(playPillSoundActionFor(s, false) == PlayPillSoundAction::SoundNotSupported);
     }
 }
 
@@ -280,12 +289,14 @@ TEST_CASE("D-94 ThemeBridge always-dark PlayPill palette and TokensBridge Play w
     const dish::test::ScopedThemeState restoreTheme;
 
     dish::chrome::ThemeBridge theme;
-    // Even in Light mode, PlayPill stays in Dish's dark palette.
+    // Even in Light mode, Play overlay & telemetry HUD stay in Dish's dark palette.
     setActiveAppearance(Appearance::Light, false);
     CHECK(theme.playPillSurface() == QColor::fromRgba(DishTokens::kDark.surfaceFloating));
     CHECK(theme.playPillText() == QColor::fromRgba(DishTokens::kDark.onSurface));
     CHECK(theme.playPillMuted() == QColor::fromRgba(DishTokens::kDark.muted));
     CHECK(theme.playPillBorder() == QColor::fromRgba(DishTokens::kDark.outlineStrong));
+    CHECK(theme.playTelemetrySurface().alpha() > 0);
+    CHECK(theme.playOverlayScrim().alpha() > 0);
 
     // Under Linux High Contrast (D-47), PlayPill muted text steps to onSurface.
     setActiveAppearance(Appearance::Light, true);
@@ -644,7 +655,7 @@ TEST_CASE("D-94 ScreenSessionManager lifecycle: open, raise, minimize-wake, clos
         CHECK(ws.value(QStringLiteral("title")).toString() ==
               QStringLiteral("Steam Big Picture · Den PC"));
         CHECK(ws.value(QStringLiteral("showCloseApp")).toBool());
-        CHECK(ws.value(QStringLiteral("pillSoundAction")).toString() == QStringLiteral("none"));
+        CHECK(ws.value(QStringLiteral("pillSoundAction")).toString() == QStringLiteral("mute"));
 
         // A34 card projection on Home while Play window is open.
         const QVariantList cards = mgr.playCards();
@@ -711,8 +722,9 @@ TEST_CASE("D-94 ScreenSessionManager lifecycle: open, raise, minimize-wake, clos
     rig.wifi->disconnect(pcId);
 }
 
-TEST_CASE("D-94 static invariants: ScreenPlayWindow, PlayPill, Main, and Flatpak manifests",
-          "[screen][d94][architecture]") {
+TEST_CASE("D-96 static invariants: ScreenPlayWindow, PlayCommandOverlay, PlayStatusBanner, "
+          "PlayTelemetryHud, Main, and Flatpak manifests",
+          "[screen][d94][d96][architecture]") {
     const QString playWin = readRepoFile(QStringLiteral("src/qml/ScreenPlayWindow.qml"));
     CHECK(playWin.contains(QStringLiteral("SPDX-License-Identifier: LGPL-3.0-or-later")));
     CHECK(playWin.contains(QStringLiteral("Qt.Key_F11")));
@@ -723,20 +735,37 @@ TEST_CASE("D-94 static invariants: ScreenPlayWindow, PlayPill, Main, and Flatpak
         QStringLiteral("App.setPlaySurfaceVisible(playWindow.playSurfaceVisible)")));
     CHECK(playWin.contains(QStringLiteral("App.leavePlaySurface()")));
     CHECK(playWin.contains(QStringLiteral("App.savePlayWindowSize(")));
+    CHECK(playWin.contains(QStringLiteral("App.resolvePlayEscapeAction(")));
+    CHECK(playWin.contains(QStringLiteral("App.forceCloseScreenApp(")));
     CHECK(playWin.contains(QStringLiteral("sequence: \"Ctrl+W\"")));
     CHECK(playWin.contains(QStringLiteral("sequence: \"Ctrl+Q\"")));
     CHECK(playWin.contains(QStringLiteral("onQuitDishRequested")) == false);
     CHECK(playWin.contains(QStringLiteral("signal quitDishRequested()")));
 
-    const QString pill = readRepoFile(QStringLiteral("src/qml/PlayPill.qml"));
-    CHECK(pill.contains(QStringLiteral("SPDX-License-Identifier: LGPL-3.0-or-later")));
-    CHECK(pill.contains(QStringLiteral("interval: 3000")));
-    CHECK(pill.contains(QStringLiteral("qsTr(\"Sound with the screen\")")));
-    CHECK(pill.contains(QStringLiteral("qsTr(\"Sound here\")")));
-    CHECK(pill.contains(QStringLiteral("qsTr(\"Full screen\")")));
-    CHECK(pill.contains(QStringLiteral("qsTr(\"Exit full screen\")")));
-    CHECK(pill.contains(QStringLiteral("qsTr(\"Close app\")")));
-    CHECK(pill.contains(QStringLiteral("qsTr(\"Stop\")")));
+    // Legacy PlayPill.qml is superseded by D-96 PlayCommandOverlay / PlayStatusBanner /
+    // PlayTelemetryHud.
+    CHECK_FALSE(QFile::exists(QStringLiteral(DISH_REPO_ROOT "/src/qml/PlayPill.qml")));
+
+    const QString overlay = readRepoFile(QStringLiteral("src/qml/PlayCommandOverlay.qml"));
+    CHECK(overlay.contains(QStringLiteral("SPDX-License-Identifier: LGPL-3.0-or-later")));
+    CHECK(overlay.contains(QStringLiteral("autoHideIntervalMs: 4000")));
+    CHECK(overlay.contains(QStringLiteral("qsTr(\"Resume\")")));
+    CHECK(overlay.contains(QStringLiteral("qsTr(\"Leave stream\")")));
+    CHECK(overlay.contains(QStringLiteral("qsTr(\"Close app\")")));
+    CHECK(overlay.contains(QStringLiteral("qsTr(\"Force close\")")));
+    CHECK(overlay.contains(QStringLiteral("qsTr(\"Telemetry\")")));
+    CHECK(overlay.contains(QStringLiteral("qsTr(\"Full screen\")")));
+    CHECK(overlay.contains(QStringLiteral("qsTr(\"Exit full screen\")")));
+
+    const QString banner = readRepoFile(QStringLiteral("src/qml/PlayStatusBanner.qml"));
+    CHECK(banner.contains(QStringLiteral("SPDX-License-Identifier: LGPL-3.0-or-later")));
+    CHECK(banner.contains(QStringLiteral("qsTr(\"%1 is still running.\")")));
+    CHECK(banner.contains(QStringLiteral("qsTr(\"Force close\")")));
+
+    const QString hud = readRepoFile(QStringLiteral("src/qml/PlayTelemetryHud.qml"));
+    CHECK(hud.contains(QStringLiteral("SPDX-License-Identifier: LGPL-3.0-or-later")));
+    CHECK(hud.contains(QStringLiteral("enabled: false")));
+    CHECK(hud.contains(QStringLiteral("activeFocusOnTab: false")));
 
     const QString mainQml = readRepoFile(QStringLiteral("src/qml/Main.qml"));
     CHECK(mainQml.contains(QStringLiteral("ScreenPlayWindow {")));

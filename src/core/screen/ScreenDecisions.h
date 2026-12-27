@@ -8,7 +8,12 @@
 
 #pragma once
 
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -674,25 +679,32 @@ inline std::vector<PlayAppRowItem> buildPlayAppRow(const std::vector<PlayAppRowI
 }
 
 // ---------------------------------------------------------------------------
-// D-94 Desktop Play pill & menu pure decision rules
+// D-96 Desktop Play command overlay, status banner, telemetry HUD & Escape
 // ---------------------------------------------------------------------------
 
+inline constexpr std::int64_t kPlayOverlayAutoHideMs = 4'000;
+inline constexpr std::int64_t kPlayBannerTransientMs = 3'000;
+inline constexpr std::int64_t kCloseAppStillRunningTimeoutMs = 8'000;
+inline constexpr std::uint64_t kTelemetryUnknownUs = std::numeric_limits<std::uint64_t>::max();
+
 enum class PlayPillStatus : std::uint8_t {
-    Idle,               // Healthy live picture -> shows PC label, eligible to auto-hide
+    Idle,               // Healthy live picture -> zero chrome at rest
     Starting,           // Starting... (progress)
     StoppedResponding,  // Stopped responding (warning)
     ScreenNotAvailable, // Screen not available (warning)
     Closing,            // Closing... (progress)
-    StillRunning,       // Still running (muted, 3 s transient)
+    StillRunning,       // {App} is still running. (warning + Force close)
     CouldNotPlaySound,  // Couldn't play the sound (muted, 3 s transient)
     SoundOff,           // Sound off (muted, 3 s transient)
 };
 
 enum class PlayPillSoundAction : std::uint8_t {
-    None,              // Sound already plays here with the picture -> omitted from menu
+    None,
+    Mute,              // Sound currently plays here -> sends audio:"none"
+    Unmute,            // Sound muted locally -> sends audio:"picture"
     SoundWithScreen,   // Sound is off everywhere -> sends audio:"picture"
     SoundHere,         // Another device holds sound -> sends audio:"picture"
-    SoundNotSupported, // PC cannot give sound -> disabled "Sound here" / "Sound not supported"
+    SoundNotSupported, // PC cannot give sound -> disabled "Sound not supported"
 };
 
 struct PlayPillInputs {
@@ -704,7 +716,9 @@ struct PlayPillInputs {
     bool stillRunningTransient = false;
     bool soundFailedTransient = false;
     bool soundOffTransient = false;
+    bool overlayOpen = false;
     bool menuOpen = false;
+    bool confirmOpen = false;
     bool hovered = false;
     bool focused = false;
     bool screenReaderActive = false;
@@ -717,7 +731,7 @@ struct PlayPillState {
     bool visible = false;
 };
 
-// D-94 pill status priority table (never reports slow decoder `behind`):
+// D-96 status banner priority table (never reports slow decoder `behind`):
 //   Starting -> Stopped responding -> Screen not available -> Closing ->
 //   Still running -> Couldn't play the sound -> Sound off -> Idle.
 inline constexpr PlayPillStatus playPillStatusFor(const PlayPillInputs& in) noexcept {
@@ -731,29 +745,159 @@ inline constexpr PlayPillStatus playPillStatusFor(const PlayPillInputs& in) noex
     return PlayPillStatus::Idle;
 }
 
+// D-96 zero-chrome-at-rest rule: passive pointer movement (`recentActivity`)
+// NEVER reveals overlay chrome on its own; only an abnormal status or an
+// explicitly summoned overlay makes chrome visible.
 inline constexpr PlayPillState derivePlayPillState(const PlayPillInputs& in) noexcept {
     const PlayPillStatus status = playPillStatusFor(in);
     const bool hasStatus = status != PlayPillStatus::Idle;
-    const bool visible = hasStatus || in.menuOpen || in.hovered || in.focused ||
-                         in.screenReaderActive || in.recentActivity;
-    return PlayPillState{status, hasStatus, visible};
+    if (hasStatus) { return PlayPillState{status, true, true}; }
+    const bool overlayActive = in.overlayOpen || in.menuOpen;
+    if (!overlayActive) { return PlayPillState{status, false, false}; }
+    const bool visible =
+        in.hovered || in.focused || in.confirmOpen || in.screenReaderActive || in.recentActivity;
+    return PlayPillState{status, false, visible};
 }
 
-// D-94 Play pill menu row 1:
-//   - Omitted (None) while sound already plays here with the picture.
-//   - SoundNotSupported when the PC cannot give sound at all.
-//   - SoundWithScreen when sound is off everywhere (audio.route == "none").
-//   - SoundHere when another device holds the sound (audio.on == "other").
-inline constexpr PlayPillSoundAction playPillSoundActionFor(const ScreenSnapshot& s) noexcept {
+// D-96 desktop Play command overlay sound button state.
+inline constexpr PlayPillSoundAction playPillSoundActionFor(const ScreenSnapshot& s,
+                                                            bool mutedLocally = false) noexcept {
     const bool soundSupported = !s.hostSoundKnown || s.hostSoundSupported;
     if (!soundSupported) { return PlayPillSoundAction::SoundNotSupported; }
-    if (s.audioRoute == AudioRoute::Off) { return PlayPillSoundAction::SoundWithScreen; }
     const PlaceOn audioOn = effectiveAudioOn(s);
-    if (audioOn == PlaceOn::Other ||
-        (s.audioRoute == AudioRoute::Device && audioOn != PlaceOn::Self)) {
-        return PlayPillSoundAction::SoundHere;
+    if (audioOn == PlaceOn::Self && s.audioRoute != AudioRoute::Off) {
+        return PlayPillSoundAction::Mute;
     }
-    return PlayPillSoundAction::None;
+    if (s.audioRoute == AudioRoute::Off) {
+        return mutedLocally ? PlayPillSoundAction::Unmute : PlayPillSoundAction::SoundWithScreen;
+    }
+    return PlayPillSoundAction::SoundHere;
+}
+
+enum class PlayEscapeAction : std::uint8_t {
+    CloseDialog,
+    DismissOverlay,
+    ExitFullScreen,
+    SummonOverlay,
+};
+
+// D-96 exact desktop Escape precedence:
+//   closeDialog -> dismissOverlay -> exitFullScreen -> summonOverlay.
+// Escape NEVER stops the stream or closes the Play window.
+inline constexpr PlayEscapeAction resolvePlayEscape(bool confirmOpen, bool overlayOpen,
+                                                    bool isFullScreen) noexcept {
+    if (confirmOpen) { return PlayEscapeAction::CloseDialog; }
+    if (overlayOpen) { return PlayEscapeAction::DismissOverlay; }
+    if (isFullScreen) { return PlayEscapeAction::ExitFullScreen; }
+    return PlayEscapeAction::SummonOverlay;
+}
+
+enum class TelemetryAudioState : std::uint8_t {
+    On,
+    Off,
+    Elsewhere,
+    NoSound,
+};
+
+struct TelemetryHudInput {
+    int width = 0;
+    int height = 0;
+    int fps = 0;
+    std::string codec;
+    std::string captureStrategy;
+    std::uint64_t latencyUs = kTelemetryUnknownUs;
+    std::uint64_t roundTripUs = kTelemetryUnknownUs;
+    std::uint64_t decodeUs = kTelemetryUnknownUs;
+    std::uint64_t bitsPerSecond = 0U;
+    bool hasLossSample = false;
+    double lossPercent = 0.0;
+    TelemetryAudioState audio = TelemetryAudioState::NoSound;
+};
+
+struct TelemetryHudLines {
+    std::string resolutionFps;
+    std::string codecStrategy;
+    std::string latency;
+    std::string bitrateLossAudio;
+};
+
+inline TelemetryHudLines formatTelemetryHud(const TelemetryHudInput& input) {
+    auto appendDot = [](std::string& dst, std::string_view part) {
+        if (part.empty()) { return; }
+        if (!dst.empty()) { dst += " \xC2\xB7 "; }
+        dst.append(part.data(), part.size());
+    };
+    auto formatCodec = [](std::string_view codec) -> std::string {
+        if (codec == "hevc" || codec == "h265" || codec == "HEVC" || codec == "H265") {
+            return "HEVC";
+        }
+        if (codec == "h264" || codec == "avc" || codec == "H264" || codec == "H.264") {
+            return "H.264";
+        }
+        if (codec == "av1" || codec == "AV1") { return "AV1"; }
+        return std::string(codec);
+    };
+    auto formatStrategy = [](std::string_view strategy) -> std::string {
+        if (strategy == "virtual" || strategy == "Virtual") { return "Virtual"; }
+        if (strategy == "mirror" || strategy == "Mirror") { return "Mirror"; }
+        return std::string(strategy);
+    };
+    auto formatOneDecimal = [](double value) -> std::string {
+        std::array<char, 32> buf{};
+        const int n = std::snprintf(buf.data(), buf.size(), "%.1f", value);
+        return n > 0 ? std::string(buf.data(), static_cast<std::size_t>(n)) : std::string("0.0");
+    };
+
+    TelemetryHudLines lines;
+    if (input.width > 0 && input.height > 0) {
+        lines.resolutionFps = std::to_string(input.width) + "x" + std::to_string(input.height);
+        if (input.fps > 0) { appendDot(lines.resolutionFps, std::to_string(input.fps) + " fps"); }
+    } else if (input.fps > 0) {
+        lines.resolutionFps = std::to_string(input.fps) + " fps";
+    }
+
+    appendDot(lines.codecStrategy, formatCodec(input.codec));
+    appendDot(lines.codecStrategy, formatStrategy(input.captureStrategy));
+
+    if (input.latencyUs != kTelemetryUnknownUs) {
+        const auto ms =
+            static_cast<std::uint64_t>(std::llround(static_cast<double>(input.latencyUs) / 1000.0));
+        appendDot(lines.latency, std::to_string(ms) + " ms");
+    }
+    if (input.roundTripUs != kTelemetryUnknownUs) {
+        const auto ms = static_cast<std::uint64_t>(
+            std::llround(static_cast<double>(input.roundTripUs) / 1000.0));
+        appendDot(lines.latency, "RTT " + std::to_string(ms) + " ms");
+    }
+    if (input.decodeUs != kTelemetryUnknownUs) {
+        const auto ms =
+            static_cast<std::uint64_t>(std::llround(static_cast<double>(input.decodeUs) / 1000.0));
+        appendDot(lines.latency, "dec " + std::to_string(ms) + " ms");
+    }
+
+    if (input.bitsPerSecond > 0U) {
+        const double mbps = static_cast<double>(input.bitsPerSecond) / 1'000'000.0;
+        appendDot(lines.bitrateLossAudio, formatOneDecimal(mbps) + " Mbps");
+    }
+    if (input.hasLossSample) {
+        const double clamped = std::clamp(input.lossPercent, 0.0, 100.0);
+        appendDot(lines.bitrateLossAudio, formatOneDecimal(clamped) + "% loss");
+    }
+    switch (input.audio) {
+    case TelemetryAudioState::On:
+        appendDot(lines.bitrateLossAudio, "Sound on");
+        break;
+    case TelemetryAudioState::Off:
+        appendDot(lines.bitrateLossAudio, "Sound off");
+        break;
+    case TelemetryAudioState::Elsewhere:
+        appendDot(lines.bitrateLossAudio, "Sound elsewhere");
+        break;
+    case TelemetryAudioState::NoSound:
+        appendDot(lines.bitrateLossAudio, "No sound");
+        break;
+    }
+    return lines;
 }
 
 // ---------------------------------------------------------------------------

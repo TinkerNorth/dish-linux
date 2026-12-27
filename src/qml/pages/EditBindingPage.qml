@@ -467,15 +467,7 @@ Kit.Page {
 
     Connections {
         target: App
-        function onStateChanged() {
-            page.refresh();
-            if (page.visible && App.pairingActive && !pairDialog.visible) {
-                const name = App.pairingServerName;
-                const id = App.pairingServerId;
-                App.clearPairingTarget();
-                pairDialog.openFor(id, name);
-            }
-        }
+        function onStateChanged() { page.refresh(); }
         function onSlotRatesChanged() { page.refreshLiveRates(); }
         function onGlobalFeaturesChanged() { bindingDraft.sanitize(); }
         function onLightbarChanged() { bindingDraft.sanitize(); }
@@ -1002,5 +994,4 @@ Kit.Page {
     }
 
     CustomConnectionDialog { id: customDialog }
-    PairingDialog { id: pairDialog }
 }

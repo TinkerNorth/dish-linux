@@ -36,7 +36,6 @@
 #include "core/audio/AudioRefusal.h"
 #include "core/model/Protocol.h"
 #include "core/thread/MpscQueue.h"
-#include "core/thread/TrackedMutex.h"
 #include "core/thread/WorkerWake.h"
 #include "source/audio/AudioDeviceGateway.h"
 
@@ -44,12 +43,11 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
-#include <map>
 #include <memory>
-#include <mutex>
+#include <semaphore>
 #include <string>
+#include <string_view>
 #include <thread>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -130,14 +128,12 @@ class SpeakerPlayoutEngine {
                          int channels) const;
 
   private:
-    // reconcile's two halves. Both run under mtx_, which reconcile takes.
-    void closeDepartedLocked(const std::vector<SpeakerVoiceTarget>& targets);
-    void openMissingLocked(const std::vector<SpeakerVoiceTarget>& targets,
-                           dish::audio::RefusedSlots& moved);
-    // Every voice, at teardown.
+    // Every voice, at teardown (after worker_ has joined).
     void closeEverything();
 
     struct Voice {
+        std::string connectionId;
+        int controllerIndex = 0;
         int handle = kNoAudioDevice;
         std::string slotId;
         std::string deviceName;
@@ -148,21 +144,49 @@ class SpeakerPlayoutEngine {
         bool started = false;
         // Late frames in a row: a restarted stream under a living voice.
         int lateRun = 0;
-        // The decoded stereo window spread to the device's channel count.
+        // Pre-allocated silence window and channel-spread buffer so hot playout
+        // allocates nothing on the Playout thread.
+        std::vector<std::int16_t> silence;
         std::vector<std::int16_t> spread;
     };
-    using VoiceKey = std::tuple<std::string, int, PlayoutLane>;
 
-    void closeLocked(Voice& voice);
+    // Main-thread shadow of open voices so reconcile / closeOnDevicesAbsent /
+    // playingFor never touch worker_-owned voices_ or take a mutex.
+    struct ActiveRecord {
+        std::string connectionId;
+        int controllerIndex = 0;
+        PlayoutLane lane = PlayoutLane::Speaker;
+        int handle = kNoAudioDevice;
+        std::string slotId;
+        std::string deviceName;
+        int channels = 2;
+    };
+
+    // Synchronous control handoff from main thread to worker_ over lock-free
+    // MPSC queue: worker_ exclusively owns voices_, taking zero locks on Playout.
+    enum class ControlKind : std::uint8_t { AddVoice, RemoveVoice };
+    struct ControlOp {
+        ControlKind kind = ControlKind::AddVoice;
+        Voice* addVoice = nullptr;
+        int removeHandle = kNoAudioDevice;
+        std::unique_ptr<Voice> removedVoice;
+        std::binary_semaphore ack{0};
+    };
+
+    void dispatchControl(ControlOp& op);
+    void applyControl(ControlOp& op);
+    void drainControlOnWorker();
+    void detachAndCloseHandles(const std::vector<int>& handles);
 
     // The whole per-frame pipeline, on the playout thread (or inline).
-    void decodeAndQueue(const std::string& connectionId, int controllerIndex, PlayoutLane lane,
+    void decodeAndQueue(std::string_view connectionId, int controllerIndex, PlayoutLane lane,
                         std::uint16_t seq, const std::uint8_t* opus, std::size_t opusLen);
     void workerLoop();
 
     // One frame as the receive thread handed it over, in a fixed cell. A connection id longer than
     // the cell is dropped with its frame.
     static constexpr std::size_t kMaxConnectionIdBytes = 96;
+    static constexpr std::size_t kControlQueueCapacity = 32;
     struct PendingFrame {
         std::array<char, kMaxConnectionIdBytes> connectionId{};
         std::size_t connectionIdLength = 0;
@@ -180,17 +204,15 @@ class SpeakerPlayoutEngine {
     // there is nothing to pop.
     thread::MpscQueue<PendingFrame, static_cast<std::size_t>(dish::audio::kPlayoutPendingFrames)>
         pending_;
+    thread::MpscQueue<ControlOp*, kControlQueueCapacity> controlQueue_;
     thread::WorkerWake wake_;
     std::atomic<bool> stopping_{false};
     std::thread worker_;
-    // One mutex over the voice table: reconcile (main) against deliver
-    // (receive threads). Held across a voice's decode+queue so a close cannot
-    // free the decoder under a frame; both sides are bounded and 50 frames/s
-    // per voice is nothing next to it.
-    mutable thread::TrackedMutex mtx_{"playout.voices"};
-    std::map<VoiceKey, std::unique_ptr<Voice>> voices_;
-    // Main thread only: written by reconcile and closeOnDevicesAbsent, read by
-    // the caps fold; deliver never looks at it.
+    // Owned exclusively by worker_ while running (or main thread when Inline / joined):
+    // zero mutexes ever touched on the Playout hot path.
+    std::vector<std::unique_ptr<Voice>> voices_;
+    // Main thread only: tracks live voices and refusals for reconcile / caps fold.
+    std::vector<ActiveRecord> activeRecords_;
     dish::audio::AudioRefusalLedger refusals_;
 };
 

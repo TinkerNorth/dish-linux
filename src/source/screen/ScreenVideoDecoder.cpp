@@ -992,7 +992,9 @@ ScreenVideoDecoder::ScreenVideoDecoder(VideoCodecId codec,
     : codec_(codec), ladder_(ladder), expectedFps_(expectedFps > 0U ? expectedFps : 60U),
       link_(link), clock_(clock), exchange_(exchange), callbacks_(callbacks),
       wakeFd_(externalWakeFd >= 0 ? externalWakeFd : openWakeFd()), ownsWakeFd_(externalWakeFd < 0),
-      streamHdr10_(streamHdr10), maxFrameBytes_(maxFrameBytes), impl_(new Impl()) {}
+      streamHdr10_(streamHdr10),
+      maxFrameBytes_(maxFrameBytes > 0U ? maxFrameBytes : kDefaultMaxFrameBytes),
+      impl_(new Impl()) {}
 
 ScreenVideoDecoder::~ScreenVideoDecoder() {
     stop();

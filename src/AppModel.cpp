@@ -183,7 +183,7 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
       motionEnabledStore_(&motionPrefRepo_), joystickRemapStore_(&joystickRemapRepo_),
       catalogSnapshot_(composer::CatalogSnapshot{}), catalogComposer_(catalogSnapshot_),
       usbPathStore_(&usbPathRepo_), usbObserver_(this), usbScanTimer_(new QTimer(this)),
-      inputRateTimer_(new QTimer(this)),
+      usbEventsTimer_(new QTimer(this)), inputRateTimer_(new QTimer(this)),
       moonlight_(new source::moon::MoonlightManager(nullptr, this, &priority_)),
       foregroundDiscoveryTimer_(new QTimer(this)) {
     QObject::connect(hub_, &net::ConnectionHub::changed, this, &AppModel::onHubChanged);
@@ -448,6 +448,10 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
     // the only thread that may mutate the FSM.
     usbScanTimer_->setInterval(1000);
     QObject::connect(usbScanTimer_, &QTimer::timeout, this, &AppModel::pollUsbDirect);
+    // Drains lock-free mic-mute and battery edge events published by nice -10
+    // UsbReader threads without QMetaObject::invokeMethod on the hot path.
+    usbEventsTimer_->setInterval(50);
+    QObject::connect(usbEventsTimer_, &QTimer::timeout, this, &AppModel::drainUsbReaderEvents);
 
     // emitCurrent=false because the explicit push below covers the initial
     // state; the subscription handles only subsequent republishes.
@@ -569,6 +573,7 @@ AppModel::~AppModel() {
     moonlight_->stopSessions();
     wifi_->closeSessions();
     usbScanTimer_->stop();
+    usbEventsTimer_->stop();
     if (usbGateway_ != nullptr) { usbGateway_->stopHotplugMonitor(); }
     inputRateTimer_->stop();
     // Unregister the tray item and drop the suspend delay lock explicitly: a
@@ -1038,13 +1043,27 @@ void AppModel::updateUsbClaimsTimer() {
     const bool shouldRun = appStarted_ && anyActiveDirect;
     if (shouldRun) {
         if (!usbScanTimer_->isActive()) { usbScanTimer_->start(); }
-    } else if (usbScanTimer_->isActive()) {
-        usbScanTimer_->stop();
+        if (usbEventsTimer_ != nullptr && !usbEventsTimer_->isActive()) {
+            usbEventsTimer_->start();
+        }
+    } else {
+        if (usbScanTimer_->isActive()) { usbScanTimer_->stop(); }
+        if (usbEventsTimer_ != nullptr && usbEventsTimer_->isActive()) { usbEventsTimer_->stop(); }
+    }
+}
+
+void AppModel::drainUsbReaderEvents() {
+    PendingUsbMicMute micEvent;
+    while (pendingUsbMicMutes_.pop(micEvent)) { onPadMicMuteChanged(micEvent.pad, micEvent.muted); }
+    PendingUsbBattery batEvent;
+    while (pendingUsbBatteries_.pop(batEvent)) {
+        onPadBatteryChanged(batEvent.pad, batEvent.level, batEvent.status);
     }
 }
 
 void AppModel::pollUsbDirect() {
     if (usbManager_ == nullptr) { return; }
+    drainUsbReaderEvents();
     // Active-claim maintenance only (zero /sys/class/hidraw scanning on the GUI thread).
     // If a Direct claim's reader died (e.g. dongle re-enumeration), trigger an off-thread
     // rescan so it can be re-claimed promptly.

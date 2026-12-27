@@ -763,6 +763,8 @@ void AppViewModel::refreshReadyPcCounts() {
     int count = 0;
     QString firstName;
     for (const auto& r : model_->connections()->connections().value()) {
+        const QString id = QString::fromStdString(r.id);
+        if (!model_->wifi()->hasPersistedPairing(id)) { continue; }
         if (reducer::isLiveLink(r.live) || r.live == reducer::UiLinkState::Ready) {
             ++count;
             if (firstName.isEmpty()) { firstName = QString::fromStdString(r.label); }
@@ -896,11 +898,15 @@ void AppViewModel::onConnectionsChanged() {
     slotModel_.setConnectionRows(rows);
     bindingModel_.setConnectionRows(rows);
 
-    // Keyed on the id SET rather than the rows, so the per-second latency ticks
-    // that also arrive here never churn the FOUND Repeater.
+    // Keyed on the PERSISTED paired id SET rather than transient unpaired
+    // connections created mid-pairing, so unpaired discovered PCs remain in
+    // "Found on network" until pairing succeeds.
     QSet<QString> ids;
     ids.reserve(static_cast<qsizetype>(rows.size()));
-    for (const auto& row : rows) { ids.insert(QString::fromStdString(row.id)); }
+    for (const auto& row : rows) {
+        const QString id = QString::fromStdString(row.id);
+        if (model_->wifi()->hasPersistedPairing(id)) { ids.insert(id); }
+    }
     if (ids != connectionRowIds_) {
         connectionRowIds_ = std::move(ids);
         emit discoveredChanged();
@@ -1394,13 +1400,13 @@ void AppViewModel::unbindMoonlight(const QString& slotId) {
 }
 
 QVariantList AppViewModel::discoveredServers() const {
-    // The one-spot rule: a satellite that already has a connections row renders
-    // there, so FOUND offers only the un-remembered rest. Both sides key on the
-    // stable machineId-preferring id, so a remembered box that moved to a fresh
-    // DHCP address still folds into its existing row.
+    // The one-spot rule: a satellite that already has a persisted pairing
+    // renders in Paired, so FOUND keeps unpaired servers (including those
+    // currently undergoing pairing) until pairing actually succeeds.
     QSet<QString> rowIds;
     for (const auto& row : model_->connections()->connections().value()) {
-        rowIds.insert(QString::fromStdString(row.id));
+        const QString id = QString::fromStdString(row.id);
+        if (model_->wifi()->hasPersistedPairing(id)) { rowIds.insert(id); }
     }
     QVariantList out;
     for (const auto& s :
@@ -1740,7 +1746,53 @@ QVariantMap AppViewModel::connectionDetail(const QString& connectionId) const {
 
     const auto summary = model_->connections()->summary(connectionId.toStdString());
     if (!summary.has_value()) {
-        out[QStringLiteral("exists")] = false;
+        std::optional<models::DiscoveredServer> found =
+            model_->wifi()->resolveKnownServer(connectionId);
+        if (!found.has_value()) {
+            for (const auto& s : model_->wifi()->discoveredServers()) {
+                if (s.id() == connectionId) {
+                    found = s;
+                    break;
+                }
+            }
+        }
+        if (!found.has_value()) {
+            out[QStringLiteral("exists")] = false;
+            return out;
+        }
+        out[QStringLiteral("exists")] = true;
+        out[QStringLiteral("connectionId")] = connectionId;
+        out[QStringLiteral("kind")] = QStringLiteral("satellite");
+        out[QStringLiteral("label")] = found->name.isEmpty()
+                                           ? (found->ip.isEmpty() ? found->hostname : found->ip)
+                                           : found->name;
+        out[QStringLiteral("address")] = found->ip;
+        out[QStringLiteral("hostname")] = found->hostname;
+        out[QStringLiteral("httpPort")] = found->httpPort;
+        out[QStringLiteral("udpPort")] = found->udpPort;
+        out[QStringLiteral("canEditAddress")] = false;
+        out[QStringLiteral("paired")] = model_->wifi()->hasPersistedPairing(connectionId);
+        out[QStringLiteral("live")] = false;
+        out[QStringLiteral("linkState")] = QStringLiteral("found");
+        out[QStringLiteral("chip")] = QStringLiteral("found");
+        out[QStringLiteral("dotColor")] = QStringLiteral("muted");
+        out[QStringLiteral("compat")] = QStringLiteral("unknown");
+        out[QStringLiteral("maxControllers")] = 4;
+        out[QStringLiteral("yourSlots")] = 0;
+        out[QStringLiteral("otherSlots")] = 0;
+        out[QStringLiteral("mouseControlState")] = QStringLiteral("notSupported");
+        out[QStringLiteral("pointerRefused")] = false;
+        out[QStringLiteral("sessionFailure")] = QString();
+        out[QStringLiteral("closeReason")] = QString();
+        out[QStringLiteral("retryCountdownSec")] = 0;
+        out[QStringLiteral("settledProtocolVersion")] = 0;
+        out[QStringLiteral("serverVersion")] = QString();
+        out[QStringLiteral("backendId")] = QString();
+        out[QStringLiteral("hapticAudioAvailable")] = false;
+        out[QStringLiteral("hostMicAvailable")] = false;
+        out[QStringLiteral("hostSpeakerAvailable")] = false;
+        out[QStringLiteral("latencyText")] = QString();
+        out[QStringLiteral("latencySamples")] = 0;
         return out;
     }
     const auto* conn = model_->wifi()->get(connectionId);
@@ -1763,6 +1815,7 @@ QVariantMap AppViewModel::connectionDetail(const QString& connectionId) const {
     out[QStringLiteral("exists")] = true;
     out[QStringLiteral("connectionId")] = connectionId;
     out[QStringLiteral("kind")] = QStringLiteral("satellite");
+    out[QStringLiteral("paired")] = model_->wifi()->hasPersistedPairing(connectionId);
     out[QStringLiteral("label")] = QString::fromStdString(summary->label);
     out[QStringLiteral("address")] = QString::fromStdString(summary->ip);
     out[QStringLiteral("hostname")] = hostname;
@@ -1985,6 +2038,14 @@ QString AppViewModel::reversePairingServerName() const {
     return model_->wifi()->reversePairingServerName();
 }
 
+QString AppViewModel::reversePairingServerId() const {
+    return model_->wifi()->reversePairingServerId();
+}
+
+int AppViewModel::reversePairingRemainingSec() const {
+    return model_->wifi()->reversePairingRemainingSec();
+}
+
 void AppViewModel::requestReversePairing(const QString& serverId) {
     if (const auto s = resolveSatelliteServer(model_, serverId)) {
         model_->wifi()->requestReversePairing(*s);
@@ -1992,6 +2053,10 @@ void AppViewModel::requestReversePairing(const QString& serverId) {
 }
 
 void AppViewModel::cancelReversePairing() { model_->wifi()->cancelReversePairing(); }
+
+void AppViewModel::abandonPairing(const QString& serverId) {
+    model_->wifi()->abandonPairing(serverId);
+}
 
 // ── Settings: appearance + diagnostics ──────────────────────────────────────
 
@@ -2863,6 +2928,7 @@ QVariantList AppViewModel::savedConnectionCards(const bool availableOnly) const 
         const auto link = row.value(QStringLiteral("linkState")).toString();
         if (link == QLatin1String("found")) { continue; }
         const auto id = row.value(QStringLiteral("connectionId")).toString();
+        if (!model_->wifi()->hasPersistedPairing(id)) { continue; }
         row[QStringLiteral("pcKey")] = QStringLiteral("satellite:") + id;
         row[QStringLiteral("kind")] = QStringLiteral("satellite");
         const bool live = row.value(QStringLiteral("liveLink")).toBool();
@@ -4168,6 +4234,34 @@ QVariantMap AppViewModel::playWindowState() const {
                                               : QVariantMap{{QStringLiteral("open"), false}};
 }
 
+QVariantMap AppViewModel::playTelemetryState() const {
+    return model_->screenManager() != nullptr ? model_->screenManager()->playTelemetryState()
+                                              : QVariantMap{};
+}
+
+bool AppViewModel::playTelemetryHudEnabled() const { return uiPrefs_.playTelemetryHudEnabled(); }
+
+void AppViewModel::setPlayTelemetryHudEnabled(bool enabled) {
+    if (uiPrefs_.playTelemetryHudEnabled() == enabled) { return; }
+    uiPrefs_.setPlayTelemetryHudEnabled(enabled);
+    emit playTelemetryHudEnabledChanged();
+}
+
+QString AppViewModel::resolvePlayEscapeAction(bool confirmOpen, bool overlayOpen,
+                                              bool isFullScreen) const {
+    switch (dish::screen::resolvePlayEscape(confirmOpen, overlayOpen, isFullScreen)) {
+    case dish::screen::PlayEscapeAction::CloseDialog:
+        return QStringLiteral("closeDialog");
+    case dish::screen::PlayEscapeAction::DismissOverlay:
+        return QStringLiteral("dismissOverlay");
+    case dish::screen::PlayEscapeAction::ExitFullScreen:
+        return QStringLiteral("exitFullScreen");
+    case dish::screen::PlayEscapeAction::SummonOverlay:
+        return QStringLiteral("summonOverlay");
+    }
+    return QStringLiteral("summonOverlay");
+}
+
 QVariantMap AppViewModel::clampedPlayWindowSize(int availableWidth, int availableHeight) const {
     const ui::WindowSize sz = ui::clampedPlayWindowSize(
         uiPrefs_.playWindowWidth(), uiPrefs_.playWindowHeight(), availableWidth, availableHeight);
@@ -4204,6 +4298,9 @@ void AppViewModel::prepareQuit() {
 }
 
 QVariantMap AppViewModel::screenSectionFor(const QString& connectionId) const {
+    if (!model_->wifi()->hasPersistedPairing(connectionId)) {
+        return QVariantMap{{QStringLiteral("visible"), false}};
+    }
     return model_->screenManager() != nullptr
                ? model_->screenManager()->screenSectionFor(connectionId)
                : QVariantMap{{QStringLiteral("visible"), false}};
@@ -4256,6 +4353,18 @@ void AppViewModel::setScreenSoundRoute(const QString& connectionId, const QStrin
 void AppViewModel::closeScreenApp(const QString& connectionId, const QString& appId) {
     if (model_->screenManager() != nullptr) {
         model_->screenManager()->closeApp(connectionId, appId);
+    }
+}
+
+void AppViewModel::forceCloseScreenApp(const QString& connectionId, const QString& appId) {
+    if (model_->screenManager() != nullptr) {
+        model_->screenManager()->forceCloseApp(connectionId, appId);
+    }
+}
+
+void AppViewModel::dismissStillRunningBanner(const QString& connectionId) {
+    if (model_->screenManager() != nullptr) {
+        model_->screenManager()->dismissStillRunningBanner(connectionId);
     }
 }
 

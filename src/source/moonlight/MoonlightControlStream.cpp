@@ -10,12 +10,12 @@
 
 #include <poll.h>
 #include <sys/eventfd.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
-#include <vector>
 
 namespace dish::source::moon {
 namespace {
@@ -39,9 +39,7 @@ constexpr std::uint8_t kChannel = 0;
 constexpr std::size_t kChannelCount = 1;
 constexpr int kServicePollMs = 2;
 constexpr int kIdlePollMaxMs = 50;
-
-// ENet reads every datagram into a buffer this size, so a packet it did not fragment always fits.
-constexpr std::size_t kDatagramBytes = ENET_PROTOCOL_MAXIMUM_MTU;
+constexpr std::size_t kDiscardBatch = 32;
 
 // ENet 1.3.18's enet_peer_has_outgoing_commands, which the 1.3.17 fork vendored here predates: a
 // reliable command queued, or sent and not yet acknowledged.
@@ -128,6 +126,36 @@ void MoonlightControlStream::stop(bool sendTermination) {
     }
     link_->peer = nullptr;
     connected_.store(false, std::memory_order_release);
+}
+
+void MoonlightControlStream::setDiscardSockets(int fd0, int fd1) noexcept {
+    discardFd0_.store(fd0, std::memory_order_release);
+    discardFd1_.store(fd1, std::memory_order_release);
+    signalWake();
+}
+
+void MoonlightControlStream::drainDiscardSockets() const noexcept {
+    const std::array<int, 2> fds = {
+        discardFd0_.load(std::memory_order_acquire),
+        discardFd1_.load(std::memory_order_acquire),
+    };
+    std::array<std::uint8_t, kDiscardBatch> sink{};
+    std::array<iovec, kDiscardBatch> iovs{};
+    std::array<mmsghdr, kDiscardBatch> msgs{};
+    for (std::size_t i = 0; i < kDiscardBatch; ++i) {
+        iovs[i].iov_base = &sink[i];
+        iovs[i].iov_len = 1;
+        msgs[i].msg_hdr.msg_iov = &iovs[i];
+        msgs[i].msg_hdr.msg_iovlen = 1;
+    }
+    for (const int fd : fds) {
+        if (fd < 0) { continue; }
+        for (;;) {
+            const int got = ::recvmmsg(fd, msgs.data(), static_cast<unsigned int>(kDiscardBatch),
+                                       MSG_DONTWAIT | MSG_TRUNC, nullptr);
+            if (got < static_cast<int>(kDiscardBatch)) { break; }
+        }
+    }
 }
 
 void MoonlightControlStream::enqueue(const OutboundCmd& cmd) {
@@ -294,9 +322,10 @@ void MoonlightControlStream::pingIfDue() {
 
 // A packet that will not open, or opens into an event this version does not model, is dropped: the
 // host is entitled to send events a client need not understand.
-void MoonlightControlStream::dispatchReceived(const std::vector<std::uint8_t>& payload) {
+void MoonlightControlStream::dispatchReceived(const std::uint8_t* data, std::size_t len) {
+    if (data == nullptr || len == 0) { return; }
     std::uint8_t plaintext[256];
-    const auto opened = cipher_.open(payload.data(), payload.size(), plaintext, sizeof(plaintext));
+    const auto opened = cipher_.open(data, len, plaintext, sizeof(plaintext));
     if (!opened) { return; }
     const auto decoded = moonwire::decodeHostEvent(plaintext, *opened);
     if (decoded && eventHandler_) { eventHandler_(*decoded); }
@@ -318,22 +347,39 @@ void MoonlightControlStream::waitForWork(int socket, std::uint64_t seenSeq) {
         timeoutMs = static_cast<int>(std::min<std::int64_t>(remaining, kIdlePollMaxMs));
     }
 
-    pollfd fds[2]{};
+    pollfd fds[4]{};
     fds[0].fd = socket;
     fds[0].events = POLLIN;
     nfds_t nfds = 1;
+    nfds_t wakeIdx = 0;
     if (wakeFd_ >= 0) {
-        fds[1].fd = wakeFd_;
-        fds[1].events = POLLIN;
-        nfds = 2;
+        wakeIdx = nfds;
+        fds[nfds].fd = wakeFd_;
+        fds[nfds].events = POLLIN;
+        ++nfds;
+    }
+    const int d0 = discardFd0_.load(std::memory_order_acquire);
+    if (d0 >= 0) {
+        fds[nfds].fd = d0;
+        fds[nfds].events = POLLIN;
+        ++nfds;
+    }
+    const int d1 = discardFd1_.load(std::memory_order_acquire);
+    if (d1 >= 0) {
+        fds[nfds].fd = d1;
+        fds[nfds].events = POLLIN;
+        ++nfds;
     }
 
     thread::blockingRegion("enet.wait");
     const int ready = ::poll(fds, nfds, timeoutMs);
     waiting_.store(false, std::memory_order_relaxed);
-    if (ready > 0 && nfds == 2 &&
-        (static_cast<unsigned int>(fds[1].revents) & static_cast<unsigned int>(POLLIN)) != 0U) {
-        drainWakeFd();
+    if (ready > 0) {
+        if (wakeIdx > 0 && (static_cast<unsigned int>(fds[wakeIdx].revents) &
+                            static_cast<unsigned int>(POLLIN)) != 0U) {
+            drainWakeFd();
+        }
+        drainDiscardSockets();
     }
 }
 
@@ -341,13 +387,12 @@ void MoonlightControlStream::serviceLoop(int socket) {
     const thread::ScopedThreadRole role(thread::ThreadRole::MoonlightRx);
     if (priority_ != nullptr) { priority_->request(thread::ThreadRole::MoonlightRx); }
 
-    std::vector<std::uint8_t> payload;
-    payload.reserve(kDatagramBytes);
     bool announcedConnect = false;
 
     while (running_.load(std::memory_order_acquire)) {
         const std::uint64_t seenSeq = outboundSeq_.load(std::memory_order_seq_cst);
         drainOutbound();
+        drainDiscardSockets();
         pingIfDue();
 
         if (link_->host == nullptr) { break; }
@@ -376,9 +421,8 @@ void MoonlightControlStream::serviceLoop(int socket) {
                 linkDown = true;
                 break;
             case ENET_EVENT_TYPE_RECEIVE:
-                payload.assign(event.packet->data, event.packet->data + event.packet->dataLength);
+                dispatchReceived(event.packet->data, event.packet->dataLength);
                 enet_packet_destroy(event.packet);
-                dispatchReceived(payload);
                 break;
             case ENET_EVENT_TYPE_NONE:
             default:

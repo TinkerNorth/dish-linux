@@ -1,0 +1,714 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 Dish contributors.
+//
+// Zero-allocation hot-path ratchet (DishAllocLawTests): overrides global
+// operator new/delete with a thread-local counter and verifies ZERO steady-state
+// heap allocations across every hot-path kernel:
+//   1. Protocol 6 LaneReceiver (video + audio datagram ingest & feedback)
+//   2. Protocol 6 SoundDecoder + PlaybackBuffer (5 ms Opus decode + audio pull)
+//   3. VideoFrameExchange triple-buffered beginWrite/publishWrite/acquireLatest/publishClear
+//   4. Moonlight ControlCipher AES-128-GCM seal/open
+//   5. AudioJitterWindow out-of-order push/drain (fixed std::array slot storage)
+//   6. SpeakerPlayoutEngine steady-state decode & 4-ch haptic spread (zero per-frame vectors)
+//   7. USB raw-HID report parsers & output report builders
+//   8. SatelliteClient lock-free TX enqueue (sendInputReport / sendMotion / sendTouchpad / mic)
+
+#include "Network/SatelliteClient.h"
+#include "core/audio/AudioCodec.h"
+#include "core/audio/AudioJitter.h"
+#include "core/input/UsbOutputReports.h"
+#include "core/input/UsbReportParsers.h"
+#include "core/model/Protocol.h"
+#include "core/moonlight/MoonlightControlCipher.h"
+#include "core/screen/LaneReceiver.h"
+#include "core/screen/MediaCrypto.h"
+#include "core/screen/PlaybackBuffer.h"
+#include "core/screen/ScreenWire.h"
+#include "core/screen/ShardRebuild.h"
+#include "core/screen/SoundDecoder.h"
+#include "core/screen/ViewerIdentity.h"
+#include "core/screen/ViewerLink.h"
+#include "source/audio/AudioDeviceGateway.h"
+#include "source/audio/SpeakerPlayoutEngine.h"
+#include "source/screen/VideoFrameSurface.h"
+
+#include <arpa/inet.h>
+#include <catch2/catch_test_macros.hpp>
+#include <netinet/in.h>
+#include <opus/opus.h>
+#include <sodium.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <new>
+#include <span>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace {
+
+thread_local bool g_countAllocs = false;
+thread_local std::uint64_t g_allocCount = 0U;
+std::atomic<bool> g_countAllThreads{false};
+std::atomic<std::uint64_t> g_globalAllocCount{0U};
+
+void* trackedAlloc(std::size_t size) {
+    if (g_countAllocs) { ++g_allocCount; }
+    if (g_countAllThreads.load(std::memory_order_relaxed)) {
+        g_globalAllocCount.fetch_add(1U, std::memory_order_relaxed);
+    }
+    const std::size_t bytes = size == 0U ? 1U : size;
+    void* ptr = std::malloc(bytes);
+    if (ptr == nullptr) { throw std::bad_alloc(); }
+    return ptr;
+}
+
+void* trackedAlignedAlloc(std::size_t size, std::size_t align) {
+    if (g_countAllocs) { ++g_allocCount; }
+    if (g_countAllThreads.load(std::memory_order_relaxed)) {
+        g_globalAllocCount.fetch_add(1U, std::memory_order_relaxed);
+    }
+    const std::size_t effectiveAlign = align < sizeof(void*) ? sizeof(void*) : align;
+    const std::size_t bytes = size == 0U ? effectiveAlign : size;
+    void* ptr = nullptr;
+    if (::posix_memalign(&ptr, effectiveAlign, bytes) != 0 || ptr == nullptr) {
+        throw std::bad_alloc();
+    }
+    return ptr;
+}
+
+class ZeroAllocScope {
+  public:
+    ZeroAllocScope() noexcept {
+        prevCounting_ = g_countAllocs;
+        prevCount_ = g_allocCount;
+        g_allocCount = 0U;
+        g_countAllocs = true;
+    }
+
+    ~ZeroAllocScope() noexcept {
+        g_countAllocs = prevCounting_;
+        g_allocCount = prevCount_;
+    }
+
+    ZeroAllocScope(const ZeroAllocScope&) = delete;
+    ZeroAllocScope& operator=(const ZeroAllocScope&) = delete;
+
+    std::uint64_t count() const noexcept { return g_allocCount; }
+
+  private:
+    bool prevCounting_ = false;
+    std::uint64_t prevCount_ = 0U;
+};
+
+// Counts allocations across ALL threads (including background worker/TX threads)
+// during steady-state execution.
+class ProcessZeroAllocScope {
+  public:
+    ProcessZeroAllocScope() noexcept {
+        g_globalAllocCount.store(0U, std::memory_order_seq_cst);
+        g_countAllThreads.store(true, std::memory_order_seq_cst);
+    }
+
+    ~ProcessZeroAllocScope() noexcept { g_countAllThreads.store(false, std::memory_order_seq_cst); }
+
+    ProcessZeroAllocScope(const ProcessZeroAllocScope&) = delete;
+    ProcessZeroAllocScope& operator=(const ProcessZeroAllocScope&) = delete;
+
+    std::uint64_t count() const noexcept {
+        return g_globalAllocCount.load(std::memory_order_seq_cst);
+    }
+};
+
+int bindLoopbackUdp(std::uint16_t& portOut) noexcept {
+    const int fd = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (fd < 0) { return -1; }
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = 0;
+    ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+    if (::bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
+        ::close(fd);
+        return -1;
+    }
+    socklen_t len = sizeof(addr);
+    if (::getsockname(fd, reinterpret_cast<sockaddr*>(&addr), &len) != 0) {
+        ::close(fd);
+        return -1;
+    }
+    portOut = ntohs(addr.sin_port);
+    timeval rtv{};
+    rtv.tv_sec = 0;
+    rtv.tv_usec = 50'000;
+    ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &rtv, sizeof(rtv));
+    return fd;
+}
+
+class NoAllocAudioGateway final : public dish::source::audio::AudioDeviceGateway {
+  public:
+    std::vector<std::string> captureDeviceNames() override { return {}; }
+    std::vector<std::string> playbackDeviceNames() override { return {"DualSense Wireless"}; }
+    int playbackDeviceChannels(const std::string&) override { return 4; }
+
+    int openCapture(const std::string&,
+                    std::function<void(const std::int16_t*, std::size_t)>) override {
+        return dish::source::audio::kNoAudioDevice;
+    }
+    void closeCapture(int) override {}
+
+    int openPlayback(const std::string&, int) override { return nextHandle_++; }
+    void closePlayback(int) override {}
+    bool queuePlayback(int, const std::int16_t*, std::size_t sampleCount) override {
+        queuedBytes_.fetch_add(sampleCount * sizeof(std::int16_t), std::memory_order_relaxed);
+        queuedCalls_.fetch_add(1U, std::memory_order_relaxed);
+        return true;
+    }
+    std::size_t queuedPlaybackBytes(int) override {
+        // Keep queue depth steady inside the engine's cushion window so
+        // steady-state frames queue without hitting cap drop or underrun.
+        return 3840U;
+    }
+    void resumePlayback(int) override {}
+
+    std::uint64_t queuedCalls() const noexcept {
+        return queuedCalls_.load(std::memory_order_relaxed);
+    }
+
+  private:
+    int nextHandle_ = 1;
+    std::atomic<std::size_t> queuedBytes_{0U};
+    std::atomic<std::uint64_t> queuedCalls_{0U};
+};
+
+class NoAllocAudioDecoder final : public dish::audio::IAudioDecoder {
+  public:
+    std::size_t decode(const std::uint8_t*, std::size_t, std::int16_t* pcmOut,
+                       std::size_t maxFrames) override {
+        const auto target = static_cast<std::size_t>(dish::proto::kAudioFrameSamples);
+        const std::size_t frames = maxFrames < target ? maxFrames : target;
+        std::memset(pcmOut, 0, frames * 2U * sizeof(std::int16_t));
+        return frames;
+    }
+    std::size_t conceal(std::int16_t* pcmOut, std::size_t maxFrames) override {
+        return decode(nullptr, 0U, pcmOut, maxFrames);
+    }
+    std::size_t decodeFec(const std::uint8_t* opus, std::size_t opusLen, std::int16_t* pcmOut,
+                          std::size_t maxFrames) override {
+        return decode(opus, opusLen, pcmOut, maxFrames);
+    }
+};
+
+} // namespace
+
+void* operator new(std::size_t size) { return trackedAlloc(size); }
+void* operator new[](std::size_t size) { return trackedAlloc(size); }
+void* operator new(std::size_t size, std::align_val_t align) {
+    return trackedAlignedAlloc(size, static_cast<std::size_t>(align));
+}
+void* operator new[](std::size_t size, std::align_val_t align) {
+    return trackedAlignedAlloc(size, static_cast<std::size_t>(align));
+}
+void operator delete(void* ptr) noexcept { std::free(ptr); }
+void operator delete[](void* ptr) noexcept { std::free(ptr); }
+void operator delete(void* ptr, std::size_t) noexcept { std::free(ptr); }
+void operator delete[](void* ptr, std::size_t) noexcept { std::free(ptr); }
+void operator delete(void* ptr, std::align_val_t) noexcept { std::free(ptr); }
+void operator delete[](void* ptr, std::align_val_t) noexcept { std::free(ptr); }
+void operator delete(void* ptr, std::size_t, std::align_val_t) noexcept { std::free(ptr); }
+void operator delete[](void* ptr, std::size_t, std::align_val_t) noexcept { std::free(ptr); }
+
+TEST_CASE("alloc law 1: Protocol 6 LaneReceiver performs zero steady-state heap allocations",
+          "[alloc][laws][screen]") {
+    namespace scr = dish::screen;
+    REQUIRE(sodium_init() >= 0);
+
+    scr::PairingKey pairing{};
+    pairing.fill(0x5AU);
+    scr::StreamSalt streamSalt{};
+    streamSalt.fill(0x33U);
+    scr::ViewerSalt viewerSalt;
+    std::fill_n(viewerSalt.data(), viewerSalt.size(), std::uint8_t{0x77U});
+    constexpr std::uint32_t kStreamId = 0x10203040U;
+
+    scr::StreamKeys keys;
+    keys.up = scr::deriveMediaKey(pairing, streamSalt, viewerSalt, scr::Direction::ClientToHost,
+                                  kStreamId);
+    keys.down = scr::deriveMediaKey(pairing, streamSalt, viewerSalt, scr::Direction::HostToClient,
+                                    kStreamId);
+
+    scr::StreamOffer offer{};
+    offer.streamId = kStreamId;
+    offer.cipher = scr::MediaCipher::ChaCha20Poly1305;
+    offer.maxFrameBytes = 128U * 1024U;
+    offer.reportEveryFrames = 1U;
+    offer.frameIntervalUs = 16'667U;
+
+    scr::MediaSeal downSeal;
+    REQUIRE(downSeal.arm(offer.cipher, keys.down, offer.streamId));
+
+    scr::DecoderLink decoderLink;
+    decoderLink.takesKeyframe.store(true, std::memory_order_release);
+    scr::SoundLink soundLink;
+    scr::ViewerCounters counters;
+    std::uint64_t sentUp = 0U;
+
+    scr::LanePort port{};
+    port.context = &sentUp;
+    port.send = [](void* ctx, const std::uint8_t*, std::size_t) noexcept {
+        ++(*static_cast<std::uint64_t*>(ctx));
+    };
+    port.frameReady = [](void*) noexcept {};
+    port.soundReady = [](void*) noexcept {};
+
+    scr::LaneReceiver lane(offer, keys, decoderLink, soundLink, counters, port);
+    REQUIRE(lane.isArmed());
+
+    std::array<std::uint8_t, 1600> wire{};
+    std::array<std::uint8_t, 1444> inner{};
+    constexpr std::uint16_t kDataShards = 3U;
+    constexpr std::uint16_t kParityShards = 1U;
+    constexpr std::size_t kShardBytes = 64U;
+    std::array<std::uint8_t, kDataShards * kShardBytes> frameData{};
+    for (std::size_t i = 0; i < frameData.size(); ++i) {
+        frameData[i] = static_cast<std::uint8_t>((i * 17U + 3U) & 0xFFU);
+    }
+    std::array<std::uint8_t, kShardBytes> parityShard{};
+    scr::computeParityRow(frameData.data(), kShardBytes, kDataShards, 0U, parityShard.data(),
+                          kShardBytes);
+    const std::array<std::uint8_t, 24> audioOpus{0xF8U, 0x11U, 0x22U, 0x33U};
+    std::uint64_t pktNum = 1U;
+    std::uint32_t audioSeq = 1U;
+    std::uint64_t rebuiltFrames = 0U;
+    std::uint64_t soundPackets = 0U;
+
+    auto sendMultiShardFecAndAudio = [&](std::uint32_t frame, std::uint64_t nowUs) {
+        // Send data shards 0 and 2, intentionally drop shard 1, and send parity shard 3
+        // so LaneReceiver exercises multi-shard reassembly + GF(256) FEC reconstruction.
+        const std::array<std::uint16_t, 3> sentShards = {0U, 2U, 3U};
+        for (const std::uint16_t shardIdx : sentShards) {
+            scr::VideoHeader hdr{};
+            hdr.flags = frame == 1U ? scr::kVideoFlagKeyframe : 0U;
+            hdr.frame = frame;
+            hdr.refFrame = frame == 1U ? 0U : (frame - 1U);
+            hdr.frameBytes = static_cast<std::uint32_t>(frameData.size());
+            hdr.dataShards = kDataShards;
+            hdr.parityShards = kParityShards;
+            hdr.shard = shardIdx;
+            hdr.sendTimeUs = static_cast<std::uint32_t>(nowUs);
+            hdr.captureAgeUs = 0U;
+            const std::size_t off = scr::encodeVideoHeader(hdr, inner);
+            const std::uint8_t* shardSrc = shardIdx < kDataShards
+                                               ? (frameData.data() + (shardIdx * kShardBytes))
+                                               : parityShard.data();
+            std::memcpy(inner.data() + off, shardSrc, kShardBytes);
+            const std::size_t wireLen =
+                downSeal.seal(pktNum++, inner.data(), off + kShardBytes, wire.data());
+            lane.onDatagram(wire.data(), wireLen, nowUs);
+        }
+
+        // Also ingest a sealed audio datagram alongside video.
+        scr::AudioHeader aHdr{};
+        aHdr.seq = audioSeq++;
+        aHdr.sendTimeUs = static_cast<std::uint32_t>(nowUs);
+        aHdr.captureAgeUs = 0U;
+        const std::size_t audioInnerLen =
+            scr::encodeAudio(aHdr, audioOpus, std::span<const std::uint8_t>{}, inner);
+        const std::size_t audioWireLen =
+            downSeal.seal(pktNum++, inner.data(), audioInnerLen, wire.data());
+        lane.onDatagram(wire.data(), audioWireLen, nowUs + 500U);
+
+        scr::ReadyFrame ready;
+        while (decoderLink.ready.pop(&ready, 1U) == 1U) {
+            ++rebuiltFrames;
+            const std::uint8_t slot = ready.slot;
+            decoderLink.givenBack.push(&slot, 1U);
+        }
+        scr::SoundPacket sp;
+        while (soundLink.packets.pop(&sp, 1U) == 1U) { ++soundPackets; }
+        lane.settle(nowUs + 1000U);
+    };
+
+    // Warmup frame outside guard.
+    sendMultiShardFecAndAudio(1U, 100'000ULL);
+
+    std::uint64_t allocs = 0U;
+    {
+        const ZeroAllocScope guard;
+        for (std::uint32_t f = 2U; f <= 101U; ++f) {
+            sendMultiShardFecAndAudio(f, 100'000ULL + static_cast<std::uint64_t>(f) * 16'667ULL);
+        }
+        allocs = guard.count();
+    }
+    CHECK(allocs == 0U);
+    CHECK(rebuiltFrames == 101U);
+    CHECK(soundPackets == 101U);
+    CHECK(sentUp > 0U);
+}
+
+TEST_CASE("alloc law 2: Protocol 6 SoundDecoder and PlaybackBuffer perform zero steady-state "
+          "heap allocations",
+          "[alloc][laws][screen][audio]") {
+    namespace scr = dish::screen;
+
+    scr::PlaybackBuffer buffer;
+    scr::SoundDecoder decoder(buffer);
+    REQUIRE(decoder.isReady());
+
+    int err = 0;
+    OpusEncoder* enc = opus_encoder_create(static_cast<opus_int32>(scr::kSoundRateHz),
+                                           static_cast<int>(scr::kSoundChannels),
+                                           OPUS_APPLICATION_RESTRICTED_LOWDELAY, &err);
+    REQUIRE(enc != nullptr);
+    REQUIRE(err == OPUS_OK);
+
+    std::array<std::int16_t, scr::kSoundPacketFrames * scr::kSoundChannels> pcmIn{};
+    std::array<std::int16_t, scr::kSoundPacketFrames * scr::kSoundChannels> pcmOut{};
+    std::array<std::uint8_t, 256> encoded{};
+    const int encLen = opus_encode(enc, pcmIn.data(), static_cast<int>(scr::kSoundPacketFrames),
+                                   encoded.data(), static_cast<opus_int32>(encoded.size()));
+    REQUIRE(encLen > 0);
+
+    scr::SoundPacket pkt{};
+    pkt.seq = 1U;
+    pkt.sendTimeUs = 5000U;
+    pkt.primaryBytes = static_cast<std::uint16_t>(encLen);
+    pkt.previousBytes = 0U;
+    std::memcpy(pkt.bytes.data(), encoded.data(), static_cast<std::size_t>(encLen));
+
+    // Warmup decode + pull.
+    decoder.take(pkt);
+    buffer.play(pcmOut.data(), scr::kSoundPacketFrames);
+
+    std::uint64_t allocs = 0U;
+    {
+        const ZeroAllocScope guard;
+        for (std::uint32_t seq = 2U; seq <= 120U; ++seq) {
+            pkt.seq = seq;
+            pkt.sendTimeUs = seq * 5000U;
+            decoder.take(pkt);
+            buffer.play(pcmOut.data(), scr::kSoundPacketFrames);
+        }
+        allocs = guard.count();
+    }
+
+    opus_encoder_destroy(enc);
+    CHECK(allocs == 0U);
+}
+
+TEST_CASE("alloc law 3: VideoFrameExchange triple-buffer publish, acquire, and publishClear "
+          "perform zero steady-state heap allocations",
+          "[alloc][laws][screen]") {
+    namespace sscr = dish::source::screen;
+    sscr::VideoFrameExchange exchange;
+
+    // Pre-size all 3 triple-buffer slots during startup warmup (mirrors
+    // ScreenVideoDecoder's recycled slot vectors).
+    for (int i = 0; i < 4; ++i) {
+        sscr::VideoFrame& dst = exchange.beginWrite();
+        dst.width = 64U;
+        dst.height = 64U;
+        dst.yStride = 64U;
+        dst.uvStride = 64U;
+        dst.yPlane.assign(64U * 64U, 0x80U);
+        dst.uvPlane.assign(64U * 32U, 0x80U);
+        exchange.publishWrite(600U, 2U);
+        static_cast<void>(exchange.acquireLatest());
+    }
+
+    std::uint64_t allocs = 0U;
+    std::uint64_t seen = 0U;
+    {
+        const ZeroAllocScope guard;
+        for (std::uint32_t i = 1U; i <= 200U; ++i) {
+            sscr::VideoFrame& dst = exchange.beginWrite();
+            dst.frameId = i;
+            dst.width = 64U;
+            dst.height = 64U;
+            dst.yStride = 64U;
+            dst.uvStride = 64U;
+            dst.yPlane[0] = static_cast<std::uint8_t>(i & 0xFFU);
+            exchange.publishWrite(600U, 2U);
+            const sscr::VideoFrame* f = exchange.acquireLatest();
+            if (f != nullptr && f->width == 64U) { ++seen; }
+        }
+        exchange.publishClear();
+        static_cast<void>(exchange.acquireLatest());
+        allocs = guard.count();
+    }
+    CHECK(allocs == 0U);
+    CHECK(seen == 200U);
+    CHECK(exchange.acquireLatest() == nullptr);
+}
+
+TEST_CASE("alloc law 4: Moonlight ControlCipher performs zero steady-state heap allocations",
+          "[alloc][laws][moonlight]") {
+    const std::array<std::uint8_t, 16> key = {0x10U, 0x21U, 0x32U, 0x43U, 0x54U, 0x65U,
+                                              0x76U, 0x87U, 0x98U, 0xA9U, 0xBAU, 0xCBU,
+                                              0xDCU, 0xEDU, 0xFEU, 0x0FU};
+    dish::mooncrypto::ControlCipher cipher;
+    REQUIRE(cipher.setKey(key));
+
+    const std::array<std::uint8_t, 32> plaintext{0x0CU, 0x00U, 0x1CU, 0x00U, 0x01U, 0x02U};
+    std::array<std::uint8_t, 32 + dish::mooncrypto::ControlCipher::kOverhead> sealed{};
+    std::array<std::uint8_t, 64> opened{};
+
+    // Warmup one round-trip outside the guard.
+    const std::size_t warmLen = cipher.seal(1U, plaintext.data(), plaintext.size(), sealed.data());
+    REQUIRE(warmLen > plaintext.size());
+    const auto warmOpen = cipher.open(sealed.data(), warmLen, opened.data(), opened.size());
+    REQUIRE(warmOpen.has_value());
+    REQUIRE(*warmOpen == plaintext.size());
+
+    std::uint64_t allocs = 0U;
+    std::size_t verified = 0U;
+    {
+        const ZeroAllocScope guard;
+        for (std::uint32_t seq = 2U; seq <= 200U; ++seq) {
+            const std::size_t sLen =
+                cipher.seal(seq, plaintext.data(), plaintext.size(), sealed.data());
+            if (sLen == 0U) { break; }
+            const auto oLen = cipher.open(sealed.data(), sLen, opened.data(), opened.size());
+            if (oLen.has_value() && *oLen == plaintext.size()) { ++verified; }
+        }
+        allocs = guard.count();
+    }
+    CHECK(allocs == 0U);
+    CHECK(verified == 199U);
+}
+
+TEST_CASE("alloc law 5: AudioJitterWindow performs zero steady-state heap allocations",
+          "[alloc][laws][audio]") {
+    dish::audio::AudioJitterWindow jitter;
+    const std::array<std::uint8_t, 80> packet{0xF8U, 0x01U, 0x02U, 0x03U};
+
+    static_cast<void>(jitter.push(1U, packet.data(), packet.size()));
+
+    std::uint64_t allocs = 0U;
+    std::uint32_t emitted = 0U;
+    {
+        const ZeroAllocScope guard;
+        for (std::uint16_t seq = 2U; seq <= 200U; seq = static_cast<std::uint16_t>(seq + 2U)) {
+            const auto r1 =
+                jitter.push(static_cast<std::uint16_t>(seq + 1U), packet.data(), packet.size());
+            const auto r2 = jitter.push(seq, packet.data(), packet.size());
+            emitted += static_cast<std::uint32_t>(r1.count + r2.count);
+        }
+        allocs = guard.count();
+    }
+    CHECK(allocs == 0U);
+    CHECK(emitted >= 190U);
+}
+
+TEST_CASE("alloc law 6: SpeakerPlayoutEngine performs zero steady-state heap allocations on "
+          "stereo speaker and 4-ch haptic lanes",
+          "[alloc][laws][audio]") {
+    using namespace dish::source::audio;
+    NoAllocAudioGateway gw;
+    SpeakerPlayoutEngine engine(
+        &gw,
+        []() -> std::unique_ptr<dish::audio::IAudioDecoder> {
+            return std::make_unique<NoAllocAudioDecoder>();
+        },
+        PlayoutDispatch::Inline);
+
+    const std::string connId = "mid:alloc-law-pc";
+    SpeakerVoiceTarget speakerTarget;
+    speakerTarget.connectionId = connId;
+    speakerTarget.controllerIndex = 0;
+    speakerTarget.slotId = "slot-0";
+    speakerTarget.playbackDeviceName = "DualSense Wireless";
+    speakerTarget.lane = PlayoutLane::Speaker;
+    speakerTarget.deviceChannels = 4;
+
+    SpeakerVoiceTarget hapticTarget = speakerTarget;
+    hapticTarget.lane = PlayoutLane::Haptic;
+
+    engine.reconcile({speakerTarget, hapticTarget});
+    REQUIRE(engine.playingFor("slot-0", PlayoutLane::Speaker));
+    REQUIRE(engine.playingFor("slot-0", PlayoutLane::Haptic));
+
+    const std::array<std::uint8_t, 40> opus{0xF8U, 0x11U, 0x22U};
+    // Warmup both lanes past start cushion.
+    for (std::uint16_t seq = 1U; seq <= 4U; ++seq) {
+        engine.deliver(connId, 0, PlayoutLane::Speaker, seq, opus.data(), opus.size());
+        engine.deliver(connId, 0, PlayoutLane::Haptic, seq, opus.data(), opus.size());
+    }
+    const std::uint64_t callsBefore = gw.queuedCalls();
+
+    std::uint64_t allocs = 0U;
+    {
+        const ZeroAllocScope guard;
+        for (std::uint16_t seq = 5U; seq <= 104U; ++seq) {
+            engine.deliver(connId, 0, PlayoutLane::Speaker, seq, opus.data(), opus.size());
+            engine.deliver(connId, 0, PlayoutLane::Haptic, seq, opus.data(), opus.size());
+        }
+        allocs = guard.count();
+    }
+    CHECK(allocs == 0U);
+    CHECK(gw.queuedCalls() > callsBefore);
+
+    // Also verify PlayoutDispatch::Worker (MpscQueue + WorkerWake + real libopus
+    // OpusStreamDecoder + 4-ch haptic spread) performs ZERO allocations across
+    // BOTH the caller thread and the Playout worker thread.
+    int encErr = 0;
+    OpusEncoder* enc =
+        opus_encoder_create(dish::proto::kAudioSampleRateHz, dish::proto::kAudioSpeakerChannels,
+                            OPUS_APPLICATION_RESTRICTED_LOWDELAY, &encErr);
+    REQUIRE(enc != nullptr);
+    REQUIRE(encErr == OPUS_OK);
+    std::array<std::int16_t, static_cast<std::size_t>(dish::proto::kAudioFrameSamples) *
+                                 static_cast<std::size_t>(dish::proto::kAudioSpeakerChannels)>
+        pcmIn{};
+    std::array<std::uint8_t, 256> realOpus{};
+    const int realOpusLen = opus_encode(enc, pcmIn.data(), dish::proto::kAudioFrameSamples,
+                                        realOpus.data(), static_cast<opus_int32>(realOpus.size()));
+    opus_encoder_destroy(enc);
+    REQUIRE(realOpusLen > 0);
+
+    NoAllocAudioGateway workerGw;
+    SpeakerPlayoutEngine workerEngine(&workerGw, {}, PlayoutDispatch::Worker);
+    workerEngine.reconcile({speakerTarget, hapticTarget});
+    REQUIRE(workerEngine.playingFor("slot-0", PlayoutLane::Speaker));
+    REQUIRE(workerEngine.playingFor("slot-0", PlayoutLane::Haptic));
+
+    // Warmup both lanes on worker_ before starting global allocation guard.
+    for (std::uint16_t seq = 1U; seq <= 6U; ++seq) {
+        workerEngine.deliver(connId, 0, PlayoutLane::Speaker, seq, realOpus.data(),
+                             static_cast<std::size_t>(realOpusLen));
+        workerEngine.deliver(connId, 0, PlayoutLane::Haptic, seq, realOpus.data(),
+                             static_cast<std::size_t>(realOpusLen));
+    }
+    // AudioJitterWindow holds 2 frames per lane before releasing, so 6 frames on
+    // each of 2 lanes emits 8 queued windows once drained.
+    const auto warmDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (workerGw.queuedCalls() < 8U && std::chrono::steady_clock::now() < warmDeadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    REQUIRE(workerGw.queuedCalls() == 8U);
+
+    const std::uint64_t workerCallsBefore = workerGw.queuedCalls();
+    std::uint64_t workerAllocs = 0U;
+    {
+        const ProcessZeroAllocScope guard;
+        std::uint64_t expectedCalls = workerCallsBefore;
+        const auto runDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        for (std::uint16_t seq = 7U; seq <= 56U; ++seq) {
+            workerEngine.deliver(connId, 0, PlayoutLane::Speaker, seq, realOpus.data(),
+                                 static_cast<std::size_t>(realOpusLen));
+            workerEngine.deliver(connId, 0, PlayoutLane::Haptic, seq, realOpus.data(),
+                                 static_cast<std::size_t>(realOpusLen));
+            expectedCalls += 2U;
+            // Pace against kPlayoutPendingFrames (16) so every frame is decoded
+            // on worker_ rather than dropped for queue overflow.
+            while (workerGw.queuedCalls() < expectedCalls &&
+                   std::chrono::steady_clock::now() < runDeadline) {
+                std::this_thread::yield();
+            }
+        }
+        workerAllocs = guard.count();
+    }
+    CHECK(workerAllocs == 0U);
+    CHECK(workerGw.queuedCalls() >= workerCallsBefore + 100U);
+}
+
+TEST_CASE("alloc law 7: USB raw-HID report parsers and output builders perform zero heap "
+          "allocations",
+          "[alloc][laws][usb]") {
+    std::array<std::uint8_t, 64> dsIn{};
+    dsIn[0] = 0x01U;
+    dsIn[1] = 0x80U;
+    dsIn[2] = 0x80U;
+    dsIn[3] = 0x80U;
+    dsIn[4] = 0x80U;
+
+    std::array<std::uint8_t, 64> ds4In{};
+    ds4In[0] = 0x01U;
+    ds4In[1] = 0x80U;
+    ds4In[2] = 0x80U;
+
+    dish::input::usbparse::ParsedReport parsed{};
+    dish::input::usbparse::StickAutoRangeState stickState{};
+    dish::input::usbout::FeedbackState fb{};
+    std::array<std::uint8_t, dish::input::usbout::kMaxOutputReportBytes> outBuf{};
+
+    std::uint64_t allocs = 0U;
+    std::size_t lastLen = 0U;
+    {
+        const ZeroAllocScope guard;
+        for (int i = 0; i < 200; ++i) {
+            dsIn[1] = static_cast<std::uint8_t>(i & 0xFF);
+            static_cast<void>(dish::input::usbparse::decodeDualSense(dsIn.data(), dsIn.size(),
+                                                                     parsed, stickState));
+            static_cast<void>(dish::input::usbparse::decodeDualShock4(ds4In.data(), ds4In.size(),
+                                                                      parsed, stickState));
+            lastLen = dish::input::usbout::buildRumbleReport(
+                dish::input::usbparse::HidParser::DualSense, fb, 0x4000U, 0x2000U,
+                static_cast<std::uint8_t>(i & 0x0F), outBuf.data(), outBuf.size());
+            lastLen = dish::input::usbout::buildLightbarReport(
+                dish::input::usbparse::HidParser::DualSense, fb, 0x10U, 0x80U, 0xFFU, outBuf.data(),
+                outBuf.size());
+        }
+        allocs = guard.count();
+    }
+    CHECK(allocs == 0U);
+    CHECK(lastLen > 0U);
+}
+
+TEST_CASE("alloc law 8: SatelliteClient lock-free TX enqueue and txThread_ AEAD/sendto "
+          "perform zero steady-state heap allocations across all threads",
+          "[alloc][laws][net]") {
+    REQUIRE(sodium_init() >= 0);
+    std::uint16_t rxPort = 0U;
+    const int rxFd = bindLoopbackUdp(rxPort);
+    REQUIRE(rxFd >= 0);
+
+    dish::net::SatelliteClient client;
+    REQUIRE(client.openSocket("127.0.0.1", rxPort));
+
+    const std::array<std::uint8_t, 4> token{0x0AU, 0x0BU, 0x0CU, 0x0DU};
+    std::array<std::uint8_t, 32> key{};
+    key.fill(0x42U);
+    client.setConnectionParams(token, key, dish::proto::kProtocolVersion);
+
+    const std::array<std::uint8_t, 40> micOpus{0xF8U, 0x01U, 0x02U};
+    std::array<std::uint8_t, 256> rxBuf{};
+    // Warmup both caller enqueue and txThread_ AEAD/sendto before arming guard.
+    client.sendReport(0, 0x1000U, 0U, 0U, 100, -100, 0, 0, 0U);
+    client.sendMicAudio(0, 1U, micOpus.data(), micOpus.size());
+    REQUIRE(::recv(rxFd, rxBuf.data(), rxBuf.size(), 0) > 0);
+    REQUIRE(::recv(rxFd, rxBuf.data(), rxBuf.size(), 0) > 0);
+
+    std::uint64_t allocs = 0U;
+    std::uint64_t received = 0U;
+    {
+        const ProcessZeroAllocScope guard;
+        for (int i = 0; i < 100; ++i) {
+            client.sendReport(0, static_cast<std::uint16_t>(i), 0U, 0U,
+                              static_cast<std::int16_t>(i * 10), 0, 0, 0, 0U);
+            client.sendMotion(0, 10, 20, 30, 0, 0, 8192, 1000U);
+            client.sendMicAudio(0, static_cast<std::uint16_t>(i + 2), micOpus.data(),
+                                micOpus.size());
+            while (::recv(rxFd, rxBuf.data(), rxBuf.size(), MSG_DONTWAIT) > 0) { ++received; }
+        }
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (received < 200U && std::chrono::steady_clock::now() < deadline) {
+            if (::recv(rxFd, rxBuf.data(), rxBuf.size(), 0) > 0) { ++received; }
+        }
+        allocs = guard.count();
+    }
+
+    client.closeSocket();
+    ::close(rxFd);
+    CHECK(allocs == 0U);
+    CHECK(received >= 200U);
+}

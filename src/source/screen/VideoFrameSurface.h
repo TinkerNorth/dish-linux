@@ -235,9 +235,9 @@ class VideoFrameExchange {
 
     void publishWrite(std::uint32_t fps10x, std::uint32_t delayMs) noexcept {
         VideoFrame& frame = slots_[producerSlot_];
-        const std::uint64_t serial = serial_.fetch_add(1ULL, std::memory_order_release) + 1ULL;
+        const std::uint64_t serial = frameSerial_.fetch_add(1ULL, std::memory_order_release) + 1ULL;
         frame.generation = serial;
-        generation_.fetch_add(1ULL, std::memory_order_release);
+        frameCount_.fetch_add(1ULL, std::memory_order_release);
 
         width_.store(frame.width, std::memory_order_relaxed);
         height_.store(frame.height, std::memory_order_relaxed);
@@ -285,7 +285,7 @@ class VideoFrameExchange {
         height_.store(0U, std::memory_order_relaxed);
         fps10x_.store(0U, std::memory_order_relaxed);
         delayMs_.store(0U, std::memory_order_relaxed);
-        generation_.store(0ULL, std::memory_order_release);
+        frameCount_.store(0ULL, std::memory_order_release);
 
         const std::uint32_t packed = (producerSlot_ & kSlotMask) | kFreshFlag;
         const std::uint32_t prev = shared_.exchange(packed, std::memory_order_acq_rel);
@@ -306,12 +306,12 @@ class VideoFrameExchange {
         return PictureStats{
             width_.load(std::memory_order_relaxed),      height_.load(std::memory_order_relaxed),
             fps10x_.load(std::memory_order_relaxed),     delayMs_.load(std::memory_order_relaxed),
-            generation_.load(std::memory_order_acquire),
+            frameCount_.load(std::memory_order_acquire),
         };
     }
 
     std::uint64_t frameCount() const noexcept {
-        return generation_.load(std::memory_order_acquire);
+        return frameCount_.load(std::memory_order_acquire);
     }
 
   private:
@@ -335,8 +335,8 @@ class VideoFrameExchange {
     std::atomic<std::uint32_t> height_{0U};
     std::atomic<std::uint32_t> fps10x_{0U};
     std::atomic<std::uint32_t> delayMs_{0U};
-    std::atomic<std::uint64_t> generation_{0ULL};
-    std::atomic<std::uint64_t> serial_{0ULL};
+    std::atomic<std::uint64_t> frameCount_{0ULL};
+    std::atomic<std::uint64_t> frameSerial_{0ULL};
 
     std::atomic<int> notifyFd_{-1};
     std::atomic<bool> allowDmaBuf_{true};

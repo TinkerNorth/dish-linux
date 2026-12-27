@@ -17,12 +17,17 @@
 #include <QPointer>
 #include <QTcpSocket>
 #include <QTimer>
-#include <QUdpSocket>
 #include <QUrlQuery>
+
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <mutex>
 #include <optional>
 
 namespace dish::source::moon {
@@ -644,39 +649,71 @@ void MoonlightSession::startStreaming() {
     ensureRtpPings();
 }
 
+void MoonlightSession::setRumbleHandler(RumbleHandler handler) {
+    const std::lock_guard<thread::TrackedMutex> lock(handlersMtx_);
+    handlersDraft_.rumble = std::move(handler);
+    handlersBox_.publish(std::make_unique<const DirectHandlers>(handlersDraft_));
+}
+
+void MoonlightSession::setLedHandler(LedHandler handler) {
+    const std::lock_guard<thread::TrackedMutex> lock(handlersMtx_);
+    handlersDraft_.led = std::move(handler);
+    handlersBox_.publish(std::make_unique<const DirectHandlers>(handlersDraft_));
+}
+
 void MoonlightSession::ensureRtpPings() {
-    const auto makeSocket = [this](int port) -> QUdpSocket* {
-        if (port <= 0) { return nullptr; }
-        auto* udp = new QUdpSocket(this);
-        // Whatever the host streams back is drained and dropped, so the OS
-        // buffer never fills and no frame is ever decoded.
-        QObject::connect(udp, &QUdpSocket::readyRead, udp, [udp] {
-            while (udp->hasPendingDatagrams()) {
-                udp->readDatagram(nullptr, 0); // discard without copying
-            }
-        });
-        return udp;
+    const std::string addrStr = host_.address.toStdString();
+    in_addr v4{};
+    const int family = ::inet_pton(AF_INET, addrStr.c_str(), &v4) == 1 ? AF_INET : AF_INET6;
+    const auto makeSocket = [family](int port) -> int {
+        if (port <= 0) { return -1; }
+        return ::socket(family, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, IPPROTO_UDP);
     };
-    if (rtpVideoSocket_ == nullptr) { rtpVideoSocket_ = makeSocket(videoPort_); }
-    if (rtpAudioSocket_ == nullptr) { rtpAudioSocket_ = makeSocket(audioPort_); }
-    if (rtpVideoSocket_ == nullptr && rtpAudioSocket_ == nullptr) { return; }
+    if (rtpVideoFd_ < 0) { rtpVideoFd_ = makeSocket(videoPort_); }
+    if (rtpAudioFd_ < 0) { rtpAudioFd_ = makeSocket(audioPort_); }
+    if (rtpVideoFd_ < 0 && rtpAudioFd_ < 0) { return; }
+    if (control_) { control_->setDiscardSockets(rtpVideoFd_, rtpAudioFd_); }
     sendRtpPings();
     if (!rtpPingTimer_->isActive()) { rtpPingTimer_->start(); }
 }
 
 void MoonlightSession::sendRtpPings() {
     std::uint8_t ping[moonwire::kRtpPingSize];
-    const auto punch = [this, &ping](QUdpSocket* udp, int port, const QByteArray& payload) {
-        if (udp == nullptr || port <= 0) { return; }
+    const std::string addrStr = host_.address.toStdString();
+    sockaddr_storage ss{};
+    socklen_t ssLen = 0;
+    in_addr v4{};
+    in6_addr v6{};
+    const bool isV4 = ::inet_pton(AF_INET, addrStr.c_str(), &v4) == 1;
+    const bool isV6 = !isV4 && ::inet_pton(AF_INET6, addrStr.c_str(), &v6) == 1;
+    if (!isV4 && !isV6) { return; }
+
+    const auto punch = [&](int fd, int port, const QByteArray& payload) {
+        if (fd < 0 || port <= 0) { return; }
+        if (isV4) {
+            auto* a4 = reinterpret_cast<sockaddr_in*>(&ss);
+            std::memset(a4, 0, sizeof(*a4));
+            a4->sin_family = AF_INET;
+            a4->sin_addr = v4;
+            a4->sin_port = htons(static_cast<std::uint16_t>(port));
+            ssLen = sizeof(*a4);
+        } else {
+            auto* a6 = reinterpret_cast<sockaddr_in6*>(&ss);
+            std::memset(a6, 0, sizeof(*a6));
+            a6->sin6_family = AF_INET6;
+            a6->sin6_addr = v6;
+            a6->sin6_port = htons(static_cast<std::uint16_t>(port));
+            ssLen = sizeof(*a6);
+        }
         // The SETUP-provided payload identifies our session to the host; the
         // legacy 4-byte "PING" is the fallback when none was supplied.
         const std::size_t len = moonwire::encodeRtpPing(
             ping, payload.constData(), static_cast<std::size_t>(payload.size()), rtpPingSequence_);
-        udp->writeDatagram(reinterpret_cast<const char*>(ping), static_cast<qint64>(len),
-                           QHostAddress(host_.address), static_cast<quint16>(port));
+        static_cast<void>(::sendto(fd, ping, len, MSG_NOSIGNAL | MSG_DONTWAIT,
+                                   reinterpret_cast<const sockaddr*>(&ss), ssLen));
     };
-    punch(rtpVideoSocket_, videoPort_, videoPingPayload_);
-    punch(rtpAudioSocket_, audioPort_, audioPingPayload_);
+    punch(rtpVideoFd_, videoPort_, videoPingPayload_);
+    punch(rtpAudioFd_, audioPort_, audioPingPayload_);
     ++rtpPingSequence_;
 }
 
@@ -691,13 +728,20 @@ void MoonlightSession::teardown() {
     }
     launched_ = false;
     wentLive_ = false;
-    if (control_) { control_->stop(false); }
+    if (control_) {
+        control_->stop(false);
+        control_->setDiscardSockets(-1, -1);
+    }
     if (rtsp_) { rtsp_->close(); }
     if (rtpPingTimer_ != nullptr) { rtpPingTimer_->stop(); }
-    delete rtpVideoSocket_;
-    rtpVideoSocket_ = nullptr;
-    delete rtpAudioSocket_;
-    rtpAudioSocket_ = nullptr;
+    if (rtpVideoFd_ >= 0) {
+        ::close(rtpVideoFd_);
+        rtpVideoFd_ = -1;
+    }
+    if (rtpAudioFd_ >= 0) {
+        ::close(rtpAudioFd_);
+        rtpAudioFd_ = -1;
+    }
     audioPingPayload_.clear();
     videoPingPayload_.clear();
     audioPort_ = 0;
@@ -709,7 +753,7 @@ void MoonlightSession::teardown() {
     // A new session is a new set of subscriptions: the host has forgotten the
     // old ones, so resuming them would stream to nobody.
     motionGate_.clearAll();
-    rumbleMix_.clear();
+    rumbleMix_.fill(moonlight::RumbleMix{});
 }
 
 void MoonlightSession::cancelStrandedApp() {
@@ -826,9 +870,11 @@ void MoonlightSession::forgetTouchFrame(std::uint8_t controllerNumber) {
 }
 
 void MoonlightSession::onHostEvent(const moonwire::HostEvent& event) {
+    if (auto next = handlersBox_.take()) { rxHandlers_ = std::move(next); }
     switch (event.type) {
     case moonwire::HostEventType::Rumble:
     case moonwire::HostEventType::RumbleTriggers: {
+        if (event.controllerNumber >= moonlight::kMaxPads) { break; }
         // The two streams both land on the pad's two motors, because no pad this
         // client can Direct-claim has impulse-trigger motors: xpad binds an Xbox
         // pad as evdev-only and publishes no hidraw node for it. Mixing per
@@ -839,16 +885,17 @@ void MoonlightSession::onHostEvent(const moonwire::HostEvent& event) {
                   ? moonlight::withTriggerRumble(mix, event.rumbleLow, event.rumbleHigh)
                   : moonlight::withBodyRumble(mix, event.rumbleLow, event.rumbleHigh);
         const auto mixed = moonlight::mixRumble(mix);
-        if (rumbleHandler_) {
-            rumbleHandler_(static_cast<std::uint8_t>(event.controllerNumber), mixed.strong,
-                           mixed.weak);
+        if (rxHandlers_->rumble) {
+            rxHandlers_->rumble(static_cast<std::uint8_t>(event.controllerNumber), mixed.strong,
+                                mixed.weak);
         }
         break;
     }
     case moonwire::HostEventType::RgbLed:
-        if (ledHandler_) {
-            ledHandler_(static_cast<std::uint8_t>(event.controllerNumber), event.red, event.green,
-                        event.blue);
+        if (event.controllerNumber >= moonlight::kMaxPads) { break; }
+        if (rxHandlers_->led) {
+            rxHandlers_->led(static_cast<std::uint8_t>(event.controllerNumber), event.red,
+                             event.green, event.blue);
         }
         break;
     case moonwire::HostEventType::MotionRequest:

@@ -41,21 +41,12 @@ Kit.Page {
 
     Kit.LiveStat { id: rateFormat; visible: false }
 
-    // Park-triggered pairing sheet (e.g. stale key on reconnect).
     Connections {
         target: App
         function onGlobalFeaturesChanged() { ++page.featureRevision; }
         function onLightbarChanged() { ++page.featureRevision; }
         function onEmulateStateChanged() { ++page.featureRevision; }
-        function onStateChanged() {
-            ++page.featureRevision;
-            if (App.pairingActive && !pairDialog.visible) {
-                const name = App.pairingServerName;
-                const id = App.pairingServerId;
-                App.clearPairingTarget();
-                pairDialog.openFor(id, name);
-            }
-        }
+        function onStateChanged() { ++page.featureRevision; }
     }
 
     readonly property bool hasPlayCards: App.playCards.length > 0
@@ -284,8 +275,6 @@ Kit.Page {
                 id: savedGrid
                 Layout.fillWidth: true
                 shellApi: page.shellApi
-                satellitePairing: pairDialog
-                moonlightPairing: moonPairDialog
                 availableOnly: true
             }
         }
@@ -358,9 +347,6 @@ Kit.Page {
         }
     }
 
-    PairingDialog { id: pairDialog }
-    MoonlightPairingDialog { id: moonPairDialog }
-
     footer: Item {
         implicitHeight: telemetryRow.implicitHeight + Tokens.s8
 
@@ -414,7 +400,8 @@ Kit.Page {
         const pcName = String(data.name || "");
         const action = String(data.fixAction || "");
         if (action === "pair") {
-            pairDialog.openFor(connId, pcName);
+            if (page.shellApi)
+                page.shellApi.openSatellitePairing(connId, pcName);
         } else if (action === "updateSatellite") {
             App.openExternalUrl(page.satelliteUrl);
         } else if (action === "updateDish") {
@@ -621,10 +608,12 @@ Kit.Page {
         const boundLabel = String(data.boundLabel || "");
         const isMoonlight = data.isMoonlightBinding === true;
         if (fixKind === "pair") {
-            if (isMoonlight)
-                moonPairDialog.openFor(connId, boundLabel);
-            else
-                pairDialog.openFor(connId, boundLabel);
+            if (page.shellApi) {
+                if (isMoonlight)
+                    page.shellApi.openMoonlightPairing(connId, boundLabel);
+                else
+                    page.shellApi.openSatellitePairing(connId, boundLabel);
+            }
             return;
         }
         if (fixKind === "reconnect") {
