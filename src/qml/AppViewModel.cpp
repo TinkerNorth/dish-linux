@@ -4646,6 +4646,89 @@ dish::screen::StreamSettingsOverride applyPatchToOverride(dish::screen::StreamSe
     return ov;
 }
 
+QVariantMap allowedStreamOptionsMap(const dish::screen::DisplayProbeSnapshot& display,
+                                    const QVariantMap& hostCaps,
+                                    dish::screen::DisplayStrategyPreference strategy) {
+    dish::screen::HostStreamCapabilitySummary host{};
+    host.known = hostCaps.value(QStringLiteral("known"), false).toBool();
+    if (host.known) {
+        host.hdr10Supported = hostCaps.value(QStringLiteral("hdr10Supported"), true).toBool();
+        host.chroma444 = hostCaps.value(QStringLiteral("chroma444"), false).toBool();
+        host.pyrowave = hostCaps.value(QStringLiteral("pyrowave"), false).toBool();
+        host.virtualDisplayMaxWidth =
+            hostCaps.value(QStringLiteral("virtualDisplayMaxWidth"), 0).toInt();
+        host.virtualDisplayMaxHeight =
+            hostCaps.value(QStringLiteral("virtualDisplayMaxHeight"), 0).toInt();
+        host.virtualDisplayMaxRefreshHz =
+            hostCaps.value(QStringLiteral("virtualDisplayMaxRefreshHz"), 0).toInt();
+        host.physicalMaxRefreshHz =
+            hostCaps.value(QStringLiteral("physicalMaxRefreshHz"), 0).toInt();
+        host.maxEncoderWidth = hostCaps.value(QStringLiteral("maxEncoderWidth"), 0).toInt();
+        host.maxEncoderHeight = hostCaps.value(QStringLiteral("maxEncoderHeight"), 0).toInt();
+        const QStringList codecs = hostCaps.value(QStringLiteral("codecs")).toStringList();
+        if (!codecs.isEmpty()) {
+            host.hasCodecList = true;
+            host.codecAv1 = codecs.contains(QStringLiteral("av1"));
+            host.codecHevc = codecs.contains(QStringLiteral("hevc"));
+            host.codecH264 = codecs.contains(QStringLiteral("h264"));
+        }
+        const QStringList pacingModes =
+            hostCaps.value(QStringLiteral("pacingModes")).toStringList();
+        if (!pacingModes.isEmpty()) {
+            host.hasPacingList = true;
+            host.pacingLowestLatency = pacingModes.contains(QStringLiteral("lowest_latency"));
+            host.pacingBalanced = pacingModes.contains(QStringLiteral("balanced"));
+            host.pacingSmooth = pacingModes.contains(QStringLiteral("smooth"));
+        }
+    }
+
+    const auto support =
+        dish::screen::computeStreamOptionSupport(display, host, strategy, /*clientPyrowave=*/false);
+
+    QVariantMap resolution;
+    resolution.insert(QStringLiteral("auto"), true);
+    resolution.insert(QStringLiteral("720p"), support.resolution720p);
+    resolution.insert(QStringLiteral("1080p"), support.resolution1080p);
+    resolution.insert(QStringLiteral("1440p"), support.resolution1440p);
+    resolution.insert(QStringLiteral("4k"), support.resolution4k);
+    resolution.insert(QStringLiteral("native"), true);
+
+    QVariantMap refresh;
+    for (const int fps : dish::screen::kRefreshRateChoicesHz) {
+        refresh.insert(QString::number(fps), support.refreshAllowed(fps));
+    }
+
+    QVariantMap hdr;
+    hdr.insert(QStringLiteral("auto"), true);
+    hdr.insert(QStringLiteral("on"), support.hdrOn);
+    hdr.insert(QStringLiteral("off"), true);
+
+    QVariantMap pacing;
+    pacing.insert(QStringLiteral("lowest_latency"), support.pacingLowestLatency);
+    pacing.insert(QStringLiteral("balanced"), support.pacingBalanced);
+    pacing.insert(QStringLiteral("smooth"), support.pacingSmooth);
+
+    QVariantMap codec;
+    codec.insert(QStringLiteral("auto"), true);
+    codec.insert(QStringLiteral("av1"), support.codecAv1);
+    codec.insert(QStringLiteral("hevc"), support.codecHevc);
+    codec.insert(QStringLiteral("h264"), support.codecH264);
+    codec.insert(QStringLiteral("pyrowave"), support.codecPyrowave);
+
+    QVariantMap chroma;
+    chroma.insert(QStringLiteral("420"), true);
+    chroma.insert(QStringLiteral("444"), support.chroma444);
+
+    QVariantMap out;
+    out.insert(QStringLiteral("resolution"), resolution);
+    out.insert(QStringLiteral("refresh"), refresh);
+    out.insert(QStringLiteral("hdr"), hdr);
+    out.insert(QStringLiteral("pacing"), pacing);
+    out.insert(QStringLiteral("codec"), codec);
+    out.insert(QStringLiteral("chroma"), chroma);
+    return out;
+}
+
 } // namespace
 
 QString AppViewModel::resolvedAutoDisplaySummary() const {
@@ -4703,8 +4786,11 @@ QVariantMap AppViewModel::liveStreamSettings() const {
     m.insert(QStringLiteral("canSaveForGame"), !pcId.isEmpty() && !appId.isEmpty());
     m.insert(QStringLiteral("canSaveForPc"), !pcId.isEmpty());
     m.insert(QStringLiteral("autoSummary"), resolvedAutoDisplaySummary());
-    m.insert(QStringLiteral("hostCapabilities"),
-             model_->screenManager()->hostStreamCapabilitiesFor(pcId));
+    const QVariantMap hostCaps = model_->screenManager()->hostStreamCapabilitiesFor(pcId);
+    m.insert(QStringLiteral("hostCapabilities"), hostCaps);
+    m.insert(
+        QStringLiteral("allowedOptions"),
+        allowedStreamOptionsMap(resolved.display, hostCaps, resolved.effective.displayStrategy));
     return m;
 }
 
@@ -4767,10 +4853,13 @@ QVariantMap AppViewModel::pcStreamSettings(const QString& pcId) const {
     m.insert(QStringLiteral("hasOverrides"), pcOv.has_value() && !pcOv->isEmpty());
     m.insert(QStringLiteral("overrideCount"), pcOv.has_value() ? pcOv->overrideCount() : 0);
     m.insert(QStringLiteral("autoSummary"), resolvedAutoDisplaySummary());
+    QVariantMap hostCaps;
     if (model_->screenManager() != nullptr) {
-        m.insert(QStringLiteral("hostCapabilities"),
-                 model_->screenManager()->hostStreamCapabilitiesFor(pcId));
+        hostCaps = model_->screenManager()->hostStreamCapabilitiesFor(pcId);
+        m.insert(QStringLiteral("hostCapabilities"), hostCaps);
     }
+    m.insert(QStringLiteral("allowedOptions"),
+             allowedStreamOptionsMap(display, hostCaps, resolved.effective.displayStrategy));
     return m;
 }
 
@@ -4818,10 +4907,13 @@ QVariantMap AppViewModel::gameStreamSettings(const QString& pcId, const QString&
     m.insert(QStringLiteral("hasOverrides"), gameOv.has_value() && !gameOv->isEmpty());
     m.insert(QStringLiteral("overrideCount"), gameOv.has_value() ? gameOv->overrideCount() : 0);
     m.insert(QStringLiteral("autoSummary"), resolvedAutoDisplaySummary());
+    QVariantMap hostCaps;
     if (model_->screenManager() != nullptr) {
-        m.insert(QStringLiteral("hostCapabilities"),
-                 model_->screenManager()->hostStreamCapabilitiesFor(pcId));
+        hostCaps = model_->screenManager()->hostStreamCapabilitiesFor(pcId);
+        m.insert(QStringLiteral("hostCapabilities"), hostCaps);
     }
+    m.insert(QStringLiteral("allowedOptions"),
+             allowedStreamOptionsMap(display, hostCaps, resolved.effective.displayStrategy));
     return m;
 }
 

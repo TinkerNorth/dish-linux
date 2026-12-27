@@ -1334,9 +1334,9 @@ class QmlFlowApp final : public QObject {
         return pcId + QLatin1Char('\x1f') + appId;
     }
 
-    static QVariantMap settingsToMap(const dish::screen::StreamQuickSettings& s,
-                                     const dish::screen::StreamSettingsOverride& ov,
-                                     bool hasOverrides) {
+    QVariantMap settingsToMap(const dish::screen::StreamQuickSettings& s,
+                              const dish::screen::StreamSettingsOverride& ov,
+                              bool hasOverrides) const {
         QVariantMap customFields;
         customFields.insert(QStringLiteral("resolution"), ov.resolution.has_value());
         customFields.insert(QStringLiteral("maxFps"), ov.maxFps.has_value());
@@ -1348,6 +1348,18 @@ class QmlFlowApp final : public QObject {
         customFields.insert(QStringLiteral("audioChannels"), ov.audioChannels.has_value());
         customFields.insert(QStringLiteral("displayStrategy"), ov.displayStrategy.has_value());
         customFields.insert(QStringLiteral("sessionMode"), ov.sessionMode.has_value());
+        const auto support = dish::screen::computeStreamOptionSupport(
+            displayProbe_, dish::screen::HostStreamCapabilitySummary{}, s.displayStrategy, false);
+        QVariantMap allowedOptions;
+        allowedOptions.insert(QStringLiteral("codec"),
+                              QVariantMap{{QStringLiteral("auto"), true},
+                                          {QStringLiteral("av1"), support.codecAv1},
+                                          {QStringLiteral("hevc"), support.codecHevc},
+                                          {QStringLiteral("h264"), support.codecH264},
+                                          {QStringLiteral("pyrowave"), support.codecPyrowave}});
+        allowedOptions.insert(
+            QStringLiteral("chroma"),
+            QVariantMap{{QStringLiteral("420"), true}, {QStringLiteral("444"), support.chroma444}});
         return {
             {QStringLiteral("resolution"),
              QString::fromLatin1(dish::screen::resolutionPresetWireToken(s.resolution).data())},
@@ -1371,6 +1383,7 @@ class QmlFlowApp final : public QObject {
             {QStringLiteral("isAuto"), s.isDefaultAuto()},
             {QStringLiteral("hasOverrides"), hasOverrides},
             {QStringLiteral("customFields"), customFields},
+            {QStringLiteral("allowedOptions"), allowedOptions},
         };
     }
 

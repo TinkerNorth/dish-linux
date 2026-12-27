@@ -202,7 +202,7 @@ FocusScope {
     }
 
     readonly property var selectedCustomFields: page.selectedGameSettings.customFields || ({})
-    readonly property var selectedHostCaps: page.selectedGameSettings.hostCapabilities || ({})
+    readonly property bool pyrowaveSupported: Boolean(App.displayCapabilities.pyrowaveSupported)
     readonly property bool selectedHasOverrides: Boolean(page.selectedGameSettings.hasOverrides)
 
     // Resolution/refresh/etc. choice tables for Game Detail & Settings Drawer
@@ -243,98 +243,12 @@ FocusScope {
         { label: qsTr("Balanced"),       value: "balanced" },
         { label: qsTr("Smooth"),         value: "smooth" }
     ]
-    function resolutionAllowed(value) {
-        if (value === "auto" || value === "native")
+    function optionAllowed(group, key) {
+        const opts = page.selectedGameSettings ? page.selectedGameSettings.allowedOptions : null;
+        if (!opts)
             return true;
-        const hc = page.selectedHostCaps;
-        if (!hc || !Boolean(hc.known))
-            return true;
-        const strat = String(page.selectedGameSettings.displayStrategy || "auto");
-        const vMaxW = Number(hc.virtualDisplayMaxWidth || 0);
-        const vMaxH = Number(hc.virtualDisplayMaxHeight || 0);
-        const eMaxW = Number(hc.maxEncoderWidth || 0);
-        const eMaxH = Number(hc.maxEncoderHeight || 0);
-        let maxW = eMaxW;
-        let maxH = eMaxH;
-        if (strat !== "physical" && vMaxW > 0 && vMaxH > 0) {
-            maxW = maxW > 0 ? Math.min(maxW, vMaxW) : vMaxW;
-            maxH = maxH > 0 ? Math.min(maxH, vMaxH) : vMaxH;
-        }
-        if (maxW <= 0 || maxH <= 0)
-            return true;
-        let w = 0;
-        let h = 0;
-        if (value === "720p") { w = 1280; h = 720; }
-        else if (value === "1080p") { w = 1920; h = 1080; }
-        else if (value === "1440p") { w = 2560; h = 1440; }
-        else if (value === "4k") { w = 3840; h = 2160; }
-        return w <= maxW && h <= maxH;
-    }
-
-    function refreshAllowed(fps) {
-        if (fps <= 0)
-            return true;
-        const hc = page.selectedHostCaps;
-        if (!hc || !Boolean(hc.known))
-            return true;
-        const strat = String(page.selectedGameSettings.displayStrategy || "auto");
-        const vHz = Number(hc.virtualDisplayMaxRefreshHz || 0);
-        const pHz = Number(hc.physicalMaxRefreshHz || 0);
-        let maxHz = 0;
-        if (strat === "virtual")
-            maxHz = vHz;
-        else if (strat === "physical")
-            maxHz = pHz;
-        else
-            maxHz = Math.max(vHz, pHz);
-        return maxHz <= 0 || fps <= maxHz;
-    }
-
-    function hdrAllowed(value) {
-        if (value !== "on")
-            return true;
-        const hc = page.selectedHostCaps;
-        if (hc && Boolean(hc.known) && hc.hdr10Supported === false)
-            return false;
-        return true;
-    }
-
-    function pacingAllowed(value) {
-        const hc = page.selectedHostCaps;
-        if (!hc || !Boolean(hc.known) || !hc.pacingModes || hc.pacingModes.length === 0)
-            return true;
-        return hc.pacingModes.indexOf(value) >= 0;
-    }
-
-    function codecAllowed(value) {
-        if (value === "auto")
-            return true;
-        const caps = App.displayCapabilities || ({});
-        if (value === "pyrowave") {
-            const hc = page.selectedHostCaps;
-            return Boolean(caps.pyrowaveSupported)
-                   && (!hc || !Boolean(hc.known) || Boolean(hc.pyrowave));
-        }
-        if (value === "av1" && caps.av1Supported === false)
-            return false;
-        if (value === "hevc" && caps.hevcSupported === false)
-            return false;
-        const hc = page.selectedHostCaps;
-        if (hc && Boolean(hc.known) && hc.codecs && hc.codecs.length > 0)
-            return hc.codecs.indexOf(value) >= 0;
-        return true;
-    }
-
-    function chromaAllowed(value) {
-        if (value !== "444")
-            return true;
-        const caps = App.displayCapabilities || ({});
-        if (!Boolean(caps.chroma444Supported))
-            return false;
-        const hc = page.selectedHostCaps;
-        if (hc && Boolean(hc.known) && !Boolean(hc.chroma444))
-            return false;
-        return true;
+        const bucket = opts[group];
+        return !bucket || bucket[String(key)] !== false;
     }
 
     readonly property var codecOptions: {
@@ -344,7 +258,7 @@ FocusScope {
             { label: qsTr("HEVC"),  value: "hevc" },
             { label: qsTr("H.264"), value: "h264" }
         ];
-        if (Boolean((App.displayCapabilities || ({})).pyrowaveSupported))
+        if (page.pyrowaveSupported)
             list.push({ label: qsTr("PyroWave"), value: "pyrowave" });
         return list;
     }
@@ -1528,7 +1442,7 @@ FocusScope {
                                     delegate: DrawerPill {
                                         required property var modelData
                                         text: modelData.label
-                                        enabled: page.resolutionAllowed(modelData.value)
+                                        enabled: page.optionAllowed("resolution", modelData.value)
                                         activeState: String(page.selectedGameSettings.resolution || "auto") === modelData.value
                                         onClicked: page.updateSelectedGameSetting({ resolution: modelData.value })
                                     }
@@ -1549,7 +1463,7 @@ FocusScope {
                                     delegate: DrawerPill {
                                         required property var modelData
                                         text: modelData.label
-                                        enabled: page.refreshAllowed(modelData.fps)
+                                        enabled: page.optionAllowed("refresh", modelData.fps)
                                         activeState: Number(page.selectedGameSettings.maxFps || 0) === modelData.fps
                                         onClicked: page.updateSelectedGameSetting({ maxFps: modelData.fps })
                                     }
@@ -1570,7 +1484,7 @@ FocusScope {
                                     delegate: DrawerPill {
                                         required property var modelData
                                         text: modelData.label
-                                        enabled: page.hdrAllowed(modelData.value)
+                                        enabled: page.optionAllowed("hdr", modelData.value)
                                         activeState: String(page.selectedGameSettings.hdr || "auto") === modelData.value
                                         onClicked: page.updateSelectedGameSetting({ hdr: modelData.value })
                                     }
@@ -1611,7 +1525,7 @@ FocusScope {
                                     delegate: DrawerPill {
                                         required property var modelData
                                         text: modelData.label
-                                        enabled: page.pacingAllowed(modelData.value)
+                                        enabled: page.optionAllowed("pacing", modelData.value)
                                         activeState: String(page.selectedGameSettings.pacing || "balanced") === modelData.value
                                         onClicked: page.updateSelectedGameSetting({ pacing: modelData.value })
                                     }
@@ -1632,7 +1546,7 @@ FocusScope {
                                     delegate: DrawerPill {
                                         required property var modelData
                                         text: modelData.label
-                                        enabled: page.codecAllowed(modelData.value)
+                                        enabled: page.optionAllowed("codec", modelData.value)
                                         activeState: String(page.selectedGameSettings.codec || "auto") === modelData.value
                                         onClicked: page.updateSelectedGameSetting({ codec: modelData.value })
                                     }
@@ -1653,7 +1567,7 @@ FocusScope {
                                     delegate: DrawerPill {
                                         required property var modelData
                                         text: modelData.label
-                                        enabled: page.chromaAllowed(modelData.value)
+                                        enabled: page.optionAllowed("chroma", modelData.value)
                                         activeState: String(page.selectedGameSettings.chroma || "420") === modelData.value
                                         onClicked: page.updateSelectedGameSetting({ chroma: modelData.value })
                                     }

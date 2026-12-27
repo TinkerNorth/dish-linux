@@ -1138,3 +1138,73 @@ TEST_CASE("P0-7 HttpExchange enforces pre-buffer maxResponseBytes cap on Content
         CHECK(got.response.body == "hello");
     }
 }
+
+TEST_CASE("D-103 computeStreamOptionSupport intersects client and host capabilities cleanly",
+          "[d103][stream-settings][capabilities]") {
+    using namespace dish::screen;
+
+    DisplayProbeSnapshot display{};
+    display.av1Supported = true;
+    display.hevcSupported = true;
+    display.chroma444Supported = false;
+
+    HostStreamCapabilitySummary host{};
+    host.known = true;
+    host.hdr10Supported = false;
+    host.chroma444 = true;
+    host.pyrowave = true;
+    host.virtualDisplayMaxWidth = 2560;
+    host.virtualDisplayMaxHeight = 1440;
+    host.virtualDisplayMaxRefreshHz = 120;
+    host.physicalMaxRefreshHz = 165;
+    host.maxEncoderWidth = 3840;
+    host.maxEncoderHeight = 2160;
+    host.hasCodecList = true;
+    host.codecAv1 = false;
+    host.codecHevc = true;
+    host.codecH264 = true;
+    host.hasPacingList = true;
+    host.pacingLowestLatency = true;
+    host.pacingBalanced = true;
+    host.pacingSmooth = false;
+
+    const auto autoSup =
+        computeStreamOptionSupport(display, host, DisplayStrategyPreference::Auto, false);
+    CHECK(autoSup.resolution1440p);
+    CHECK_FALSE(autoSup.resolution4k);
+    CHECK(autoSup.refreshAllowed(165));
+    CHECK_FALSE(autoSup.refreshAllowed(240));
+    CHECK_FALSE(autoSup.hdrOn);
+    CHECK(autoSup.pacingLowestLatency);
+    CHECK(autoSup.pacingBalanced);
+    CHECK_FALSE(autoSup.pacingSmooth);
+    CHECK_FALSE(autoSup.codecAv1);
+    CHECK(autoSup.codecHevc);
+    CHECK(autoSup.codecH264);
+    CHECK_FALSE(autoSup.codecPyrowave);
+    CHECK_FALSE(autoSup.chroma444);
+
+    // Physical monitor strategy relaxes the virtual display resolution cap to encoder max (4K)
+    // and honors physicalMaxRefreshHz (165 Hz).
+    const auto physSup = computeStreamOptionSupport(
+        display, host, DisplayStrategyPreference::PhysicalMonitor, false);
+    CHECK(physSup.resolution4k);
+    CHECK(physSup.refreshAllowed(165));
+    CHECK_FALSE(physSup.refreshAllowed(240));
+
+    // Virtual display strategy caps refresh at virtualDisplayMaxRefreshHz (120 Hz).
+    const auto virtSup =
+        computeStreamOptionSupport(display, host, DisplayStrategyPreference::VirtualDisplay, false);
+    CHECK(virtSup.refreshAllowed(120));
+    CHECK_FALSE(virtSup.refreshAllowed(144));
+
+    // Unknown host leaves host-scoped caps open while preserving honest local decoder limits.
+    const auto unknownHost = computeStreamOptionSupport(display, HostStreamCapabilitySummary{},
+                                                        DisplayStrategyPreference::Auto, false);
+    CHECK(unknownHost.resolution4k);
+    CHECK(unknownHost.refreshAllowed(240));
+    CHECK(unknownHost.hdrOn);
+    CHECK(unknownHost.codecAv1);
+    CHECK_FALSE(unknownHost.codecPyrowave);
+    CHECK_FALSE(unknownHost.chroma444);
+}

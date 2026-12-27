@@ -79,6 +79,8 @@ Kit.Page {
         { value: "balanced",       label: qsTr("Balanced") },
         { value: "smooth",         label: qsTr("Smooth") }
     ]
+    readonly property bool pyrowaveSupported: Boolean(App.displayCapabilities.pyrowaveSupported)
+    readonly property bool chroma444Supported: Boolean(App.displayCapabilities.chroma444Supported)
     readonly property var streamCodecOptions: {
         const list = [
             { value: "auto",  label: qsTr("Auto") },
@@ -86,13 +88,13 @@ Kit.Page {
             { value: "hevc",  label: qsTr("HEVC") },
             { value: "h264",  label: qsTr("H.264") }
         ];
-        if (Boolean((App.displayCapabilities || ({})).pyrowaveSupported))
+        if (settingsPage.pyrowaveSupported)
             list.push({ value: "pyrowave", label: qsTr("PyroWave") });
         return list;
     }
     readonly property var streamChromaOptions: {
         const list = [{ value: "420", label: qsTr("4:2:0") }];
-        if (Boolean((App.displayCapabilities || ({})).chroma444Supported))
+        if (settingsPage.chroma444Supported)
             list.push({ value: "444", label: qsTr("4:4:4") });
         return list;
     }

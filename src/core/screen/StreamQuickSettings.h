@@ -724,4 +724,95 @@ inline std::string formatDisplayProbeSummary(const DisplayProbeSnapshot& d) {
     return out;
 }
 
+// Host-advertised stream capabilities relevant to D-103 UI option gating.
+struct HostStreamCapabilitySummary {
+    bool known = false;
+    bool hdr10Supported = true;
+    bool chroma444 = false;
+    bool pyrowave = false;
+    int virtualDisplayMaxWidth = 0;
+    int virtualDisplayMaxHeight = 0;
+    int virtualDisplayMaxRefreshHz = 0;
+    int physicalMaxRefreshHz = 0;
+    int maxEncoderWidth = 0;
+    int maxEncoderHeight = 0;
+    bool hasCodecList = false;
+    bool codecAv1 = true;
+    bool codecHevc = true;
+    bool codecH264 = true;
+    bool hasPacingList = false;
+    bool pacingLowestLatency = true;
+    bool pacingBalanced = true;
+    bool pacingSmooth = true;
+};
+
+// Precomputed per-option support flags for Stream Settings UI surfaces,
+// intersecting local client capabilities with host-advertised limits.
+struct StreamOptionSupport {
+    bool resolution720p = true;
+    bool resolution1080p = true;
+    bool resolution1440p = true;
+    bool resolution4k = true;
+    int maxAllowedRefreshHz = 0; // 0 = unrestricted
+    bool hdrOn = true;
+    bool pacingLowestLatency = true;
+    bool pacingBalanced = true;
+    bool pacingSmooth = true;
+    bool codecAv1 = true;
+    bool codecHevc = true;
+    bool codecH264 = true;
+    bool codecPyrowave = false;
+    bool chroma444 = false;
+
+    constexpr bool refreshAllowed(int fps) const noexcept {
+        return fps <= 0 || maxAllowedRefreshHz <= 0 || fps <= maxAllowedRefreshHz;
+    }
+};
+
+inline StreamOptionSupport computeStreamOptionSupport(
+    const DisplayProbeSnapshot& display, const HostStreamCapabilitySummary& host,
+    DisplayStrategyPreference strategy, bool clientPyrowaveSupported = false) noexcept {
+    StreamOptionSupport out{};
+    if (host.known) {
+        int maxW = host.maxEncoderWidth;
+        int maxH = host.maxEncoderHeight;
+        if (strategy != DisplayStrategyPreference::PhysicalMonitor &&
+            host.virtualDisplayMaxWidth > 0 && host.virtualDisplayMaxHeight > 0) {
+            maxW = maxW > 0 ? std::min(maxW, host.virtualDisplayMaxWidth)
+                            : host.virtualDisplayMaxWidth;
+            maxH = maxH > 0 ? std::min(maxH, host.virtualDisplayMaxHeight)
+                            : host.virtualDisplayMaxHeight;
+        }
+        if (maxW > 0 && maxH > 0) {
+            out.resolution720p = (1280 <= maxW && 720 <= maxH);
+            out.resolution1080p = (1920 <= maxW && 1080 <= maxH);
+            out.resolution1440p = (2560 <= maxW && 1440 <= maxH);
+            out.resolution4k = (3840 <= maxW && 2160 <= maxH);
+        }
+
+        if (strategy == DisplayStrategyPreference::VirtualDisplay) {
+            out.maxAllowedRefreshHz = host.virtualDisplayMaxRefreshHz;
+        } else if (strategy == DisplayStrategyPreference::PhysicalMonitor) {
+            out.maxAllowedRefreshHz = host.physicalMaxRefreshHz;
+        } else {
+            out.maxAllowedRefreshHz =
+                std::max(host.virtualDisplayMaxRefreshHz, host.physicalMaxRefreshHz);
+        }
+
+        out.hdrOn = host.hdr10Supported;
+        if (host.hasPacingList) {
+            out.pacingLowestLatency = host.pacingLowestLatency;
+            out.pacingBalanced = host.pacingBalanced;
+            out.pacingSmooth = host.pacingSmooth;
+        }
+    }
+
+    out.codecPyrowave = clientPyrowaveSupported && (!host.known || host.pyrowave);
+    out.codecAv1 = display.av1Supported && (!host.known || !host.hasCodecList || host.codecAv1);
+    out.codecHevc = display.hevcSupported && (!host.known || !host.hasCodecList || host.codecHevc);
+    out.codecH264 = !host.known || !host.hasCodecList || host.codecH264;
+    out.chroma444 = display.chroma444Supported && (!host.known || host.chroma444);
+    return out;
+}
+
 } // namespace dish::screen
