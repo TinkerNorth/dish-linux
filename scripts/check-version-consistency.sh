@@ -247,12 +247,25 @@ presets = json.load(open("CMakePresets.json", encoding="utf-8"))
 release = next(p for p in presets["configurePresets"] if p["name"] == "release")
 build_dir = release["binaryDir"].removeprefix("${sourceDir}/")
 try:
-    entries = filter_sarif.ignored_paths(open(config_file, encoding="utf-8").read())
+    config_text = open(config_file, encoding="utf-8").read()
+    entries = filter_sarif.ignored_paths(config_text)
 except FileNotFoundError:
+    config_text = ""
     entries = None
     problems.append(f"{config_file} does not exist")
 if entries is not None and entries != [f"{build_dir}/**"]:
     problems.append(f"{config_file}: paths-ignore is {entries}; it may name {build_dir}/** only")
+if config_text:
+    block = re.search(r"^query-filters:\n((?:[ \t].*\n|\n)*)", config_text + "\n", re.MULTILINE)
+    qf_lines = [line for line in (block.group(1).splitlines() if block else [])
+                if line.strip() and not line.lstrip().startswith("#")]
+    qf_text = "\n".join(qf_lines)
+    qf_keys = set(re.findall(r"^\s*(?:-\s+)?([A-Za-z.\-]+):", qf_text, re.MULTILINE))
+    qf_ids = sorted(re.findall(r"^\s+-\s+([a-z]+/[\w/-]+)\s*$", qf_text, re.MULTILINE))
+    if qf_keys != {"exclude", "id"}:
+        problems.append(f"{config_file}: query-filters keys are {sorted(qf_keys)}; only exclude/id are allowed")
+    if qf_ids != ["cpp/poorly-documented-function"]:
+        problems.append(f"{config_file}: query-filters ids are {qf_ids}; expected ['cpp/poorly-documented-function']")
 tracked = subprocess.run(["git", "ls-files", "--", build_dir], capture_output=True, text=True,
                          check=True).stdout.split()
 if tracked:
