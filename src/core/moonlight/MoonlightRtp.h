@@ -65,10 +65,11 @@ struct NvVideoPacketHeader {
         return static_cast<std::uint8_t>((fecInfo >> 4U) & 0xFFU);
     }
     std::uint8_t blockIndex() const noexcept {
-        return static_cast<std::uint8_t>((multiFecBlocks >> 4U) & 0x03U);
+        return static_cast<std::uint8_t>((static_cast<unsigned>(multiFecBlocks) >> 4U) & 0x03U);
     }
     std::uint8_t blockCount() const noexcept {
-        return static_cast<std::uint8_t>(((multiFecBlocks >> 6U) & 0x03U) + 1U);
+        return static_cast<std::uint8_t>(((static_cast<unsigned>(multiFecBlocks) >> 6U) & 0x03U) +
+                                         1U);
     }
 };
 
@@ -130,7 +131,7 @@ class VideoReassembler {
         VideoFrameFecReport fec{};
     };
 
-    explicit VideoReassembler(std::size_t maxFrameBytes = 2U * 1024U * 1024U);
+    explicit VideoReassembler(std::size_t maxFrameBytes = std::size_t{2U} * 1024U * 1024U);
 
     void reset() noexcept;
     void setVideoEncryption(bool enabled, const std::array<std::uint8_t, 16>& rikey,

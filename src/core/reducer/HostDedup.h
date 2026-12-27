@@ -78,7 +78,7 @@ inline std::string normalizeMacHex(std::string_view raw) {
     out.reserve(12U);
     for (const char c : raw) {
         if (c == ':' || c == '-' || c == '.' || c == ' ') { continue; }
-        if (!std::isxdigit(static_cast<unsigned char>(c))) { return {}; }
+        if (std::isxdigit(static_cast<unsigned char>(c)) == 0) { return {}; }
         out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
     }
     if (out.size() != 12U) { return {}; }

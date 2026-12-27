@@ -74,8 +74,8 @@ inline bool containsCaseInsensitive(std::string_view haystack, std::string_view 
     for (std::size_t i = 0; i + needle.size() <= haystack.size(); ++i) {
         bool ok = true;
         for (std::size_t j = 0; j < needle.size(); ++j) {
-            unsigned char a = static_cast<unsigned char>(haystack[i + j]);
-            unsigned char b = static_cast<unsigned char>(needle[j]);
+            auto a = static_cast<unsigned char>(haystack[i + j]);
+            auto b = static_cast<unsigned char>(needle[j]);
             if (a >= 'A' && a <= 'Z') { a = static_cast<unsigned char>(a + 32U); }
             if (b >= 'A' && b <= 'Z') { b = static_cast<unsigned char>(b + 32U); }
             if (a != b) {

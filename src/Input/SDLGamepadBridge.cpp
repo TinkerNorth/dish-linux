@@ -902,7 +902,7 @@ void SDLGamepadBridge::feedbackLoop() {
     const thread::ScopedThreadRole role(thread::ThreadRole::Other);
     pthread_setname_np(pthread_self(), "dish-sdl-fb");
     while (running_.load(std::memory_order_seq_cst)) {
-        feedbackPending_.store(false, std::memory_order_acq_rel);
+        (void)feedbackPending_.exchange(false, std::memory_order_acq_rel);
         drainFeedbackMailboxes();
         feedbackWake_.sleepUnless([this] {
             return !running_.load(std::memory_order_seq_cst) ||

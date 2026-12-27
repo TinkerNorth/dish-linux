@@ -151,7 +151,7 @@ inline constexpr std::size_t kTouchMaxContacts = 10;
 inline constexpr int kPenPayloadBytes = 18;
 inline constexpr int kClipboardHeaderBytes = 10;
 inline constexpr std::size_t kClipboardMaxChunkBytes = 1400;
-inline constexpr std::size_t kClipboardMaxTotalBytes = 64U * 1024U;
+inline constexpr std::size_t kClipboardMaxTotalBytes = std::size_t{64U} * 1024U;
 inline constexpr int kSessionModePayloadBytes = 8;
 
 inline constexpr std::uint8_t kKeyFlagDown = 0x01;

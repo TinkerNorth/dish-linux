@@ -54,10 +54,9 @@ inline constexpr MappedDesktopKey mapQtKeyToDesktopKey(int qtKey,
     switch (qtKey) {
     case 0x01000000:
         return {0x29U, 0x1BU}; // Escape
-    case 0x01000001:
-        return {0x2BU, 0x09U}; // Tab
-    case 0x01000002:
-        return {0x2BU, 0x09U}; // Backtab
+    case 0x01000001:           // Tab
+    case 0x01000002:           // Backtab
+        return {0x2BU, 0x09U};
     case 0x01000003:
         return {0x2AU, 0x08U}; // Backspace
     case 0x01000004:
@@ -183,13 +182,24 @@ inline constexpr std::uint8_t qtModifiersToHid(std::uint32_t qtMods) noexcept {
 }
 
 inline constexpr std::uint8_t hidModifiersToMoonlight(std::uint8_t hidMods) noexcept {
+    const unsigned mods = hidMods;
     std::uint8_t out = 0;
-    if ((hidMods & (proto::kHidModLShift | proto::kHidModRShift)) != 0U) {
+    if ((mods & (static_cast<unsigned>(proto::kHidModLShift) |
+                 static_cast<unsigned>(proto::kHidModRShift))) != 0U) {
         out |= kMoonlightModShift;
     }
-    if ((hidMods & (proto::kHidModLCtrl | proto::kHidModRCtrl)) != 0U) { out |= kMoonlightModCtrl; }
-    if ((hidMods & (proto::kHidModLAlt | proto::kHidModRAlt)) != 0U) { out |= kMoonlightModAlt; }
-    if ((hidMods & (proto::kHidModLMeta | proto::kHidModRMeta)) != 0U) { out |= kMoonlightModMeta; }
+    if ((mods & (static_cast<unsigned>(proto::kHidModLCtrl) |
+                 static_cast<unsigned>(proto::kHidModRCtrl))) != 0U) {
+        out |= kMoonlightModCtrl;
+    }
+    if ((mods & (static_cast<unsigned>(proto::kHidModLAlt) |
+                 static_cast<unsigned>(proto::kHidModRAlt))) != 0U) {
+        out |= kMoonlightModAlt;
+    }
+    if ((mods & (static_cast<unsigned>(proto::kHidModLMeta) |
+                 static_cast<unsigned>(proto::kHidModRMeta))) != 0U) {
+        out |= kMoonlightModMeta;
+    }
     return out;
 }
 

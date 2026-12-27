@@ -35,19 +35,13 @@ struct WlInterface {
     const WlMessage* events;
 };
 
-struct WlRegistryListener {
-    void (*global)(void* data, void* registry, std::uint32_t name, const char* interface,
-                   std::uint32_t version);
-    void (*globalRemove)(void* data, void* registry, std::uint32_t name);
-};
-
 struct WaylandClientApi {
     using DisplayConnectFn = void* (*)(const char*);
     using DisplayDisconnectFn = void (*)(void*);
     using DisplayRoundtripFn = int (*)(void*);
     using ProxyMarshalFlagsFn = void* (*)(void*, std::uint32_t, const WlInterface*, std::uint32_t,
                                           std::uint32_t, ...);
-    using ProxyAddListenerFn = int (*)(void*, void (**)(void), void*);
+    using ProxyAddListenerFn = int (*)(void*, void (**)(), void*);
     using ProxyDestroyFn = void (*)(void*);
 
     DisplayConnectFn displayConnect = nullptr;
@@ -126,11 +120,11 @@ WaylandSurfaceCaps probeWaylandSurfaceCaps() noexcept {
         // wl_display opcode 1 == get_registry.
         void* reg = api.proxyMarshalFlags(dpy, 1U, api.registryInterface, 1U, 0U, nullptr);
         if (reg != nullptr) {
-            static const WlRegistryListener kListener{&onRegistryGlobal, &onRegistryGlobalRemove};
             using VoidFn = void (*)();
-            std::array<VoidFn, 2> listenerFn{};
-            std::memcpy(&listenerFn[0], &kListener.global, sizeof(VoidFn));
-            std::memcpy(&listenerFn[1], &kListener.globalRemove, sizeof(VoidFn));
+            std::array<VoidFn, 2> listenerFn{
+                reinterpret_cast<VoidFn>(&onRegistryGlobal),
+                reinterpret_cast<VoidFn>(&onRegistryGlobalRemove),
+            };
             api.proxyAddListener(reg, listenerFn.data(), &cached);
             api.displayRoundtrip(dpy);
             api.proxyDestroy(reg);

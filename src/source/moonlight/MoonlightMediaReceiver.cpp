@@ -94,7 +94,7 @@ void MoonlightMediaReceiver::publishVideoFrame(const moonrtp::VideoReassembler::
                                                std::uint64_t nowUs) noexcept {
     reclaimReturnedSlots();
 
-    std::uint8_t slotIdx = static_cast<std::uint8_t>(kSlotCount);
+    auto slotIdx = static_cast<std::uint8_t>(kSlotCount);
     for (std::uint8_t i = 0U; i < kSlotCount; ++i) {
         if (!slotOwnedByDecoder_[i]) {
             slotIdx = i;

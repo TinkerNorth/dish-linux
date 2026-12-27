@@ -33,7 +33,8 @@ std::optional<MacBytes> parseMacAddress(std::string_view text) noexcept {
     bool allZero = true;
     bool allFf = true;
     for (std::size_t i = 0; i < kMacAddressBytes; ++i) {
-        const auto b = static_cast<std::uint8_t>((nibbles[i * 2U] << 4U) | nibbles[(i * 2U) + 1U]);
+        const auto b = static_cast<std::uint8_t>((static_cast<unsigned>(nibbles[i * 2U]) << 4U) |
+                                                 static_cast<unsigned>(nibbles[(i * 2U) + 1U]));
         mac[i] = b;
         if (b != 0x00U) { allZero = false; }
         if (b != 0xFFU) { allFf = false; }

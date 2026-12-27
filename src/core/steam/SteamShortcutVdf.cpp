@@ -23,8 +23,7 @@ std::uint32_t crc32Update(std::uint32_t crc, const std::uint8_t* data, std::size
     for (std::size_t i = 0; i < len; ++i) {
         crc ^= data[i];
         for (int b = 0; b < 8; ++b) {
-            const std::uint32_t mask =
-                static_cast<std::uint32_t>(-(static_cast<std::int32_t>(crc & 1U)));
+            const auto mask = static_cast<std::uint32_t>(-(static_cast<std::int32_t>(crc & 1U)));
             crc = (crc >> 1U) ^ (0xEDB88320U & mask);
         }
     }
@@ -241,7 +240,7 @@ bool upsertDishShortcut(std::vector<ShortcutEntry>& entries, const ShortcutEntry
     }
     for (auto& existing : entries) {
         if (existing.appId == normalized.appId || iequals(existing.appName, normalized.appName)) {
-            existing = normalized;
+            existing = std::move(normalized);
             return false;
         }
     }

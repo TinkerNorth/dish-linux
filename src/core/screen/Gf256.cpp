@@ -157,8 +157,8 @@ enum class X86SimdLevel : std::uint8_t { Portable = 0, Ssse3 = 1, Avx2 = 2 };
 
 X86SimdLevel detectX86Simd() noexcept {
     __builtin_cpu_init();
-    if (__builtin_cpu_supports("avx2") != 0) { return X86SimdLevel::Avx2; }
-    if (__builtin_cpu_supports("ssse3") != 0) { return X86SimdLevel::Ssse3; }
+    if (static_cast<bool>(__builtin_cpu_supports("avx2"))) { return X86SimdLevel::Avx2; }
+    if (static_cast<bool>(__builtin_cpu_supports("ssse3"))) { return X86SimdLevel::Ssse3; }
     return X86SimdLevel::Portable;
 }
 

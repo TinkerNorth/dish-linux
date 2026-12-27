@@ -581,18 +581,25 @@ TEST_CASE("alloc law 6: SpeakerPlayoutEngine performs zero steady-state heap all
     REQUIRE(workerEngine.playingFor("slot-0", PlayoutLane::Speaker));
     REQUIRE(workerEngine.playingFor("slot-0", PlayoutLane::Haptic));
 
-    // Warmup both lanes on worker_ before starting global allocation guard.
+    // Warmup both lanes on worker_ before starting global allocation guard,
+    // pacing against kPlayoutPendingFrames (8) so a fast Release producer never
+    // overflows the bounded queue before the worker drains.
+    const auto warmDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    std::uint64_t warmExpected = 0U;
     for (std::uint16_t seq = 1U; seq <= 6U; ++seq) {
         workerEngine.deliver(connId, 0, PlayoutLane::Speaker, seq, realOpus.data(),
                              static_cast<std::size_t>(realOpusLen));
         workerEngine.deliver(connId, 0, PlayoutLane::Haptic, seq, realOpus.data(),
                              static_cast<std::size_t>(realOpusLen));
-    }
-    // AudioJitterWindow holds 2 frames per lane before releasing, so 6 frames on
-    // each of 2 lanes emits 8 queued windows once drained.
-    const auto warmDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-    while (workerGw.queuedCalls() < 8U && std::chrono::steady_clock::now() < warmDeadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        // AudioJitterWindow holds 2 frames per lane before releasing, so seq 3..6
+        // emit 2 queued windows per iteration (8 total once drained).
+        if (seq >= 3U) {
+            warmExpected += 2U;
+            while (workerGw.queuedCalls() < warmExpected &&
+                   std::chrono::steady_clock::now() < warmDeadline) {
+                std::this_thread::yield();
+            }
+        }
     }
     REQUIRE(workerGw.queuedCalls() == 8U);
 

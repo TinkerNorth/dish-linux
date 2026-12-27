@@ -1369,10 +1369,13 @@ bool ScreenSessionManager::startAudioOutputOn(ActiveStream& active, const QStrin
     }
     std::size_t audioChannels = dish::screen::kSoundChannels;
     if (const auto recIt = records_.constFind(connectionId);
-        recIt != records_.constEnd() && recIt->hasScreenState &&
-        recIt->lastState.stream.has_value() && recIt->lastState.stream->audio.has_value()) {
-        const int ch = recIt->lastState.stream->audio->channels;
-        if (ch == 2 || ch == 6 || ch == 8) { audioChannels = static_cast<std::size_t>(ch); }
+        recIt != records_.constEnd() && recIt->hasScreenState) {
+        if (const auto& stream = recIt->lastState.stream; stream.has_value()) {
+            if (const auto& audio = stream->audio; audio.has_value()) {
+                const int ch = audio->channels;
+                if (ch == 2 || ch == 6 || ch == 8) { audioChannels = static_cast<std::size_t>(ch); }
+            }
+        }
     }
     active.audio = std::make_unique<ScreenAudioOutput>(
         *active.soundLink,
@@ -2872,8 +2875,10 @@ void ScreenSessionManager::prepareForSleep() {
     if (activeStream_ != nullptr && activeStream_->hasVideo) {
         sleepResumeConnId_ = activeStream_->connectionId;
         if (const auto it = records_.constFind(sleepResumeConnId_);
-            it != records_.constEnd() && it->hasScreenState && it->lastState.app.has_value()) {
-            sleepResumeAppId_ = it->lastState.app->id;
+            it != records_.constEnd() && it->hasScreenState) {
+            if (const auto& app = it->lastState.app; app.has_value()) {
+                sleepResumeAppId_ = app->id;
+            }
         }
         const QString connId = sleepResumeConnId_;
         stopActiveStream(true);
@@ -3076,7 +3081,7 @@ void ScreenSessionManager::sendPlayKeyEvent(int qtKey, std::uint32_t qtModifiers
                                             bool autoRepeat) {
     const auto mapped = dish::input::mapQtKeyToDesktopKey(qtKey);
     const std::uint8_t hidMods = dish::input::qtModifiersToHid(qtModifiers);
-    const std::uint32_t nowUs = static_cast<std::uint32_t>(steadyNowMs() * 1000LL);
+    const auto nowUs = static_cast<std::uint32_t>(steadyNowMs() * 1000LL);
 
     if (isMoonlightPlayOpen() && moonlight_ != nullptr) {
         if (auto* s = moonlight_->session(activeMoonlightHostUuid_);
@@ -3197,7 +3202,7 @@ void ScreenSessionManager::sendPlayMouseButton(std::uint8_t buttonMask, bool pre
 void ScreenSessionManager::sendPlaySpecialKey(const QString& chordId) {
     const auto* chord = dish::input::findSpecialKeyChord(chordId.toStdString());
     if (chord == nullptr) { return; }
-    const std::uint32_t nowUs = static_cast<std::uint32_t>(steadyNowMs() * 1000LL);
+    const auto nowUs = static_cast<std::uint32_t>(steadyNowMs() * 1000LL);
     if (isMoonlightPlayOpen() && moonlight_ != nullptr) {
         if (auto* s = moonlight_->session(activeMoonlightHostUuid_)) {
             const std::uint8_t mMods = dish::input::hidModifiersToMoonlight(chord->hidModifiers);

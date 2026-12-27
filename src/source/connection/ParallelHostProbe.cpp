@@ -24,8 +24,8 @@ bool isRfc1918OrLocal(const QString& host) {
     if (addr.isLoopback() || addr.isLinkLocal()) { return true; }
     if (addr.protocol() == QAbstractSocket::IPv4Protocol) {
         const quint32 ip = addr.toIPv4Address();
-        const quint8 a = static_cast<quint8>((ip >> 24U) & 0xFFU);
-        const quint8 b = static_cast<quint8>((ip >> 16U) & 0xFFU);
+        const auto a = static_cast<quint8>((ip >> 24U) & 0xFFU);
+        const auto b = static_cast<quint8>((ip >> 16U) & 0xFFU);
         if (a == 10U) { return true; }
         if (a == 172U && b >= 16U && b <= 31U) { return true; }
         if (a == 192U && b == 168U) { return true; }

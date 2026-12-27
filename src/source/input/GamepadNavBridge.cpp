@@ -132,7 +132,9 @@ bool GamepadNavBridge::processGamepadState(std::uint16_t buttons, std::int16_t l
     // ── 1. Play Surface Chords (active when Play is open) ────────────────────
     if (playActive) {
         // Chord A: LB + RB + Select + Start (immediate)
-        constexpr std::uint16_t kFourChord = kBtnLB | kBtnRB | kBtnBack | kBtnStart;
+        constexpr auto kFourChord = static_cast<std::uint16_t>(
+            static_cast<unsigned>(kBtnLB) | static_cast<unsigned>(kBtnRB) |
+            static_cast<unsigned>(kBtnBack) | static_cast<unsigned>(kBtnStart));
         if ((buttons & kFourChord) == kFourChord) {
             if (!fourBtnChordFired_) {
                 fourBtnChordFired_ = true;

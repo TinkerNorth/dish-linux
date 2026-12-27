@@ -43,13 +43,13 @@ bool detectAnnexBOrAv1Keyframe(const std::uint8_t* data, std::size_t len) noexce
         const std::uint8_t h264Type = b & 0x1FU;
         if (h264Type == 5U || h264Type == 7U) { return true; }
         // HEVC VPS (32) / SPS (33) / IDR_W_RADL (19) / IDR_N_LP (20) / CRA (21)
-        const std::uint8_t hevcType = static_cast<std::uint8_t>((b >> 1U) & 0x3FU);
+        const auto hevcType = static_cast<std::uint8_t>((static_cast<unsigned>(b) >> 1U) & 0x3FU);
         if (hevcType == 32U || hevcType == 33U || (hevcType >= 19U && hevcType <= 21U)) {
             return true;
         }
     }
     // AV1 OBU_SEQUENCE_HEADER (type 1): byte 0 bits [6:3] == 1.
-    const std::uint8_t obuType = static_cast<std::uint8_t>((data[0] >> 3U) & 0x0FU);
+    const auto obuType = static_cast<std::uint8_t>((static_cast<unsigned>(data[0]) >> 3U) & 0x0FU);
     return obuType == 1U;
 }
 
@@ -145,9 +145,9 @@ bool rebuildRsBlock(std::uint16_t dataShards, std::uint16_t totalShards, std::ui
 std::optional<RtpHeader> parseRtpHeader(const std::uint8_t* data, std::size_t len) noexcept {
     if (data == nullptr || len < kRtpHeaderBytes) { return std::nullopt; }
     RtpHeader h;
-    h.version = static_cast<std::uint8_t>((data[0] >> 6U) & 0x03U);
-    h.marker = (data[1] & 0x80U) != 0U;
-    h.payloadType = static_cast<std::uint8_t>(data[1] & 0x7FU);
+    h.version = static_cast<std::uint8_t>((static_cast<unsigned>(data[0]) >> 6U) & 0x03U);
+    h.marker = (static_cast<unsigned>(data[1]) & 0x80U) != 0U;
+    h.payloadType = static_cast<std::uint8_t>(static_cast<unsigned>(data[1]) & 0x7FU);
     h.sequence = bits::loadBe16(data + 2);
     h.timestamp = bits::loadBe32(data + 4);
     h.ssrc = bits::loadBe32(data + 8);
@@ -577,7 +577,7 @@ void AudioReassembler::pushDatagram(
     }
 
     if (payloadLen > kMaxAudioPayload) { return; }
-    const std::uint16_t blockBase =
+    const auto blockBase =
         static_cast<std::uint16_t>(rtp->sequence - (rtp->sequence % kAudioFecDataShards));
     const std::size_t shardIdx = rtp->sequence % kAudioFecDataShards;
 

@@ -847,8 +847,9 @@ bool copyCpuPlanes(const AVFrame* swFrame, VideoFrame& dst) noexcept {
                 dst.uvPlane.data() + (static_cast<std::size_t>(row) * dst.uvStride);
             for (std::uint32_t col = 0; col < uvW; ++col) {
                 const std::uint32_t srcCol = std::min(col * 2U, uw - 1U);
-                outUv[col * 2U] = srcU[srcCol];
-                outUv[(col * 2U) + 1U] = srcV[srcCol];
+                const std::size_t dstOff = static_cast<std::size_t>(col) * 2U;
+                outUv[dstOff] = srcU[srcCol];
+                outUv[dstOff + 1U] = srcV[srcCol];
             }
         }
         return true;
@@ -879,9 +880,10 @@ bool copyCpuPlanes(const AVFrame* swFrame, VideoFrame& dst) noexcept {
                 dst.uvPlane.data() + (static_cast<std::size_t>(row) * dst.uvStride));
             for (std::uint32_t col = 0; col < uvW; ++col) {
                 const std::uint32_t srcCol = std::min(col * 2U, uw - 1U);
-                outUv[col * 2U] =
+                const std::size_t dstOff = static_cast<std::size_t>(col) * 2U;
+                outUv[dstOff] =
                     static_cast<std::uint16_t>(static_cast<std::uint32_t>(srcU[srcCol]) << 6U);
-                outUv[(col * 2U) + 1U] =
+                outUv[dstOff + 1U] =
                     static_cast<std::uint16_t>(static_cast<std::uint32_t>(srcV[srcCol]) << 6U);
             }
         }
