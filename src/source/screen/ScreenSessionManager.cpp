@@ -3390,8 +3390,8 @@ QString ScreenSessionManager::currentPlayAppId() const {
     if (isMoonlightPlayOpen()) { return activeMoonlightAppId_; }
     if (activeStream_ != nullptr) {
         if (const auto it = records_.constFind(activeStream_->connectionId);
-            it != records_.constEnd() && it->hasScreenState && it->lastState.app.has_value()) {
-            return it->lastState.app->id;
+            it != records_.constEnd() && it->hasScreenState) {
+            if (const auto& app = it->lastState.app; app.has_value()) { return app->id; }
         }
         return activeStreamAppId_;
     }
@@ -3516,19 +3516,20 @@ void ScreenSessionManager::dispatchLiveStreamChange(
                 playInputModeUserOverride_ = false;
                 QString autoMode = QStringLiteral("game");
                 if (const auto recIt = records_.constFind(connId);
-                    recIt != records_.constEnd() && recIt->hasScreenState &&
-                    recIt->lastState.app.has_value()) {
-                    const QString& curApp = recIt->lastState.app->id;
-                    if (curApp == QLatin1String("desktop")) {
-                        autoMode = QStringLiteral("desktop");
-                    } else {
-                        for (const auto& a : recIt->lastState.apps) {
-                            if (a.id == curApp) {
-                                if (a.sessionModeHint == QLatin1String("desktop") ||
-                                    isDesktopApp(a)) {
-                                    autoMode = QStringLiteral("desktop");
+                    recIt != records_.constEnd() && recIt->hasScreenState) {
+                    if (const auto& app = recIt->lastState.app; app.has_value()) {
+                        const QString& curApp = app->id;
+                        if (curApp == QLatin1String("desktop")) {
+                            autoMode = QStringLiteral("desktop");
+                        } else {
+                            for (const auto& a : recIt->lastState.apps) {
+                                if (a.id == curApp) {
+                                    if (a.sessionModeHint == QLatin1String("desktop") ||
+                                        isDesktopApp(a)) {
+                                        autoMode = QStringLiteral("desktop");
+                                    }
+                                    break;
                                 }
-                                break;
                             }
                         }
                     }

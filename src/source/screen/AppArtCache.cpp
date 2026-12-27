@@ -31,7 +31,7 @@ constexpr std::size_t kEvictWriteThrottleCount = 16U;
 int clampedByteCost(const QImage& img) {
     const qsizetype bytes = img.sizeInBytes();
     if (bytes <= 0) { return 1; }
-    const qsizetype cap = static_cast<qsizetype>(std::numeric_limits<int>::max());
+    const auto cap = static_cast<qsizetype>(std::numeric_limits<int>::max());
     return static_cast<int>(std::min(bytes, cap));
 }
 
@@ -88,8 +88,9 @@ AppArtCache::AppArtCache(QString cacheDir, std::size_t maxMemoryBytes, std::size
     : state_(std::make_shared<SharedState>()) {
     state_->cacheDir = cacheDir.isEmpty() ? defaultCacheDir() : std::move(cacheDir);
     state_->maxDiskBytes = maxDiskBytes;
-    const std::size_t memCap = std::clamp<std::size_t>(
-        maxMemoryBytes, 1024U * 1024U, static_cast<std::size_t>(std::numeric_limits<int>::max()));
+    const std::size_t memCap =
+        std::clamp<std::size_t>(maxMemoryBytes, std::size_t{1024U} * 1024U,
+                                static_cast<std::size_t>(std::numeric_limits<int>::max()));
     state_->imageCache.setMaxCost(static_cast<int>(memCap));
     QDir().mkpath(state_->cacheDir);
 }
@@ -275,7 +276,7 @@ QImage AppArtCache::loadImage(const QString& connectionId, const QString& appId,
         return {};
     }
 
-    const QImage decoded = decodeImageBytes(bytes, requestedSize);
+    QImage decoded = decodeImageBytes(bytes, requestedSize);
     if (decoded.isNull()) { return {}; }
 
     {
@@ -299,7 +300,7 @@ QByteArray AppArtCache::rawBytes(const QString& connectionId, const QString& app
     const QString hash = hashForLogicalKey(logicalKey(connectionId, appId, norm));
     QFile file(binPathFor(connectionId, hash));
     if (!file.open(QIODevice::ReadOnly)) { return {}; }
-    const QByteArray bytes = file.read(static_cast<qint64>(kMaxSingleArtBytes) + 1);
+    QByteArray bytes = file.read(static_cast<qint64>(kMaxSingleArtBytes) + 1);
     if (bytes.isEmpty() || static_cast<std::size_t>(bytes.size()) > kMaxSingleArtBytes) {
         return {};
     }
@@ -460,8 +461,8 @@ void AppArtCache::runSingleDiskEvictionPass(SharedState& state) {
 
     if (!evictedHashes.isEmpty()) {
         std::lock_guard<std::mutex> lock(state.mutex);
-        for (auto entryIt = state.entries.begin(); entryIt != state.entries.end(); ++entryIt) {
-            if (evictedHashes.contains(entryIt->hashKey)) { entryIt->presentOnDisk = false; }
+        for (auto& entry : state.entries) {
+            if (evictedHashes.contains(entry.hashKey)) { entry.presentOnDisk = false; }
         }
     }
 }

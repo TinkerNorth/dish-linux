@@ -42,9 +42,9 @@ struct ParsedArtRequest {
 
 class AppArtCache {
   public:
-    static constexpr std::size_t kDefaultMaxMemoryBytes = 32U * 1024U * 1024U;
-    static constexpr std::size_t kDefaultMaxDiskBytes = 128U * 1024U * 1024U;
-    static constexpr std::size_t kMaxSingleArtBytes = 4U * 1024U * 1024U;
+    static constexpr std::size_t kDefaultMaxMemoryBytes = std::size_t{32U} * 1024U * 1024U;
+    static constexpr std::size_t kDefaultMaxDiskBytes = std::size_t{128U} * 1024U * 1024U;
+    static constexpr std::size_t kMaxSingleArtBytes = std::size_t{4U} * 1024U * 1024U;
 
     explicit AppArtCache(QString cacheDir = QString(),
                          std::size_t maxMemoryBytes = kDefaultMaxMemoryBytes,

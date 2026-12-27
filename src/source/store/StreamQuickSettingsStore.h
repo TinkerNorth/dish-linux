@@ -80,7 +80,7 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
     }
 
     void resetPcOverride(const QString& pcId) {
-        if (pcId.isEmpty() || pcOverrides_.remove(pcId) == 0) { return; }
+        if (pcId.isEmpty() || !pcOverrides_.remove(pcId)) { return; }
         persistOverrideMap(kPcOverridesKey, pcOverrides_);
         ++overrideRevision_;
     }
@@ -120,7 +120,7 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
 
     void resetGameOverride(const QString& pcId, const QString& appId) {
         if (pcId.isEmpty() || appId.isEmpty()) { return; }
-        if (gameOverrides_.remove(gameKey(pcId, appId)) == 0) { return; }
+        if (!gameOverrides_.remove(gameKey(pcId, appId))) { return; }
         persistOverrideMap(kGameOverridesKey, gameOverrides_);
         ++overrideRevision_;
     }
@@ -159,7 +159,7 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
     // Removes all per-PC and per-game overrides for a forgotten PC.
     void removePc(const QString& pcId) {
         if (pcId.isEmpty()) { return; }
-        bool changed = pcOverrides_.remove(pcId) > 0;
+        const bool changed = pcOverrides_.remove(pcId);
         if (changed) { persistOverrideMap(kPcOverridesKey, pcOverrides_); }
         bool gameChanged = false;
         const QString prefix = pcId + QLatin1Char('\x1f');

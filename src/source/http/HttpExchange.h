@@ -29,9 +29,10 @@ class QObject;
 namespace dish::http {
 
 // Safe default response ceiling for normal control-plane JSON/XML exchanges.
-inline constexpr std::size_t kDefaultMaxResponseBytes = 16U * 1024U * 1024U;
+inline constexpr std::size_t kDefaultMaxResponseBytes = std::size_t{16U} * 1024U * 1024U;
 // Pre-buffer cap for artwork downloads: 4 MiB image budget + 64 KiB header allowance.
-inline constexpr std::size_t kArtMaxResponseBytes = (4U * 1024U * 1024U) + (64U * 1024U);
+inline constexpr std::size_t kArtMaxResponseBytes =
+    (std::size_t{4U} * 1024U * 1024U) + (std::size_t{64U} * 1024U);
 
 struct HttpRequest {
     // Host, port, path and query. The port is always spelled out.
