@@ -308,6 +308,8 @@ set(DISH_CORE_SOURCES
     src/core/screen/PlaybackBuffer.h
     src/core/screen/SoundDecoder.h
     src/core/screen/SoundDecoder.cpp
+    src/core/screen/HdrColorMath.h
+    src/core/screen/ScreenTelemetry.h
     src/core/screen/ScreenDecisions.h
     src/core/model/Protocol.h
     src/core/model/IdentityKey.h

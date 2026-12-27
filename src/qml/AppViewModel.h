@@ -370,6 +370,7 @@ class AppViewModel : public QObject {
     bool windowMaximized() const { return uiPrefs_.windowMaximized(); }
     Q_INVOKABLE void saveWindowGeometry(int width, int height, bool maximized);
     Q_INVOKABLE void activateWindow(QObject* windowObj, const QString& activationToken = QString());
+    Q_INVOKABLE void preparePlayWindowFormat(QObject* windowObj, bool hdrRequested);
     Q_INVOKABLE QVariantMap takeInitialDeepLink();
     void setStartInBackground(bool startInBackground) { startInBackground_ = startInBackground; }
     void setInitialDeepLink(const reducer::DeepLink& link);

@@ -61,6 +61,7 @@ class TestScreenVideoItem : public QQuickItem {
     Q_PROPERTY(int videoWidth READ videoWidth NOTIFY frameSizeChanged)
     Q_PROPERTY(int videoHeight READ videoHeight NOTIFY frameSizeChanged)
     Q_PROPERTY(QString rendererPath READ rendererPath NOTIFY rendererPathChanged)
+    Q_PROPERTY(bool hdrActive READ hdrActive NOTIFY hdrActiveChanged)
 
   public:
     explicit TestScreenVideoItem(QQuickItem* parent = nullptr) : QQuickItem(parent) {}
@@ -75,6 +76,7 @@ class TestScreenVideoItem : public QQuickItem {
     int videoWidth() const noexcept { return hasFrame_ ? 1920 : 0; }
     int videoHeight() const noexcept { return hasFrame_ ? 1080 : 0; }
     QString rendererPath() const { return QStringLiteral("software"); }
+    bool hdrActive() const noexcept { return false; }
 
     Q_INVOKABLE void notifyFrameAvailable() {}
 
@@ -82,6 +84,7 @@ class TestScreenVideoItem : public QQuickItem {
     void hasFrameChanged();
     void frameSizeChanged();
     void rendererPathChanged();
+    void hdrActiveChanged();
 
   private:
     bool hasFrame_ = true;
@@ -594,6 +597,7 @@ class QmlFlowApp final : public QObject {
         m.insert(QStringLiteral("soundAction"), soundAct);
         m.insert(QStringLiteral("showCloseApp"),
                  !playAppId_.isEmpty() && playAppKind_ != QLatin1String("desktop"));
+        m.insert(QStringLiteral("hdrActive"), false);
         return m;
     }
     QVariantMap playTelemetryState() const {
@@ -879,6 +883,7 @@ class QmlFlowApp final : public QObject {
     }
     Q_INVOKABLE void savePlayWindowSize(int, int) {}
     Q_INVOKABLE void activateWindow(QObject*, const QString& = QString()) {}
+    Q_INVOKABLE void preparePlayWindowFormat(QObject*, bool) {}
     Q_INVOKABLE void setPlaySurfaceVisible(bool) {}
     Q_INVOKABLE void cancelPendingPlay(const QString&) {}
     Q_INVOKABLE void refreshScreenTargets(const QString&) {}

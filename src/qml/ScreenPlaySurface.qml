@@ -2,11 +2,12 @@
 // Copyright (C) 2026 Dish contributors.
 //
 // D-96 desktop play surface hosting ScreenVideoItem aspect-fitted over solid
-// Theme.pictureGround (#000000). Frame repaints arrive directly in C++ via
-// ScreenVideoItem::notifyActiveItems() with zero per-frame QML JS hops.
-// Passive pointer movement ONLY unhides an idle fullscreen cursor and NEVER
-// reveals overlay chrome; single-click on the picture toggles the command
-// overlay (debounced cleanly against double-click fullscreen).
+// Theme.pictureGround (#000000) for SDR and HDR10 frames. Frame repaints arrive
+// directly in C++ via ScreenVideoItem::notifyActiveItems() with zero per-frame
+// QML JS hops. Passive pointer movement ONLY unhides an idle fullscreen cursor
+// on a 4-second timer and NEVER reveals overlay chrome; single-click on the
+// picture toggles the command overlay (debounced cleanly against double-click
+// fullscreen).
 
 pragma ComponentBehavior: Bound
 

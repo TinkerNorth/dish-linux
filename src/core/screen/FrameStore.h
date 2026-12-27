@@ -23,6 +23,7 @@ struct ReadyFrame {
     std::uint32_t life = 0U;
     std::uint8_t slot = 0U;
     bool keyframe = false;
+    bool hdr10 = false;
 };
 
 struct Gap {
@@ -37,6 +38,10 @@ struct FrameRecord {
     std::uint64_t firstArrivalUs = 0U;
     std::uint64_t completeUs = 0U;
     std::uint32_t captureUs = 0U;
+    std::uint16_t capture10us = 0U;
+    std::uint16_t encode10us = 0U;
+    std::uint32_t captureAgeUs = 0U;
+    bool hdr10 = false;
 };
 
 enum class Placed : std::uint8_t { Ignored, Kept, Completed };
@@ -85,11 +90,15 @@ class FrameStore {
     struct Slot {
         State state = State::Free;
         bool keyframe = false;
+        bool hdr10 = false;
         bool rebuilt = false;
         std::uint32_t frame = 0U;
         std::uint32_t refFrame = 0U;
         std::uint32_t packets = 0U;
         std::uint32_t captureUs = 0U;
+        std::uint16_t capture10us = 0U;
+        std::uint16_t encode10us = 0U;
+        std::uint32_t captureAgeUs = 0U;
         std::uint32_t blocksDone = 0U;
         std::uint64_t firstArrivalUs = 0U;
         ShardPlan plan{};

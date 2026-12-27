@@ -17,6 +17,7 @@
 #include "Models/ScreenModels.h"
 #include "architecture/Observable.h"
 #include "core/screen/ScreenDecisions.h"
+#include "core/screen/ScreenTelemetry.h"
 #include "core/screen/StreamClock.h"
 #include "core/screen/ViewerIdentity.h"
 #include "core/screen/ViewerLink.h"
@@ -34,6 +35,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -86,6 +88,14 @@ class ScreenSessionManager : public QObject {
     // arrives, bypassing per-frame QML JS signal dispatch.
     void setFrameWakeCallback(std::function<void()> cb) { frameWakeCallback_ = std::move(cb); }
 
+    // Lock-free canonical 14-field D-95 per-stage telemetry mailbox (zero
+    // mutexes; consumed by Diagnostics and Thread B's Play Telemetry HUD).
+    const dish::screen::ScreenTelemetryMailbox& telemetryMailbox() const noexcept {
+        return telemetryMailbox_;
+    }
+    dish::screen::ScreenTelemetrySnapshot telemetrySnapshot() const {
+        return telemetryMailbox_.read();
+    }
     // Driven by decoded picture arrival & 10-minute still-picture lapse (D-91).
     // Never true for sound alone.
     const arch::Observable<bool>& screenPictureAwake() const noexcept {
@@ -191,6 +201,21 @@ class ScreenSessionManager : public QObject {
         ScreenSessionManager* manager = nullptr;
     };
 
+    struct StreamDescriptorMetadata {
+        dish::screen::ScreenCodec codec = dish::screen::ScreenCodec::Unknown;
+        dish::screen::ScreenHdrProfile hdr = dish::screen::ScreenHdrProfile::Unknown;
+        dish::screen::HostDisplayStrategy displayMode = dish::screen::HostDisplayStrategy::Unknown;
+        dish::screen::HostDisplayStrategy strategyActive =
+            dish::screen::HostDisplayStrategy::Unknown;
+        dish::screen::HostSoundStrategy soundStrategyActive =
+            dish::screen::HostSoundStrategy::Unknown;
+        std::uint32_t virtualRefreshHz = 0U;
+        std::uint32_t videoWidth = 0U;
+        std::uint32_t videoHeight = 0U;
+        bool softwareEncoder = false;
+        std::string encoderBackend;
+    };
+
     struct ActiveStream {
         QString connectionId;
         std::uint32_t streamId = 0U;
@@ -203,6 +228,8 @@ class ScreenSessionManager : public QObject {
         int videoWidth = 0;
         int videoHeight = 0;
         int videoFps = 0;
+        bool videoHdr10 = false;
+        StreamDescriptorMetadata metadata;
         struct LossSample {
             std::uint64_t shown = 0ULL;
             std::uint64_t lost = 0ULL;
@@ -258,6 +285,9 @@ class ScreenSessionManager : public QObject {
     void updateSoundAloneTrayState();
     void updatePictureWakeHold();
     void updateHousekeepingCadence();
+    void updateActiveStreamMetadata(const QString& connectionId,
+                                    const models::ScreenStateDto& state);
+    void publishTelemetrySnapshot() noexcept;
     void postSoundEndingToast(dish::screen::SoundEndNotice notice);
 
     dish::screen::ScreenSnapshot buildSnapshot(const QString& connectionId) const;
@@ -279,6 +309,7 @@ class ScreenSessionManager : public QObject {
     VideoCapabilities videoCaps_;
     int mediaSockFd_ = -1;
     VideoFrameExchange frameExchange_;
+    dish::screen::ScreenTelemetryMailbox telemetryMailbox_;
     int frameNotifyFd_ = -1;
     std::unique_ptr<QSocketNotifier> frameNotifier_;
     std::function<void()> frameWakeCallback_;

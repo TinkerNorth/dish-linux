@@ -50,6 +50,10 @@ constexpr const char* gstHwFactoryName(bool isHevc, GstHwBackendKind kind) noexc
 // specified hardware decoder pipeline to GST_STATE_READY.
 bool probeGStreamerHwDecoder(bool isHevc, GstHwBackendKind kind) noexcept;
 
+// Runtime-probes whether host GStreamer 1.0 HEVC hardware decoder accepts
+// 10-bit Main10 P010_10LE output caps.
+bool probeGStreamerHwHdr10(GstHwBackendKind kind) noexcept;
+
 class GStreamerHwSession {
   public:
     GStreamerHwSession() noexcept = default;
@@ -58,7 +62,7 @@ class GStreamerHwSession {
     GStreamerHwSession(const GStreamerHwSession&) = delete;
     GStreamerHwSession& operator=(const GStreamerHwSession&) = delete;
 
-    bool open(bool isHevc, GstHwBackendKind kind) noexcept;
+    bool open(bool isHevc, GstHwBackendKind kind, bool preferP010 = false) noexcept;
     void close() noexcept;
     bool isOpen() const noexcept { return pipeline_ != nullptr; }
 

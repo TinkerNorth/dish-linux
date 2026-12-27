@@ -9,6 +9,7 @@
 #include "core/screen/BulkSpscRing.h"
 #include "core/screen/FrameStore.h"
 #include "core/screen/MediaCrypto.h"
+#include "core/screen/ScreenTelemetry.h"
 #include "core/screen/ScreenWire.h"
 
 #include <array>
@@ -25,6 +26,7 @@ struct StreamOffer {
     std::uint32_t reportEveryFrames = 1U;
     // Nominal frame interval in us (0 when sound-only or unknown -> defaults to 16,667 us).
     std::uint32_t frameIntervalUs = 16'667U;
+    bool hdr10 = false;
 };
 
 struct DecodedFrame {
@@ -70,18 +72,63 @@ struct ViewerCounters {
     std::atomic<std::uint64_t> framesShown{0U};
     std::atomic<std::uint64_t> framesLost{0U};
     std::atomic<std::uint64_t> framesRepaired{0U};
+    std::atomic<std::uint64_t> framesDropped{0U};
     std::atomic<std::uint64_t> roundTripUs{kUnknownUs};
     std::atomic<std::uint64_t> latencyUs{kUnknownUs};
     std::atomic<std::uint64_t> bitsPerSecond{0U};
     std::atomic<std::uint64_t> shownPerSecond{0U};
     std::atomic<std::uint64_t> heardUs{kUnknownUs};
+    std::atomic<std::uint32_t> captureUs{0U};
+    std::atomic<std::uint32_t> encodeUs{0U};
+    std::atomic<std::uint32_t> hostQueueUs{0U};
+    std::atomic<std::uint32_t> pipelineUs{0U};
+    std::atomic<std::uint32_t> jitterUs{0U};
+    std::atomic<std::int32_t> lossPerMillion{kLossUnmeasured};
+    std::atomic<bool> hdr10Active{false};
+    std::atomic<bool> cursorVisible{false};
+    std::atomic<std::int16_t> cursorX{0};
+    std::atomic<std::int16_t> cursorY{0};
+    std::atomic<std::uint16_t> cursorShapeGen{0U};
     std::atomic<std::uint32_t> endReason{0U};
     std::atomic<bool> ended{false};
     std::atomic<bool> cannotCapture{false};
     std::atomic<bool> decoderRunning{false};
     std::atomic<bool> decoderSpent{false};
     std::atomic<bool> behind{false};
+    std::atomic<bool> pathLate{false};
     std::atomic<std::uint16_t> decode10us{0U};
+
+    void reset() noexcept {
+        constexpr auto kRelaxed = std::memory_order_relaxed;
+        framesShown.store(0ULL, kRelaxed);
+        framesLost.store(0ULL, kRelaxed);
+        framesRepaired.store(0ULL, kRelaxed);
+        framesDropped.store(0ULL, kRelaxed);
+        roundTripUs.store(kUnknownUs, kRelaxed);
+        latencyUs.store(kUnknownUs, kRelaxed);
+        bitsPerSecond.store(0ULL, kRelaxed);
+        shownPerSecond.store(0ULL, kRelaxed);
+        heardUs.store(kUnknownUs, kRelaxed);
+        captureUs.store(0U, kRelaxed);
+        encodeUs.store(0U, kRelaxed);
+        hostQueueUs.store(0U, kRelaxed);
+        pipelineUs.store(0U, kRelaxed);
+        jitterUs.store(0U, kRelaxed);
+        lossPerMillion.store(kLossUnmeasured, kRelaxed);
+        hdr10Active.store(false, kRelaxed);
+        cursorVisible.store(false, kRelaxed);
+        cursorX.store(0, kRelaxed);
+        cursorY.store(0, kRelaxed);
+        cursorShapeGen.store(0U, kRelaxed);
+        endReason.store(0U, kRelaxed);
+        ended.store(false, std::memory_order_release);
+        cannotCapture.store(false, kRelaxed);
+        decoderRunning.store(false, kRelaxed);
+        decoderSpent.store(false, std::memory_order_release);
+        behind.store(false, kRelaxed);
+        pathLate.store(false, kRelaxed);
+        decode10us.store(0U, kRelaxed);
+    }
 };
 
 } // namespace dish::screen

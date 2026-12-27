@@ -9,6 +9,8 @@
 
 #pragma once
 
+#include "core/screen/HdrColorMath.h"
+
 #include <unistd.h>
 
 #include <array>
@@ -117,7 +119,7 @@ struct DmaBufSurface {
     std::uint32_t planeCount = 0U;
     std::array<DmaBufPlane, 4> planes{};
     // Retains a pooled FFmpeg VA-API / V4L2-M2M AVFrame slot so the decoder
-    // never overwrites this GPU surface while queued or sampled by Qt.
+    // pool never overwrites this GPU surface while queued or sampled by Qt.
     DmaBufLease lease;
 
     DmaBufSurface() noexcept = default;
@@ -167,6 +169,7 @@ struct VideoFrame {
     std::uint32_t height = 0U;
     VideoPixelFormat format = VideoPixelFormat::Nv12;
     VideoColorRange range = VideoColorRange::Limited;
+    dish::screen::VideoColorSpace colorSpace = dish::screen::VideoColorSpace::Bt709Sdr;
     std::uint64_t captureTimeUs = 0ULL;
     std::uint64_t decodedAtUs = 0ULL;
 
@@ -180,10 +183,19 @@ struct VideoFrame {
     std::vector<std::uint8_t> uvPlane;
     std::uint32_t uvStride = 0U;
 
+    bool isHdr10() const noexcept {
+        return colorSpace == dish::screen::VideoColorSpace::Bt2020PqHdr10;
+    }
+
     bool valid() const noexcept {
         if (width == 0U || height == 0U) { return false; }
         if (dmaBuf.has_value() && dmaBuf->planeCount >= 2U) { return true; }
-        return !yPlane.empty() && !uvPlane.empty() && yStride >= width && uvStride >= width;
+        const std::uint32_t uvW = (width + 1U) / 2U;
+        const std::uint32_t minYStride = format == VideoPixelFormat::P010 ? (width * 2U) : width;
+        const std::uint32_t minUvStride =
+            format == VideoPixelFormat::P010 ? (uvW * 4U) : (uvW * 2U);
+        return !yPlane.empty() && !uvPlane.empty() && yStride >= minYStride &&
+               uvStride >= minUvStride;
     }
 };
 
@@ -223,7 +235,7 @@ class VideoFrameExchange {
 
     void publishWrite(std::uint32_t fps10x, std::uint32_t delayMs) noexcept {
         VideoFrame& frame = slots_[producerSlot_];
-        const std::uint64_t serial = frameSerial_.fetch_add(1ULL, std::memory_order_relaxed) + 1ULL;
+        const std::uint64_t serial = frameSerial_.fetch_add(1ULL, std::memory_order_release) + 1ULL;
         frame.generation = serial;
         frameCount_.fetch_add(1ULL, std::memory_order_release);
 
@@ -242,7 +254,7 @@ class VideoFrameExchange {
 
     // Consumer side (Qt render thread exclusively). Swaps in a newer frame if
     // available and returns a pointer that remains owned by the consumer until
-    // the next acquireLatest().
+    // the next acquireLatest(). Never races with publishClear() / clear().
     const VideoFrame* acquireLatest() noexcept {
         const std::uint32_t cur = shared_.load(std::memory_order_acquire);
         if ((cur & kFreshFlag) != 0U) {
@@ -259,12 +271,16 @@ class VideoFrameExchange {
     // the producer protocol without ever touching consumerSlot_, so an active
     // render thread can never observe a torn frame or closed DMA-BUF fd.
     void publishClear() noexcept {
-        VideoFrame& sentinel = slots_[producerSlot_];
-        sentinel.width = 0U;
-        sentinel.height = 0U;
-        sentinel.generation = 0ULL;
-        sentinel.dmaBuf.reset();
-
+        auto resetSlot = [](VideoFrame& slot) noexcept {
+            slot.frameId = 0U;
+            slot.width = 0U;
+            slot.height = 0U;
+            slot.generation = 0ULL;
+            slot.colorSpace = dish::screen::VideoColorSpace::Bt709Sdr;
+            slot.dmaBuf.reset();
+        };
+        // Step 1: publish an empty sentinel into shared_ via producerSlot_.
+        resetSlot(slots_[producerSlot_]);
         width_.store(0U, std::memory_order_relaxed);
         height_.store(0U, std::memory_order_relaxed);
         fps10x_.store(0U, std::memory_order_relaxed);
@@ -274,14 +290,9 @@ class VideoFrameExchange {
         const std::uint32_t packed = (producerSlot_ & kSlotMask) | kFreshFlag;
         const std::uint32_t prev = shared_.exchange(packed, std::memory_order_acq_rel);
         producerSlot_ = prev & kSlotMask;
-
-        // Also release any DMA-BUF held by the slot just reclaimed from shared_
-        // (guaranteed disjoint from consumerSlot_).
-        VideoFrame& reclaimed = slots_[producerSlot_];
-        reclaimed.width = 0U;
-        reclaimed.height = 0U;
-        reclaimed.generation = 0ULL;
-        reclaimed.dmaBuf.reset();
+        // Step 2: immediately release any DMA-BUF held in the swapped-out
+        // shared slot (now exclusively owned by the producer).
+        resetSlot(slots_[producerSlot_]);
 
         const int fd = notifyFd_.load(std::memory_order_acquire);
         if (fd >= 0) { writeWakeEvent(fd); }

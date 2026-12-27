@@ -5006,6 +5006,14 @@
         <translation>With the screen</translation>
     </message>
     <message>
+        <source>Host pipeline</source>
+        <translation>Host pipeline</translation>
+    </message>
+    <message>
+        <source>Using software encoding on the PC.</source>
+        <translation>Using software encoding on the PC.</translation>
+    </message>
+    <message>
         <source>Picture</source>
         <translation>Picture</translation>
     </message>
@@ -5241,6 +5249,30 @@
     <message>
         <source>epoch %1/%2</source>
         <translation>epoch %1/%2</translation>
+    </message>
+    <message>
+        <source>Virtual display</source>
+        <translation>Virtual display</translation>
+    </message>
+    <message>
+        <source>Physical monitor</source>
+        <translation>Physical monitor</translation>
+    </message>
+    <message>
+        <source>HDR10</source>
+        <translation>HDR10</translation>
+    </message>
+    <message>
+        <source>SDR</source>
+        <translation>SDR</translation>
+    </message>
+    <message>
+        <source>Virtual sound</source>
+        <translation>Virtual sound</translation>
+    </message>
+    <message>
+        <source>Shared speakers</source>
+        <translation>Shared speakers</translation>
     </message>
     <message>
         <source>Not supported on Moonlight</source>

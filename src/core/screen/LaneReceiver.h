@@ -59,7 +59,9 @@ class LaneReceiver {
     void onProbe(std::span<const std::uint8_t> inner, std::size_t datagramBytes) noexcept;
     void onPong(std::span<const std::uint8_t> inner, std::uint64_t nowUs) noexcept;
     void onEnd(std::span<const std::uint8_t> inner) noexcept;
+    void onCursor(std::span<const std::uint8_t> inner) noexcept;
     void echoAndCheckLate(std::uint32_t sendTimeUs, std::uint64_t nowUs) noexcept;
+    void updateLossCounter() noexcept;
     void handOverReady() noexcept;
     void takeFromDecoder() noexcept;
     void noteTheDecoder() noexcept;
@@ -102,9 +104,13 @@ class LaneReceiver {
     bool ended_ = false;
 
     std::uint32_t received_ = 0U;
+    std::uint64_t totalReceived_ = 0ULL;
     std::uint32_t echoSendTimeUs_ = 0U;
     std::uint64_t echoAcceptedUs_ = 0U;
     bool hasEcho_ = false;
+    bool hasPrevTransit_ = false;
+    std::uint32_t prevTransitDiff_ = 0U;
+    std::uint64_t jitterQ4_ = 0ULL;
 
     std::uint32_t ackFrame_ = 0U;
     std::uint32_t ackMask_ = 0U;
@@ -114,6 +120,7 @@ class LaneReceiver {
     std::array<std::uint64_t, kBuckets> bucketBytes_{};
     std::array<std::uint64_t, kBuckets> bucketShown_{};
     std::array<std::uint64_t, kBuckets> bucketHighest_{};
+    std::array<std::uint64_t, kBuckets> bucketReceivedSnap_{};
     std::size_t bucket_ = 0;
     std::uint64_t nextBucketUs_ = kBucketUs;
 

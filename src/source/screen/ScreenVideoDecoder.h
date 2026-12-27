@@ -92,6 +92,7 @@ struct ProbedVideoCodec {
     VideoCodecId codec = VideoCodecId::H264;
     std::string wireName;
     std::vector<DecoderBackend> backends; // Ordered highest-priority first
+    bool hdr10 = false;                   // True iff HW Main10 + P010 decode probed cleanly
 };
 
 struct VideoCapabilities {
@@ -103,6 +104,11 @@ struct VideoCapabilities {
             if (entry.codec == codec && !entry.backends.empty()) { return true; }
         }
         return false;
+    }
+
+    bool hdr10Supported(VideoCodecId codec) const noexcept {
+        const ProbedVideoCodec* entry = find(codec);
+        return entry != nullptr && entry->hdr10;
     }
 
     const ProbedVideoCodec* find(VideoCodecId codec) const noexcept {
@@ -145,6 +151,7 @@ class ScreenVideoDecoder {
                        std::uint32_t expectedFps, dish::screen::DecoderLink& link,
                        const dish::screen::StreamClock& clock, VideoFrameExchange& exchange,
                        const Callbacks& callbacks, int externalWakeFd = -1,
+                       bool streamHdr10 = false,
                        std::uint32_t maxFrameBytes = kDefaultMaxFrameBytes);
     ~ScreenVideoDecoder();
 
@@ -175,7 +182,6 @@ class ScreenVideoDecoder {
     std::vector<DecoderBackend> ladder_;
     std::size_t ladderIndex_ = 0U;
     std::uint32_t expectedFps_ = 60U;
-    std::uint32_t maxFrameBytes_ = kDefaultMaxFrameBytes;
     dish::screen::DecoderLink& link_;
     const dish::screen::StreamClock& clock_;
     VideoFrameExchange& exchange_;
@@ -183,6 +189,8 @@ class ScreenVideoDecoder {
 
     int wakeFd_ = -1;
     bool ownsWakeFd_ = true;
+    bool streamHdr10_ = false;
+    std::uint32_t maxFrameBytes_ = kDefaultMaxFrameBytes;
     std::atomic<bool> stopping_{false};
     std::atomic<bool> failed_{false};
     std::atomic<DecoderBackend> activeBackend_{DecoderBackend::Software};

@@ -123,6 +123,7 @@ ApplicationWindow {
         playWindow.cursorIdle = false;
         cursorHideTimer.stop();
         commandOverlay.dismiss();
+        App.preparePlayWindowFormat(playWindow, Boolean(playWindow.stateMap.hdrActive));
         playWindow.showNormal();
         App.activateWindow(playWindow, "");
         playWindow.geometryReady = true;

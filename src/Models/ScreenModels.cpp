@@ -25,6 +25,14 @@ std::uint32_t u32Or(const QJsonObject& obj, const char* key, std::uint32_t fallb
     return static_cast<std::uint32_t>(d);
 }
 
+std::uint64_t u64Or(const QJsonObject& obj, const char* key, std::uint64_t fallback) {
+    const auto v = obj.value(QLatin1String(key));
+    if (!v.isDouble()) { return fallback; }
+    const double d = v.toDouble(-1.0);
+    if (d < 0.0 || d > 9007199254740992.0) { return fallback; }
+    return static_cast<std::uint64_t>(d);
+}
+
 bool boolOr(const QJsonObject& obj, const char* key, bool fallback) {
     const auto v = obj.value(QLatin1String(key));
     return v.isBool() ? v.toBool(fallback) : fallback;
@@ -153,6 +161,12 @@ StreamVideoDto StreamVideoDto::fromJson(const QJsonObject& obj) {
     v.width = intOr(obj, "width", 0);
     v.height = intOr(obj, "height", 0);
     v.fps = intOr(obj, "fps", 0);
+    v.hdr = optString(obj, "hdr");
+    v.bitDepth = intOr(obj, "bitDepth", 8);
+    v.colorSpace = optString(obj, "colorSpace");
+    v.displayMode = optString(obj, "displayMode");
+    v.virtualRefreshHz = intOr(obj, "virtualRefreshHz", 0);
+    v.cursorChannel = boolOr(obj, "cursorChannel", false);
     return v;
 }
 
@@ -162,7 +176,39 @@ StreamAudioDto StreamAudioDto::fromJson(const QJsonObject& obj) {
     a.channels = intOr(obj, "channels", 2);
     a.sampleRate = intOr(obj, "sampleRate", 48000);
     a.frameUs = intOr(obj, "frameUs", 5000);
+    a.soundStrategy = optString(obj, "soundStrategy");
     return a;
+}
+
+StreamTelemetryDto StreamTelemetryDto::fromJson(const QJsonObject& obj) {
+    StreamTelemetryDto t;
+    t.captureUs = u32Or(obj, "captureUs", 0U);
+    t.encodeUs = u32Or(obj, "encodeUs", 0U);
+    t.hostQueueUs = u32Or(obj, "hostQueueUs", 0U);
+    t.networkRttUs = u32Or(obj, "networkRttUs", 0U);
+    t.clientDecodeUs = u32Or(obj, "clientDecodeUs", 0U);
+    t.clientPipelineUs = u32Or(obj, "clientPipelineUs", 0U);
+    t.fps = intOr(obj, "fps", 0);
+    t.bitrateBps = u64Or(obj, "bitrateBps", 0ULL);
+    t.targetBitrateBps = u64Or(obj, "targetBitrateBps", 0ULL);
+    const auto lossVal = obj.value(QLatin1String("lossPerMillion"));
+    if (lossVal.isDouble()) {
+        const double d = lossVal.toDouble(-1.0);
+        if (d >= 0.0 && d <= 1'000'000.0) { t.lossPerMillion = static_cast<std::uint32_t>(d); }
+    }
+    t.codec = optString(obj, "codec");
+    t.hdr = optString(obj, "hdr");
+    t.displayMode = optString(obj, "displayMode");
+    t.strategyActive = optString(obj, "strategyActive");
+    t.soundStrategyActive = optString(obj, "soundStrategyActive");
+    t.encoderName = optString(obj, "encoderName");
+    if (t.encoderName.isEmpty()) { t.encoderName = optString(obj, "encoderBackend"); }
+    const auto swVal = obj.value(QLatin1String("softwareEncoder"));
+    if (swVal.isBool()) {
+        t.softwareEncoder = swVal.toBool();
+        t.hasSoftwareEncoder = true;
+    }
+    return t;
 }
 
 ScreenStreamDto ScreenStreamDto::fromJson(const QJsonObject& obj) {
@@ -179,6 +225,8 @@ ScreenStreamDto ScreenStreamDto::fromJson(const QJsonObject& obj) {
     if (audio.isObject()) { s.audio = StreamAudioDto::fromJson(audio.toObject()); }
     s.reportEveryFrames = intOr(obj, "reportEveryFrames", 1);
     s.maxFrameBytes = u32Or(obj, "maxFrameBytes", 4U * 1024U * 1024U);
+    const auto telemetry = obj.value(QLatin1String("telemetry"));
+    if (telemetry.isObject()) { s.telemetry = StreamTelemetryDto::fromJson(telemetry.toObject()); }
     return s;
 }
 
@@ -262,19 +310,20 @@ CastTargetsResponse CastTargetsResponse::fromJson(const QJsonObject& obj) {
 
 QJsonObject ViewerVideoOfferDto::toJson() const {
     return QJsonObject{
-        {"codec", codec},
-        {"maxWidth", maxWidth},
-        {"maxHeight", maxHeight},
-        {"maxFps", maxFps},
+        {"codec", codec},   {"maxWidth", maxWidth}, {"maxHeight", maxHeight},
+        {"maxFps", maxFps}, {"hdr10", hdr10},
     };
 }
 
 QJsonObject ViewerDisplayOfferDto::toJson() const {
-    return QJsonObject{
+    QJsonObject obj{
         {"width", width},
         {"height", height},
         {"refreshHz", refreshHz},
+        {"hdr10", hdr10},
     };
+    if (maxLuminanceNits > 0) { obj.insert(QStringLiteral("maxLuminanceNits"), maxLuminanceNits); }
+    return obj;
 }
 
 QJsonObject ViewerAudioOfferDto::toJson() const {
@@ -291,7 +340,7 @@ QJsonObject ViewerOfferDto::toJson() const {
     for (const auto& v : video) { videoArr.append(v.toJson()); }
     QJsonArray aeadArr;
     for (const auto& a : aead) { aeadArr.append(a); }
-    return QJsonObject{
+    QJsonObject obj{
         {"port", port},
         {"salt", salt},
         {"video", videoArr},
@@ -300,6 +349,8 @@ QJsonObject ViewerOfferDto::toJson() const {
         {"aead", aeadArr},
         {"link", link},
     };
+    if (cursor) { obj.insert(QStringLiteral("cursor"), true); }
+    return obj;
 }
 
 QJsonObject ScreenWriteRequest::toJson() const {

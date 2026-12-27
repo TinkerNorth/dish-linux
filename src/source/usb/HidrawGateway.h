@@ -269,9 +269,6 @@ class HidrawGateway : public UsbDeviceGateway {
         // relaxed load per report, no lock.
         std::atomic<std::uint8_t> trackpadPick{
             static_cast<std::uint8_t>(input::usbparse::TrackpadPick::Stick)};
-        // Serialises writers against each other. The reader is untouched: a
-        // hidraw fd carries independent read and write paths, so an OUT report
-        // never waits on the blocking read.
         // Claimed hidraw output writes are single-writer (handshake before
         // publishing, then exclusively the claim's OutputWorker), so no mutex
         // is held across blocking hidraw I/O.

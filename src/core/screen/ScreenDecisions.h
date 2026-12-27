@@ -900,4 +900,164 @@ inline TelemetryHudLines formatTelemetryHud(const TelemetryHudInput& input) {
     return lines;
 }
 
+// ---------------------------------------------------------------------------
+// D-95 Read-only Host pipeline derivation (Connection Detail > Screen and sound)
+// ---------------------------------------------------------------------------
+
+enum class PipelineDisplayKind : std::uint8_t {
+    Unknown,
+    VirtualDisplay,
+    PhysicalMonitor,
+};
+
+enum class PipelineDynamicRange : std::uint8_t {
+    Unknown,
+    Sdr,
+    Hdr10,
+};
+
+enum class PipelineSoundKind : std::uint8_t {
+    Unknown,
+    VirtualSound,
+    SharedSpeakers,
+};
+
+struct HostPipelineInput {
+    // Live stream descriptors / telemetry (highest priority when streaming).
+    std::string streamDisplayMode;
+    std::string streamStrategyActive;
+    std::string streamHdr;
+    std::string streamSoundStrategy;
+    std::optional<bool> streamSoftwareEncoder;
+
+    // Host capabilities metadata from GET /api/server/capabilities.
+    std::string capsDisplayStrategyActive;
+    std::string capsDisplayStrategyConfigured;
+    std::string capsHdrMode;
+    bool capsHdr10Supported = false;
+    std::optional<bool> capsHdrActive;
+    std::string capsSoundStrategyActive;
+    std::string capsSoundStrategyConfigured;
+    bool capsHostSoundSupported = true;
+    bool capsSoftwareEncoder = false;
+    bool hasHostMetadata = false;
+};
+
+struct HostPipelineDecision {
+    bool visible = false;
+    PipelineDisplayKind displayKind = PipelineDisplayKind::Unknown;
+    PipelineDynamicRange dynamicRange = PipelineDynamicRange::Unknown;
+    PipelineSoundKind soundKind = PipelineSoundKind::Unknown;
+    bool softwareEncoder = false;
+
+    bool operator==(const HostPipelineDecision&) const = default;
+};
+
+struct HostPipelineLabels {
+    std::string_view virtualDisplay = "Virtual display";
+    std::string_view physicalMonitor = "Physical monitor";
+    std::string_view hdr10 = "HDR10";
+    std::string_view sdr = "SDR";
+    std::string_view virtualSound = "Virtual sound";
+    std::string_view sharedSpeakers = "Shared speakers";
+};
+
+inline constexpr PipelineDisplayKind classifyPipelineDisplay(std::string_view wire) noexcept {
+    if (wire == "virtual_driver_encode" || wire == "virtual_capture") {
+        return PipelineDisplayKind::VirtualDisplay;
+    }
+    if (wire == "physical_mirror") { return PipelineDisplayKind::PhysicalMonitor; }
+    return PipelineDisplayKind::Unknown;
+}
+
+inline constexpr PipelineDynamicRange classifyPipelineDynamicRange(std::string_view wire) noexcept {
+    if (wire == "hdr10") { return PipelineDynamicRange::Hdr10; }
+    if (wire == "sdr") { return PipelineDynamicRange::Sdr; }
+    return PipelineDynamicRange::Unknown;
+}
+
+inline constexpr PipelineSoundKind classifyPipelineSound(std::string_view wire) noexcept {
+    if (wire == "virtual_sink") { return PipelineSoundKind::VirtualSound; }
+    if (wire == "loopback_shared") { return PipelineSoundKind::SharedSpeakers; }
+    return PipelineSoundKind::Unknown;
+}
+
+inline HostPipelineDecision deriveHostPipeline(const HostPipelineInput& input) noexcept {
+    HostPipelineDecision out{};
+
+    out.displayKind = classifyPipelineDisplay(input.streamDisplayMode);
+    if (out.displayKind == PipelineDisplayKind::Unknown) {
+        out.displayKind = classifyPipelineDisplay(input.streamStrategyActive);
+    }
+    if (out.displayKind == PipelineDisplayKind::Unknown) {
+        out.displayKind = classifyPipelineDisplay(input.capsDisplayStrategyActive);
+    }
+    if (out.displayKind == PipelineDisplayKind::Unknown) {
+        out.displayKind = classifyPipelineDisplay(input.capsDisplayStrategyConfigured);
+    }
+
+    out.dynamicRange = classifyPipelineDynamicRange(input.streamHdr);
+    if (out.dynamicRange == PipelineDynamicRange::Unknown) {
+        if (input.capsHdrActive.has_value()) {
+            out.dynamicRange =
+                *input.capsHdrActive ? PipelineDynamicRange::Hdr10 : PipelineDynamicRange::Sdr;
+        } else if (input.capsHdrMode == "sdr") {
+            out.dynamicRange = PipelineDynamicRange::Sdr;
+        } else if (input.capsHdrMode == "hdr10" || input.capsHdrMode == "auto") {
+            out.dynamicRange =
+                input.capsHdr10Supported ? PipelineDynamicRange::Hdr10 : PipelineDynamicRange::Sdr;
+        }
+    }
+
+    if (input.capsHostSoundSupported) {
+        out.soundKind = classifyPipelineSound(input.streamSoundStrategy);
+        if (out.soundKind == PipelineSoundKind::Unknown) {
+            out.soundKind = classifyPipelineSound(input.capsSoundStrategyActive);
+        }
+        if (out.soundKind == PipelineSoundKind::Unknown) {
+            out.soundKind = classifyPipelineSound(input.capsSoundStrategyConfigured);
+        }
+    }
+
+    out.softwareEncoder = input.streamSoftwareEncoder.value_or(input.capsSoftwareEncoder);
+    const bool hasAnyPart = out.displayKind != PipelineDisplayKind::Unknown ||
+                            out.dynamicRange != PipelineDynamicRange::Unknown ||
+                            out.soundKind != PipelineSoundKind::Unknown;
+    out.visible = hasAnyPart && (input.hasHostMetadata || !input.streamDisplayMode.empty() ||
+                                 !input.streamStrategyActive.empty() || !input.streamHdr.empty() ||
+                                 !input.streamSoundStrategy.empty());
+    return out;
+}
+
+inline std::string formatHostPipelineSummary(const HostPipelineDecision& decision,
+                                             const HostPipelineLabels& labels = {}) {
+    if (!decision.visible) { return {}; }
+    std::string out;
+    const auto appendPart = [&out](std::string_view part) {
+        if (part.empty()) { return; }
+        if (!out.empty()) { out += " \xC2\xB7 "; }
+        out.append(part.data(), part.size());
+    };
+
+    if (decision.displayKind == PipelineDisplayKind::VirtualDisplay) {
+        appendPart(labels.virtualDisplay);
+    } else if (decision.displayKind == PipelineDisplayKind::PhysicalMonitor) {
+        appendPart(labels.physicalMonitor);
+    }
+
+    if (decision.dynamicRange == PipelineDynamicRange::Hdr10) {
+        appendPart(labels.hdr10);
+    } else if (decision.dynamicRange == PipelineDynamicRange::Sdr) {
+        appendPart(labels.sdr);
+    }
+
+    if (decision.soundKind == PipelineSoundKind::VirtualSound) {
+        appendPart(labels.virtualSound);
+    } else if (decision.soundKind == PipelineSoundKind::SharedSpeakers) {
+        appendPart(labels.sharedSpeakers);
+    }
+
+    return out;
+}
+
 } // namespace dish::screen

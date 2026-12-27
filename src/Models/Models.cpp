@@ -18,6 +18,12 @@ int intOr(const QJsonObject& obj, const char* key, int fallback) {
     return fallback;
 }
 
+double doubleOr(const QJsonObject& obj, const char* key, double fallback) {
+    const auto v = obj.value(QLatin1String(key));
+    if (v.isDouble()) { return v.toDouble(fallback); }
+    return fallback;
+}
+
 bool boolOr(const QJsonObject& obj, const char* key, bool fallback) {
     const auto v = obj.value(QLatin1String(key));
     if (v.isBool()) { return v.toBool(fallback); }
@@ -267,17 +273,131 @@ void readHostBlock(const QJsonObject& obj, CapabilitiesDto& c) {
     c.hostRumble = hostCapabilityFromJson(ho.value(QLatin1String("rumble")).toObject());
     const auto screen = ho.value(QLatin1String("screen"));
     if (screen.isObject()) {
+        const auto screenObj = screen.toObject();
         c.hasHostScreen = true;
-        c.hostScreen = hostCapabilityFromJson(screen.toObject());
+        c.hostScreen = hostCapabilityFromJson(screenObj);
+        c.hostScreenDetail = HostScreenCapabilitiesDto::fromJson(screenObj);
     }
     const auto sound = ho.value(QLatin1String("sound"));
     if (sound.isObject()) {
+        const auto soundObj = sound.toObject();
         c.hasHostSound = true;
-        c.hostSound = hostCapabilityFromJson(sound.toObject());
+        c.hostSound = hostCapabilityFromJson(soundObj);
+        c.hostSoundDetail = HostSoundCapabilitiesDto::fromJson(soundObj);
     }
 }
 
 } // namespace
+
+HostStrategyOptionDto HostStrategyOptionDto::fromJson(const QJsonObject& obj) {
+    HostStrategyOptionDto s;
+    s.id = optString(obj, "id");
+    s.supported = boolOr(obj, "supported", false);
+    s.available = boolOr(obj, "available", false);
+    setIfNonEmpty(s.reason, obj, "reason");
+    return s;
+}
+
+HostVirtualDisplayDriverDto HostVirtualDisplayDriverDto::fromJson(const QJsonObject& obj) {
+    HostVirtualDisplayDriverDto d;
+    d.id = optString(obj, "id");
+    d.installed = boolOr(obj, "installed", false);
+    setIfNonEmpty(d.version, obj, "version");
+    setIfNonEmpty(d.bundledVersion, obj, "bundledVersion");
+    d.versionState = optString(obj, "versionState");
+    d.inDriverEncode = boolOr(obj, "inDriverEncode", false);
+    d.maxRefreshHz = intOr(obj, "maxRefreshHz", 0);
+    return d;
+}
+
+HostDisplayDto HostDisplayDto::fromJson(const QJsonObject& obj) {
+    HostDisplayDto d;
+    d.id = optString(obj, "id");
+    d.label = optString(obj, "label");
+    d.width = intOr(obj, "width", 0);
+    d.height = intOr(obj, "height", 0);
+    d.refreshHz = intOr(obj, "refreshHz", 0);
+    d.hdr10 = boolOr(obj, "hdr10", false);
+    d.primary = boolOr(obj, "primary", false);
+    d.isVirtual = boolOr(obj, "virtual", false);
+    return d;
+}
+
+HostScreenCapabilitiesDto HostScreenCapabilitiesDto::fromJson(const QJsonObject& obj) {
+    HostScreenCapabilitiesDto d;
+    d.supported = boolOr(obj, "supported", false);
+    const auto avail = obj.value(QLatin1String("available"));
+    if (avail.isBool()) { d.available = avail.toBool(); }
+
+    d.strategyConfigured = optString(obj, "strategyConfigured");
+    if (d.strategyConfigured.isEmpty()) {
+        d.strategyConfigured = optString(obj, "displayStrategy");
+    }
+    d.strategyActive = optString(obj, "strategyActive");
+    if (d.strategyActive.isEmpty()) { d.strategyActive = optString(obj, "activeDisplayMode"); }
+
+    for (const auto& v : obj.value(QLatin1String("strategies")).toArray()) {
+        if (v.isObject()) { d.strategies.append(HostStrategyOptionDto::fromJson(v.toObject())); }
+    }
+    const auto vddVal = obj.value(QLatin1String("virtualDisplayDriver"));
+    if (vddVal.isObject()) {
+        d.virtualDisplayDriver = HostVirtualDisplayDriverDto::fromJson(vddVal.toObject());
+    } else if (obj.value(QLatin1String("driverInstalled")).isBool()) {
+        HostVirtualDisplayDriverDto vdd;
+        vdd.installed = obj.value(QLatin1String("driverInstalled")).toBool();
+        d.virtualDisplayDriver = vdd;
+    }
+
+    d.hdrMode = optString(obj, "hdrMode");
+    d.hdr10Supported = boolOr(obj, "hdr10Supported", false);
+    const auto hdrActVal = obj.value(QLatin1String("hdrActive"));
+    if (hdrActVal.isBool()) { d.hdrActive = hdrActVal.toBool(); }
+    d.matchClientMode = boolOr(obj, "matchClientMode", false);
+    d.refreshMultiplier = optString(obj, "refreshMultiplier");
+    d.blankPhysicalSupported = boolOr(obj, "blankPhysicalSupported", false);
+    d.blankPhysicalEnabled = boolOr(obj, "blankPhysicalEnabled", false);
+    d.encoderName = optString(obj, "encoderName");
+    if (d.encoderName.isEmpty()) { d.encoderName = optString(obj, "encoderBackend"); }
+    d.softwareEncoder = boolOr(obj, "softwareEncoder", false);
+
+    for (const auto& v : obj.value(QLatin1String("displays")).toArray()) {
+        if (v.isObject()) { d.displays.append(HostDisplayDto::fromJson(v.toObject())); }
+    }
+
+    d.hasStrategyMetadata =
+        !d.strategyConfigured.isEmpty() || !d.strategyActive.isEmpty() || !d.strategies.isEmpty() ||
+        d.virtualDisplayDriver.has_value() || !d.hdrMode.isEmpty() || d.hdrActive.has_value() ||
+        !d.encoderName.isEmpty() || obj.contains(QLatin1String("softwareEncoder")) ||
+        obj.contains(QLatin1String("hdr10Supported"));
+    return d;
+}
+
+HostSoundCapabilitiesDto HostSoundCapabilitiesDto::fromJson(const QJsonObject& obj) {
+    HostSoundCapabilitiesDto d;
+    d.supported = boolOr(obj, "supported", false);
+    const auto avail = obj.value(QLatin1String("available"));
+    if (avail.isBool()) { d.available = avail.toBool(); }
+
+    d.strategyConfigured = optString(obj, "strategyConfigured");
+    if (d.strategyConfigured.isEmpty()) { d.strategyConfigured = optString(obj, "soundStrategy"); }
+    d.strategyActive = optString(obj, "strategyActive");
+    const auto virtAudio = obj.value(QLatin1String("virtualAudioActive"));
+    if (virtAudio.isBool()) {
+        d.virtualAudioActive = virtAudio.toBool();
+        if (d.strategyActive.isEmpty()) {
+            d.strategyActive = *d.virtualAudioActive ? QStringLiteral("virtual_sink")
+                                                     : QStringLiteral("loopback_shared");
+        }
+    }
+    for (const auto& v : obj.value(QLatin1String("strategies")).toArray()) {
+        if (v.isObject()) { d.strategies.append(HostStrategyOptionDto::fromJson(v.toObject())); }
+    }
+    d.periodMs = doubleOr(obj, "periodMs", 0.0);
+    d.hasStrategyMetadata = !d.strategyConfigured.isEmpty() || !d.strategyActive.isEmpty() ||
+                            !d.strategies.isEmpty() || d.virtualAudioActive.has_value() ||
+                            obj.contains(QLatin1String("periodMs"));
+    return d;
+}
 
 CapabilitiesDto CapabilitiesDto::fromJson(const QJsonObject& obj) {
     CapabilitiesDto c;

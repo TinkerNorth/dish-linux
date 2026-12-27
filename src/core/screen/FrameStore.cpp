@@ -83,18 +83,30 @@ FrameStore::Slot* FrameStore::slotFor(const VideoHeader& header, const ShardPlan
         const bool agrees = known->plan.frameBytes == plan.frameBytes &&
                             known->plan.dataShards == plan.dataShards &&
                             known->keyframe == header.keyframe() &&
-                            known->refFrame == header.refFrame;
+                            known->hdr10 == header.hdr10() && known->refFrame == header.refFrame;
+        if (agrees) {
+            if (known->capture10us == 0U && header.capture10us != 0U) {
+                known->capture10us = header.capture10us;
+            }
+            if (known->encode10us == 0U && header.encode10us != 0U) {
+                known->encode10us = header.encode10us;
+            }
+        }
         return agrees ? known : nullptr;
     }
     Slot* slot = takeSlot(header.frame);
     if (slot == nullptr) { return nullptr; }
     slot->state = State::Filling;
     slot->keyframe = header.keyframe();
+    slot->hdr10 = header.hdr10();
     slot->rebuilt = false;
     slot->frame = header.frame;
     slot->refFrame = header.refFrame;
     slot->packets = 0U;
     slot->captureUs = header.sendTimeUs - header.captureAgeUs;
+    slot->capture10us = header.capture10us;
+    slot->encode10us = header.encode10us;
+    slot->captureAgeUs = header.captureAgeUs;
     slot->blocksDone = 0U;
     slot->firstArrivalUs = nowUs;
     slot->plan = plan;
@@ -192,8 +204,9 @@ void FrameStore::finishBlock(Slot& slot, std::uint32_t block) noexcept {
 
 void FrameStore::complete(Slot& slot, std::uint64_t nowUs) noexcept {
     slot.state = State::Complete;
-    records_[slot.frame % kRecords] =
-        FrameRecord{slot.frame, slot.packets, slot.firstArrivalUs, nowUs, slot.captureUs};
+    records_[slot.frame % kRecords] = FrameRecord{
+        slot.frame,       slot.packets,    slot.firstArrivalUs, nowUs,     slot.captureUs,
+        slot.capture10us, slot.encode10us, slot.captureAgeUs,   slot.hdr10};
     ++completed_;
     if (slot.rebuilt) { ++repaired_; }
     newestCompleted_[completed_ % kReportMaxTimings] = slot.frame;
@@ -278,7 +291,8 @@ bool FrameStore::nextReady(ReadyFrame& out) noexcept {
                      next->frame,
                      life_,
                      static_cast<std::uint8_t>(next - slots_->data()),
-                     next->keyframe};
+                     next->keyframe,
+                     next->hdr10};
     return true;
 }
 
