@@ -575,12 +575,14 @@ class DmaBufFramePool {
   public:
     static constexpr std::size_t kPoolSize = 8U;
 
-    DmaBufFramePool() noexcept {
+    DmaBufFramePool() noexcept : epoch_(nextDmaBufPoolEpoch()) {
         for (std::uint32_t i = 0U; i < static_cast<std::uint32_t>(kPoolSize); ++i) {
             shells_[i] = av_frame_alloc();
             if (shells_[i] != nullptr) { freeSlots_[freeCount_++] = i; }
         }
     }
+
+    std::uint64_t epoch() const noexcept { return epoch_; }
 
     ~DmaBufFramePool() noexcept {
         for (AVFrame*& shell : shells_) {
@@ -663,6 +665,7 @@ class DmaBufFramePool {
     dish::thread::MpscQueue<std::uint32_t, 16> returned_;
     // 1 for the decoder owner + 1 per leased slot currently alive.
     std::atomic<std::uint32_t> liveOwners_{1U};
+    std::uint64_t epoch_ = 0ULL;
 };
 
 // Attempts zero-copy DRM_PRIME DMA-BUF export from a hardware AVFrame (VA-API
@@ -693,6 +696,14 @@ bool exportDmaBuf(const AVFrame* hwFrame, DmaBufFramePool* pool, VideoFrame& dst
     DmaBufSurface surface;
     surface.codedWidth = static_cast<std::uint32_t>(std::max(0, ownedDrmFrame->width));
     surface.codedHeight = static_cast<std::uint32_t>(std::max(0, ownedDrmFrame->height));
+    surface.poolEpoch = pool->epoch();
+    if (hwFrame->format == AV_PIX_FMT_VAAPI) {
+        const auto vaSurface =
+            static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(hwFrame->data[3]));
+        surface.surfaceId = vaSurface != 0ULL ? vaSurface : dmaBufFdSurfaceId(desc->objects[0].fd);
+    } else {
+        surface.surfaceId = dmaBufFdSurfaceId(desc->objects[0].fd);
+    }
     surface.lease = std::move(lease);
 
     std::uint32_t outPlane = 0U;

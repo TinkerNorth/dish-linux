@@ -231,8 +231,36 @@ void LaneReceiver::onCursor(std::span<const std::uint8_t> inner) noexcept {
     counters_.cursorShapeGen.store(msg->shapeGen, kRelaxed);
     if (msg->standardShape) {
         counters_.cursorStandardShape.store(msg->standardShapeId, kRelaxed);
-    } else if (msg->hasShape) {
+        counters_.cursorMailbox.publishStandard(msg->visible, msg->x, msg->y, msg->shapeGen,
+                                                msg->standardShapeId);
+    } else if (msg->hasShape && !msg->shapeData.empty()) {
         counters_.cursorStandardShape.store(kCursorStandardCustom, kRelaxed);
+        const std::uint8_t total = msg->chunkTotal > 0U ? msg->chunkTotal : 1U;
+        if (msg->chunkIdx == 0U || msg->shapeGen != cursorAssemblingGen_) {
+            cursorAssemblingGen_ = msg->shapeGen;
+            cursorAssemblingW_ = msg->width;
+            cursorAssemblingH_ = msg->height;
+            cursorAssemblingHotX_ = msg->hotspotX;
+            cursorAssemblingHotY_ = msg->hotspotY;
+            cursorAssemblingTotal_ = total;
+            cursorAssemblingGot_ = 0U;
+            cursorAssemblingBytes_ = 0U;
+        }
+        if (msg->chunkIdx == cursorAssemblingGot_ &&
+            cursorAssemblingBytes_ + msg->shapeData.size() <= cursorAssemblingRgba_.size()) {
+            std::memcpy(cursorAssemblingRgba_.data() + cursorAssemblingBytes_,
+                        msg->shapeData.data(), msg->shapeData.size());
+            cursorAssemblingBytes_ += msg->shapeData.size();
+            ++cursorAssemblingGot_;
+            if (cursorAssemblingGot_ >= cursorAssemblingTotal_) {
+                counters_.cursorMailbox.publishCustomRgba(
+                    msg->visible, msg->x, msg->y, cursorAssemblingGen_, cursorAssemblingW_,
+                    cursorAssemblingH_, cursorAssemblingHotX_, cursorAssemblingHotY_,
+                    cursorAssemblingRgba_.data(), cursorAssemblingBytes_);
+            }
+        }
+    } else {
+        counters_.cursorMailbox.publishPositionOnly(msg->visible, msg->x, msg->y);
     }
 }
 

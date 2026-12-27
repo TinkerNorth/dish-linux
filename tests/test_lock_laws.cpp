@@ -11,10 +11,12 @@
 #include "core/model/Protocol.h"
 #include "core/moonlight/MoonlightPadSlots.h"
 #include "core/moonlight/MoonlightProtocol.h"
+#include "core/moonlight/MoonlightRtp.h"
 #include "core/moonlight/MoonlightSessionMachine.h"
 #include "core/moonlight/MoonlightTelemetry.h"
 #include "core/moonlight/MoonlightTouchDiffer.h"
 #include "core/screen/MediaCrypto.h"
+#include "core/screen/PlaybackBuffer.h"
 #include "core/screen/ScreenTelemetry.h"
 #include "core/screen/ScreenWire.h"
 #include "core/screen/StreamClock.h"
@@ -23,7 +25,9 @@
 #include "repository/MoonlightHostRepository.h"
 #include "source/audio/AudioDeviceGateway.h"
 #include "source/audio/SpeakerPlayoutEngine.h"
+#include "source/input/GamepadNavBridge.h"
 #include "source/moonlight/MoonlightManager.h"
+#include "source/moonlight/MoonlightMediaReceiver.h"
 #include "source/moonlight/MoonlightSession.h"
 #include "source/screen/ScreenAudioOutput.h"
 #include "source/screen/ScreenMediaReceiver.h"
@@ -1124,4 +1128,118 @@ TEST_CASE("lock law 10: VideoFrameExchange concurrent publishWrite, publishClear
                   acquiredBy(snap, dt::ThreadRole::VideoDecode), kVideoDecodeMayAcquire);
     expectExactly("VideoFrameExchange blocking law", pairsOf(snap.blocking), kBlockingMayHold);
     expectExactly("VideoFrameExchange order law", pairsOf(snap.edges), kOrderMayNest);
+}
+
+TEST_CASE("lock law 11: MoonlightMediaReceiver, PlaybackBuffer 5.1, CursorMailbox, "
+          "GamepadNavBridge, and SDLGamepadBridge start/feedback/stop take zero hot-path locks",
+          "[lockstats][laws][moonlight][d98][d100][d101]") {
+    namespace scr = dish::screen;
+    namespace sscr = dish::source::screen;
+    namespace smoon = dish::source::moon;
+
+    lockstats::reset();
+
+    // 1. MoonlightMediaReceiver (MediaReceive) + PlaybackBuffer 5.1 (ScreenAudio) + CursorMailbox
+    const int videoFd = sscr::openMediaSocket(AF_INET);
+    const int audioFd = sscr::openMediaSocket(AF_INET);
+    const int senderFd = sscr::openMediaSocket(AF_INET);
+    REQUIRE(videoFd >= 0);
+    REQUIRE(audioFd >= 0);
+    REQUIRE(senderFd >= 0);
+
+    const std::uint16_t videoPort = sscr::mediaSocketPort(videoFd);
+    const std::uint16_t audioPort = sscr::mediaSocketPort(audioFd);
+    const auto videoDst = sscr::makeMediaPeer("127.0.0.1", videoPort);
+    const auto audioDst = sscr::makeMediaPeer("127.0.0.1", audioPort);
+    REQUIRE(videoDst.has_value());
+    REQUIRE(audioDst.has_value());
+
+    scr::StreamClock clock;
+    scr::DecoderLink decLink;
+    scr::SoundLink sndLink;
+    scr::ViewerCounters counters;
+    std::atomic<bool> hdrFlag{false};
+
+    smoon::MoonlightMediaReceiver::Config rxCfg{};
+    rxCfg.videoSockFd = videoFd;
+    rxCfg.audioSockFd = audioFd;
+    rxCfg.hdr10Flag = &hdrFlag;
+    smoon::MoonlightMediaReceiver::Callbacks rxCbs{};
+    smoon::MoonlightMediaReceiver receiver(rxCfg, clock, decLink, sndLink, counters, rxCbs,
+                                           nullptr);
+    REQUIRE(receiver.start());
+
+    scr::PlaybackBuffer pb6(6U);
+    dish::source::nav::GamepadNavBridge nav;
+    nav.setPlaySurfaceActive(true);
+    nav.setPlayOverlayOpen(false);
+    nav.setDesktopInputMode(true);
+
+    std::atomic<bool> stopThreads{false};
+    std::thread audioThread([&] {
+        const dt::ScopedThreadRole role(dt::ThreadRole::ScreenAudio);
+        std::array<std::int16_t, scr::kSoundPacketFrames * 6U> silence{};
+        std::array<std::int16_t, scr::kSoundPacketFrames * 6U> out{};
+        while (!stopThreads.load(std::memory_order_acquire)) {
+            pb6.add(silence.data(), scr::kSoundPacketFrames);
+            pb6.play(out.data(), scr::kSoundPacketFrames);
+            std::this_thread::yield();
+        }
+    });
+
+    std::thread navThread([&] {
+        const dt::ScopedThreadRole role(dt::ThreadRole::SdlInput);
+        std::int64_t ts = 1000;
+        while (!stopThreads.load(std::memory_order_acquire)) {
+            (void)nav.processGamepadState(0U, 26000, -14000, 0U, ts, 0, 20000, 0U, 0U);
+            ts += 8;
+            std::this_thread::yield();
+        }
+    });
+
+    // Send 16 audio RTP packets over loopback into MoonlightMediaReceiver.
+    for (std::uint16_t seq = 0U; seq < 16U; ++seq) {
+        std::array<std::uint8_t, 36> aPkt{};
+        aPkt[0] = 0x80U;
+        aPkt[1] = dish::moonrtp::kAudioRtpPayloadOpus;
+        aPkt[2] = static_cast<std::uint8_t>((seq >> 8U) & 0xFFU);
+        aPkt[3] = static_cast<std::uint8_t>(seq & 0xFFU);
+        aPkt[12] = 0xF8U;
+        (void)::sendto(senderFd, aPkt.data(), aPkt.size(), MSG_DONTWAIT,
+                       reinterpret_cast<const sockaddr*>(&audioDst->addr), audioDst->len);
+        counters.cursorMailbox.publishStandard(true, static_cast<std::int16_t>(seq), 0, seq,
+                                               scr::kCursorStandardArrow);
+        std::this_thread::sleep_for(1ms);
+    }
+
+    // Exercise SDLGamepadBridge start -> rapid feedback posts -> clean stop()
+    // verifying feedbackThread_ joins before thread_ with zero races/locks.
+    dish::input::GamepadInputProcessor proc;
+    dish::input::SDLGamepadBridge bridge(&proc);
+    bridge.start();
+    for (int i = 0; i < 40; ++i) {
+        bridge.postRumble(0U, static_cast<std::uint16_t>(i * 100), 0U, 50U);
+        bridge.postLightbar(0U, 10U, 20U, 30U);
+        bridge.postPlayerLeds(0U, static_cast<std::uint8_t>(i & 0x0F));
+    }
+    bridge.stop();
+
+    stopThreads.store(true, std::memory_order_release);
+    audioThread.join();
+    navThread.join();
+    receiver.stop();
+    ::close(senderFd);
+    ::close(audioFd);
+    ::close(videoFd);
+
+    const lockstats::Snapshot snap = lockstats::snapshot();
+    REQUIRE(snap.overflows == 0U);
+    expectExactly("Moonlight MediaReceive law", acquiredBy(snap, dt::ThreadRole::MediaReceive),
+                  kMediaReceiveMayAcquire);
+    expectExactly("PlaybackBuffer 5.1 ScreenAudio law",
+                  acquiredBy(snap, dt::ThreadRole::ScreenAudio), kScreenAudioMayAcquire);
+    expectExactly("GamepadNavBridge SdlInput law", acquiredBy(snap, dt::ThreadRole::SdlInput),
+                  kSdlInputMayAcquire);
+    expectExactly("P0/P1 blocking law", pairsOf(snap.blocking), kBlockingMayHold);
+    expectExactly("P0/P1 order law", pairsOf(snap.edges), kOrderMayNest);
 }

@@ -62,6 +62,9 @@ class TestScreenVideoItem : public QQuickItem {
     Q_PROPERTY(int videoHeight READ videoHeight NOTIFY frameSizeChanged)
     Q_PROPERTY(QString rendererPath READ rendererPath NOTIFY rendererPathChanged)
     Q_PROPERTY(bool hdrActive READ hdrActive NOTIFY hdrActiveChanged)
+    Q_PROPERTY(bool hasRemoteCursor READ hasRemoteCursor NOTIFY hasRemoteCursorChanged)
+    Q_PROPERTY(
+        int remoteCursorRevision READ remoteCursorRevision NOTIFY remoteCursorRevisionChanged)
 
   public:
     explicit TestScreenVideoItem(QQuickItem* parent = nullptr) : QQuickItem(parent) {}
@@ -77,14 +80,19 @@ class TestScreenVideoItem : public QQuickItem {
     int videoHeight() const noexcept { return hasFrame_ ? 1080 : 0; }
     QString rendererPath() const { return QStringLiteral("software"); }
     bool hdrActive() const noexcept { return false; }
+    bool hasRemoteCursor() const noexcept { return false; }
+    int remoteCursorRevision() const noexcept { return 0; }
 
     Q_INVOKABLE void notifyFrameAvailable() {}
+    Q_INVOKABLE void applyRemoteCursorTo(QObject*) const {}
 
   signals:
     void hasFrameChanged();
     void frameSizeChanged();
     void rendererPathChanged();
     void hdrActiveChanged();
+    void hasRemoteCursorChanged();
+    void remoteCursorRevisionChanged();
 
   private:
     bool hasFrame_ = true;

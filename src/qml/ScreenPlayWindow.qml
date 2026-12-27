@@ -231,6 +231,19 @@ ApplicationWindow {
         }
     }
 
+    onVisibleChanged: {
+        if (playWindow.visible)
+            App.preparePlayWindowFormat(playWindow, Boolean(playWindow.stateMap.hdrActive));
+    }
+
+    Connections {
+        target: App
+        function onStreamQuickSettingsChanged() {
+            if (playWindow.visible)
+                App.preparePlayWindowFormat(playWindow, Boolean(playWindow.stateMap.hdrActive));
+        }
+    }
+
     Timer {
         id: saveTimer
         interval: 400

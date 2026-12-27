@@ -78,6 +78,8 @@ template <typename T, std::size_t Capacity> class BulkSpscRing {
         return w - r;
     }
 
+    std::size_t freeSpace() const noexcept { return Capacity - depth(); }
+
     bool empty() const noexcept { return depth() == 0U; }
 
   private:

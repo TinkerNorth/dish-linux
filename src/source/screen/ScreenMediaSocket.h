@@ -26,18 +26,34 @@ namespace dish::source::screen {
 // DSCP AF41 (0x22 << 2), the class Wi-Fi WMM queues as video.
 inline constexpr int kMediaTosAf41 = 0x88;
 
-// Requested kernel receive buffer size; kernel clamps to rmem_max as needed.
+// Requested kernel receive/send buffer sizes; kernel clamps to rmem_max/wmem_max.
 inline constexpr int kMediaReceiveBufferBytes = 4 * 1024 * 1024;
+inline constexpr int kMediaSendBufferBytes = 512 * 1024;
 
-// Opens an ephemeral IPv4 UDP socket marked AF41, DF (never fragment), and
-// non-blocking with a 4 MiB receive buffer request. Returns -1 on failure.
-int openMediaSocket() noexcept;
+// Applies Dish's low-latency UDP socket tuning (4 MiB SO_RCVBUFFORCE/SO_RCVBUF,
+// 512 KiB SO_SNDBUF, SO_BUSY_POLL=50, DSCP AF41 IP_TOS/IPV6_TCLASS, DF/PMTUDISC_DO)
+// to any open IPv4 or IPv6 UDP media socket.
+void tuneMediaSocket(int sock, int family) noexcept;
+
+// Opens an ephemeral IPv4 or IPv6 UDP socket tuned via tuneMediaSocket().
+// Returns -1 on failure.
+int openMediaSocket(int family = AF_INET) noexcept;
 
 // Returns the locally bound port of `sock`, or 0 on error.
 std::uint16_t mediaSocketPort(int sock) noexcept;
 
 // Parses a dotted IPv4 literal and port into a sockaddr_in.
 std::optional<sockaddr_in> makeIpv4Peer(std::string_view hostIp, std::uint16_t port) noexcept;
+
+// Address-family agnostic UDP peer endpoint supporting both IPv4 and IPv6.
+struct MediaPeer {
+    sockaddr_storage addr{};
+    socklen_t len = 0;
+
+    bool valid() const noexcept { return len > 0; }
+};
+
+std::optional<MediaPeer> makeMediaPeer(std::string_view hostIp, std::uint16_t port) noexcept;
 
 // Pre-allocated recvmmsg receive batch; zero heap allocations once constructed.
 class DatagramBatch {

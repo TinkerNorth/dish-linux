@@ -162,6 +162,7 @@ class MoonlightManager : public QObject {
                       PriorityRequester* mediaPriority = nullptr);
     void stopPlayApp();
     QString activePlayHostUuid() const { return activePlayUuid_; }
+    const dish::screen::ViewerCounters* activePlayCounters() const noexcept;
     MoonlightHttp* httpClient() const noexcept { return http_; }
 
     // Drops EVERYTHING this subsystem holds about one host: the remembered row

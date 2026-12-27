@@ -2201,13 +2201,17 @@ void AppViewModel::activateWindow(QObject* windowObj, const QString& activationT
 
 void AppViewModel::preparePlayWindowFormat(QObject* windowObj, bool hdrRequested) {
     auto* window = qobject_cast<QWindow*>(windowObj);
-    if (window == nullptr || window->isVisible()) { return; }
+    if (window == nullptr) { return; }
     const QScreen* screen =
         window->screen() != nullptr ? window->screen() : QGuiApplication::primaryScreen();
     const bool tenBitDisplay = (screen != nullptr && screen->depth() >= 30) ||
                                source::screen::probeWaylandSurfaceCaps().colorManagementSupported;
-    source::screen::applyPlayWindowHints(window, hdrRequested && tenBitDisplay,
-                                         /*allowTearing=*/true);
+    const auto quick = model_->screenManager() != nullptr ? model_->screenManager()->quickSettings()
+                                                          : dish::screen::StreamQuickSettings{};
+    const bool allowTearing = quick.pacing == dish::screen::FramePacingMode::LowestLatency;
+    const bool wantHdr =
+        hdrRequested && quick.hdr != dish::screen::HdrPreference::Off && tenBitDisplay;
+    source::screen::applyPlayWindowHints(window, wantHdr, allowTearing);
 }
 
 void AppViewModel::setInitialDeepLink(const reducer::DeepLink& link) { initialDeepLink_ = link; }

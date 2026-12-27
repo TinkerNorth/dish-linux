@@ -191,6 +191,9 @@ class ScreenSessionManager : public QObject {
     void requestAppArt(const QString& connectionId, const QString& appId);
 
     // ── D-98 Moonlight First-Class Play Support ──────────────────────────────
+    bool isSatellitePlayOpen() const noexcept {
+        return activeStream_ != nullptr && activeStream_->hasVideo;
+    }
     bool isMoonlightPlayOpen() const noexcept;
     void playMoonlightApp(const QString& hostUuid, const QString& appId,
                           const QString& appName = QString());
@@ -213,6 +216,15 @@ class ScreenSessionManager : public QObject {
     }
     MprisSoundState mprisStateForTest() const noexcept { return mpris_.state(); }
     void pauseMprisForTest() { mpris_.handlePause(); }
+    void tickStatsForTest() { onStatsTick(); }
+    void tickHousekeepingForTest() { onHousekeepingTick(); }
+    void enterSleepResumeWaitForTest(const QString& connId) {
+        sleepResumeActive_ = true;
+        sleepResumeWasMoonlight_ = false;
+        sleepResumeConnId_ = connId;
+        sleepResumeAppId_ = QStringLiteral("desktop");
+        sleepResumeUntilMs_ = 999'999'999'999LL;
+    }
 
   Q_SIGNALS:
     void stateChanged();
@@ -342,6 +354,7 @@ class ScreenSessionManager : public QObject {
     void updateActiveStreamMetadata(const QString& connectionId,
                                     const models::ScreenStateDto& state);
     void publishTelemetrySnapshot() noexcept;
+    void syncRemoteCursorMailbox();
     void postSoundEndingToast(dish::screen::SoundEndNotice notice);
 
     dish::screen::ScreenSnapshot buildSnapshot(const QString& connectionId) const;
@@ -374,6 +387,7 @@ class ScreenSessionManager : public QObject {
     QString sleepResumeAppId_;
     bool sleepResumeWasMoonlight_ = false;
     std::int64_t sleepResumeUntilMs_ = 0;
+    std::uint32_t lastSyncedCursorVer_ = 0U;
 
     QHash<QString, QByteArray> artCache_; // key = connId + "/" + appId
     QSet<QString> artInFlight_;

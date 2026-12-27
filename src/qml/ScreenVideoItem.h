@@ -35,6 +35,9 @@ class ScreenVideoItem : public QQuickItem {
     Q_PROPERTY(int videoHeight READ videoHeight NOTIFY frameSizeChanged)
     Q_PROPERTY(QString rendererPath READ rendererPath NOTIFY rendererPathChanged)
     Q_PROPERTY(bool hdrActive READ hdrActive NOTIFY hdrActiveChanged)
+    Q_PROPERTY(bool hasRemoteCursor READ hasRemoteCursor NOTIFY hasRemoteCursorChanged)
+    Q_PROPERTY(
+        int remoteCursorRevision READ remoteCursorRevision NOTIFY remoteCursorRevisionChanged)
 
   public:
     explicit ScreenVideoItem(QQuickItem* parent = nullptr);
@@ -45,6 +48,12 @@ class ScreenVideoItem : public QQuickItem {
     int videoHeight() const noexcept { return videoHeight_; }
     QString rendererPath() const { return rendererPath_; }
     bool hdrActive() const noexcept { return hdrActive_; }
+    bool hasRemoteCursor() const noexcept { return hasRemoteCursor_; }
+    int remoteCursorRevision() const noexcept { return remoteCursorRevision_; }
+
+    // Applies the latest active remote hardware cursor (standard or custom
+    // RGBA bitmap + hotspot) directly onto a target QQuickItem (e.g. MouseArea).
+    Q_INVOKABLE void applyRemoteCursorTo(QObject* itemObj) const;
 
     // Global process-local pointer set by QmlEntryPoint from AppModel's
     // ScreenSessionManager so QML instantiates ScreenVideoItem with zero
@@ -73,18 +82,25 @@ class ScreenVideoItem : public QQuickItem {
     void frameSizeChanged();
     void rendererPathChanged();
     void hdrActiveChanged();
+    void hasRemoteCursorChanged();
+    void remoteCursorRevisionChanged();
 
   protected:
     QSGNode* updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData* updatePaintNodeData) override;
 
   private:
     void setFrameMetadata(int width, int height, RendererPath path, bool hdrActive);
+    void syncRemoteCursor();
 
     bool hasFrame_ = false;
     int videoWidth_ = 0;
     int videoHeight_ = 0;
     QString rendererPath_;
     bool hdrActive_ = false;
+    bool hasRemoteCursor_ = false;
+    int remoteCursorRevision_ = 0;
+    std::uint32_t lastCursorMailboxVersion_ = 0U;
+    std::uint16_t lastCustomCursorGen_ = 0U;
 
     // Coalesces multiple frame notifications before the next SceneGraph sync.
     std::atomic<bool> updatePending_{false};

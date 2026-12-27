@@ -26,11 +26,19 @@ bool trySetSockOpt(int sock, int level, int name, int value) noexcept {
 
 } // namespace
 
-int openMediaSocket() noexcept {
-    const int sock = ::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, IPPROTO_UDP);
-    if (sock < 0) { return -1; }
-    trySetSockOpt(sock, IPPROTO_IP, IP_TOS, kMediaTosAf41);
-    trySetSockOpt(sock, IPPROTO_IP, IP_MTU_DISCOVER, IP_PMTUDISC_DO);
+void tuneMediaSocket(int sock, int family) noexcept {
+    if (sock < 0) { return; }
+    if (family == AF_INET) {
+        trySetSockOpt(sock, IPPROTO_IP, IP_TOS, kMediaTosAf41);
+        trySetSockOpt(sock, IPPROTO_IP, IP_MTU_DISCOVER, IP_PMTUDISC_DO);
+    } else if (family == AF_INET6) {
+#ifdef IPV6_TCLASS
+        trySetSockOpt(sock, IPPROTO_IPV6, IPV6_TCLASS, kMediaTosAf41);
+#endif
+#ifdef IPV6_MTU_DISCOVER
+        trySetSockOpt(sock, IPPROTO_IPV6, IPV6_MTU_DISCOVER, IPV6_PMTUDISC_DO);
+#endif
+    }
 #ifdef SO_RCVBUFFORCE
     if (!trySetSockOpt(sock, SOL_SOCKET, SO_RCVBUFFORCE, kMediaReceiveBufferBytes)) {
         trySetSockOpt(sock, SOL_SOCKET, SO_RCVBUF, kMediaReceiveBufferBytes);
@@ -38,10 +46,30 @@ int openMediaSocket() noexcept {
 #else
     trySetSockOpt(sock, SOL_SOCKET, SO_RCVBUF, kMediaReceiveBufferBytes);
 #endif
+    trySetSockOpt(sock, SOL_SOCKET, SO_SNDBUF, kMediaSendBufferBytes);
 #ifdef SO_BUSY_POLL
     constexpr int kMediaBusyPollUs = 50;
     trySetSockOpt(sock, SOL_SOCKET, SO_BUSY_POLL, kMediaBusyPollUs);
 #endif
+}
+
+int openMediaSocket(int family) noexcept {
+    const int af = (family == AF_INET6) ? AF_INET6 : AF_INET;
+    const int sock = ::socket(af, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, IPPROTO_UDP);
+    if (sock < 0) { return -1; }
+    tuneMediaSocket(sock, af);
+
+    if (af == AF_INET6) {
+        sockaddr_in6 any6{};
+        any6.sin6_family = AF_INET6;
+        any6.sin6_addr = in6addr_any;
+        any6.sin6_port = 0U;
+        if (::bind(sock, reinterpret_cast<const sockaddr*>(&any6), sizeof(any6)) != 0) {
+            ::close(sock);
+            return -1;
+        }
+        return sock;
+    }
 
     sockaddr_in any{};
     any.sin_family = AF_INET;
@@ -56,10 +84,16 @@ int openMediaSocket() noexcept {
 
 std::uint16_t mediaSocketPort(int sock) noexcept {
     if (sock < 0) { return 0U; }
-    sockaddr_in bound{};
+    sockaddr_storage bound{};
     socklen_t len = sizeof(bound);
     if (::getsockname(sock, reinterpret_cast<sockaddr*>(&bound), &len) != 0) { return 0U; }
-    return ntohs(bound.sin_port);
+    if (bound.ss_family == AF_INET) {
+        return ntohs(reinterpret_cast<const sockaddr_in*>(&bound)->sin_port);
+    }
+    if (bound.ss_family == AF_INET6) {
+        return ntohs(reinterpret_cast<const sockaddr_in6*>(&bound)->sin6_port);
+    }
+    return 0U;
 }
 
 std::optional<sockaddr_in> makeIpv4Peer(std::string_view hostIp, std::uint16_t port) noexcept {
@@ -72,6 +106,34 @@ std::optional<sockaddr_in> makeIpv4Peer(std::string_view hostIp, std::uint16_t p
     peer.sin_port = htons(port);
     if (::inet_pton(AF_INET, buf.data(), &peer.sin_addr) != 1) { return std::nullopt; }
     return peer;
+}
+
+std::optional<MediaPeer> makeMediaPeer(std::string_view hostIp, std::uint16_t port) noexcept {
+    if (hostIp.empty() || port == 0U || hostIp.size() >= INET6_ADDRSTRLEN) { return std::nullopt; }
+    std::array<char, INET6_ADDRSTRLEN> buf{};
+    std::memcpy(buf.data(), hostIp.data(), hostIp.size());
+    buf[hostIp.size()] = '\0';
+
+    MediaPeer out{};
+    in_addr v4{};
+    if (::inet_pton(AF_INET, buf.data(), &v4) == 1) {
+        auto* a4 = reinterpret_cast<sockaddr_in*>(&out.addr);
+        a4->sin_family = AF_INET;
+        a4->sin_addr = v4;
+        a4->sin_port = htons(port);
+        out.len = sizeof(sockaddr_in);
+        return out;
+    }
+    in6_addr v6{};
+    if (::inet_pton(AF_INET6, buf.data(), &v6) == 1) {
+        auto* a6 = reinterpret_cast<sockaddr_in6*>(&out.addr);
+        a6->sin6_family = AF_INET6;
+        a6->sin6_addr = v6;
+        a6->sin6_port = htons(port);
+        out.len = sizeof(sockaddr_in6);
+        return out;
+    }
+    return std::nullopt;
 }
 
 DatagramBatch::DatagramBatch() noexcept {

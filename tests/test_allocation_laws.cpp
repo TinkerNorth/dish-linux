@@ -20,6 +20,7 @@
 #include "core/input/UsbReportParsers.h"
 #include "core/model/Protocol.h"
 #include "core/moonlight/MoonlightControlCipher.h"
+#include "core/moonlight/MoonlightRtp.h"
 #include "core/screen/LaneReceiver.h"
 #include "core/screen/MediaCrypto.h"
 #include "core/screen/PlaybackBuffer.h"
@@ -27,14 +28,17 @@
 #include "core/screen/ShardRebuild.h"
 #include "core/screen/SoundDecoder.h"
 #include "core/screen/ViewerIdentity.h"
+#include "core/Bits.h"
 #include "core/screen/ViewerLink.h"
 #include "source/audio/AudioDeviceGateway.h"
 #include "source/audio/SpeakerPlayoutEngine.h"
+#include "source/input/GamepadNavBridge.h"
 #include "source/screen/VideoFrameSurface.h"
 
 #include <arpa/inet.h>
 #include <catch2/catch_test_macros.hpp>
 #include <netinet/in.h>
+#include <openssl/evp.h>
 #include <opus/opus.h>
 #include <sodium.h>
 #include <sys/socket.h>
@@ -718,4 +722,230 @@ TEST_CASE("alloc law 8: SatelliteClient lock-free TX enqueue and txThread_ AEAD/
     ::close(rxFd);
     CHECK(allocs == 0U);
     CHECK(received >= 200U);
+}
+
+TEST_CASE("alloc law 9: Moonlight MediaStreamCipher (CBC & GCM), VideoReassembler (Vandermonde RS "
+          "FEC + direct slot), and AudioReassembler perform zero steady-state heap allocations",
+          "[alloc][laws][moonlight]") {
+    using namespace dish::moonrtp;
+    const std::array<std::uint8_t, 16> key{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+    constexpr std::uint32_t kRikeyId = 0x55AA1122U;
+
+    MediaStreamCipher cipher;
+    cipher.setKey(key, kRikeyId);
+
+    // Pre-encrypt 1 CBC audio block and 1 GCM video packet outside the guard.
+    std::array<std::uint8_t, 32> plainAudio{};
+    plainAudio.fill(0x33U);
+    std::array<std::uint8_t, 64> cbcCt{};
+    int cbcLen1 = 0;
+    int cbcLen2 = 0;
+    {
+        EVP_CIPHER_CTX* enc = EVP_CIPHER_CTX_new();
+        REQUIRE(enc != nullptr);
+        std::array<std::uint8_t, 16> iv{};
+        dish::bits::storeBe32(iv.data(), kRikeyId + 1U);
+        REQUIRE(EVP_EncryptInit_ex(enc, EVP_aes_128_cbc(), nullptr, key.data(), iv.data()) == 1);
+        REQUIRE(EVP_EncryptUpdate(enc, cbcCt.data(), &cbcLen1, plainAudio.data(),
+                                  static_cast<int>(plainAudio.size())) == 1);
+        REQUIRE(EVP_EncryptFinal_ex(enc, cbcCt.data() + cbcLen1, &cbcLen2) == 1);
+        EVP_CIPHER_CTX_free(enc);
+    }
+
+    std::array<std::uint8_t, 48> plainVideo{};
+    plainVideo.fill(0x5AU);
+    std::array<std::uint8_t, 96> gcmCt{};
+    int gcmLen1 = 0;
+    int gcmLen2 = 0;
+    {
+        EVP_CIPHER_CTX* enc = EVP_CIPHER_CTX_new();
+        REQUIRE(enc != nullptr);
+        std::array<std::uint8_t, 12> iv{};
+        dish::bits::storeLe32(iv.data() + 0, 1U);
+        dish::bits::storeLe32(iv.data() + 4, kRikeyId);
+        iv[10] = 'V';
+        REQUIRE(EVP_EncryptInit_ex(enc, EVP_aes_128_gcm(), nullptr, nullptr, nullptr) == 1);
+        REQUIRE(EVP_CIPHER_CTX_ctrl(enc, EVP_CTRL_GCM_SET_IVLEN, 12, nullptr) == 1);
+        REQUIRE(EVP_EncryptInit_ex(enc, nullptr, nullptr, key.data(), iv.data()) == 1);
+        REQUIRE(EVP_EncryptUpdate(enc, gcmCt.data(), &gcmLen1, plainVideo.data(),
+                                  static_cast<int>(plainVideo.size())) == 1);
+        REQUIRE(EVP_EncryptFinal_ex(enc, gcmCt.data() + gcmLen1, &gcmLen2) == 1);
+        REQUIRE(EVP_CIPHER_CTX_ctrl(enc, EVP_CTRL_GCM_GET_TAG, 16,
+                                    gcmCt.data() + gcmLen1 + gcmLen2) == 1);
+        EVP_CIPHER_CTX_free(enc);
+    }
+
+    // Prepare 4 data + 2 Vandermonde parity video packets and 4 data + 1 parity audio packets.
+    constexpr std::size_t kShardLen = 64U;
+    std::array<std::uint8_t, 4U * kShardLen> vData{};
+    vData.fill(0x77U);
+    std::array<std::uint8_t, kShardLen> vPar0{};
+    REQUIRE(
+        encodeVandermondeParityShard(4U, 6U, 0U, vData.data(), kShardLen, kShardLen, vPar0.data()));
+    std::array<std::array<std::uint8_t, 32U + kShardLen>, 5> vPkts{};
+    auto fillVPkt = [&](std::size_t slot, std::uint32_t frameIdx, std::uint16_t shardIdx,
+                        const std::uint8_t* body) {
+        auto& pkt = vPkts[slot];
+        pkt.fill(0U);
+        pkt[0] = 0x80U;
+        pkt[1] = 0x60U;
+        pkt[3] = static_cast<std::uint8_t>(shardIdx);
+        pkt[20] = static_cast<std::uint8_t>(frameIdx & 0xFFU);
+        pkt[21] = static_cast<std::uint8_t>((frameIdx >> 8U) & 0xFFU);
+        pkt[24] = kNvFlagContainsPicData;
+        const std::uint32_t fecInfo =
+            (static_cast<std::uint32_t>(shardIdx) << 12U) | (4U << 22U) | (50U << 4U);
+        pkt[28] = static_cast<std::uint8_t>(fecInfo & 0xFFU);
+        pkt[29] = static_cast<std::uint8_t>((fecInfo >> 8U) & 0xFFU);
+        pkt[30] = static_cast<std::uint8_t>((fecInfo >> 16U) & 0xFFU);
+        pkt[31] = static_cast<std::uint8_t>((fecInfo >> 24U) & 0xFFU);
+        std::memcpy(pkt.data() + 32U, body, kShardLen);
+    };
+    fillVPkt(0, 1U, 0U, vData.data());
+    fillVPkt(1, 1U, 2U, vData.data() + (2U * kShardLen));
+    fillVPkt(2, 1U, 3U, vData.data() + (3U * kShardLen));
+    fillVPkt(3, 1U, 4U, vPar0.data());
+
+    std::array<std::uint8_t, 4U * 24U> aData{};
+    aData.fill(0x22U);
+    std::array<std::uint8_t, 24U> aPar0{};
+    REQUIRE(encodeVandermondeParityShard(4U, 6U, 0U, aData.data(), 24U, 24U, aPar0.data()));
+
+    VideoReassembler videoRx(4096U);
+    AudioReassembler audioRx;
+    std::array<std::uint8_t, 4096U> directDst{};
+    std::uint64_t framesOut = 0U;
+    std::uint64_t opusOut = 0U;
+
+    struct RxCtx {
+        std::uint8_t* dst;
+        std::size_t cap;
+        std::uint64_t* frames;
+        std::uint64_t* opus;
+    } rctx{directDst.data(), directDst.size(), &framesOut, &opusOut};
+
+    VideoReassembler::Callbacks vcbs{};
+    vcbs.ctx = &rctx;
+    vcbs.acquireDst = [](void* raw, std::size_t req,
+                         std::size_t& outCap) noexcept -> std::uint8_t* {
+        auto* c = static_cast<RxCtx*>(raw);
+        outCap = c->cap;
+        return req <= outCap ? c->dst : nullptr;
+    };
+    vcbs.onFrame = [](void* raw, const VideoReassembler::FrameReady&) noexcept {
+        ++(*static_cast<RxCtx*>(raw)->frames);
+    };
+
+    AudioReassembler::Callbacks acbs{};
+    acbs.ctx = &rctx;
+    acbs.onOpus = [](void* raw, std::uint16_t, const std::uint8_t*, std::size_t) noexcept {
+        ++(*static_cast<RxCtx*>(raw)->opus);
+    };
+
+    std::array<std::uint8_t, 96> decOut{};
+    // Warmup one frame so Vandermonde table is cached and OpenSSL contexts are primed.
+    for (std::size_t s = 0U; s < 4U; ++s) {
+        videoRx.pushDatagram(vPkts[s].data(), vPkts[s].size(), vcbs);
+    }
+    REQUIRE(framesOut == 1U);
+
+    std::uint64_t allocs = 0U;
+    {
+        const ZeroAllocScope guard;
+        for (std::uint32_t iter = 2U; iter <= 50U; ++iter) {
+            const auto cbcDec = cipher.decryptAudioCbc(1U, cbcCt.data(),
+                                                       static_cast<std::size_t>(cbcLen1 + cbcLen2),
+                                                       decOut.data(), decOut.size());
+            const auto gcmDec = cipher.decryptVideoGcm(
+                1U, gcmCt.data(), static_cast<std::size_t>(gcmLen1 + gcmLen2 + 16), decOut.data(),
+                decOut.size());
+            (void)cbcDec;
+            (void)gcmDec;
+
+            fillVPkt(0, iter, 0U, vData.data());
+            fillVPkt(1, iter, 2U, vData.data() + (2U * kShardLen));
+            fillVPkt(2, iter, 3U, vData.data() + (3U * kShardLen));
+            fillVPkt(3, iter, 4U, vPar0.data());
+            for (std::size_t s = 0U; s < 4U; ++s) {
+                videoRx.pushDatagram(vPkts[s].data(), vPkts[s].size(), vcbs);
+            }
+
+            const auto baseSeq = static_cast<std::uint16_t>((iter - 2U) * 4U);
+            std::array<std::uint8_t, kRtpHeaderBytes + 24U> aPkt{};
+            aPkt[0] = 0x80U;
+            aPkt[1] = kAudioRtpPayloadOpus;
+            std::memcpy(aPkt.data() + kRtpHeaderBytes, aData.data(), 24U);
+            for (const std::uint16_t off :
+                 {std::uint16_t{1U}, std::uint16_t{0U}, std::uint16_t{3U}}) {
+                const auto seq = static_cast<std::uint16_t>(baseSeq + off);
+                aPkt[2] = static_cast<std::uint8_t>((seq >> 8U) & 0xFFU);
+                aPkt[3] = static_cast<std::uint8_t>(seq & 0xFFU);
+                audioRx.pushDatagram(aPkt.data(), aPkt.size(), acbs);
+            }
+            std::array<std::uint8_t, kRtpHeaderBytes + 12U + 24U> fPkt{};
+            fPkt[0] = 0x80U;
+            fPkt[1] = kAudioRtpPayloadFec;
+            fPkt[kRtpHeaderBytes + 2] = static_cast<std::uint8_t>((baseSeq >> 8U) & 0xFFU);
+            fPkt[kRtpHeaderBytes + 3] = static_cast<std::uint8_t>(baseSeq & 0xFFU);
+            std::memcpy(fPkt.data() + kRtpHeaderBytes + 12U, aPar0.data(), 24U);
+            audioRx.pushDatagram(fPkt.data(), fPkt.size(), acbs);
+        }
+        allocs = guard.count();
+    }
+    CHECK(allocs == 0U);
+    CHECK(framesOut == 50U);
+    CHECK(opusOut >= 190U);
+}
+
+TEST_CASE("alloc law 10: PlaybackBuffer (2.0/5.1/7.1 drift resampling), CursorMailbox, and "
+          "GamepadNavBridge hot path perform zero steady-state heap allocations",
+          "[alloc][laws][audio][input]") {
+    using namespace dish::screen;
+    std::array<std::int16_t, kSoundPacketFrames * 8U> pcmIn{};
+    pcmIn.fill(1500);
+    std::array<std::int16_t, kSoundPacketFrames * 8U> pcmOut{};
+
+    PlaybackBuffer buf2(2U);
+    PlaybackBuffer buf6(6U);
+    PlaybackBuffer buf8(8U);
+    for (int i = 0; i < 6; ++i) {
+        buf2.add(pcmIn.data(), kSoundPacketFrames);
+        buf6.add(pcmIn.data(), kSoundPacketFrames);
+        buf8.add(pcmIn.data(), kSoundPacketFrames);
+    }
+
+    CursorMailbox cursorBox;
+    CursorShapeSnapshot cursorSnap{};
+    std::array<std::uint8_t, 64> rgba4x4{};
+    rgba4x4.fill(0xFFU);
+
+    dish::source::nav::GamepadNavBridge nav;
+    nav.setPlaySurfaceActive(true);
+    nav.setPlayOverlayOpen(false);
+    nav.setDesktopInputMode(true);
+
+    std::uint64_t allocs = 0U;
+    {
+        const ZeroAllocScope guard;
+        for (int i = 0; i < 120; ++i) {
+            buf2.add(pcmIn.data(), kSoundPacketFrames);
+            buf2.play(pcmOut.data(), kSoundPacketFrames);
+            buf6.add(pcmIn.data(), kSoundPacketFrames);
+            buf6.play(pcmOut.data(), kSoundPacketFrames);
+            buf8.add(pcmIn.data(), kSoundPacketFrames);
+            buf8.play(pcmOut.data(), kSoundPacketFrames);
+
+            cursorBox.publishStandard(true, static_cast<std::int16_t>(i),
+                                      static_cast<std::int16_t>(i), static_cast<std::uint16_t>(i),
+                                      kCursorStandardHand);
+            cursorBox.publishCustomRgba(true, 10, 20, static_cast<std::uint16_t>(i + 1), 4U, 4U, 0U,
+                                        0U, rgba4x4.data(), rgba4x4.size());
+            (void)cursorBox.read(cursorSnap);
+
+            (void)nav.processGamepadState(0U, 28000, -12000, 0U, 1000 + (i * 8), 0, 22000, 0U, 0U);
+        }
+        allocs = guard.count();
+    }
+    CHECK(allocs == 0U);
+    CHECK(cursorSnap.active);
 }

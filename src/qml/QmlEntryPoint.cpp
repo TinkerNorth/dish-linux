@@ -11,6 +11,7 @@
 #include "qml/chrome/ForeignTypes.h"
 #include "qml/chrome/ThemeBridge.h"
 #include "qml/chrome/TokensBridge.h"
+#include "source/screen/WaylandVideoHints.h"
 #include "source/system/SingleInstance.h"
 #include "UI/common/ExternalLink.h"
 
@@ -291,6 +292,17 @@ int runQmlApp(dish::AppModel& model, const QmlLaunchOptions& options) {
         QObject::connect(
             &appVm, &dish::qml::AppViewModel::uiScaleChanged, bridges.tokens,
             [&appVm, tokens = bridges.tokens]() { tokens->setUiScaleOverride(appVm.uiScale()); });
+    }
+
+    // Configure default QSurfaceFormat BEFORE Main.qml constructs its
+    // single-window QPlatformWindow (Gamescope / Handheld Mode) so 10-bit PQ
+    // HDR10 and swapInterval reach the native surface on first creation.
+    if (appVm.singleWindowPlay()) {
+        const auto quick = model.screenManager() != nullptr ? model.screenManager()->quickSettings()
+                                                            : dish::screen::StreamQuickSettings{};
+        const bool wantHdr = quick.hdr != dish::screen::HdrPreference::Off;
+        const bool allowTearing = quick.pacing == dish::screen::FramePacingMode::LowestLatency;
+        dish::source::screen::configureDefaultSingleWindowFormat(wantHdr, allowTearing);
     }
 
     QQmlApplicationEngine engine;

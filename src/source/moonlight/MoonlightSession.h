@@ -169,6 +169,12 @@ class MoonlightSession : public QObject {
         motionGate_.clear(controllerNumber);
     }
 
+    // Read-only telemetry counters for the live Moonlight Play pipeline
+    // (GUI thread only; returns nullptr when controller-only or stopped).
+    const dish::screen::ViewerCounters* activePlayCounters() const noexcept {
+        return mediaPipeline_ != nullptr ? mediaPipeline_->counters.get() : nullptr;
+    }
+
     // Host->client actuation, delivered on the control stream's service thread:
     // a handler touches nothing that belongs to the Qt thread. The controller
     // number is carried through: a session drives up to four pads, so an event
@@ -374,8 +380,21 @@ class MoonlightSession : public QObject {
 
     // Full Play media decode pipeline (active only when playMode_ == true).
     struct MediaPipeline {
+        // Immutable callback contexts owned by MediaPipeline so MediaReceive
+        // and VideoDecode never dereference MoonlightSession::mediaPipeline_.
+        struct ReceiverWakeCtx {
+            int decoderWakeFd = -1;
+            int audioWakeFd = -1;
+            MoonlightControlStream* control = nullptr;
+        };
+        struct DecoderWakeCtx {
+            MoonlightControlStream* control = nullptr;
+        };
+
         int decoderWakeFd = -1;
         int audioWakeFd = -1;
+        ReceiverWakeCtx rxCtx{};
+        DecoderWakeCtx decCtx{};
         std::unique_ptr<dish::screen::StreamClock> clock;
         std::unique_ptr<dish::screen::DecoderLink> decoderLink;
         std::unique_ptr<dish::screen::SoundLink> soundLink;
@@ -390,6 +409,7 @@ class MoonlightSession : public QObject {
     void stopMediaPipeline();
 
     bool playMode_ = false;
+    std::atomic<bool> hdr10Active_{false};
     moonrtsp::StreamConfig desiredPlayStream_{};
     moonrtsp::DescribeCaps describeCaps_{};
     std::uint32_t hostCodecModeSupport_ = 0U;

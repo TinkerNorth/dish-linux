@@ -337,6 +337,12 @@ ApplicationWindow {
 
             Connections {
                 target: App
+                function onPlayStateChanged() {
+                    App.preparePlayWindowFormat(root, Boolean(inlinePlay.stateMap.hdrActive));
+                }
+                function onStreamQuickSettingsChanged() {
+                    App.preparePlayWindowFormat(root, Boolean(inlinePlay.stateMap.hdrActive));
+                }
                 function onPlayOverlayChordTriggered() {
                     if (inlineQuickSettings.drawerOpen) {
                         inlineQuickSettings.close();

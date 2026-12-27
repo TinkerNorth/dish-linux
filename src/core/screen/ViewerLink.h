@@ -16,6 +16,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 namespace dish::screen {
 
@@ -69,6 +70,160 @@ struct SoundLink {
 
 inline constexpr std::uint64_t kUnknownUs = UINT64_MAX;
 
+// Lock-free seqlock mailbox carrying Protocol 7 hardware cursor updates
+// (both 13-byte standard shape IDs and up to 64x64 RGBA8 custom shapes with
+// hotspot) from MediaReceive to the GUI thread. Zero locks, zero allocs.
+struct CursorShapeSnapshot {
+    static constexpr std::size_t kMaxRgbaBytes = std::size_t{64U} * 64U * 4U;
+
+    bool active = false;
+    bool visible = false;
+    std::int16_t x = 0;
+    std::int16_t y = 0;
+    std::uint16_t shapeGen = 0U;
+    std::uint8_t standardShapeId = kCursorStandardArrow;
+    bool isCustomRgba = false;
+    std::uint16_t width = 0U;
+    std::uint16_t height = 0U;
+    std::uint16_t hotspotX = 0U;
+    std::uint16_t hotspotY = 0U;
+    std::uint32_t rgbaBytes = 0U;
+    std::array<std::uint8_t, kMaxRgbaBytes> rgba{};
+};
+
+// Wait-free 3-slot triple-buffered mailbox carrying Protocol 7 hardware cursor
+// updates (13-byte standard shape IDs and up to 64x64 RGBA8 custom shapes with
+// hotspot) from MediaReceive to the GUI thread. Uses acquire/release atomic
+// exchange only (zero locks, zero heap allocs, zero atomic_thread_fence, TSan-clean).
+class CursorMailbox {
+  public:
+    CursorMailbox() noexcept = default;
+    CursorMailbox(const CursorMailbox&) = delete;
+    CursorMailbox& operator=(const CursorMailbox&) = delete;
+
+    // Single producer (MediaReceive or stopped-stream reset). Zero locks, zero allocs.
+    void publishStandard(bool visible, std::int16_t x, std::int16_t y, std::uint16_t shapeGen,
+                         std::uint8_t standardShapeId) noexcept {
+        producerState_.active = true;
+        producerState_.visible = visible;
+        producerState_.x = x;
+        producerState_.y = y;
+        producerState_.shapeGen = shapeGen;
+        producerState_.standardShapeId = standardShapeId;
+        producerState_.isCustomRgba = false;
+        producerState_.width = 0U;
+        producerState_.height = 0U;
+        producerState_.hotspotX = 0U;
+        producerState_.hotspotY = 0U;
+        producerState_.rgbaBytes = 0U;
+        commitMetadataOnly();
+    }
+
+    void publishCustomRgba(bool visible, std::int16_t x, std::int16_t y, std::uint16_t shapeGen,
+                           std::uint16_t width, std::uint16_t height, std::uint16_t hotspotX,
+                           std::uint16_t hotspotY, const std::uint8_t* rgba,
+                           std::size_t rgbaLen) noexcept {
+        if (rgba == nullptr || rgbaLen == 0U || rgbaLen > CursorShapeSnapshot::kMaxRgbaBytes) {
+            return;
+        }
+        producerState_.active = true;
+        producerState_.visible = visible;
+        producerState_.x = x;
+        producerState_.y = y;
+        producerState_.shapeGen = shapeGen;
+        producerState_.standardShapeId = kCursorStandardCustom;
+        producerState_.isCustomRgba = true;
+        producerState_.width = width;
+        producerState_.height = height;
+        producerState_.hotspotX = hotspotX;
+        producerState_.hotspotY = hotspotY;
+        producerState_.rgbaBytes = static_cast<std::uint32_t>(rgbaLen);
+
+        CursorShapeSnapshot& dst = slots_[producerSlot_];
+        copyMetadata(dst, producerState_);
+        std::memcpy(dst.rgba.data(), rgba, rgbaLen);
+        swapProducer();
+    }
+
+    void publishPositionOnly(bool visible, std::int16_t x, std::int16_t y) noexcept {
+        producerState_.active = true;
+        producerState_.visible = visible;
+        producerState_.x = x;
+        producerState_.y = y;
+        // Preserve custom shapeGen/dimensions without copying 16 KiB RGBA again
+        // (consumer caches custom QCursor by shapeGen).
+        CursorShapeSnapshot& dst = slots_[producerSlot_];
+        copyMetadata(dst, producerState_);
+        dst.rgbaBytes = 0U;
+        swapProducer();
+    }
+
+    void clear() noexcept {
+        producerState_ = CursorShapeSnapshot{};
+        commitMetadataOnly();
+    }
+
+    std::uint32_t version() const noexcept { return version_.load(std::memory_order_acquire); }
+
+    // Single consumer (GUI thread). Wait-free, TSan-clean.
+    bool read(CursorShapeSnapshot& out) const noexcept {
+        const std::uint32_t cur = shared_.load(std::memory_order_acquire);
+        if ((cur & kFreshFlag) != 0U) {
+            const std::uint32_t prev =
+                shared_.exchange(consumerSlot_ & kSlotMask, std::memory_order_acq_rel);
+            consumerSlot_ = prev & kSlotMask;
+        }
+        const CursorShapeSnapshot& src = slots_[consumerSlot_];
+        copyMetadata(out, src);
+        const std::uint32_t n =
+            (src.isCustomRgba && src.rgbaBytes <= CursorShapeSnapshot::kMaxRgbaBytes)
+                ? src.rgbaBytes
+                : 0U;
+        out.rgbaBytes = n;
+        if (n > 0U) { std::memcpy(out.rgba.data(), src.rgba.data(), n); }
+        return true;
+    }
+
+  private:
+    static constexpr std::uint32_t kSlotMask = 0x03U;
+    static constexpr std::uint32_t kFreshFlag = 0x04U;
+
+    static void copyMetadata(CursorShapeSnapshot& dst, const CursorShapeSnapshot& src) noexcept {
+        dst.active = src.active;
+        dst.visible = src.visible;
+        dst.x = src.x;
+        dst.y = src.y;
+        dst.shapeGen = src.shapeGen;
+        dst.standardShapeId = src.standardShapeId;
+        dst.isCustomRgba = src.isCustomRgba;
+        dst.width = src.width;
+        dst.height = src.height;
+        dst.hotspotX = src.hotspotX;
+        dst.hotspotY = src.hotspotY;
+        dst.rgbaBytes = src.rgbaBytes;
+    }
+
+    void commitMetadataOnly() noexcept {
+        CursorShapeSnapshot& dst = slots_[producerSlot_];
+        copyMetadata(dst, producerState_);
+        swapProducer();
+    }
+
+    void swapProducer() noexcept {
+        const std::uint32_t packed = (producerSlot_ & kSlotMask) | kFreshFlag;
+        const std::uint32_t prev = shared_.exchange(packed, std::memory_order_acq_rel);
+        producerSlot_ = prev & kSlotMask;
+        version_.fetch_add(1U, std::memory_order_release);
+    }
+
+    std::array<CursorShapeSnapshot, 3> slots_{};
+    CursorShapeSnapshot producerState_{};
+    std::uint32_t producerSlot_ = 0U;
+    mutable std::uint32_t consumerSlot_ = 1U;
+    mutable std::atomic<std::uint32_t> shared_{2U};
+    std::atomic<std::uint32_t> version_{0U};
+};
+
 struct ViewerCounters {
     std::atomic<std::uint64_t> framesShown{0U};
     std::atomic<std::uint64_t> framesLost{0U};
@@ -91,6 +246,7 @@ struct ViewerCounters {
     std::atomic<std::int16_t> cursorY{0};
     std::atomic<std::uint16_t> cursorShapeGen{0U};
     std::atomic<std::uint8_t> cursorStandardShape{0U};
+    CursorMailbox cursorMailbox;
     std::atomic<std::uint32_t> endReason{0U};
     std::atomic<bool> ended{false};
     std::atomic<bool> cannotCapture{false};
@@ -123,6 +279,7 @@ struct ViewerCounters {
         cursorY.store(0, kRelaxed);
         cursorShapeGen.store(0U, kRelaxed);
         cursorStandardShape.store(0U, kRelaxed);
+        cursorMailbox.clear();
         endReason.store(0U, kRelaxed);
         ended.store(false, std::memory_order_release);
         cannotCapture.store(false, kRelaxed);

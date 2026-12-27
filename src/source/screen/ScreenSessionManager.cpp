@@ -386,6 +386,19 @@ ScreenSessionManager::~ScreenSessionManager() {
 bool ScreenSessionManager::shutdown(std::function<void()> onDispatchedDone) {
     QString connId;
     models::ScreenWriteRequest stopReq;
+    if (isMoonlightPlayOpen()) {
+        activeMoonlightHostUuid_.clear();
+        activeMoonlightAppId_.clear();
+        activeMoonlightAppName_.clear();
+        if (moonlight_ != nullptr) { moonlight_->stopPlayApp(); }
+        frameExchange_.clear();
+    }
+    sleepResumeActive_ = false;
+    sleepResumeConnId_.clear();
+    sleepResumeAppId_.clear();
+    sleepResumeWasMoonlight_ = false;
+    frameExchange_.cursorMailbox().clear();
+    lastSyncedCursorVer_ = 0U;
     if (activeStream_ != nullptr) {
         connId = activeStream_->connectionId;
         const bool hadVideo = activeStream_->hasVideo;
@@ -419,8 +432,7 @@ bool ScreenSessionManager::isMoonlightPlayOpen() const noexcept {
 }
 
 bool ScreenSessionManager::playSurfaceOpen() const noexcept {
-    return (activeStream_ != nullptr && activeStream_->hasVideo) || isMoonlightPlayOpen() ||
-           sleepResumeActive_;
+    return isSatellitePlayOpen() || isMoonlightPlayOpen() || sleepResumeActive_;
 }
 
 QString ScreenSessionManager::playSurfaceConnectionId() const {
@@ -516,61 +528,96 @@ QVariantMap ScreenSessionManager::playTelemetryState() const {
     QVariantMap out;
     if (!playSurfaceOpen()) { return out; }
 
-    const QString connId = activeStream_->connectionId;
-    const auto snap = buildSnapshot(connId);
     const PictureStats pic = frameExchange_.stats();
-
     dish::screen::TelemetryHudInput in;
-    in.width = pic.width > 0U ? static_cast<int>(pic.width) : activeStream_->videoWidth;
-    in.height = pic.height > 0U ? static_cast<int>(pic.height) : activeStream_->videoHeight;
-    if (pic.fps10x > 0U) {
-        in.fps = static_cast<int>((pic.fps10x + 5U) / 10U);
-    } else if (activeStream_->counters != nullptr) {
-        const std::uint64_t shownFps =
-            activeStream_->counters->shownPerSecond.load(std::memory_order_relaxed);
-        in.fps = shownFps > 0ULL ? static_cast<int>(shownFps) : activeStream_->videoFps;
-    } else {
-        in.fps = activeStream_->videoFps;
-    }
-    in.codec = activeStream_->videoCodec.toStdString();
-    in.captureStrategy = activeStream_->captureStrategy.toStdString();
 
-    if (activeStream_->counters != nullptr) {
-        const std::uint64_t latUs =
-            activeStream_->counters->latencyUs.load(std::memory_order_relaxed);
-        if (latUs != dish::screen::kUnknownUs) {
-            in.latencyUs = latUs;
+    if (sleepResumeActive_) {
+        in.width = static_cast<int>(pic.width);
+        in.height = static_cast<int>(pic.height);
+        in.fps = pic.fps10x > 0U ? static_cast<int>((pic.fps10x + 5U) / 10U) : 0;
+        in.audio = dish::screen::TelemetryAudioState::Off;
+    } else if (isMoonlightPlayOpen()) {
+        in.width = static_cast<int>(pic.width);
+        in.height = static_cast<int>(pic.height);
+        const dish::screen::ViewerCounters* mc =
+            moonlight_ != nullptr ? moonlight_->activePlayCounters() : nullptr;
+        if (pic.fps10x > 0U) {
+            in.fps = static_cast<int>((pic.fps10x + 5U) / 10U);
+        } else if (mc != nullptr) {
+            in.fps = static_cast<int>(mc->shownPerSecond.load(std::memory_order_relaxed));
+        }
+        in.codec = "moonlight";
+        if (mc != nullptr) {
+            const std::uint64_t latUs = mc->latencyUs.load(std::memory_order_relaxed);
+            if (latUs != dish::screen::kUnknownUs) {
+                in.latencyUs = latUs;
+            } else if (pic.width > 0U && pic.delayMs > 0U) {
+                in.latencyUs = static_cast<std::uint64_t>(pic.delayMs) * 1'000ULL;
+            }
+            const std::uint64_t rttUs = mc->roundTripUs.load(std::memory_order_relaxed);
+            if (rttUs != dish::screen::kUnknownUs) { in.roundTripUs = rttUs; }
+            in.bitsPerSecond = mc->bitsPerSecond.load(std::memory_order_relaxed);
         } else if (pic.width > 0U && pic.delayMs > 0U) {
             in.latencyUs = static_cast<std::uint64_t>(pic.delayMs) * 1'000ULL;
         }
-        const std::uint64_t rttUs =
-            activeStream_->counters->roundTripUs.load(std::memory_order_relaxed);
-        if (rttUs != dish::screen::kUnknownUs) { in.roundTripUs = rttUs; }
-        in.bitsPerSecond = activeStream_->counters->bitsPerSecond.load(std::memory_order_relaxed);
-    } else if (pic.width > 0U && pic.delayMs > 0U) {
-        in.latencyUs = static_cast<std::uint64_t>(pic.delayMs) * 1'000ULL;
-    }
-
-    if (activeStream_->decoderLink != nullptr) {
-        const std::uint16_t dec10 =
-            activeStream_->decoderLink->decode10us.load(std::memory_order_relaxed);
-        if (dec10 > 0U) { in.decodeUs = static_cast<std::uint64_t>(dec10) * 10ULL; }
-    }
-
-    in.hasLossSample = activeStream_->hasLossSample;
-    in.lossPercent = activeStream_->rollingLossPercent;
-
-    const bool soundSupported = !snap.hostSoundKnown || snap.hostSoundSupported;
-    const auto audioOn = dish::screen::effectiveAudioOn(snap);
-    if (!soundSupported) {
-        in.audio = dish::screen::TelemetryAudioState::NoSound;
-    } else if (audioOn == dish::screen::PlaceOn::Self &&
-               snap.audioRoute != dish::screen::AudioRoute::Off) {
         in.audio = dish::screen::TelemetryAudioState::On;
-    } else if (snap.audioRoute == dish::screen::AudioRoute::Off) {
-        in.audio = dish::screen::TelemetryAudioState::Off;
     } else {
-        in.audio = dish::screen::TelemetryAudioState::Elsewhere;
+        if (!isSatellitePlayOpen()) { return out; }
+        const QString connId = activeStream_->connectionId;
+        const auto snap = buildSnapshot(connId);
+
+        in.width = pic.width > 0U ? static_cast<int>(pic.width) : activeStream_->videoWidth;
+        in.height = pic.height > 0U ? static_cast<int>(pic.height) : activeStream_->videoHeight;
+        if (pic.fps10x > 0U) {
+            in.fps = static_cast<int>((pic.fps10x + 5U) / 10U);
+        } else if (activeStream_->counters != nullptr) {
+            const std::uint64_t shownFps =
+                activeStream_->counters->shownPerSecond.load(std::memory_order_relaxed);
+            in.fps = shownFps > 0ULL ? static_cast<int>(shownFps) : activeStream_->videoFps;
+        } else {
+            in.fps = activeStream_->videoFps;
+        }
+        in.codec = activeStream_->videoCodec.toStdString();
+        in.captureStrategy = activeStream_->captureStrategy.toStdString();
+
+        if (activeStream_->counters != nullptr) {
+            const std::uint64_t latUs =
+                activeStream_->counters->latencyUs.load(std::memory_order_relaxed);
+            if (latUs != dish::screen::kUnknownUs) {
+                in.latencyUs = latUs;
+            } else if (pic.width > 0U && pic.delayMs > 0U) {
+                in.latencyUs = static_cast<std::uint64_t>(pic.delayMs) * 1'000ULL;
+            }
+            const std::uint64_t rttUs =
+                activeStream_->counters->roundTripUs.load(std::memory_order_relaxed);
+            if (rttUs != dish::screen::kUnknownUs) { in.roundTripUs = rttUs; }
+            in.bitsPerSecond =
+                activeStream_->counters->bitsPerSecond.load(std::memory_order_relaxed);
+        } else if (pic.width > 0U && pic.delayMs > 0U) {
+            in.latencyUs = static_cast<std::uint64_t>(pic.delayMs) * 1'000ULL;
+        }
+
+        if (activeStream_->decoderLink != nullptr) {
+            const std::uint16_t dec10 =
+                activeStream_->decoderLink->decode10us.load(std::memory_order_relaxed);
+            if (dec10 > 0U) { in.decodeUs = static_cast<std::uint64_t>(dec10) * 10ULL; }
+        }
+
+        in.hasLossSample = activeStream_->hasLossSample;
+        in.lossPercent = activeStream_->rollingLossPercent;
+
+        const bool soundSupported = !snap.hostSoundKnown || snap.hostSoundSupported;
+        const auto audioOn = dish::screen::effectiveAudioOn(snap);
+        if (!soundSupported) {
+            in.audio = dish::screen::TelemetryAudioState::NoSound;
+        } else if (audioOn == dish::screen::PlaceOn::Self &&
+                   snap.audioRoute != dish::screen::AudioRoute::Off) {
+            in.audio = dish::screen::TelemetryAudioState::On;
+        } else if (snap.audioRoute == dish::screen::AudioRoute::Off) {
+            in.audio = dish::screen::TelemetryAudioState::Off;
+        } else {
+            in.audio = dish::screen::TelemetryAudioState::Elsewhere;
+        }
     }
 
     const dish::screen::TelemetryHudLines lines = dish::screen::formatTelemetryHud(in);
@@ -627,9 +674,15 @@ QVariantMap ScreenSessionManager::playWindowState() const {
         out.insert(QStringLiteral("showCloseApp"), false);
         out.insert(QStringLiteral("hdrActive"), false);
         out.insert(QStringLiteral("switchApps"), allAppsFor(activeMoonlightHostUuid_));
+        const QVariantMap hud = playTelemetryState();
+        out.insert(QStringLiteral("telemetryLine1"), hud.value(QStringLiteral("telemetryLine1")));
+        out.insert(QStringLiteral("telemetryLine2"), hud.value(QStringLiteral("telemetryLine2")));
+        out.insert(QStringLiteral("telemetryLine3"), hud.value(QStringLiteral("telemetryLine3")));
+        out.insert(QStringLiteral("telemetryLine4"), hud.value(QStringLiteral("telemetryLine4")));
         return out;
     }
 
+    if (!isSatellitePlayOpen()) { return out; }
     const QString connId = activeStream_->connectionId;
     const QString pcName = pcDisplayName(connId);
     const auto it = records_.constFind(connId);
@@ -762,8 +815,29 @@ bool ScreenSessionManager::castSentBySelfFor(const QString& connectionId) const 
            it->lastState.video.sentBy == QLatin1String("self");
 }
 
+void ScreenSessionManager::syncRemoteCursorMailbox() {
+    if (activeStream_ == nullptr || activeStream_->counters == nullptr) { return; }
+    const auto& src = activeStream_->counters->cursorMailbox;
+    const std::uint32_t ver = src.version();
+    if (ver == lastSyncedCursorVer_) { return; }
+    dish::screen::CursorShapeSnapshot snap{};
+    if (!src.read(snap)) { return; }
+    lastSyncedCursorVer_ = ver;
+    if (!snap.active) {
+        frameExchange_.cursorMailbox().clear();
+    } else if (snap.isCustomRgba && snap.rgbaBytes > 0U) {
+        frameExchange_.cursorMailbox().publishCustomRgba(
+            snap.visible, snap.x, snap.y, snap.shapeGen, snap.width, snap.height, snap.hotspotX,
+            snap.hotspotY, snap.rgba.data(), snap.rgbaBytes);
+    } else {
+        frameExchange_.cursorMailbox().publishStandard(snap.visible, snap.x, snap.y, snap.shapeGen,
+                                                       snap.standardShapeId);
+    }
+}
+
 void ScreenSessionManager::onFrameEventReadable() {
     drainWakeFd(frameNotifyFd_);
+    syncRemoteCursorMailbox();
     const bool hasFrames = frameExchange_.frameCount() > 0ULL;
     const bool firstFrame = !hadFirstFrame_ && hasFrames;
     if (firstFrame) { hadFirstFrame_ = true; }
@@ -774,9 +848,12 @@ void ScreenSessionManager::onFrameEventReadable() {
 }
 
 void ScreenSessionManager::onStatsTick() {
-    if (activeStream_ != nullptr) { publishTelemetrySnapshot(); }
+    if (activeStream_ != nullptr) {
+        publishTelemetrySnapshot();
+        syncRemoteCursorMailbox();
+    }
     if (!playSurfaceOpen()) { return; }
-    if (activeStream_->counters != nullptr) {
+    if (activeStream_ != nullptr && activeStream_->counters != nullptr) {
         const std::uint64_t shown =
             activeStream_->counters->framesShown.load(std::memory_order_relaxed);
         const std::uint64_t lost =
@@ -812,7 +889,7 @@ void ScreenSessionManager::onHousekeepingTick() {
             (now - record.closingStartedMs) >= kClosingTimeoutMs) {
             const QString timedOutId = *record.closingAppId;
             record.closingAppId.reset();
-            if (playSurfaceOpen() && activeStream_->connectionId == it.key()) {
+            if (isSatellitePlayOpen() && activeStream_->connectionId == it.key()) {
                 QString appName;
                 for (const auto& app : record.lastState.apps) {
                     if (app.id == timedOutId) {
@@ -1193,7 +1270,7 @@ void ScreenSessionManager::applyWriteFailure(const QString& connectionId, int ht
         refreshTargets(connectionId);
     } else if (httpStatus == 422 && errCode == QLatin1String(proto::kErrNothingPlayable)) {
         if (soundOnlyAct) {
-            if (playSurfaceOpen() && activeStream_->connectionId == connectionId) {
+            if (isSatellitePlayOpen() && activeStream_->connectionId == connectionId) {
                 rec.soundFailedUntilMs = steadyNowMs() + kTransientPillNoticeMs;
             } else {
                 notifySoundEnding(dish::screen::SoundEndNotice::CouldNotPlay);
@@ -1203,7 +1280,7 @@ void ScreenSessionManager::applyWriteFailure(const QString& connectionId, int ht
             rec.localEndingSinceMs = steadyNowMs();
         }
     } else if (soundOnlyAct) {
-        if (playSurfaceOpen() && activeStream_->connectionId == connectionId) {
+        if (isSatellitePlayOpen() && activeStream_->connectionId == connectionId) {
             rec.soundFailedUntilMs = steadyNowMs() + kTransientPillNoticeMs;
         } else {
             notifySoundEnding(dish::screen::SoundEndNotice::CouldNotPlay);
@@ -1542,6 +1619,8 @@ void ScreenSessionManager::startStream(const QString& connectionId,
 
 void ScreenSessionManager::stopActiveStream(bool clearExchange) {
     activeStream_.reset();
+    lastSyncedCursorVer_ = 0U;
+    frameExchange_.cursorMailbox().clear();
     telemetryMailbox_.reset();
     hadFirstFrame_ = false;
     viewerStalled_ = false;
@@ -1810,6 +1889,7 @@ models::ViewerOfferDto ScreenSessionManager::buildViewerOffer(const QString& con
     }
     offer.audio.codecs = QStringList{QStringLiteral("opus")};
     offer.audio.maxChannels = 8;
+    offer.cursor = true;
 
     int displayWidth = 1920;
     int displayHeight = 1080;
@@ -1928,7 +2008,7 @@ void ScreenSessionManager::playApp(const QString& connectionId, const QString& a
                                                     appId.toStdString());
     const bool openingSurfaceHere = write.video.has_value() && *write.video == "self";
     const bool alreadyShowingHere =
-        playSurfaceOpen() && activeStream_->connectionId == connectionId;
+        isSatellitePlayOpen() && activeStream_->connectionId == connectionId;
 
     if (hooks_.bindUnboundPads) {
         const auto bound = hooks_.bindUnboundPads(connectionId);
@@ -1946,7 +2026,7 @@ void ScreenSessionManager::showScreenHere(const QString& connectionId) {
     if (connectionId.isEmpty()) { return; }
     records_[connectionId].localPictureEnd = dish::screen::PlayEndKind::None;
     const bool alreadyShowingHere =
-        playSurfaceOpen() && activeStream_->connectionId == connectionId;
+        isSatellitePlayOpen() && activeStream_->connectionId == connectionId;
     if (!alreadyShowingHere) { releaseOtherActiveStream(connectionId); }
     const auto snap = buildSnapshot(connectionId);
     if (alreadyShowingHere) {
@@ -2024,7 +2104,7 @@ void ScreenSessionManager::setSoundRoute(const QString& connectionId, const QStr
         records_[connectionId].mutedLocally = false;
         pausedSoundConnectionId_.clear();
         const bool askingSoundForLocalPicture =
-            playSurfaceOpen() && activeStream_->connectionId == connectionId;
+            isSatellitePlayOpen() && activeStream_->connectionId == connectionId;
         sendSparseWrite(connectionId,
                         dish::screen::screenWriteFor(dish::screen::PlayAct::SoundHereOff, snap),
                         /*soundOnlyAct=*/askingSoundForLocalPicture);
@@ -2478,7 +2558,7 @@ QVariantList ScreenSessionManager::playCards() const {
         card.insert(QStringLiteral("fixFilled"), fixTonal);
         const auto videoPlace = dish::screen::effectiveVideoOn(snap);
         card.insert(QStringLiteral("showingHere"),
-                    playSurfaceOpen() && activeStream_->connectionId == id);
+                    isSatellitePlayOpen() && activeStream_->connectionId == id);
         card.insert(QStringLiteral("canShowHere"),
                     snap.connection == dish::screen::PcConnectionIssue::Connected &&
                         snap.screenGranted &&
@@ -2738,7 +2818,7 @@ QVariantMap ScreenSessionManager::screenSectionFor(const QString& connectionId) 
     out.insert(QStringLiteral("offerSoundHere"), videoOn != dish::screen::PlaceOn::Self);
     out.insert(QStringLiteral("offerSoundOff"), videoOn != dish::screen::PlaceOn::None);
 
-    const bool showingHere = playSurfaceOpen() && activeStream_->connectionId == connectionId;
+    const bool showingHere = isSatellitePlayOpen() && activeStream_->connectionId == connectionId;
     out.insert(QStringLiteral("showingHere"), showingHere);
     out.insert(QStringLiteral("pictureStats"), showingHere ? playSurfaceStats() : QString());
 

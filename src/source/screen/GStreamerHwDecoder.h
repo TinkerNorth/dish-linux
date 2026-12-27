@@ -74,6 +74,11 @@ bool probeGStreamerHwDecoder(bool isHevc, GstHwBackendKind kind) noexcept;
 // 10-bit Main10 P010_10LE output caps.
 bool probeGStreamerHwHdr10(GstHwBackendKind kind, GstCodecKind codec = GstCodecKind::Hevc) noexcept;
 
+// Parses a GStreamer `drm-format` caps field such as "NV12:0x0100000000000001"
+// or "P010:0x020000001022bb03" and extracts its 64-bit DRM format modifier.
+// Returns kDrmFormatModInvalid if absent or unparsable.
+std::uint64_t parseGstDmaBufModifier(const char* drmFormat) noexcept;
+
 class GStreamerHwSession {
   public:
     GStreamerHwSession() noexcept = default;
@@ -100,6 +105,7 @@ class GStreamerHwSession {
     void* appsrc_ = nullptr;
     void* appsink_ = nullptr;
     void* bus_ = nullptr;
+    void* samplePool_ = nullptr;
     bool dmaBufPipeline_ = false;
 };
 

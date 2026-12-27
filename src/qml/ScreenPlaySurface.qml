@@ -77,6 +77,14 @@ Rectangle {
     ScreenVideoItem {
         id: videoItem
         anchors.fill: parent
+        onRemoteCursorRevisionChanged: {
+            if (surface.forwardPointer && !surface.hideCursor)
+                videoItem.applyRemoteCursorTo(surfaceMouse);
+        }
+        onHasRemoteCursorChanged: {
+            if (surface.forwardPointer && !surface.hideCursor)
+                videoItem.applyRemoteCursorTo(surfaceMouse);
+        }
     }
 
     Timer {

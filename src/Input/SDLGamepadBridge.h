@@ -366,7 +366,9 @@ class SDLGamepadBridge : public QObject {
     std::thread hostBatteryThread_;
     thread::WorkerWake feedbackWake_;
     thread::WorkerWake hostBatteryWake_;
+    std::atomic<bool> started_{false};
     std::atomic<bool> running_{false};
+    std::atomic<bool> feedbackRunning_{false};
     std::atomic<bool> feedbackPending_{false};
     std::atomic<bool> sdlReady_{false};
     std::atomic<NavInterceptFn> navInterceptFn_{nullptr};

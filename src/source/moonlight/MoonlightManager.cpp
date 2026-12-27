@@ -866,6 +866,12 @@ void MoonlightManager::stopPlayApp() {
     emit rowsChanged();
 }
 
+const dish::screen::ViewerCounters* MoonlightManager::activePlayCounters() const noexcept {
+    if (activePlayUuid_.isEmpty()) { return nullptr; }
+    const auto* session = sessions_.value(activePlayUuid_, nullptr);
+    return session != nullptr ? session->activePlayCounters() : nullptr;
+}
+
 void MoonlightManager::ensureSessionRunning(MoonlightSession* session,
                                             const repository::MoonlightHost& host) {
     if (!moonlight::sessionNeedsStart(session->machineState().phase)) { return; }

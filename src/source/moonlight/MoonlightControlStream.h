@@ -152,6 +152,7 @@ class MoonlightControlStream {
         std::uint16_t u16b = 0;
         std::uint16_t u16c = 0;
         std::uint16_t u16d = 0;
+        std::uint32_t u32b = 0;
         std::uint8_t textLen = 0;
         std::array<char, moonwire::kUtf8TextMaxBytes> text{};
     };

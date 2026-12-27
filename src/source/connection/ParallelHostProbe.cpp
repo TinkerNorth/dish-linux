@@ -9,6 +9,7 @@
 #include "source/moonlight/MoonlightHttp.h"
 
 #include <QHostAddress>
+#include <QPointer>
 
 #include <algorithm>
 #include <utility>
@@ -157,10 +158,12 @@ void ParallelHostProbe::start(const QString& rawAddress, const QString& protocol
 
     if (probeSat && satelliteHttp_ != nullptr) {
         ++pending_;
+        QPointer<ParallelHostProbe> self(this);
         satelliteHttp_->getHost(
             host, satPort,
-            [this, gen, host, satPort](const models::HostProbeDto& probe) {
-                if (gen != generation_) { return; }
+            [self, gen, host, satPort](const models::HostProbeDto& probe) {
+                auto* probeSelf = self.data();
+                if (probeSelf == nullptr || gen != probeSelf->generation_) { return; }
                 if (probe.ok()) {
                     ProbeMatch m;
                     m.protocol = reducer::HostProtocol::Satellite;
@@ -170,18 +173,20 @@ void ParallelHostProbe::start(const QString& rawAddress, const QString& protocol
                     m.macAddress = probe.macAddress;
                     m.port = satPort;
                     m.secondaryPort = models::kDefaultUdpPort;
-                    result_.matches.push_back(std::move(m));
-                    --pending_;
-                    finishIfReady();
+                    probeSelf->result_.matches.push_back(std::move(m));
+                    --probeSelf->pending_;
+                    probeSelf->finishIfReady();
                     return;
                 }
                 // Fallback for pre-Protocol-7 Satellites lacking /api/host: try
                 // /api/server/capabilities.
-                if (probe.reachable && probe.httpStatus == 404) {
-                    satelliteHttp_->getCapabilities(
+                if (probe.reachable && probe.httpStatus == 404 &&
+                    probeSelf->satelliteHttp_ != nullptr) {
+                    probeSelf->satelliteHttp_->getCapabilities(
                         host, satPort,
-                        [this, gen, host, satPort](const models::CapabilitiesDto& caps) {
-                            if (gen != generation_) { return; }
+                        [self, gen, host, satPort](const models::CapabilitiesDto& caps) {
+                            auto* innerSelf = self.data();
+                            if (innerSelf == nullptr || gen != innerSelf->generation_) { return; }
                             if (caps.reachable && caps.httpStatus >= 200 &&
                                 caps.httpStatus <= 299) {
                                 ProbeMatch m;
@@ -191,25 +196,27 @@ void ParallelHostProbe::start(const QString& rawAddress, const QString& protocol
                                 m.macAddress = caps.macAddress;
                                 m.port = satPort;
                                 m.secondaryPort = models::kDefaultUdpPort;
-                                result_.matches.push_back(std::move(m));
+                                innerSelf->result_.matches.push_back(std::move(m));
                             }
-                            --pending_;
-                            finishIfReady();
+                            --innerSelf->pending_;
+                            innerSelf->finishIfReady();
                         });
                     return;
                 }
-                --pending_;
-                finishIfReady();
+                --probeSelf->pending_;
+                probeSelf->finishIfReady();
             },
             timeoutMs);
     }
 
     if (probeMoon && moonlightHttp_ != nullptr) {
         ++pending_;
+        QPointer<ParallelHostProbe> self(this);
         moonlightHttp_->getPlain(
             host, moonPort, QStringLiteral("/serverinfo"), {},
-            [this, gen, host, moonPort](int status, const QByteArray& body) {
-                if (gen != generation_) { return; }
+            [self, gen, host, moonPort](int status, const QByteArray& body) {
+                auto* probeSelf = self.data();
+                if (probeSelf == nullptr || gen != probeSelf->generation_) { return; }
                 if (status == 200) {
                     if (const auto info = moonxml::parseServerInfo(body.toStdString())) {
                         ProbeMatch m;
@@ -222,11 +229,11 @@ void ParallelHostProbe::start(const QString& rawAddress, const QString& protocol
                         m.secondaryPort =
                             info->httpsPort > 0 ? info->httpsPort : moonproto::kDefaultHttpsPort;
                         m.moonlightVendor = info->vendor;
-                        result_.matches.push_back(std::move(m));
+                        probeSelf->result_.matches.push_back(std::move(m));
                     }
                 }
-                --pending_;
-                finishIfReady();
+                --probeSelf->pending_;
+                probeSelf->finishIfReady();
             });
     }
 

@@ -4,7 +4,9 @@
 // Lock-free 48 kHz multi-channel (2.0 / 5.1 / 7.1) PCM playback buffer between
 // SoundDecoder and the real-time PipeWire / SDL2 audio callback (ScreenAudio
 // thread), with a continuous PI-controlled fractional clock-drift resampler
-// (rate clamped to [0.995, 1.005], targeting 8-10 ms steady-state cushion).
+// (rate clamped to [0.995, 1.005], targeting 8-10 ms steady-state cushion),
+// whole-frame overflow rejection (preventing 5.1 channel rotation), click-free
+// 1:1 <-> resample transitions, and smooth deadband re-entry.
 // Zero locks, zero heap allocations, zero blocking.
 
 #pragma once
@@ -76,39 +78,63 @@ class PlaybackBuffer {
         // Update PI drift servo gently against target fill level.
         const double errorFrames =
             static_cast<double>(waiting) - static_cast<double>(std::max(depth, kTargetDepthFrames));
-        // Deadband +/- 48 frames (1 ms) keeps exact 1.0x pass-through on locked clocks.
-        if (std::abs(errorFrames) > 48.0 || std::abs(piIntegral_) > 1e-6) {
+        const bool inDeadband = std::abs(errorFrames) <= 48.0;
+        bool settlingToFastPath = false;
+        if (inDeadband) {
+            // Decay integral inside deadband so locked clocks return smoothly
+            // to exact 1.0x pass-through without lingering offset.
+            piIntegral_ *= 0.92;
+            if (std::abs(piIntegral_) < 1e-5) { piIntegral_ = 0.0; }
+            if (piIntegral_ == 0.0) {
+                if (fracPos_ == 0.0 && !hasNextFrame_) {
+                    driftRatio_ = 1.0;
+                } else {
+                    // Gently advance phase toward the next integer frame
+                    // boundary (1.0) so we re-enter 1:1 bulk pop seamlessly.
+                    driftRatio_ = 1.002;
+                    settlingToFastPath = true;
+                }
+            } else {
+                driftRatio_ = std::clamp(1.0 + piIntegral_, kMinResampleRatio, kMaxResampleRatio);
+            }
+        } else {
             constexpr double kKp = 0.000004;
             constexpr double kKi = 0.00000015;
             piIntegral_ = std::clamp(piIntegral_ + (errorFrames * kKi), -0.004, 0.004);
-            const double ratio = std::clamp(1.0 + (errorFrames * kKp) + piIntegral_,
-                                            kMinResampleRatio, kMaxResampleRatio);
-            driftRatio_ = ratio;
-        } else {
-            driftRatio_ = 1.0;
+            driftRatio_ = std::clamp(1.0 + (errorFrames * kKp) + piIntegral_, kMinResampleRatio,
+                                     kMaxResampleRatio);
         }
-        ratioPermille_.store(static_cast<std::uint32_t>(std::lround(driftRatio_ * 1000.0)),
+        ratioPermille_.store(static_cast<std::uint32_t>(std::nearbyint(driftRatio_ * 1000.0)),
                              std::memory_order_relaxed);
 
         // Exact 1:1 fast path when clock drift is within deadband and phase is aligned.
-        if (driftRatio_ == 1.0 && fracPos_ == 0.0) {
+        if (driftRatio_ == 1.0 && fracPos_ == 0.0 && !hasNextFrame_) {
             const std::size_t neededSamples = frames * ch;
             const std::size_t got = samples_.pop(out, neededSamples);
             if (got >= ch) {
                 const std::size_t lastFrameOff = got - ch;
-                for (std::size_t c = 0; c < ch; ++c) { prevFrame_[c] = out[lastFrameOff + c]; }
+                for (std::size_t c = 0U; c < ch; ++c) { prevFrame_[c] = out[lastFrameOff + c]; }
                 hasPrevFrame_ = true;
             }
+            wasFastPath_ = true;
             if (got == neededSamples) { return; }
             std::fill_n(out + got, neededSamples - got, std::int16_t{0});
             filling_ = true;
             fracPos_ = 0.0;
             hasNextFrame_ = false;
+            wasFastPath_ = false;
             ranDry_.fetch_add(1U, std::memory_order_release);
             return;
         }
 
-        // Fractional clock-drift interpolation path (4-tap Hermite/linear blend, zero alloc).
+        // Entering fractional interpolation from 1:1 fast path: prevFrame_ holds
+        // the last emitted sample, so advance initial phase by driftRatio_ to
+        // avoid duplicating prevFrame_ (eliminates 1-sample transition click).
+        if (wasFastPath_ && hasPrevFrame_ && !hasNextFrame_) {
+            fracPos_ = driftRatio_;
+            wasFastPath_ = false;
+        }
+
         if (!hasPrevFrame_) {
             if (samples_.pop(prevFrame_.data(), ch) != ch) {
                 std::fill_n(out, frames * ch, std::int16_t{0});
@@ -117,6 +143,7 @@ class PlaybackBuffer {
                 return;
             }
             hasPrevFrame_ = true;
+            fracPos_ = 0.0;
         }
         if (!hasNextFrame_) {
             if (samples_.pop(nextFrame_.data(), ch) != ch) {
@@ -128,34 +155,70 @@ class PlaybackBuffer {
             hasNextFrame_ = true;
         }
 
-        for (std::size_t f = 0; f < frames; ++f) {
+        for (std::size_t f = 0U; f < frames; ++f) {
             while (fracPos_ >= 1.0) {
                 prevFrame_ = nextFrame_;
+                fracPos_ -= 1.0;
+                if (settlingToFastPath && fracPos_ < 0.01) {
+                    // Phase reached the integer boundary; emit prevFrame_ now
+                    // and switch cleanly to bulk 1:1 pop for the rest of out.
+                    for (std::size_t c = 0U; c < ch; ++c) { out[(f * ch) + c] = prevFrame_[c]; }
+                    hasNextFrame_ = false;
+                    fracPos_ = 0.0;
+                    driftRatio_ = 1.0;
+                    ratioPermille_.store(1000U, std::memory_order_relaxed);
+                    wasFastPath_ = true;
+                    const std::size_t remFrames = frames - (f + 1U);
+                    if (remFrames > 0U) {
+                        const std::size_t remSamples = remFrames * ch;
+                        std::int16_t* remOut = out + ((f + 1U) * ch);
+                        const std::size_t got = samples_.pop(remOut, remSamples);
+                        if (got >= ch) {
+                            const std::size_t lastOff = got - ch;
+                            for (std::size_t c = 0U; c < ch; ++c) {
+                                prevFrame_[c] = remOut[lastOff + c];
+                            }
+                        }
+                        if (got < remSamples) {
+                            std::fill_n(remOut + got, remSamples - got, std::int16_t{0});
+                            filling_ = true;
+                            wasFastPath_ = false;
+                            ranDry_.fetch_add(1U, std::memory_order_release);
+                        }
+                    }
+                    return;
+                }
                 if (samples_.pop(nextFrame_.data(), ch) != ch) {
                     std::fill_n(out + (f * ch), (frames - f) * ch, std::int16_t{0});
                     filling_ = true;
                     fracPos_ = 0.0;
                     hasNextFrame_ = false;
+                    wasFastPath_ = false;
                     ranDry_.fetch_add(1U, std::memory_order_release);
                     return;
                 }
-                fracPos_ -= 1.0;
             }
-            const double alpha = fracPos_;
-            const double oneMinus = 1.0 - alpha;
-            for (std::size_t c = 0; c < ch; ++c) {
-                const double s = (static_cast<double>(prevFrame_[c]) * oneMinus) +
-                                 (static_cast<double>(nextFrame_[c]) * alpha);
-                out[(f * ch) + c] =
-                    static_cast<std::int16_t>(std::clamp(std::lround(s), -32768L, 32767L));
+            const auto alpha = static_cast<float>(fracPos_);
+            const float oneMinus = 1.0F - alpha;
+            for (std::size_t c = 0U; c < ch; ++c) {
+                const float s = (static_cast<float>(prevFrame_[c]) * oneMinus) +
+                                (static_cast<float>(nextFrame_[c]) * alpha);
+                const int rounded = static_cast<int>(s >= 0.0F ? (s + 0.5F) : (s - 0.5F));
+                out[(f * ch) + c] = static_cast<std::int16_t>(std::clamp(rounded, -32768, 32767));
             }
             fracPos_ += driftRatio_;
         }
     }
 
-    // Decoder side: appends `frames` interleaved int16 frames.
-    void add(const std::int16_t* samples, std::size_t frames) noexcept {
-        samples_.push(samples, frames * channels_);
+    // Decoder side: appends `frames` interleaved int16 frames atomically as
+    // whole frames. Drops the entire chunk if free space is insufficient so
+    // multi-channel streams (5.1: 6 channels does not divide 65536) can NEVER
+    // partially write and rotate channel alignment.
+    bool add(const std::int16_t* samples, std::size_t frames) noexcept {
+        if (samples == nullptr || frames == 0U) { return false; }
+        const std::size_t needed = frames * channels_;
+        if (samples_.freeSpace() < needed) { return false; }
+        return samples_.push(samples, needed) == needed;
     }
 
     std::size_t waitingFrames() const noexcept { return samples_.depth() / channels_; }
@@ -167,6 +230,9 @@ class PlaybackBuffer {
     std::uint32_t timesDry() const noexcept { return ranDry_.load(std::memory_order_acquire); }
     double currentDriftRatio() const noexcept {
         return static_cast<double>(ratioPermille_.load(std::memory_order_relaxed)) / 1000.0;
+    }
+    bool isFastPathAligned() const noexcept {
+        return driftRatio_ == 1.0 && fracPos_ == 0.0 && !hasNextFrame_;
     }
 
     // Call only while the audio callback is stopped.
@@ -180,6 +246,7 @@ class PlaybackBuffer {
         fracPos_ = 0.0;
         hasPrevFrame_ = false;
         hasNextFrame_ = false;
+        wasFastPath_ = false;
         prevFrame_.fill(0);
         nextFrame_.fill(0);
         ratioPermille_.store(1000U, std::memory_order_relaxed);
@@ -201,6 +268,7 @@ class PlaybackBuffer {
     double fracPos_ = 0.0;
     bool hasPrevFrame_ = false;
     bool hasNextFrame_ = false;
+    bool wasFastPath_ = false;
     std::array<std::int16_t, kMaxSoundChannels> prevFrame_{};
     std::array<std::int16_t, kMaxSoundChannels> nextFrame_{};
 };

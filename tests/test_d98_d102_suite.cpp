@@ -11,7 +11,9 @@
 //   - SteamOS / Handheld mode, expanded built-in pads, GamepadNavBridge chords,
 //     Steam shortcuts.vdf binary round-trip, Wake-on-LAN, & Stream Quick Settings
 
+#include "Network/ConnectionStore.h"
 #include "Network/SatelliteClient.h"
+#include "Network/WifiConnectionManager.h"
 #include "core/input/DesktopInputMap.h"
 #include "core/input/VirtualMouseController.h"
 #include "core/model/Protocol.h"
@@ -29,11 +31,25 @@
 #include "core/screen/ScreenWire.h"
 #include "core/screen/SoundDecoder.h"
 #include "core/screen/StreamQuickSettings.h"
+#include "core/screen/ViewerLink.h"
+#include "core/Bits.h"
 #include "core/steam/SteamShortcutVdf.h"
+#include "repository/MoonlightHostRepository.h"
 #include "source/input/GamepadNavBridge.h"
+#include "source/moonlight/MoonlightManager.h"
+#include "source/screen/GStreamerHwDecoder.h"
+#include "source/screen/ScreenMediaSocket.h"
+#include "source/screen/ScreenSessionManager.h"
+#include "source/screen/VideoFrameSurface.h"
 
+#include <QSettings>
+#include <QTemporaryDir>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <openssl/evp.h>
+
+#include <fcntl.h>
+#include <unistd.h>
 
 #include <array>
 #include <cmath>
@@ -260,58 +276,52 @@ TEST_CASE("VirtualMouseController maps sticks to pointer/scroll and face buttons
     CHECK(moving.wheelV != 0);
 }
 
-TEST_CASE("Clean-room Moonlight RTP video RS FEC recovers dropped data shards",
+TEST_CASE("Clean-room Moonlight RTP video systematic Vandermonde RS FEC, short tail shard zeroing, "
+          "direct destination-slot assembly, and audio reorder/RS(6,4)",
           "[moonlight][rtp][d98]") {
     using namespace dish::moonrtp;
-    using namespace dish::screen::gf256;
 
     constexpr std::uint32_t kFrameIdx = 7U;
-    constexpr std::uint8_t kDataShards = 4U;
-    constexpr std::uint8_t kParityShards = 2U;
+    constexpr std::uint16_t kDataShards = 4U;
+    constexpr std::uint16_t kParityShards = 2U;
+    constexpr std::uint16_t kTotalShards = kDataShards + kParityShards;
     constexpr std::size_t kPayloadLen = 64U;
 
-    std::vector<std::vector<std::uint8_t>> data(kDataShards);
+    std::vector<std::uint8_t> flatData(static_cast<std::size_t>(kDataShards) * kPayloadLen, 0U);
     std::vector<std::uint8_t> expectedFrame;
-    for (std::uint8_t i = 0; i < kDataShards; ++i) {
-        data[i] = makeBytes(kPayloadLen, static_cast<std::uint8_t>(i + 1U));
+    for (std::uint16_t i = 0U; i < kDataShards; ++i) {
+        auto bytes = makeBytes(kPayloadLen, static_cast<std::uint8_t>(i + 1U));
         if (i == 0U) {
-            // Put H.264 IDR Annex-B start code in shard 0 (after 8B frame header if skipped)
-            data[i][0] = 0x00U;
-            data[i][1] = 0x00U;
-            data[i][2] = 0x00U;
-            data[i][3] = 0x01U;
-            data[i][4] = 0x65U;
+            // 8B frame header + H.264 IDR Annex-B start code
+            bytes[8] = 0x00U;
+            bytes[9] = 0x00U;
+            bytes[10] = 0x00U;
+            bytes[11] = 0x01U;
+            bytes[12] = 0x65U;
         }
-        expectedFrame.insert(expectedFrame.end(), data[i].begin(), data[i].end());
+        std::memcpy(flatData.data() + (static_cast<std::size_t>(i) * kPayloadLen), bytes.data(),
+                    kPayloadLen);
+        expectedFrame.insert(expectedFrame.end(), bytes.begin(), bytes.end());
     }
 
-    // Build Cauchy parity shards matching MoonlightRtp's matrix: inv((kData + p) ^ d)
+    // Build exact systematic Vandermonde parity shards over GF(2^8) poly 0x11D.
     std::vector<std::vector<std::uint8_t>> parity(kParityShards,
                                                   std::vector<std::uint8_t>(kPayloadLen, 0U));
-    for (std::uint8_t p = 0; p < kParityShards; ++p) {
-        for (std::uint8_t d = 0; d < kDataShards; ++d) {
-            const std::uint8_t coeff = inverse(static_cast<std::uint8_t>((kDataShards + p) ^ d));
-            addScaled(parity[p].data(), data[d].data(), coeff, kPayloadLen);
-        }
+    for (std::uint16_t p = 0U; p < kParityShards; ++p) {
+        REQUIRE(encodeVandermondeParityShard(kDataShards, kTotalShards, p, flatData.data(),
+                                             kPayloadLen, kPayloadLen, parity[p].data()));
     }
 
-    auto buildRtpPacket = [&](std::uint16_t seq, std::uint8_t shardIdx,
-                              const std::vector<std::uint8_t>& body) {
-        // 12B RTP header + 4B reserved + 16B NV_VIDEO_PACKET + payload
-        std::vector<std::uint8_t> pkt(32U + body.size(), 0U);
+    auto buildRtpPacket = [&](std::uint32_t frameIdx, std::uint16_t seq, std::uint16_t shardIdx,
+                              const std::uint8_t* body, std::size_t bodyLen) {
+        std::vector<std::uint8_t> pkt(32U + bodyLen, 0U);
         pkt[0] = 0x80U; // V=2
         pkt[1] = 0x60U; // PT=96
         pkt[2] = static_cast<std::uint8_t>((seq >> 8U) & 0xFFU);
         pkt[3] = static_cast<std::uint8_t>(seq & 0xFFU);
-        // NV_VIDEO_PACKET starts at byte 16:
-        // +0 streamPacketIndex (u32 LE)
         pkt[16] = static_cast<std::uint8_t>(seq & 0xFFU);
-        // +4 frameIndex (u32 LE)
-        pkt[20] = static_cast<std::uint8_t>(kFrameIdx & 0xFFU);
-        // +8 flags
-        pkt[24] = kVideoFlagContainsPicData | kVideoFlagStartOfFrame;
-        // +11 multiFecBlocks = 0 (block 0 of 1)
-        // +12 fecInfo (u32 LE)
+        pkt[20] = static_cast<std::uint8_t>(frameIdx & 0xFFU);
+        pkt[24] = kNvFlagContainsPicData | kNvFlagSof;
         const std::uint32_t fecInfo = (static_cast<std::uint32_t>(shardIdx) << 12U) |
                                       (static_cast<std::uint32_t>(kDataShards) << 22U) |
                                       (static_cast<std::uint32_t>(50U) << 4U);
@@ -319,28 +329,132 @@ TEST_CASE("Clean-room Moonlight RTP video RS FEC recovers dropped data shards",
         pkt[29] = static_cast<std::uint8_t>((fecInfo >> 8U) & 0xFFU);
         pkt[30] = static_cast<std::uint8_t>((fecInfo >> 16U) & 0xFFU);
         pkt[31] = static_cast<std::uint8_t>((fecInfo >> 24U) & 0xFFU);
-        std::memcpy(pkt.data() + 32U, body.data(), body.size());
+        std::memcpy(pkt.data() + 32U, body, bodyLen);
         return pkt;
     };
 
+    // Frame 6 pollutes all shard storage with non-zero bytes first, then Frame 7
+    // arrives with a shorter out-of-order shard before larger shards and drops
+    // data shards 1 and 3 to prove zero stale-tail corruption + direct-slot copy.
     VideoReassembler rx;
+    std::vector<std::uint8_t> directSlot(4096U, 0U);
     bool gotFrame = false;
+    bool gotKeyframe = false;
+    bool usedFec = false;
     std::uint32_t gotFrameIdx = 0U;
-    std::vector<std::uint8_t> gotPayload;
-    // Drop data shards 1 and 3, deliver data 0, 2 and parity 0, 1!
-    const std::array<std::uint8_t, 4> delivered = {0U, 2U, 4U, 5U};
-    for (const std::uint8_t s : delivered) {
-        const auto& body = s < kDataShards ? data[s] : parity[s - kDataShards];
-        const auto pkt = buildRtpPacket(static_cast<std::uint16_t>(100U + s), s, body);
-        rx.pushDatagram(pkt.data(), pkt.size(), [&](const VideoReassembler::FrameReady& f) {
-            gotFrame = true;
-            gotFrameIdx = f.frameIndex;
-            gotPayload.assign(f.data, f.data + f.size);
-        });
+    std::size_t gotSize = 0U;
+
+    struct DirectCtx {
+        std::vector<std::uint8_t>* slot;
+        bool* gotFrame;
+        bool* gotKeyframe;
+        bool* usedFec;
+        std::uint32_t* gotFrameIdx;
+        std::size_t* gotSize;
+    } dctx{&directSlot, &gotFrame, &gotKeyframe, &usedFec, &gotFrameIdx, &gotSize};
+
+    VideoReassembler::Callbacks cbs{};
+    cbs.ctx = &dctx;
+    cbs.acquireDst = [](void* raw, std::size_t req, std::size_t& outCap) noexcept -> std::uint8_t* {
+        auto* c = static_cast<DirectCtx*>(raw);
+        outCap = c->slot->size();
+        return req <= outCap ? c->slot->data() : nullptr;
+    };
+    cbs.onFrame = [](void* raw, const VideoReassembler::FrameReady& f) noexcept {
+        auto* c = static_cast<DirectCtx*>(raw);
+        *c->gotFrame = true;
+        *c->gotKeyframe = f.keyframe;
+        *c->usedFec = f.fec.recoveredWithFec;
+        *c->gotFrameIdx = f.frameIndex;
+        *c->gotSize = f.size;
+        // Direct assembly must write directly into caller's destination slot.
+        CHECK(f.data == c->slot->data());
+    };
+
+    // Pollute shard storage in frame 6 with 0xAA bytes.
+    const std::vector<std::uint8_t> filler(128U, 0xAAU);
+    for (std::uint16_t s = 0U; s < kDataShards; ++s) {
+        const auto pkt = buildRtpPacket(kFrameIdx - 1U, static_cast<std::uint16_t>(50U + s), s,
+                                        filler.data(), filler.size());
+        rx.pushDatagram(pkt.data(), pkt.size(), cbs);
+    }
+    gotFrame = false;
+
+    // Now drop data shards 1 and 3 on frame 7, deliver 2, 0, parity 0, parity 1!
+    const std::array<std::uint16_t, 4> delivered = {2U, 0U, 4U, 5U};
+    for (const std::uint16_t s : delivered) {
+        const std::uint8_t* body =
+            s < kDataShards ? (flatData.data() + (static_cast<std::size_t>(s) * kPayloadLen))
+                            : parity[s - kDataShards].data();
+        const auto pkt =
+            buildRtpPacket(kFrameIdx, static_cast<std::uint16_t>(100U + s), s, body, kPayloadLen);
+        rx.pushDatagram(pkt.data(), pkt.size(), cbs);
     }
     REQUIRE(gotFrame);
     CHECK(gotFrameIdx == kFrameIdx);
-    REQUIRE(gotPayload.size() >= expectedFrame.size() - kFrameHeaderBytes);
+    CHECK(gotKeyframe);
+    CHECK(usedFec);
+    REQUIRE(gotSize == expectedFrame.size() - kFrameHeaderBytes);
+    CHECK(std::memcmp(directSlot.data(), expectedFrame.data() + kFrameHeaderBytes, gotSize) == 0);
+
+    // AudioReassembler: out-of-order shard 1 before shard 0 emits BOTH 0 and 1
+    // contiguously once shard 0 arrives; missing shard 2 recovered via RS(6,4).
+    AudioReassembler audioRx;
+    constexpr std::size_t kAudioLen = 24U;
+    std::vector<std::uint8_t> audioData(kAudioFecDataShards * kAudioLen, 0U);
+    for (std::size_t i = 0U; i < kAudioFecDataShards; ++i) {
+        const auto bytes = makeBytes(kAudioLen, static_cast<std::uint8_t>(40U + i));
+        std::memcpy(audioData.data() + (i * kAudioLen), bytes.data(), kAudioLen);
+    }
+    std::array<std::uint8_t, kAudioLen> audioParity0{};
+    REQUIRE(encodeVandermondeParityShard(static_cast<std::uint16_t>(kAudioFecDataShards),
+                                         static_cast<std::uint16_t>(kAudioFecTotalShards), 0U,
+                                         audioData.data(), kAudioLen, kAudioLen,
+                                         audioParity0.data()));
+
+    auto makeAudioDataPkt = [&](std::uint16_t seq, const std::uint8_t* body) {
+        std::vector<std::uint8_t> pkt(kRtpHeaderBytes + kAudioLen, 0U);
+        pkt[0] = 0x80U;
+        pkt[1] = kAudioRtpPayloadOpus;
+        pkt[2] = static_cast<std::uint8_t>((seq >> 8U) & 0xFFU);
+        pkt[3] = static_cast<std::uint8_t>(seq & 0xFFU);
+        std::memcpy(pkt.data() + kRtpHeaderBytes, body, kAudioLen);
+        return pkt;
+    };
+    auto makeAudioFecPkt = [&](std::uint16_t baseSeq, std::uint8_t fecIdx,
+                               const std::uint8_t* body) {
+        std::vector<std::uint8_t> pkt(kRtpHeaderBytes + 12U + kAudioLen, 0U);
+        pkt[0] = 0x80U;
+        pkt[1] = kAudioRtpPayloadFec;
+        pkt[kRtpHeaderBytes + 0] = fecIdx;
+        pkt[kRtpHeaderBytes + 2] = static_cast<std::uint8_t>((baseSeq >> 8U) & 0xFFU);
+        pkt[kRtpHeaderBytes + 3] = static_cast<std::uint8_t>(baseSeq & 0xFFU);
+        std::memcpy(pkt.data() + kRtpHeaderBytes + 12U, body, kAudioLen);
+        return pkt;
+    };
+
+    std::vector<std::uint16_t> emittedSeqs;
+    std::vector<std::vector<std::uint8_t>> emittedPayloads;
+    auto onOpus = [&](std::uint16_t seq, const std::uint8_t* opus, std::size_t len) {
+        emittedSeqs.push_back(seq);
+        emittedPayloads.emplace_back(opus, opus + len);
+    };
+    // Deliver seq 1 first -> nothing emitted yet.
+    const auto p1 = makeAudioDataPkt(1U, audioData.data() + kAudioLen);
+    audioRx.pushDatagram(p1.data(), p1.size(), onOpus);
+    CHECK(emittedSeqs.empty());
+    // Deliver seq 0 -> BOTH 0 and 1 emitted immediately in order!
+    const auto p0 = makeAudioDataPkt(0U, audioData.data());
+    audioRx.pushDatagram(p0.data(), p0.size(), onOpus);
+    REQUIRE(emittedSeqs == std::vector<std::uint16_t>{0U, 1U});
+    // Drop seq 2; deliver seq 3 + FEC parity 0 -> recovers seq 2 and emits 2 & 3!
+    const auto p3 = makeAudioDataPkt(3U, audioData.data() + (3U * kAudioLen));
+    audioRx.pushDatagram(p3.data(), p3.size(), onOpus);
+    const auto pf = makeAudioFecPkt(0U, 0U, audioParity0.data());
+    audioRx.pushDatagram(pf.data(), pf.size(), onOpus);
+    REQUIRE(emittedSeqs == std::vector<std::uint16_t>{0U, 1U, 2U, 3U});
+    CHECK(std::memcmp(emittedPayloads[2].data(), audioData.data() + (2U * kAudioLen), kAudioLen) ==
+          0);
 }
 
 TEST_CASE("Moonlight extended ENet packets, XML vendor detection, and HostDedup precedence",
@@ -489,4 +603,285 @@ TEST_CASE("SteamShortcutVdf round-trip, WakeOnLan magic packet, and StreamQuickS
     CHECK(parseCodecPreference(codecPreferenceWireToken(CodecPreference::Av1)) ==
           CodecPreference::Av1);
     CHECK(parsePacingMode(pacingModeWireToken(FramePacingMode::Smooth)) == FramePacingMode::Smooth);
+}
+
+TEST_CASE("P0-1/P1-2 DMA-BUF surface identity, pool epochs, and GStreamer drm-format modifier",
+          "[screen][dmabuf][d100][d101]") {
+    using namespace dish::source::screen;
+
+    const std::uint64_t e1 = nextDmaBufPoolEpoch();
+    const std::uint64_t e2 = nextDmaBufPoolEpoch();
+    CHECK(e1 > 0ULL);
+    CHECK(e2 == e1 + 1ULL);
+
+    CHECK(dmaBufFdSurfaceId(-1) == 0ULL);
+    QTemporaryDir tmp;
+    REQUIRE(tmp.isValid());
+    const std::string p = (tmp.path() + QStringLiteral("/buf.bin")).toStdString();
+    const int fd = ::open(p.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+    REQUIRE(fd >= 0);
+    const std::uint64_t id1 = dmaBufFdSurfaceId(fd);
+    const std::uint64_t id2 = dmaBufFdSurfaceId(fd);
+    ::close(fd);
+    CHECK(id1 != 0ULL);
+    CHECK(id1 == id2);
+
+    CHECK(parseGstDmaBufModifier("NV12:0x0100000000000001") == 0x0100000000000001ULL);
+    CHECK(parseGstDmaBufModifier("P010:0x020000001022bb03") == 0x020000001022bb03ULL);
+    CHECK(parseGstDmaBufModifier("NV12:0000000000000000") == 0ULL);
+    CHECK(parseGstDmaBufModifier("NV12") == kDrmFormatModInvalid);
+    CHECK(parseGstDmaBufModifier(nullptr) == kDrmFormatModInvalid);
+    CHECK(parseGstDmaBufModifier("NV12:xyz") == kDrmFormatModInvalid);
+}
+
+TEST_CASE("P0-2 ScreenSessionManager stays crash-free during Moonlight Play & sleep-resume when "
+          "activeStream_ is null",
+          "[screen][moonlight][d98][d100]") {
+    using namespace dish::source::screen;
+    QTemporaryDir tmp;
+    REQUIRE(tmp.isValid());
+    const auto settings =
+        std::make_shared<QSettings>(tmp.path() + QStringLiteral("/p02.ini"), QSettings::IniFormat);
+
+    // Persist one paired Moonlight host before constructing MoonlightManager.
+    dish::repository::MoonlightHost host;
+    host.uuid = QStringLiteral("moon-p02-host");
+    host.name = QStringLiteral("LivingRoomPC");
+    host.address = QStringLiteral("127.0.0.1");
+    host.httpPort = 47989;
+    host.httpsPort = 47984;
+    host.serverCertPem = QStringLiteral("stub-cert");
+    dish::repository::MoonlightHostRepository repo(settings);
+    repo.upsert(host);
+
+    dish::net::ConnectionStore store(std::make_unique<QSettings>(
+        tmp.path() + QStringLiteral("/p02_conn.ini"), QSettings::IniFormat));
+    dish::net::WifiConnectionManager wifi(&store);
+    dish::source::moon::MoonlightManager moonlight(settings);
+    ScreenSessionManager mgr(&wifi, nullptr, nullptr, {}, nullptr, &moonlight, nullptr);
+
+    mgr.playMoonlightApp(host.uuid, QStringLiteral("1"), QStringLiteral("Desktop"));
+    CHECK_FALSE(mgr.isSatellitePlayOpen());
+    CHECK(mgr.isMoonlightPlayOpen());
+    CHECK(mgr.playSurfaceOpen());
+
+    // Exercise every previously-crashing method with activeStream_ == nullptr!
+    mgr.tickStatsForTest();
+    mgr.tickHousekeepingForTest();
+    const QVariantMap tel = mgr.playTelemetryState();
+    CHECK(tel.contains(QStringLiteral("telemetryLine1")));
+    const QVariantMap win = mgr.playWindowState();
+    CHECK(win.value(QStringLiteral("isMoonlight")).toBool());
+    const QVariantList cards = mgr.playCards();
+    CHECK(cards.size() >= 1);
+    const QVariantMap sec = mgr.screenSectionFor(QStringLiteral("mid:nonexistent"));
+    CHECK(sec.value(QStringLiteral("visible")).toBool());
+
+    // Simulate Steam Deck Moonlight sleep -> resume cycle (immediately re-opens Moonlight Play)
+    mgr.prepareForSleep();
+    CHECK_FALSE(mgr.isMoonlightPlayOpen());
+    mgr.resumeFromSleep();
+    CHECK(mgr.isMoonlightPlayOpen());
+    CHECK(mgr.playSurfaceOpen());
+
+    // Simulate Satellite sleep-resume wait state (sleepResumeActive_ == true, activeStream_ ==
+    // null)
+    mgr.leavePlaySurface();
+    mgr.enterSleepResumeWaitForTest(QStringLiteral("mid:offline-pc"));
+    CHECK(mgr.isReconnectingFromSleep());
+    CHECK(mgr.playSurfaceOpen());
+    mgr.tickStatsForTest();
+    mgr.tickHousekeepingForTest();
+    const QVariantMap sleepTel = mgr.playTelemetryState();
+    CHECK(sleepTel.contains(QStringLiteral("telemetryLine1")));
+    const QVariantMap sleepWin = mgr.playWindowState();
+    CHECK(sleepWin.value(QStringLiteral("reconnecting")).toBool());
+    CHECK_FALSE(mgr.playCards().isEmpty());
+
+    bool doneCalled = false;
+    mgr.shutdown([&] { doneCalled = true; });
+    CHECK(doneCalled);
+    CHECK_FALSE(mgr.playSurfaceOpen());
+}
+
+TEST_CASE("P0-5 ScreenMediaSocket supports IPv4 & IPv6 sockets and peer parsing",
+          "[screen][net][d98]") {
+    using namespace dish::source::screen;
+    const auto p4 = makeMediaPeer("127.0.0.1", 47998U);
+    REQUIRE(p4.has_value());
+    CHECK(p4->valid());
+    CHECK(p4->addr.ss_family == AF_INET);
+
+    const auto p6 = makeMediaPeer("::1", 47998U);
+    REQUIRE(p6.has_value());
+    CHECK(p6->valid());
+    CHECK(p6->addr.ss_family == AF_INET6);
+
+    const int s4 = openMediaSocket(AF_INET);
+    REQUIRE(s4 >= 0);
+    CHECK(mediaSocketPort(s4) > 0U);
+    tuneMediaSocket(s4, AF_INET);
+    ::close(s4);
+
+    const int s6 = openMediaSocket(AF_INET6);
+    if (s6 >= 0) {
+        CHECK(mediaSocketPort(s6) > 0U);
+        tuneMediaSocket(s6, AF_INET6);
+        ::close(s6);
+    }
+}
+
+TEST_CASE("P1-1 MediaStreamCipher decrypts multiple AES-128-CBC and AES-128-GCM packets with "
+          "single key bind",
+          "[moonlight][crypto][d98]") {
+    using namespace dish::moonrtp;
+    const std::array<std::uint8_t, 16> key{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+    constexpr std::uint32_t kRikeyId = 0x12345678U;
+    MediaStreamCipher cipher;
+    cipher.setKey(key, kRikeyId);
+
+    // AES-128-CBC multi-packet check
+    EVP_CIPHER_CTX* encCbc = EVP_CIPHER_CTX_new();
+    REQUIRE(encCbc != nullptr);
+    for (std::uint16_t seq = 1U; seq <= 4U; ++seq) {
+        const auto plain = makeBytes(30U, static_cast<std::uint8_t>(seq));
+        std::array<std::uint8_t, 16> iv{};
+        dish::bits::storeBe32(iv.data(), kRikeyId + static_cast<std::uint32_t>(seq));
+        std::array<std::uint8_t, 64> ct{};
+        int l1 = 0;
+        int l2 = 0;
+        REQUIRE(EVP_EncryptInit_ex(encCbc, EVP_aes_128_cbc(), nullptr, key.data(), iv.data()) == 1);
+        REQUIRE(EVP_EncryptUpdate(encCbc, ct.data(), &l1, plain.data(),
+                                  static_cast<int>(plain.size())) == 1);
+        REQUIRE(EVP_EncryptFinal_ex(encCbc, ct.data() + l1, &l2) == 1);
+
+        std::array<std::uint8_t, 64> out{};
+        const auto decLen = cipher.decryptAudioCbc(
+            seq, ct.data(), static_cast<std::size_t>(l1 + l2), out.data(), out.size());
+        REQUIRE(decLen.has_value());
+        REQUIRE(*decLen == plain.size());
+        CHECK(std::memcmp(out.data(), plain.data(), plain.size()) == 0);
+    }
+    EVP_CIPHER_CTX_free(encCbc);
+
+    // AES-128-GCM multi-packet check
+    EVP_CIPHER_CTX* encGcm = EVP_CIPHER_CTX_new();
+    REQUIRE(encGcm != nullptr);
+    for (std::uint32_t seq = 10U; seq <= 14U; ++seq) {
+        const auto plain = makeBytes(48U, static_cast<std::uint8_t>(seq));
+        std::array<std::uint8_t, 12> iv{};
+        dish::bits::storeLe32(iv.data() + 0, seq);
+        dish::bits::storeLe32(iv.data() + 4, kRikeyId);
+        iv[10] = 'V';
+        std::array<std::uint8_t, 96> ct{};
+        int l1 = 0;
+        int l2 = 0;
+        REQUIRE(EVP_EncryptInit_ex(encGcm, EVP_aes_128_gcm(), nullptr, nullptr, nullptr) == 1);
+        REQUIRE(EVP_CIPHER_CTX_ctrl(encGcm, EVP_CTRL_GCM_SET_IVLEN, 12, nullptr) == 1);
+        REQUIRE(EVP_EncryptInit_ex(encGcm, nullptr, nullptr, key.data(), iv.data()) == 1);
+        REQUIRE(EVP_EncryptUpdate(encGcm, ct.data(), &l1, plain.data(),
+                                  static_cast<int>(plain.size())) == 1);
+        REQUIRE(EVP_EncryptFinal_ex(encGcm, ct.data() + l1, &l2) == 1);
+        REQUIRE(EVP_CIPHER_CTX_ctrl(encGcm, EVP_CTRL_GCM_GET_TAG, 16, ct.data() + l1 + l2) == 1);
+
+        std::array<std::uint8_t, 96> out{};
+        const auto decLen = cipher.decryptVideoGcm(
+            seq, ct.data(), static_cast<std::size_t>(l1 + l2 + 16), out.data(), out.size());
+        REQUIRE(decLen.has_value());
+        REQUIRE(*decLen == plain.size());
+        CHECK(std::memcmp(out.data(), plain.data(), plain.size()) == 0);
+    }
+    EVP_CIPHER_CTX_free(encGcm);
+}
+
+TEST_CASE("P1-3 PlaybackBuffer preserves 5.1 alignment on overflow and re-enters 1:1 fast path",
+          "[screen][audio][d101]") {
+    using namespace dish::screen;
+    // 5.1 channel alignment on overflow: 6 channels does not divide 65536!
+    PlaybackBuffer buf6(6U);
+    std::vector<std::int16_t> frameChunk(kSoundPacketFrames * 6U);
+    for (std::size_t f = 0U; f < kSoundPacketFrames; ++f) {
+        for (std::size_t c = 0U; c < 6U; ++c) {
+            frameChunk[(f * 6U) + c] = static_cast<std::int16_t>((c + 1U) * 1000U);
+        }
+    }
+    std::size_t accepted = 0U;
+    for (int i = 0; i < 100; ++i) {
+        if (buf6.add(frameChunk.data(), kSoundPacketFrames)) { ++accepted; }
+    }
+    CHECK(accepted > 0U);
+    CHECK(accepted < 100U);
+    // Drain and verify channel 0..5 NEVER rotated!
+    std::vector<std::int16_t> out(kSoundPacketFrames * 6U, 0);
+    buf6.want(kSoundPacketFrames);
+    buf6.play(out.data(), kSoundPacketFrames);
+    for (std::size_t f = 0U; f < kSoundPacketFrames; ++f) {
+        CHECK(out[(f * 6U) + 0U] == 1000);
+        CHECK(out[(f * 6U) + 5U] == 6000);
+    }
+
+    // Deadband re-entry back to exact 1:1 fast path after drift excursion.
+    PlaybackBuffer buf2(2U);
+    std::vector<std::int16_t> stereoChunk(kSoundPacketFrames * 2U, 1200);
+    for (int i = 0; i < 6; ++i) { buf2.add(stereoChunk.data(), kSoundPacketFrames); }
+    std::vector<std::int16_t> out2(kSoundPacketFrames * 2U, 0);
+    buf2.play(out2.data(), kSoundPacketFrames); // triggers drift > 1.0
+    CHECK(buf2.currentDriftRatio() > 1.0);
+    // Drain down into target depth cushion (480 frames), then feed 1:1 steady
+    // packets (240 in / 240 out) until deadband decays and re-aligns.
+    while (buf2.waitingFrames() > 500U) { buf2.play(out2.data(), kSoundPacketFrames); }
+    for (int step = 0; step < 160 && !buf2.isFastPathAligned(); ++step) {
+        if (buf2.waitingFrames() <= 240U) { buf2.add(stereoChunk.data(), kSoundPacketFrames); }
+        buf2.play(out2.data(), kSoundPacketFrames);
+    }
+    CHECK(buf2.isFastPathAligned());
+    CHECK(buf2.currentDriftRatio() == Catch::Approx(1.0));
+}
+
+TEST_CASE("P1-5/P2-2 CursorMailbox & GamepadNavBridge lock-free queue and Desktop VirtualMouse",
+          "[screen][input][d99][d100]") {
+    using namespace dish::screen;
+    CursorMailbox mailbox;
+    CursorShapeSnapshot snap{};
+    mailbox.publishStandard(true, 100, 200, 3U, kCursorStandardIBeam);
+    REQUIRE(mailbox.read(snap));
+    CHECK(snap.active);
+    CHECK(snap.visible);
+    CHECK(snap.standardShapeId == kCursorStandardIBeam);
+    CHECK_FALSE(snap.isCustomRgba);
+
+    const std::array<std::uint8_t, 16> rgba2x2{255, 0, 0,   255, 0,   255, 0,   255,
+                                               0,   0, 255, 255, 255, 255, 255, 255};
+    mailbox.publishCustomRgba(true, 12, 34, 4U, 2U, 2U, 1U, 1U, rgba2x2.data(), rgba2x2.size());
+    REQUIRE(mailbox.read(snap));
+    CHECK(snap.isCustomRgba);
+    CHECK(snap.width == 2U);
+    CHECK(snap.height == 2U);
+    CHECK(snap.rgbaBytes == 16U);
+
+    // GamepadNavBridge lock-free discrete queue + Desktop Mode VirtualMouse
+    dish::source::nav::GamepadNavBridge nav;
+    int overlayCount = 0;
+    int vmEvents = 0;
+    int totalDx = 0;
+    QObject::connect(&nav, &dish::source::nav::GamepadNavBridge::playOverlayChordTriggered,
+                     [&] { ++overlayCount; });
+    QObject::connect(&nav, &dish::source::nav::GamepadNavBridge::virtualMouseMoved,
+                     [&](int dx, int, std::uint8_t, int, int) {
+                         ++vmEvents;
+                         totalDx += dx;
+                     });
+    nav.setPlaySurfaceActive(true);
+    nav.setPlayOverlayOpen(false);
+    nav.setDesktopInputMode(true);
+
+    // Stick motion in Desktop Mode consumes frame and queues coalesced delta.
+    CHECK(nav.processGamepadState(0U, 30000, 0, 0U, 100, 0, 0, 0U, 0U));
+    CHECK(nav.processGamepadState(0U, 30000, 0, 0U, 116, 0, 0, 0U, 0U));
+    // 4-button overlay chord still fires cleanly in Desktop Mode.
+    CHECK(nav.processGamepadState(0x0330U, 0, 0, 0U, 132, 0, 0, 0U, 0U));
+    nav.drainPendingEvents();
+    CHECK(overlayCount == 1);
+    CHECK(vmEvents == 1);
+    CHECK(totalDx > 0);
 }

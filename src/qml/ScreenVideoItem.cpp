@@ -9,10 +9,12 @@
 
 #include <QColor>
 #include <QColorSpace>
+#include <QCursor>
 #include <QImage>
 #include <QMetaObject>
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
+#include <QPixmap>
 #include <QPointer>
 #include <QQuickWindow>
 #include <QRectF>
@@ -385,8 +387,8 @@ class Nv12VideoMaterial final : public QSGMaterial {
 
   private:
     struct EglCachedImage {
-        void* leasePool = nullptr;
-        std::uint32_t leaseSlot = 0U;
+        std::uint64_t poolEpoch = 0ULL;
+        std::uint64_t surfaceId = 0ULL;
         std::uint32_t drmFormat = 0U;
         std::uint32_t offset = 0U;
         std::uint32_t stride = 0U;
@@ -397,7 +399,25 @@ class Nv12VideoMaterial final : public QSGMaterial {
         EglDisplay display = nullptr;
     };
 
-    static constexpr std::size_t kEglImageCacheSlots = 8U;
+    static constexpr std::size_t kEglImageCacheSlots = 32U;
+
+    void flushEglImageCaches() noexcept {
+        for (auto& c : eglYCache_) {
+            if (c.image != nullptr && c.display != nullptr && eglProcs_.destroyImage != nullptr) {
+                eglProcs_.destroyImage(c.display, c.image);
+            }
+            c = EglCachedImage{};
+        }
+        for (auto& c : eglUVCache_) {
+            if (c.image != nullptr && c.display != nullptr && eglProcs_.destroyImage != nullptr) {
+                eglProcs_.destroyImage(c.display, c.image);
+            }
+            c = EglCachedImage{};
+        }
+        eglYEvictCursor_ = 0U;
+        eglUVEvictCursor_ = 0U;
+        cachedPoolEpoch_ = 0ULL;
+    }
 
     bool importDmaBufEgl(QQuickWindow* window, const VideoFrame& frame,
                          const DmaBufSurface& dma) noexcept {
@@ -406,30 +426,42 @@ class Nv12VideoMaterial final : public QSGMaterial {
         EglDisplay dpy = eglProcs_.getCurrentDisplay();
         if (dpy == nullptr || dma.planeCount < 2U) { return false; }
 
+        // Immediately release cached EGLImageKHR handles whenever the decoder
+        // pool epoch advances so old GEM BOs are never pinned across reconnects
+        // or resolution changes.
+        if (cachedPoolEpoch_ != 0ULL && dma.poolEpoch != cachedPoolEpoch_) {
+            flushEglImageCaches();
+        }
+        if (dma.poolEpoch != 0ULL) { cachedPoolEpoch_ = dma.poolEpoch; }
+
         QOpenGLFunctions* gl = glCtx->functions();
         const int yW = static_cast<int>(dma.codedWidth > 0U ? dma.codedWidth : frame.width);
         const int yH = static_cast<int>(dma.codedHeight > 0U ? dma.codedHeight : frame.height);
         const int uvW = (yW + 1) / 2;
         const int uvH = (yH + 1) / 2;
 
-        auto bindPlane = [&](EglPlaneBinding& binding,
-                             std::array<EglCachedImage, kEglImageCacheSlots>& cache,
-                             const DmaBufPlane& plane, int w, int h) -> bool {
+        const bool cacheable = dma.surfaceId != 0ULL && dma.poolEpoch != 0ULL;
+
+        auto bindPlane =
+            [&](EglPlaneBinding& binding, std::array<EglCachedImage, kEglImageCacheSlots>& cache,
+                std::size_t& evictCursor, const DmaBufPlane& plane, int w, int h) -> bool {
             if (plane.fd < 0) { return false; }
 
-            // Reuse cached EGLImageKHR when the pooled VA-API/V4L2 slot repeats
-            // with identical geometry/modifier (D-101 P0-L2).
+            // Reuse cached EGLImageKHR only when the underlying hardware buffer
+            // identity (poolEpoch, surfaceId) AND geometry/modifier all match.
             EglImageKhr img = nullptr;
             bool cacheHit = false;
-            if (dma.lease.pool != nullptr && dma.lease.slotIndex < kEglImageCacheSlots) {
-                EglCachedImage& entry = cache[dma.lease.slotIndex];
-                if (entry.image != nullptr && entry.display == dpy &&
-                    entry.leasePool == dma.lease.pool && entry.leaseSlot == dma.lease.slotIndex &&
-                    entry.drmFormat == plane.drmFormat && entry.offset == plane.offset &&
-                    entry.stride == plane.stride && entry.modifier == plane.modifier &&
-                    entry.width == w && entry.height == h) {
-                    img = entry.image;
-                    cacheHit = true;
+            if (cacheable) {
+                for (const EglCachedImage& entry : cache) {
+                    if (entry.image != nullptr && entry.display == dpy &&
+                        entry.poolEpoch == dma.poolEpoch && entry.surfaceId == dma.surfaceId &&
+                        entry.drmFormat == plane.drmFormat && entry.offset == plane.offset &&
+                        entry.stride == plane.stride && entry.modifier == plane.modifier &&
+                        entry.width == w && entry.height == h) {
+                        img = entry.image;
+                        cacheHit = true;
+                        break;
+                    }
                 }
             }
 
@@ -460,14 +492,25 @@ class Nv12VideoMaterial final : public QSGMaterial {
                     eglProcs_.createImage(dpy, nullptr, kEglLinuxDmaBufExt, nullptr, attrs.data());
                 if (img == nullptr) { return false; }
 
-                if (dma.lease.pool != nullptr && dma.lease.slotIndex < kEglImageCacheSlots) {
-                    EglCachedImage& entry = cache[dma.lease.slotIndex];
+                if (cacheable) {
+                    std::size_t targetSlot = kEglImageCacheSlots;
+                    for (std::size_t s = 0U; s < kEglImageCacheSlots; ++s) {
+                        if (cache[s].image == nullptr) {
+                            targetSlot = s;
+                            break;
+                        }
+                    }
+                    if (targetSlot == kEglImageCacheSlots) {
+                        targetSlot = evictCursor;
+                        evictCursor = (evictCursor + 1U) % kEglImageCacheSlots;
+                    }
+                    EglCachedImage& entry = cache[targetSlot];
                     if (entry.image != nullptr && entry.display != nullptr &&
                         eglProcs_.destroyImage != nullptr) {
                         eglProcs_.destroyImage(entry.display, entry.image);
                     }
-                    entry = EglCachedImage{dma.lease.pool,
-                                           dma.lease.slotIndex,
+                    entry = EglCachedImage{dma.poolEpoch,
+                                           dma.surfaceId,
                                            plane.drmFormat,
                                            plane.offset,
                                            plane.stride,
@@ -488,7 +531,7 @@ class Nv12VideoMaterial final : public QSGMaterial {
             eglProcs_.imageTargetTexture2D(kGlTexture2D, img);
             gl->glBindTexture(kGlTexture2D, 0U);
 
-            if (dma.lease.pool == nullptr || dma.lease.slotIndex >= kEglImageCacheSlots) {
+            if (!cacheable) {
                 binding.releaseImage(eglProcs_);
                 binding.image = img;
                 binding.display = dpy;
@@ -501,8 +544,8 @@ class Nv12VideoMaterial final : public QSGMaterial {
         const bool needRewrapUV =
             texUV_ == nullptr || !usingEglTextures_ || eglUV_.width != uvW || eglUV_.height != uvH;
 
-        if (!bindPlane(eglY_, eglYCache_, dma.planes[0], yW, yH) ||
-            !bindPlane(eglUV_, eglUVCache_, dma.planes[1], uvW, uvH)) {
+        if (!bindPlane(eglY_, eglYCache_, eglYEvictCursor_, dma.planes[0], yW, yH) ||
+            !bindPlane(eglUV_, eglUVCache_, eglUVEvictCursor_, dma.planes[1], uvW, uvH)) {
             return false;
         }
 
@@ -851,18 +894,7 @@ class Nv12VideoMaterial final : public QSGMaterial {
     void releaseGpuResources() noexcept {
         texY_.reset();
         texUV_.reset();
-        for (auto& c : eglYCache_) {
-            if (c.image != nullptr && c.display != nullptr && eglProcs_.destroyImage != nullptr) {
-                eglProcs_.destroyImage(c.display, c.image);
-            }
-            c = EglCachedImage{};
-        }
-        for (auto& c : eglUVCache_) {
-            if (c.image != nullptr && c.display != nullptr && eglProcs_.destroyImage != nullptr) {
-                eglProcs_.destroyImage(c.display, c.image);
-            }
-            c = EglCachedImage{};
-        }
+        flushEglImageCaches();
         eglY_.releaseImage(eglProcs_);
         eglUV_.releaseImage(eglProcs_);
         if (QOpenGLContext* glCtx = QOpenGLContext::currentContext(); glCtx != nullptr) {
@@ -909,6 +941,9 @@ class Nv12VideoMaterial final : public QSGMaterial {
     EglPlaneBinding eglUV_;
     std::array<EglCachedImage, kEglImageCacheSlots> eglYCache_{};
     std::array<EglCachedImage, kEglImageCacheSlots> eglUVCache_{};
+    std::size_t eglYEvictCursor_ = 0U;
+    std::size_t eglUVEvictCursor_ = 0U;
+    std::uint64_t cachedPoolEpoch_ = 0ULL;
     DmaBufLease activeDmaBufLease_;
     DmaBufLease prevDmaBufLease_;
 
@@ -1011,7 +1046,97 @@ VideoFrameExchange* ScreenVideoItem::sharedExchange() noexcept {
 }
 
 void ScreenVideoItem::notifyFrameAvailable() {
+    syncRemoteCursor();
     if (!updatePending_.exchange(true, std::memory_order_acq_rel)) { update(); }
+}
+
+void ScreenVideoItem::syncRemoteCursor() {
+    VideoFrameExchange* exchange = sharedExchange();
+    if (exchange == nullptr) { return; }
+    const std::uint32_t ver = exchange->cursorMailbox().version();
+    if (ver == lastCursorMailboxVersion_) { return; }
+    dish::screen::CursorShapeSnapshot snap{};
+    if (!exchange->cursorMailbox().read(snap)) { return; }
+    lastCursorMailboxVersion_ = ver;
+
+    if (!snap.active) {
+        if (hasRemoteCursor_) {
+            hasRemoteCursor_ = false;
+            unsetCursor();
+            Q_EMIT hasRemoteCursorChanged();
+        }
+        return;
+    }
+
+    if (!snap.visible) {
+        setCursor(QCursor(Qt::BlankCursor));
+    } else if (!snap.isCustomRgba) {
+        Qt::CursorShape shape = Qt::ArrowCursor;
+        switch (snap.standardShapeId) {
+        case dish::screen::kCursorStandardIBeam:
+            shape = Qt::IBeamCursor;
+            break;
+        case dish::screen::kCursorStandardHand:
+            shape = Qt::PointingHandCursor;
+            break;
+        case dish::screen::kCursorStandardWait:
+            shape = Qt::WaitCursor;
+            break;
+        case dish::screen::kCursorStandardCrosshair:
+            shape = Qt::CrossCursor;
+            break;
+        case dish::screen::kCursorStandardResizeNS:
+            shape = Qt::SizeVerCursor;
+            break;
+        case dish::screen::kCursorStandardResizeEW:
+            shape = Qt::SizeHorCursor;
+            break;
+        case dish::screen::kCursorStandardResizeNESW:
+            shape = Qt::SizeBDiagCursor;
+            break;
+        case dish::screen::kCursorStandardResizeNWSE:
+            shape = Qt::SizeFDiagCursor;
+            break;
+        case dish::screen::kCursorStandardMove:
+            shape = Qt::SizeAllCursor;
+            break;
+        case dish::screen::kCursorStandardNotAllowed:
+            shape = Qt::ForbiddenCursor;
+            break;
+        case dish::screen::kCursorStandardArrow:
+        default:
+            shape = Qt::ArrowCursor;
+            break;
+        }
+        setCursor(QCursor(shape));
+    } else if (snap.width > 0U && snap.height > 0U &&
+               snap.rgbaBytes >= static_cast<std::uint32_t>(snap.width) *
+                                     static_cast<std::uint32_t>(snap.height) * 4U &&
+               snap.shapeGen != lastCustomCursorGen_) {
+        const QImage img(snap.rgba.data(), static_cast<int>(snap.width),
+                         static_cast<int>(snap.height), static_cast<qsizetype>(snap.width) * 4,
+                         QImage::Format_RGBA8888);
+        setCursor(QCursor(QPixmap::fromImage(img), static_cast<int>(snap.hotspotX),
+                          static_cast<int>(snap.hotspotY)));
+        lastCustomCursorGen_ = snap.shapeGen;
+    }
+
+    if (!hasRemoteCursor_) {
+        hasRemoteCursor_ = true;
+        Q_EMIT hasRemoteCursorChanged();
+    }
+    ++remoteCursorRevision_;
+    Q_EMIT remoteCursorRevisionChanged();
+}
+
+void ScreenVideoItem::applyRemoteCursorTo(QObject* itemObj) const {
+    auto* target = qobject_cast<QQuickItem*>(itemObj);
+    if (target == nullptr) { return; }
+    if (hasRemoteCursor_) {
+        target->setCursor(cursor());
+    } else {
+        target->unsetCursor();
+    }
 }
 
 void ScreenVideoItem::notifyActiveItems() {

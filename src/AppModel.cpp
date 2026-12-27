@@ -552,14 +552,21 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
                                                                moonlight_->httpClient(), this);
     bridge_->setNavIntercept(
         [](void* ctx, const input::SDLGamepadBridge::RawButtonState& state) noexcept {
-            return source::nav::GamepadNavBridge::sdlInterceptThunk(ctx, state.buttons, state.lx,
-                                                                    state.ly, state.extButtons);
+            return source::nav::GamepadNavBridge::sdlInterceptThunk(
+                ctx, state.buttons, state.lx, state.ly, state.rx, state.ry, state.lt, state.rt,
+                state.extButtons);
         },
         &gamepadNav_);
 
     screenManager_ = std::make_unique<source::screen::ScreenSessionManager>(
         wifi_, &notifications_, &priority_, std::move(screenHooks), this, moonlight_,
         &quickSettingsStore_);
+    QObject::connect(&gamepadNav_, &source::nav::GamepadNavBridge::virtualMouseMoved, this,
+                     [this](int dx, int dy, std::uint8_t buttons, int wheelV, int wheelH) {
+                         if (screenManager_ != nullptr) {
+                             screenManager_->sendPlayPointerRel(dx, dy, buttons, wheelV, wheelH);
+                         }
+                     });
     sleepCoordinator_->setScreenManager(screenManager_.get());
     screenManager_->setMainWindowVisible(backgroundCoordinator_->windowVisible().value());
     screenPictureAwakeSub_ = screenManager_->screenPictureAwake().subscribe(

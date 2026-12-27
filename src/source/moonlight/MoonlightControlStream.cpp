@@ -343,9 +343,8 @@ void MoonlightControlStream::encodeAndQueue(const OutboundCmd& cmd, bool& queued
         return;
     }
     case CmdKind::InvalidateRefFrames: {
-        const std::size_t len =
-            moonwire::encodeInvalidateRefFrames(plaintext, static_cast<std::int64_t>(cmd.flags),
-                                                static_cast<std::int64_t>(cmd.activeMask));
+        const std::size_t len = moonwire::encodeInvalidateRefFrames(
+            plaintext, static_cast<std::int64_t>(cmd.flags), static_cast<std::int64_t>(cmd.u32b));
         if (sealAndQueue(plaintext, len)) { queuedAny = true; }
         return;
     }
@@ -672,7 +671,7 @@ void MoonlightControlStream::sendInvalidateRefFrames(std::int64_t firstFrame,
     OutboundCmd cmd;
     cmd.kind = CmdKind::InvalidateRefFrames;
     cmd.flags = static_cast<std::uint32_t>(firstFrame);
-    cmd.activeMask = static_cast<std::uint16_t>(lastFrame);
+    cmd.u32b = static_cast<std::uint32_t>(lastFrame);
     enqueue(cmd);
 }
 

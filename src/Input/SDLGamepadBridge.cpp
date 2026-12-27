@@ -127,7 +127,9 @@ SDLGamepadBridge::~SDLGamepadBridge() {
 }
 
 void SDLGamepadBridge::start(pump::PumpPolicy policy) {
-    if (running_.exchange(true)) { return; }
+    if (started_.exchange(true, std::memory_order_seq_cst)) { return; }
+    running_.store(true, std::memory_order_seq_cst);
+    feedbackRunning_.store(true, std::memory_order_seq_cst);
     sdlReady_.store(false, std::memory_order_release);
     policy_ = policy;
     hostBatteryThread_ = std::thread([this] { hostBatteryLoop(); });
@@ -138,11 +140,17 @@ void SDLGamepadBridge::start(pump::PumpPolicy policy) {
 
 void SDLGamepadBridge::stop() {
     if (batteryNotifyTimer_ != nullptr) { batteryNotifyTimer_->stop(); }
-    if (!running_.exchange(false, std::memory_order_seq_cst)) { return; }
-    idleWake_.notify();
+    if (!started_.exchange(false, std::memory_order_seq_cst)) { return; }
+    // Stop and join feedbackThread_ strictly BEFORE stopping thread_ so
+    // runLoop()'s final post-exit drainFeedbackMailboxes() is single-consumer
+    // with zero race on FeedbackSlot or OutputMailbox.
+    feedbackRunning_.store(false, std::memory_order_seq_cst);
     feedbackWake_.notify();
-    hostBatteryWake_.notify();
     if (feedbackThread_.joinable()) { feedbackThread_.join(); }
+
+    running_.store(false, std::memory_order_seq_cst);
+    idleWake_.notify();
+    hostBatteryWake_.notify();
     if (thread_.joinable()) { thread_.join(); }
     if (hostBatteryThread_.joinable()) { hostBatteryThread_.join(); }
     drainRetiredInputs();
@@ -901,11 +909,14 @@ void SDLGamepadBridge::postMicLed(GamepadInputProcessor::DeviceIndex device, std
 void SDLGamepadBridge::feedbackLoop() {
     const thread::ScopedThreadRole role(thread::ThreadRole::Other);
     pthread_setname_np(pthread_self(), "dish-sdl-fb");
-    while (running_.load(std::memory_order_seq_cst)) {
+    // Match SdlInput scheduling priority so SDL_LockJoysticks() cannot suffer
+    // priority inversion against the 2 kHz SdlInput loop.
+    if (priority_ != nullptr) { priority_->request(thread::ThreadRole::SdlInput); }
+    while (feedbackRunning_.load(std::memory_order_seq_cst)) {
         (void)feedbackPending_.exchange(false, std::memory_order_acq_rel);
         drainFeedbackMailboxes();
         feedbackWake_.sleepUnless([this] {
-            return !running_.load(std::memory_order_seq_cst) ||
+            return !feedbackRunning_.load(std::memory_order_seq_cst) ||
                    feedbackPending_.load(std::memory_order_acquire);
         });
     }

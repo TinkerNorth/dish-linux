@@ -3,6 +3,8 @@
 
 #include "source/screen/GStreamerHwDecoder.h"
 
+#include "core/thread/MpscQueue.h"
+
 #include <dlfcn.h>
 #include <fcntl.h>
 
@@ -10,6 +12,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <new>
@@ -393,31 +396,99 @@ bool busHasError(const GstApi& api, void* bus) noexcept {
     return true;
 }
 
-// Ref-counted GstSample lease keeping zero-copy GStreamer DMA-BUF memory alive
-// across VideoFrameExchange and GPU sampling without touching GStreamer from
-// arbitrary threads unsafely (gst_mini_object_ref/unref are atomic and thread-safe).
-struct GstSampleLeaseHolder {
-    void* sample = nullptr;
-    GstApi::MiniObjectUnrefFn unref = nullptr;
-    std::atomic<std::uint32_t> refs{1U};
+// Fixed 8-slot lock-free GstSample lease pool (mirrors DmaBufFramePool):
+// eliminates per-frame new/delete on the VideoDecode thread and recycles
+// samples back from the Qt render thread via a bounded MPSC ring.
+class GstSamplePool {
+  public:
+    static constexpr std::size_t kPoolSize = 8U;
 
-    static void retain(void* raw, std::uint32_t) noexcept {
-        static_cast<GstSampleLeaseHolder*>(raw)->refs.fetch_add(1U, std::memory_order_relaxed);
-    }
-
-    static void release(void* raw, std::uint32_t) noexcept {
-        auto* holder = static_cast<GstSampleLeaseHolder*>(raw);
-        if (holder->refs.fetch_sub(1U, std::memory_order_acq_rel) != 1U) { return; }
-        if (holder->sample != nullptr && holder->unref != nullptr) {
-            holder->unref(holder->sample);
+    GstSamplePool(GstApi::MiniObjectRefFn refFn, GstApi::MiniObjectUnrefFn unrefFn) noexcept
+        : refFn_(refFn), unrefFn_(unrefFn), epoch_(nextDmaBufPoolEpoch()) {
+        for (std::uint32_t i = 0U; i < static_cast<std::uint32_t>(kPoolSize); ++i) {
+            freeSlots_[freeCount_++] = i;
         }
-        delete holder;
     }
+
+    ~GstSamplePool() noexcept {
+        for (void*& s : samples_) {
+            if (s != nullptr && unrefFn_ != nullptr) { unrefFn_(s); }
+            s = nullptr;
+        }
+    }
+
+    GstSamplePool(const GstSamplePool&) = delete;
+    GstSamplePool& operator=(const GstSamplePool&) = delete;
+    GstSamplePool(GstSamplePool&&) = delete;
+    GstSamplePool& operator=(GstSamplePool&&) = delete;
+
+    std::uint64_t epoch() const noexcept { return epoch_; }
+
+    // Called exclusively on the VideoDecode thread.
+    bool acquire(void* sample, DmaBufLease& outLease) noexcept {
+        outLease.reset();
+        if (sample == nullptr || refFn_ == nullptr || unrefFn_ == nullptr) { return false; }
+        reclaimReturned();
+        if (freeCount_ == 0U) { return false; }
+
+        const std::uint32_t idx = freeSlots_[--freeCount_];
+        samples_[idx] = refFn_(sample);
+        if (samples_[idx] == nullptr) {
+            freeSlots_[freeCount_++] = idx;
+            return false;
+        }
+        slotRefs_[idx].store(1U, std::memory_order_release);
+        liveOwners_.fetch_add(1U, std::memory_order_relaxed);
+        outLease = DmaBufLease{this, idx, &retainSlot, &releaseSlot};
+        return true;
+    }
+
+    void detachSession() noexcept {
+        reclaimReturned();
+        if (liveOwners_.fetch_sub(1U, std::memory_order_acq_rel) == 1U) { delete this; }
+    }
+
+  private:
+    void reclaimReturned() noexcept {
+        std::uint32_t idx = 0U;
+        while (returned_.pop(idx)) {
+            if (idx < static_cast<std::uint32_t>(kPoolSize)) {
+                if (samples_[idx] != nullptr && unrefFn_ != nullptr) { unrefFn_(samples_[idx]); }
+                samples_[idx] = nullptr;
+                if (freeCount_ < kPoolSize) { freeSlots_[freeCount_++] = idx; }
+            }
+        }
+    }
+
+    static void retainSlot(void* rawPool, std::uint32_t idx) noexcept {
+        auto* pool = static_cast<GstSamplePool*>(rawPool);
+        pool->slotRefs_[idx].fetch_add(1U, std::memory_order_relaxed);
+    }
+
+    static void releaseSlot(void* rawPool, std::uint32_t idx) noexcept {
+        auto* pool = static_cast<GstSamplePool*>(rawPool);
+        if (pool->slotRefs_[idx].fetch_sub(1U, std::memory_order_acq_rel) != 1U) { return; }
+        static_cast<void>(pool->returned_.push([idx](std::uint32_t& dst) { dst = idx; }));
+        if (pool->liveOwners_.fetch_sub(1U, std::memory_order_acq_rel) == 1U) { delete pool; }
+    }
+
+    GstApi::MiniObjectRefFn refFn_ = nullptr;
+    GstApi::MiniObjectUnrefFn unrefFn_ = nullptr;
+    std::uint64_t epoch_ = 0ULL;
+    std::array<void*, kPoolSize> samples_{};
+    std::array<std::atomic<std::uint32_t>, kPoolSize> slotRefs_{};
+    std::array<std::uint32_t, kPoolSize> freeSlots_{};
+    std::size_t freeCount_ = 0U;
+    dish::thread::MpscQueue<std::uint32_t, 16> returned_;
+    std::atomic<std::uint32_t> liveOwners_{1U};
 };
 
-bool tryExportGstDmaBuf(const GstApi& api, void* sample, void* rawBuf, std::uint32_t width,
-                        std::uint32_t height, bool isP010, VideoFrame& dst) noexcept {
-    if (!api.hasDmaBuf || sample == nullptr || rawBuf == nullptr) { return false; }
+bool tryExportGstDmaBuf(const GstApi& api, GstSamplePool* pool, void* sample, void* rawBuf,
+                        std::uint32_t width, std::uint32_t height, bool isP010,
+                        std::uint64_t drmModifier, VideoFrame& dst) noexcept {
+    if (!api.hasDmaBuf || pool == nullptr || sample == nullptr || rawBuf == nullptr) {
+        return false;
+    }
     const unsigned int nMem = api.bufferNMemory(rawBuf);
     if (nMem == 0U) { return false; }
     void* mem0 = api.bufferPeekMemory(rawBuf, 0U);
@@ -457,26 +528,25 @@ bool tryExportGstDmaBuf(const GstApi& api, void* sample, void* rawBuf, std::uint
         return false;
     }
 
-    auto* holder = new (std::nothrow) GstSampleLeaseHolder();
-    if (holder == nullptr) {
+    DmaBufLease lease;
+    if (!pool->acquire(sample, lease)) {
         ::close(dup0);
         ::close(dup1);
         return false;
     }
-    holder->sample = api.miniObjectRef(sample);
-    holder->unref = api.miniObjectUnref;
 
     DmaBufSurface surface;
     surface.drmFourcc = isP010 ? kDrmFormatP010 : kDrmFormatNv12;
     surface.codedWidth = width;
     surface.codedHeight = height;
     surface.planeCount = 2U;
-    surface.planes[0] = DmaBufPlane{dup0, yOffset, yStride, kDrmFormatModInvalid,
-                                    isP010 ? kDrmFormatR16 : kDrmFormatR8};
-    surface.planes[1] = DmaBufPlane{dup1, uvOffset, uvStride, kDrmFormatModInvalid,
+    surface.surfaceId = dmaBufFdSurfaceId(fd0);
+    surface.poolEpoch = pool->epoch();
+    surface.planes[0] =
+        DmaBufPlane{dup0, yOffset, yStride, drmModifier, isP010 ? kDrmFormatR16 : kDrmFormatR8};
+    surface.planes[1] = DmaBufPlane{dup1, uvOffset, uvStride, drmModifier,
                                     isP010 ? kDrmFormatGr1616 : kDrmFormatGr88};
-    surface.lease =
-        DmaBufLease{holder, 0U, &GstSampleLeaseHolder::retain, &GstSampleLeaseHolder::release};
+    surface.lease = std::move(lease);
 
     dst.width = width;
     dst.height = height;
@@ -526,6 +596,39 @@ bool colorimetryIsHdr10(const char* colorimetry) noexcept {
 }
 
 } // namespace
+
+std::uint64_t parseGstDmaBufModifier(const char* drmFormat) noexcept {
+    if (drmFormat == nullptr) { return kDrmFormatModInvalid; }
+    const char* colon = std::strchr(drmFormat, ':');
+    if (colon == nullptr || colon[1] == '\0') { return kDrmFormatModInvalid; }
+    const char* p = colon + 1;
+    if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) { p += 2; }
+    if (*p == '\0') { return kDrmFormatModInvalid; }
+    std::uint64_t value = 0ULL;
+    std::size_t digits = 0U;
+    while (*p != '\0') {
+        const char c = *p++;
+        std::uint64_t nibble = 0ULL;
+        if (c >= '0' && c <= '9') {
+            nibble = static_cast<std::uint64_t>(static_cast<unsigned char>(c)) -
+                     static_cast<std::uint64_t>('0');
+        } else if (c >= 'a' && c <= 'f') {
+            nibble =
+                std::uint64_t{10U} + (static_cast<std::uint64_t>(static_cast<unsigned char>(c)) -
+                                      static_cast<std::uint64_t>('a'));
+        } else if (c >= 'A' && c <= 'F') {
+            nibble =
+                std::uint64_t{10U} + (static_cast<std::uint64_t>(static_cast<unsigned char>(c)) -
+                                      static_cast<std::uint64_t>('A'));
+        } else {
+            return kDrmFormatModInvalid;
+        }
+        if (digits >= 16U) { return kDrmFormatModInvalid; }
+        value = (value << 4U) | nibble;
+        ++digits;
+    }
+    return value;
+}
 
 bool probeGStreamerHwDecoder(GstCodecKind codec, GstHwBackendKind kind) noexcept {
     const GstApi& api = gstApi();
@@ -613,10 +716,17 @@ bool GStreamerHwSession::open(GstCodecKind codec, GstHwBackendKind kind, bool pr
     appsink_ = built.appsink;
     bus_ = built.bus;
     dmaBufPipeline_ = built.zeroCopyDmaBuf;
+    if (dmaBufPipeline_) {
+        samplePool_ = new (std::nothrow) GstSamplePool(api.miniObjectRef, api.miniObjectUnref);
+    }
     return true;
 }
 
 void GStreamerHwSession::close() noexcept {
+    if (samplePool_ != nullptr) {
+        static_cast<GstSamplePool*>(samplePool_)->detachSession();
+        samplePool_ = nullptr;
+    }
     if (pipeline_ == nullptr && bus_ == nullptr) { return; }
     const GstApi& api = gstApi();
     if (api.loaded) {
@@ -685,7 +795,10 @@ GstPullStatus GStreamerHwSession::pullFrame(VideoFrame& dst, std::uint32_t& outF
                     ? VideoColorRange::Full
                     : VideoColorRange::Limited;
     const char* formatStr = api.structureGetString(structure, "format");
-    const bool isP010 = formatStr != nullptr && std::strcmp(formatStr, "P010_10LE") == 0;
+    const char* drmFormatStr = api.structureGetString(structure, "drm-format");
+    const bool isP010 = (formatStr != nullptr && std::strcmp(formatStr, "P010_10LE") == 0) ||
+                        (drmFormatStr != nullptr && std::strncmp(drmFormatStr, "P010", 4U) == 0);
+    const std::uint64_t drmModifier = parseGstDmaBufModifier(drmFormatStr);
     dst.colorSpace = colorimetryIsHdr10(colorimetry) ? dish::screen::VideoColorSpace::Bt2020PqHdr10
                                                      : dish::screen::VideoColorSpace::Bt709Sdr;
 
@@ -698,7 +811,8 @@ GstPullStatus GStreamerHwSession::pullFrame(VideoFrame& dst, std::uint32_t& outF
     const auto uh = static_cast<std::uint32_t>(height);
 
     // Zero-copy DMA-BUF fast path: export directly without CPU readback.
-    if (dmaBufPipeline_ && tryExportGstDmaBuf(api, sample, rawBuf, uw, uh, isP010, dst)) {
+    if (dmaBufPipeline_ && tryExportGstDmaBuf(api, static_cast<GstSamplePool*>(samplePool_), sample,
+                                              rawBuf, uw, uh, isP010, drmModifier, dst)) {
         api.miniObjectUnref(sample);
         return GstPullStatus::Frame;
     }
