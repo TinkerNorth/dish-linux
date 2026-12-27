@@ -35,6 +35,8 @@ inline constexpr std::size_t kProbeMinBytes = 4 + kProbeTokenBytes;
 inline constexpr std::size_t kPongBytes = 32;
 inline constexpr std::size_t kIdleBytes = 12;
 inline constexpr std::size_t kEndBytes = 4;
+inline constexpr std::size_t kCursorHeaderBytes = 12;
+inline constexpr std::size_t kCursorShapeHeaderBytes = 6;
 inline constexpr std::size_t kPingBytes = 16;
 inline constexpr std::size_t kProbeAckBytes = 6 + kProbeTokenBytes;
 inline constexpr std::size_t kReportFixedBytes = 40;
@@ -59,6 +61,7 @@ enum class MediaKind : std::uint8_t {
     Pong = 0x04,
     Idle = 0x05,
     End = 0x06,
+    Cursor = 0x07,
     Ping = 0x81,
     Report = 0x82,
     ProbeAck = 0x83,
@@ -66,6 +69,9 @@ enum class MediaKind : std::uint8_t {
 
 inline constexpr std::uint8_t kVideoFlagKeyframe = 0x01U;
 inline constexpr std::uint8_t kVideoFlagRepair = 0x02U;
+inline constexpr std::uint8_t kVideoFlagHdr10 = 0x04U;
+inline constexpr std::uint8_t kCursorFlagVisible = 0x01U;
+inline constexpr std::uint8_t kCursorFlagHasShape = 0x02U;
 inline constexpr std::uint8_t kAudioFlagRedundant = 0x01U;
 inline constexpr std::uint8_t kReportFlagGap = 0x01U;
 inline constexpr std::uint8_t kReportFlagNeedKeyframe = 0x02U;
@@ -119,17 +125,20 @@ struct ClearHeader {
 
 struct VideoHeader {
     std::uint8_t flags = 0U;
+    std::uint16_t capture10us = 0U; // bytes 2..3 BE (0 = unmeasured/legacy)
     std::uint32_t frame = 0U;
     std::uint32_t refFrame = 0U;
     std::uint32_t frameBytes = 0U;
     std::uint16_t dataShards = 0U;
     std::uint16_t parityShards = 0U;
     std::uint16_t shard = 0U;
+    std::uint16_t encode10us = 0U; // bytes 22..23 BE (0 = unmeasured/legacy)
     std::uint32_t sendTimeUs = 0U;
     std::uint32_t captureAgeUs = 0U;
 
     constexpr bool keyframe() const noexcept { return bits::anySet(flags, kVideoFlagKeyframe); }
     constexpr bool repair() const noexcept { return bits::anySet(flags, kVideoFlagRepair); }
+    constexpr bool hdr10() const noexcept { return bits::anySet(flags, kVideoFlagHdr10); }
 };
 
 struct VideoMessage {
@@ -174,6 +183,23 @@ struct IdleMessage {
 
 struct EndMessage {
     std::uint8_t reason = 0U;
+};
+
+// Optional Protocol 6 additive 0x07 CURSOR downlink message (gated on
+// viewer.cursor == true).
+struct CursorMessage {
+    bool visible = false;
+    bool hasShape = false;
+    std::uint16_t shapeGen = 0U;
+    std::int16_t x = 0;
+    std::int16_t y = 0;
+    std::uint16_t hotspotX = 0U;
+    std::uint16_t hotspotY = 0U;
+    std::uint16_t width = 0U;
+    std::uint16_t height = 0U;
+    std::uint8_t chunkIdx = 0U;
+    std::uint8_t chunkTotal = 0U;
+    std::span<const std::uint8_t> shapeData;
 };
 
 struct PingMessage {
@@ -241,6 +267,9 @@ std::optional<IdleMessage> decodeIdle(std::span<const std::uint8_t> inner) noexc
 
 std::size_t encodeEnd(const EndMessage& end, std::span<std::uint8_t> out) noexcept;
 std::optional<EndMessage> decodeEnd(std::span<const std::uint8_t> inner) noexcept;
+
+std::size_t encodeCursor(const CursorMessage& cursor, std::span<std::uint8_t> out) noexcept;
+std::optional<CursorMessage> decodeCursor(std::span<const std::uint8_t> inner) noexcept;
 
 std::size_t encodePing(const PingMessage& ping, std::span<std::uint8_t> out) noexcept;
 std::optional<PingMessage> decodePing(std::span<const std::uint8_t> inner) noexcept;

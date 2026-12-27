@@ -75,6 +75,7 @@
 #include "UI/Theme.h"
 #include "UI/licenses/LicenseManifest.h"
 
+#include <QColorSpace>
 #include <QDateTime>
 #include <QClipboard>
 #include <QDesktopServices>
@@ -84,13 +85,16 @@
 #include <QLocale>
 #include <QPointer>
 #include <QProcess>
+#include <QScreen>
 #include <QSet>
 #include <QStandardPaths>
 #include <QStyleHints>
+#include <QSurfaceFormat>
 #include <QTimer>
 #include <QUrl>
 #include <QVariantMap>
 #include <QWindow>
+#include <QtGlobal>
 
 #include <algorithm>
 #include <array>
@@ -637,8 +641,6 @@ AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
     if (auto* screen = model_->screenManager()) {
         QObject::connect(screen, &source::screen::ScreenSessionManager::stateChanged, this,
                          &AppViewModel::screenStateChanged);
-        QObject::connect(screen, &source::screen::ScreenSessionManager::frameAvailable, this,
-                         &AppViewModel::screenFrameAvailable);
         QObject::connect(screen, &source::screen::ScreenSessionManager::statsChanged, this,
                          &AppViewModel::screenStatsChanged);
         QObject::connect(screen, &source::screen::ScreenSessionManager::raisePlayWindowRequested,
@@ -2093,6 +2095,31 @@ void AppViewModel::saveWindowGeometry(int width, int height, bool maximized) {
 
 void AppViewModel::activateWindow(QObject* windowObj, const QString& activationToken) {
     dish::source::activateWindow(qobject_cast<QWindow*>(windowObj), activationToken);
+}
+
+void AppViewModel::preparePlayWindowFormat(QObject* windowObj, bool hdrRequested) {
+    auto* window = qobject_cast<QWindow*>(windowObj);
+    if (window == nullptr || window->isVisible()) { return; }
+    QSurfaceFormat fmt = window->format();
+    const QScreen* screen =
+        window->screen() != nullptr ? window->screen() : QGuiApplication::primaryScreen();
+    const bool tenBitDisplay = screen != nullptr && screen->depth() >= 30;
+    if (hdrRequested && tenBitDisplay) {
+        fmt.setRedBufferSize(10);
+        fmt.setGreenBufferSize(10);
+        fmt.setBlueBufferSize(10);
+        fmt.setAlphaBufferSize(2);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+        fmt.setColorSpace(QColorSpace::Bt2100Pq);
+#endif
+    } else {
+        fmt.setRedBufferSize(8);
+        fmt.setGreenBufferSize(8);
+        fmt.setBlueBufferSize(8);
+        fmt.setAlphaBufferSize(8);
+        fmt.setColorSpace(QColorSpace::SRgb);
+    }
+    window->setFormat(fmt);
 }
 
 void AppViewModel::setInitialDeepLink(const reducer::DeepLink& link) { initialDeepLink_ = link; }

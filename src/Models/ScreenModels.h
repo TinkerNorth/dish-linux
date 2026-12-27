@@ -101,6 +101,18 @@ struct StreamVideoDto {
     int width = 0;
     int height = 0;
     int fps = 0;
+    // Additive D-95 stream descriptor fields (empty/defaults on older Satellites).
+    QString hdr;         // "sdr" | "hdr10"
+    int bitDepth = 8;    // 8 | 10
+    QString colorSpace;  // "bt709" | "bt2020pq"
+    QString displayMode; // "virtual_driver_encode" | "virtual_capture" | "physical_mirror"
+    int virtualRefreshHz = 0;
+    bool cursorChannel = false;
+
+    bool isHdr10() const {
+        return hdr.compare(QLatin1String("hdr10"), Qt::CaseInsensitive) == 0 || bitDepth == 10 ||
+               colorSpace.compare(QLatin1String("bt2020pq"), Qt::CaseInsensitive) == 0;
+    }
 
     bool operator==(const StreamVideoDto&) const = default;
 
@@ -112,10 +124,38 @@ struct StreamAudioDto {
     int channels = 2;
     int sampleRate = 48000;
     int frameUs = 5000;
+    // Additive D-95 sound strategy reported by Satellite.
+    QString soundStrategy; // "virtual_sink" | "loopback_shared"
 
     bool operator==(const StreamAudioDto&) const = default;
 
     static StreamAudioDto fromJson(const QJsonObject& obj);
+};
+
+// Additive D-95 live per-stage telemetry snapshot under GET /api/screen `stream.telemetry`.
+struct StreamTelemetryDto {
+    std::uint32_t captureUs = 0U;
+    std::uint32_t encodeUs = 0U;
+    std::uint32_t hostQueueUs = 0U;
+    std::uint32_t networkRttUs = 0U;
+    std::uint32_t clientDecodeUs = 0U;
+    std::uint32_t clientPipelineUs = 0U;
+    int fps = 0;
+    std::uint64_t bitrateBps = 0ULL;
+    std::uint64_t targetBitrateBps = 0ULL;
+    std::optional<std::uint32_t> lossPerMillion;
+    QString codec;
+    QString hdr;
+    QString displayMode;
+    QString strategyActive;
+    QString soundStrategyActive;
+    QString encoderName;
+    bool softwareEncoder = false;
+    bool hasSoftwareEncoder = false;
+
+    bool operator==(const StreamTelemetryDto&) const = default;
+
+    static StreamTelemetryDto fromJson(const QJsonObject& obj);
 };
 
 struct ScreenStreamDto {
@@ -128,6 +168,7 @@ struct ScreenStreamDto {
     std::optional<StreamAudioDto> audio;
     int reportEveryFrames = 1;
     std::uint32_t maxFrameBytes = 4U * 1024U * 1024U;
+    std::optional<StreamTelemetryDto> telemetry;
 
     bool operator==(const ScreenStreamDto&) const = default;
 
@@ -217,6 +258,7 @@ struct ViewerVideoOfferDto {
     int maxWidth = 1920;
     int maxHeight = 1080;
     int maxFps = 60;
+    bool hdr10 = false;
 
     QJsonObject toJson() const;
 };
@@ -225,6 +267,8 @@ struct ViewerDisplayOfferDto {
     int width = 1920;
     int height = 1080;
     int refreshHz = 60;
+    bool hdr10 = false;
+    int maxLuminanceNits = 0;
 
     QJsonObject toJson() const;
 };
@@ -244,6 +288,7 @@ struct ViewerOfferDto {
     ViewerAudioOfferDto audio;
     QStringList aead;
     QString link = QStringLiteral("wifi"); // wifi | ethernet | usb
+    bool cursor = false;
 
     QJsonObject toJson() const;
 };

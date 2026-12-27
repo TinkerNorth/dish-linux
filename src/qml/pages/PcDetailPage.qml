@@ -943,7 +943,46 @@ Kit.Page {
                             }
                         }
 
-                        // 5. Picture stats while showing locally
+                        // 5. Host pipeline (D-95, read-only; omitted on older Satellites)
+                        ColumnLayout {
+                            visible: page.screenSection.allowed === true
+                                     && page.screenSection.hostPipelineVisible === true
+                                     && page.hostPipelineSummary().length > 0
+                            Layout.fillWidth: true
+                            spacing: Tokens.s1
+
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: page.compactRows ? 1 : 2
+                                columnSpacing: Tokens.s4
+                                rowSpacing: Tokens.s1
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: qsTr("Host pipeline")
+                                    color: Theme.onSurface
+                                    font.pixelSize: Tokens.textBase
+                                }
+                                Label {
+                                    Layout.fillWidth: page.compactRows
+                                    text: page.hostPipelineSummary()
+                                    color: Theme.muted
+                                    font.pixelSize: Tokens.textDetail
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+
+                            Label {
+                                visible: page.screenSection.hostPipelineSoftwareEncoder === true
+                                Layout.fillWidth: true
+                                text: qsTr("Using software encoding on the PC.")
+                                color: Theme.muted
+                                font.pixelSize: Tokens.textDetail
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+
+                        // 6. Picture stats while showing locally
                         GridLayout {
                             visible: page.screenSection.showingHere === true
                                      && String(page.screenSection.pictureStats || "").length > 0
@@ -1379,6 +1418,26 @@ Kit.Page {
                        ? Number(page.detail.hostEpoch) : -1;
         if (applied >= 0 && hostEp >= 0)
             parts.push(qsTr("epoch %1/%2").arg(applied).arg(hostEp));
+        return parts.join(" · ");
+    }
+
+    function hostPipelineSummary() {
+        const parts = [];
+        const disp = String(page.screenSection.hostPipelineDisplay || "");
+        if (disp === "virtualDisplay")
+            parts.push(qsTr("Virtual display"));
+        else if (disp === "physicalMonitor")
+            parts.push(qsTr("Physical monitor"));
+        const hdr = String(page.screenSection.hostPipelineHdr || "");
+        if (hdr === "hdr10")
+            parts.push(qsTr("HDR10"));
+        else if (hdr === "sdr")
+            parts.push(qsTr("SDR"));
+        const snd = String(page.screenSection.hostPipelineSound || "");
+        if (snd === "virtualSound")
+            parts.push(qsTr("Virtual sound"));
+        else if (snd === "sharedSpeakers")
+            parts.push(qsTr("Shared speakers"));
         return parts.join(" · ");
     }
 

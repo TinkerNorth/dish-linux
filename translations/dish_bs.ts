@@ -4983,6 +4983,14 @@
         <translation>Uz ekran</translation>
     </message>
     <message>
+        <source>Host pipeline</source>
+        <translation>Putanja računara</translation>
+    </message>
+    <message>
+        <source>Using software encoding on the PC.</source>
+        <translation>Koristi se softversko kodiranje na računaru.</translation>
+    </message>
+    <message>
         <source>Picture</source>
         <translation>Slika</translation>
     </message>
@@ -5205,6 +5213,30 @@
     <message>
         <source>epoch %1/%2</source>
         <translation>epoha %1/%2</translation>
+    </message>
+    <message>
+        <source>Virtual display</source>
+        <translation>Virtuelni ekran</translation>
+    </message>
+    <message>
+        <source>Physical monitor</source>
+        <translation>Fizički monitor</translation>
+    </message>
+    <message>
+        <source>HDR10</source>
+        <translation>HDR10</translation>
+    </message>
+    <message>
+        <source>SDR</source>
+        <translation>SDR</translation>
+    </message>
+    <message>
+        <source>Virtual sound</source>
+        <translation>Virtuelni zvuk</translation>
+    </message>
+    <message>
+        <source>Shared speakers</source>
+        <translation>Dijeljeni zvučnici</translation>
     </message>
     <message>
         <source>Not supported on Moonlight</source>

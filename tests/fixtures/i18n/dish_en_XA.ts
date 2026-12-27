@@ -6,6 +6,11 @@
 <context>
     <name>Dish</name>
     <message>
+        <source>Active bindings</source>
+        <extracomment>Key: dish.active_bindings.</extracomment>
+        <translation>[Àçţîṽé ƀîñðîñĝšàéîö]</translation>
+    </message>
+    <message>
         <source>Adaptive triggers</source>
         <extracomment>Key: dish.adaptive_triggers.</extracomment>
         <translation>[Àðàþţîṽé ţŕîĝĝéŕšàéîöû]</translation>
@@ -26,9 +31,19 @@
         <translation>[Àðð à çöñţŕöļļéŕàéîöû]</translation>
     </message>
     <message>
-        <source>Allow</source>
-        <extracomment>Key: dish.allow. At most 5 characters (width budget on the card).</extracomment>
-        <translation>[Àļļöŵ]</translation>
+        <source>All apps</source>
+        <extracomment>Key: dish.all_apps.</extracomment>
+        <translation>[Àļļ àþþšàé]</translation>
+    </message>
+    <message>
+        <source>Allowed</source>
+        <extracomment>Key: dish.allowed.</extracomment>
+        <translation>[Àļļöŵéðà]</translation>
+    </message>
+    <message>
+        <source>Also stops the screen on %1.</source>
+        <extracomment>Key: dish.also_stops_the_screen_on_s.</extracomment>
+        <translation>[Àļšö šţöþš ţĥé šçŕééñ öñ %1.àéîöûýàéîö]</translation>
     </message>
     <message>
         <source>Another device took over</source>
@@ -36,9 +51,34 @@
         <translation>[Àñöţĥéŕ ðéṽîçé ţööķ öṽéŕàéîöûýàé]</translation>
     </message>
     <message>
+        <source>Another device took the sound</source>
+        <extracomment>Key: dish.another_device_took_the_sound.</extracomment>
+        <translation>[Àñöţĥéŕ ðéṽîçé ţööķ ţĥé šöûñðàéîöûýàéîö]</translation>
+    </message>
+    <message>
+        <source>App closed</source>
+        <extracomment>Key: dish.app_closed.</extracomment>
+        <translation>[Àþþ çļöšéðàé]</translation>
+    </message>
+    <message>
+        <source>Apps</source>
+        <extracomment>Key: dish.apps.</extracomment>
+        <translation>[Àþþš]</translation>
+    </message>
+    <message>
         <source>Asleep or off the network</source>
         <extracomment>Key: dish.asleep_or_off_the_network. At most 30 characters (Windows: 31, Linux: 30; narrowest width budget on the card).</extracomment>
         <translation>[Àšļééþ öŕ öƒƒ ţĥé ñéţŵöŕķàéîöûýàé]</translation>
+    </message>
+    <message>
+        <source>Available connections</source>
+        <extracomment>Key: dish.available_connections.</extracomment>
+        <translation>[Àṽàîļàƀļé çöññéçţîöñšàéîöûýà]</translation>
+    </message>
+    <message>
+        <source>Available controllers</source>
+        <extracomment>Key: dish.available_controllers.</extracomment>
+        <translation>[Àṽàîļàƀļé çöñţŕöļļéŕšàéîöûýà]</translation>
     </message>
     <message>
         <source>Battery</source>
@@ -81,6 +121,31 @@
         <translation>[Çĥéçķîñĝ…àé]</translation>
     </message>
     <message>
+        <source>Close</source>
+        <extracomment>Key: dish.close.</extracomment>
+        <translation>[Çļöšé]</translation>
+    </message>
+    <message>
+        <source>Close app</source>
+        <extracomment>Key: dish.close_app.</extracomment>
+        <translation>[Çļöšé àþþàé]</translation>
+    </message>
+    <message>
+        <source>Close %1?</source>
+        <extracomment>Key: dish.close_s.</extracomment>
+        <translation>[Çļöšé %1?àé]</translation>
+    </message>
+    <message>
+        <source>Closing…</source>
+        <extracomment>Key: dish.closing.</extracomment>
+        <translation>[Çļöšîñĝ…àé]</translation>
+    </message>
+    <message>
+        <source>Collapse session controls</source>
+        <extracomment>Key: dish.collapse_session_controls.</extracomment>
+        <translation>[Çöļļàþšé šéššîöñ çöñţŕöļšàéîöûýàé]</translation>
+    </message>
+    <message>
         <source>Confirm code on the PC</source>
         <extracomment>Key: dish.confirm_code_on_the_pc. At most 29 characters (Windows: 30, Linux: 29; narrowest width budget on the card).</extracomment>
         <translation>[Çöñƒîŕɱ çöðé öñ ţĥé ÞÇàéîöûýà]</translation>
@@ -116,14 +181,39 @@
         <translation>[Çöñţŕöļļéŕàé]</translation>
     </message>
     <message>
+        <source>Controls</source>
+        <extracomment>Key: dish.controls.</extracomment>
+        <translation>[Çöñţŕöļšàé]</translation>
+    </message>
+    <message>
         <source>Couldn't apply</source>
         <extracomment>Key: dish.couldn_t_apply.</extracomment>
         <translation>[Çöûļðñ'ţ àþþļýàéîö]</translation>
     </message>
     <message>
+        <source>Couldn't play the sound</source>
+        <extracomment>Key: dish.couldn_t_play_the_sound.</extracomment>
+        <translation>[Çöûļðñ'ţ þļàý ţĥé šöûñðàéîöûýàé]</translation>
+    </message>
+    <message>
+        <source>Couldn't show the screen</source>
+        <extracomment>Key: dish.couldn_t_show_the_screen. At most 33 characters (width budget on the card).</extracomment>
+        <translation>[Çöûļðñ'ţ šĥöŵ ţĥé šçŕééñàéîöûýàé]</translation>
+    </message>
+    <message>
+        <source>Couldn't start</source>
+        <extracomment>Key: dish.couldn_t_start.</extracomment>
+        <translation>[Çöûļðñ'ţ šţàŕţàéîö]</translation>
+    </message>
+    <message>
         <source>Custom connection</source>
         <extracomment>Key: dish.custom_connection.</extracomment>
         <translation>[Çûšţöɱ çöññéçţîöñàéîöû]</translation>
+    </message>
+    <message>
+        <source>Desktop</source>
+        <extracomment>Key: dish.desktop.</extracomment>
+        <translation>[Ðéšķţöþà]</translation>
     </message>
     <message>
         <source>Direct available</source>
@@ -156,6 +246,21 @@
         <translation>[Éñţéŕ ţĥé ÞÎÑ ƒŕöɱ ţĥé ÞÇàéîöûýàé]</translation>
     </message>
     <message>
+        <source>Exit full screen</source>
+        <extracomment>Key: dish.exit_full_screen.</extracomment>
+        <translation>[Éẋîţ ƒûļļ šçŕééñàéîöû]</translation>
+    </message>
+    <message>
+        <source>Expand session controls</source>
+        <extracomment>Key: dish.expand_session_controls.</extracomment>
+        <translation>[Éẋþàñð šéššîöñ çöñţŕöļšàéîöûýàé]</translation>
+    </message>
+    <message>
+        <source>Extended buttons</source>
+        <extracomment>Key: dish.extended_buttons.</extracomment>
+        <translation>[Éẋţéñðéð ƀûţţöñšàéîöû]</translation>
+    </message>
+    <message>
         <source>Forget</source>
         <extracomment>Key: dish.forget.</extracomment>
         <translation>[Ƒöŕĝéţà]</translation>
@@ -176,14 +281,49 @@
         <translation>[Ƒŕéé]</translation>
     </message>
     <message>
+        <source>From PC</source>
+        <extracomment>Key: dish.from_pc.</extracomment>
+        <translation>[Ƒŕöɱ ÞÇà]</translation>
+    </message>
+    <message>
         <source>Full</source>
         <extracomment>Key: dish.full.</extracomment>
         <translation>[Ƒûļļ]</translation>
     </message>
     <message>
+        <source>Full screen</source>
+        <extracomment>Key: dish.full_screen.</extracomment>
+        <translation>[Ƒûļļ šçŕééñàéî]</translation>
+    </message>
+    <message>
+        <source>Gamepad</source>
+        <extracomment>Key: dish.gamepad.</extracomment>
+        <translation>[Ĝàɱéþàðà]</translation>
+    </message>
+    <message>
+        <source>Haptic audio</source>
+        <extracomment>Key: dish.haptic_audio.</extracomment>
+        <translation>[Ĥàþţîç àûðîöàéî]</translation>
+    </message>
+    <message>
+        <source>HDR10</source>
+        <extracomment>Key: dish.hdr10.</extracomment>
+        <translation>[ĤÐŔ10]</translation>
+    </message>
+    <message>
+        <source>Host pipeline</source>
+        <extracomment>Key: dish.host_pipeline.</extracomment>
+        <translation>[Ĥöšţ þîþéļîñéàéîö]</translation>
+    </message>
+    <message>
         <source>How to update</source>
         <extracomment>Key: dish.how_to_update. At most 15 characters (Windows: 16, Linux: 15; narrowest width budget on the card).</extracomment>
         <translation>[Ĥöŵ ţö ûþðàţéàéîö]</translation>
+    </message>
+    <message>
+        <source>Input</source>
+        <extracomment>Key: dish.input.</extracomment>
+        <translation>[Îñþûţ]</translation>
     </message>
     <message>
         <source>Install Satellite on a PC, or add a Moonlight host.</source>
@@ -206,9 +346,19 @@
         <translation>[Ļîĝĥţ ƀàŕàé]</translation>
     </message>
     <message>
+        <source>Looking for TVs…</source>
+        <extracomment>Key: dish.looking_for_tvs.</extracomment>
+        <translation>[Ļööķîñĝ ƒöŕ ŢṼš…àéîöû]</translation>
+    </message>
+    <message>
         <source>Manage connections</source>
         <extracomment>Key: dish.manage_connections.</extracomment>
         <translation>[Ṁàñàĝé çöññéçţîöñšàéîöûý]</translation>
+    </message>
+    <message>
+        <source>Mic mute LED</source>
+        <extracomment>Key: dish.mic_mute_led.</extracomment>
+        <translation>[Ṁîç ɱûţé ĻÉÐàéî]</translation>
     </message>
     <message>
         <source>Microphone</source>
@@ -244,6 +394,11 @@
         <source>Motion stopped</source>
         <extracomment>Key: dish.motion_stopped.</extracomment>
         <translation>[Ṁöţîöñ šţöþþéðàéîö]</translation>
+    </message>
+    <message>
+        <source>Mouse</source>
+        <extracomment>Key: dish.mouse.</extracomment>
+        <translation>[Ṁöûšé]</translation>
     </message>
     <message>
         <source>Mouse control is off</source>
@@ -286,6 +441,16 @@
         <translation>[Ñö çöñţŕöļļéŕš ýéţàéîöûý]</translation>
     </message>
     <message>
+        <source>No controls</source>
+        <extracomment>Key: dish.no_controls.</extracomment>
+        <translation>[Ñö çöñţŕöļšàéî]</translation>
+    </message>
+    <message>
+        <source>No feedback</source>
+        <extracomment>Key: dish.no_feedback.</extracomment>
+        <translation>[Ñö ƒééðƀàçķàéî]</translation>
+    </message>
+    <message>
         <source>No free slot</source>
         <extracomment>Key: dish.no_free_slot.</extracomment>
         <translation>[Ñö ƒŕéé šļöţàéî]</translation>
@@ -294,6 +459,11 @@
         <source>No PCs yet</source>
         <extracomment>Key: dish.no_pcs_yet.</extracomment>
         <translation>[Ñö ÞÇš ýéţàé]</translation>
+    </message>
+    <message>
+        <source>No TVs found</source>
+        <extracomment>Key: dish.no_tvs_found.</extracomment>
+        <translation>[Ñö ŢṼš ƒöûñðàéî]</translation>
     </message>
     <message>
         <source>Not available</source>
@@ -316,9 +486,24 @@
         <translation>[Ñöţ þàîŕéð ýéţàéîö]</translation>
     </message>
     <message>
+        <source>Off</source>
+        <extracomment>Key: dish.off.</extracomment>
+        <translation>[Öƒƒ]</translation>
+    </message>
+    <message>
         <source>Offline</source>
         <extracomment>Key: dish.offline.</extracomment>
         <translation>[Öƒƒļîñéà]</translation>
+    </message>
+    <message>
+        <source>On another device</source>
+        <extracomment>Key: dish.on_another_device.</extracomment>
+        <translation>[Öñ àñöţĥéŕ ðéṽîçéàéîöû]</translation>
+    </message>
+    <message>
+        <source>On %1</source>
+        <extracomment>Key: dish.on_s.</extracomment>
+        <translation>[Öñ] %1</translation>
     </message>
     <message>
         <source>Online</source>
@@ -334,6 +519,11 @@
         <source>Open binding</source>
         <extracomment>Key: dish.open_binding.</extracomment>
         <translation>[Öþéñ ƀîñðîñĝàéî]</translation>
+    </message>
+    <message>
+        <source>Open Settings in Satellite on the PC to see why.</source>
+        <extracomment>Key: dish.open_settings_in_satellite_on_the_pc_to_see_why.</extracomment>
+        <translation>[Öþéñ Šéţţîñĝš îñ Šàţéļļîţé öñ ţĥé ÞÇ ţö šéé ŵĥý.àéîöûýàéîöûàéîöûýà]</translation>
     </message>
     <message>
         <source>Pair</source>
@@ -379,6 +569,46 @@
         <source>PC is busy</source>
         <extracomment>Key: dish.pc_is_busy.</extracomment>
         <translation>[ÞÇ îš ƀûšýàé]</translation>
+    </message>
+    <message>
+        <source>PC sound</source>
+        <extracomment>Key: dish.pc_sound.</extracomment>
+        <translation>[ÞÇ šöûñðàé]</translation>
+    </message>
+    <message>
+        <source>Physical monitor</source>
+        <extracomment>Key: dish.physical_monitor.</extracomment>
+        <translation>[Þĥýšîçàļ ɱöñîţöŕàéîöû]</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <extracomment>Key: dish.picture.</extracomment>
+        <translation>[Þîçţûŕéà]</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <extracomment>Key: dish.play.</extracomment>
+        <translation>[Þļàý]</translation>
+    </message>
+    <message>
+        <source>Play %1 on %2</source>
+        <extracomment>Key: dish.play_s_on_s.</extracomment>
+        <translation>[Þļàý %1 öñ %2àéîö]</translation>
+    </message>
+    <message>
+        <source>Play %1 on %2, shown on another device</source>
+        <extracomment>Key: dish.play_s_on_s_shown_on_another_device.</extracomment>
+        <translation>[Þļàý %1 öñ %2, šĥöŵñ öñ àñöţĥéŕ ðéṽîçéàéîöûýàéîöûàéî]</translation>
+    </message>
+    <message>
+        <source>Play %1 on %2, shown on %3</source>
+        <extracomment>Key: dish.play_s_on_s_shown_on_s.</extracomment>
+        <translation>[Þļàý %1 öñ %2, šĥöŵñ öñ %3àéîöûýàéîö]</translation>
+    </message>
+    <message>
+        <source>Player LEDs</source>
+        <extracomment>Key: dish.player_leds.</extracomment>
+        <translation>[Þļàýéŕ ĻÉÐšàéî]</translation>
     </message>
     <message>
         <source>Pointer</source>
@@ -437,6 +667,11 @@
         <translation>[Ŕûɱƀļéà]</translation>
     </message>
     <message>
+        <source>Running</source>
+        <extracomment>Key: dish.running.</extracomment>
+        <translation>[Ŕûññîñĝà]</translation>
+    </message>
+    <message>
         <source>Satellite</source>
         <extracomment>Key: dish.satellite.</extracomment>
         <translation>[Šàţéļļîţéàé]</translation>
@@ -455,6 +690,36 @@
         <source>Scan again</source>
         <extracomment>Key: dish.scan_again.</extracomment>
         <translation>[Šçàñ àĝàîñàé]</translation>
+    </message>
+    <message>
+        <source>Screen</source>
+        <extracomment>Key: dish.screen.</extracomment>
+        <translation>[Šçŕééñà]</translation>
+    </message>
+    <message>
+        <source>Screen and sound</source>
+        <extracomment>Key: dish.screen_and_sound.</extracomment>
+        <translation>[Šçŕééñ àñð šöûñðàéîöû]</translation>
+    </message>
+    <message>
+        <source>Screen not available</source>
+        <extracomment>Key: dish.screen_not_available.</extracomment>
+        <translation>[Šçŕééñ ñöţ àṽàîļàƀļéàéîöûý]</translation>
+    </message>
+    <message>
+        <source>Screen not supported</source>
+        <extracomment>Key: dish.screen_not_supported.</extracomment>
+        <translation>[Šçŕééñ ñöţ šûþþöŕţéðàéîöûý]</translation>
+    </message>
+    <message>
+        <source>Screen off on the PC</source>
+        <extracomment>Key: dish.screen_off_on_the_pc.</extracomment>
+        <translation>[Šçŕééñ öƒƒ öñ ţĥé ÞÇàéîöûý]</translation>
+    </message>
+    <message>
+        <source>SDR</source>
+        <extracomment>Key: dish.sdr.</extracomment>
+        <translation>[ŠÐŔ]</translation>
     </message>
     <message>
         <source>Security identity changed</source>
@@ -482,9 +747,74 @@
         <translation>[Šéššîöñ éñðéðàéîö]</translation>
     </message>
     <message>
+        <source>Shared speakers</source>
+        <extracomment>Key: dish.shared_speakers.</extracomment>
+        <translation>[Šĥàŕéð šþéàķéŕšàéîö]</translation>
+    </message>
+    <message>
+        <source>Show here</source>
+        <extracomment>Key: dish.show_here.</extracomment>
+        <translation>[Šĥöŵ ĥéŕéàé]</translation>
+    </message>
+    <message>
+        <source>Show on</source>
+        <extracomment>Key: dish.show_on.</extracomment>
+        <translation>[Šĥöŵ öñà]</translation>
+    </message>
+    <message>
+        <source>Showing here</source>
+        <extracomment>Key: dish.showing_here.</extracomment>
+        <translation>[Šĥöŵîñĝ ĥéŕéàéî]</translation>
+    </message>
+    <message>
         <source>Slot</source>
         <extracomment>Key: dish.slot.</extracomment>
         <translation>[Šļöţ]</translation>
+    </message>
+    <message>
+        <source>Software encoding</source>
+        <extracomment>Key: dish.software_encoding.</extracomment>
+        <translation>[Šöƒţŵàŕé éñçöðîñĝàéîöû]</translation>
+    </message>
+    <message>
+        <source>Sound</source>
+        <extracomment>Key: dish.sound.</extracomment>
+        <translation>[Šöûñð]</translation>
+    </message>
+    <message>
+        <source>Sound connection lost</source>
+        <extracomment>Key: dish.sound_connection_lost.</extracomment>
+        <translation>[Šöûñð çöññéçţîöñ ļöšţàéîöûýà]</translation>
+    </message>
+    <message>
+        <source>Sound here</source>
+        <extracomment>Key: dish.sound_here.</extracomment>
+        <translation>[Šöûñð ĥéŕéàé]</translation>
+    </message>
+    <message>
+        <source>Sound not supported</source>
+        <extracomment>Key: dish.sound_not_supported.</extracomment>
+        <translation>[Šöûñð ñöţ šûþþöŕţéðàéîöûý]</translation>
+    </message>
+    <message>
+        <source>Sound off</source>
+        <extracomment>Key: dish.sound_off.</extracomment>
+        <translation>[Šöûñð öƒƒàé]</translation>
+    </message>
+    <message>
+        <source>Sound on %1</source>
+        <extracomment>Key: dish.sound_on_s.</extracomment>
+        <translation>[Šöûñð öñ %1àéî]</translation>
+    </message>
+    <message>
+        <source>Sound stopped</source>
+        <extracomment>Key: dish.sound_stopped.</extracomment>
+        <translation>[Šöûñð šţöþþéðàéîö]</translation>
+    </message>
+    <message>
+        <source>Sound with the screen</source>
+        <extracomment>Key: dish.sound_with_the_screen.</extracomment>
+        <translation>[Šöûñð ŵîţĥ ţĥé šçŕééñàéîöûýà]</translation>
     </message>
     <message>
         <source>Speaker</source>
@@ -497,6 +827,11 @@
         <translation>[Šþéàķéŕ îšñ'ţ þļàýîñĝàéîöûýà]</translation>
     </message>
     <message>
+        <source>Starting…</source>
+        <extracomment>Key: dish.starting.</extracomment>
+        <translation>[Šţàŕţîñĝ…àé]</translation>
+    </message>
+    <message>
         <source>Steam BLE</source>
         <extracomment>Key: dish.steam_ble.</extracomment>
         <translation>[Šţéàɱ ßĻÉàé]</translation>
@@ -505,6 +840,26 @@
         <source>Sticks &amp; buttons</source>
         <extracomment>Key: dish.sticks_buttons.</extracomment>
         <translation>[Šţîçķš &amp; ƀûţţöñšàéîöû]</translation>
+    </message>
+    <message>
+        <source>Still running</source>
+        <extracomment>Key: dish.still_running.</extracomment>
+        <translation>[Šţîļļ ŕûññîñĝàéîö]</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <extracomment>Key: dish.stop.</extracomment>
+        <translation>[Šţöþ]</translation>
+    </message>
+    <message>
+        <source>Stop playing the sound</source>
+        <extracomment>Key: dish.stop_playing_the_sound.</extracomment>
+        <translation>[Šţöþ þļàýîñĝ ţĥé šöûñðàéîöûýà]</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <extracomment>Key: dish.stopped.</extracomment>
+        <translation>[Šţöþþéðà]</translation>
     </message>
     <message>
         <source>Stopped responding</source>
@@ -527,14 +882,54 @@
         <translation>[Šŵîţçĥà]</translation>
     </message>
     <message>
+        <source>The PC asks the app to close. Anything not saved in the app may be lost.</source>
+        <extracomment>Key: dish.the_pc_asks_the_app_to_close_anything_not_saved_in_the_app_may.</extracomment>
+        <translation>[Ţĥé ÞÇ àšķš ţĥé àþþ ţö çļöšé. Àñýţĥîñĝ ñöţ šàṽéð îñ ţĥé àþþ ɱàý ƀé ļöšţ.àéîöûýàéîöûàéîöûýàéîöûàéîöû]</translation>
+    </message>
+    <message>
         <source>The PC forgot this device</source>
         <extracomment>Key: dish.the_pc_forgot_this_device. At most 30 characters (Windows: 31, Linux: 30; narrowest width budget on the card).</extracomment>
         <translation>[Ţĥé ÞÇ ƒöŕĝöţ ţĥîš ðéṽîçéàéîöûýàé]</translation>
     </message>
     <message>
+        <source>The picture stops here. The app keeps running.</source>
+        <extracomment>Key: dish.the_picture_stops_here_the_app_keeps_running.</extracomment>
+        <translation>[Ţĥé þîçţûŕé šţöþš ĥéŕé. Ţĥé àþþ ķééþš ŕûññîñĝ.àéîöûýàéîöûàéîöûý]</translation>
+    </message>
+    <message>
+        <source>The picture stops on every device when it has closed.</source>
+        <extracomment>Key: dish.the_picture_stops_on_every_device_when_it_has_closed.</extracomment>
+        <translation>[Ţĥé þîçţûŕé šţöþš öñ éṽéŕý ðéṽîçé ŵĥéñ îţ ĥàš çļöšéð.àéîöûýàéîöûàéîöûýàéî]</translation>
+    </message>
+    <message>
+        <source>The screen stays on %1.</source>
+        <extracomment>Key: dish.the_screen_stays_on_s.</extracomment>
+        <translation>[Ţĥé šçŕééñ šţàýš öñ %1.àéîöûýàé]</translation>
+    </message>
+    <message>
+        <source>This PC</source>
+        <extracomment>Key: dish.this_pc.</extracomment>
+        <translation>[Ţĥîš ÞÇà]</translation>
+    </message>
+    <message>
+        <source>To PC</source>
+        <extracomment>Key: dish.to_pc.</extracomment>
+        <translation>[Ţö ÞÇ]</translation>
+    </message>
+    <message>
         <source>Touchpad</source>
         <extracomment>Key: dish.touchpad.</extracomment>
         <translation>[Ţöûçĥþàðàé]</translation>
+    </message>
+    <message>
+        <source>Trackpads</source>
+        <extracomment>Key: dish.trackpads.</extracomment>
+        <translation>[Ţŕàçķþàðšàé]</translation>
+    </message>
+    <message>
+        <source>Trigger rumble</source>
+        <extracomment>Key: dish.trigger_rumble.</extracomment>
+        <translation>[Ţŕîĝĝéŕ ŕûɱƀļéàéîö]</translation>
     </message>
     <message>
         <source>Try again</source>
@@ -547,9 +942,19 @@
         <translation>[Ţŕý àĝàîñ îñ à ɱöɱéñţàéîöûýà]</translation>
     </message>
     <message>
+        <source>Turn on "Allow screen and sound" in Satellite on the PC.</source>
+        <extracomment>Key: dish.turn_on_allow_screen_and_sound_in_satellite_on_the_pc.</extracomment>
+        <translation>[Ţûŕñ öñ "Àļļöŵ šçŕééñ àñð šöûñð" îñ Šàţéļļîţé öñ ţĥé ÞÇ.àéîöûýàéîöûàéîöûýàéîö]</translation>
+    </message>
+    <message>
         <source>Unbind</source>
         <extracomment>Key: dish.unbind.</extracomment>
         <translation>[Ûñƀîñðà]</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <extracomment>Key: dish.undo.</extracomment>
+        <translation>[Ûñðö]</translation>
     </message>
     <message>
         <source>Update Dish</source>
@@ -577,6 +982,21 @@
         <translation>[ÛŠß · Šţàñðàŕðàéîö]</translation>
     </message>
     <message>
+        <source>Using software encoding on the PC.</source>
+        <extracomment>Key: dish.using_software_encoding_on_the_pc.</extracomment>
+        <translation>[Ûšîñĝ šöƒţŵàŕé éñçöðîñĝ öñ ţĥé ÞÇ.àéîöûýàéîöûà]</translation>
+    </message>
+    <message>
+        <source>Virtual display</source>
+        <extracomment>Key: dish.virtual_display.</extracomment>
+        <translation>[Ṽîŕţûàļ ðîšþļàýàéîö]</translation>
+    </message>
+    <message>
+        <source>Virtual sound</source>
+        <extracomment>Key: dish.virtual_sound.</extracomment>
+        <translation>[Ṽîŕţûàļ šöûñðàéîö]</translation>
+    </message>
+    <message>
         <source>Waiting</source>
         <extracomment>Key: dish.waiting.</extracomment>
         <translation>[Ŵàîţîñĝà]</translation>
@@ -595,6 +1015,19 @@
         <source>Wired or Bluetooth.</source>
         <extracomment>Key: dish.wired_or_bluetooth.</extracomment>
         <translation>[Ŵîŕéð öŕ ßļûéţööţĥ.àéîöûý]</translation>
+    </message>
+    <message>
+        <source>With the screen</source>
+        <extracomment>Key: dish.with_the_screen.</extracomment>
+        <translation>[Ŵîţĥ ţĥé šçŕééñàéîö]</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n controllers bound to %1</source>
+        <extracomment>Key: dish.n_controllers_bound_to_s.</extracomment>
+        <translation>
+            <numerusform>[%n çöñţŕöļļéŕ ƀöûñð ţö %1àéîöûýàé]</numerusform>
+            <numerusform>[%n çöñţŕöļļéŕš ƀöûñð ţö %1àéîöûýàéî]</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%n features need Direct</source>
@@ -663,6 +1096,11 @@
             <numerusform>[%n šöûŕçéàé]</numerusform>
             <numerusform>[%n šöûŕçéšàé]</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>%1 bound to %2</source>
+        <extracomment>Key: dish.s_bound_to_s.</extracomment>
+        <translation>[%1 ƀöûñð ţö %2àéîöû]</translation>
     </message>
 </context>
 </TS>

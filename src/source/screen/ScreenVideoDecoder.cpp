@@ -3,6 +3,8 @@
 
 #include "source/screen/ScreenVideoDecoder.h"
 
+#include "core/screen/HdrColorMath.h"
+#include "core/thread/MpscQueue.h"
 #include "core/thread/TrackedMutex.h"
 #include "source/screen/GStreamerHwDecoder.h"
 
@@ -19,6 +21,7 @@
 #include <cstring>
 #include <limits>
 #include <memory>
+#include <new>
 #include <optional>
 #include <string>
 #include <thread>
@@ -411,10 +414,23 @@ std::vector<std::uint8_t> makeHevcProbePacket() {
     };
 }
 
-bool probeVulkanDecodeSupport(VideoCodecId codecId, OpenedCodec& probe) noexcept {
+// Minimal valid 16x16 HEVC Main10 (10-bit 4:2:0, BT.2020 + SMPTE ST 2084 PQ
+// VUI) Annex-B VPS + SPS + PPS + IDR_N_LP slice used to probe whether a Linux
+// hardware decoder (Vulkan Video / VA-API / NVDEC) supports HEVC Main10 + P010.
+std::vector<std::uint8_t> makeHevcMain10ProbePacket() {
+    return {
+        0x00, 0x00, 0x00, 0x01, 0x40, 0x01, 0x0C, 0x01, 0xFF, 0xFF, 0x02, 0x20, 0x00, 0x00,
+        0x03, 0x00, 0x90, 0x00, 0x00, 0x03, 0x00, 0x00, 0x03, 0x00, 0x1E, 0x95, 0x98, 0x09,
+        0x00, 0x00, 0x00, 0x01, 0x42, 0x01, 0x01, 0x02, 0x20, 0x00, 0x00, 0x03, 0x00, 0x90,
+        0x00, 0x00, 0x03, 0x00, 0x00, 0x03, 0x00, 0x1E, 0xA0, 0x88, 0x44, 0xD9, 0x65, 0x66,
+        0xAB, 0xCA, 0xF0, 0x16, 0xA1, 0x22, 0x01, 0x20, 0x80, 0x00, 0x00, 0x03, 0x00, 0x80,
+        0x00, 0x00, 0x0C, 0x84, 0x00, 0x00, 0x00, 0x01, 0x44, 0x01, 0xC1, 0x73, 0xD0, 0x89,
+        0x00, 0x00, 0x00, 0x01, 0x28, 0x01, 0xAF, 0x1D, 0x80, 0xEE, 0x23, 0x8C, 0x24,
+    };
+}
+
+bool probeHwPacketDecode(OpenedCodec& probe, std::vector<std::uint8_t> data) noexcept {
     if (probe.ctx == nullptr || probe.hwState == nullptr) { return false; }
-    std::vector<std::uint8_t> data =
-        codecId == VideoCodecId::Hevc ? makeHevcProbePacket() : makeH264ProbePacket();
     data.resize(data.size() + AV_INPUT_BUFFER_PADDING_SIZE, 0U);
 
     AVPacket* pkt = av_packet_alloc();
@@ -438,6 +454,12 @@ bool probeVulkanDecodeSupport(VideoCodecId codecId, OpenedCodec& probe) noexcept
     av_frame_free(&frame);
     av_packet_free(&pkt);
     return ok;
+}
+
+bool probeVulkanDecodeSupport(VideoCodecId codecId, OpenedCodec& probe) noexcept {
+    std::vector<std::uint8_t> data =
+        codecId == VideoCodecId::Hevc ? makeHevcProbePacket() : makeH264ProbePacket();
+    return probeHwPacketDecode(probe, std::move(data));
 }
 
 bool tryOpenBackend(VideoCodecId codecId, DecoderBackend backend, OpenedCodec& out) noexcept {
@@ -511,40 +533,113 @@ bool tryOpenBackend(VideoCodecId codecId, DecoderBackend backend, OpenedCodec& o
     return true;
 }
 
-std::shared_ptr<void> makeOwnedAvFrame(AVFrame* ownedFrame) noexcept {
-    if (ownedFrame == nullptr) { return {}; }
-    return {ownedFrame, [](void* p) noexcept {
-                auto* frame = static_cast<AVFrame*>(p);
-                av_frame_free(&frame);
-            }};
-}
+// Pre-allocated pool of AVFrame shells for zero-copy DRM_PRIME DMA-BUF export.
+// Eliminates per-frame av_frame_alloc() + std::shared_ptr allocations on the
+// VideoDecode thread and recycles retired slots back over a lock-free ring so
+// the Qt render thread never calls av_frame_free() in steady state.
+class DmaBufFramePool {
+  public:
+    static constexpr std::size_t kPoolSize = 8U;
+
+    DmaBufFramePool() noexcept {
+        for (std::uint32_t i = 0U; i < static_cast<std::uint32_t>(kPoolSize); ++i) {
+            shells_[i] = av_frame_alloc();
+            if (shells_[i] != nullptr) { freeSlots_[freeCount_++] = i; }
+        }
+    }
+
+    ~DmaBufFramePool() noexcept {
+        for (AVFrame*& shell : shells_) {
+            if (shell != nullptr) { av_frame_free(&shell); }
+        }
+    }
+
+    DmaBufFramePool(const DmaBufFramePool&) = delete;
+    DmaBufFramePool& operator=(const DmaBufFramePool&) = delete;
+    DmaBufFramePool(DmaBufFramePool&&) = delete;
+    DmaBufFramePool& operator=(DmaBufFramePool&&) = delete;
+
+    // Called exclusively on the VideoDecode thread.
+    bool acquireForExport(const AVFrame* hwFrame, AVFrame*& outFrame,
+                          DmaBufLease& outLease) noexcept {
+        outFrame = nullptr;
+        outLease.reset();
+        reclaimReturned();
+        if (freeCount_ == 0U) { return false; }
+
+        const std::uint32_t idx = freeSlots_[--freeCount_];
+        AVFrame* shell = shells_[idx];
+        av_frame_unref(shell);
+
+        bool mapped = false;
+        if (hwFrame->format == AV_PIX_FMT_DRM_PRIME) {
+            mapped = av_frame_ref(shell, hwFrame) >= 0;
+        } else if (hwFrame->format == AV_PIX_FMT_VAAPI) {
+            shell->format = AV_PIX_FMT_DRM_PRIME;
+            mapped = av_hwframe_map(shell, hwFrame, AV_HWFRAME_MAP_READ) == 0;
+        }
+        if (!mapped || shell->data[0] == nullptr) {
+            av_frame_unref(shell);
+            freeSlots_[freeCount_++] = idx;
+            return false;
+        }
+
+        slotRefs_[idx].store(1U, std::memory_order_release);
+        liveOwners_.fetch_add(1U, std::memory_order_relaxed);
+        outFrame = shell;
+        outLease = DmaBufLease{this, idx, &retainSlot, &releaseSlot};
+        return true;
+    }
+
+    // Called by the decoder on close/fallback; destroys the pool immediately if
+    // no leases remain in GPU flight, otherwise defers destruction to the last
+    // lease release.
+    void detachDecoder() noexcept {
+        if (liveOwners_.fetch_sub(1U, std::memory_order_acq_rel) == 1U) { delete this; }
+    }
+
+  private:
+    void reclaimReturned() noexcept {
+        std::uint32_t idx = 0U;
+        while (returned_.pop(idx)) {
+            if (idx < static_cast<std::uint32_t>(kPoolSize) && shells_[idx] != nullptr) {
+                av_frame_unref(shells_[idx]);
+                if (freeCount_ < kPoolSize) { freeSlots_[freeCount_++] = idx; }
+            }
+        }
+    }
+
+    static void retainSlot(void* rawPool, std::uint32_t idx) noexcept {
+        auto* pool = static_cast<DmaBufFramePool*>(rawPool);
+        pool->slotRefs_[idx].fetch_add(1U, std::memory_order_relaxed);
+    }
+
+    static void releaseSlot(void* rawPool, std::uint32_t idx) noexcept {
+        auto* pool = static_cast<DmaBufFramePool*>(rawPool);
+        if (pool->slotRefs_[idx].fetch_sub(1U, std::memory_order_acq_rel) != 1U) { return; }
+        // Capacity 16 exceeds kPoolSize (8), so push always succeeds immediately.
+        static_cast<void>(pool->returned_.push([idx](std::uint32_t& dst) { dst = idx; }));
+        if (pool->liveOwners_.fetch_sub(1U, std::memory_order_acq_rel) == 1U) { delete pool; }
+    }
+
+    std::array<AVFrame*, kPoolSize> shells_{};
+    std::array<std::atomic<std::uint32_t>, kPoolSize> slotRefs_{};
+    std::array<std::uint32_t, kPoolSize> freeSlots_{};
+    std::size_t freeCount_ = 0U;
+    dish::thread::MpscQueue<std::uint32_t, 16> returned_;
+    // 1 for the decoder owner + 1 per leased slot currently alive.
+    std::atomic<std::uint32_t> liveOwners_{1U};
+};
 
 // Attempts zero-copy DRM_PRIME DMA-BUF export from a hardware AVFrame (VA-API
-// or V4L2-M2M). Attaches a ref-counted AVFrame owner inside DmaBufSurface so
-// FFmpeg's decoder pool never overwrites the surface while Qt renders it.
-bool exportDmaBuf(const AVFrame* hwFrame, VideoFrame& dst) noexcept {
+// or V4L2-M2M). Attaches a pooled zero-alloc DmaBufLease inside DmaBufSurface
+// so FFmpeg's decoder pool never overwrites the surface while Qt renders it.
+bool exportDmaBuf(const AVFrame* hwFrame, DmaBufFramePool* pool, VideoFrame& dst) noexcept {
+    if (pool == nullptr) { return false; }
     AVFrame* ownedDrmFrame = nullptr;
-    if (hwFrame->format == AV_PIX_FMT_DRM_PRIME) {
-        ownedDrmFrame = av_frame_alloc();
-        if (ownedDrmFrame == nullptr || av_frame_ref(ownedDrmFrame, hwFrame) < 0) {
-            if (ownedDrmFrame != nullptr) { av_frame_free(&ownedDrmFrame); }
-            return false;
-        }
-    } else if (hwFrame->format == AV_PIX_FMT_VAAPI) {
-        ownedDrmFrame = av_frame_alloc();
-        if (ownedDrmFrame == nullptr) { return false; }
-        ownedDrmFrame->format = AV_PIX_FMT_DRM_PRIME;
-        if (av_hwframe_map(ownedDrmFrame, hwFrame, AV_HWFRAME_MAP_READ) != 0) {
-            av_frame_free(&ownedDrmFrame);
-            return false;
-        }
-    }
-    if (ownedDrmFrame == nullptr || ownedDrmFrame->data[0] == nullptr) {
-        if (ownedDrmFrame != nullptr) { av_frame_free(&ownedDrmFrame); }
-        return false;
-    }
+    DmaBufLease lease;
+    if (!pool->acquireForExport(hwFrame, ownedDrmFrame, lease)) { return false; }
 
-    std::shared_ptr<void> owner = makeOwnedAvFrame(ownedDrmFrame);
     const auto* desc = reinterpret_cast<const AVDRMFrameDescriptor*>(ownedDrmFrame->data[0]);
     if (desc->nb_objects <= 0 || desc->nb_layers <= 0 || desc->nb_layers > 4) { return false; }
 
@@ -564,7 +659,7 @@ bool exportDmaBuf(const AVFrame* hwFrame, VideoFrame& dst) noexcept {
     DmaBufSurface surface;
     surface.codedWidth = static_cast<std::uint32_t>(std::max(0, ownedDrmFrame->width));
     surface.codedHeight = static_cast<std::uint32_t>(std::max(0, ownedDrmFrame->height));
-    surface.owner = std::move(owner);
+    surface.lease = std::move(lease);
 
     std::uint32_t outPlane = 0U;
     for (int li = 0; li < desc->nb_layers && outPlane < 2U; ++li) {
@@ -754,6 +849,7 @@ VideoCapabilities probeVideoCapabilities() {
         ProbedVideoCodec entry;
         entry.codec = codec;
         entry.wireName = videoCodecWireName(codec);
+        bool hwMain10Ok = false;
         for (const DecoderBackend backend : kLadder) {
             OpenedCodec probe;
             if (!tryOpenBackend(codec, backend, probe)) { continue; }
@@ -763,7 +859,19 @@ VideoCapabilities probeVideoCapabilities() {
             }
             entry.backends.push_back(backend);
             probe.reset();
+
+            if (codec == VideoCodecId::Hevc && !hwMain10Ok &&
+                (backend == DecoderBackend::Vulkan || backend == DecoderBackend::Vaapi ||
+                 backend == DecoderBackend::Cuda)) {
+                OpenedCodec main10Probe;
+                if (tryOpenBackend(codec, backend, main10Probe)) {
+                    hwMain10Ok = probeHwPacketDecode(main10Probe, makeHevcMain10ProbePacket());
+                    main10Probe.reset();
+                }
+            }
         }
+        entry.hdr10 = codec == VideoCodecId::Hevc &&
+                      dish::screen::shouldAdvertiseHdr10(hwMain10Ok, hwMain10Ok, hwMain10Ok);
 #ifdef DISH_HAS_OPENH264
         if (codec == VideoCodecId::H264 &&
             std::find(entry.backends.begin(), entry.backends.end(), DecoderBackend::Software) ==
@@ -797,12 +905,16 @@ VideoCapabilities probeVideoCapabilities() {
         entry.codec = codec;
         entry.wireName = videoCodecWireName(codec);
         const bool isHevc = codec == VideoCodecId::Hevc;
+        bool gstHdr10Ok = false;
         for (const DecoderBackend backend : kGstLadder) {
             const auto gstKind = toGstBackendKind(backend);
             if (gstKind.has_value() && probeGStreamerHwDecoder(isHevc, *gstKind)) {
                 entry.backends.push_back(backend);
+                if (isHevc && !gstHdr10Ok && probeGStreamerHwHdr10(*gstKind)) { gstHdr10Ok = true; }
             }
         }
+        entry.hdr10 =
+            isHevc && dish::screen::shouldAdvertiseHdr10(gstHdr10Ok, gstHdr10Ok, gstHdr10Ok);
 #ifdef DISH_HAS_OPENH264
         if (codec == VideoCodecId::H264) {
             OpenedOpenH264 probe;
@@ -839,6 +951,7 @@ struct ScreenVideoDecoder::Impl {
     AVPacket* pkt = nullptr;
     AVFrame* frame = nullptr;
     AVFrame* swFrame = nullptr;
+    DmaBufFramePool* dmaPool = nullptr;
 
     Impl() noexcept : pkt(av_packet_alloc()), frame(av_frame_alloc()), swFrame(av_frame_alloc()) {}
 
@@ -859,6 +972,10 @@ struct ScreenVideoDecoder::Impl {
         openh264.reset();
 #endif
 #ifdef DISH_HAS_FFMPEG
+        if (dmaPool != nullptr) {
+            dmaPool->detachDecoder();
+            dmaPool = nullptr;
+        }
         opened.reset();
 #endif
         engine = Engine::None;
@@ -870,11 +987,12 @@ ScreenVideoDecoder::ScreenVideoDecoder(VideoCodecId codec,
                                        std::uint32_t expectedFps, dish::screen::DecoderLink& link,
                                        const dish::screen::StreamClock& clock,
                                        VideoFrameExchange& exchange, const Callbacks& callbacks,
-                                       int externalWakeFd)
+                                       int externalWakeFd, bool streamHdr10,
+                                       std::uint32_t maxFrameBytes)
     : codec_(codec), ladder_(ladder), expectedFps_(expectedFps > 0U ? expectedFps : 60U),
       link_(link), clock_(clock), exchange_(exchange), callbacks_(callbacks),
       wakeFd_(externalWakeFd >= 0 ? externalWakeFd : openWakeFd()), ownsWakeFd_(externalWakeFd < 0),
-      impl_(new Impl()) {}
+      streamHdr10_(streamHdr10), maxFrameBytes_(maxFrameBytes), impl_(new Impl()) {}
 
 ScreenVideoDecoder::~ScreenVideoDecoder() {
     stop();
@@ -892,7 +1010,7 @@ bool ScreenVideoDecoder::openAtLadderIndex(std::size_t index) noexcept {
     for (std::size_t i = index; i < ladder_.size(); ++i) {
         const DecoderBackend backend = ladder_[i];
         if (const auto gstKind = toGstBackendKind(backend); gstKind.has_value()) {
-            if (impl_->gst.open(codec_ == VideoCodecId::Hevc, *gstKind)) {
+            if (impl_->gst.open(codec_ == VideoCodecId::Hevc, *gstKind, streamHdr10_)) {
                 impl_->engine = Impl::Engine::GStreamer;
                 ladderIndex_ = i;
                 activeBackend_.store(backend, std::memory_order_release);
@@ -902,6 +1020,9 @@ bool ScreenVideoDecoder::openAtLadderIndex(std::size_t index) noexcept {
         }
 #ifdef DISH_HAS_FFMPEG
         if (tryOpenBackend(codec_, backend, impl_->opened)) {
+            if (backend != DecoderBackend::Software) {
+                impl_->dmaPool = new (std::nothrow) DmaBufFramePool();
+            }
             impl_->engine = Impl::Engine::Ffmpeg;
             ladderIndex_ = i;
             activeBackend_.store(backend, std::memory_order_release);
@@ -973,7 +1094,10 @@ void ScreenVideoDecoder::run() noexcept {
 
     dish::screen::DecoderLoad load;
     std::vector<std::uint8_t> packetBuf;
-    packetBuf.reserve(std::size_t{256U} * std::size_t{1024U});
+    const std::size_t initialPacketCap =
+        std::max<std::size_t>(maxFrameBytes_, std::size_t{256U} * std::size_t{1024U}) +
+        kInputBufferPadding;
+    packetBuf.reserve(initialPacketCap);
 
     std::size_t consecutiveErrors = 0U;
     std::array<std::uint64_t, kFpsWindowFrames> frameTimes{};
@@ -982,6 +1106,7 @@ void ScreenVideoDecoder::run() noexcept {
     bool lastPublishedBehind = false;
     std::uint64_t lastSubmittedUs = 0ULL;
     std::uint32_t lastSubmittedFrameId = 0U;
+    bool lastSubmittedHdr10 = streamHdr10_;
 
     auto publishLoad = [&](std::uint64_t atUs) noexcept {
         load.judge(link_.ready.depth(), atUs);
@@ -1067,6 +1192,9 @@ void ScreenVideoDecoder::run() noexcept {
             dst.frameId = outFrameId;
             dst.captureTimeUs = submitUs;
             dst.decodedAtUs = decodedUs;
+            if (streamHdr10_ || lastSubmittedHdr10) {
+                dst.colorSpace = dish::screen::VideoColorSpace::Bt2020PqHdr10;
+            }
             finishDecodedFrame(outFrameId, submitUs, decodedUs, true);
         }
         return true;
@@ -1133,6 +1261,7 @@ void ScreenVideoDecoder::run() noexcept {
             const std::uint64_t submitUs = clock_.nowUs();
             lastSubmittedUs = submitUs;
             lastSubmittedFrameId = ready.frame;
+            lastSubmittedHdr10 = ready.hdr10 || streamHdr10_;
             load.given(ready.frame, submitUs);
             if (!impl_->gst.pushAccessUnit(packetBuf.data(), ready.len, ready.frame)) {
                 bool didFallback = false;
@@ -1177,6 +1306,7 @@ void ScreenVideoDecoder::run() noexcept {
                 dst.captureTimeUs = submitUs;
                 dst.decodedAtUs = decodedUs;
                 dst.range = VideoColorRange::Limited;
+                dst.colorSpace = dish::screen::VideoColorSpace::Bt709Sdr;
 
                 const bool published =
                     copyI420ToNv12(ySrc, sys.iStride[0], uSrc, sys.iStride[1], vSrc, sys.iStride[1],
@@ -1251,6 +1381,15 @@ void ScreenVideoDecoder::run() noexcept {
                     dst.range = impl_->frame->color_range == AVCOL_RANGE_JPEG
                                     ? VideoColorRange::Full
                                     : VideoColorRange::Limited;
+                    const bool frameSignalsHdr10 =
+                        ready.hdr10 || streamHdr10_ ||
+                        impl_->frame->color_trc == AVCOL_TRC_SMPTE2084 ||
+                        (impl_->frame->color_primaries == AVCOL_PRI_BT2020 &&
+                         (impl_->frame->format == AV_PIX_FMT_P010LE ||
+                          impl_->frame->format == AV_PIX_FMT_YUV420P10LE));
+                    dst.colorSpace = frameSignalsHdr10
+                                         ? dish::screen::VideoColorSpace::Bt2020PqHdr10
+                                         : dish::screen::VideoColorSpace::Bt709Sdr;
 
                     bool published = false;
                     const bool isHw = impl_->frame->hw_frames_ctx != nullptr ||
@@ -1259,7 +1398,8 @@ void ScreenVideoDecoder::run() noexcept {
                                       impl_->frame->format == AV_PIX_FMT_VULKAN ||
                                       impl_->frame->format == AV_PIX_FMT_CUDA;
                     if (isHw) {
-                        if (exchange_.dmaBufAllowed() && exportDmaBuf(impl_->frame, dst)) {
+                        if (exchange_.dmaBufAllowed() &&
+                            exportDmaBuf(impl_->frame, impl_->dmaPool, dst)) {
                             published = true;
                         } else {
                             av_frame_unref(impl_->swFrame);

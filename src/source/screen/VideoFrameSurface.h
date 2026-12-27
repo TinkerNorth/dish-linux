@@ -9,13 +9,14 @@
 
 #pragma once
 
+#include "core/screen/HdrColorMath.h"
+
 #include <unistd.h>
 
 #include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
-#include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -50,15 +51,76 @@ struct DmaBufPlane {
     std::uint32_t drmFormat = 0U; // Per-plane DRM format (R8/GR88/R16/GR32)
 };
 
+// Zero-allocation value-type lease for a pre-allocated DMA-BUF decoder frame
+// pool slot. Copying retains the slot via an atomic refcount inside the pool;
+// destroying recycles the slot back to VideoDecode over a lock-free ring
+// without running av_frame_free() on the Qt render thread.
+struct DmaBufLease {
+    using SlotOpFn = void (*)(void* pool, std::uint32_t slotIndex) noexcept;
+
+    void* pool = nullptr;
+    std::uint32_t slotIndex = 0U;
+    SlotOpFn retain = nullptr;
+    SlotOpFn release = nullptr;
+
+    DmaBufLease() noexcept = default;
+    DmaBufLease(void* p, std::uint32_t idx, SlotOpFn retainFn, SlotOpFn releaseFn) noexcept
+        : pool(p), slotIndex(idx), retain(retainFn), release(releaseFn) {}
+
+    ~DmaBufLease() noexcept { reset(); }
+
+    DmaBufLease(const DmaBufLease& other) noexcept
+        : pool(other.pool), slotIndex(other.slotIndex), retain(other.retain),
+          release(other.release) {
+        if (pool != nullptr && retain != nullptr) { retain(pool, slotIndex); }
+    }
+
+    DmaBufLease& operator=(const DmaBufLease& other) noexcept {
+        if (this != &other) {
+            reset();
+            pool = other.pool;
+            slotIndex = other.slotIndex;
+            retain = other.retain;
+            release = other.release;
+            if (pool != nullptr && retain != nullptr) { retain(pool, slotIndex); }
+        }
+        return *this;
+    }
+
+    DmaBufLease(DmaBufLease&& other) noexcept
+        : pool(std::exchange(other.pool, nullptr)), slotIndex(other.slotIndex),
+          retain(std::exchange(other.retain, nullptr)),
+          release(std::exchange(other.release, nullptr)) {}
+
+    DmaBufLease& operator=(DmaBufLease&& other) noexcept {
+        if (this != &other) {
+            reset();
+            pool = std::exchange(other.pool, nullptr);
+            slotIndex = other.slotIndex;
+            retain = std::exchange(other.retain, nullptr);
+            release = std::exchange(other.release, nullptr);
+        }
+        return *this;
+    }
+
+    void reset() noexcept {
+        if (pool != nullptr && release != nullptr) { release(pool, slotIndex); }
+        pool = nullptr;
+        slotIndex = 0U;
+        retain = nullptr;
+        release = nullptr;
+    }
+};
+
 struct DmaBufSurface {
     std::uint32_t drmFourcc = kDrmFormatNv12;
     std::uint32_t codedWidth = 0U;
     std::uint32_t codedHeight = 0U;
     std::uint32_t planeCount = 0U;
     std::array<DmaBufPlane, 4> planes{};
-    // Retains FFmpeg's VA-API / V4L2-M2M AVFrame reference so the decoder pool
-    // never overwrites this GPU surface while queued or sampled by Qt.
-    std::shared_ptr<void> owner;
+    // Retains a pooled FFmpeg VA-API / V4L2-M2M AVFrame slot so the decoder
+    // pool never overwrites this GPU surface while queued or sampled by Qt.
+    DmaBufLease lease;
 
     DmaBufSurface() noexcept = default;
     ~DmaBufSurface() noexcept { closeAll(); }
@@ -68,7 +130,7 @@ struct DmaBufSurface {
 
     DmaBufSurface(DmaBufSurface&& other) noexcept
         : drmFourcc(other.drmFourcc), codedWidth(other.codedWidth), codedHeight(other.codedHeight),
-          planeCount(other.planeCount), planes(other.planes), owner(std::move(other.owner)) {
+          planeCount(other.planeCount), planes(other.planes), lease(std::move(other.lease)) {
         other.planeCount = 0U;
         for (auto& p : other.planes) { p.fd = -1; }
     }
@@ -81,7 +143,7 @@ struct DmaBufSurface {
             codedHeight = other.codedHeight;
             planeCount = other.planeCount;
             planes = other.planes;
-            owner = std::move(other.owner);
+            lease = std::move(other.lease);
             other.planeCount = 0U;
             for (auto& p : other.planes) { p.fd = -1; }
         }
@@ -96,7 +158,7 @@ struct DmaBufSurface {
             }
         }
         planeCount = 0U;
-        owner.reset();
+        lease.reset();
     }
 };
 
@@ -107,6 +169,7 @@ struct VideoFrame {
     std::uint32_t height = 0U;
     VideoPixelFormat format = VideoPixelFormat::Nv12;
     VideoColorRange range = VideoColorRange::Limited;
+    dish::screen::VideoColorSpace colorSpace = dish::screen::VideoColorSpace::Bt709Sdr;
     std::uint64_t captureTimeUs = 0ULL;
     std::uint64_t decodedAtUs = 0ULL;
 
@@ -120,10 +183,19 @@ struct VideoFrame {
     std::vector<std::uint8_t> uvPlane;
     std::uint32_t uvStride = 0U;
 
+    bool isHdr10() const noexcept {
+        return colorSpace == dish::screen::VideoColorSpace::Bt2020PqHdr10;
+    }
+
     bool valid() const noexcept {
         if (width == 0U || height == 0U) { return false; }
         if (dmaBuf.has_value() && dmaBuf->planeCount >= 2U) { return true; }
-        return !yPlane.empty() && !uvPlane.empty() && yStride >= width && uvStride >= width;
+        const std::uint32_t uvW = (width + 1U) / 2U;
+        const std::uint32_t minYStride = format == VideoPixelFormat::P010 ? (width * 2U) : width;
+        const std::uint32_t minUvStride =
+            format == VideoPixelFormat::P010 ? (uvW * 4U) : (uvW * 2U);
+        return !yPlane.empty() && !uvPlane.empty() && yStride >= minYStride &&
+               uvStride >= minUvStride;
     }
 };
 
@@ -163,8 +235,9 @@ class VideoFrameExchange {
 
     void publishWrite(std::uint32_t fps10x, std::uint32_t delayMs) noexcept {
         VideoFrame& frame = slots_[producerSlot_];
-        const std::uint64_t gen = generation_.fetch_add(1ULL, std::memory_order_release) + 1ULL;
-        frame.generation = gen;
+        const std::uint64_t serial = serial_.fetch_add(1ULL, std::memory_order_release) + 1ULL;
+        frame.generation = serial;
+        generation_.fetch_add(1ULL, std::memory_order_release);
 
         width_.store(frame.width, std::memory_order_relaxed);
         height_.store(frame.height, std::memory_order_relaxed);
@@ -181,7 +254,7 @@ class VideoFrameExchange {
 
     // Consumer side (Qt render thread exclusively). Swaps in a newer frame if
     // available and returns a pointer that remains owned by the consumer until
-    // the next acquireLatest() or reset().
+    // the next acquireLatest(). Never races with publishClear() / clear().
     const VideoFrame* acquireLatest() noexcept {
         const std::uint32_t cur = shared_.load(std::memory_order_acquire);
         if ((cur & kFreshFlag) != 0U) {
@@ -193,23 +266,41 @@ class VideoFrameExchange {
         return f.valid() ? &f : nullptr;
     }
 
-    // Clears frames when stopping a stream (call only when producer is stopped).
-    void clear() noexcept {
-        for (auto& slot : slots_) {
+    // Wait-free clear safe while the Qt render thread is live (call only when
+    // the producer thread is stopped). Publishes an invalid sentinel through
+    // the producer protocol without ever touching consumerSlot_, so an active
+    // render thread can never observe a torn frame or closed DMA-BUF fd.
+    void publishClear() noexcept {
+        auto resetSlot = [](VideoFrame& slot) noexcept {
+            slot.frameId = 0U;
             slot.width = 0U;
             slot.height = 0U;
             slot.generation = 0ULL;
+            slot.colorSpace = dish::screen::VideoColorSpace::Bt709Sdr;
             slot.dmaBuf.reset();
-        }
-        shared_.store(kInitialSharedSlot, std::memory_order_release);
-        producerSlot_ = kInitialProducerSlot;
-        consumerSlot_ = kInitialConsumerSlot;
+        };
+        // Step 1: publish an empty sentinel into shared_ via producerSlot_.
+        resetSlot(slots_[producerSlot_]);
         width_.store(0U, std::memory_order_relaxed);
         height_.store(0U, std::memory_order_relaxed);
         fps10x_.store(0U, std::memory_order_relaxed);
         delayMs_.store(0U, std::memory_order_relaxed);
-        generation_.store(0ULL, std::memory_order_relaxed);
+        generation_.store(0ULL, std::memory_order_release);
+
+        const std::uint32_t packed = (producerSlot_ & kSlotMask) | kFreshFlag;
+        const std::uint32_t prev = shared_.exchange(packed, std::memory_order_acq_rel);
+        producerSlot_ = prev & kSlotMask;
+        // Step 2: immediately release any DMA-BUF held in the swapped-out
+        // shared slot (now exclusively owned by the producer).
+        resetSlot(slots_[producerSlot_]);
+
+        const int fd = notifyFd_.load(std::memory_order_acquire);
+        if (fd >= 0) { writeWakeEvent(fd); }
     }
+
+    // Backwards-compatible alias: always uses the wait-free publishClear()
+    // protocol so clearing a stopped stream never races a live render thread.
+    void clear() noexcept { publishClear(); }
 
     PictureStats stats() const noexcept {
         return PictureStats{
@@ -245,6 +336,7 @@ class VideoFrameExchange {
     std::atomic<std::uint32_t> fps10x_{0U};
     std::atomic<std::uint32_t> delayMs_{0U};
     std::atomic<std::uint64_t> generation_{0ULL};
+    std::atomic<std::uint64_t> serial_{0ULL};
 
     std::atomic<int> notifyFd_{-1};
     std::atomic<bool> allowDmaBuf_{true};

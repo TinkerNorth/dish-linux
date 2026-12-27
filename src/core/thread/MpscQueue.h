@@ -41,7 +41,9 @@ template <typename T, std::size_t Capacity> class MpscQueue {
                 if (enqueuePos_.value.compare_exchange_weak(pos, pos + 1, std::memory_order_seq_cst,
                                                             std::memory_order_relaxed)) {
                     fill(cell.item);
-                    cell.sequence.store(pos + 1, std::memory_order_release);
+                    // Sequentially consistent so a WorkerWake::notify() that runs next cannot
+                    // reorder ahead of publishing this cell (Dekker StoreLoad).
+                    cell.sequence.store(pos + 1, std::memory_order_seq_cst);
                     return true;
                 }
             } else if (lag < 0) {

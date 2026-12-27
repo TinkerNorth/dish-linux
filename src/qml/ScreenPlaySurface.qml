@@ -2,9 +2,11 @@
 // Copyright (C) 2026 Dish contributors.
 //
 // D-94 desktop play surface hosting ScreenVideoItem aspect-fitted over solid
-// Theme.pictureGround (#000000). Pointer activity reveals the PlayPill;
-// double-clicking toggles native fullscreen; the idle cursor hides in
-// fullscreen on the same 3-second timer as the pill.
+// Theme.pictureGround (#000000). Frame repaints arrive directly in C++ via
+// ScreenVideoItem::notifyActiveItems() with zero per-frame QML JS hops.
+// Pointer activity reveals the PlayPill; double-clicking toggles native
+// fullscreen; the idle cursor hides in fullscreen on the same 3-second timer
+// as the pill.
 
 pragma ComponentBehavior: Bound
 
@@ -23,13 +25,6 @@ Rectangle {
 
     signal pointerActivity()
     signal toggleFullscreenRequested()
-
-    Connections {
-        target: App
-        function onScreenFrameAvailable() {
-            videoItem.notifyFrameAvailable();
-        }
-    }
 
     ScreenVideoItem {
         id: videoItem

@@ -4,13 +4,16 @@
 #include "qml/ScreenVideoItem.h"
 
 #include "UI/DishTokens.h"
+#include "core/screen/HdrColorMath.h"
 #include "source/screen/VideoFrameSurface.h"
 
 #include <QColor>
+#include <QColorSpace>
 #include <QImage>
 #include <QMetaObject>
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
+#include <QPointer>
 #include <QQuickWindow>
 #include <QRectF>
 #include <QSGGeometry>
@@ -20,6 +23,11 @@
 #include <QSGRendererInterface>
 #include <QSGSimpleRectNode>
 #include <QSGTexture>
+#include <QSurfaceFormat>
+#include <QtGlobal>
+#ifdef DISH_HAS_QRHI
+#include <rhi/qrhi.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -33,6 +41,7 @@ namespace dish::qml {
 
 namespace {
 
+using dish::source::screen::DmaBufLease;
 using dish::source::screen::DmaBufPlane;
 using dish::source::screen::DmaBufSurface;
 using dish::source::screen::VideoColorRange;
@@ -41,18 +50,61 @@ using dish::source::screen::VideoFrameExchange;
 using dish::source::screen::VideoPixelFormat;
 
 std::atomic<VideoFrameExchange*> gSharedExchange{nullptr};
+// GUI-thread-only registry of live ScreenVideoItem instances for direct C++
+// repaint coalescing without per-frame QML JS hops.
+std::vector<ScreenVideoItem*>& activeVideoItems() {
+    static std::vector<ScreenVideoItem*> items;
+    return items;
+}
+
+QString rendererPathToString(ScreenVideoItem::RendererPath path) {
+    switch (path) {
+    case ScreenVideoItem::RendererPath::None:
+        return {};
+    case ScreenVideoItem::RendererPath::DmaBufEgl:
+        return QStringLiteral("dmabuf-egl");
+    case ScreenVideoItem::RendererPath::GlUpload:
+        return QStringLiteral("gl-upload");
+    case ScreenVideoItem::RendererPath::RhiUpload:
+        return QStringLiteral("rhi-upload");
+    }
+    return {};
+}
 
 // Exact std140 layout matching resources/shaders/screen_nv12.{vert,frag}.
 struct alignas(16) Nv12UniformBlock {
     std::array<float, 16> matrix{};
     float opacity = 1.0F;
-    float pad0 = 0.0F;
+    float renderMode = 0.0F;
     float pad1 = 0.0F;
     float pad2 = 0.0F;
     std::array<float, 4> yuvRange{};
     std::array<float, 4> uvBounds{};
 };
 static_assert(sizeof(Nv12UniformBlock) == 112U);
+
+void detectWindowSwapChain(QQuickWindow* window, dish::screen::SwapChainColorSpace& swapChain,
+                           bool& displayHdrActive) noexcept {
+    swapChain = dish::screen::SwapChainColorSpace::Sdr;
+    displayHdrActive = false;
+    if (window == nullptr) { return; }
+    const QSurfaceFormat fmt = window->format();
+    const QColorSpace& cs = fmt.colorSpace();
+    if (!cs.isValid()) { return; }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    if (cs.transferFunction() == QColorSpace::TransferFunction::St2084 &&
+        cs.primaries() == QColorSpace::Primaries::Bt2020) {
+        swapChain = dish::screen::SwapChainColorSpace::Hdr10PqBt2020;
+        displayHdrActive = true;
+        return;
+    }
+#endif
+    if (cs.transferFunction() == QColorSpace::TransferFunction::Linear &&
+        fmt.redBufferSize() >= 16) {
+        swapChain = dish::screen::SwapChainColorSpace::ScRgbLinear;
+        displayHdrActive = true;
+    }
+}
 
 std::array<float, 4> yuvRangeUniform(VideoPixelFormat fmt, VideoColorRange range) noexcept {
     if (fmt == VideoPixelFormat::P010) {
@@ -192,6 +244,36 @@ struct PersistentGlPlane {
     }
 };
 
+#ifdef DISH_HAS_QRHI
+// Persistent QSGTexture wrapper over an owned QRhiTexture so Vulkan/non-GL RHI
+// uploads update GPU memory in-place via QRhiResourceUpdateBatch::uploadTexture
+// (supporting R8/RG8 for NV12 and R16/RG16 for 10-bit P010 HDR10) instead of
+// destroying and recreating textures on every frame.
+class PersistentRhiTexture final : public QSGTexture {
+  public:
+    explicit PersistentRhiTexture(QRhiTexture* tex) : tex_(tex) {
+        setFiltering(QSGTexture::Linear);
+        setHorizontalWrapMode(QSGTexture::ClampToEdge);
+        setVerticalWrapMode(QSGTexture::ClampToEdge);
+    }
+
+    ~PersistentRhiTexture() override { delete tex_; }
+
+    qint64 comparisonKey() const override { return reinterpret_cast<qint64>(tex_); }
+    QRhiTexture* rhiTexture() const override { return tex_; }
+    QSize textureSize() const override { return tex_ != nullptr ? tex_->pixelSize() : QSize(); }
+    bool hasAlphaChannel() const override { return false; }
+    bool hasMipmaps() const override { return false; }
+
+    QRhiTexture::Format format() const noexcept {
+        return tex_ != nullptr ? tex_->format() : QRhiTexture::UnknownFormat;
+    }
+
+  private:
+    QRhiTexture* tex_ = nullptr;
+};
+#endif
+
 // Owns GPU textures for Y and UV planes across frames inside the SceneGraph
 // material (render-thread owned!).
 class Nv12VideoMaterial final : public QSGMaterial {
@@ -214,9 +296,18 @@ class Nv12VideoMaterial final : public QSGMaterial {
     }
 
     // Updates GPU textures on the render thread from `frame`. Returns the
-    // active renderer path token ("dmabuf-egl", "gl-upload", "rhi-upload").
-    QString syncFrame(QQuickWindow* window, VideoFrameExchange* exchange, const VideoFrame& frame) {
+    // active renderer path tag (plain enum, zero QString allocs per frame).
+    ScreenVideoItem::RendererPath syncFrame(QQuickWindow* window, VideoFrameExchange* exchange,
+                                            const VideoFrame& frame) {
         if (window == nullptr || !frame.valid()) { return rendererPath_; }
+
+        dish::screen::SwapChainColorSpace swapChain = dish::screen::SwapChainColorSpace::Sdr;
+        bool displayHdrActive = false;
+        detectWindowSwapChain(window, swapChain, displayHdrActive);
+        const dish::screen::DisplayRenderMode mode =
+            dish::screen::selectDisplayRenderMode(frame.colorSpace, swapChain, displayHdrActive);
+        renderMode_ = static_cast<float>(static_cast<std::uint8_t>(mode));
+
         if (generation_ == frame.generation && texY_ != nullptr && texUV_ != nullptr) {
             return rendererPath_;
         }
@@ -243,7 +334,7 @@ class Nv12VideoMaterial final : public QSGMaterial {
         } else if (frame.dmaBuf.has_value()) {
             ok = importDmaBufEgl(window, frame, *frame.dmaBuf);
             if (ok) {
-                rendererPath_ = QStringLiteral("dmabuf-egl");
+                rendererPath_ = ScreenVideoItem::RendererPath::DmaBufEgl;
             } else if (exchange != nullptr) {
                 // GLX or driver-rejected DRM modifier: tell ScreenVideoDecoder
                 // immediately to switch to av_hwframe_transfer_data() + CPU.
@@ -254,8 +345,8 @@ class Nv12VideoMaterial final : public QSGMaterial {
         if (!ok) {
             ok = uploadCpuPlanes(window, frame, api);
             if (ok) {
-                prevDmaBufOwner_.reset();
-                activeDmaBufOwner_.reset();
+                prevDmaBufLease_.reset();
+                activeDmaBufLease_.reset();
             }
         }
 
@@ -265,8 +356,32 @@ class Nv12VideoMaterial final : public QSGMaterial {
 
     QSGTexture* textureY() const noexcept { return texY_.get(); }
     QSGTexture* textureUV() const noexcept { return texUV_.get(); }
+    float renderMode() const noexcept { return renderMode_; }
     std::array<float, 4> yuvRange() const noexcept { return yuvRange_; }
     std::array<float, 4> uvBounds() const noexcept { return uvBounds_; }
+
+#ifdef DISH_HAS_QRHI
+    void commitPendingRhiUpload(int binding, QRhiResourceUpdateBatch* batch) {
+        if (batch == nullptr) { return; }
+        if (binding == 1 && rhiYDirty_ && usingRhiTextures_ && texY_ != nullptr) {
+            rhiYDirty_ = false;
+            if (QRhiTexture* rhiTex = texY_->rhiTexture(); rhiTex != nullptr) {
+                QRhiTextureSubresourceUploadDescription subres(rhiYStaging_);
+                subres.setDataStride(rhiYStride_);
+                batch->uploadTexture(
+                    rhiTex, QRhiTextureUploadDescription(QRhiTextureUploadEntry(0, 0, subres)));
+            }
+        } else if (binding == 2 && rhiUVDirty_ && usingRhiTextures_ && texUV_ != nullptr) {
+            rhiUVDirty_ = false;
+            if (QRhiTexture* rhiTex = texUV_->rhiTexture(); rhiTex != nullptr) {
+                QRhiTextureSubresourceUploadDescription subres(rhiUVStaging_);
+                subres.setDataStride(rhiUVStride_);
+                batch->uploadTexture(
+                    rhiTex, QRhiTextureUploadDescription(QRhiTextureUploadEntry(0, 0, subres)));
+            }
+        }
+    }
+#endif
 
   private:
     bool importDmaBufEgl(QQuickWindow* window, const VideoFrame& frame,
@@ -350,10 +465,11 @@ class Nv12VideoMaterial final : public QSGMaterial {
         }
         usingEglTextures_ = true;
         usingGlCpuTextures_ = false;
-        // Keep the current and previous VA-API/V4L2 AVFrame references alive so
+        usingRhiTextures_ = false;
+        // Keep the current and previous VA-API/V4L2 AVFrame leases alive so
         // FFmpeg's surface pool cannot overwrite a frame still in GPU flight.
-        prevDmaBufOwner_ = std::move(activeDmaBufOwner_);
-        activeDmaBufOwner_ = dma.owner;
+        prevDmaBufLease_ = std::move(activeDmaBufLease_);
+        activeDmaBufLease_ = dma.lease;
         return texY_ != nullptr && texUV_ != nullptr;
     }
 
@@ -457,9 +573,139 @@ class Nv12VideoMaterial final : public QSGMaterial {
 
         usingEglTextures_ = false;
         usingGlCpuTextures_ = yOk && uvOk;
-        if (usingGlCpuTextures_) { rendererPath_ = QStringLiteral("gl-upload"); }
+        usingRhiTextures_ = false;
+        if (usingGlCpuTextures_) { rendererPath_ = ScreenVideoItem::RendererPath::GlUpload; }
         return usingGlCpuTextures_;
     }
+
+#ifdef DISH_HAS_QRHI
+    bool uploadCpuPlanesRhi(QQuickWindow* window, const VideoFrame& frame, int yW, int yH, int uvW,
+                            int uvH) {
+        QRhi* rhi = window != nullptr ? window->rhi() : nullptr;
+        if (rhi == nullptr) { return false; }
+
+        const bool want16Bit = frame.format == VideoPixelFormat::P010 &&
+                               rhi->isTextureFormatSupported(QRhiTexture::R16) &&
+                               rhi->isTextureFormatSupported(QRhiTexture::RG16);
+        const bool useRg8 = !want16Bit && rhi->isTextureFormatSupported(QRhiTexture::RG8);
+        const QRhiTexture::Format yFmt = want16Bit ? QRhiTexture::R16 : QRhiTexture::R8;
+        const QRhiTexture::Format uvFmt =
+            want16Bit ? QRhiTexture::RG16 : (useRg8 ? QRhiTexture::RG8 : QRhiTexture::RGBA8);
+        if (!rhi->isTextureFormatSupported(yFmt) || !rhi->isTextureFormatSupported(uvFmt)) {
+            return false;
+        }
+        if (frame.format == VideoPixelFormat::P010 && !want16Bit) {
+            yuvRange_ = yuvRangeUniform(VideoPixelFormat::Nv12, frame.range);
+        }
+
+        auto ensureTex = [&](std::unique_ptr<QSGTexture>& slot, QRhiTexture::Format fmt, int w,
+                             int h) -> bool {
+            const auto* existing =
+                usingRhiTextures_ ? static_cast<const PersistentRhiTexture*>(slot.get()) : nullptr;
+            if (existing != nullptr && existing->rhiTexture() != nullptr &&
+                existing->format() == fmt && existing->textureSize() == QSize(w, h)) {
+                return true;
+            }
+            QRhiTexture* raw = rhi->newTexture(fmt, QSize(w, h), 1, QRhiTexture::Flags{});
+            if (raw == nullptr || !raw->create()) {
+                delete raw;
+                slot.reset();
+                return false;
+            }
+            slot = std::make_unique<PersistentRhiTexture>(raw);
+            return true;
+        };
+
+        if (!ensureTex(texY_, yFmt, yW, yH) || !ensureTex(texUV_, uvFmt, uvW, uvH)) {
+            usingRhiTextures_ = false;
+            return false;
+        }
+
+        const auto yRowBytes = static_cast<std::size_t>(yW) * (want16Bit ? 2U : 1U);
+        const auto yTotal = yRowBytes * static_cast<std::size_t>(yH);
+        if (static_cast<std::size_t>(rhiYStaging_.size()) != yTotal) {
+            rhiYStaging_.resize(static_cast<qsizetype>(yTotal));
+        }
+        auto* yDstBase = reinterpret_cast<std::uint8_t*>(rhiYStaging_.data());
+        if (frame.format == VideoPixelFormat::P010 && !want16Bit) {
+            for (int row = 0; row < yH; ++row) {
+                const auto* src = reinterpret_cast<const std::uint16_t*>(
+                    frame.yPlane.data() + (static_cast<std::size_t>(row) * frame.yStride));
+                std::uint8_t* dst = yDstBase + (static_cast<std::size_t>(row) * yRowBytes);
+                for (int col = 0; col < yW; ++col) {
+                    dst[col] = static_cast<std::uint8_t>(
+                        (static_cast<std::uint32_t>(src[col]) >> 8U) & 0xFFU);
+                }
+            }
+        } else {
+            for (int row = 0; row < yH; ++row) {
+                std::memcpy(yDstBase + (static_cast<std::size_t>(row) * yRowBytes),
+                            frame.yPlane.data() + (static_cast<std::size_t>(row) * frame.yStride),
+                            yRowBytes);
+            }
+        }
+        rhiYStride_ = static_cast<quint32>(yRowBytes);
+
+        const std::size_t uvPixelBytes = want16Bit ? 4U : (useRg8 ? 2U : 4U);
+        const std::size_t uvRowBytes = static_cast<std::size_t>(uvW) * uvPixelBytes;
+        const std::size_t uvTotal = uvRowBytes * static_cast<std::size_t>(uvH);
+        if (static_cast<std::size_t>(rhiUVStaging_.size()) != uvTotal) {
+            rhiUVStaging_.resize(static_cast<qsizetype>(uvTotal));
+        }
+        auto* uvDstBase = reinterpret_cast<std::uint8_t*>(rhiUVStaging_.data());
+        if (want16Bit || (frame.format == VideoPixelFormat::Nv12 && useRg8)) {
+            for (int row = 0; row < uvH; ++row) {
+                std::memcpy(uvDstBase + (static_cast<std::size_t>(row) * uvRowBytes),
+                            frame.uvPlane.data() + (static_cast<std::size_t>(row) * frame.uvStride),
+                            uvRowBytes);
+            }
+        } else if (useRg8) {
+            for (int row = 0; row < uvH; ++row) {
+                const auto* src = reinterpret_cast<const std::uint16_t*>(
+                    frame.uvPlane.data() + (static_cast<std::size_t>(row) * frame.uvStride));
+                std::uint8_t* dst = uvDstBase + (static_cast<std::size_t>(row) * uvRowBytes);
+                for (int col = 0; col < uvW * 2; ++col) {
+                    dst[col] = static_cast<std::uint8_t>(
+                        (static_cast<std::uint32_t>(src[col]) >> 8U) & 0xFFU);
+                }
+            }
+        } else {
+            for (int row = 0; row < uvH; ++row) {
+                std::uint8_t* dst = uvDstBase + (static_cast<std::size_t>(row) * uvRowBytes);
+                if (frame.format == VideoPixelFormat::Nv12) {
+                    const std::uint8_t* src =
+                        frame.uvPlane.data() + (static_cast<std::size_t>(row) * frame.uvStride);
+                    for (int col = 0; col < uvW; ++col) {
+                        dst[(col * 4) + 0] = src[(col * 2) + 0];
+                        dst[(col * 4) + 1] = src[(col * 2) + 1];
+                        dst[(col * 4) + 2] = 0U;
+                        dst[(col * 4) + 3] = 255U;
+                    }
+                } else {
+                    const auto* src = reinterpret_cast<const std::uint16_t*>(
+                        frame.uvPlane.data() + (static_cast<std::size_t>(row) * frame.uvStride));
+                    for (int col = 0; col < uvW; ++col) {
+                        dst[(col * 4) + 0] = static_cast<std::uint8_t>(
+                            (static_cast<std::uint32_t>(src[(col * 2) + 0]) >> 8U) & 0xFFU);
+                        dst[(col * 4) + 1] = static_cast<std::uint8_t>(
+                            (static_cast<std::uint32_t>(src[(col * 2) + 1]) >> 8U) & 0xFFU);
+                        dst[(col * 4) + 2] = 0U;
+                        dst[(col * 4) + 3] = 255U;
+                    }
+                }
+            }
+        }
+        rhiUVStride_ = static_cast<quint32>(uvRowBytes);
+
+        usingEglTextures_ = false;
+        usingGlCpuTextures_ = false;
+        usingRhiTextures_ = true;
+        rhiYDirty_ = true;
+        rhiUVDirty_ = true;
+        rendererPath_ = ScreenVideoItem::RendererPath::RhiUpload;
+        return true;
+    }
+#endif
 
     bool uploadCpuPlanes(QQuickWindow* window, const VideoFrame& frame,
                          QSGRendererInterface::GraphicsApi api) {
@@ -474,16 +720,26 @@ class Nv12VideoMaterial final : public QSGMaterial {
             return true;
         }
 
+#ifdef DISH_HAS_QRHI
+        if (uploadCpuPlanesRhi(window, frame, yW, yH, uvW, uvH)) { return true; }
+#endif
+
         // Public Qt 6 fallback for Vulkan / Software / offscreen RHI (zero
-        // GuiPrivate required): Grayscale8 Y + RGBA8888 (U in R, V in G) read
-        // cleanly by the exact same NV12 shader.
+        // GuiPrivate required): reuse persistent QImages resized only when
+        // dimensions change, and release prior QSGTextures first so cached
+        // image buffers stay uniquely referenced (zero CoW reallocation).
         if (frame.format == VideoPixelFormat::P010) {
             yuvRange_ = yuvRangeUniform(VideoPixelFormat::Nv12, frame.range);
         }
-        QImage yImg(yW, yH, QImage::Format_Grayscale8);
+        texY_.reset();
+        texUV_.reset();
+        if (cachedYImg_.width() != yW || cachedYImg_.height() != yH ||
+            cachedYImg_.format() != QImage::Format_Grayscale8) {
+            cachedYImg_ = QImage(yW, yH, QImage::Format_Grayscale8);
+        }
         if (frame.format == VideoPixelFormat::Nv12) {
             for (int row = 0; row < yH; ++row) {
-                std::memcpy(yImg.scanLine(row),
+                std::memcpy(cachedYImg_.scanLine(row),
                             frame.yPlane.data() + (static_cast<std::size_t>(row) * frame.yStride),
                             static_cast<std::size_t>(yW));
             }
@@ -491,16 +747,19 @@ class Nv12VideoMaterial final : public QSGMaterial {
             for (int row = 0; row < yH; ++row) {
                 const auto* src = reinterpret_cast<const std::uint16_t*>(
                     frame.yPlane.data() + (static_cast<std::size_t>(row) * frame.yStride));
-                std::uint8_t* dst = yImg.scanLine(row);
+                std::uint8_t* dst = cachedYImg_.scanLine(row);
                 for (int col = 0; col < yW; ++col) {
                     dst[col] = static_cast<std::uint8_t>(src[col] >> 8U);
                 }
             }
         }
 
-        QImage uvImg(uvW, uvH, QImage::Format_RGBA8888);
+        if (cachedUVImg_.width() != uvW || cachedUVImg_.height() != uvH ||
+            cachedUVImg_.format() != QImage::Format_RGBA8888) {
+            cachedUVImg_ = QImage(uvW, uvH, QImage::Format_RGBA8888);
+        }
         for (int row = 0; row < uvH; ++row) {
-            std::uint8_t* dst = uvImg.scanLine(row);
+            std::uint8_t* dst = cachedUVImg_.scanLine(row);
             if (frame.format == VideoPixelFormat::Nv12) {
                 const std::uint8_t* src =
                     frame.uvPlane.data() + (static_cast<std::size_t>(row) * frame.uvStride);
@@ -524,10 +783,11 @@ class Nv12VideoMaterial final : public QSGMaterial {
 
         usingEglTextures_ = false;
         usingGlCpuTextures_ = false;
-        texY_.reset(window->createTextureFromImage(yImg, QQuickWindow::TextureIsOpaque));
-        texUV_.reset(window->createTextureFromImage(uvImg, QQuickWindow::TextureIsOpaque));
+        usingRhiTextures_ = false;
+        texY_.reset(window->createTextureFromImage(cachedYImg_, QQuickWindow::TextureIsOpaque));
+        texUV_.reset(window->createTextureFromImage(cachedUVImg_, QQuickWindow::TextureIsOpaque));
         if (texY_ != nullptr && texUV_ != nullptr) {
-            rendererPath_ = QStringLiteral("rhi-upload");
+            rendererPath_ = ScreenVideoItem::RendererPath::RhiUpload;
             return true;
         }
         return false;
@@ -545,28 +805,43 @@ class Nv12VideoMaterial final : public QSGMaterial {
             glCpuY_.deleteTexture(gl);
             glCpuUV_.deleteTexture(gl);
         }
-        activeDmaBufOwner_.reset();
-        prevDmaBufOwner_.reset();
+        activeDmaBufLease_.reset();
+        prevDmaBufLease_.reset();
         usingEglTextures_ = false;
         usingGlCpuTextures_ = false;
+        usingRhiTextures_ = false;
+        rhiYDirty_ = false;
+        rhiUVDirty_ = false;
     }
 
     std::uint64_t generation_ = 0ULL;
-    QString rendererPath_ = QStringLiteral("rhi-upload");
+    ScreenVideoItem::RendererPath rendererPath_ = ScreenVideoItem::RendererPath::RhiUpload;
+    float renderMode_ = 0.0F;
     std::array<float, 4> yuvRange_{16.0F / 255.0F, 255.0F / 219.0F, 128.0F / 255.0F,
                                    255.0F / 224.0F};
     std::array<float, 4> uvBounds_{0.0F, 0.0F, 1.0F, 1.0F};
 
     std::unique_ptr<QSGTexture> texY_;
     std::unique_ptr<QSGTexture> texUV_;
+    QImage cachedYImg_;
+    QImage cachedUVImg_;
     bool usingEglTextures_ = false;
     bool usingGlCpuTextures_ = false;
+    bool usingRhiTextures_ = false;
+    bool rhiYDirty_ = false;
+    bool rhiUVDirty_ = false;
+#ifdef DISH_HAS_QRHI
+    QByteArray rhiYStaging_;
+    QByteArray rhiUVStaging_;
+    quint32 rhiYStride_ = 0U;
+    quint32 rhiUVStride_ = 0U;
+#endif
 
     EglDmaBufProcs eglProcs_;
     EglPlaneBinding eglY_;
     EglPlaneBinding eglUV_;
-    std::shared_ptr<void> activeDmaBufOwner_;
-    std::shared_ptr<void> prevDmaBufOwner_;
+    DmaBufLease activeDmaBufLease_;
+    DmaBufLease prevDmaBufLease_;
 
     PersistentGlPlane glCpuY_;
     PersistentGlPlane glCpuUV_;
@@ -592,15 +867,21 @@ class Nv12VideoShader final : public QSGMaterialShader {
         const QMatrix4x4 combined = state.combinedMatrix();
         std::memcpy(block.matrix.data(), combined.constData(), sizeof(block.matrix));
         block.opacity = state.opacity();
+        block.renderMode = mat->renderMode();
         block.yuvRange = mat->yuvRange();
         block.uvBounds = mat->uvBounds();
         std::memcpy(buf->data(), &block, sizeof(block));
         return true;
     }
 
-    void updateSampledImage(RenderState&, int binding, QSGTexture** texture,
+    void updateSampledImage(RenderState& state, int binding, QSGTexture** texture,
                             QSGMaterial* newMaterial, QSGMaterial* /*oldMaterial*/) override {
         auto* mat = static_cast<Nv12VideoMaterial*>(newMaterial);
+#ifdef DISH_HAS_QRHI
+        mat->commitPendingRhiUpload(binding, state.resourceUpdateBatch());
+#else
+        Q_UNUSED(state);
+#endif
         if (binding == 1) {
             *texture = mat->textureY();
         } else if (binding == 2) {
@@ -644,6 +925,12 @@ struct VideoRootNode final : public QSGNode {
 
 ScreenVideoItem::ScreenVideoItem(QQuickItem* parent) : QQuickItem(parent) {
     setFlag(ItemHasContents, true);
+    activeVideoItems().push_back(this);
+}
+
+ScreenVideoItem::~ScreenVideoItem() {
+    auto& items = activeVideoItems();
+    items.erase(std::remove(items.begin(), items.end(), this), items.end());
 }
 
 void ScreenVideoItem::setSharedExchange(VideoFrameExchange* exchange) noexcept {
@@ -654,9 +941,17 @@ VideoFrameExchange* ScreenVideoItem::sharedExchange() noexcept {
     return gSharedExchange.load(std::memory_order_acquire);
 }
 
-void ScreenVideoItem::notifyFrameAvailable() { update(); }
+void ScreenVideoItem::notifyFrameAvailable() {
+    if (!updatePending_.exchange(true, std::memory_order_acq_rel)) { update(); }
+}
 
-void ScreenVideoItem::setFrameMetadata(int width, int height, const QString& path) {
+void ScreenVideoItem::notifyActiveItems() {
+    for (ScreenVideoItem* item : activeVideoItems()) {
+        if (item != nullptr) { item->notifyFrameAvailable(); }
+    }
+}
+
+void ScreenVideoItem::setFrameMetadata(int width, int height, RendererPath path, bool hdrActive) {
     const bool nowHasFrame = width > 0 && height > 0;
     if (hasFrame_ != nowHasFrame) {
         hasFrame_ = nowHasFrame;
@@ -667,13 +962,20 @@ void ScreenVideoItem::setFrameMetadata(int width, int height, const QString& pat
         videoHeight_ = height;
         Q_EMIT frameSizeChanged();
     }
-    if (rendererPath_ != path) {
-        rendererPath_ = path;
+    const QString pathText = rendererPathToString(path);
+    if (rendererPath_ != pathText) {
+        rendererPath_ = pathText;
         Q_EMIT rendererPathChanged();
+    }
+    if (hdrActive_ != hdrActive) {
+        hdrActive_ = hdrActive;
+        Q_EMIT hdrActiveChanged();
     }
 }
 
 QSGNode* ScreenVideoItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*) {
+    updatePending_.store(false, std::memory_order_release);
+
     auto* root = static_cast<VideoRootNode*>(oldNode);
     if (root == nullptr) { root = new VideoRootNode(); }
 
@@ -693,14 +995,27 @@ QSGNode* ScreenVideoItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*
             root->removeChildNode(root->videoNode);
             root->videoAttached = false;
         }
-        if (hasFrame_) {
+        if (lastPostedHasFrame_ || lastPostedWidth_ != 0 || lastPostedHeight_ != 0 ||
+            lastPostedPath_ != RendererPath::None || lastPostedHdrActive_) {
+            lastPostedHasFrame_ = false;
+            lastPostedWidth_ = 0;
+            lastPostedHeight_ = 0;
+            lastPostedHdrActive_ = false;
+            lastPostedPath_ = RendererPath::None;
+            QPointer<ScreenVideoItem> self(this);
             QMetaObject::invokeMethod(
-                this, [this] { setFrameMetadata(0, 0, QString()); }, Qt::QueuedConnection);
+                this,
+                [self] {
+                    if (self != nullptr) {
+                        self->setFrameMetadata(0, 0, RendererPath::None, false);
+                    }
+                },
+                Qt::QueuedConnection);
         }
         return root;
     }
 
-    const QString path = root->material->syncFrame(window(), exchange, *frame);
+    const RendererPath path = root->material->syncFrame(window(), exchange, *frame);
     if (root->material->textureY() == nullptr || root->material->textureUV() == nullptr) {
         if (root->videoAttached) {
             root->removeChildNode(root->videoNode);
@@ -719,12 +1034,27 @@ QSGNode* ScreenVideoItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*
                                             QRectF(0.0, 0.0, 1.0, 1.0));
     root->videoNode->markDirty(QSGNode::DirtyGeometry | QSGNode::DirtyMaterial);
 
-    if (frame->generation != lastGeneration_) {
-        lastGeneration_ = frame->generation;
-        const int fw = static_cast<int>(frame->width);
-        const int fh = static_cast<int>(frame->height);
+    const int fw = static_cast<int>(frame->width);
+    const int fh = static_cast<int>(frame->height);
+    const bool hdrNow = frame->isHdr10();
+
+    // Only post to the GUI thread when metadata actually transitions, keeping
+    // the 60-240 Hz render hot path free of queued QMetaCallEvent allocations
+    // and Qt event-queue mutex locks.
+    if (!lastPostedHasFrame_ || fw != lastPostedWidth_ || fh != lastPostedHeight_ ||
+        path != lastPostedPath_ || hdrNow != lastPostedHdrActive_) {
+        lastPostedHasFrame_ = true;
+        lastPostedWidth_ = fw;
+        lastPostedHeight_ = fh;
+        lastPostedPath_ = path;
+        lastPostedHdrActive_ = hdrNow;
+        QPointer<ScreenVideoItem> self(this);
         QMetaObject::invokeMethod(
-            this, [this, fw, fh, path] { setFrameMetadata(fw, fh, path); }, Qt::QueuedConnection);
+            this,
+            [self, fw, fh, path, hdrNow] {
+                if (self != nullptr) { self->setFrameMetadata(fw, fh, path, hdrNow); }
+            },
+            Qt::QueuedConnection);
     }
 
     return root;
