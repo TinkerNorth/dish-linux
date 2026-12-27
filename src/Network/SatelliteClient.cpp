@@ -342,8 +342,12 @@ bool SatelliteClient::sendMicAudio(int controllerIndex, std::uint16_t seq, const
 }
 
 bool SatelliteClient::readMaterial(Material& out, std::uint32_t& generation) const {
-    generation = materialSeq_.generation();
-    return materialSeq_.read([&] { out = material_.load(); });
+    const std::uint32_t before = materialSeq_.generation();
+    if ((before & 1U) != 0U) { return false; }
+    if (!materialSeq_.read([&] { out = material_.load(); })) { return false; }
+    if (materialSeq_.generation() != before) { return false; }
+    generation = before;
+    return true;
 }
 
 void SatelliteClient::startTxLoop() {
@@ -372,7 +376,7 @@ void SatelliteClient::txLoop() {
                    (txQueue_ != nullptr && !txQueue_->empty());
         });
         while (txQueue_ != nullptr && txQueue_->pop(pkt)) {
-            sealAndSendOnTx(pkt.generation, pkt.msgType, pkt.payload.data(), pkt.len);
+            sealAndSendOnTx(pkt.msgType, pkt.payload.data(), pkt.len);
         }
         if (txStopping_.load(std::memory_order_seq_cst) &&
             (txQueue_ == nullptr || txQueue_->empty())) {
@@ -381,20 +385,28 @@ void SatelliteClient::txLoop() {
     }
 }
 
-void SatelliteClient::sealAndSendOnTx(std::uint32_t generation, std::uint16_t msgType,
-                                      const std::uint8_t* payload, std::size_t len) {
+void SatelliteClient::sealAndSendOnTx(std::uint16_t msgType, const std::uint8_t* payload,
+                                      std::size_t len) {
     const int sock = sock_.load(std::memory_order_acquire);
     if (sock < 0) { return; }
 
     Material m;
-    std::uint32_t curGen = 0;
-    if (!readMaterial(m, curGen) || curGen != generation) { return; }
-
-    // Must never wrap: a second plaintext under one (key, nonce) leaks
-    // keystream, so past 2^32-1 the session goes silent instead. The proactive
-    // re-key re-PUTs long before that.
-    const auto ctr = reducer::wireSendCounter(sendCounter_.fetch_add(1, std::memory_order_acq_rel));
-    if (!ctr.has_value() || materialSeq_.generation() != generation) { return; }
+    std::optional<std::uint32_t> ctr;
+    for (int attempt = 0; attempt < 4; ++attempt) {
+        std::uint32_t curGen = 0;
+        if (!readMaterial(m, curGen)) { continue; }
+        // Must never wrap: a second plaintext under one (key, nonce) leaks
+        // keystream, so past 2^32-1 the session goes silent instead. The
+        // proactive re-key re-PUTs long before that.
+        const auto candidate =
+            reducer::wireSendCounter(sendCounter_.fetch_add(1, std::memory_order_acq_rel));
+        if (!candidate.has_value()) { return; }
+        if (materialSeq_.generation() == curGen) {
+            ctr = candidate;
+            break;
+        }
+    }
+    if (!ctr.has_value()) { return; }
 
     constexpr std::size_t kSmallInnerPayloadMax = 64;
     constexpr std::size_t kSmallPacketBytes =
@@ -465,12 +477,9 @@ bool SatelliteClient::sendEncryptedParts(std::uint16_t msgType, const std::uint8
     if (!reducer::wireSendCounter(sendCounter_.load(std::memory_order_relaxed)).has_value()) {
         return false;
     }
-    const std::uint32_t generation = materialSeq_.generation();
-    if ((generation & 1U) != 0U) { return false; }
 
     const std::size_t len = prefixLen + payloadLen;
     const bool queued = txQueue_->push([&](TxPacket& pkt) {
-        pkt.generation = generation;
         pkt.msgType = msgType;
         pkt.len = static_cast<std::uint16_t>(len);
         if (prefix != nullptr && prefixLen > 0) {

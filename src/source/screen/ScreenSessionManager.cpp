@@ -563,6 +563,7 @@ QVariantMap ScreenSessionManager::playWindowState() const {
     out.insert(QStringLiteral("stillRunningTransient"), stillRunningTransient);
     out.insert(QStringLiteral("soundFailedTransient"), soundFailedTransient);
     out.insert(QStringLiteral("soundOffTransient"), soundOffTransient);
+    out.insert(QStringLiteral("mutedLocally"), mutedLocally);
     out.insert(QStringLiteral("soundAction"), soundActionStr);
     out.insert(QStringLiteral("pillSoundAction"), soundActionStr);
     out.insert(QStringLiteral("pictureFigures"), playSurfaceStats());
@@ -887,6 +888,9 @@ void ScreenSessionManager::applyScreenResponse(const QString& connectionId,
     const bool pcStoppedEverything =
         !state.app.has_value() ||
         (state.video.on == QLatin1String("none") && state.audio.on == QLatin1String("none"));
+    if (state.audio.on == QLatin1String("self") && state.audio.route != QLatin1String("none")) {
+        rec.mutedLocally = false;
+    }
     if (pausedSoundConnectionId_ == connectionId &&
         (pcStoppedEverything || state.video.on == QLatin1String("self") ||
          state.audio.on == QLatin1String("other") || state.audio.on == QLatin1String("self"))) {

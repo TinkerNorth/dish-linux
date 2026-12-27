@@ -552,13 +552,11 @@ class SatelliteClient {
     void startTxLoop();
     void stopTxLoop();
     void txLoop();
-    void sealAndSendOnTx(std::uint32_t generation, std::uint16_t msgType,
-                         const std::uint8_t* payload, std::size_t len);
+    void sealAndSendOnTx(std::uint16_t msgType, const std::uint8_t* payload, std::size_t len);
     // Moves the receive thread's round trips into the window. Caller holds latencyMtx_.
     void drainLatencySamplesLocked() const;
 
     struct TxPacket {
-        std::uint32_t generation = 0;
         std::uint16_t msgType = 0;
         std::uint16_t len = 0;
         std::array<std::uint8_t, proto::kUdpMaxInnerPayloadBytes> payload{};
@@ -569,8 +567,8 @@ class SatelliteClient {
     std::atomic<int> sock_{-1};
     sockaddr_in dest_{};
     // Session material: written by a re-key under materialMtx_, copied out by txThread_ and the
-    // receive thread through the seqlock. A sender captures the generation at enqueue and txThread_
-    // verifies it before drawing a counter, so a counter from a new key never leaves under the old.
+    // receive thread through the seqlock. txThread_ verifies materialSeq_.generation() before and
+    // after drawing a counter, so a counter from a new key never leaves under the old.
     thread::TrackedMutex materialMtx_{"satellite.material"};
     thread::Seqlock materialSeq_;
     thread::AtomicWords<Material> material_;

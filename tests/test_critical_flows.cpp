@@ -380,9 +380,13 @@ TEST_CASE("D-96 ScreenSessionManager: Close app -> stillRunning -> dismiss / For
         }
         if (r.method == QStringLiteral("DELETE") &&
             r.path.startsWith(QStringLiteral("/api/screen/apps/"))) {
-            deletePaths.push_back(r.path);
+            const bool isForce =
+                r.query.queryItemValue(QStringLiteral("force")) == QLatin1String("true");
+            const QString recorded =
+                r.query.isEmpty() ? r.path : (r.path + QLatin1Char('?') + r.query.toString());
+            deletePaths.push_back(recorded);
             ++epoch;
-            if (r.path.contains(QStringLiteral("force=true"))) {
+            if (isForce) {
                 steamRunning = false;
                 closeState = QStringLiteral("none");
                 videoOn = QStringLiteral("none");
@@ -473,8 +477,19 @@ TEST_CASE("D-96 ScreenSessionManager: Close app -> stillRunning -> dismiss / For
     // 1. Open Play window -> telemetry HUD projection populates line1..line4.
     mgr.playApp(pcId, QStringLiteral("steam"));
     REQUIRE(spinFor([&] { return mgr.playSurfaceOpen(); }, 5000));
+    {
+        VideoFrame& dst = mgr.frameExchange()->beginWrite();
+        dst.frameId = 1U;
+        dst.width = 16U;
+        dst.height = 16U;
+        dst.yStride = 16U;
+        dst.uvStride = 16U;
+        dst.yPlane.assign(256U, 0x80U);
+        dst.uvPlane.assign(128U, 0x80U);
+        mgr.frameExchange()->publishWrite(600U, 2U);
+    }
     const QVariantMap hud = mgr.playTelemetryState();
-    CHECK(hud.value(QStringLiteral("line1")).toString().contains(QStringLiteral("1920x1080")));
+    CHECK(hud.value(QStringLiteral("line1")).toString().contains(QStringLiteral("16x16")));
     CHECK_FALSE(hud.value(QStringLiteral("line2")).toString().isEmpty());
     CHECK_FALSE(hud.value(QStringLiteral("line4")).toString().isEmpty());
     CHECK(mgr.playWindowState().value(QStringLiteral("pillSoundAction")).toString() ==
@@ -483,10 +498,13 @@ TEST_CASE("D-96 ScreenSessionManager: Close app -> stillRunning -> dismiss / For
     // 2. Local Mute -> Unmute sound state transitions.
     mgr.setSoundRoute(pcId, QStringLiteral("none"));
     REQUIRE(spinFor(
-        [&] { return mgr.playWindowState().value(QStringLiteral("mutedLocally")).toBool(); },
+        [&] {
+            const QVariantMap ws = mgr.playWindowState();
+            return ws.value(QStringLiteral("mutedLocally")).toBool() &&
+                   ws.value(QStringLiteral("pillSoundAction")).toString() ==
+                       QStringLiteral("unmute");
+        },
         5000));
-    CHECK(mgr.playWindowState().value(QStringLiteral("pillSoundAction")).toString() ==
-          QStringLiteral("unmute"));
 
     // 3. Graceful Close app -> DELETE /api/screen/apps/steam (no ?force=true) ->
     //    server closeState == "stillRunning" surfaces persistent still-running banner
@@ -538,8 +556,17 @@ TEST_CASE("D-96 ScreenSessionManager: Close app -> stillRunning -> dismiss / For
     // 6. Re-open stream and verify Leave stream sends {"video":"none"} without closing app.
     mgr.playApp(pcId, QStringLiteral("steam"));
     REQUIRE(spinFor([&] { return mgr.playSurfaceOpen(); }, 5000));
+    const std::size_t writesBeforeLeave = [&] {
+        std::lock_guard<std::mutex> lock(mu);
+        return screenWrites.size();
+    }();
     mgr.leavePlaySurface();
-    REQUIRE(spinFor([&] { return !mgr.playSurfaceOpen(); }, 5000));
+    REQUIRE(spinFor(
+        [&] {
+            std::lock_guard<std::mutex> lock(mu);
+            return !mgr.playSurfaceOpen() && screenWrites.size() > writesBeforeLeave;
+        },
+        5000));
     {
         std::lock_guard<std::mutex> lock(mu);
         REQUIRE_FALSE(screenWrites.empty());
