@@ -1143,7 +1143,8 @@ bool ScreenVideoDecoder::openAtLadderIndex(std::size_t index) noexcept {
     for (std::size_t i = index; i < ladder_.size(); ++i) {
         const DecoderBackend backend = ladder_[i];
         if (const auto gstKind = toGstBackendKind(backend); gstKind.has_value()) {
-            if (impl_->gst.open(toGstCodecKind(codec_), *gstKind, streamHdr10_,
+            if (impl_->gst.open(toGstCodecKind(codec_), *gstKind,
+                                streamHdr10_.load(std::memory_order_acquire),
                                 exchange_.dmaBufAllowed())) {
                 impl_->engine = Impl::Engine::GStreamer;
                 ladderIndex_ = i;
@@ -1241,7 +1242,7 @@ void ScreenVideoDecoder::run() noexcept {
     bool lastPublishedBehind = false;
     std::uint64_t lastSubmittedUs = 0ULL;
     std::uint32_t lastSubmittedFrameId = 0U;
-    bool lastSubmittedHdr10 = streamHdr10_;
+    bool lastSubmittedHdr10 = streamHdr10_.load(std::memory_order_acquire);
 
     auto publishLoad = [&](std::uint64_t atUs) noexcept {
         load.judge(link_.ready.depth(), atUs);
@@ -1327,9 +1328,9 @@ void ScreenVideoDecoder::run() noexcept {
             dst.frameId = outFrameId;
             dst.captureTimeUs = submitUs;
             dst.decodedAtUs = decodedUs;
-            if (streamHdr10_ || lastSubmittedHdr10) {
-                dst.colorSpace = dish::screen::VideoColorSpace::Bt2020PqHdr10;
-            }
+            const bool hdrNow = streamHdr10_.load(std::memory_order_acquire) || lastSubmittedHdr10;
+            dst.colorSpace = hdrNow ? dish::screen::VideoColorSpace::Bt2020PqHdr10
+                                    : dish::screen::VideoColorSpace::Bt709Sdr;
             finishDecodedFrame(outFrameId, submitUs, decodedUs, true);
         }
         return true;
@@ -1396,7 +1397,7 @@ void ScreenVideoDecoder::run() noexcept {
             const std::uint64_t submitUs = clock_.nowUs();
             lastSubmittedUs = submitUs;
             lastSubmittedFrameId = ready.frame;
-            lastSubmittedHdr10 = ready.hdr10 || streamHdr10_;
+            lastSubmittedHdr10 = ready.hdr10 || streamHdr10_.load(std::memory_order_acquire);
             load.given(ready.frame, submitUs);
             if (!impl_->gst.pushAccessUnit(packetBuf.data(), ready.len, ready.frame)) {
                 bool didFallback = false;
@@ -1537,8 +1538,9 @@ void ScreenVideoDecoder::run() noexcept {
                     dst.range = latestFrame->color_range == AVCOL_RANGE_JPEG
                                     ? VideoColorRange::Full
                                     : VideoColorRange::Limited;
+                    const bool streamHdr10 = streamHdr10_.load(std::memory_order_acquire);
                     const bool frameSignalsHdr10 =
-                        ready.hdr10 || streamHdr10_ ||
+                        ready.hdr10 || streamHdr10 ||
                         latestFrame->color_trc == AVCOL_TRC_SMPTE2084 ||
                         (latestFrame->color_primaries == AVCOL_PRI_BT2020 &&
                          (latestFrame->format == AV_PIX_FMT_P010LE ||

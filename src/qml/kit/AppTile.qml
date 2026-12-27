@@ -16,12 +16,16 @@ AbstractButton {
 
     property string appName: ""
     property string glyphName: "app"
+    property string artUrl: ""
     property bool running: false
     property bool closing: false
     property bool selected: false
     property bool allApps: false
     property string pcName: ""
     property string statusHint: ""
+
+    readonly property bool showingArt: !tile.allApps && tile.artUrl.length > 0
+                                       && tileArtImage.status === Image.Ready
 
     implicitHeight: Tokens.appTileHeight
     padding: Tokens.s0
@@ -45,6 +49,7 @@ AbstractButton {
     Accessible.checked: tile.selected
 
     readonly property color tileInk: !tile.enabled ? Theme.disabledFg
+                                   : tile.showingArt ? Tokens.artOnScrim
                                    : tile.selected ? Theme.onPrimaryFill
                                    : Theme.onSurface
     readonly property color glyphTint: !tile.enabled ? Theme.disabledFg
@@ -62,6 +67,30 @@ AbstractButton {
         border.color: tile.visualFocus ? Theme.primary
                     : !tile.enabled ? Theme.disabledFg
                     : Theme.outlineStrong
+        clip: true
+
+        // Optional D-104 cached thumbnail cropped cleanly inside tile corners
+        // behind artScrim for guaranteed contrast (artOnScrim text ink).
+        Image {
+            id: tileArtImage
+            anchors.fill: parent
+            source: !tile.allApps ? tile.artUrl : ""
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            cache: true
+            opacity: tile.enabled ? 1.0 : Tokens.disabledOpacity
+            visible: status === Image.Ready
+        }
+
+        Rectangle {
+            visible: tile.showingArt
+            anchors.fill: parent
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "transparent" }
+                GradientStop { position: 0.45; color: Theme.alpha(Tokens.artScrim, 0.55) }
+                GradientStop { position: 1.0; color: Tokens.artScrim }
+            }
+        }
 
         // Running dot (8 px success) in top trailing corner.
         Rectangle {
@@ -104,6 +133,7 @@ AbstractButton {
     contentItem: Item {
         BrandGlyph {
             id: icon
+            visible: !tile.showingArt
             glyph: tile.glyphName
             tintColor: tile.glyphTint
             width: Tokens.glyphMd
@@ -114,8 +144,10 @@ AbstractButton {
         }
 
         Label {
-            anchors.top: icon.bottom
-            anchors.topMargin: Tokens.s1
+            anchors.top: tile.showingArt ? undefined : icon.bottom
+            anchors.topMargin: tile.showingArt ? 0 : Tokens.s1
+            anchors.bottom: tile.showingArt ? parent.bottom : undefined
+            anchors.bottomMargin: tile.showingArt ? Tokens.s2 : 0
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.leftMargin: Tokens.appTileSidePad
@@ -123,7 +155,7 @@ AbstractButton {
             text: tile.appName
             color: tile.tileInk
             font.pixelSize: Tokens.cardFontDetail
-            font.weight: tile.selected ? Font.DemiBold : Font.Medium
+            font.weight: (tile.selected || tile.showingArt) ? Font.DemiBold : Font.Medium
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
             maximumLineCount: 2

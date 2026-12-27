@@ -315,6 +315,7 @@ set(DISH_CORE_SOURCES
     src/core/screen/ScreenTelemetry.h
     src/core/screen/ScreenDecisions.h
     src/core/screen/StreamQuickSettings.h
+    src/core/screen/AppLibraryLogic.h
     src/core/steam/SteamShortcutVdf.h
     src/core/steam/SteamShortcutVdf.cpp
     src/core/net/WakeOnLan.h
@@ -644,6 +645,8 @@ set(DISH_CORE_SOURCES
     src/source/screen/ScreenAudioOutput.cpp
     src/source/screen/ScreenMpris.h
     src/source/screen/ScreenMpris.cpp
+    src/source/screen/AppArtCache.h
+    src/source/screen/AppArtCache.cpp
     src/source/screen/ScreenSessionManager.h
     src/source/screen/ScreenSessionManager.cpp
     src/source/inputrate/SlotInputRates.h
@@ -1044,6 +1047,7 @@ qt_add_qml_module(Dish
         # Detail pages pushed via Qt.resolvedUrl, so they must be listed in the
         # module or the resolved URL maps to no registered component.
         src/qml/pages/PcDetailPage.qml
+        src/qml/pages/AppLibraryPage.qml
         src/qml/pages/EditBindingPage.qml
         src/qml/pages/ControllerPage.qml
         src/qml/pages/CrashReportPage.qml

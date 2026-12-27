@@ -176,6 +176,13 @@ class ScreenVideoDecoder {
     // Non-blocking wake called by ScreenMediaReceiver::wakes.frameReady.
     void wake() const noexcept { signalWakeFd(wakeFd_); }
 
+    // Lock-free HDR10 <-> SDR hint update (Law S-1: zero one-way HDR10 latch,
+    // zero locks/allocs on VideoDecode).
+    void setStreamHdr10(bool enabled) noexcept {
+        streamHdr10_.store(enabled, std::memory_order_release);
+    }
+    bool streamHdr10() const noexcept { return streamHdr10_.load(std::memory_order_acquire); }
+
     DecoderBackend activeBackend() const noexcept {
         return activeBackend_.load(std::memory_order_acquire);
     }
@@ -201,7 +208,7 @@ class ScreenVideoDecoder {
 
     int wakeFd_ = -1;
     bool ownsWakeFd_ = true;
-    bool streamHdr10_ = false;
+    std::atomic<bool> streamHdr10_{false};
     std::uint32_t maxFrameBytes_ = kDefaultMaxFrameBytes;
     const PriorityRequester* priority_ = nullptr;
     std::atomic<bool> stopping_{false};

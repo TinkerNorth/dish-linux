@@ -58,6 +58,7 @@ namespace dish::source::moon {
 struct MoonlightApp {
     QString id;
     QString title;
+    bool hdrSupported = false;
 };
 
 // A row the UI renders, aligned with the satellite ConnectionSummary vocabulary.
@@ -160,8 +161,12 @@ class MoonlightManager : public QObject {
                       screen::VideoFrameExchange* frameExchange,
                       const screen::VideoCapabilities& videoCaps,
                       PriorityRequester* mediaPriority = nullptr);
+    bool reconfigurePlayApp(const QString& uuid, const moonrtsp::StreamConfig& streamConfig);
     void stopPlayApp();
     QString activePlayHostUuid() const { return activePlayUuid_; }
+    bool activePlayHdr10() const noexcept;
+    moonwire::HdrMetadata activePlayHdrMetadata() const noexcept;
+    bool activePlayReconfiguring() const noexcept;
     const dish::screen::ViewerCounters* activePlayCounters() const noexcept;
     MoonlightHttp* httpClient() const noexcept { return http_; }
 
@@ -236,12 +241,15 @@ class MoonlightManager : public QObject {
         const std::array<std::uint8_t, 11>& left, const std::array<std::uint8_t, 11>& right)>;
     using PlayerLedsSink = std::function<void(const std::string& hostUuid,
                                               std::uint8_t controllerNumber, std::uint8_t ledMask)>;
+    using HdrModeSink = std::function<void(const std::string& hostUuid, bool enabled,
+                                           const moonwire::HdrMetadata& meta)>;
     // Every session's stop, now: its control thread is joined before this returns.
     void stopSessions();
     void setRumbleSink(RumbleSink sink) { rumbleSink_ = std::move(sink); }
     void setLedSink(LedSink sink) { ledSink_ = std::move(sink); }
     void setTriggerEffectsSink(TriggerEffectsSink sink) { triggerEffectsSink_ = std::move(sink); }
     void setPlayerLedsSink(PlayerLedsSink sink) { playerLedsSink_ = std::move(sink); }
+    void setHdrModeSink(HdrModeSink sink) { hdrModeSink_ = std::move(sink); }
 
     // The pad's Motion switch: whether the user lets a slot's motion reach its host. Asked on the
     // main thread when the slot binds and again by refreshMotionSwitches, and handed to the
@@ -272,6 +280,8 @@ class MoonlightManager : public QObject {
     void hostAppCancelled(const QString& uuid, bool ok);
     void appsChanged(const QString& uuid);
     void probeFinished(const QString& uuid);
+    void playHdrModeChanged(const QString& uuid, bool enabled);
+    void playReconfigureFinished(const QString& uuid, bool ok);
 
   private:
     // What the last probe of one host learned. Absent means never asked.
@@ -404,6 +414,7 @@ class MoonlightManager : public QObject {
     LedSink ledSink_;
     TriggerEffectsSink triggerEffectsSink_;
     PlayerLedsSink playerLedsSink_;
+    HdrModeSink hdrModeSink_;
     QString activePlayUuid_;
     MotionSwitch motionSwitch_;
     TouchpadPick touchpadPick_;

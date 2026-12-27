@@ -651,6 +651,10 @@ AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
                          });
         QObject::connect(screen, &source::screen::ScreenSessionManager::statsChanged, this,
                          &AppViewModel::screenStatsChanged);
+        QObject::connect(screen, &source::screen::ScreenSessionManager::displayCapabilitiesChanged,
+                         this, &AppViewModel::displayCapabilitiesChanged);
+        QObject::connect(screen, &source::screen::ScreenSessionManager::streamSettingsChanged, this,
+                         &AppViewModel::streamQuickSettingsChanged);
         QObject::connect(screen, &source::screen::ScreenSessionManager::raisePlayWindowRequested,
                          this, &AppViewModel::raisePlayWindowRequested);
     }
@@ -2199,19 +2203,60 @@ void AppViewModel::activateWindow(QObject* windowObj, const QString& activationT
     dish::source::activateWindow(qobject_cast<QWindow*>(windowObj), activationToken);
 }
 
+void AppViewModel::setActivePlayWindow(QObject* windowObj) {
+    auto* window = qobject_cast<QWindow*>(windowObj);
+    if (window == nullptr || model_->screenManager() == nullptr) { return; }
+    model_->screenManager()->setActivePlayScreen(window->screen());
+    QObject::connect(
+        window, &QWindow::screenChanged, this,
+        [this](QScreen* newScreen) {
+            if (model_->screenManager() != nullptr) {
+                model_->screenManager()->setActivePlayScreen(newScreen);
+            }
+        },
+        Qt::UniqueConnection);
+}
+
 void AppViewModel::preparePlayWindowFormat(QObject* windowObj, bool hdrRequested) {
     auto* window = qobject_cast<QWindow*>(windowObj);
     if (window == nullptr) { return; }
+    setActivePlayWindow(window);
     const QScreen* screen =
         window->screen() != nullptr ? window->screen() : QGuiApplication::primaryScreen();
-    const bool tenBitDisplay = (screen != nullptr && screen->depth() >= 30) ||
-                               source::screen::probeWaylandSurfaceCaps().colorManagementSupported;
-    const auto quick = model_->screenManager() != nullptr ? model_->screenManager()->quickSettings()
-                                                          : dish::screen::StreamQuickSettings{};
-    const bool allowTearing = quick.pacing == dish::screen::FramePacingMode::LowestLatency;
-    const bool wantHdr =
-        hdrRequested && quick.hdr != dish::screen::HdrPreference::Off && tenBitDisplay;
-    source::screen::applyPlayWindowHints(window, wantHdr, allowTearing);
+    const auto displayColor = source::screen::probeDisplayColorForScreen(screen);
+
+    dish::screen::StreamQuickSettings effective{};
+    source::screen::Hdr10MasteringMeta meta{};
+    if (model_->screenManager() != nullptr) {
+        const auto ws = model_->screenManager()->playWindowState();
+        const QString pcId = ws.value(QStringLiteral("pcId")).toString();
+        const QString appId = ws.value(QStringLiteral("appId")).toString();
+        effective = model_->screenManager()
+                        ->resolvedStreamSettingsFor(pcId, appId, /*includeLive=*/true)
+                        .effective;
+        const int maxLum = ws.value(QStringLiteral("hdrMaxLuminanceNits")).toInt(0);
+        if (maxLum > 0) {
+            meta.maxLuminanceNits = static_cast<std::uint16_t>(std::clamp(maxLum, 100, 10000));
+        } else if (displayColor.maxLuminanceNits > 0) {
+            meta.maxLuminanceNits =
+                static_cast<std::uint16_t>(std::clamp(displayColor.maxLuminanceNits, 100, 10000));
+        }
+        const int minLum = ws.value(QStringLiteral("hdrMinLuminanceTenThousandths")).toInt(0);
+        if (minLum > 0) {
+            meta.minLuminanceTenThousandths =
+                static_cast<std::uint16_t>(std::clamp(minLum, 1, 65535));
+        }
+        const int maxCll = ws.value(QStringLiteral("hdrMaxCll")).toInt(0);
+        if (maxCll > 0) { meta.maxCll = static_cast<std::uint16_t>(std::clamp(maxCll, 1, 10000)); }
+        const int maxFall = ws.value(QStringLiteral("hdrMaxFall")).toInt(0);
+        if (maxFall > 0) {
+            meta.maxFall = static_cast<std::uint16_t>(std::clamp(maxFall, 1, 10000));
+        }
+    }
+    const bool allowTearing = effective.pacing == dish::screen::FramePacingMode::LowestLatency;
+    const bool wantHdr = hdrRequested && effective.hdr != dish::screen::HdrPreference::Off &&
+                         (displayColor.hdr10 || effective.hdr == dish::screen::HdrPreference::On);
+    source::screen::applyPlayWindowHints(window, wantHdr, allowTearing, meta);
 }
 
 void AppViewModel::setInitialDeepLink(const reducer::DeepLink& link) { initialDeepLink_ = link; }
@@ -4358,9 +4403,12 @@ void AppViewModel::setPlayOverlayOpen(bool open) {
     if (auto* nav = model_->gamepadNav()) { nav->setPlayOverlayOpen(open); }
 }
 
-QVariantMap AppViewModel::streamQuickSettings() const {
-    const auto s = model_->quickSettingsStore()->current();
+namespace {
+
+QVariantMap streamSettingsToVariantMap(const dish::screen::StreamQuickSettings& s) {
     QVariantMap m;
+    m.insert(QStringLiteral("resolution"),
+             QString::fromLatin1(dish::screen::resolutionPresetWireToken(s.resolution).data()));
     m.insert(QStringLiteral("maxWidth"), s.maxWidth);
     m.insert(QStringLiteral("maxHeight"), s.maxHeight);
     m.insert(QStringLiteral("maxFps"), s.maxFps);
@@ -4371,18 +4419,79 @@ QVariantMap AppViewModel::streamQuickSettings() const {
              QString::fromLatin1(dish::screen::pacingModeWireToken(s.pacing).data()));
     m.insert(QStringLiteral("codec"),
              QString::fromLatin1(dish::screen::codecPreferenceWireToken(s.codec).data()));
+    m.insert(QStringLiteral("chroma"),
+             QString::fromLatin1(dish::screen::chromaWireToken(s.chroma).data()));
     m.insert(QStringLiteral("audioChannels"), s.audioChannels);
+    m.insert(QStringLiteral("displayStrategy"),
+             QString::fromLatin1(dish::screen::displayStrategyWireToken(s.displayStrategy).data()));
+    m.insert(QStringLiteral("sessionMode"),
+             QString::fromLatin1(dish::screen::sessionModeWireToken(s.sessionMode).data()));
     m.insert(QStringLiteral("isAuto"), s.isDefaultAuto());
     return m;
 }
 
-void AppViewModel::setStreamQuickSettings(const QVariantMap& map) {
-    dish::screen::StreamQuickSettings s = model_->quickSettingsStore()->current();
-    if (map.contains(QStringLiteral("maxWidth"))) {
-        s.maxWidth = map.value(QStringLiteral("maxWidth")).toInt();
+QVariantMap provenanceToVariantMap(const dish::screen::StreamFieldProvenance& p) {
+    QVariantMap m;
+    m.insert(QStringLiteral("resolution"),
+             QString::fromLatin1(dish::screen::streamSettingsTierToken(p.resolution).data()));
+    m.insert(QStringLiteral("maxFps"),
+             QString::fromLatin1(dish::screen::streamSettingsTierToken(p.maxFps).data()));
+    m.insert(QStringLiteral("hdr"),
+             QString::fromLatin1(dish::screen::streamSettingsTierToken(p.hdr).data()));
+    m.insert(QStringLiteral("maxBitrateKbps"),
+             QString::fromLatin1(dish::screen::streamSettingsTierToken(p.maxBitrateKbps).data()));
+    m.insert(QStringLiteral("pacing"),
+             QString::fromLatin1(dish::screen::streamSettingsTierToken(p.pacing).data()));
+    m.insert(QStringLiteral("codec"),
+             QString::fromLatin1(dish::screen::streamSettingsTierToken(p.codec).data()));
+    m.insert(QStringLiteral("chroma"),
+             QString::fromLatin1(dish::screen::streamSettingsTierToken(p.chroma).data()));
+    m.insert(QStringLiteral("audioChannels"),
+             QString::fromLatin1(dish::screen::streamSettingsTierToken(p.audioChannels).data()));
+    m.insert(QStringLiteral("displayStrategy"),
+             QString::fromLatin1(dish::screen::streamSettingsTierToken(p.displayStrategy).data()));
+    m.insert(QStringLiteral("sessionMode"),
+             QString::fromLatin1(dish::screen::streamSettingsTierToken(p.sessionMode).data()));
+    return m;
+}
+
+QVariantMap overrideCustomFieldsMap(const std::optional<dish::screen::StreamSettingsOverride>& ov) {
+    QVariantMap m;
+    const bool has = ov.has_value();
+    m.insert(QStringLiteral("resolution"), has && ov->hasResolutionOverride());
+    m.insert(QStringLiteral("maxFps"), has && ov->maxFps.has_value());
+    m.insert(QStringLiteral("hdr"), has && ov->hdr.has_value());
+    m.insert(QStringLiteral("maxBitrateKbps"), has && ov->maxBitrateKbps.has_value());
+    m.insert(QStringLiteral("pacing"), has && ov->pacing.has_value());
+    m.insert(QStringLiteral("codec"), has && ov->codec.has_value());
+    m.insert(QStringLiteral("chroma"), has && ov->chroma.has_value());
+    m.insert(QStringLiteral("audioChannels"), has && ov->audioChannels.has_value());
+    m.insert(QStringLiteral("displayStrategy"), has && ov->displayStrategy.has_value());
+    m.insert(QStringLiteral("sessionMode"), has && ov->sessionMode.has_value());
+    return m;
+}
+
+bool isInheritSentinel(const QVariant& val) {
+    return !val.isValid() || val.isNull() ||
+           (val.typeId() == QMetaType::QString && val.toString() == QLatin1String("__inherit__"));
+}
+
+void applyMapToGlobalSettings(dish::screen::StreamQuickSettings& s, const QVariantMap& map) {
+    if (map.contains(QStringLiteral("resolution"))) {
+        s.resolution = dish::screen::parseResolutionPreset(
+            map.value(QStringLiteral("resolution")).toString().toStdString());
+        s.syncDimensionsFromPreset();
     }
-    if (map.contains(QStringLiteral("maxHeight"))) {
-        s.maxHeight = map.value(QStringLiteral("maxHeight")).toInt();
+    if (map.contains(QStringLiteral("maxWidth")) || map.contains(QStringLiteral("maxHeight"))) {
+        if (map.contains(QStringLiteral("maxWidth"))) {
+            s.maxWidth = map.value(QStringLiteral("maxWidth")).toInt();
+        }
+        if (map.contains(QStringLiteral("maxHeight"))) {
+            s.maxHeight = map.value(QStringLiteral("maxHeight")).toInt();
+        }
+        if (!map.contains(QStringLiteral("resolution"))) {
+            s.resolution = dish::screen::resolutionPresetFromDimensions(s.maxWidth, s.maxHeight);
+        }
     }
     if (map.contains(QStringLiteral("maxFps"))) {
         s.maxFps = map.value(QStringLiteral("maxFps")).toInt();
@@ -4402,9 +4511,219 @@ void AppViewModel::setStreamQuickSettings(const QVariantMap& map) {
         s.codec = dish::screen::parseCodecPreference(
             map.value(QStringLiteral("codec")).toString().toStdString());
     }
+    if (map.contains(QStringLiteral("chroma"))) {
+        s.chroma = dish::screen::parseChromaSubsampling(
+            map.value(QStringLiteral("chroma")).toString().toStdString());
+    }
     if (map.contains(QStringLiteral("audioChannels"))) {
         s.audioChannels = map.value(QStringLiteral("audioChannels")).toInt();
     }
+    if (map.contains(QStringLiteral("displayStrategy"))) {
+        s.displayStrategy = dish::screen::parseDisplayStrategy(
+            map.value(QStringLiteral("displayStrategy")).toString().toStdString());
+    }
+    if (map.contains(QStringLiteral("sessionMode"))) {
+        s.sessionMode = dish::screen::parseSessionModePreference(
+            map.value(QStringLiteral("sessionMode")).toString().toStdString());
+    }
+    s.clamp();
+}
+
+dish::screen::StreamSettingsOverride applyPatchToOverride(dish::screen::StreamSettingsOverride ov,
+                                                          const QVariantMap& map) {
+    if (map.contains(QStringLiteral("resolution"))) {
+        const QVariant v = map.value(QStringLiteral("resolution"));
+        if (isInheritSentinel(v)) {
+            ov.resolution.reset();
+            ov.maxWidth.reset();
+            ov.maxHeight.reset();
+        } else {
+            ov.resolution = dish::screen::parseResolutionPreset(v.toString().toStdString());
+            if (*ov.resolution == dish::screen::ResolutionPreset::Auto ||
+                *ov.resolution == dish::screen::ResolutionPreset::Native) {
+                ov.maxWidth = 0;
+                ov.maxHeight = 0;
+            }
+        }
+    }
+    if (map.contains(QStringLiteral("maxWidth")) || map.contains(QStringLiteral("maxHeight"))) {
+        const QVariant vw = map.value(QStringLiteral("maxWidth"));
+        const QVariant vh = map.value(QStringLiteral("maxHeight"));
+        if (isInheritSentinel(vw) && isInheritSentinel(vh)) {
+            ov.resolution.reset();
+            ov.maxWidth.reset();
+            ov.maxHeight.reset();
+        } else {
+            const int w = vw.toInt();
+            const int h = vh.toInt();
+            ov.maxWidth = w;
+            ov.maxHeight = h;
+            if (!map.contains(QStringLiteral("resolution"))) {
+                ov.resolution = dish::screen::resolutionPresetFromDimensions(w, h);
+            }
+        }
+    }
+    if (map.contains(QStringLiteral("maxFps"))) {
+        const QVariant v = map.value(QStringLiteral("maxFps"));
+        if (isInheritSentinel(v)) {
+            ov.maxFps.reset();
+        } else {
+            ov.maxFps = v.toInt();
+        }
+    }
+    if (map.contains(QStringLiteral("hdr"))) {
+        const QVariant v = map.value(QStringLiteral("hdr"));
+        if (isInheritSentinel(v)) {
+            ov.hdr.reset();
+        } else {
+            ov.hdr = dish::screen::parseHdrPreference(v.toString().toStdString());
+        }
+    }
+    if (map.contains(QStringLiteral("maxBitrateKbps"))) {
+        const QVariant v = map.value(QStringLiteral("maxBitrateKbps"));
+        if (isInheritSentinel(v)) {
+            ov.maxBitrateKbps.reset();
+        } else {
+            ov.maxBitrateKbps = v.toInt();
+        }
+    }
+    if (map.contains(QStringLiteral("pacing"))) {
+        const QVariant v = map.value(QStringLiteral("pacing"));
+        if (isInheritSentinel(v)) {
+            ov.pacing.reset();
+        } else {
+            ov.pacing = dish::screen::parsePacingMode(v.toString().toStdString());
+        }
+    }
+    if (map.contains(QStringLiteral("codec"))) {
+        const QVariant v = map.value(QStringLiteral("codec"));
+        if (isInheritSentinel(v)) {
+            ov.codec.reset();
+        } else {
+            ov.codec = dish::screen::parseCodecPreference(v.toString().toStdString());
+        }
+    }
+    if (map.contains(QStringLiteral("chroma"))) {
+        const QVariant v = map.value(QStringLiteral("chroma"));
+        if (isInheritSentinel(v)) {
+            ov.chroma.reset();
+        } else {
+            ov.chroma = dish::screen::parseChromaSubsampling(v.toString().toStdString());
+        }
+    }
+    if (map.contains(QStringLiteral("audioChannels"))) {
+        const QVariant v = map.value(QStringLiteral("audioChannels"));
+        if (isInheritSentinel(v)) {
+            ov.audioChannels.reset();
+        } else {
+            ov.audioChannels = v.toInt();
+        }
+    }
+    if (map.contains(QStringLiteral("displayStrategy"))) {
+        const QVariant v = map.value(QStringLiteral("displayStrategy"));
+        if (isInheritSentinel(v)) {
+            ov.displayStrategy.reset();
+        } else {
+            ov.displayStrategy = dish::screen::parseDisplayStrategy(v.toString().toStdString());
+        }
+    }
+    if (map.contains(QStringLiteral("sessionMode"))) {
+        const QVariant v = map.value(QStringLiteral("sessionMode"));
+        if (isInheritSentinel(v)) {
+            ov.sessionMode.reset();
+        } else {
+            ov.sessionMode = dish::screen::parseSessionModePreference(v.toString().toStdString());
+        }
+    }
+    ov.clamp();
+    return ov;
+}
+
+} // namespace
+
+QString AppViewModel::resolvedAutoDisplaySummary() const {
+    if (model_->screenManager() != nullptr) {
+        return model_->screenManager()->resolvedAutoDisplaySummary();
+    }
+    return tr("Auto (%1)")
+        .arg(QString::fromStdString(
+            dish::screen::formatDisplayProbeSummary(dish::screen::DisplayProbeSnapshot{})));
+}
+
+QVariantMap AppViewModel::displayCapabilities() const {
+    const dish::screen::DisplayProbeSnapshot d =
+        model_->screenManager() != nullptr ? model_->screenManager()->currentDisplayProbe()
+                                           : dish::screen::DisplayProbeSnapshot{};
+    QVariantMap m;
+    m.insert(QStringLiteral("width"), d.width);
+    m.insert(QStringLiteral("height"), d.height);
+    m.insert(QStringLiteral("refreshHz"), d.refreshHz);
+    m.insert(QStringLiteral("hdr10"), d.hdr10);
+    m.insert(QStringLiteral("maxLuminanceNits"), d.maxLuminanceNits);
+    m.insert(QStringLiteral("chroma444Supported"), d.chroma444Supported);
+    m.insert(QStringLiteral("av1Supported"), d.av1Supported);
+    m.insert(QStringLiteral("hevcSupported"), d.hevcSupported);
+    m.insert(QStringLiteral("hdr10DecodeSupported"), d.hdr10DecodeSupported);
+    m.insert(QStringLiteral("maxAudioChannels"), d.maxAudioChannels);
+    m.insert(QStringLiteral("summary"), resolvedAutoDisplaySummary());
+    return m;
+}
+
+QVariantMap AppViewModel::globalStreamSettings() const {
+    return streamSettingsToVariantMap(model_->quickSettingsStore()->global());
+}
+
+QVariantMap AppViewModel::liveStreamSettings() const {
+    if (model_->screenManager() == nullptr) { return globalStreamSettings(); }
+    const QVariantMap ws = model_->screenManager()->playWindowState();
+    const QString pcId = ws.value(QStringLiteral("pcId")).toString();
+    const QString appId = ws.value(QStringLiteral("appId")).toString();
+    const auto resolved =
+        model_->screenManager()->resolvedStreamSettingsFor(pcId, appId, /*includeLive=*/true);
+    const auto inherited =
+        model_->screenManager()->resolvedStreamSettingsFor(pcId, appId, /*includeLive=*/false);
+    const auto liveOv = model_->screenManager()->liveSessionOverride();
+
+    QVariantMap m = streamSettingsToVariantMap(resolved.effective);
+    m.insert(QStringLiteral("sources"), provenanceToVariantMap(resolved.source));
+    m.insert(QStringLiteral("inherited"), streamSettingsToVariantMap(inherited.effective));
+    m.insert(QStringLiteral("customFields"), overrideCustomFieldsMap(liveOv));
+    m.insert(QStringLiteral("hasLiveOverrides"), liveOv.has_value() && !liveOv->isEmpty());
+    m.insert(QStringLiteral("overrideCount"), liveOv.has_value() ? liveOv->overrideCount() : 0);
+    m.insert(QStringLiteral("pcId"), pcId);
+    m.insert(QStringLiteral("appId"), appId);
+    m.insert(QStringLiteral("canSaveForGame"), !pcId.isEmpty() && !appId.isEmpty());
+    m.insert(QStringLiteral("canSaveForPc"), !pcId.isEmpty());
+    m.insert(QStringLiteral("autoSummary"), resolvedAutoDisplaySummary());
+    return m;
+}
+
+QVariantMap AppViewModel::streamQuickSettings() const {
+    if (model_->screenManager() != nullptr && model_->screenManager()->playSurfaceOpen()) {
+        return liveStreamSettings();
+    }
+    return globalStreamSettings();
+}
+
+void AppViewModel::setStreamQuickSettings(const QVariantMap& map) {
+    if (model_->screenManager() != nullptr && model_->screenManager()->playSurfaceOpen()) {
+        setLiveStreamSettings(map);
+        return;
+    }
+    setGlobalStreamSettings(map);
+}
+
+void AppViewModel::resetStreamQuickSettings() {
+    if (model_->screenManager() != nullptr && model_->screenManager()->playSurfaceOpen()) {
+        resetLiveStreamSettings();
+        return;
+    }
+    resetGlobalStreamSettings();
+}
+
+void AppViewModel::setGlobalStreamSettings(const QVariantMap& map) {
+    dish::screen::StreamQuickSettings s = model_->quickSettingsStore()->global();
+    applyMapToGlobalSettings(s, map);
     if (model_->screenManager() != nullptr) {
         model_->screenManager()->setQuickSettings(s);
     } else {
@@ -4413,13 +4732,139 @@ void AppViewModel::setStreamQuickSettings(const QVariantMap& map) {
     emit streamQuickSettingsChanged();
 }
 
-void AppViewModel::resetStreamQuickSettings() {
+void AppViewModel::resetGlobalStreamSettings() {
     if (model_->screenManager() != nullptr) {
         model_->screenManager()->setQuickSettings(dish::screen::StreamQuickSettings{});
     } else {
         model_->quickSettingsStore()->resetToAuto();
     }
     emit streamQuickSettingsChanged();
+}
+
+QVariantMap AppViewModel::pcStreamSettings(const QString& pcId) const {
+    const auto display = model_->screenManager() != nullptr
+                             ? model_->screenManager()->currentDisplayProbe()
+                             : dish::screen::DisplayProbeSnapshot{};
+    const auto global = model_->quickSettingsStore()->global();
+    const auto pcOv = model_->quickSettingsStore()->pcOverride(pcId);
+    const auto inherited = dish::screen::resolveStreamSettings(display, global);
+    const auto resolved = dish::screen::resolveStreamSettings(display, global, pcOv);
+
+    QVariantMap m = streamSettingsToVariantMap(resolved.effective);
+    m.insert(QStringLiteral("sources"), provenanceToVariantMap(resolved.source));
+    m.insert(QStringLiteral("inherited"), streamSettingsToVariantMap(inherited.effective));
+    m.insert(QStringLiteral("customFields"), overrideCustomFieldsMap(pcOv));
+    m.insert(QStringLiteral("hasOverrides"), pcOv.has_value() && !pcOv->isEmpty());
+    m.insert(QStringLiteral("overrideCount"), pcOv.has_value() ? pcOv->overrideCount() : 0);
+    m.insert(QStringLiteral("autoSummary"), resolvedAutoDisplaySummary());
+    return m;
+}
+
+void AppViewModel::setPcStreamSettings(const QString& pcId, const QVariantMap& patch) {
+    if (pcId.isEmpty()) { return; }
+    const auto existing = model_->quickSettingsStore()->pcOverride(pcId).value_or(
+        dish::screen::StreamSettingsOverride{});
+    const auto updated = applyPatchToOverride(existing, patch);
+    if (model_->screenManager() != nullptr) {
+        model_->screenManager()->setPcStreamOverride(pcId, updated);
+    } else {
+        model_->quickSettingsStore()->setPcOverride(pcId, updated);
+    }
+    emit streamQuickSettingsChanged();
+}
+
+void AppViewModel::resetPcStreamSettings(const QString& pcId) {
+    if (pcId.isEmpty()) { return; }
+    if (model_->screenManager() != nullptr) {
+        model_->screenManager()->resetPcStreamOverride(pcId);
+    } else {
+        model_->quickSettingsStore()->resetPcOverride(pcId);
+    }
+    emit streamQuickSettingsChanged();
+}
+
+bool AppViewModel::hasPcStreamOverrides(const QString& pcId) const {
+    return model_->quickSettingsStore()->hasPcOverride(pcId);
+}
+
+QVariantMap AppViewModel::gameStreamSettings(const QString& pcId, const QString& appId) const {
+    const auto display = model_->screenManager() != nullptr
+                             ? model_->screenManager()->currentDisplayProbe()
+                             : dish::screen::DisplayProbeSnapshot{};
+    const auto global = model_->quickSettingsStore()->global();
+    const auto pcOv = model_->quickSettingsStore()->pcOverride(pcId);
+    const auto gameOv = model_->quickSettingsStore()->gameOverride(pcId, appId);
+    const auto inherited = dish::screen::resolveStreamSettings(display, global, pcOv);
+    const auto resolved = dish::screen::resolveStreamSettings(display, global, pcOv, gameOv);
+
+    QVariantMap m = streamSettingsToVariantMap(resolved.effective);
+    m.insert(QStringLiteral("sources"), provenanceToVariantMap(resolved.source));
+    m.insert(QStringLiteral("inherited"), streamSettingsToVariantMap(inherited.effective));
+    m.insert(QStringLiteral("customFields"), overrideCustomFieldsMap(gameOv));
+    m.insert(QStringLiteral("hasOverrides"), gameOv.has_value() && !gameOv->isEmpty());
+    m.insert(QStringLiteral("overrideCount"), gameOv.has_value() ? gameOv->overrideCount() : 0);
+    m.insert(QStringLiteral("autoSummary"), resolvedAutoDisplaySummary());
+    return m;
+}
+
+void AppViewModel::setGameStreamSettings(const QString& pcId, const QString& appId,
+                                         const QVariantMap& patch) {
+    if (pcId.isEmpty() || appId.isEmpty()) { return; }
+    const auto existing = model_->quickSettingsStore()
+                              ->gameOverride(pcId, appId)
+                              .value_or(dish::screen::StreamSettingsOverride{});
+    const auto updated = applyPatchToOverride(existing, patch);
+    if (model_->screenManager() != nullptr) {
+        model_->screenManager()->setGameStreamOverride(pcId, appId, updated);
+    } else {
+        model_->quickSettingsStore()->setGameOverride(pcId, appId, updated);
+    }
+    emit streamQuickSettingsChanged();
+}
+
+void AppViewModel::resetGameStreamSettings(const QString& pcId, const QString& appId) {
+    if (pcId.isEmpty() || appId.isEmpty()) { return; }
+    if (model_->screenManager() != nullptr) {
+        model_->screenManager()->resetGameStreamOverride(pcId, appId);
+    } else {
+        model_->quickSettingsStore()->resetGameOverride(pcId, appId);
+    }
+    emit streamQuickSettingsChanged();
+}
+
+bool AppViewModel::hasGameStreamOverrides(const QString& pcId, const QString& appId) const {
+    return model_->quickSettingsStore()->hasGameOverride(pcId, appId);
+}
+
+void AppViewModel::setLiveStreamSettings(const QVariantMap& patch) {
+    if (model_->screenManager() == nullptr) {
+        setGlobalStreamSettings(patch);
+        return;
+    }
+    const auto patchOv = applyPatchToOverride(dish::screen::StreamSettingsOverride{}, patch);
+    model_->screenManager()->applyLiveStreamSettings(patchOv);
+    emit streamQuickSettingsChanged();
+}
+
+void AppViewModel::resetLiveStreamSettings() {
+    if (model_->screenManager() != nullptr) {
+        model_->screenManager()->resetLiveStreamSettings();
+        emit streamQuickSettingsChanged();
+    }
+}
+
+bool AppViewModel::saveLiveSettingsForGame() {
+    if (model_->screenManager() == nullptr) { return false; }
+    const bool ok = model_->screenManager()->saveLiveSettingsForGame();
+    if (ok) { emit streamQuickSettingsChanged(); }
+    return ok;
+}
+
+bool AppViewModel::saveLiveSettingsForPc() {
+    if (model_->screenManager() == nullptr) { return false; }
+    const bool ok = model_->screenManager()->saveLiveSettingsForPc();
+    if (ok) { emit streamQuickSettingsChanged(); }
+    return ok;
 }
 
 void AppViewModel::lowerBitrateForCongestion() {
@@ -4528,9 +4973,21 @@ void AppViewModel::refreshAppLibrary(const QString& connectionId) {
     }
 }
 
+bool AppViewModel::isAppLibraryScanning(const QString& connectionId) const {
+    return model_->screenManager() != nullptr &&
+           model_->screenManager()->isAppLibraryScanning(connectionId);
+}
+
 QVariantList AppViewModel::allAppsFor(const QString& connectionId) const {
     return model_->screenManager() != nullptr ? model_->screenManager()->allAppsFor(connectionId)
                                               : QVariantList{};
+}
+
+void AppViewModel::requestAppArt(const QString& connectionId, const QString& appId,
+                                 const QString& variant) {
+    if (model_->screenManager() != nullptr) {
+        model_->screenManager()->requestAppArt(connectionId, appId, variant);
+    }
 }
 
 void AppViewModel::playMoonlightApp(const QString& hostUuid, const QString& appId,

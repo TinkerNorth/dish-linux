@@ -41,6 +41,95 @@ Kit.Page {
         { value: 2.25, label: qsTr("225%") }
     ]
 
+    // D-103 Tier 1 Global Stream Defaults option tables
+    readonly property var streamResOptions: [
+        { value: "auto",   label: qsTr("Auto") },
+        { value: "720p",   label: qsTr("720p") },
+        { value: "1080p",  label: qsTr("1080p") },
+        { value: "1440p",  label: qsTr("1440p") },
+        { value: "4k",     label: qsTr("4K") },
+        { value: "native", label: qsTr("Native") }
+    ]
+    readonly property var streamRefreshOptions: [
+        { value: 0,   label: qsTr("Auto") },
+        { value: 30,  label: qsTr("30 Hz") },
+        { value: 60,  label: qsTr("60 Hz") },
+        { value: 90,  label: qsTr("90 Hz") },
+        { value: 120, label: qsTr("120 Hz") },
+        { value: 144, label: qsTr("144 Hz") },
+        { value: 165, label: qsTr("165 Hz") },
+        { value: 240, label: qsTr("240 Hz") }
+    ]
+    readonly property var streamHdrOptions: [
+        { value: "auto", label: qsTr("Auto") },
+        { value: "on",   label: qsTr("On (HDR10)") },
+        { value: "off",  label: qsTr("Off (SDR)") }
+    ]
+    readonly property var streamBitrateOptions: [
+        { value: 0,      label: qsTr("Auto") },
+        { value: 10000,  label: qsTr("10 Mbps") },
+        { value: 25000,  label: qsTr("25 Mbps") },
+        { value: 50000,  label: qsTr("50 Mbps") },
+        { value: 100000, label: qsTr("100 Mbps") },
+        { value: 150000, label: qsTr("150 Mbps") },
+        { value: 250000, label: qsTr("250 Mbps") }
+    ]
+    readonly property var streamPacingOptions: [
+        { value: "lowest_latency", label: qsTr("Lowest latency") },
+        { value: "balanced",       label: qsTr("Balanced") },
+        { value: "smooth",         label: qsTr("Smooth") }
+    ]
+    readonly property var streamCodecOptions: [
+        { value: "auto",     label: qsTr("Auto") },
+        { value: "av1",      label: qsTr("AV1") },
+        { value: "hevc",     label: qsTr("HEVC") },
+        { value: "h264",     label: qsTr("H.264") },
+        { value: "pyrowave", label: qsTr("PyroWave") }
+    ]
+    readonly property var streamChromaOptions: [
+        { value: "420", label: qsTr("4:2:0") },
+        { value: "444", label: qsTr("4:4:4") }
+    ]
+    readonly property var streamSoundOptions: [
+        { value: 0, label: qsTr("Auto") },
+        { value: 2, label: qsTr("Stereo") },
+        { value: 6, label: qsTr("5.1 surround") },
+        { value: 8, label: qsTr("7.1 surround") }
+    ]
+    readonly property var streamDisplayOptions: [
+        { value: "auto",     label: qsTr("Auto") },
+        { value: "virtual",  label: qsTr("Virtual display") },
+        { value: "physical", label: qsTr("Physical monitor") }
+    ]
+    readonly property var streamSessionModeOptions: [
+        { value: "auto",    label: qsTr("Auto") },
+        { value: "game",    label: qsTr("Game") },
+        { value: "desktop", label: qsTr("Desktop") }
+    ]
+
+    function optionLabels(list) {
+        const out = [];
+        for (let i = 0; i < list.length; ++i)
+            out.push(list[i].label);
+        return out;
+    }
+
+    function labelForValue(list, val) {
+        for (let i = 0; i < list.length; ++i) {
+            if (list[i].value === val)
+                return list[i].label;
+        }
+        return list.length > 0 ? list[0].label : "";
+    }
+
+    function valueForLabel(list, label) {
+        for (let i = 0; i < list.length; ++i) {
+            if (list[i].label === label)
+                return list[i].value;
+        }
+        return list.length > 0 ? list[0].value : "";
+    }
+
     readonly property string updateStatusText: {
         switch (App.updatePhase) {
         case "disabled":
@@ -554,6 +643,239 @@ Kit.Page {
                             : qsTr("Launch Dish automatically when you sign in.")
                         checked: App.startAtLogin
                         onToggled: function (checked) { App.setStartAtLogin(checked); }
+                    }
+                }
+            }
+
+            // ── Streaming (D-103 Tier 1 Global Stream Defaults) ──────────────
+            ColumnLayout {
+                objectName: "settingsStreamingSection"
+                Layout.fillWidth: true
+                spacing: Tokens.s4
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Tokens.s3
+
+                    Kit.SectionHeader {
+                        label: qsTr("Streaming")
+                        Layout.fillWidth: true
+                    }
+
+                    Kit.OutlineButton {
+                        objectName: "settingsStreamingResetButton"
+                        visible: !Boolean(App.globalStreamSettings.isAuto)
+                        size: Kit.DishButton.Small
+                        text: qsTr("Reset to default")
+                        onClicked: App.resetGlobalStreamSettings()
+                    }
+                }
+
+                Kit.Card {
+                    Layout.fillWidth: true
+                    contentItem: ColumnLayout {
+                        spacing: Tokens.s4
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: Tokens.s1
+
+                            Label {
+                                text: qsTr("Stream defaults")
+                                color: Theme.onSurface
+                                font.pixelSize: Tokens.textBase
+                                font.weight: Font.DemiBold
+                            }
+                            Label {
+                                objectName: "settingsResolvedDisplaySummary"
+                                Layout.fillWidth: true
+                                text: qsTr("Active display: %1. Individual PCs and games inherit these defaults unless customized.")
+                                      .arg(App.resolvedAutoDisplaySummary)
+                                color: Theme.muted
+                                font.pixelSize: Tokens.textDetail
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+
+                        // 1. Resolution
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: settingsPage.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s6
+                            rowSpacing: Tokens.s2
+                            Label { Layout.fillWidth: true; text: qsTr("Resolution"); color: Theme.onSurface; font.pixelSize: Tokens.textBase }
+                            Kit.ComboButton {
+                                objectName: "settingsStreamResolutionCombo"
+                                Layout.alignment: settingsPage.compactRows ? Qt.AlignLeft : Qt.AlignRight
+                                options: settingsPage.optionLabels(settingsPage.streamResOptions)
+                                value: settingsPage.labelForValue(settingsPage.streamResOptions, String(App.globalStreamSettings.resolution || "auto"))
+                                onPicked: function (lbl) {
+                                    App.setGlobalStreamSettings({ resolution: settingsPage.valueForLabel(settingsPage.streamResOptions, lbl) });
+                                }
+                            }
+                        }
+
+                        // 2. Refresh rate
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: settingsPage.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s6
+                            rowSpacing: Tokens.s2
+                            Label { Layout.fillWidth: true; text: qsTr("Refresh rate"); color: Theme.onSurface; font.pixelSize: Tokens.textBase }
+                            Kit.ComboButton {
+                                objectName: "settingsStreamRefreshCombo"
+                                Layout.alignment: settingsPage.compactRows ? Qt.AlignLeft : Qt.AlignRight
+                                options: settingsPage.optionLabels(settingsPage.streamRefreshOptions)
+                                value: settingsPage.labelForValue(settingsPage.streamRefreshOptions, Number(App.globalStreamSettings.maxFps || 0))
+                                onPicked: function (lbl) {
+                                    App.setGlobalStreamSettings({ maxFps: settingsPage.valueForLabel(settingsPage.streamRefreshOptions, lbl) });
+                                }
+                            }
+                        }
+
+                        // 3. HDR
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: settingsPage.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s6
+                            rowSpacing: Tokens.s2
+                            Label { Layout.fillWidth: true; text: qsTr("HDR"); color: Theme.onSurface; font.pixelSize: Tokens.textBase }
+                            Kit.ComboButton {
+                                objectName: "settingsStreamHdrCombo"
+                                Layout.alignment: settingsPage.compactRows ? Qt.AlignLeft : Qt.AlignRight
+                                options: settingsPage.optionLabels(settingsPage.streamHdrOptions)
+                                value: settingsPage.labelForValue(settingsPage.streamHdrOptions, String(App.globalStreamSettings.hdr || "auto"))
+                                onPicked: function (lbl) {
+                                    App.setGlobalStreamSettings({ hdr: settingsPage.valueForLabel(settingsPage.streamHdrOptions, lbl) });
+                                }
+                            }
+                        }
+
+                        // 4. Bitrate
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: settingsPage.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s6
+                            rowSpacing: Tokens.s2
+                            Label { Layout.fillWidth: true; text: qsTr("Bitrate"); color: Theme.onSurface; font.pixelSize: Tokens.textBase }
+                            Kit.ComboButton {
+                                objectName: "settingsStreamBitrateCombo"
+                                Layout.alignment: settingsPage.compactRows ? Qt.AlignLeft : Qt.AlignRight
+                                options: settingsPage.optionLabels(settingsPage.streamBitrateOptions)
+                                value: settingsPage.labelForValue(settingsPage.streamBitrateOptions, Number(App.globalStreamSettings.maxBitrateKbps || 0))
+                                onPicked: function (lbl) {
+                                    App.setGlobalStreamSettings({ maxBitrateKbps: settingsPage.valueForLabel(settingsPage.streamBitrateOptions, lbl) });
+                                }
+                            }
+                        }
+
+                        // 5. Frame pacing
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: settingsPage.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s6
+                            rowSpacing: Tokens.s2
+                            Label { Layout.fillWidth: true; text: qsTr("Frame pacing"); color: Theme.onSurface; font.pixelSize: Tokens.textBase }
+                            Kit.ComboButton {
+                                objectName: "settingsStreamPacingCombo"
+                                Layout.alignment: settingsPage.compactRows ? Qt.AlignLeft : Qt.AlignRight
+                                options: settingsPage.optionLabels(settingsPage.streamPacingOptions)
+                                value: settingsPage.labelForValue(settingsPage.streamPacingOptions, String(App.globalStreamSettings.pacing || "balanced"))
+                                onPicked: function (lbl) {
+                                    App.setGlobalStreamSettings({ pacing: settingsPage.valueForLabel(settingsPage.streamPacingOptions, lbl) });
+                                }
+                            }
+                        }
+
+                        // 6. Codec
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: settingsPage.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s6
+                            rowSpacing: Tokens.s2
+                            Label { Layout.fillWidth: true; text: qsTr("Codec"); color: Theme.onSurface; font.pixelSize: Tokens.textBase }
+                            Kit.ComboButton {
+                                objectName: "settingsStreamCodecCombo"
+                                Layout.alignment: settingsPage.compactRows ? Qt.AlignLeft : Qt.AlignRight
+                                options: settingsPage.optionLabels(settingsPage.streamCodecOptions)
+                                value: settingsPage.labelForValue(settingsPage.streamCodecOptions, String(App.globalStreamSettings.codec || "auto"))
+                                onPicked: function (lbl) {
+                                    App.setGlobalStreamSettings({ codec: settingsPage.valueForLabel(settingsPage.streamCodecOptions, lbl) });
+                                }
+                            }
+                        }
+
+                        // 7. Color
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: settingsPage.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s6
+                            rowSpacing: Tokens.s2
+                            Label { Layout.fillWidth: true; text: qsTr("Color"); color: Theme.onSurface; font.pixelSize: Tokens.textBase }
+                            Kit.ComboButton {
+                                objectName: "settingsStreamChromaCombo"
+                                Layout.alignment: settingsPage.compactRows ? Qt.AlignLeft : Qt.AlignRight
+                                options: settingsPage.optionLabels(settingsPage.streamChromaOptions)
+                                value: settingsPage.labelForValue(settingsPage.streamChromaOptions, String(App.globalStreamSettings.chroma || "420"))
+                                onPicked: function (lbl) {
+                                    App.setGlobalStreamSettings({ chroma: settingsPage.valueForLabel(settingsPage.streamChromaOptions, lbl) });
+                                }
+                            }
+                        }
+
+                        // 8. Sound format
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: settingsPage.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s6
+                            rowSpacing: Tokens.s2
+                            Label { Layout.fillWidth: true; text: qsTr("Sound format"); color: Theme.onSurface; font.pixelSize: Tokens.textBase }
+                            Kit.ComboButton {
+                                objectName: "settingsStreamSoundCombo"
+                                Layout.alignment: settingsPage.compactRows ? Qt.AlignLeft : Qt.AlignRight
+                                options: settingsPage.optionLabels(settingsPage.streamSoundOptions)
+                                value: settingsPage.labelForValue(settingsPage.streamSoundOptions, Number(App.globalStreamSettings.audioChannels || 0))
+                                onPicked: function (lbl) {
+                                    App.setGlobalStreamSettings({ audioChannels: settingsPage.valueForLabel(settingsPage.streamSoundOptions, lbl) });
+                                }
+                            }
+                        }
+
+                        // 9. Display strategy
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: settingsPage.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s6
+                            rowSpacing: Tokens.s2
+                            Label { Layout.fillWidth: true; text: qsTr("Display strategy"); color: Theme.onSurface; font.pixelSize: Tokens.textBase }
+                            Kit.ComboButton {
+                                objectName: "settingsStreamDisplayCombo"
+                                Layout.alignment: settingsPage.compactRows ? Qt.AlignLeft : Qt.AlignRight
+                                options: settingsPage.optionLabels(settingsPage.streamDisplayOptions)
+                                value: settingsPage.labelForValue(settingsPage.streamDisplayOptions, String(App.globalStreamSettings.displayStrategy || "auto"))
+                                onPicked: function (lbl) {
+                                    App.setGlobalStreamSettings({ displayStrategy: settingsPage.valueForLabel(settingsPage.streamDisplayOptions, lbl) });
+                                }
+                            }
+                        }
+
+                        // 10. Session mode
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: settingsPage.compactRows ? 1 : 2
+                            columnSpacing: Tokens.s6
+                            rowSpacing: Tokens.s2
+                            Label { Layout.fillWidth: true; text: qsTr("Session mode"); color: Theme.onSurface; font.pixelSize: Tokens.textBase }
+                            Kit.ComboButton {
+                                objectName: "settingsStreamSessionModeCombo"
+                                Layout.alignment: settingsPage.compactRows ? Qt.AlignLeft : Qt.AlignRight
+                                options: settingsPage.optionLabels(settingsPage.streamSessionModeOptions)
+                                value: settingsPage.labelForValue(settingsPage.streamSessionModeOptions, String(App.globalStreamSettings.sessionMode || "auto"))
+                                onPicked: function (lbl) {
+                                    App.setGlobalStreamSettings({ sessionMode: settingsPage.valueForLabel(settingsPage.streamSessionModeOptions, lbl) });
+                                }
+                            }
+                        }
                     }
                 }
             }

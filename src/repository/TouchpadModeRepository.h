@@ -20,6 +20,7 @@
 
 #include "architecture/Repository.h"
 #include "core/reducer/TouchpadModeResolve.h"
+#include "repository/AppSettings.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -56,9 +57,7 @@ class TouchpadModeRepository : public arch::KeyedRepository<QString, TouchpadMod
   public:
     // nullptr -> the default HKCU store; tests inject their own.
     explicit TouchpadModeRepository(std::shared_ptr<QSettings> settings = nullptr)
-        : settings_(settings ? std::move(settings)
-                             : std::make_shared<QSettings>(QStringLiteral("Dish"),
-                                                           QStringLiteral("Dish"))) {}
+        : settings_(settings ? std::move(settings) : std::shared_ptr<QSettings>(makeSettings())) {}
 
     QString keyOf(const TouchpadModePreference& value) const override { return value.satelliteId; }
 

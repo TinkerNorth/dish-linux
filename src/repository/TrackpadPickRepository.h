@@ -17,6 +17,7 @@
 
 #include "architecture/Repository.h"
 #include "core/reducer/TrackpadPickResolve.h"
+#include "repository/AppSettings.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -52,9 +53,7 @@ class TrackpadPickRepository : public arch::KeyedRepository<QString, TrackpadPic
   public:
     // nullptr -> the default store; tests inject their own.
     explicit TrackpadPickRepository(std::shared_ptr<QSettings> settings = nullptr)
-        : settings_(settings ? std::move(settings)
-                             : std::make_shared<QSettings>(QStringLiteral("Dish"),
-                                                           QStringLiteral("Dish"))) {}
+        : settings_(settings ? std::move(settings) : std::shared_ptr<QSettings>(makeSettings())) {}
 
     QString keyOf(const TrackpadPickPreference& value) const override { return value.slotId; }
 

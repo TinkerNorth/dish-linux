@@ -11,6 +11,7 @@
 #include "qml/chrome/ForeignTypes.h"
 #include "qml/chrome/ThemeBridge.h"
 #include "qml/chrome/TokensBridge.h"
+#include "source/screen/AppArtCache.h"
 #include "source/screen/WaylandVideoHints.h"
 #include "source/system/SingleInstance.h"
 #include "UI/common/ExternalLink.h"
@@ -24,17 +25,24 @@
 #include <QImage>
 #include <QPainter>
 #include <QQmlApplicationEngine>
+#include <QQuickAsyncImageProvider>
 #include <QQuickImageProvider>
+#include <QQuickImageResponse>
 #include <QQuickStyle>
+#include <QQuickTextureFactory>
 #include <QQuickWindow>
 #include <QRect>
 #include <QRegularExpression>
+#include <QRunnable>
 #include <QScreen>
 #include <QSvgRenderer>
+#include <QThreadPool>
 #include <QWindow>
 #include <QtQml/QQmlExtensionPlugin>
 #include <qqml.h>
 
+#include <atomic>
+#include <memory>
 #include <mutex>
 
 Q_IMPORT_QML_PLUGIN(DishKitFacePlugin)
@@ -118,33 +126,70 @@ class BrandGlyphImageProvider final : public QQuickImageProvider {
     QHash<QString, QImage> renderedCache_;
 };
 
-// Serves cached offline box art fetched from Satellite (/api/screen/apps/{id}/art)
-// or Moonlight (/appasset?appid=<id>) via `image://dishart/<connId>/<appId>`.
-class AppArtImageProvider final : public QQuickImageProvider {
+// Non-blocking QQuickAsyncImageProvider backed by mutex-protected AppArtCache
+// (RAM QCache + disk cache in $XDG_CACHE_HOME/com.tinkernorth.Dish/art/).
+// Decodes scaled images off the GUI and SceneGraph threads via QThreadPool and
+// handles revisioned URLs (`image://dishart/<connId>/<appId>/<variant>?v=<rev>`).
+class AsyncAppArtResponse final : public QQuickImageResponse {
   public:
-    explicit AppArtImageProvider(dish::source::screen::ScreenSessionManager* screen)
-        : QQuickImageProvider(QQuickImageProvider::Image), screen_(screen) {}
+    AsyncAppArtResponse(std::shared_ptr<dish::source::screen::AppArtCache> cache,
+                        const QString& requestId, const QSize& requestedSize)
+        : cache_(std::move(cache)), requestId_(requestId), requestedSize_(requestedSize) {
+        auto* job = new LoadTask(this);
+        job->setAutoDelete(true);
+        QThreadPool::globalInstance()->start(job);
+    }
 
-    QImage requestImage(const QString& id, QSize* size, const QSize& requestedSize) override {
-        if (screen_ == nullptr) { return {}; }
-        const qsizetype slash = id.indexOf(QLatin1Char('/'));
-        if (slash <= 0 || slash + 1 >= id.size()) { return {}; }
-        const QString connId = id.left(slash);
-        const QString appId = id.mid(slash + 1);
-        const QByteArray bytes = screen_->cachedAppArt(connId, appId);
-        if (bytes.isEmpty()) { return {}; }
-        QImage img;
-        if (!img.loadFromData(bytes)) { return {}; }
-        if (requestedSize.isValid() && !requestedSize.isEmpty()) {
-            img =
-                img.scaled(requestedSize, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+    QQuickTextureFactory* textureFactory() const override {
+        return image_.isNull() ? nullptr : QQuickTextureFactory::textureFactoryForImage(image_);
+    }
+
+    void cancel() override { cancelled_.store(true, std::memory_order_release); }
+
+  private:
+    class LoadTask final : public QRunnable {
+      public:
+        explicit LoadTask(AsyncAppArtResponse* owner) : owner_(owner) {}
+
+        void run() override {
+            if (owner_->cancelled_.load(std::memory_order_acquire)) {
+                Q_EMIT owner_->finished();
+                return;
+            }
+            if (owner_->cache_ != nullptr) {
+                const auto parsed =
+                    dish::source::screen::AppArtCache::parseRequestId(owner_->requestId_);
+                if (parsed.valid) {
+                    owner_->image_ = owner_->cache_->loadImage(
+                        parsed.connectionId, parsed.appId, parsed.variant, owner_->requestedSize_);
+                }
+            }
+            Q_EMIT owner_->finished();
         }
-        if (size != nullptr) { *size = img.size(); }
-        return img;
+
+      private:
+        AsyncAppArtResponse* owner_ = nullptr;
+    };
+
+    std::shared_ptr<dish::source::screen::AppArtCache> cache_;
+    QString requestId_;
+    QSize requestedSize_;
+    QImage image_;
+    std::atomic<bool> cancelled_{false};
+};
+
+class AppArtImageProvider final : public QQuickAsyncImageProvider {
+  public:
+    explicit AppArtImageProvider(std::shared_ptr<dish::source::screen::AppArtCache> cache)
+        : cache_(std::move(cache)) {}
+
+    QQuickImageResponse* requestImageResponse(const QString& id,
+                                              const QSize& requestedSize) override {
+        return new AsyncAppArtResponse(cache_, id, requestedSize);
     }
 
   private:
-    dish::source::screen::ScreenSessionManager* screen_ = nullptr;
+    std::shared_ptr<dish::source::screen::AppArtCache> cache_;
 };
 
 // Uncreatable: instances are only ever vended through App.slotModel / App.connectionModel, but QML
@@ -307,8 +352,9 @@ int runQmlApp(dish::AppModel& model, const QmlLaunchOptions& options) {
 
     QQmlApplicationEngine engine;
     engine.addImageProvider(QStringLiteral("brand"), new BrandGlyphImageProvider);
+    auto artCache = model.screenManager() != nullptr ? model.screenManager()->artCache() : nullptr;
     engine.addImageProvider(QStringLiteral("dishart"),
-                            new AppArtImageProvider(model.screenManager()));
+                            new AppArtImageProvider(std::move(artCache)));
     wireThemeRefresh(engine, model, appVm, bridges.theme);
     // A false return falls through to App.errorMessage (the QML toast channel).
     appVm.setExternalOpenSink([](const QString& url) { return dish::ui::openExternalUrl(url); });

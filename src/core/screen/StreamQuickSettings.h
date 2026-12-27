@@ -1,25 +1,42 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// Canonical 6-control Stream Quick Settings model (D-101):
-//   1. Resolution & refresh (Auto | 720p60 | 1080p60 | 1080p120 | 1440p60 | 1440p120 | 4K60 | 4K120
-//   | Native)
-//   2. Bitrate limit        (Auto = 0, or 5..250 Mbps in kbps)
-//   3. HDR                  (Auto | Off)
-//   4. Frame pacing         (Lowest latency | Balanced | Smooth)
-//   5. Codec                (Auto | AV1 | HEVC | H.264 | PyroWave)
-//   6. Sound format         (Auto | Stereo | 5.1 | 7.1)
+// Canonical 10-knob Stream Settings model & 3-tier cascade resolver (D-103,
+// amending D-95 and D-101):
+//   1. Resolution       (Auto | 720p | 1080p | 1440p | 4K | Native)
+//   2. Refresh rate     (Auto | 30 | 60 | 90 | 120 | 144 | 165 | 240 Hz)
+//   3. HDR              (Auto | On (HDR10) | Off (SDR))
+//   4. Bitrate          (Auto = 0, or 5..250 Mbps in kbps)
+//   5. Frame pacing     (Lowest latency | Balanced | Smooth)
+//   6. Codec            (Auto | AV1 | HEVC | H.264 | PyroWave)
+//   7. Color            (4:2:0 | 4:4:4)
+//   8. Sound format     (Auto | Stereo | 5.1 | 7.1)
+//   9. Display strategy (Auto | Virtual display | Physical monitor)
+//  10. Session mode     (Auto | Game | Desktop)
 //
-// Auto by default everywhere — zero technical setup required out of the box.
+// Cascade order: Auto (live display probe) -> Tier 1 Global -> Tier 2 Per-PC
+// -> Tier 3 Per-Game -> Tier 4 Live Session override. Pure Qt-free C++20.
 
 #pragma once
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
 namespace dish::screen {
+
+enum class ResolutionPreset : std::uint8_t {
+    Auto = 0,
+    R720p = 1,
+    R1080p = 2,
+    R1440p = 3,
+    R4k = 4,
+    Native = 5,
+};
 
 enum class FramePacingMode : std::uint8_t {
     LowestLatency = 0,
@@ -30,6 +47,7 @@ enum class FramePacingMode : std::uint8_t {
 enum class HdrPreference : std::uint8_t {
     Auto = 0,
     Off = 1,
+    On = 2,
 };
 
 enum class CodecPreference : std::uint8_t {
@@ -40,36 +58,109 @@ enum class CodecPreference : std::uint8_t {
     PyroWave = 4,
 };
 
+enum class ChromaSubsampling : std::uint8_t {
+    Yuv420 = 0,
+    Yuv444 = 1,
+};
+
+enum class DisplayStrategyPreference : std::uint8_t {
+    Auto = 0,
+    VirtualDisplay = 1,
+    PhysicalMonitor = 2,
+};
+
+enum class SessionModePreference : std::uint8_t {
+    Auto = 0,
+    Game = 1,
+    Desktop = 2,
+};
+
 enum class TelemetryHudMode : std::uint8_t {
     Off = 0,
     Compact = 1,
     Full = 2,
 };
 
-struct StreamQuickSettings {
-    int maxWidth = 0;       // 0 = Auto (match display)
-    int maxHeight = 0;      // 0 = Auto
-    int maxFps = 0;         // 0 = Auto
-    int maxBitrateKbps = 0; // 0 = Auto, else 5000..250000
-    HdrPreference hdr = HdrPreference::Auto;
-    FramePacingMode pacing = FramePacingMode::Balanced;
-    CodecPreference codec = CodecPreference::Auto;
-    int audioChannels = 0; // 0 = Auto, 2 = Stereo, 6 = 5.1, 8 = 7.1
-
-    bool operator==(const StreamQuickSettings&) const = default;
-
-    bool isDefaultAuto() const noexcept { return *this == StreamQuickSettings{}; }
-
-    void clamp() noexcept {
-        if (maxWidth < 0) { maxWidth = 0; }
-        if (maxHeight < 0) { maxHeight = 0; }
-        if (maxFps < 0) { maxFps = 0; }
-        if (maxBitrateKbps != 0) { maxBitrateKbps = std::clamp(maxBitrateKbps, 5000, 250000); }
-        if (audioChannels != 0 && audioChannels != 2 && audioChannels != 6 && audioChannels != 8) {
-            audioChannels = 0;
-        }
-    }
+enum class StreamSettingsTier : std::uint8_t {
+    Auto = 0,
+    Global = 1,
+    PerPc = 2,
+    PerGame = 3,
+    LiveSession = 4,
 };
+
+enum class LiveReconfigurePath : std::uint8_t {
+    None = 0,
+    FastPath1 = 1, // 0 ms atomic (bitrate, frame pacing)
+    FastPath2 = 2, // In-place reconfigure (resolution, refresh, HDR, display, session mode)
+    FastPath3 = 3, // Codec/chroma/audio switch or GameStream /resume reconnect
+};
+
+inline constexpr std::array<int, 8> kRefreshRateChoicesHz = {0, 30, 60, 90, 120, 144, 165, 240};
+
+inline constexpr std::string_view resolutionPresetWireToken(ResolutionPreset r) noexcept {
+    switch (r) {
+    case ResolutionPreset::R720p:
+        return "720p";
+    case ResolutionPreset::R1080p:
+        return "1080p";
+    case ResolutionPreset::R1440p:
+        return "1440p";
+    case ResolutionPreset::R4k:
+        return "4k";
+    case ResolutionPreset::Native:
+        return "native";
+    case ResolutionPreset::Auto:
+    default:
+        return "auto";
+    }
+}
+
+inline ResolutionPreset parseResolutionPreset(std::string_view s) noexcept {
+    if (s == "720p") { return ResolutionPreset::R720p; }
+    if (s == "1080p") { return ResolutionPreset::R1080p; }
+    if (s == "1440p") { return ResolutionPreset::R1440p; }
+    if (s == "4k" || s == "4K" || s == "2160p") { return ResolutionPreset::R4k; }
+    if (s == "native") { return ResolutionPreset::Native; }
+    return ResolutionPreset::Auto;
+}
+
+inline ResolutionPreset resolutionPresetFromDimensions(int width, int height) noexcept {
+    if (width <= 0 || height <= 0) { return ResolutionPreset::Auto; }
+    if (width == 1280 && height == 720) { return ResolutionPreset::R720p; }
+    if (width == 1920 && height == 1080) { return ResolutionPreset::R1080p; }
+    if (width == 2560 && height == 1440) { return ResolutionPreset::R1440p; }
+    if (width == 3840 && height == 2160) { return ResolutionPreset::R4k; }
+    return ResolutionPreset::Native;
+}
+
+inline void dimensionsForResolutionPreset(ResolutionPreset preset, int& width,
+                                          int& height) noexcept {
+    switch (preset) {
+    case ResolutionPreset::R720p:
+        width = 1280;
+        height = 720;
+        break;
+    case ResolutionPreset::R1080p:
+        width = 1920;
+        height = 1080;
+        break;
+    case ResolutionPreset::R1440p:
+        width = 2560;
+        height = 1440;
+        break;
+    case ResolutionPreset::R4k:
+        width = 3840;
+        height = 2160;
+        break;
+    case ResolutionPreset::Native:
+    case ResolutionPreset::Auto:
+    default:
+        width = 0;
+        height = 0;
+        break;
+    }
+}
 
 inline constexpr std::string_view pacingModeWireToken(FramePacingMode m) noexcept {
     switch (m) {
@@ -90,11 +181,21 @@ inline FramePacingMode parsePacingMode(std::string_view s) noexcept {
 }
 
 inline constexpr std::string_view hdrPreferenceWireToken(HdrPreference h) noexcept {
-    return h == HdrPreference::Off ? "off" : "auto";
+    switch (h) {
+    case HdrPreference::On:
+        return "on";
+    case HdrPreference::Off:
+        return "off";
+    case HdrPreference::Auto:
+    default:
+        return "auto";
+    }
 }
 
 inline HdrPreference parseHdrPreference(std::string_view s) noexcept {
-    return s == "off" ? HdrPreference::Off : HdrPreference::Auto;
+    if (s == "on" || s == "hdr10") { return HdrPreference::On; }
+    if (s == "off" || s == "sdr") { return HdrPreference::Off; }
+    return HdrPreference::Auto;
 }
 
 inline constexpr std::string_view codecPreferenceWireToken(CodecPreference c) noexcept {
@@ -121,6 +222,55 @@ inline CodecPreference parseCodecPreference(std::string_view s) noexcept {
     return CodecPreference::Auto;
 }
 
+inline constexpr std::string_view chromaWireToken(ChromaSubsampling c) noexcept {
+    return c == ChromaSubsampling::Yuv444 ? "444" : "420";
+}
+
+inline ChromaSubsampling parseChromaSubsampling(std::string_view s) noexcept {
+    if (s == "444" || s == "4:4:4") { return ChromaSubsampling::Yuv444; }
+    return ChromaSubsampling::Yuv420;
+}
+
+inline constexpr std::string_view displayStrategyWireToken(DisplayStrategyPreference d) noexcept {
+    switch (d) {
+    case DisplayStrategyPreference::VirtualDisplay:
+        return "virtual";
+    case DisplayStrategyPreference::PhysicalMonitor:
+        return "physical";
+    case DisplayStrategyPreference::Auto:
+    default:
+        return "auto";
+    }
+}
+
+inline DisplayStrategyPreference parseDisplayStrategy(std::string_view s) noexcept {
+    if (s == "virtual" || s == "virtual_display" || s == "virtualDisplay") {
+        return DisplayStrategyPreference::VirtualDisplay;
+    }
+    if (s == "physical" || s == "physical_monitor" || s == "physicalMonitor" || s == "mirror") {
+        return DisplayStrategyPreference::PhysicalMonitor;
+    }
+    return DisplayStrategyPreference::Auto;
+}
+
+inline constexpr std::string_view sessionModeWireToken(SessionModePreference m) noexcept {
+    switch (m) {
+    case SessionModePreference::Game:
+        return "game";
+    case SessionModePreference::Desktop:
+        return "desktop";
+    case SessionModePreference::Auto:
+    default:
+        return "auto";
+    }
+}
+
+inline SessionModePreference parseSessionModePreference(std::string_view s) noexcept {
+    if (s == "game") { return SessionModePreference::Game; }
+    if (s == "desktop") { return SessionModePreference::Desktop; }
+    return SessionModePreference::Auto;
+}
+
 inline constexpr std::string_view telemetryHudModeToken(TelemetryHudMode m) noexcept {
     switch (m) {
     case TelemetryHudMode::Compact:
@@ -139,8 +289,439 @@ inline TelemetryHudMode parseTelemetryHudMode(std::string_view s) noexcept {
     return TelemetryHudMode::Off;
 }
 
+inline constexpr std::string_view streamSettingsTierToken(StreamSettingsTier tier) noexcept {
+    switch (tier) {
+    case StreamSettingsTier::Global:
+        return "global";
+    case StreamSettingsTier::PerPc:
+        return "pc";
+    case StreamSettingsTier::PerGame:
+        return "game";
+    case StreamSettingsTier::LiveSession:
+        return "session";
+    case StreamSettingsTier::Auto:
+    default:
+        return "auto";
+    }
+}
+
 inline constexpr bool pacingAllowsTearing(FramePacingMode m) noexcept {
     return m == FramePacingMode::LowestLatency;
+}
+
+inline int clampRefreshRateHz(int fps) noexcept {
+    if (fps <= 0) { return 0; }
+    return std::clamp(fps, 24, 480);
+}
+
+struct DisplayProbeSnapshot {
+    int width = 1920;
+    int height = 1080;
+    int refreshHz = 60;
+    bool hdr10 = false;
+    int maxLuminanceNits = 0;
+    bool chroma444Supported = false;
+    bool av1Supported = false;
+    bool hevcSupported = false;
+    bool hdr10DecodeSupported = false;
+    int maxAudioChannels = 8;
+
+    bool operator==(const DisplayProbeSnapshot&) const = default;
+};
+
+// Concrete 10-knob Stream Settings (Tier 1 Global or resolved effective state).
+struct StreamQuickSettings {
+    ResolutionPreset resolution = ResolutionPreset::Auto;
+    int maxWidth = 0;       // 0 = Auto (match display), or explicit px
+    int maxHeight = 0;      // 0 = Auto
+    int maxFps = 0;         // 0 = Auto, else 30|60|90|120|144|165|240 (up to 480)
+    int maxBitrateKbps = 0; // 0 = Auto, else 5000..250000
+    HdrPreference hdr = HdrPreference::Auto;
+    FramePacingMode pacing = FramePacingMode::Balanced;
+    CodecPreference codec = CodecPreference::Auto;
+    ChromaSubsampling chroma = ChromaSubsampling::Yuv420;
+    int audioChannels = 0; // 0 = Auto, 2 = Stereo, 6 = 5.1, 8 = 7.1
+    DisplayStrategyPreference displayStrategy = DisplayStrategyPreference::Auto;
+    SessionModePreference sessionMode = SessionModePreference::Auto;
+
+    bool operator==(const StreamQuickSettings&) const = default;
+
+    bool isDefaultAuto() const noexcept { return *this == StreamQuickSettings{}; }
+
+    void syncDimensionsFromPreset() noexcept {
+        if (resolution == ResolutionPreset::R720p || resolution == ResolutionPreset::R1080p ||
+            resolution == ResolutionPreset::R1440p || resolution == ResolutionPreset::R4k) {
+            dimensionsForResolutionPreset(resolution, maxWidth, maxHeight);
+        } else if (resolution == ResolutionPreset::Auto) {
+            maxWidth = 0;
+            maxHeight = 0;
+        }
+    }
+
+    void clamp() noexcept {
+        if (maxWidth < 0) { maxWidth = 0; }
+        if (maxHeight < 0) { maxHeight = 0; }
+        if (resolution == ResolutionPreset::Auto && maxWidth > 0 && maxHeight > 0) {
+            resolution = resolutionPresetFromDimensions(maxWidth, maxHeight);
+        } else if (resolution != ResolutionPreset::Auto && resolution != ResolutionPreset::Native) {
+            dimensionsForResolutionPreset(resolution, maxWidth, maxHeight);
+        }
+        maxFps = clampRefreshRateHz(maxFps);
+        if (maxBitrateKbps != 0) { maxBitrateKbps = std::clamp(maxBitrateKbps, 5000, 250000); }
+        if (audioChannels != 0 && audioChannels != 2 && audioChannels != 6 && audioChannels != 8) {
+            audioChannels = 0;
+        }
+    }
+};
+
+// Sparse override record for Tier 2 (Per-PC), Tier 3 (Per-Game), or Tier 4 (Live Session).
+// Unset fields inherit from the tier below.
+struct StreamSettingsOverride {
+    std::optional<ResolutionPreset> resolution;
+    std::optional<int> maxWidth;
+    std::optional<int> maxHeight;
+    std::optional<int> maxFps;
+    std::optional<HdrPreference> hdr;
+    std::optional<int> maxBitrateKbps;
+    std::optional<FramePacingMode> pacing;
+    std::optional<CodecPreference> codec;
+    std::optional<ChromaSubsampling> chroma;
+    std::optional<int> audioChannels;
+    std::optional<DisplayStrategyPreference> displayStrategy;
+    std::optional<SessionModePreference> sessionMode;
+
+    bool operator==(const StreamSettingsOverride&) const = default;
+
+    bool hasResolutionOverride() const noexcept {
+        return resolution.has_value() || maxWidth.has_value() || maxHeight.has_value();
+    }
+
+    int overrideCount() const noexcept {
+        int count = 0;
+        if (hasResolutionOverride()) { ++count; }
+        if (maxFps.has_value()) { ++count; }
+        if (hdr.has_value()) { ++count; }
+        if (maxBitrateKbps.has_value()) { ++count; }
+        if (pacing.has_value()) { ++count; }
+        if (codec.has_value()) { ++count; }
+        if (chroma.has_value()) { ++count; }
+        if (audioChannels.has_value()) { ++count; }
+        if (displayStrategy.has_value()) { ++count; }
+        if (sessionMode.has_value()) { ++count; }
+        return count;
+    }
+
+    bool isEmpty() const noexcept { return overrideCount() == 0; }
+
+    void clamp() noexcept {
+        if (maxWidth.has_value() && *maxWidth < 0) { maxWidth = 0; }
+        if (maxHeight.has_value() && *maxHeight < 0) { maxHeight = 0; }
+        if (resolution.has_value()) {
+            if (*resolution == ResolutionPreset::R720p || *resolution == ResolutionPreset::R1080p ||
+                *resolution == ResolutionPreset::R1440p || *resolution == ResolutionPreset::R4k) {
+                int w = 0;
+                int h = 0;
+                dimensionsForResolutionPreset(*resolution, w, h);
+                maxWidth = w;
+                maxHeight = h;
+            } else if (*resolution == ResolutionPreset::Auto) {
+                maxWidth = 0;
+                maxHeight = 0;
+            }
+        } else if (maxWidth.has_value() && maxHeight.has_value()) {
+            resolution = resolutionPresetFromDimensions(*maxWidth, *maxHeight);
+        }
+        if (maxFps.has_value()) { maxFps = clampRefreshRateHz(*maxFps); }
+        if (maxBitrateKbps.has_value() && *maxBitrateKbps != 0) {
+            maxBitrateKbps = std::clamp(*maxBitrateKbps, 5000, 250000);
+        }
+        if (audioChannels.has_value() && *audioChannels != 0 && *audioChannels != 2 &&
+            *audioChannels != 6 && *audioChannels != 8) {
+            audioChannels = 0;
+        }
+    }
+
+    void mergeFrom(const StreamSettingsOverride& higher) noexcept {
+        if (higher.hasResolutionOverride()) {
+            resolution = higher.resolution;
+            maxWidth = higher.maxWidth;
+            maxHeight = higher.maxHeight;
+        }
+        if (higher.maxFps.has_value()) { maxFps = higher.maxFps; }
+        if (higher.hdr.has_value()) { hdr = higher.hdr; }
+        if (higher.maxBitrateKbps.has_value()) { maxBitrateKbps = higher.maxBitrateKbps; }
+        if (higher.pacing.has_value()) { pacing = higher.pacing; }
+        if (higher.codec.has_value()) { codec = higher.codec; }
+        if (higher.chroma.has_value()) { chroma = higher.chroma; }
+        if (higher.audioChannels.has_value()) { audioChannels = higher.audioChannels; }
+        if (higher.displayStrategy.has_value()) { displayStrategy = higher.displayStrategy; }
+        if (higher.sessionMode.has_value()) { sessionMode = higher.sessionMode; }
+        clamp();
+    }
+
+    static StreamSettingsOverride diffFromBase(const StreamQuickSettings& base,
+                                               const StreamQuickSettings& target) noexcept {
+        StreamSettingsOverride out;
+        if (target.resolution != base.resolution || target.maxWidth != base.maxWidth ||
+            target.maxHeight != base.maxHeight) {
+            out.resolution = target.resolution;
+            out.maxWidth = target.maxWidth;
+            out.maxHeight = target.maxHeight;
+        }
+        if (target.maxFps != base.maxFps) { out.maxFps = target.maxFps; }
+        if (target.hdr != base.hdr) { out.hdr = target.hdr; }
+        if (target.maxBitrateKbps != base.maxBitrateKbps) {
+            out.maxBitrateKbps = target.maxBitrateKbps;
+        }
+        if (target.pacing != base.pacing) { out.pacing = target.pacing; }
+        if (target.codec != base.codec) { out.codec = target.codec; }
+        if (target.chroma != base.chroma) { out.chroma = target.chroma; }
+        if (target.audioChannels != base.audioChannels) {
+            out.audioChannels = target.audioChannels;
+        }
+        if (target.displayStrategy != base.displayStrategy) {
+            out.displayStrategy = target.displayStrategy;
+        }
+        if (target.sessionMode != base.sessionMode) { out.sessionMode = target.sessionMode; }
+        out.clamp();
+        return out;
+    }
+};
+
+struct StreamFieldProvenance {
+    StreamSettingsTier resolution = StreamSettingsTier::Auto;
+    StreamSettingsTier maxFps = StreamSettingsTier::Auto;
+    StreamSettingsTier hdr = StreamSettingsTier::Auto;
+    StreamSettingsTier maxBitrateKbps = StreamSettingsTier::Auto;
+    StreamSettingsTier pacing = StreamSettingsTier::Auto;
+    StreamSettingsTier codec = StreamSettingsTier::Auto;
+    StreamSettingsTier chroma = StreamSettingsTier::Auto;
+    StreamSettingsTier audioChannels = StreamSettingsTier::Auto;
+    StreamSettingsTier displayStrategy = StreamSettingsTier::Auto;
+    StreamSettingsTier sessionMode = StreamSettingsTier::Auto;
+
+    bool operator==(const StreamFieldProvenance&) const = default;
+};
+
+struct ResolvedStreamSettings {
+    StreamQuickSettings effective;
+    StreamFieldProvenance source;
+    DisplayProbeSnapshot display;
+
+    // Concrete display/protocol-resolved targets when knobs are set to Auto.
+    int resolvedWidth = 1920;
+    int resolvedHeight = 1080;
+    int resolvedFps = 60;
+    bool resolvedHdr10 = false;
+    CodecPreference resolvedCodec = CodecPreference::H264;
+    int resolvedMoonlightBitrateKbps = 35000;
+    int resolvedAudioChannels = 2;
+
+    bool operator==(const ResolvedStreamSettings&) const = default;
+};
+
+// Dynamic Auto bitrate calculator for GameStream / Moonlight hosts (replaces
+// the hardcoded 35000 kbps constant). Scales smoothly with pixel rate, codec
+// efficiency, and 10-bit HDR10 headroom within [10000, 150000] kbps.
+inline int computeMoonlightAutoBitrateKbps(int width, int height, int fps, CodecPreference codec,
+                                           bool hdr10, bool chroma444 = false) noexcept {
+    const double w = static_cast<double>(std::clamp(width > 0 ? width : 1920, 640, 7680));
+    const double h = static_cast<double>(std::clamp(height > 0 ? height : 1080, 360, 4320));
+    const double rate = static_cast<double>(std::clamp(fps > 0 ? fps : 60, 24, 360));
+    // Anchor: 1920x1080@60 H.264 SDR ~= 20000 kbps.
+    // Sublinear pixel-rate scaling (exponent 0.72) keeps 720p/800p crisp and
+    // scales 1440p120 -> ~48 Mbps, 4K60 -> ~58 Mbps, 4K120 HDR -> ~105 Mbps.
+    const double pixelRate = w * h * rate;
+    constexpr double kBaselinePixelRate = 1920.0 * 1080.0 * 60.0;
+    double kbps = 20000.0 * std::pow(pixelRate / kBaselinePixelRate, 0.72);
+
+    if (codec == CodecPreference::Av1) {
+        kbps *= 0.80;
+    } else if (codec == CodecPreference::Hevc) {
+        kbps *= 0.88;
+    }
+    if (hdr10) { kbps *= 1.15; }
+    if (chroma444) { kbps *= 1.25; }
+
+    // Round to nearest 1000 kbps and clamp safely.
+    const int rounded = static_cast<int>(std::llround(kbps / 1000.0)) * 1000;
+    return std::clamp(rounded, 10000, 150000);
+}
+
+inline ResolvedStreamSettings
+resolveStreamSettings(const DisplayProbeSnapshot& display, const StreamQuickSettings& globalRaw,
+                      const std::optional<StreamSettingsOverride>& pcOverride = std::nullopt,
+                      const std::optional<StreamSettingsOverride>& gameOverride = std::nullopt,
+                      const std::optional<StreamSettingsOverride>& liveOverride = std::nullopt) {
+    ResolvedStreamSettings out;
+    out.display = display;
+
+    StreamQuickSettings global = globalRaw;
+    global.clamp();
+
+    out.effective = global;
+    const StreamQuickSettings defaults{};
+    if (global.resolution != defaults.resolution || global.maxWidth != defaults.maxWidth ||
+        global.maxHeight != defaults.maxHeight) {
+        out.source.resolution = StreamSettingsTier::Global;
+    }
+    if (global.maxFps != defaults.maxFps) { out.source.maxFps = StreamSettingsTier::Global; }
+    if (global.hdr != defaults.hdr) { out.source.hdr = StreamSettingsTier::Global; }
+    if (global.maxBitrateKbps != defaults.maxBitrateKbps) {
+        out.source.maxBitrateKbps = StreamSettingsTier::Global;
+    }
+    if (global.pacing != defaults.pacing) { out.source.pacing = StreamSettingsTier::Global; }
+    if (global.codec != defaults.codec) { out.source.codec = StreamSettingsTier::Global; }
+    if (global.chroma != defaults.chroma) { out.source.chroma = StreamSettingsTier::Global; }
+    if (global.audioChannels != defaults.audioChannels) {
+        out.source.audioChannels = StreamSettingsTier::Global;
+    }
+    if (global.displayStrategy != defaults.displayStrategy) {
+        out.source.displayStrategy = StreamSettingsTier::Global;
+    }
+    if (global.sessionMode != defaults.sessionMode) {
+        out.source.sessionMode = StreamSettingsTier::Global;
+    }
+
+    const auto applyLayer = [&](const std::optional<StreamSettingsOverride>& opt,
+                                StreamSettingsTier tier) {
+        if (!opt.has_value()) { return; }
+        StreamSettingsOverride layer = *opt;
+        layer.clamp();
+        if (layer.hasResolutionOverride()) {
+            out.effective.resolution = layer.resolution.value_or(ResolutionPreset::Auto);
+            out.effective.maxWidth = layer.maxWidth.value_or(0);
+            out.effective.maxHeight = layer.maxHeight.value_or(0);
+            out.source.resolution = tier;
+        }
+        if (layer.maxFps.has_value()) {
+            out.effective.maxFps = *layer.maxFps;
+            out.source.maxFps = tier;
+        }
+        if (layer.hdr.has_value()) {
+            out.effective.hdr = *layer.hdr;
+            out.source.hdr = tier;
+        }
+        if (layer.maxBitrateKbps.has_value()) {
+            out.effective.maxBitrateKbps = *layer.maxBitrateKbps;
+            out.source.maxBitrateKbps = tier;
+        }
+        if (layer.pacing.has_value()) {
+            out.effective.pacing = *layer.pacing;
+            out.source.pacing = tier;
+        }
+        if (layer.codec.has_value()) {
+            out.effective.codec = *layer.codec;
+            out.source.codec = tier;
+        }
+        if (layer.chroma.has_value()) {
+            out.effective.chroma = *layer.chroma;
+            out.source.chroma = tier;
+        }
+        if (layer.audioChannels.has_value()) {
+            out.effective.audioChannels = *layer.audioChannels;
+            out.source.audioChannels = tier;
+        }
+        if (layer.displayStrategy.has_value()) {
+            out.effective.displayStrategy = *layer.displayStrategy;
+            out.source.displayStrategy = tier;
+        }
+        if (layer.sessionMode.has_value()) {
+            out.effective.sessionMode = *layer.sessionMode;
+            out.source.sessionMode = tier;
+        }
+    };
+
+    applyLayer(pcOverride, StreamSettingsTier::PerPc);
+    applyLayer(gameOverride, StreamSettingsTier::PerGame);
+    applyLayer(liveOverride, StreamSettingsTier::LiveSession);
+    out.effective.clamp();
+
+    // Concrete target resolution & refresh rate (never clamps Auto to 120 Hz).
+    const int dispW = display.width > 0 ? display.width : 1920;
+    const int dispH = display.height > 0 ? display.height : 1080;
+    const int dispHz = display.refreshHz >= 24 ? display.refreshHz : 60;
+
+    if (out.effective.resolution == ResolutionPreset::Auto ||
+        out.effective.resolution == ResolutionPreset::Native) {
+        out.resolvedWidth = (out.effective.maxWidth > 0 && out.effective.maxHeight > 0)
+                                ? out.effective.maxWidth
+                                : dispW;
+        out.resolvedHeight = (out.effective.maxWidth > 0 && out.effective.maxHeight > 0)
+                                 ? out.effective.maxHeight
+                                 : dispH;
+    } else {
+        out.resolvedWidth = out.effective.maxWidth > 0 ? out.effective.maxWidth : dispW;
+        out.resolvedHeight = out.effective.maxHeight > 0 ? out.effective.maxHeight : dispH;
+    }
+    out.resolvedFps = out.effective.maxFps > 0 ? out.effective.maxFps : dispHz;
+
+    if (out.effective.hdr == HdrPreference::Off) {
+        out.resolvedHdr10 = false;
+    } else if (out.effective.hdr == HdrPreference::On) {
+        out.resolvedHdr10 = true;
+    } else {
+        out.resolvedHdr10 = display.hdr10;
+    }
+
+    if (out.effective.codec == CodecPreference::Auto) {
+        out.resolvedCodec = display.av1Supported    ? CodecPreference::Av1
+                            : display.hevcSupported ? CodecPreference::Hevc
+                                                    : CodecPreference::H264;
+    } else {
+        out.resolvedCodec = out.effective.codec;
+    }
+
+    out.resolvedAudioChannels = out.effective.audioChannels > 0 ? out.effective.audioChannels : 2;
+    out.resolvedMoonlightBitrateKbps =
+        out.effective.maxBitrateKbps > 0
+            ? out.effective.maxBitrateKbps
+            : computeMoonlightAutoBitrateKbps(out.resolvedWidth, out.resolvedHeight,
+                                              out.resolvedFps, out.resolvedCodec, out.resolvedHdr10,
+                                              out.effective.chroma == ChromaSubsampling::Yuv444);
+    return out;
+}
+
+inline LiveReconfigurePath classifyLiveReconfigurePath(const StreamQuickSettings& before,
+                                                       const StreamQuickSettings& after,
+                                                       bool isMoonlight) noexcept {
+    if (before == after) { return LiveReconfigurePath::None; }
+
+    const bool fast3Changed = before.codec != after.codec || before.chroma != after.chroma ||
+                              before.audioChannels != after.audioChannels;
+    const bool fast2Changed =
+        before.resolution != after.resolution || before.maxWidth != after.maxWidth ||
+        before.maxHeight != after.maxHeight || before.maxFps != after.maxFps ||
+        before.hdr != after.hdr || before.displayStrategy != after.displayStrategy ||
+        before.sessionMode != after.sessionMode;
+    const bool bitrateChanged = before.maxBitrateKbps != after.maxBitrateKbps;
+    const bool pacingChanged = before.pacing != after.pacing;
+
+    if (isMoonlight) {
+        // On Moonlight/GameStream, only local frame pacing is 0 ms client-side;
+        // every other change requires /resume + RTSP ANNOUNCE (Fast Path 3).
+        if (fast3Changed || fast2Changed || bitrateChanged) {
+            return LiveReconfigurePath::FastPath3;
+        }
+        return pacingChanged ? LiveReconfigurePath::FastPath1 : LiveReconfigurePath::None;
+    }
+
+    if (fast3Changed) { return LiveReconfigurePath::FastPath3; }
+    if (fast2Changed) { return LiveReconfigurePath::FastPath2; }
+    if (bitrateChanged || pacingChanged) { return LiveReconfigurePath::FastPath1; }
+    return LiveReconfigurePath::None;
+}
+
+// Formats the live display summary string per D-103:
+// e.g. "3840×2160 · 120 Hz · HDR10" or "1920×1080 · 60 Hz · SDR".
+inline std::string formatDisplayProbeSummary(const DisplayProbeSnapshot& d) {
+    const int w = d.width > 0 ? d.width : 1920;
+    const int h = d.height > 0 ? d.height : 1080;
+    const int hz = d.refreshHz >= 24 ? d.refreshHz : 60;
+    std::string out = std::to_string(w) + "\xC3\x97" + std::to_string(h) + " \xC2\xB7 " +
+                      std::to_string(hz) + " Hz \xC2\xB7 ";
+    out += d.hdr10 ? "HDR10" : "SDR";
+    return out;
 }
 
 } // namespace dish::screen

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 #include "repository/AudioPreferenceRepository.h"
+#include "repository/AppSettings.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -63,10 +64,7 @@ void writeRows(QSettings& settings, const QString& listKey, const std::vector<Ro
 AudioPreferenceRepository::AudioPreferenceRepository(QString listKey,
                                                      std::shared_ptr<QSettings> settings)
     : listKey_(std::move(listKey)),
-      settings_(settings
-                    ? std::move(settings)
-                    : std::make_shared<QSettings>(QStringLiteral("Dish"), QStringLiteral("Dish"))) {
-}
+      settings_(settings ? std::move(settings) : std::shared_ptr<QSettings>(makeSettings())) {}
 
 std::optional<AudioPreference> AudioPreferenceRepository::get(const QString& slotId) const {
     std::lock_guard<std::mutex> lock(mutex_);

@@ -425,7 +425,9 @@ void HTTPClient::getScreenAppArt(const QString& ip, int port, const QString& app
                                  const QString& variant, const QString& deviceId,
                                  const QString& hmacProof, const QString& etag, ArtCb cb) {
     const QString encodedId = QString::fromUtf8(QUrl::toPercentEncoding(appId));
-    const QString safeVariant = variant.isEmpty() ? QStringLiteral("capsule") : variant;
+    const QString safeVariant = (variant.isEmpty() || variant == QLatin1String("capsule"))
+                                    ? QStringLiteral("cover")
+                                    : variant;
     const QString url = QStringLiteral("https://%1:%2/api/screen/apps/%3/art?variant=%4")
                             .arg(ip)
                             .arg(port)

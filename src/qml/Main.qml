@@ -282,8 +282,11 @@ ApplicationWindow {
         onActiveChanged: {
             if (App.singleWindowPlay)
                 App.setPlaySurfaceVisible(inlinePlayLoader.active && root.foregroundVisible);
-            if (inlinePlayLoader.active && inlinePlayLoader.item)
-                inlinePlayLoader.item.forceActiveFocus(Qt.OtherFocusReason);
+            if (inlinePlayLoader.active) {
+                const playItem = inlinePlayLoader.item as Item;
+                if (playItem)
+                    playItem.forceActiveFocus(Qt.OtherFocusReason);
+            }
         }
         sourceComponent: FocusScope {
             id: inlinePlay
@@ -335,13 +338,17 @@ ApplicationWindow {
                     App.setPlayTelemetryHudMode("off");
             }
 
+            Component.onCompleted: {
+                App.preparePlayWindowFormat(inlinePlay.Window.window, Boolean(inlinePlay.stateMap.hdrActive));
+            }
+
             Connections {
                 target: App
-                function onPlayStateChanged() {
-                    App.preparePlayWindowFormat(root, Boolean(inlinePlay.stateMap.hdrActive));
+                function onScreenStateChanged() {
+                    App.preparePlayWindowFormat(inlinePlay.Window.window, Boolean(inlinePlay.stateMap.hdrActive));
                 }
                 function onStreamQuickSettingsChanged() {
-                    App.preparePlayWindowFormat(root, Boolean(inlinePlay.stateMap.hdrActive));
+                    App.preparePlayWindowFormat(inlinePlay.Window.window, Boolean(inlinePlay.stateMap.hdrActive));
                 }
                 function onPlayOverlayChordTriggered() {
                     if (inlineQuickSettings.drawerOpen) {
@@ -450,6 +457,8 @@ ApplicationWindow {
                 stillRunningAppName: inlinePlay.stillRunningAppName
                 soundFailedTransient: Boolean(inlinePlay.stateMap.soundFailedTransient)
                 soundOffTransient: Boolean(inlinePlay.stateMap.soundOffTransient)
+                reconfigureStatus: String(inlinePlay.stateMap.reconfigureStatus || "")
+                reconfigureNotice: String(inlinePlay.stateMap.reconfigureNotice || "")
                 onForceCloseRequested: inlineForceCloseConfirm.open()
                 onDismissStillRunningRequested: {
                     if (inlinePlay.pcId.length > 0)
@@ -475,10 +484,11 @@ ApplicationWindow {
                 screenReaderActive: Tokens.screenReaderActive
                 inputMode: inlinePlay.inputMode
                 handheldMode: true
-                soundMuted: Boolean(inlinePlay.stateMap.soundMuted)
+                soundMuted: Boolean(inlinePlay.stateMap.mutedLocally || inlinePlay.stateMap.soundMuted)
                 soundElsewhere: Boolean(inlinePlay.stateMap.soundElsewhere)
                 switchApps: inlinePlay.stateMap.switchApps || []
-                diagnosticToken: String(inlinePlay.stateMap.diagnosticToken || "")
+                diagnosticToken: String(inlinePlay.stateMap.diagnosticKind
+                                        || inlinePlay.stateMap.diagnosticToken || "")
 
                 onDismissed: inlinePlay.forceActiveFocus(Qt.OtherFocusReason)
                 onLeaveStreamRequested: {

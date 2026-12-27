@@ -26,6 +26,10 @@ Kit.Page {
     property bool pendingCloseAppCurrent: false
     property string pendingForceCloseAppId: ""
     property string pendingForceCloseAppName: ""
+    property int streamSettingsRev: 0
+
+    readonly property bool hasPcStreamOverrides: page.streamSettingsRev >= 0
+        && page.connectionId.length > 0 && App.hasPcStreamOverrides(page.connectionId)
 
     // Keyed models updated in place so status/latency/state ticks never
     // destroy and recreate bound-controller rows or Moonlight app delegates.
@@ -247,6 +251,9 @@ Kit.Page {
         function onScreenStateChanged() {
             if (!page.isMoonlight)
                 page.screenSection = App.screenSectionFor(page.connectionId);
+        }
+        function onStreamQuickSettingsChanged() {
+            ++page.streamSettingsRev;
         }
         function onScreenStatsChanged() {
             if (!page.isMoonlight && page.screenSection.showingHere === true)
@@ -747,10 +754,15 @@ Kit.Page {
                         label: qsTr("Screen and sound")
                         Layout.fillWidth: true
                     }
+                    Kit.CapabilityChip {
+                        visible: page.hasPcStreamOverrides
+                        text: qsTr("Custom")
+                        tone: Kit.CapabilityChip.Ok
+                    }
                     Kit.OutlineButton {
                         size: Kit.DishButton.Small
                         text: qsTr("Stream quality")
-                        onClicked: if (page.shellApi) page.shellApi.openStreamQuickSettings()
+                        onClicked: if (page.shellApi) page.shellApi.openPcStreamSettings(page.connectionId, page.detail.label)
                     }
                     Kit.OutlineButton {
                         size: Kit.DishButton.Small
@@ -1249,10 +1261,15 @@ Kit.Page {
                         Layout.fillWidth: page.compactRows
                         Layout.alignment: page.compactRows ? Qt.AlignLeft : Qt.AlignRight
 
+                        Kit.CapabilityChip {
+                            visible: page.hasPcStreamOverrides
+                            text: qsTr("Custom")
+                            tone: Kit.CapabilityChip.Ok
+                        }
                         Kit.OutlineButton {
                             size: Kit.DishButton.Small
                             text: qsTr("Stream quality")
-                            onClicked: if (page.shellApi) page.shellApi.openStreamQuickSettings()
+                            onClicked: if (page.shellApi) page.shellApi.openPcStreamSettings(page.connectionId, page.detail.label)
                         }
                         Kit.OutlineButton {
                             size: Kit.DishButton.Small

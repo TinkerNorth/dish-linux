@@ -14,6 +14,7 @@
 #pragma once
 
 #include "architecture/StateSource.h"
+#include "repository/AppSettings.h"
 
 #include <QSettings>
 
@@ -42,7 +43,7 @@ class BackgroundPreferenceStore : public arch::StateSource<BackgroundPreferences
     static constexpr bool kDefaultRunInBackground = true;
     static constexpr bool kDefaultStartAtLogin = false;
 
-    BackgroundPreferenceStore() : BackgroundPreferenceStore(std::make_unique<QSettings>()) {}
+    BackgroundPreferenceStore() : BackgroundPreferenceStore(repository::makeSettings()) {}
 
     explicit BackgroundPreferenceStore(std::unique_ptr<QSettings> settings)
         : arch::StateSource<BackgroundPreferences>(readInitial(*settings)),

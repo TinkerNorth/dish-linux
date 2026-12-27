@@ -15,6 +15,7 @@
 #pragma once
 
 #include "architecture/StateSource.h"
+#include "repository/AppSettings.h"
 
 #include <QByteArray>
 #include <QSettings>
@@ -49,7 +50,7 @@ class ControllerDbPreferenceStore : public arch::StateSource<ControllerDbPrefere
     static constexpr const char* kKeyEtag = "controller_db_manifest_etag";
     static constexpr const char* kKeyEtagVersion = "controller_db_manifest_etag_version";
 
-    ControllerDbPreferenceStore() : ControllerDbPreferenceStore(std::make_unique<QSettings>()) {}
+    ControllerDbPreferenceStore() : ControllerDbPreferenceStore(repository::makeSettings()) {}
 
     explicit ControllerDbPreferenceStore(std::unique_ptr<QSettings> settings)
         : arch::StateSource<ControllerDbPreferences>(readInitial(*settings)),

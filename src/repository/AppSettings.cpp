@@ -73,23 +73,33 @@ void mergeSettings(QSettings& target, QSettings& source) {
     target.sync();
 }
 
+bool migrateLegacyFile(QSettings& target, const QString& sourcePath) {
+    if (sourcePath.isEmpty() || !QFileInfo::exists(sourcePath)) { return false; }
+    QSettings source(sourcePath, QSettings::IniFormat);
+    mergeSettings(target, source);
+
+    const QString migratedPath = sourcePath + QLatin1String(".migrated");
+    if (QFileInfo::exists(migratedPath)) {
+        // Earlier installs wrote a `.migrated` backup and then a later store
+        // default-constructed QSettings() and re-created `TinkerNorth/Dish.conf`.
+        // Replace the stale backup so the rename succeeds and migration stays one-time.
+        QFile::remove(migratedPath);
+    }
+    QFile::rename(sourcePath, migratedPath);
+    return true;
+}
+
 void migrateLegacySettings() {
     static std::once_flag once;
     std::call_once(once, [] {
         QSettings target(kFormat, kScope, QLatin1String(kAppId), QLatin1String(kAppFile));
 
         for (const auto& legacy : kLegacy) {
-            QSettings source(kFormat, kScope, QLatin1String(legacy.organization),
-                             QLatin1String(legacy.application));
+            const QSettings source(kFormat, kScope, QLatin1String(legacy.organization),
+                                   QLatin1String(legacy.application));
             const QString sourcePath = source.fileName();
             if (!QFileInfo::exists(sourcePath)) { continue; }
-
-            mergeSettings(target, source);
-
-            // Renamed rather than deleted. A migration that got something wrong is
-            // then still fixable by hand, and the rename is what makes the next
-            // run skip this file rather than re-reading it forever.
-            QFile::rename(sourcePath, sourcePath + QLatin1String(".migrated"));
+            migrateLegacyFile(target, sourcePath);
         }
 
         target.sync();

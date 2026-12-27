@@ -70,11 +70,23 @@ Item {
     function openAppLibrary(connectionId, pcName, isMoonlight) {
         if (!connectionId || connectionId.length === 0)
             return;
-        shellAppLibrarySheet.openFor(connectionId, pcName || "", Boolean(isMoonlight));
+        shell.pushDetail("pages/AppLibraryPage.qml", qsTr("All apps"), {
+            connectionId: String(connectionId),
+            pcName: String(pcName || ""),
+            isMoonlight: Boolean(isMoonlight)
+        });
     }
 
     function openStreamQuickSettings() {
         shellQuickSettingsDrawer.open();
+    }
+
+    function openPcStreamSettings(connectionId, pcName) {
+        if (!connectionId || connectionId.length === 0) {
+            shellQuickSettingsDrawer.open();
+            return;
+        }
+        shellQuickSettingsDrawer.openForPc(String(connectionId), String(pcName || ""));
     }
 
     function sessionEntriesEqual(a, b) {
@@ -398,6 +410,9 @@ Item {
                 shellQuickSettingsDrawer.close();
                 return;
             }
+            const cur = shell._cur;
+            if (cur && typeof cur.handleGamepadBack === "function" && cur.handleGamepadBack())
+                return;
             if (shell.backVisible)
                 shell.requestNavigation(function () { shell.navigateBack(); });
         }
@@ -1301,15 +1316,24 @@ Item {
                 objectName: "handheldPromptBar"
                 visible: shell.handheldMode
                 Layout.fillWidth: true
-                confirmLabel: qsTr("Select")
-                backLabel: shell.backVisible ? qsTr("Back") : ""
+                confirmLabel: (shell._cur && shell._cur.promptConfirmLabel !== undefined)
+                              ? String(shell._cur.promptConfirmLabel)
+                              : qsTr("Select")
+                secondaryLabel: (shell._cur && shell._cur.promptSecondaryLabel !== undefined)
+                                ? String(shell._cur.promptSecondaryLabel)
+                                : ""
+                tertiaryLabel: (shell._cur && shell._cur.promptTertiaryLabel !== undefined)
+                               ? String(shell._cur.promptTertiaryLabel)
+                               : ""
+                backLabel: (shell._cur && shell._cur.promptBackLabel !== undefined)
+                           ? String(shell._cur.promptBackLabel)
+                           : (shell.backVisible ? qsTr("Back") : "")
                 showTabSwitch: contentStack.depth <= 1
             }
         }
     }
 
     CustomConnectionDialog { id: deepLinkCustomDialog }
-    AppLibrarySheet { id: shellAppLibrarySheet }
     PlayQuickSettingsDrawer {
         id: shellQuickSettingsDrawer
         anchors.fill: parent

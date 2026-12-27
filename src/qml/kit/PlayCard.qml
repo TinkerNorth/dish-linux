@@ -345,6 +345,7 @@ Item {
                             enabled: card.tilesEnabled && slotItem.tileData !== null
                             appName: slotItem.tileData ? String(slotItem.tileData.name || "") : ""
                             glyphName: slotItem.tileData ? String(slotItem.tileData.glyph || "app") : "app"
+                            artUrl: slotItem.tileData ? String(slotItem.tileData.artUrl || "") : ""
                             running: slotItem.tileData ? Boolean(slotItem.tileData.running) : false
                             closing: slotItem.tileData ? Boolean(slotItem.tileData.closing) : false
                             selected: slotItem.tileData ? Boolean(slotItem.tileData.selected) : false

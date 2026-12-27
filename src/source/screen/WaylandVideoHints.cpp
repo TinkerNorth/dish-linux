@@ -6,6 +6,7 @@
 #include <QColorSpace>
 #include <QCoreApplication>
 #include <QGuiApplication>
+#include <QHash>
 #include <QObject>
 #include <QScreen>
 #include <QSurfaceFormat>
@@ -23,9 +24,12 @@
 #endif
 
 #include <dlfcn.h>
+#include <unistd.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
@@ -63,16 +67,23 @@ constexpr std::uint32_t kTearingDestroy = 1U;
 constexpr std::uint32_t kTearingHintVsync = 0U;
 constexpr std::uint32_t kTearingHintAsync = 1U;
 
-// wp_color_manager_v1 / wp_color_management_surface_v1 /
-// wp_image_description_creator_params_v1 / wp_image_description_v1 (color-management-v1.xml)
+// wp_color_manager_v1 / wp_color_management_output_v1 /
+// wp_color_management_surface_v1 / wp_image_description_v1 /
+// wp_image_description_info_v1 (color-management-v1.xml)
 constexpr std::uint32_t kColorMgrDestroy = 0U;
+constexpr std::uint32_t kColorMgrGetOutput = 1U;
 constexpr std::uint32_t kColorMgrFeatureParametric = 1U;
 constexpr std::uint32_t kColorMgrFeatureSetLuminances = 4U;
 constexpr std::uint32_t kColorMgrPrimariesBt2020 = 6U;
+constexpr std::uint32_t kColorMgrTfExtLinear = 5U;
 constexpr std::uint32_t kColorMgrTfSt2084Pq = 11U;
+constexpr std::uint32_t kColorMgrTfHlg = 13U;
 constexpr std::uint32_t kColorMgrIntentPerceptual = 0U;
+constexpr std::uint32_t kColorOutputDestroy = 0U;
+constexpr std::uint32_t kColorOutputGetImageDesc = 1U;
 constexpr std::uint32_t kColorSurfaceDestroy = 0U;
 constexpr std::uint32_t kImageDescDestroy = 0U;
+constexpr std::uint32_t kImageDescGetInformation = 1U;
 #if QT_VERSION < QT_VERSION_CHECK(6, 10, 0)
 constexpr std::uint32_t kColorMgrGetSurface = 2U;
 constexpr std::uint32_t kColorMgrCreateParametricCreator = 5U;
@@ -86,6 +97,32 @@ constexpr std::uint32_t kCreatorParamsSetMaxCll = 8U;
 constexpr std::uint32_t kCreatorParamsSetMaxFall = 9U;
 #endif
 
+// Gamescope frog_color_management_factory_v1 / frog_color_managed_surface
+// (frog-color-management-v1.xml)
+constexpr std::uint32_t kFrogFactoryDestroy = 0U;
+constexpr std::uint32_t kFrogFactoryGetSurface = 1U;
+constexpr std::uint32_t kFrogSurfaceDestroy = 0U;
+constexpr std::uint32_t kFrogSurfaceSetKnownTf = 1U;
+constexpr std::uint32_t kFrogSurfaceSetKnownPrimaries = 2U;
+constexpr std::uint32_t kFrogSurfaceSetRenderIntent = 3U;
+constexpr std::uint32_t kFrogSurfaceSetHdrMetadata = 4U;
+constexpr std::uint32_t kFrogTfSrgb = 1U;
+constexpr std::uint32_t kFrogTfSt2084Pq = 3U;
+constexpr std::uint32_t kFrogTfScrgbLinear = 4U;
+constexpr std::uint32_t kFrogPrimariesRec709 = 1U;
+constexpr std::uint32_t kFrogPrimariesRec2020 = 2U;
+constexpr std::uint32_t kFrogIntentPerceptual = 0U;
+
+// BT.2020 CTA-861-G mastering primaries in 0.00002 units (* 50000)
+constexpr std::uint32_t kBt2020RedX = 35400U;
+constexpr std::uint32_t kBt2020RedY = 14600U;
+constexpr std::uint32_t kBt2020GreenX = 8500U;
+constexpr std::uint32_t kBt2020GreenY = 39850U;
+constexpr std::uint32_t kBt2020BlueX = 6550U;
+constexpr std::uint32_t kBt2020BlueY = 2300U;
+constexpr std::uint32_t kD65WhiteX = 15635U;
+constexpr std::uint32_t kD65WhiteY = 16450U;
+
 // wp_presentation / wp_presentation_feedback (presentation-time.xml)
 constexpr std::uint32_t kPresentationDestroy = 0U;
 constexpr std::uint32_t kPresentationFeedback = 1U;
@@ -93,25 +130,32 @@ constexpr std::uint32_t kPresentationFeedback = 1U;
 // Forward-declared interface descriptors matching the official XML signatures.
 extern const WlInterface kWpTearingControlV1Interface;
 extern const WlInterface kWpTearingControlManagerV1Interface;
+extern const WlInterface kWpColorManagementOutputV1Interface;
 extern const WlInterface kWpColorManagementSurfaceV1Interface;
+extern const WlInterface kWpImageDescriptionInfoV1Interface;
 extern const WlInterface kWpImageDescriptionV1Interface;
 extern const WlInterface kWpImageDescriptionCreatorParamsV1Interface;
 extern const WlInterface kWpColorManagerV1Interface;
+extern const WlInterface kFrogColorManagedSurfaceInterface;
+extern const WlInterface kFrogColorManagementFactoryV1Interface;
 extern const WlInterface kWpPresentationFeedbackInterface;
 extern const WlInterface kWpPresentationInterface;
 
-const WlInterface* kNullTypes8[8] = {nullptr, nullptr, nullptr, nullptr,
-                                     nullptr, nullptr, nullptr, nullptr};
+const WlInterface* kNullTypes12[12] = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                                       nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
 const WlInterface* kTearingGetTypes[2] = {&kWpTearingControlV1Interface, nullptr};
+const WlInterface* kColorGetOutputTypes[2] = {&kWpColorManagementOutputV1Interface, nullptr};
 const WlInterface* kColorGetSurfaceTypes[2] = {&kWpColorManagementSurfaceV1Interface, nullptr};
 const WlInterface* kColorCreateParamsTypes[1] = {&kWpImageDescriptionCreatorParamsV1Interface};
 const WlInterface* kCreatorCreateTypes[1] = {&kWpImageDescriptionV1Interface};
+const WlInterface* kImageDescGetInfoTypes[1] = {&kWpImageDescriptionInfoV1Interface};
 const WlInterface* kColorSetDescTypes[2] = {&kWpImageDescriptionV1Interface, nullptr};
+const WlInterface* kFrogGetSurfaceTypes[2] = {nullptr, &kFrogColorManagedSurfaceInterface};
 const WlInterface* kPresentationFeedbackTypes[2] = {nullptr, &kWpPresentationFeedbackInterface};
 
 const WlMessage kWpTearingControlRequests[2] = {
-    {"set_presentation_hint", "u", kNullTypes8},
-    {"destroy", "", kNullTypes8},
+    {"set_presentation_hint", "u", kNullTypes12},
+    {"destroy", "", kNullTypes12},
 };
 
 const WlInterface kWpTearingControlV1Interface = {
@@ -119,7 +163,7 @@ const WlInterface kWpTearingControlV1Interface = {
 };
 
 const WlMessage kWpTearingControlManagerRequests[2] = {
-    {"destroy", "", kNullTypes8},
+    {"destroy", "", kNullTypes12},
     {"get_tearing_control", "no", kTearingGetTypes},
 };
 
@@ -127,31 +171,62 @@ const WlInterface kWpTearingControlManagerV1Interface = {
     "wp_tearing_control_manager_v1", 1, 2, kWpTearingControlManagerRequests, 0, nullptr,
 };
 
+const WlMessage kWpImageDescriptionInfoEvents[11] = {
+    {"done", "", kNullTypes12},
+    {"icc_file", "hu", kNullTypes12},
+    {"primaries", "iiiiiiii", kNullTypes12},
+    {"primaries_named", "u", kNullTypes12},
+    {"tf_power", "u", kNullTypes12},
+    {"tf_named", "u", kNullTypes12},
+    {"luminances", "uuu", kNullTypes12},
+    {"target_primaries", "iiiiiiii", kNullTypes12},
+    {"target_luminance", "uu", kNullTypes12},
+    {"target_max_cll", "u", kNullTypes12},
+    {"target_max_fall", "u", kNullTypes12},
+};
+
+const WlInterface kWpImageDescriptionInfoV1Interface = {
+    "wp_image_description_info_v1", 1, 0, nullptr, 11, kWpImageDescriptionInfoEvents,
+};
+
 const WlMessage kWpImageDescriptionRequests[2] = {
-    {"destroy", "", kNullTypes8},
-    {"get_information", "n", kNullTypes8},
+    {"destroy", "", kNullTypes12},
+    {"get_information", "n", kImageDescGetInfoTypes},
 };
 
 const WlMessage kWpImageDescriptionEvents[2] = {
-    {"failed", "us", kNullTypes8},
-    {"ready", "u", kNullTypes8},
+    {"failed", "us", kNullTypes12},
+    {"ready", "u", kNullTypes12},
 };
 
 const WlInterface kWpImageDescriptionV1Interface = {
     "wp_image_description_v1", 1, 2, kWpImageDescriptionRequests, 2, kWpImageDescriptionEvents,
 };
 
+const WlMessage kWpColorOutputRequests[2] = {
+    {"destroy", "", kNullTypes12},
+    {"get_image_description", "n", kCreatorCreateTypes},
+};
+
+const WlMessage kWpColorOutputEvents[1] = {
+    {"image_description_changed", "", kNullTypes12},
+};
+
+const WlInterface kWpColorManagementOutputV1Interface = {
+    "wp_color_management_output_v1", 1, 2, kWpColorOutputRequests, 1, kWpColorOutputEvents,
+};
+
 const WlMessage kWpCreatorParamsRequests[10] = {
     {"create", "n", kCreatorCreateTypes},
-    {"set_tf_named", "u", kNullTypes8},
-    {"set_tf_power", "u", kNullTypes8},
-    {"set_primaries_named", "u", kNullTypes8},
-    {"set_primaries", "iiiiiiii", kNullTypes8},
-    {"set_luminances", "uuu", kNullTypes8},
-    {"set_mastering_display_primaries", "iiiiiiii", kNullTypes8},
-    {"set_mastering_luminance", "uu", kNullTypes8},
-    {"set_max_cll", "u", kNullTypes8},
-    {"set_max_fall", "u", kNullTypes8},
+    {"set_tf_named", "u", kNullTypes12},
+    {"set_tf_power", "u", kNullTypes12},
+    {"set_primaries_named", "u", kNullTypes12},
+    {"set_primaries", "iiiiiiii", kNullTypes12},
+    {"set_luminances", "uuu", kNullTypes12},
+    {"set_mastering_display_primaries", "iiiiiiii", kNullTypes12},
+    {"set_mastering_luminance", "uu", kNullTypes12},
+    {"set_max_cll", "u", kNullTypes12},
+    {"set_max_fall", "u", kNullTypes12},
 };
 
 const WlInterface kWpImageDescriptionCreatorParamsV1Interface = {
@@ -159,9 +234,9 @@ const WlInterface kWpImageDescriptionCreatorParamsV1Interface = {
 };
 
 const WlMessage kWpColorSurfaceRequests[3] = {
-    {"destroy", "", kNullTypes8},
+    {"destroy", "", kNullTypes12},
     {"set_image_description", "ou", kColorSetDescTypes},
-    {"unset_image_description", "", kNullTypes8},
+    {"unset_image_description", "", kNullTypes12},
 };
 
 const WlInterface kWpColorManagementSurfaceV1Interface = {
@@ -169,31 +244,56 @@ const WlInterface kWpColorManagementSurfaceV1Interface = {
 };
 
 const WlMessage kWpColorManagerRequests[7] = {
-    {"destroy", "", kNullTypes8},
-    {"get_output", "no", kNullTypes8},
+    {"destroy", "", kNullTypes12},
+    {"get_output", "no", kColorGetOutputTypes},
     {"get_surface", "no", kColorGetSurfaceTypes},
-    {"get_surface_feedback", "no", kNullTypes8},
-    {"create_icc_creator", "n", kNullTypes8},
+    {"get_surface_feedback", "no", kNullTypes12},
+    {"create_icc_creator", "n", kNullTypes12},
     {"create_parametric_creator", "n", kColorCreateParamsTypes},
     {"create_windows_scrgb", "n", kCreatorCreateTypes},
 };
 
 const WlMessage kWpColorManagerEvents[5] = {
-    {"supported_intent", "u", kNullTypes8},
-    {"supported_feature", "u", kNullTypes8},
-    {"supported_tf_named", "u", kNullTypes8},
-    {"supported_primaries_named", "u", kNullTypes8},
-    {"done", "", kNullTypes8},
+    {"supported_intent", "u", kNullTypes12},
+    {"supported_feature", "u", kNullTypes12},
+    {"supported_tf_named", "u", kNullTypes12},
+    {"supported_primaries_named", "u", kNullTypes12},
+    {"done", "", kNullTypes12},
 };
 
 const WlInterface kWpColorManagerV1Interface = {
     "wp_color_manager_v1", 1, 7, kWpColorManagerRequests, 5, kWpColorManagerEvents,
 };
 
+const WlMessage kFrogSurfaceRequests[5] = {
+    {"destroy", "", kNullTypes12},
+    {"set_known_transfer_function", "u", kNullTypes12},
+    {"set_known_container_color_volume", "u", kNullTypes12},
+    {"set_render_intent", "u", kNullTypes12},
+    {"set_hdr_metadata", "uuuuuuuuuuuu", kNullTypes12},
+};
+
+const WlMessage kFrogSurfaceEvents[1] = {
+    {"preferred_metadata", "uuuuuuuuuuuu", kNullTypes12},
+};
+
+const WlInterface kFrogColorManagedSurfaceInterface = {
+    "frog_color_managed_surface", 1, 5, kFrogSurfaceRequests, 1, kFrogSurfaceEvents,
+};
+
+const WlMessage kFrogFactoryRequests[2] = {
+    {"destroy", "", kNullTypes12},
+    {"get_color_managed_surface", "on", kFrogGetSurfaceTypes},
+};
+
+const WlInterface kFrogColorManagementFactoryV1Interface = {
+    "frog_color_management_factory_v1", 1, 2, kFrogFactoryRequests, 0, nullptr,
+};
+
 const WlMessage kWpPresentationFeedbackEvents[3] = {
-    {"sync_output", "o", kNullTypes8},
-    {"presented", "uuuuuuu", kNullTypes8},
-    {"discarded", "", kNullTypes8},
+    {"sync_output", "o", kNullTypes12},
+    {"presented", "uuuuuuu", kNullTypes12},
+    {"discarded", "", kNullTypes12},
 };
 
 const WlInterface kWpPresentationFeedbackInterface = {
@@ -201,12 +301,12 @@ const WlInterface kWpPresentationFeedbackInterface = {
 };
 
 const WlMessage kWpPresentationRequests[2] = {
-    {"destroy", "", kNullTypes8},
+    {"destroy", "", kNullTypes12},
     {"feedback", "on", kPresentationFeedbackTypes},
 };
 
 const WlMessage kWpPresentationEvents[1] = {
-    {"clock_id", "u", kNullTypes8},
+    {"clock_id", "u", kNullTypes12},
 };
 
 const WlInterface kWpPresentationInterface = {
@@ -298,16 +398,46 @@ void* qtWaylandSurface(QWindow* window) noexcept {
     return nullptr;
 }
 
+void* qtWaylandOutput(const QScreen* screen) noexcept {
+    if (screen == nullptr) { return nullptr; }
+#if defined(DISH_HAS_QT_GUI_PRIVATE)
+    if (auto* app = currentGuiApp(); app != nullptr) {
+        if (auto* pni = app->platformNativeInterface(); pni != nullptr) {
+            return pni->nativeResourceForScreen(QByteArrayLiteral("output"),
+                                                const_cast<QScreen*>(screen));
+        }
+    }
+#endif
+    return nullptr;
+}
+
 std::atomic<std::uint64_t> gLastPresentedNs{0ULL};
 std::atomic<std::uint32_t> gLastRefreshNs{0U};
 std::atomic<std::uint32_t> gLastPresentFlags{0U};
 std::atomic<bool> gHasPresentSample{false};
+
+// Live preferred metadata pushed by Gamescope frog_color_managed_surface.
+std::atomic<bool> gHasFrogPreferred{false};
+std::atomic<bool> gFrogPreferredHdr{false};
+std::atomic<int> gFrogPreferredMaxNits{0};
+
+struct OutputColorCacheEntry {
+    bool verified = false;
+    bool hdr10 = false;
+    int maxLuminanceNits = 0;
+};
+
+QHash<QString, OutputColorCacheEntry>& outputColorCache() {
+    static QHash<QString, OutputColorCacheEntry> cache;
+    return cache;
+}
 
 struct WaylandDisplayGlobals {
     void* display = nullptr;
     void* registry = nullptr;
     void* tearingManager = nullptr;
     void* colorManager = nullptr;
+    void* frogColorFactory = nullptr;
     void* presentation = nullptr;
     WaylandSurfaceCaps caps{};
     bool colorSupportsParametric = false;
@@ -322,6 +452,11 @@ struct WaylandDisplayGlobals {
             api.proxyMarshalFlags(presentation, kPresentationDestroy, nullptr,
                                   api.proxyGetVersion(presentation), kWlMarshalFlagDestroy);
             presentation = nullptr;
+        }
+        if (frogColorFactory != nullptr) {
+            api.proxyMarshalFlags(frogColorFactory, kFrogFactoryDestroy, nullptr,
+                                  api.proxyGetVersion(frogColorFactory), kWlMarshalFlagDestroy);
+            frogColorFactory = nullptr;
         }
         if (colorManager != nullptr) {
             api.proxyMarshalFlags(colorManager, kColorMgrDestroy, nullptr,
@@ -380,7 +515,6 @@ void onGlobalBind(void* data, void* registry, std::uint32_t name, const char* in
     if (std::strcmp(interface, "wp_tearing_control_manager_v1") == 0) {
         g->caps.tearingControlSupported = true;
         if (g->tearingManager == nullptr) {
-            // wl_registry opcode 0 == bind(name, interface_name, version, new_id)
             g->tearingManager =
                 api.proxyMarshalFlags(registry, 0U, &kWpTearingControlManagerV1Interface, 1U, 0U,
                                       name, kWpTearingControlManagerV1Interface.name, 1U, nullptr);
@@ -404,6 +538,14 @@ void onGlobalBind(void* data, void* registry, std::uint32_t name, const char* in
         }
     } else if (std::strcmp(interface, "xx_color_manager_v4") == 0) {
         g->caps.colorManagementSupported = true;
+    } else if (std::strcmp(interface, "frog_color_management_factory_v1") == 0) {
+        g->caps.frogColorManagementSupported = true;
+        g->caps.colorManagementSupported = true;
+        if (g->frogColorFactory == nullptr && version >= 1U) {
+            g->frogColorFactory = api.proxyMarshalFlags(
+                registry, 0U, &kFrogColorManagementFactoryV1Interface, 1U, 0U, name,
+                kFrogColorManagementFactoryV1Interface.name, 1U, nullptr);
+        }
     } else if (std::strcmp(interface, "wp_presentation") == 0) {
         g->caps.presentationTimeSupported = true;
         if (g->presentation == nullptr && version >= 1U) {
@@ -439,7 +581,6 @@ WaylandDisplayGlobals* ensureQtDisplayGlobals() noexcept {
     sGlobals.caps = WaylandSurfaceCaps{};
     sGlobals.caps.isWayland = true;
 
-    // wl_display opcode 1 == get_registry
     sGlobals.registry = api.proxyMarshalFlags(dpy, 1U, api.registryInterface, 1U, 0U, nullptr);
     if (sGlobals.registry == nullptr) {
         sGlobals.display = nullptr;
@@ -452,17 +593,177 @@ WaylandDisplayGlobals* ensureQtDisplayGlobals() noexcept {
     };
     api.proxyAddListener(sGlobals.registry, kRegListener.data(), &sGlobals);
     api.displayRoundtrip(dpy);
-    // Second roundtrip delivers wp_color_manager_v1 supported_* and wp_presentation clock_id.
     if (sGlobals.colorManager != nullptr || sGlobals.presentation != nullptr) {
         api.displayRoundtrip(dpy);
     }
     return &sGlobals;
 }
 
+// ── Per-output wp_color_management_output_v1 synchronous probe ──────────────
+struct OutputDescProbeState {
+    bool descReady = false;
+    bool descFailed = false;
+    bool infoDone = false;
+    bool hasTfNamed = false;
+    std::uint32_t tfNamed = 0U;
+    bool hasPrimariesNamed = false;
+    std::uint32_t primariesNamed = 0U;
+    std::uint32_t maxLum = 0U;
+    std::uint32_t refLum = 0U;
+    std::uint32_t targetMaxLum = 0U;
+};
+
+void onProbeOutputChanged(void*, void*) noexcept {}
+
+void onProbeDescFailed(void* data, void*, std::uint32_t, const char*) noexcept {
+    if (auto* st = static_cast<OutputDescProbeState*>(data)) { st->descFailed = true; }
+}
+
+void onProbeDescReady(void* data, void*, std::uint32_t) noexcept {
+    if (auto* st = static_cast<OutputDescProbeState*>(data)) { st->descReady = true; }
+}
+
+void onInfoDone(void* data, void*) noexcept {
+    if (auto* st = static_cast<OutputDescProbeState*>(data)) { st->infoDone = true; }
+}
+
+void onInfoIccFile(void*, void*, std::int32_t fd, std::uint32_t) noexcept {
+    if (fd >= 0) { ::close(fd); }
+}
+
+void onInfoPrimaries(void*, void*, std::int32_t, std::int32_t, std::int32_t, std::int32_t,
+                     std::int32_t, std::int32_t, std::int32_t, std::int32_t) noexcept {}
+
+void onInfoPrimariesNamed(void* data, void*, std::uint32_t primaries) noexcept {
+    if (auto* st = static_cast<OutputDescProbeState*>(data)) {
+        st->hasPrimariesNamed = true;
+        st->primariesNamed = primaries;
+    }
+}
+
+void onInfoTfPower(void*, void*, std::uint32_t) noexcept {}
+
+void onInfoTfNamed(void* data, void*, std::uint32_t tf) noexcept {
+    if (auto* st = static_cast<OutputDescProbeState*>(data)) {
+        st->hasTfNamed = true;
+        st->tfNamed = tf;
+    }
+}
+
+void onInfoLuminances(void* data, void*, std::uint32_t, std::uint32_t maxLum,
+                      std::uint32_t refLum) noexcept {
+    if (auto* st = static_cast<OutputDescProbeState*>(data)) {
+        st->maxLum = maxLum;
+        st->refLum = refLum;
+    }
+}
+
+void onInfoTargetPrimaries(void*, void*, std::int32_t, std::int32_t, std::int32_t, std::int32_t,
+                           std::int32_t, std::int32_t, std::int32_t, std::int32_t) noexcept {}
+
+void onInfoTargetLuminance(void* data, void*, std::uint32_t, std::uint32_t maxLum) noexcept {
+    if (auto* st = static_cast<OutputDescProbeState*>(data)) { st->targetMaxLum = maxLum; }
+}
+
+void onInfoTargetMaxCll(void*, void*, std::uint32_t) noexcept {}
+void onInfoTargetMaxFall(void*, void*, std::uint32_t) noexcept {}
+
+OutputColorCacheEntry probeWaylandOutputColor(const QScreen* screen) noexcept {
+    OutputColorCacheEntry result;
+    WaylandDisplayGlobals* globals = ensureQtDisplayGlobals();
+    const WaylandClientApi& api = wlApi();
+    if (globals == nullptr || globals->colorManager == nullptr || !api.loaded) { return result; }
+    void* wlOutput = qtWaylandOutput(screen);
+    if (wlOutput == nullptr) { return result; }
+
+    void* colorOutput =
+        api.proxyMarshalFlags(globals->colorManager, kColorMgrGetOutput,
+                              &kWpColorManagementOutputV1Interface, 1U, 0U, nullptr, wlOutput);
+    if (colorOutput == nullptr) { return result; }
+
+    using VoidFn = void (*)();
+    static std::array<VoidFn, 1> kOutListener{reinterpret_cast<VoidFn>(&onProbeOutputChanged)};
+    api.proxyAddListener(colorOutput, kOutListener.data(), nullptr);
+
+    void* imageDesc = api.proxyMarshalFlags(colorOutput, kColorOutputGetImageDesc,
+                                            &kWpImageDescriptionV1Interface, 1U, 0U, nullptr);
+    if (imageDesc != nullptr) {
+        OutputDescProbeState st;
+        static std::array<VoidFn, 2> kDescListener{
+            reinterpret_cast<VoidFn>(&onProbeDescFailed),
+            reinterpret_cast<VoidFn>(&onProbeDescReady),
+        };
+        api.proxyAddListener(imageDesc, kDescListener.data(), &st);
+        api.displayRoundtrip(globals->display);
+
+        if (st.descReady && !st.descFailed) {
+            void* info =
+                api.proxyMarshalFlags(imageDesc, kImageDescGetInformation,
+                                      &kWpImageDescriptionInfoV1Interface, 1U, 0U, nullptr);
+            if (info != nullptr) {
+                static std::array<VoidFn, 11> kInfoListener{
+                    reinterpret_cast<VoidFn>(&onInfoDone),
+                    reinterpret_cast<VoidFn>(&onInfoIccFile),
+                    reinterpret_cast<VoidFn>(&onInfoPrimaries),
+                    reinterpret_cast<VoidFn>(&onInfoPrimariesNamed),
+                    reinterpret_cast<VoidFn>(&onInfoTfPower),
+                    reinterpret_cast<VoidFn>(&onInfoTfNamed),
+                    reinterpret_cast<VoidFn>(&onInfoLuminances),
+                    reinterpret_cast<VoidFn>(&onInfoTargetPrimaries),
+                    reinterpret_cast<VoidFn>(&onInfoTargetLuminance),
+                    reinterpret_cast<VoidFn>(&onInfoTargetMaxCll),
+                    reinterpret_cast<VoidFn>(&onInfoTargetMaxFall),
+                };
+                api.proxyAddListener(info, kInfoListener.data(), &st);
+                api.displayRoundtrip(globals->display);
+                api.proxyDestroy(info);
+            }
+            if (st.infoDone) {
+                result.verified = true;
+                const std::uint32_t peakNits = st.targetMaxLum > 0U ? st.targetMaxLum : st.maxLum;
+                const bool pqOrHdrTf = st.hasTfNamed && (st.tfNamed == kColorMgrTfSt2084Pq ||
+                                                         st.tfNamed == kColorMgrTfHlg ||
+                                                         st.tfNamed == kColorMgrTfExtLinear);
+                const bool highHeadroom =
+                    (st.maxLum > 0U && st.refLum > 0U && st.maxLum > (st.refLum + 80U)) ||
+                    peakNits > 300U;
+                const bool wideGamutHdr = st.hasPrimariesNamed &&
+                                          st.primariesNamed == kColorMgrPrimariesBt2020 &&
+                                          (pqOrHdrTf || highHeadroom);
+                result.hdr10 = pqOrHdrTf || highHeadroom || wideGamutHdr;
+                if (result.hdr10) {
+                    result.maxLuminanceNits =
+                        peakNits > 0U ? static_cast<int>(std::clamp(peakNits, 300U, 10000U)) : 1000;
+                }
+            }
+        }
+        api.proxyMarshalFlags(imageDesc, kImageDescDestroy, nullptr, api.proxyGetVersion(imageDesc),
+                              kWlMarshalFlagDestroy);
+    }
+
+    api.proxyMarshalFlags(colorOutput, kColorOutputDestroy, nullptr,
+                          api.proxyGetVersion(colorOutput), kWlMarshalFlagDestroy);
+    return result;
+}
+
 #if QT_VERSION < QT_VERSION_CHECK(6, 10, 0)
 void onImageDescFailed(void* data, void* proxy, std::uint32_t, const char*) noexcept;
 void onImageDescReady(void* data, void* proxy, std::uint32_t) noexcept;
 #endif
+
+void onFrogPreferredMetadata(void*, void*, std::uint32_t transferFunction, std::uint32_t,
+                             std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t,
+                             std::uint32_t, std::uint32_t, std::uint32_t,
+                             std::uint32_t maxLuminance, std::uint32_t, std::uint32_t) noexcept {
+    const bool hdr = transferFunction == kFrogTfSt2084Pq ||
+                     transferFunction == kFrogTfScrgbLinear || maxLuminance > 250U;
+    gFrogPreferredHdr.store(hdr, std::memory_order_relaxed);
+    if (maxLuminance > 0U) {
+        gFrogPreferredMaxNits.store(static_cast<int>(std::clamp(maxLuminance, 100U, 10000U)),
+                                    std::memory_order_relaxed);
+    }
+    gHasFrogPreferred.store(true, std::memory_order_release);
+}
 
 void onPresentSyncOutput(void*, void*, void*) noexcept {}
 
@@ -509,11 +810,14 @@ class WaylandWindowAttachment final : public QObject {
 
     ~WaylandWindowAttachment() override { detachSurfaceProxies(); }
 
+    bool usesFrogSurface() const noexcept { return frogSurfaceProxy_ != nullptr; }
+
     void detachSurfaceProxies() noexcept {
         const WaylandClientApi& api = wlApi();
         if (!api.loaded) {
             surface_ = nullptr;
             tearingProxy_ = nullptr;
+            frogSurfaceProxy_ = nullptr;
             colorSurfaceProxy_ = nullptr;
             pendingImageDesc_ = nullptr;
             activeImageDesc_ = nullptr;
@@ -533,6 +837,11 @@ class WaylandWindowAttachment final : public QObject {
             api.proxyMarshalFlags(colorSurfaceProxy_, kColorSurfaceDestroy, nullptr,
                                   api.proxyGetVersion(colorSurfaceProxy_), kWlMarshalFlagDestroy);
             colorSurfaceProxy_ = nullptr;
+        }
+        if (frogSurfaceProxy_ != nullptr) {
+            api.proxyMarshalFlags(frogSurfaceProxy_, kFrogSurfaceDestroy, nullptr,
+                                  api.proxyGetVersion(frogSurfaceProxy_), kWlMarshalFlagDestroy);
+            frogSurfaceProxy_ = nullptr;
         }
         if (tearingProxy_ != nullptr) {
             api.proxyMarshalFlags(tearingProxy_, kTearingDestroy, nullptr,
@@ -574,9 +883,53 @@ class WaylandWindowAttachment final : public QObject {
             }
         }
 
-        // 2. wp_color_manager_v1: Qt 6.10+ manages wp_color_management_surface_v1
-        // internally from QSurfaceFormat::setColorSpace(Bt2100Pq) (binding a
-        // second surface raises WP_COLOR_MANAGER_V1_ERROR_SURFACE_EXISTS). On
+        // 2. Gamescope frog_color_management_factory_v1 (live HDR10 <-> SDR
+        // toggle on Steam Deck OLED 90 Hz HDR & docked 4K HDR TVs). Only bind
+        // when wp_color_manager_v1 is absent so Qt 6.10+'s wp_color_manager_v1
+        // surface never collides with frog on dual-protocol compositors.
+        if (globals->frogColorFactory != nullptr && globals->colorManager == nullptr) {
+            if (frogSurfaceProxy_ == nullptr) {
+                frogSurfaceProxy_ = api.proxyMarshalFlags(
+                    globals->frogColorFactory, kFrogFactoryGetSurface,
+                    &kFrogColorManagedSurfaceInterface, 1U, 0U, wlSurface, nullptr);
+                if (frogSurfaceProxy_ != nullptr) {
+                    using VoidFn = void (*)();
+                    static std::array<VoidFn, 1> kFrogListener{
+                        reinterpret_cast<VoidFn>(&onFrogPreferredMetadata),
+                    };
+                    api.proxyAddListener(frogSurfaceProxy_, kFrogListener.data(), this);
+                }
+            }
+            if (frogSurfaceProxy_ != nullptr) {
+                const std::uint32_t ver = api.proxyGetVersion(frogSurfaceProxy_);
+                api.proxyMarshalFlags(frogSurfaceProxy_, kFrogSurfaceSetRenderIntent, nullptr, ver,
+                                      0U, kFrogIntentPerceptual);
+                if (hdr10Active) {
+                    api.proxyMarshalFlags(frogSurfaceProxy_, kFrogSurfaceSetKnownTf, nullptr, ver,
+                                          0U, kFrogTfSt2084Pq);
+                    api.proxyMarshalFlags(frogSurfaceProxy_, kFrogSurfaceSetKnownPrimaries, nullptr,
+                                          ver, 0U, kFrogPrimariesRec2020);
+                    api.proxyMarshalFlags(
+                        frogSurfaceProxy_, kFrogSurfaceSetHdrMetadata, nullptr, ver, 0U,
+                        kBt2020RedX, kBt2020RedY, kBt2020GreenX, kBt2020GreenY, kBt2020BlueX,
+                        kBt2020BlueY, kD65WhiteX, kD65WhiteY,
+                        static_cast<std::uint32_t>(
+                            meta.maxLuminanceNits > 0U ? meta.maxLuminanceNits : 1000U),
+                        static_cast<std::uint32_t>(meta.minLuminanceTenThousandths),
+                        static_cast<std::uint32_t>(meta.maxCll),
+                        static_cast<std::uint32_t>(meta.maxFall));
+                } else {
+                    // Cleanly revert Gamescope to SDR (Law S-1: zero one-way HDR10 latch).
+                    api.proxyMarshalFlags(frogSurfaceProxy_, kFrogSurfaceSetKnownTf, nullptr, ver,
+                                          0U, kFrogTfSrgb);
+                    api.proxyMarshalFlags(frogSurfaceProxy_, kFrogSurfaceSetKnownPrimaries, nullptr,
+                                          ver, 0U, kFrogPrimariesRec709);
+                }
+            }
+        }
+
+        // 3. wp_color_manager_v1: Qt 6.10+ manages wp_color_management_surface_v1
+        // internally from QSurfaceFormat::setColorSpace(Bt2100Pq/SRgb). On
         // older Qt builds (< 6.10), bind wp_color_management_surface_v1 directly.
 #if QT_VERSION < QT_VERSION_CHECK(6, 10, 0)
         if (globals->colorManager != nullptr && globals->colorSupportsParametric &&
@@ -625,7 +978,6 @@ class WaylandWindowAttachment final : public QObject {
                                                       static_cast<std::uint32_t>(meta.maxFall));
                             }
                         }
-                        // create() destroys the creator proxy on the wire.
                         pendingImageDesc_ = api.proxyMarshalFlags(
                             creator, kCreatorParamsCreate, &kWpImageDescriptionV1Interface, 1U,
                             kWlMarshalFlagDestroy, nullptr);
@@ -641,9 +993,6 @@ class WaylandWindowAttachment final : public QObject {
                 }
             }
         }
-#else
-        (void)hdr10Active;
-        (void)meta;
 #endif
 
         api.displayFlush(globals->display);
@@ -684,6 +1033,7 @@ class WaylandWindowAttachment final : public QObject {
     QWindow* window_ = nullptr;
     void* surface_ = nullptr;
     void* tearingProxy_ = nullptr;
+    void* frogSurfaceProxy_ = nullptr;
     void* colorSurfaceProxy_ = nullptr;
     void* pendingImageDesc_ = nullptr;
     void* activeImageDesc_ = nullptr;
@@ -746,11 +1096,21 @@ void onProbeRegistryGlobal(void* data, void*, std::uint32_t, const char* interfa
     } else if (std::strcmp(interface, "wp_color_manager_v1") == 0 ||
                std::strcmp(interface, "xx_color_manager_v4") == 0) {
         caps->colorManagementSupported = true;
+    } else if (std::strcmp(interface, "frog_color_management_factory_v1") == 0) {
+        caps->frogColorManagementSupported = true;
+        caps->colorManagementSupported = true;
     } else if (std::strcmp(interface, "wp_presentation") == 0) {
         caps->presentationTimeSupported = true;
     } else if (std::strcmp(interface, "zwp_linux_dmabuf_v1") == 0) {
         caps->linuxDmaBufSupported = true;
     }
+}
+
+bool envTruthy(const char* name) noexcept {
+    const char* val = std::getenv(name);
+    if (val == nullptr || val[0] == '\0') { return false; }
+    return std::strcmp(val, "1") == 0 || std::strcmp(val, "true") == 0 ||
+           std::strcmp(val, "TRUE") == 0 || std::strcmp(val, "yes") == 0;
 }
 
 } // namespace
@@ -790,12 +1150,82 @@ WaylandSurfaceCaps probeWaylandSurfaceCaps() noexcept {
     return cached;
 }
 
+void invalidateDisplayColorProbeCache() noexcept {
+    outputColorCache().clear();
+    gHasFrogPreferred.store(false, std::memory_order_release);
+}
+
+DisplayColorProbeInfo probeDisplayColorForScreen(const QScreen* screen) noexcept {
+    DisplayColorProbeInfo info;
+    const QScreen* target =
+        screen != nullptr
+            ? screen
+            : (currentGuiApp() != nullptr ? QGuiApplication::primaryScreen() : nullptr);
+    if (target != nullptr) {
+        const QSize logical = target->size();
+        const double dpr = target->devicePixelRatio();
+        const int physW = static_cast<int>(std::lround(static_cast<double>(logical.width()) * dpr));
+        const int physH =
+            static_cast<int>(std::lround(static_cast<double>(logical.height()) * dpr));
+        if (physW > 0 && physH > 0) {
+            info.width = physW;
+            info.height = physH;
+        }
+        const double rate = target->refreshRate();
+        if (rate >= 24.0 && rate <= 480.0) { info.refreshHz = static_cast<int>(std::lround(rate)); }
+    }
+
+    const WaylandSurfaceCaps caps = probeWaylandSurfaceCaps();
+    info.gamescopeFrogColor = caps.frogColorManagementSupported;
+
+    // 1. Per-output wp_color_management_output_v1 (accurate per-monitor HDR state
+    //    on KDE Plasma 6, GNOME Mutter, Hyprland, and Gamescope with wp-color).
+    if (target != nullptr && caps.colorManagementSupported) {
+        const QString key = QStringLiteral("%1@%2x%3@%4")
+                                .arg(target->name())
+                                .arg(info.width)
+                                .arg(info.height)
+                                .arg(info.refreshHz);
+        auto& cache = outputColorCache();
+        auto it = cache.constFind(key);
+        if (it == cache.constEnd()) {
+            const OutputColorCacheEntry probed = probeWaylandOutputColor(target);
+            it = cache.insert(key, probed);
+        }
+        if (it->verified) {
+            info.perOutputColorVerified = true;
+            info.hdr10 = it->hdr10;
+            info.maxLuminanceNits = it->maxLuminanceNits;
+            return info;
+        }
+    }
+
+    // 2. Gamescope frog_color_management_factory_v1 preferred_metadata callback
+    //    (Steam Deck OLED 90 Hz HDR & docked 4K HDR TVs).
+    if (caps.frogColorManagementSupported && gHasFrogPreferred.load(std::memory_order_acquire)) {
+        info.perOutputColorVerified = true;
+        info.hdr10 = gFrogPreferredHdr.load(std::memory_order_relaxed);
+        info.maxLuminanceNits =
+            info.hdr10 ? gFrogPreferredMaxNits.load(std::memory_order_relaxed) : 0;
+        if (info.hdr10 && info.maxLuminanceNits <= 0) { info.maxLuminanceNits = 1000; }
+        return info;
+    }
+
+    // 3. Fallback when per-output query is unavailable (older compositor, Gamescope
+    //    before first surface commit, or 30-bit X11/Wayland session).
+    const bool depthHdr = target != nullptr && target->depth() >= 30;
+    const bool envHdr = envTruthy("ENABLE_HDR_WSI") || envTruthy("DXVK_HDR");
+    if (depthHdr || caps.frogColorManagementSupported || caps.colorManagementSupported || envHdr) {
+        info.hdr10 = true;
+        info.maxLuminanceNits = 1000;
+    }
+    return info;
+}
+
 void configureDefaultSingleWindowFormat(bool hdrRequested, bool allowTearing) noexcept {
-    const QScreen* screen = currentGuiApp() != nullptr ? QGuiApplication::primaryScreen() : nullptr;
-    const bool tenBitDisplay = (screen != nullptr && screen->depth() >= 30) ||
-                               probeWaylandSurfaceCaps().colorManagementSupported;
+    const DisplayColorProbeInfo probe = probeDisplayColorForScreen(nullptr);
     const QSurfaceFormat fmt = buildPlaySurfaceFormat(QSurfaceFormat::defaultFormat(),
-                                                      hdrRequested && tenBitDisplay, allowTearing);
+                                                      hdrRequested && probe.hdr10, allowTearing);
     QSurfaceFormat::setDefaultFormat(fmt);
 }
 
@@ -803,20 +1233,40 @@ void applyPlayWindowHints(QWindow* window, bool hdr10Active, bool allowTearing,
                           const Hdr10MasteringMeta& meta) noexcept {
     if (window == nullptr) { return; }
 
-    // Set QSurfaceFormat before the native surface is created (or update the
-    // requested format for next recreate); always apply live Wayland protocol
-    // hints (wp_tearing_control_v1, wp_color_manager_v1) on the live surface.
-    if (!window->isVisible()) {
-        window->setFormat(
-            buildPlaySurfaceFormat(window->requestedFormat(), hdr10Active, allowTearing));
-    }
+    const bool hadPrevHdr = window->property("dishHdr10Active").isValid();
+    const bool prevHdr = window->property("dishHdr10Active").toBool();
+    const bool hdrFlippedWhileVisible =
+        window->isVisible() && hadPrevHdr && (prevHdr != hdr10Active);
+
+    const QSurfaceFormat desiredFmt =
+        buildPlaySurfaceFormat(window->requestedFormat(), hdr10Active, allowTearing);
+
+    if (!window->isVisible() || hdrFlippedWhileVisible) { window->setFormat(desiredFmt); }
+
     window->setProperty("dishHdr10Active", hdr10Active);
     window->setProperty("dishAllowTearing", allowTearing);
     window->setProperty("dishHdrMaxLuminanceNits", static_cast<int>(meta.maxLuminanceNits));
     window->setProperty("dishHdrMaxCll", static_cast<int>(meta.maxCll));
     window->setProperty("dishHdrMaxFall", static_cast<int>(meta.maxFall));
 
-    if (auto* att = attachmentFor(window)) { att->apply(hdr10Active, allowTearing, meta); }
+    WaylandWindowAttachment* att = attachmentFor(window);
+    if (att != nullptr) { att->apply(hdr10Active, allowTearing, meta); }
+
+    // Law S-1 (zero one-way HDR10 latch): on Qt 6.10+ Wayland where Qt owns
+    // wp_color_management_surface_v1 via QSurfaceFormat (and frog_color is not
+    // in use), recreating the native surface when hdr10Active flips ensures the
+    // compositor switches cleanly between 10-bit PQ HDR10 and 8-bit sRGB SDR.
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    const bool managedByFrog = att != nullptr && att->usesFrogSurface();
+    const bool isOffscreen = QGuiApplication::platformName() == QLatin1String("offscreen");
+    if (hdrFlippedWhileVisible && !managedByFrog && !isOffscreen && qtWaylandDisplay() != nullptr) {
+        const QWindow::Visibility prevVis = window->visibility();
+        window->destroy();
+        window->create();
+        window->setVisibility(prevVis);
+        if (att != nullptr) { att->apply(hdr10Active, allowTearing, meta); }
+    }
+#endif
 }
 
 void requestPresentationFeedback(QWindow* window) noexcept {

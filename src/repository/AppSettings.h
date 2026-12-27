@@ -51,6 +51,12 @@ void migrateLegacySettings();
 // drive it over two temporary files rather than the real ones.
 void mergeSettings(QSettings& target, QSettings& source);
 
+// Merges `sourcePath` into `target` (never clobbering existing target keys) and
+// renames `sourcePath` to `sourcePath + ".migrated"`, replacing any stale
+// `.migrated` backup if the legacy path was re-created later. Returns true if a
+// legacy file was present and merged.
+bool migrateLegacyFile(QSettings& target, const QString& sourcePath);
+
 // Tightens the config file to 0600. It holds the satellite pairing keys, and
 // QSettings creates it 0644-minus-umask — group- and world-readable on a stock
 // Ubuntu. Idempotent, and silently does nothing if the file does not exist yet.

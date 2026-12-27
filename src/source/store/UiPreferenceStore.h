@@ -11,6 +11,7 @@
 #include "UI/DishTokens.h"
 #include "UI/Theme.h"
 #include "architecture/StateSource.h"
+#include "repository/AppSettings.h"
 
 #include <QSettings>
 #include <QString>
@@ -72,7 +73,7 @@ class UiPreferenceStore : public arch::StateSource<UiPreferences> {
     static constexpr const char* kKeyClipboardSync = "desktop_clipboard_sync";
     static constexpr int kMaxSavedWindowDimension = 16384;
 
-    UiPreferenceStore() : UiPreferenceStore(std::make_unique<QSettings>()) {}
+    UiPreferenceStore() : UiPreferenceStore(repository::makeSettings()) {}
 
     explicit UiPreferenceStore(std::unique_ptr<QSettings> settings)
         : arch::StateSource<UiPreferences>(readInitial(*settings)), settings_(std::move(settings)) {

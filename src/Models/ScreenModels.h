@@ -47,16 +47,54 @@ struct RememberedScreenGrant {
     static RememberedScreenGrant fromJson(const QJsonObject& obj);
 };
 
+struct ScreenAppArtVariantDto {
+    bool available = false;
+    QString etag;
+    QString aspect; // e.g. "2:3", "16:9", "1:1"
+
+    bool operator==(const ScreenAppArtVariantDto&) const = default;
+
+    QJsonObject toJson() const;
+    static ScreenAppArtVariantDto fromJson(const QJsonObject& obj);
+};
+
+struct ScreenAppArtDto {
+    ScreenAppArtVariantDto cover;
+    ScreenAppArtVariantDto hero;
+    ScreenAppArtVariantDto logo;
+    ScreenAppArtVariantDto icon;
+
+    bool operator==(const ScreenAppArtDto&) const = default;
+
+    bool hasAny() const noexcept {
+        return cover.available || hero.available || logo.available || icon.available;
+    }
+
+    QJsonObject toJson() const;
+    static ScreenAppArtDto fromJson(const QJsonObject& obj);
+};
+
 // One app offered by GET /api/screen or GET /api/screen/library.
 struct ScreenAppDto {
     QString id;
     QString kind; // desktop | steamBigPicture | playnite | game | unknown
     QString name;
-    QString source;   // system | steam | playnite | heroic | lutris | custom
+    QString sortTitle;
+    QString source;   // system | steam | playnite | heroic | lutris | epic | gog | xbox | custom
     QString category; // desktop | launcher | game
     int steamAppId = 0;
+    bool installed = true;
+    std::int64_t lastPlayed = 0; // Unix epoch seconds (0 = never/unknown)
+    int playtimeMinutes = 0;
+    std::uint64_t sizeOnDiskBytes = 0;
+    int releaseYear = 0;
+    QStringList genres;
+    bool favorite = false;
+    bool hidden = false;
+    bool hdrSupported = false;
     bool hasArt = false;
     QString artEtag;
+    ScreenAppArtDto art;
     bool running = false;
     bool closing = false;
     bool stillRunning = false;
