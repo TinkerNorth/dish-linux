@@ -877,6 +877,47 @@ TEST_CASE("VideoFrameExchange wait-free publishWrite, acquireLatest, and clear a
     CHECK(invalidSeen.load() == 0ULL);
     CHECK(framesRead.load() >= 20ULL);
     CHECK(exchange.acquireLatest() == nullptr);
+
+    // DmaBufLease retains/releases pool slots with zero heap allocation, and
+    // publishClear() rings notifyFd so a live renderer wakes to drop old frames.
+    struct FakePool {
+        std::array<std::atomic<std::uint32_t>, 4> refs{};
+        std::atomic<std::uint32_t> releases{0U};
+        static void retain(void* p, std::uint32_t idx) noexcept {
+            static_cast<FakePool*>(p)->refs[idx].fetch_add(1U, std::memory_order_relaxed);
+        }
+        static void release(void* p, std::uint32_t idx) noexcept {
+            auto* self = static_cast<FakePool*>(p);
+            if (self->refs[idx].fetch_sub(1U, std::memory_order_acq_rel) == 1U) {
+                self->releases.fetch_add(1U, std::memory_order_relaxed);
+            }
+        }
+    } pool;
+    pool.refs[2].store(1U, std::memory_order_relaxed);
+    {
+        sscr::DmaBufLease a(&pool, 2U, &FakePool::retain, &FakePool::release);
+        sscr::DmaBufLease b(a);
+        CHECK(pool.refs[2].load() == 2U);
+        sscr::DmaBufLease c(std::move(b));
+        CHECK(pool.refs[2].load() == 2U);
+        c.reset();
+        CHECK(pool.refs[2].load() == 1U);
+        CHECK(pool.releases.load() == 0U);
+    }
+    CHECK(pool.refs[2].load() == 0U);
+    CHECK(pool.releases.load() == 1U);
+
+    const int wakeFd = sscr::openWakeFd();
+    REQUIRE(wakeFd >= 0);
+    exchange.setNotifyEventFd(wakeFd);
+    exchange.publishClear();
+    pollfd pfd{};
+    pfd.fd = wakeFd;
+    pfd.events = POLLIN;
+    CHECK(::poll(&pfd, 1, 200) > 0);
+    sscr::drainWakeFd(wakeFd);
+    exchange.setNotifyEventFd(-1);
+    ::close(wakeFd);
 }
 
 TEST_CASE("ScreenSessionManager projects D-95 Host pipeline and telemetrySnapshot, omitting "

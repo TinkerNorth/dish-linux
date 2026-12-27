@@ -83,6 +83,10 @@ class ScreenSessionManager : public QObject {
     // Wait-free frame exchange consumed by ScreenVideoItem on the QRhi thread.
     VideoFrameExchange* frameExchange() noexcept { return &frameExchange_; }
 
+    // Direct C++ wakeup invoked on the GUI thread when a decoded video frame
+    // arrives, bypassing per-frame QML JS signal dispatch.
+    void setFrameWakeCallback(std::function<void()> cb) { frameWakeCallback_ = std::move(cb); }
+
     // Lock-free canonical 14-field D-95 per-stage telemetry mailbox (zero
     // mutexes; consumed by Diagnostics and Thread B's Play Telemetry HUD).
     const dish::screen::ScreenTelemetryMailbox& telemetryMailbox() const noexcept {
@@ -159,7 +163,6 @@ class ScreenSessionManager : public QObject {
 
   Q_SIGNALS:
     void stateChanged();
-    void frameAvailable();
     void statsChanged();
     void raisePlayWindowRequested();
 
@@ -290,6 +293,7 @@ class ScreenSessionManager : public QObject {
     dish::screen::ScreenTelemetryMailbox telemetryMailbox_;
     int frameNotifyFd_ = -1;
     std::unique_ptr<QSocketNotifier> frameNotifier_;
+    std::function<void()> frameWakeCallback_;
     ScreenMpris mpris_;
 
     QHash<QString, PcRecord> records_;

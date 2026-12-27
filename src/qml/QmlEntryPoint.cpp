@@ -232,6 +232,7 @@ int runQmlApp(dish::AppModel& model, const QmlLaunchOptions& options) {
     registerListModelTypes();
     if (auto* screen = model.screenManager()) {
         dish::qml::ScreenVideoItem::setSharedExchange(screen->frameExchange());
+        screen->setFrameWakeCallback([] { dish::qml::ScreenVideoItem::notifyActiveItems(); });
     }
 
     // Declared before the engine so it outlives it.

@@ -169,7 +169,12 @@ find_package(Qt6 6.7 REQUIRED COMPONENTS Core Gui Network DBus Svg Quick Qml Qui
 qt_standard_project_setup(REQUIRES 6.7)
 # Optional: without qttools the .ts → .qm step is skipped and every qsTr()
 # falls back to its English source string, which still builds a working app.
-find_package(Qt6 6.7 QUIET OPTIONAL_COMPONENTS LinguistTools)
+# Optional GuiPrivate (QRhi private headers, present in aqt Qt 6.12, Flatpak
+# KDE SDK, AppImage, and distros with qt6-base-private-dev) enables persistent
+# QRhiTexture uploads on non-OpenGL RHI (Vulkan) without breaking minimal
+# distro .deb/.rpm builds.
+set(QT_NO_PRIVATE_MODULE_WARNING ON)
+find_package(Qt6 6.7 QUIET OPTIONAL_COMPONENTS LinguistTools GuiPrivate)
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SODIUM REQUIRED IMPORTED_TARGET libsodium)
@@ -1075,6 +1080,51 @@ else()
 endif()
 
 target_link_libraries(Dish PRIVATE dish_kit_face dish_kit_faceplugin Qt6::Quick Qt6::Qml Qt6::QuickControls2)
+if(TARGET Qt6::GuiPrivate)
+    # Debian ships Qt6GuiPrivateTargets.cmake inside qt6-base-dev even without
+    # qt6-base-private-dev, pointing INTERFACE_INCLUDE_DIRECTORIES at absent
+    # paths (often wrapped in Qt6's $<BOOL:$<TARGET_PROPERTY:...>:path> genex).
+    # Unwrap each entry and verify every non-empty private include dir exists
+    # and contains rhi/qrhi.h before linking so minimal distro builds fall back
+    # cleanly to public Qt6 ABI.
+    set(_dish_qrhi_ok TRUE)
+    set(_dish_qrhi_header FALSE)
+    get_target_property(_qt_gui_priv_dirs Qt6::GuiPrivate INTERFACE_INCLUDE_DIRECTORIES)
+    if(NOT _qt_gui_priv_dirs)
+        set(_dish_qrhi_ok FALSE)
+    else()
+        foreach(_dir IN LISTS _qt_gui_priv_dirs)
+            string(REGEX REPLACE "^\\$<.*:([^>]*)>$" "\\1" _clean_dir "${_dir}")
+            if(_clean_dir STREQUAL "")
+                continue()
+            endif()
+            if(NOT EXISTS "${_clean_dir}")
+                set(_dish_qrhi_ok FALSE)
+            elseif(EXISTS "${_clean_dir}/rhi/qrhi.h")
+                set(_dish_qrhi_header TRUE)
+            endif()
+        endforeach()
+    endif()
+    if(_dish_qrhi_ok AND TARGET Qt6::CorePrivate)
+        get_target_property(_qt_core_priv_dirs Qt6::CorePrivate INTERFACE_INCLUDE_DIRECTORIES)
+        foreach(_dir IN LISTS _qt_core_priv_dirs)
+            string(REGEX REPLACE "^\\$<.*:([^>]*)>$" "\\1" _clean_dir "${_dir}")
+            if(_clean_dir STREQUAL "")
+                continue()
+            endif()
+            if(NOT EXISTS "${_clean_dir}")
+                set(_dish_qrhi_ok FALSE)
+            endif()
+        endforeach()
+    endif()
+    if(_dish_qrhi_ok AND _dish_qrhi_header)
+        target_link_libraries(Dish PRIVATE Qt6::GuiPrivate)
+        target_compile_definitions(Dish PRIVATE DISH_HAS_QRHI=1)
+        message(STATUS "dish: Qt6::GuiPrivate QRhi persistent texture upload enabled")
+    else()
+        message(STATUS "dish: Qt6::GuiPrivate headers absent — falling back to public Qt6 QImage upload")
+    endif()
+endif()
 
 # --------------------------------------------------------------------------
 # Translations (Qt Linguist)

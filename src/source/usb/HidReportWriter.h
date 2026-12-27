@@ -76,12 +76,12 @@ inline bool writeFeatureWithRetry(HidReportWriter& writer, const std::uint8_t* r
 }
 
 // The real one: a write to the claim's hidraw node, the report exactly as built, and a feature
-// report through HIDIOCSFEATURE the same way. `writeMtx` is the claim's own (hid.write), shared
-// with the gateway's other writes to the node; the node stays open until the worker that owns
-// this writer has stopped.
+// report through HIDIOCSFEATURE the same way. Owned exclusively by one writer at a time (the
+// claim handshake before publishing, then the claim's single OutputWorker thread), so no mutex
+// is ever held across blocking hidraw I/O.
 class FdReportWriter final : public HidReportWriter {
   public:
-    FdReportWriter(int fd, thread::TrackedMutex* writeMtx) : fd_(fd), writeMtx_(writeMtx) {}
+    explicit FdReportWriter(int fd) : fd_(fd) {}
 
     bool write(const std::uint8_t* data, std::size_t len) override;
     FeatureWrite writeFeature(const std::uint8_t* data, std::size_t len) override;
@@ -89,7 +89,6 @@ class FdReportWriter final : public HidReportWriter {
 
   private:
     const int fd_;
-    thread::TrackedMutex* const writeMtx_;
     std::uint32_t lastError_ = 0;
 };
 

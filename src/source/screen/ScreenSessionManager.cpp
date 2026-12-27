@@ -553,11 +553,12 @@ bool ScreenSessionManager::castSentBySelfFor(const QString& connectionId) const 
 
 void ScreenSessionManager::onFrameEventReadable() {
     drainWakeFd(frameNotifyFd_);
-    const bool firstFrame = !hadFirstFrame_ && frameExchange_.frameCount() > 0ULL;
+    const bool hasFrames = frameExchange_.frameCount() > 0ULL;
+    const bool firstFrame = !hadFirstFrame_ && hasFrames;
     if (firstFrame) { hadFirstFrame_ = true; }
-    lastFrameMs_ = steadyNowMs();
+    if (hasFrames) { lastFrameMs_ = steadyNowMs(); }
     updatePictureWakeHold();
-    Q_EMIT frameAvailable();
+    if (frameWakeCallback_) { frameWakeCallback_(); }
     if (firstFrame) { Q_EMIT stateChanged(); }
 }
 

@@ -102,7 +102,7 @@ class OutputMailbox {
         post(output::kPadLink, [&](OutputState& s) { s.padLinked = linked; });
     }
 
-    bool pending() const { return pending_.load(std::memory_order_relaxed) != 0; }
+    bool pending() const { return pending_.load(std::memory_order_seq_cst) != 0; }
 
     // The owner's: forgets what is pending, as for a device that is gone.
     void clear() { pending_.store(0, std::memory_order_relaxed); }
@@ -116,7 +116,7 @@ class OutputMailbox {
         Taken taken;
         taken.kinds = kinds;
         if (!seq_.read([&] { taken.state = state_.load(); })) {
-            pending_.fetch_or(kinds, std::memory_order_relaxed);
+            pending_.fetch_or(kinds, std::memory_order_seq_cst);
             return std::nullopt;
         }
         return taken;
@@ -135,7 +135,7 @@ class OutputMailbox {
         seq_.beginWrite();
         state_.store(next);
         seq_.endWrite();
-        pending_.fetch_or(kind, std::memory_order_release);
+        pending_.fetch_or(kind, std::memory_order_seq_cst);
         writer_.store(0, std::memory_order_release);
     }
 

@@ -858,7 +858,7 @@ show through a rounded corner on a compositing WM.
 | `cancelPendingPlay(connId)` | `void` | Cancels a tile press queued while the PC was connecting/disconnected. |
 | `triggerToastAction(token)` | `void` | Invokes a one-shot per-toast action callback (e.g., `Undo`) registered on `DishNotifications`. |
 
-Signals: `screenStateChanged()`, `screenFrameAvailable()`, `screenStatsChanged()`, `raisePlayWindowRequested()`, `quitReady()`, `toastRequested(message, severity, actionLabel, actionToken)`.
+Signals: `screenStateChanged()`, `screenStatsChanged()`, `raisePlayWindowRequested()`, `quitReady()`, `toastRequested(message, severity, actionLabel, actionToken)`.
 
 Chrome tokens added for D-94:
 - `Theme`: `playPillSurface`, `playPillBorder`, `playPillText`, `playPillMuted`, `playPillHover`, `playPillPrimary`, `playPillWarning`, `playPillError`, `playPillErrorFill`, `playPillDisabled` (always Dish's dark palette, stepping under Linux high contrast).

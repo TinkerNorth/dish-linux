@@ -100,9 +100,8 @@ constexpr std::array<LockName, 0> kVideoDecodeMayAcquire{};
 
 constexpr std::array<LockName, 0> kScreenAudioMayAcquire{};
 
-// The Linux sendto is MSG_DONTWAIT and carries no marker. A Direct pad's hidraw write holds
-// hid.write on the claim's output worker, off every role here, and the rig's fake gateway never
-// reaches it.
+// The Linux sendto is MSG_DONTWAIT and carries no marker, and a Direct pad's
+// hidraw output writer is single-writer with zero locks across blocking I/O.
 constexpr std::array<LockPair, 0> kBlockingMayHold{};
 
 constexpr std::array<LockPair, 0> kOrderMayNest{};

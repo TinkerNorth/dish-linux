@@ -10,7 +10,6 @@
 #include <array>
 #include <cerrno>
 #include <cstring>
-#include <mutex>
 
 namespace dish::source::usb {
 
@@ -20,7 +19,6 @@ namespace dish::source::usb {
 bool FdReportWriter::write(const std::uint8_t* data, std::size_t len) {
     lastError_ = 0;
     if (data == nullptr || len == 0 || fd_ < 0) { return false; }
-    std::lock_guard<thread::TrackedMutex> lock(*writeMtx_);
     for (;;) {
         thread::blockingRegion("hid.write");
         const ssize_t written = ::write(fd_, data, len);
@@ -45,7 +43,6 @@ FeatureWrite FdReportWriter::writeFeature(const std::uint8_t* data, std::size_t 
         return FeatureWrite::Refused;
     }
     std::memcpy(buf.data(), data, len);
-    std::lock_guard<thread::TrackedMutex> lock(*writeMtx_);
     for (;;) {
         thread::blockingRegion("hid.write");
         if (::ioctl(fd_, HIDIOCSFEATURE(static_cast<unsigned>(len)), buf.data()) >= 0) {

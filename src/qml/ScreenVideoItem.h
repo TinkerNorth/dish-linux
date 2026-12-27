@@ -17,6 +17,7 @@
 #include <QString>
 #include <QtQml/qqmlregistration.h>
 
+#include <atomic>
 #include <cstdint>
 
 namespace dish::source::screen {
@@ -37,7 +38,7 @@ class ScreenVideoItem : public QQuickItem {
 
   public:
     explicit ScreenVideoItem(QQuickItem* parent = nullptr);
-    ~ScreenVideoItem() override = default;
+    ~ScreenVideoItem() override;
 
     bool hasFrame() const noexcept { return hasFrame_; }
     int videoWidth() const noexcept { return videoWidth_; }
@@ -51,8 +52,21 @@ class ScreenVideoItem : public QQuickItem {
     static void setSharedExchange(dish::source::screen::VideoFrameExchange* exchange) noexcept;
     static dish::source::screen::VideoFrameExchange* sharedExchange() noexcept;
 
-    // Called from GUI thread whenever ScreenSessionManager signals a new frame.
+    // Called from GUI thread whenever ScreenSessionManager wakes a new frame.
     Q_INVOKABLE void notifyFrameAvailable();
+
+    // Direct C++ wakeup for all mounted ScreenVideoItem instances on the GUI
+    // thread, bypassing per-frame QML JS signal dispatch.
+    static void notifyActiveItems();
+
+    // Render-thread path tag (plain enum so updatePaintNode never allocates a
+    // QString on steady-state frames).
+    enum class RendererPath : std::uint8_t {
+        None,
+        DmaBufEgl,
+        GlUpload,
+        RhiUpload,
+    };
 
   Q_SIGNALS:
     void hasFrameChanged();
@@ -64,9 +78,7 @@ class ScreenVideoItem : public QQuickItem {
     QSGNode* updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData* updatePaintNodeData) override;
 
   private:
-    enum class PostedPath : std::uint8_t { None, DmaBufEgl, GlUpload, RhiUpload };
-
-    void setFrameMetadata(int width, int height, const QString& path, bool hdrActive);
+    void setFrameMetadata(int width, int height, RendererPath path, bool hdrActive);
 
     bool hasFrame_ = false;
     int videoWidth_ = 0;
@@ -74,12 +86,16 @@ class ScreenVideoItem : public QQuickItem {
     QString rendererPath_;
     bool hdrActive_ = false;
 
-    // Render-thread cache so steady-state frames post zero queued GUI events.
+    // Coalesces multiple frame notifications before the next SceneGraph sync.
+    std::atomic<bool> updatePending_{false};
+
+    // Render-thread-owned metadata cache: QMetaObject::invokeMethod is posted
+    // strictly on transitions (0 queued events / 0 allocs on steady-state frames).
     bool lastPostedHasFrame_ = false;
     int lastPostedWidth_ = 0;
     int lastPostedHeight_ = 0;
     bool lastPostedHdrActive_ = false;
-    PostedPath lastPostedPath_ = PostedPath::None;
+    RendererPath lastPostedPath_ = RendererPath::None;
 };
 
 } // namespace dish::qml
