@@ -75,15 +75,15 @@ Kit.Page {
         { value: 250000, label: qsTr("250 Mbps") }
     ]
     property bool streamBitrateGuideExpanded: false
-    readonly property string streamBitrateExplanationText: {
-        const s = App.globalStreamSettings || ({});
-        const kbps = Number(s.maxBitrateKbps || 0);
+    function streamBitrateExplanation(s) {
+        const cfg = s || ({});
+        const kbps = Number(cfg.maxBitrateKbps || 0);
         if (kbps <= 0) {
-            const ceil = Number(s.autoBitrateCeilingMbps || 150);
-            const start = Number(s.autoBitrateStartMbps || 15);
-            const w = Number(s.resolvedWidth || 1920);
-            const h = Number(s.resolvedHeight || 1080);
-            const fps = Number(s.resolvedFps || 60);
+            const ceil = Number(cfg.autoBitrateCeilingMbps || 150);
+            const start = Number(cfg.autoBitrateStartMbps || 15);
+            const w = Number(cfg.resolvedWidth || 1920);
+            const h = Number(cfg.resolvedHeight || 1080);
+            const fps = Number(cfg.resolvedFps || 60);
             return qsTr("Auto adapts between 2 and %1 Mbps (starting near %2 Mbps for %3x%4 at %5 Hz). It lowers during congestion and caps at 150 Mbps.")
                 .arg(ceil).arg(start).arg(w).arg(h).arg(fps);
         }
@@ -806,7 +806,7 @@ Kit.Page {
                             }
                             Label {
                                 Layout.fillWidth: true
-                                text: settingsPage.streamBitrateExplanationText
+                                text: settingsPage.streamBitrateExplanation(App.globalStreamSettings)
                                 color: Theme.muted
                                 font.pixelSize: Tokens.textDetail
                                 wrapMode: Text.WordWrap

@@ -5879,33 +5879,6 @@
     </message>
 </context>
 <context>
-    <name>PlayCard</name>
-    <message>
-        <source>Play</source>
-        <translation>Jugar</translation>
-    </message>
-    <message>
-        <source>Sound not supported</source>
-        <translation>Sonido no compatible</translation>
-    </message>
-    <message>
-        <source>Sound here · On</source>
-        <translation>Sonido aquí · Activado</translation>
-    </message>
-    <message>
-        <source>Sound here · Sound off</source>
-        <translation>Sonido aquí · Sonido apagado</translation>
-    </message>
-    <message>
-        <source>Sound here</source>
-        <translation>Sonido aquí</translation>
-    </message>
-    <message>
-        <source>Stop</source>
-        <translation>Detener</translation>
-    </message>
-</context>
-<context>
     <name>PlayAudioStreamDrawer</name>
     <message>
         <source>Not supported on this PC</source>
@@ -6110,6 +6083,33 @@
     <message>
         <source>Reset to default</source>
         <translation>Restablecer a valores predeterminados</translation>
+    </message>
+</context>
+<context>
+    <name>PlayCard</name>
+    <message>
+        <source>Play</source>
+        <translation>Jugar</translation>
+    </message>
+    <message>
+        <source>Sound not supported</source>
+        <translation>Sonido no compatible</translation>
+    </message>
+    <message>
+        <source>Sound here · On</source>
+        <translation>Sonido aquí · Activado</translation>
+    </message>
+    <message>
+        <source>Sound here · Sound off</source>
+        <translation>Sonido aquí · Sonido apagado</translation>
+    </message>
+    <message>
+        <source>Sound here</source>
+        <translation>Sonido aquí</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Detener</translation>
     </message>
 </context>
 <context>

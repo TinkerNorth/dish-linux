@@ -5900,33 +5900,6 @@
     </message>
 </context>
 <context>
-    <name>PlayCard</name>
-    <message>
-        <source>Play</source>
-        <translation>Pokreni</translation>
-    </message>
-    <message>
-        <source>Sound not supported</source>
-        <translation>Zvuk nije podržan</translation>
-    </message>
-    <message>
-        <source>Sound here · On</source>
-        <translation>Zvuk ovdje · Uključeno</translation>
-    </message>
-    <message>
-        <source>Sound here · Sound off</source>
-        <translation>Zvuk ovdje · Zvuk isključen</translation>
-    </message>
-    <message>
-        <source>Sound here</source>
-        <translation>Zvuk ovdje</translation>
-    </message>
-    <message>
-        <source>Stop</source>
-        <translation>Zaustavi</translation>
-    </message>
-</context>
-<context>
     <name>PlayAudioStreamDrawer</name>
     <message>
         <source>Not supported on this PC</source>
@@ -6131,6 +6104,33 @@
     <message>
         <source>Reset to default</source>
         <translation>Vrati na zadano</translation>
+    </message>
+</context>
+<context>
+    <name>PlayCard</name>
+    <message>
+        <source>Play</source>
+        <translation>Pokreni</translation>
+    </message>
+    <message>
+        <source>Sound not supported</source>
+        <translation>Zvuk nije podržan</translation>
+    </message>
+    <message>
+        <source>Sound here · On</source>
+        <translation>Zvuk ovdje · Uključeno</translation>
+    </message>
+    <message>
+        <source>Sound here · Sound off</source>
+        <translation>Zvuk ovdje · Zvuk isključen</translation>
+    </message>
+    <message>
+        <source>Sound here</source>
+        <translation>Zvuk ovdje</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Zaustavi</translation>
     </message>
 </context>
 <context>

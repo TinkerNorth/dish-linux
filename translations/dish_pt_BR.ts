@@ -5879,33 +5879,6 @@
     </message>
 </context>
 <context>
-    <name>PlayCard</name>
-    <message>
-        <source>Play</source>
-        <translation>Jogar</translation>
-    </message>
-    <message>
-        <source>Sound not supported</source>
-        <translation>Som não suportado</translation>
-    </message>
-    <message>
-        <source>Sound here · On</source>
-        <translation>Som aqui · Ligado</translation>
-    </message>
-    <message>
-        <source>Sound here · Sound off</source>
-        <translation>Som aqui · Som desligado</translation>
-    </message>
-    <message>
-        <source>Sound here</source>
-        <translation>Som aqui</translation>
-    </message>
-    <message>
-        <source>Stop</source>
-        <translation>Parar</translation>
-    </message>
-</context>
-<context>
     <name>PlayAudioStreamDrawer</name>
     <message>
         <source>Not supported on this PC</source>
@@ -6110,6 +6083,33 @@
     <message>
         <source>Reset to default</source>
         <translation>Redefinir para o padrão</translation>
+    </message>
+</context>
+<context>
+    <name>PlayCard</name>
+    <message>
+        <source>Play</source>
+        <translation>Jogar</translation>
+    </message>
+    <message>
+        <source>Sound not supported</source>
+        <translation>Som não suportado</translation>
+    </message>
+    <message>
+        <source>Sound here · On</source>
+        <translation>Som aqui · Ligado</translation>
+    </message>
+    <message>
+        <source>Sound here · Sound off</source>
+        <translation>Som aqui · Som desligado</translation>
+    </message>
+    <message>
+        <source>Sound here</source>
+        <translation>Som aqui</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Parar</translation>
     </message>
 </context>
 <context>

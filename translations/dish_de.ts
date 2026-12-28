@@ -5879,33 +5879,6 @@
     </message>
 </context>
 <context>
-    <name>PlayCard</name>
-    <message>
-        <source>Play</source>
-        <translation>Spielen</translation>
-    </message>
-    <message>
-        <source>Sound not supported</source>
-        <translation>Ton nicht unterstützt</translation>
-    </message>
-    <message>
-        <source>Sound here · On</source>
-        <translation>Ton hier · Ein</translation>
-    </message>
-    <message>
-        <source>Sound here · Sound off</source>
-        <translation>Ton hier · Ton aus</translation>
-    </message>
-    <message>
-        <source>Sound here</source>
-        <translation>Ton hier</translation>
-    </message>
-    <message>
-        <source>Stop</source>
-        <translation>Stopp</translation>
-    </message>
-</context>
-<context>
     <name>PlayAudioStreamDrawer</name>
     <message>
         <source>Not supported on this PC</source>
@@ -6110,6 +6083,33 @@
     <message>
         <source>Reset to default</source>
         <translation>Auf Standard zurücksetzen</translation>
+    </message>
+</context>
+<context>
+    <name>PlayCard</name>
+    <message>
+        <source>Play</source>
+        <translation>Spielen</translation>
+    </message>
+    <message>
+        <source>Sound not supported</source>
+        <translation>Ton nicht unterstützt</translation>
+    </message>
+    <message>
+        <source>Sound here · On</source>
+        <translation>Ton hier · Ein</translation>
+    </message>
+    <message>
+        <source>Sound here · Sound off</source>
+        <translation>Ton hier · Ton aus</translation>
+    </message>
+    <message>
+        <source>Sound here</source>
+        <translation>Ton hier</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Stopp</translation>
     </message>
 </context>
 <context>
