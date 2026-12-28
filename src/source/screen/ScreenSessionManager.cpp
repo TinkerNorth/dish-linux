@@ -1448,68 +1448,7 @@ void ScreenSessionManager::reconcileStream(const QString& connectionId,
         break;
     case dish::screen::ViewerStep::StartOrKeep:
         if (activeForThisPc && state.stream.has_value() && currentId == state.stream->id) {
-            const models::ScreenStreamDto& stream = *state.stream;
-            const bool wantVideo =
-                state.video.on == QLatin1String("self") && stream.video.has_value();
-            const bool wantAudio =
-                state.audio.on == QLatin1String("self") && stream.audio.has_value();
-
-            if (!wantVideo) {
-                if (activeStream_->counters != nullptr) {
-                    activeStream_->counters->hdr10Active.store(false, std::memory_order_relaxed);
-                }
-                if (activeStream_->decoder != nullptr || activeStream_->hasVideo) {
-                    stopVideoDecoderOn(*activeStream_);
-                }
-            } else if (stream.video.has_value() && activeStream_->maxFrameBytes > 0U) {
-                const models::StreamVideoDto& video = *stream.video;
-                const bool wantHdr10 = video.isHdr10();
-                const bool paramsChanged = activeStream_->decoder == nullptr ||
-                                           activeStream_->videoCodec != video.codec ||
-                                           activeStream_->videoWidth != video.width ||
-                                           activeStream_->videoHeight != video.height ||
-                                           activeStream_->videoFps != video.fps ||
-                                           activeStream_->videoHdr10 != wantHdr10 ||
-                                           activeStream_->videoChroma != video.chroma;
-                if (paramsChanged) {
-                    if (activeStream_->decoder != nullptr) { stopVideoDecoderOn(*activeStream_); }
-                    activeStream_->decoderLink->life.fetch_add(1U, std::memory_order_release);
-                    if (startVideoDecoderOn(*activeStream_, connectionId, video)) {
-                        activeStream_->hasVideo = true;
-                        hadFirstFrame_ = false;
-                        lastFrameMs_ = steadyNowMs();
-                        if (activeStream_->receiver != nullptr) { activeStream_->receiver->wake(); }
-                    }
-                } else if (activeStream_->decoder != nullptr) {
-                    activeStream_->decoder->setStreamHdr10(wantHdr10);
-                }
-                // Law S-1: always update counters->hdr10Active even on
-                // paramsChanged == true (e.g. Fast Path 2 HDR10 -> SDR) so
-                // playWindowState() and telemetry immediately reflect SDR revert.
-                if (activeStream_->counters != nullptr) {
-                    activeStream_->counters->hdr10Active.store(wantHdr10,
-                                                               std::memory_order_relaxed);
-                }
-            }
-
-            if (!wantAudio) {
-                if (activeStream_->audio != nullptr || activeStream_->hasAudio) {
-                    stopAudioOutputOn(*activeStream_);
-                }
-            } else {
-                const int desiredChannels =
-                    (stream.audio.has_value() &&
-                     (stream.audio->channels == 2 || stream.audio->channels == 6 ||
-                      stream.audio->channels == 8))
-                        ? stream.audio->channels
-                        : static_cast<int>(dish::screen::kSoundChannels);
-                if (activeStream_->audio == nullptr ||
-                    activeStream_->audioChannels != desiredChannels) {
-                    if (activeStream_->audio != nullptr) { stopAudioOutputOn(*activeStream_); }
-                    startAudioOutputOn(*activeStream_, connectionId, activeStream_->hasVideo);
-                }
-            }
-            updateHousekeepingCadence();
+            reconcileActiveStreamMedia(connectionId, state);
         } else if (state.stream.has_value()) {
             startStream(connectionId, *state.stream);
         }
@@ -1518,6 +1457,66 @@ void ScreenSessionManager::reconcileStream(const QString& connectionId,
         if (state.stream.has_value()) { startStream(connectionId, *state.stream); }
         break;
     }
+}
+
+void ScreenSessionManager::reconcileActiveStreamMedia(const QString& connectionId,
+                                                      const models::ScreenStateDto& state) {
+    if (activeStream_ == nullptr || !state.stream.has_value()) { return; }
+    const models::ScreenStreamDto& stream = *state.stream;
+    const bool wantVideo = state.video.on == QLatin1String("self") && stream.video.has_value();
+    const bool wantAudio = state.audio.on == QLatin1String("self") && stream.audio.has_value();
+
+    if (!wantVideo) {
+        if (activeStream_->counters != nullptr) {
+            activeStream_->counters->hdr10Active.store(false, std::memory_order_relaxed);
+        }
+        if (activeStream_->decoder != nullptr || activeStream_->hasVideo) {
+            stopVideoDecoderOn(*activeStream_);
+        }
+    } else if (stream.video.has_value() && activeStream_->maxFrameBytes > 0U) {
+        const models::StreamVideoDto& video = *stream.video;
+        const bool wantHdr10 = video.isHdr10();
+        const bool paramsChanged =
+            activeStream_->decoder == nullptr || activeStream_->videoCodec != video.codec ||
+            activeStream_->videoWidth != video.width ||
+            activeStream_->videoHeight != video.height || activeStream_->videoFps != video.fps ||
+            activeStream_->videoHdr10 != wantHdr10 || activeStream_->videoChroma != video.chroma;
+        if (paramsChanged) {
+            if (activeStream_->decoder != nullptr) { stopVideoDecoderOn(*activeStream_); }
+            activeStream_->decoderLink->life.fetch_add(1U, std::memory_order_release);
+            if (startVideoDecoderOn(*activeStream_, connectionId, video)) {
+                activeStream_->hasVideo = true;
+                hadFirstFrame_ = false;
+                lastFrameMs_ = steadyNowMs();
+                if (activeStream_->receiver != nullptr) { activeStream_->receiver->wake(); }
+            }
+        } else if (activeStream_->decoder != nullptr) {
+            activeStream_->decoder->setStreamHdr10(wantHdr10);
+        }
+        // Law S-1: always update counters->hdr10Active even on
+        // paramsChanged == true (e.g. Fast Path 2 HDR10 -> SDR) so
+        // playWindowState() and telemetry immediately reflect SDR revert.
+        if (activeStream_->counters != nullptr) {
+            activeStream_->counters->hdr10Active.store(wantHdr10, std::memory_order_relaxed);
+        }
+    }
+
+    if (!wantAudio) {
+        if (activeStream_->audio != nullptr || activeStream_->hasAudio) {
+            stopAudioOutputOn(*activeStream_);
+        }
+    } else {
+        const int desiredChannels = (stream.audio.has_value() &&
+                                     (stream.audio->channels == 2 || stream.audio->channels == 6 ||
+                                      stream.audio->channels == 8))
+                                        ? stream.audio->channels
+                                        : static_cast<int>(dish::screen::kSoundChannels);
+        if (activeStream_->audio == nullptr || activeStream_->audioChannels != desiredChannels) {
+            if (activeStream_->audio != nullptr) { stopAudioOutputOn(*activeStream_); }
+            startAudioOutputOn(*activeStream_, connectionId, activeStream_->hasVideo);
+        }
+    }
+    updateHousekeepingCadence();
 }
 
 bool ScreenSessionManager::startVideoDecoderOn(ActiveStream& active, const QString& connectionId,

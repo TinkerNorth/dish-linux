@@ -27,7 +27,7 @@ constexpr bool isFrameNewer(std::uint32_t a, std::uint32_t b) noexcept {
 // Precomputed GF(2^8) generator alpha=2 power table modulo 0x11D
 // (x^8 + x^4 + x^3 + x^2 + 1), used to construct systematic Vandermonde RS
 // generator matrices.
-constexpr std::array<std::uint8_t, 512> makeGfExpTable() noexcept {
+constexpr std::array<std::uint8_t, 512> kGfExp = []() constexpr noexcept {
     std::array<std::uint8_t, 512> exp{};
     std::uint32_t v = 1U;
     for (std::size_t i = 0U; i < 255U; ++i) {
@@ -39,9 +39,7 @@ constexpr std::array<std::uint8_t, 512> makeGfExpTable() noexcept {
     exp[510U] = exp[0U];
     exp[511U] = exp[1U];
     return exp;
-}
-
-constexpr std::array<std::uint8_t, 512> kGfExp = makeGfExpTable();
+}();
 
 // Evaluates row `r` (0..255), column `c` (0..k-1) of the canonical Vandermonde
 // matrix over GF(2^8):

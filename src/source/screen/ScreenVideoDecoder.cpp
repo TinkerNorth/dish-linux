@@ -636,8 +636,8 @@ class DmaBufFramePool {
 
   private:
     void reclaimReturned() noexcept {
-        std::uint32_t idx = 0U;
-        while (returned_.pop(idx)) {
+        while (const std::optional<std::uint32_t> slot = returned_.tryPop()) {
+            const std::uint32_t idx = *slot;
             if (idx < static_cast<std::uint32_t>(kPoolSize) && shells_[idx] != nullptr) {
                 av_frame_unref(shells_[idx]);
                 if (freeCount_ < kPoolSize) { freeSlots_[freeCount_++] = idx; }

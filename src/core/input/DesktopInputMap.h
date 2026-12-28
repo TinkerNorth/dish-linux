@@ -119,31 +119,31 @@ inline constexpr MappedDesktopKey mapQtKeyToDesktopKey(int qtKey,
         return {0x2EU, 0xBBU}; // Equal / Plus
     case 0x5B:
     case 0x7B:
-        return {0x2FU, 0xDBU}; // [ / {
+        return {0x2FU, 0xDBU}; // Left bracket / Left brace
     case 0x5D:
     case 0x7D:
-        return {0x30U, 0xDDU}; // ] / }
+        return {0x30U, 0xDDU}; // Right bracket / Right brace
     case 0x5C:
     case 0x7C:
-        return {0x31U, 0xDCU}; // \ / |
+        return {0x31U, 0xDCU}; // Backslash / Pipe
     case 0x3B:
     case 0x3A:
-        return {0x33U, 0xBAU}; // ; / :
+        return {0x33U, 0xBAU}; // Semicolon / Colon
     case 0x27:
     case 0x22:
-        return {0x34U, 0xDEU}; // ' / "
+        return {0x34U, 0xDEU}; // Apostrophe / Double quote
     case 0x60:
     case 0x7E:
-        return {0x35U, 0xC0U}; // ` / ~
+        return {0x35U, 0xC0U}; // Grave / Tilde
     case 0x2C:
     case 0x3C:
-        return {0x36U, 0xBCU}; // , / <
+        return {0x36U, 0xBCU}; // Comma / Less-than
     case 0x2E:
     case 0x3E:
-        return {0x37U, 0xBEU}; // . / >
+        return {0x37U, 0xBEU}; // Period / Greater-than
     case 0x2F:
     case 0x3F:
-        return {0x38U, 0xBFU}; // / / ?
+        return {0x38U, 0xBFU}; // Slash / Question mark
     // Shifted digit symbols fall back to top-row digit HID/VK codes.
     case 0x21:
         return {0x1EU, 0x31U}; // !
