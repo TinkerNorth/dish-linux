@@ -5900,6 +5900,213 @@
     </message>
 </context>
 <context>
+    <name>PlayAudioStreamDrawer</name>
+    <message>
+        <source>Not supported on this PC</source>
+        <translation>Nije podržano na ovom računaru</translation>
+    </message>
+    <message>
+        <source>Muted on this device</source>
+        <translation>Utišano na ovom uređaju</translation>
+    </message>
+    <message>
+        <source>Playing here</source>
+        <translation>Reprodukuje se ovdje</translation>
+    </message>
+    <message>
+        <source>Connected, waiting for audio</source>
+        <translation>Povezano, čeka se zvuk</translation>
+    </message>
+    <message>
+        <source>Playing on %1</source>
+        <translation>Reprodukuje se na %1</translation>
+    </message>
+    <message>
+        <source>Playing on another device</source>
+        <translation>Reprodukuje se na drugom uređaju</translation>
+    </message>
+    <message>
+        <source>Sound off</source>
+        <translation>Zvuk isključen</translation>
+    </message>
+    <message>
+        <source>Inactive</source>
+        <translation>Neaktivno</translation>
+    </message>
+    <message>
+        <source>Opus · 48 kHz · 5 ms · %1 · %2 kbps</source>
+        <translation>Opus · 48 kHz · 5 ms · %1 · %2 kbps</translation>
+    </message>
+    <message>
+        <source>Virtual device (PC speakers quiet)</source>
+        <translation>Virtuelni uređaj (zvučnici računara tihi)</translation>
+    </message>
+    <message>
+        <source>Shared with PC speakers</source>
+        <translation>Dijeljeno sa zvučnicima računara</translation>
+    </message>
+    <message>
+        <source>%1 · %2 ms</source>
+        <translation>%1 · %2 ms</translation>
+    </message>
+    <message>
+        <source>%1 ms (target %2 ms)</source>
+        <translation>%1 ms (cilj %2 ms)</translation>
+    </message>
+    <message>
+        <source>PipeWire (5 ms)</source>
+        <translation>PipeWire (5 ms)</translation>
+    </message>
+    <message>
+        <source>SDL2 audio</source>
+        <translation>SDL2 audio</translation>
+    </message>
+    <message>
+        <source>Routes PC sound through a virtual audio device so your PC speakers stay quiet while streaming.</source>
+        <translation>Usmjerava zvuk računara kroz virtuelni audio uređaj kako bi zvučnici računara ostali tihi tokom strimovanja.</translation>
+    </message>
+    <message>
+        <source>Captures your PC speakers so sound plays on both the PC and this device.</source>
+        <translation>Snima zvučnike vašeg računara tako da se zvuk čuje i na računaru i na ovom uređaju.</translation>
+    </message>
+    <message>
+        <source>Uses Satellite settings on this PC. Prefers a virtual audio device so PC speakers stay quiet.</source>
+        <translation>Koristi postavke aplikacije Satellite na ovom računaru. Daje prednost virtuelnom audio uređaju kako bi zvučnici računara ostali tihi.</translation>
+    </message>
+    <message>
+        <source>Audio stream</source>
+        <translation>Audio tok</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Gotovo</translation>
+    </message>
+    <message>
+        <source>Live audio</source>
+        <translation>Audio uživo</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Status</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Format</translation>
+    </message>
+    <message>
+        <source>PC capture</source>
+        <translation>Snimanje računara</translation>
+    </message>
+    <message>
+        <source>Output buffer</source>
+        <translation>Izlazni bafer</translation>
+    </message>
+    <message>
+        <source>Audio output</source>
+        <translation>Audio izlaz</translation>
+    </message>
+    <message>
+        <source>Underruns</source>
+        <translation>Prekidi bafera</translation>
+    </message>
+    <message>
+        <source>Stream sound</source>
+        <translation>Zvuk toka</translation>
+    </message>
+    <message>
+        <source>With the screen</source>
+        <translation>Sa ekranom</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Isključeno</translation>
+    </message>
+    <message>
+        <source>With the screen plays PC sound here while watching. Off stops sending sound from the PC.</source>
+        <translation>Sa ekranom reprodukuje zvuk računara ovdje dok gledate. Isključeno prestaje slati zvuk sa računara.</translation>
+    </message>
+    <message>
+        <source>This device</source>
+        <translation>Ovaj uređaj</translation>
+    </message>
+    <message>
+        <source>Active</source>
+        <translation>Aktivno</translation>
+    </message>
+    <message>
+        <source>Muted locally</source>
+        <translation>Utišano lokalno</translation>
+    </message>
+    <message>
+        <source>Silences sound on this device without changing PC speakers or stopping the audio stream.</source>
+        <translation>Utišava zvuk na ovom uređaju bez promjene zvučnika računara ili zaustavljanja audio toka.</translation>
+    </message>
+    <message>
+        <source>Sound format</source>
+        <translation>Format zvuka</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>Stereo</source>
+        <translation>Stereo</translation>
+    </message>
+    <message>
+        <source>5.1 surround</source>
+        <translation>5.1 surround</translation>
+    </message>
+    <message>
+        <source>7.1 surround</source>
+        <translation>7.1 surround</translation>
+    </message>
+    <message>
+        <source>Stereo uses 128 kbps, 5.1 uses 256 kbps, and 7.1 uses 320 kbps Opus. Changing channel layout briefly reconnects.</source>
+        <translation>Stereo koristi 128 kbps, 5.1 koristi 256 kbps, a 7.1 koristi 320 kbps Opus. Promjena rasporeda kanala se nakratko ponovo povezuje.</translation>
+    </message>
+    <message>
+        <source>PC sound capture</source>
+        <translation>Snimanje zvuka računara</translation>
+    </message>
+    <message>
+        <source>Set by Satellite on this PC.</source>
+        <translation>Postavio Satellite na ovom računaru.</translation>
+    </message>
+    <message>
+        <source>Virtual</source>
+        <translation>Virtuelni</translation>
+    </message>
+    <message>
+        <source>Shared</source>
+        <translation>Dijeljeni</translation>
+    </message>
+    <message>
+        <source>This session · changes apply live</source>
+        <translation>Ova sesija · promjene se primjenjuju uživo</translation>
+    </message>
+    <message>
+        <source>Save for this game</source>
+        <translation>Sačuvaj za ovu igru</translation>
+    </message>
+    <message>
+        <source>Saved for this game.</source>
+        <translation>Sačuvano za ovu igru.</translation>
+    </message>
+    <message>
+        <source>Save for this PC</source>
+        <translation>Sačuvaj za ovaj računar</translation>
+    </message>
+    <message>
+        <source>Saved for this PC.</source>
+        <translation>Sačuvano za ovaj računar.</translation>
+    </message>
+    <message>
+        <source>Reset to default</source>
+        <translation>Vrati na zadano</translation>
+    </message>
+</context>
+<context>
     <name>PlayCard</name>
     <message>
         <source>Play</source>
@@ -6079,6 +6286,10 @@
     <message>
         <source>Full screen</source>
         <translation>Cijeli ekran</translation>
+    </message>
+    <message>
+        <source>Audio stream</source>
+        <translation>Audio tok</translation>
     </message>
 </context>
 <context>
@@ -6334,6 +6545,74 @@
     <message>
         <source>Sound format</source>
         <translation>Format zvuka</translation>
+    </message>
+    <message>
+        <source>Auto picks a fixed target bitrate for your resolution, frame rate, HDR, and codec. Changes apply on reconnect.</source>
+        <translation>Auto bira fiksnu ciljnu brzinu prijenosa za vašu rezoluciju, brzinu kadrova, HDR i kodek. Promjene važe pri ponovnom povezivanju.</translation>
+    </message>
+    <message>
+        <source>Auto adapts between 2 and %1 Mbps (starting near %2 Mbps for %3x%4 at %5 Hz). It lowers during congestion and caps at 150 Mbps.</source>
+        <translation>Auto se prilagođava između 2 i %1 Mbps (počinje blizu %2 Mbps za %3x%4 na %5 Hz). Smanjuje se pri zagušenju i ograničava na 150 Mbps.</translation>
+    </message>
+    <message>
+        <source>10 Mbps upper cap. Best for weak Wi-Fi or cellular links. Still adapts down to 2 Mbps during congestion.</source>
+        <translation>Gornja granica 10 Mbps. Najbolje za slab Wi-Fi ili mobilnu mrežu. I dalje se smanjuje do 2 Mbps pri zagušenju.</translation>
+    </message>
+    <message>
+        <source>25 Mbps upper cap. Fits 720p to 1080p at 60 Hz on busy Wi-Fi. Still adapts down to 2 Mbps during congestion.</source>
+        <translation>Gornja granica 25 Mbps. Odgovara za 720p do 1080p na 60 Hz na zauzetom Wi-Fi-ju. I dalje se smanjuje do 2 Mbps pri zagušenju.</translation>
+    </message>
+    <message>
+        <source>50 Mbps upper cap. Fits 1080p at 120 Hz or 1440p at 60 Hz on strong Wi-Fi. Still adapts down to 2 Mbps during congestion.</source>
+        <translation>Gornja granica 50 Mbps. Odgovara za 1080p na 120 Hz ili 1440p na 60 Hz na jakom Wi-Fi-ju. I dalje se smanjuje do 2 Mbps pri zagušenju.</translation>
+    </message>
+    <message>
+        <source>100 Mbps upper cap. Fits 1440p at 120 to 144 Hz or 4K at 60 Hz over fast Wi-Fi or Ethernet. Still adapts down to 2 Mbps during congestion.</source>
+        <translation>Gornja granica 100 Mbps. Odgovara za 1440p na 120 do 144 Hz ili 4K na 60 Hz preko brzog Wi-Fi-ja ili Etherneta. I dalje se smanjuje do 2 Mbps pri zagušenju.</translation>
+    </message>
+    <message>
+        <source>150 Mbps upper cap. Matches Auto&apos;s maximum ceiling for 4K at 120 Hz or HDR over Gigabit Ethernet. Still adapts down to 2 Mbps during congestion.</source>
+        <translation>Gornja granica 150 Mbps. Odgovara gornjoj granici režima Auto za 4K na 120 Hz ili HDR preko Gigabit Etherneta. I dalje se smanjuje do 2 Mbps pri zagušenju.</translation>
+    </message>
+    <message>
+        <source>250 Mbps upper cap. Raises the ceiling above Auto&apos;s 150 Mbps limit for 4K at 120 to 240 Hz, HDR, or 4:4:4 over wired LAN. Still adapts down to 2 Mbps during congestion.</source>
+        <translation>Gornja granica 250 Mbps. Podiže granicu iznad Auto limita od 150 Mbps za 4K na 120 do 240 Hz, HDR ili 4:4:4 preko žičanog LAN-a. I dalje se smanjuje do 2 Mbps pri zagušenju.</translation>
+    </message>
+    <message>
+        <source>Hide bitrate guide</source>
+        <translation>Sakrij vodič brzina prijenosa</translation>
+    </message>
+    <message>
+        <source>What each bitrate means</source>
+        <translation>Šta znači svaka brzina prijenosa</translation>
+    </message>
+    <message>
+        <source>Auto: Adapts live from 2 to 150 Mbps based on resolution, frame rate, codec, and network headroom (Moonlight picks a fixed target).</source>
+        <translation>Auto: Prilagođava se uživo od 2 do 150 Mbps prema rezoluciji, brzini kadrova, kodeku i kapacitetu mreže (Moonlight bira fiksni cilj).</translation>
+    </message>
+    <message>
+        <source>10 Mbps: Weak Wi-Fi or cellular cap.</source>
+        <translation>10 Mbps: Granica za slab Wi-Fi ili mobilnu mrežu.</translation>
+    </message>
+    <message>
+        <source>25 Mbps: Busy Wi-Fi cap for 720p to 1080p at 60 Hz.</source>
+        <translation>25 Mbps: Granica za zauzeti Wi-Fi za 720p do 1080p na 60 Hz.</translation>
+    </message>
+    <message>
+        <source>50 Mbps: Strong Wi-Fi cap for 1080p at 120 Hz or 1440p at 60 Hz.</source>
+        <translation>50 Mbps: Granica za jak Wi-Fi za 1080p na 120 Hz ili 1440p na 60 Hz.</translation>
+    </message>
+    <message>
+        <source>100 Mbps: Fast Wi-Fi or Ethernet cap for 1440p at 120 to 144 Hz or 4K at 60 Hz.</source>
+        <translation>100 Mbps: Granica za brzi Wi-Fi ili Ethernet za 1440p na 120 do 144 Hz ili 4K na 60 Hz.</translation>
+    </message>
+    <message>
+        <source>150 Mbps: Matches Auto&apos;s upper ceiling for 4K at 120 Hz or HDR on Gigabit Ethernet.</source>
+        <translation>150 Mbps: Odgovara gornjoj granici režima Auto za 4K na 120 Hz ili HDR na Gigabit Ethernetu.</translation>
+    </message>
+    <message>
+        <source>250 Mbps: Raises the cap above Auto&apos;s 150 Mbps ceiling for 4K at 120 to 240 Hz, HDR, or 4:4:4 over wired LAN.</source>
+        <translation>250 Mbps: Podiže granicu iznad Auto limita od 150 Mbps za 4K na 120 do 240 Hz, HDR ili 4:4:4 preko žičanog LAN-a.</translation>
     </message>
 </context>
 <context>
@@ -7391,6 +7670,70 @@
     <message>
         <source>Ctrl+1 Home · Ctrl+2 Controllers · Ctrl+3 Connections · Ctrl+4 or Ctrl+, Settings · Ctrl+N Set up · F5 or Ctrl+R Scan · Ctrl+Q Quit · Alt+Left or Backspace Back · F6 / Shift+F6 Switch pane</source>
         <translation>Ctrl+1 Početna · Ctrl+2 Kontroleri · Ctrl+3 Veze · Ctrl+4 ili Ctrl+, Postavke · Ctrl+N Podešavanje · F5 ili Ctrl+R Skeniraj · Ctrl+Q Izlaz · Alt+Lijevo ili Backspace Nazad · F6 / Shift+F6 Promijeni okno</translation>
+    </message>
+    <message>
+        <source>Auto adapts between 2 and %1 Mbps (starting near %2 Mbps for %3x%4 at %5 Hz). It lowers during congestion and caps at 150 Mbps.</source>
+        <translation>Auto se prilagođava između 2 i %1 Mbps (počinje blizu %2 Mbps za %3x%4 na %5 Hz). Smanjuje se pri zagušenju i ograničava na 150 Mbps.</translation>
+    </message>
+    <message>
+        <source>10 Mbps upper cap. Best for weak Wi-Fi or cellular links. Still adapts down to 2 Mbps during congestion.</source>
+        <translation>Gornja granica 10 Mbps. Najbolje za slab Wi-Fi ili mobilnu mrežu. I dalje se smanjuje do 2 Mbps pri zagušenju.</translation>
+    </message>
+    <message>
+        <source>25 Mbps upper cap. Fits 720p to 1080p at 60 Hz on busy Wi-Fi. Still adapts down to 2 Mbps during congestion.</source>
+        <translation>Gornja granica 25 Mbps. Odgovara za 720p do 1080p na 60 Hz na zauzetom Wi-Fi-ju. I dalje se smanjuje do 2 Mbps pri zagušenju.</translation>
+    </message>
+    <message>
+        <source>50 Mbps upper cap. Fits 1080p at 120 Hz or 1440p at 60 Hz on strong Wi-Fi. Still adapts down to 2 Mbps during congestion.</source>
+        <translation>Gornja granica 50 Mbps. Odgovara za 1080p na 120 Hz ili 1440p na 60 Hz na jakom Wi-Fi-ju. I dalje se smanjuje do 2 Mbps pri zagušenju.</translation>
+    </message>
+    <message>
+        <source>100 Mbps upper cap. Fits 1440p at 120 to 144 Hz or 4K at 60 Hz over fast Wi-Fi or Ethernet. Still adapts down to 2 Mbps during congestion.</source>
+        <translation>Gornja granica 100 Mbps. Odgovara za 1440p na 120 do 144 Hz ili 4K na 60 Hz preko brzog Wi-Fi-ja ili Etherneta. I dalje se smanjuje do 2 Mbps pri zagušenju.</translation>
+    </message>
+    <message>
+        <source>150 Mbps upper cap. Matches Auto&apos;s maximum ceiling for 4K at 120 Hz or HDR over Gigabit Ethernet. Still adapts down to 2 Mbps during congestion.</source>
+        <translation>Gornja granica 150 Mbps. Odgovara gornjoj granici režima Auto za 4K na 120 Hz ili HDR preko Gigabit Etherneta. I dalje se smanjuje do 2 Mbps pri zagušenju.</translation>
+    </message>
+    <message>
+        <source>250 Mbps upper cap. Raises the ceiling above Auto&apos;s 150 Mbps limit for 4K at 120 to 240 Hz, HDR, or 4:4:4 over wired LAN. Still adapts down to 2 Mbps during congestion.</source>
+        <translation>Gornja granica 250 Mbps. Podiže granicu iznad Auto limita od 150 Mbps za 4K na 120 do 240 Hz, HDR ili 4:4:4 preko žičanog LAN-a. I dalje se smanjuje do 2 Mbps pri zagušenju.</translation>
+    </message>
+    <message>
+        <source>Hide bitrate guide</source>
+        <translation>Sakrij vodič brzina prijenosa</translation>
+    </message>
+    <message>
+        <source>What each bitrate means</source>
+        <translation>Šta znači svaka brzina prijenosa</translation>
+    </message>
+    <message>
+        <source>Auto: Adapts live from 2 to 150 Mbps based on resolution, frame rate, codec, and network headroom (Moonlight picks a fixed target).</source>
+        <translation>Auto: Prilagođava se uživo od 2 do 150 Mbps prema rezoluciji, brzini kadrova, kodeku i kapacitetu mreže (Moonlight bira fiksni cilj).</translation>
+    </message>
+    <message>
+        <source>10 Mbps: Weak Wi-Fi or cellular cap.</source>
+        <translation>10 Mbps: Granica za slab Wi-Fi ili mobilnu mrežu.</translation>
+    </message>
+    <message>
+        <source>25 Mbps: Busy Wi-Fi cap for 720p to 1080p at 60 Hz.</source>
+        <translation>25 Mbps: Granica za zauzeti Wi-Fi za 720p do 1080p na 60 Hz.</translation>
+    </message>
+    <message>
+        <source>50 Mbps: Strong Wi-Fi cap for 1080p at 120 Hz or 1440p at 60 Hz.</source>
+        <translation>50 Mbps: Granica za jak Wi-Fi za 1080p na 120 Hz ili 1440p na 60 Hz.</translation>
+    </message>
+    <message>
+        <source>100 Mbps: Fast Wi-Fi or Ethernet cap for 1440p at 120 to 144 Hz or 4K at 60 Hz.</source>
+        <translation>100 Mbps: Granica za brzi Wi-Fi ili Ethernet za 1440p na 120 do 144 Hz ili 4K na 60 Hz.</translation>
+    </message>
+    <message>
+        <source>150 Mbps: Matches Auto&apos;s upper ceiling for 4K at 120 Hz or HDR on Gigabit Ethernet.</source>
+        <translation>150 Mbps: Odgovara gornjoj granici režima Auto za 4K na 120 Hz ili HDR na Gigabit Ethernetu.</translation>
+    </message>
+    <message>
+        <source>250 Mbps: Raises the cap above Auto&apos;s 150 Mbps ceiling for 4K at 120 to 240 Hz, HDR, or 4:4:4 over wired LAN.</source>
+        <translation>250 Mbps: Podiže granicu iznad Auto limita od 150 Mbps za 4K na 120 do 240 Hz, HDR ili 4:4:4 preko žičanog LAN-a.</translation>
     </message>
 </context>
 <context>

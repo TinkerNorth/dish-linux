@@ -175,6 +175,7 @@ struct StreamAudioDto {
     QString channelLayout; // "2.0" | "5.1" | "7.1"
     int sampleRate = 48000;
     int frameUs = 5000;
+    int bitrateKbps = 0; // optional: 80 | 128 | 256 | 320
     // Additive D-95 sound strategy reported by Satellite.
     QString soundStrategy; // "virtual_sink" | "loopback_shared"
 

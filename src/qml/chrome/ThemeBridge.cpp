@@ -171,13 +171,14 @@ QColor ThemeBridge::playPillDisabled() const {
     return QColor::fromRgba(DishTokens::kDark.disabled);
 }
 QColor ThemeBridge::playTelemetrySurface() const {
-    // D-96: rgba(6, 8, 24, 0.74) over live video; solid dark floating surface under high contrast.
+    // High-contrast 92% dark capsule over live video; solid dark floating surface under high
+    // contrast.
     return dish::ui::activeHighContrast() ? QColor::fromRgba(DishTokens::kDark.surfaceFloating)
-                                          : QColor(6, 8, 24, 189);
+                                          : QColor(6, 8, 24, 235);
 }
 QColor ThemeBridge::playTelemetryBorder() const {
     return QColor::fromRgba(dish::ui::activeHighContrast() ? DishTokens::kDark.onSurface
-                                                           : DishTokens::kDark.outlineSubtle);
+                                                           : DishTokens::kDark.outlineStrong);
 }
 QColor ThemeBridge::playOverlayScrim() const {
     return dish::ui::activeHighContrast() ? QColor(Qt::transparent) : QColor(0, 0, 0, 174);

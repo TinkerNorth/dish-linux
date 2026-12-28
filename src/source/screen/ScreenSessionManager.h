@@ -159,6 +159,7 @@ class ScreenSessionManager : public QObject {
     void stopScreen(const QString& connectionId);
     void toggleSoundHere(const QString& connectionId);
     void setSoundRoute(const QString& connectionId, const QString& route);
+    void setLocalSoundMuted(const QString& connectionId, bool muted);
     void closeApp(const QString& connectionId, const QString& appId, bool force = false);
     void forceCloseApp(const QString& connectionId, const QString& appId);
     void dismissStillRunningBanner(const QString& connectionId);
@@ -481,6 +482,7 @@ class ScreenSessionManager : public QObject {
 
     bool playSurfaceVisible_ = false;
     bool mainWindowVisible_ = true;
+    bool userLocalSoundMuted_ = false;
     bool headlessAudioForTest_ = false;
     bool hadFirstFrame_ = false;
     bool viewerStalled_ = false;

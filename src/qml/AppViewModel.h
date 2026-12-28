@@ -916,6 +916,7 @@ class AppViewModel : public QObject {
     Q_INVOKABLE void stopScreen(const QString& connectionId);
     Q_INVOKABLE void toggleSoundHere(const QString& connectionId);
     Q_INVOKABLE void setScreenSoundRoute(const QString& connectionId, const QString& route);
+    Q_INVOKABLE void setScreenSoundLocalMuted(const QString& connectionId, bool muted);
     Q_INVOKABLE void closeScreenApp(const QString& connectionId, const QString& appId);
     Q_INVOKABLE void forceCloseScreenApp(const QString& connectionId, const QString& appId);
     Q_INVOKABLE void dismissStillRunningBanner(const QString& connectionId);

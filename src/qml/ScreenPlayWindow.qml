@@ -26,6 +26,7 @@ ApplicationWindow {
     readonly property bool desktopInputActive: playWindow.inputMode === "desktop"
                                                && !playWindow.overlayVisible
                                                && !quickSettingsDrawer.drawerOpen
+                                               && !audioStreamDrawer.drawerOpen
                                                && !osk.keyboardOpen
                                                && !playWindow.anyConfirmOpen
     readonly property string displayAppName: {
@@ -123,6 +124,7 @@ ApplicationWindow {
         cursorHideTimer.stop();
         commandOverlay.dismiss();
         quickSettingsDrawer.close();
+        audioStreamDrawer.close();
         osk.close();
         App.preparePlayWindowFormat(playWindow, Boolean(playWindow.stateMap.hdrActive));
         playWindow.showNormal();
@@ -177,6 +179,10 @@ ApplicationWindow {
     }
 
     function handleEscapeKey() {
+        if (audioStreamDrawer.drawerOpen) {
+            audioStreamDrawer.close();
+            return;
+        }
         if (quickSettingsDrawer.drawerOpen) {
             quickSettingsDrawer.close();
             return;
@@ -419,6 +425,7 @@ ApplicationWindow {
             anchors.fill: parent
             desktopMode: playWindow.inputMode === "desktop"
             overlayOpen: playWindow.overlayVisible || quickSettingsDrawer.drawerOpen
+                         || audioStreamDrawer.drawerOpen
                          || osk.keyboardOpen || playWindow.anyConfirmOpen
             hideCursor: playWindow.isFullScreen
                         && !playWindow.desktopInputActive
@@ -507,7 +514,8 @@ ApplicationWindow {
             telemetryEnabled: App.playTelemetryHudEnabled
             telemetryMode: App.playTelemetryHudMode
             isFullScreen: playWindow.isFullScreen
-            confirmOpen: playWindow.anyConfirmOpen || quickSettingsDrawer.drawerOpen || osk.keyboardOpen
+            confirmOpen: playWindow.anyConfirmOpen || quickSettingsDrawer.drawerOpen
+                         || audioStreamDrawer.drawerOpen || osk.keyboardOpen
             screenReaderActive: Tokens.screenReaderActive
             inputMode: playWindow.inputMode
             handheldMode: App.handheldMode
@@ -532,6 +540,12 @@ ApplicationWindow {
                 playWindow.runSoundAction();
                 commandOverlay.restartAutoHide();
             }
+            onOpenAudioStreamRequested: {
+                commandOverlay.dismiss();
+                quickSettingsDrawer.close();
+                osk.close();
+                audioStreamDrawer.open();
+            }
             onToggleFullscreenRequested: {
                 playWindow.toggleFullscreen();
                 commandOverlay.restartAutoHide();
@@ -539,10 +553,12 @@ ApplicationWindow {
             onToggleInputModeRequested: App.togglePlayInputMode()
             onOpenQuickSettingsRequested: {
                 commandOverlay.dismiss();
+                audioStreamDrawer.close();
                 quickSettingsDrawer.open();
             }
             onOpenKeyboardRequested: {
                 commandOverlay.dismiss();
+                audioStreamDrawer.close();
                 osk.open();
             }
             onSwitchAppRequested: function (targetAppId) {
@@ -568,6 +584,16 @@ ApplicationWindow {
         PlayQuickSettingsDrawer {
             id: quickSettingsDrawer
             anchors.fill: parent
+            onClosed: rootItem.forceActiveFocus(Qt.OtherFocusReason)
+        }
+
+        PlayAudioStreamDrawer {
+            id: audioStreamDrawer
+            objectName: "playAudioStreamDrawer"
+            anchors.fill: parent
+            pcId: playWindow.pcId
+            appId: playWindow.appId
+            stateMap: playWindow.stateMap
             onClosed: rootItem.forceActiveFocus(Qt.OtherFocusReason)
         }
 

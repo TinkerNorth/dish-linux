@@ -1220,6 +1220,11 @@ class QmlFlowApp final : public QObject {
         emit screenStateChanged();
         emit screenStatsChanged();
     }
+    Q_INVOKABLE void setScreenSoundLocalMuted(const QString&, bool muted) {
+        playMutedLocally_ = muted;
+        emit screenStateChanged();
+        emit screenStatsChanged();
+    }
     Q_INVOKABLE void closeScreenApp(const QString&, const QString& appId) {
         ++closeAppCalls_;
         lastCloseAppId_ = appId;
@@ -1639,12 +1644,13 @@ class QuickFlowSetup final : public QObject {
             const char* name;
             const char* rel;
         };
-        static constexpr std::array<QmlEntry, 44> kComponents = {{
+        static constexpr std::array<QmlEntry, 45> kComponents = {{
             {"AppShell", "AppShell.qml"},
             {"AppLibrarySheet", "AppLibrarySheet.qml"},
             {"AppLibraryPage", "pages/AppLibraryPage.qml"},
             {"HandheldPromptBar", "HandheldPromptBar.qml"},
             {"OnScreenKeyboard", "OnScreenKeyboard.qml"},
+            {"PlayAudioStreamDrawer", "PlayAudioStreamDrawer.qml"},
             {"PlayCommandOverlay", "PlayCommandOverlay.qml"},
             {"PlayQuickSettingsDrawer", "PlayQuickSettingsDrawer.qml"},
             {"PlayStatusBanner", "PlayStatusBanner.qml"},

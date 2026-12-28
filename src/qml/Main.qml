@@ -356,6 +356,10 @@ ApplicationWindow {
                     App.preparePlayWindowFormat(inlinePlay.Window.window, Boolean(inlinePlay.stateMap.hdrActive));
                 }
                 function onPlayOverlayChordTriggered() {
+                    if (inlineAudioStream.drawerOpen) {
+                        inlineAudioStream.close();
+                        return;
+                    }
                     if (inlineQuickSettings.drawerOpen) {
                         inlineQuickSettings.close();
                         return;
@@ -370,7 +374,9 @@ ApplicationWindow {
                         inlineOverlay.summon(true);
                 }
                 function onGamepadBack() {
-                    if (inlineQuickSettings.drawerOpen)
+                    if (inlineAudioStream.drawerOpen)
+                        inlineAudioStream.close();
+                    else if (inlineQuickSettings.drawerOpen)
                         inlineQuickSettings.close();
                     else if (inlineOsk.keyboardOpen)
                         inlineOsk.close();
@@ -397,7 +403,9 @@ ApplicationWindow {
                     return;
                 }
                 if (event.key === Qt.Key_Escape) {
-                    if (inlineQuickSettings.drawerOpen)
+                    if (inlineAudioStream.drawerOpen)
+                        inlineAudioStream.close();
+                    else if (inlineQuickSettings.drawerOpen)
                         inlineQuickSettings.close();
                     else if (inlineOsk.keyboardOpen)
                         inlineOsk.close();
@@ -421,6 +429,7 @@ ApplicationWindow {
                 anchors.fill: parent
                 desktopMode: inlinePlay.inputMode === "desktop"
                 overlayOpen: inlineOverlay.overlayOpen || inlineQuickSettings.drawerOpen
+                             || inlineAudioStream.drawerOpen
                              || inlineOsk.keyboardOpen
                              || inlineCloseConfirm.visible || inlineForceCloseConfirm.visible
                 hideCursor: !inlinePlay.desktopInputActive && !inlineOverlay.overlayOpen
@@ -485,7 +494,8 @@ ApplicationWindow {
                 telemetryMode: App.playTelemetryHudMode
                 isFullScreen: true
                 confirmOpen: inlineCloseConfirm.visible || inlineForceCloseConfirm.visible
-                             || inlineQuickSettings.drawerOpen || inlineOsk.keyboardOpen
+                             || inlineQuickSettings.drawerOpen || inlineAudioStream.drawerOpen
+                             || inlineOsk.keyboardOpen
                 screenReaderActive: Tokens.screenReaderActive
                 inputMode: inlinePlay.inputMode
                 handheldMode: true
@@ -510,13 +520,21 @@ ApplicationWindow {
                     inlinePlay.runSoundAction();
                     inlineOverlay.restartAutoHide();
                 }
+                onOpenAudioStreamRequested: {
+                    inlineOverlay.dismiss();
+                    inlineQuickSettings.close();
+                    inlineOsk.close();
+                    inlineAudioStream.open();
+                }
                 onToggleInputModeRequested: App.togglePlayInputMode()
                 onOpenQuickSettingsRequested: {
                     inlineOverlay.dismiss();
+                    inlineAudioStream.close();
                     inlineQuickSettings.open();
                 }
                 onOpenKeyboardRequested: {
                     inlineOverlay.dismiss();
+                    inlineAudioStream.close();
                     inlineOsk.open();
                 }
                 onSwitchAppRequested: function (targetAppId) {
@@ -542,6 +560,15 @@ ApplicationWindow {
             PlayQuickSettingsDrawer {
                 id: inlineQuickSettings
                 anchors.fill: parent
+                onClosed: inlinePlay.forceActiveFocus(Qt.OtherFocusReason)
+            }
+
+            PlayAudioStreamDrawer {
+                id: inlineAudioStream
+                anchors.fill: parent
+                pcId: inlinePlay.pcId
+                appId: inlinePlay.appId
+                stateMap: inlinePlay.stateMap
                 onClosed: inlinePlay.forceActiveFocus(Qt.OtherFocusReason)
             }
 
