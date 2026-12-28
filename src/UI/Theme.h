@@ -62,6 +62,8 @@ struct ThemePalette {
     QRgb sessionPillFill;
     QRgb sessionPillText;
     QRgb micChipLive;
+    QRgb artScrim;
+    QRgb artOnScrim;
     DishTokens::Shadows shadows;
 };
 
@@ -363,6 +365,8 @@ struct Theme {
     static QRgb sessionPillFill;
     static QRgb sessionPillText;
     static QRgb micChipLive;
+    static QRgb artScrim;
+    static QRgb artOnScrim;
     static DishTokens::Shadows shadows;
 };
 

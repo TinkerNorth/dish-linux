@@ -259,18 +259,24 @@ struct ComponentPalette {
     QRgb sessionPillFill;
     QRgb sessionPillText;
     QRgb micChipLive;
+    QRgb artScrim;
+    QRgb artOnScrim;
 };
 
 inline constexpr ComponentPalette kDarkComponents{
     /*sessionPillFill*/ 0x2922C55Eu,
     /*sessionPillText*/ 0xFFE6ECFFu,
     /*micChipLive*/ 0xFFFF6B5Cu,
+    /*artScrim*/ 0xCC060818u,
+    /*artOnScrim*/ 0xFFE6ECFFu,
 };
 
 inline constexpr ComponentPalette kLightComponents{
     /*sessionPillFill*/ 0x29197B39u,
     /*sessionPillText*/ 0xFF0C1430u,
     /*micChipLive*/ 0xFF9C271Bu,
+    /*artScrim*/ 0xCC060818u,
+    /*artOnScrim*/ 0xFFE6ECFFu,
 };
 
 struct Shadow {
@@ -427,6 +433,8 @@ inline constexpr int tvSafeXAndroid = 48;
 inline constexpr int tvSafeYAndroid = 27;
 inline constexpr int tvDrawerWidth = 380;
 inline constexpr int handheldDrawerWidth = 340;
+inline constexpr int desktopInspectorWidth = 340;
+inline constexpr int posterCardMinWidth = 156;
 } // namespace Layout
 
 } // namespace DishTokens

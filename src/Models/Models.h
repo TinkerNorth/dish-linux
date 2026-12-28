@@ -300,7 +300,19 @@ struct HostDisplayDto {
     static HostDisplayDto fromJson(const QJsonObject& obj);
 };
 
-// D-95 additive screen capabilities under `capabilities.host.screen`.
+// D-103 additive host encoder entry under `capabilities.host.screen.encoders[]`.
+struct HostEncoderDto {
+    QString codec;
+    int maxWidth = 0;
+    int maxHeight = 0;
+    bool hdr10 = false;
+    bool chroma444 = false;
+
+    bool operator==(const HostEncoderDto&) const = default;
+    static HostEncoderDto fromJson(const QJsonObject& obj);
+};
+
+// D-95 / D-103 additive screen capabilities under `capabilities.host.screen`.
 struct HostScreenCapabilitiesDto {
     bool supported = false;
     std::optional<bool> available;
@@ -319,6 +331,19 @@ struct HostScreenCapabilitiesDto {
     bool softwareEncoder = false;
     QList<HostDisplayDto> displays;
     bool hasStrategyMetadata = false;
+
+    // D-103 additive capability envelope.
+    QStringList codecs;
+    QList<HostEncoderDto> encoders;
+    bool chroma444 = false;
+    bool pyrowave = false;
+    int virtualDisplayMaxWidth = 0;
+    int virtualDisplayMaxHeight = 0;
+    int virtualDisplayMaxRefreshHz = 0;
+    int physicalMaxRefreshHz = 0;
+    bool liveReconfigureSupported = true;
+    QStringList pacingModes;
+    bool hasD103Metadata = false;
 
     bool operator==(const HostScreenCapabilitiesDto&) const = default;
     static HostScreenCapabilitiesDto fromJson(const QJsonObject& obj);

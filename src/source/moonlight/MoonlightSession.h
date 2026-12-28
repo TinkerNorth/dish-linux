@@ -92,9 +92,16 @@ class MoonlightSession : public QObject {
                          screen::VideoFrameExchange* frameExchange,
                          const screen::VideoCapabilities& videoCaps,
                          PriorityRequester* priority = nullptr);
+    // Live mid-stream Fast Path 3 reconfigure via /resume + RTSP ANNOUNCE
+    // without cancelling the running app on the PC or unmounting Play surface.
+    bool reconfigurePlayStream(const moonrtsp::StreamConfig& desiredConfig);
     bool isPlayStreaming() const noexcept {
-        return playMode_ && linkState_ == MoonlightLinkState::Live;
+        return playMode_ && (linkState_ == MoonlightLinkState::Live || reconfiguring_);
     }
+    bool isReconfiguring() const noexcept { return reconfiguring_; }
+    bool hdr10Active() const noexcept { return hdr10Active_.load(std::memory_order_acquire); }
+    moonwire::HdrMetadata hdrMetadata() const noexcept;
+    const moonrtsp::StreamConfig& activeStreamConfig() const noexcept { return stream_; }
     // `handBackApp` forces the /cancel a normal teardown only sends for an app
     // that never went live: the LAST unbind must not strand a running app.
     void stop(bool handBackApp = false);
@@ -194,12 +201,10 @@ class MoonlightSession : public QObject {
                            const std::array<std::uint8_t, 11>& right)>;
     using PlayerLedsHandler =
         std::function<void(std::uint8_t controllerNumber, std::uint8_t ledMask)>;
-    using HdrModeHandler = std::function<void(bool enabled, const moonwire::HdrMetadata& meta)>;
     void setRumbleHandler(RumbleHandler handler);
     void setLedHandler(LedHandler handler);
     void setTriggerEffectsHandler(TriggerEffectsHandler handler);
     void setPlayerLedsHandler(PlayerLedsHandler handler);
-    void setHdrModeHandler(HdrModeHandler handler);
 
   signals:
     void linkStateChanged();
@@ -214,6 +219,8 @@ class MoonlightSession : public QObject {
     // code and read on the Qt thread, which reads as a race between the two.
     void controlLinkChanged(bool connected);
     void hostTerminated();
+    void hdrModeChanged(bool enabled);
+    void reconfigureFinished(bool ok);
 
   private:
     void dispatch(const moonlight::SessionEvent& event);
@@ -406,10 +413,16 @@ class MoonlightSession : public QObject {
         ~MediaPipeline();
     };
     void startMediaPipeline();
-    void stopMediaPipeline();
+    void stopMediaPipeline(bool clearExchange = true);
 
     bool playMode_ = false;
+    bool reconfiguring_ = false;
+    std::uint64_t reconfigureGen_ = 0ULL;
     std::atomic<bool> hdr10Active_{false};
+    std::atomic<std::uint16_t> hdrMaxLuminance_{1000U};
+    std::atomic<std::uint16_t> hdrMinLuminance_{50U};
+    std::atomic<std::uint16_t> hdrMaxCll_{1000U};
+    std::atomic<std::uint16_t> hdrMaxFall_{400U};
     moonrtsp::StreamConfig desiredPlayStream_{};
     moonrtsp::DescribeCaps describeCaps_{};
     std::uint32_t hostCodecModeSupport_ = 0U;
@@ -430,7 +443,6 @@ class MoonlightSession : public QObject {
         LedHandler led;
         TriggerEffectsHandler triggerEffects;
         PlayerLedsHandler playerLeds;
-        HdrModeHandler hdrMode;
     };
     thread::TrackedMutex handlersMtx_{"moonlight.handlers"};
     DirectHandlers handlersDraft_;

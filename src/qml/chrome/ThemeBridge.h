@@ -82,6 +82,8 @@ class ThemeBridge : public QObject {
     Q_PROPERTY(QColor sessionPillFill READ sessionPillFill NOTIFY paletteChanged)
     Q_PROPERTY(QColor sessionPillText READ sessionPillText NOTIFY paletteChanged)
     Q_PROPERTY(QColor micChipLive READ micChipLive NOTIFY paletteChanged)
+    Q_PROPERTY(QColor artScrim READ artScrim NOTIFY paletteChanged)
+    Q_PROPERTY(QColor artOnScrim READ artOnScrim NOTIFY paletteChanged)
     Q_PROPERTY(QColor shadowFloatingColor READ shadowFloatingColor NOTIFY paletteChanged)
     Q_PROPERTY(int shadowFloatingY READ shadowFloatingY NOTIFY paletteChanged)
     Q_PROPERTY(int shadowFloatingBlur READ shadowFloatingBlur NOTIFY paletteChanged)
@@ -152,6 +154,8 @@ class ThemeBridge : public QObject {
     QColor sessionPillFill() const;
     QColor sessionPillText() const;
     QColor micChipLive() const;
+    QColor artScrim() const;
+    QColor artOnScrim() const;
     QColor shadowFloatingColor() const;
     int shadowFloatingY() const;
     int shadowFloatingBlur() const;

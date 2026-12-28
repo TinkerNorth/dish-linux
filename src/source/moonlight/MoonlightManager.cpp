@@ -8,6 +8,7 @@
 #include "core/moonlight/MoonlightXml.h"
 #include "core/reducer/ForegroundDiscovery.h"
 #include "source/moonlight/MoonlightDiscovery.h"
+#include "source/http/HttpExchange.h"
 #include "source/moonlight/MoonlightLog.h"
 
 #include <QFutureWatcher>
@@ -35,6 +36,7 @@ QList<MoonlightApp> appsFromXml(const std::string& xml) {
         MoonlightApp app;
         app.id = QString::fromStdString(entry.id);
         app.title = QString::fromStdString(entry.title);
+        app.hdrSupported = entry.hdrSupported;
         apps.append(app);
     }
     return apps;
@@ -818,6 +820,10 @@ void MoonlightManager::wireSession(MoonlightSession* session, const QString& uui
         [this, host = uuid.toStdString()](std::uint8_t number, std::uint8_t ledMask) {
             if (playerLedsSink_) { playerLedsSink_(host, number, ledMask); }
         });
+    QObject::connect(session, &MoonlightSession::hdrModeChanged, this,
+                     [this, uuid](bool enabled) { emit playHdrModeChanged(uuid, enabled); });
+    QObject::connect(session, &MoonlightSession::reconfigureFinished, this,
+                     [this, uuid](bool ok) { emit playReconfigureFinished(uuid, ok); });
 }
 
 void MoonlightManager::fetchAppAsset(const QString& uuid, const QString& appId, AppAssetCb cb) {
@@ -832,9 +838,10 @@ void MoonlightManager::fetchAppAsset(const QString& uuid, const QString& appId, 
     query.addQueryItem(QStringLiteral("appid"), appId);
     query.addQueryItem(QStringLiteral("AssetType"), QStringLiteral("2"));
     query.addQueryItem(QStringLiteral("AssetIdx"), QStringLiteral("0"));
-    http_->getTls(host->address, host->httpsPort, QStringLiteral("/appasset"), query,
-                  host->serverCertPem,
-                  [cb = std::move(cb)](int status, const QByteArray& body) { cb(status, body); });
+    http_->getTls(
+        host->address, host->httpsPort, QStringLiteral("/appasset"), query, host->serverCertPem,
+        [cb = std::move(cb)](int status, const QByteArray& body) { cb(status, body); },
+        MoonlightHttp::kDefaultTimeoutMs, http::kArtMaxResponseBytes);
 }
 
 bool MoonlightManager::startPlayApp(const QString& uuid, const QString& appId,
@@ -856,6 +863,34 @@ bool MoonlightManager::startPlayApp(const QString& uuid, const QString& appId,
                              mediaPriority);
     emit rowsChanged();
     return true;
+}
+
+bool MoonlightManager::reconfigurePlayApp(const QString& uuid,
+                                          const moonrtsp::StreamConfig& streamConfig) {
+    if (uuid.isEmpty() || activePlayUuid_ != uuid) { return false; }
+    auto* session = sessions_.value(uuid, nullptr);
+    if (session == nullptr) { return false; }
+    const bool ok = session->reconfigurePlayStream(streamConfig);
+    if (ok) { emit rowsChanged(); }
+    return ok;
+}
+
+bool MoonlightManager::activePlayHdr10() const noexcept {
+    if (activePlayUuid_.isEmpty()) { return false; }
+    const auto* session = sessions_.value(activePlayUuid_, nullptr);
+    return session != nullptr && session->hdr10Active();
+}
+
+moonwire::HdrMetadata MoonlightManager::activePlayHdrMetadata() const noexcept {
+    if (activePlayUuid_.isEmpty()) { return {}; }
+    const auto* session = sessions_.value(activePlayUuid_, nullptr);
+    return session != nullptr ? session->hdrMetadata() : moonwire::HdrMetadata{};
+}
+
+bool MoonlightManager::activePlayReconfiguring() const noexcept {
+    if (activePlayUuid_.isEmpty()) { return false; }
+    const auto* session = sessions_.value(activePlayUuid_, nullptr);
+    return session != nullptr && session->isReconfiguring();
 }
 
 void MoonlightManager::stopPlayApp() {

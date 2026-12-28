@@ -348,6 +348,16 @@ HostDisplayDto HostDisplayDto::fromJson(const QJsonObject& obj) {
     return d;
 }
 
+HostEncoderDto HostEncoderDto::fromJson(const QJsonObject& obj) {
+    HostEncoderDto e;
+    e.codec = optString(obj, "codec").trimmed().toLower();
+    e.maxWidth = std::max(0, intOr(obj, "maxWidth", 0));
+    e.maxHeight = std::max(0, intOr(obj, "maxHeight", 0));
+    e.hdr10 = boolOr(obj, "hdr10", false);
+    e.chroma444 = boolOr(obj, "chroma444", false);
+    return e;
+}
+
 HostScreenCapabilitiesDto HostScreenCapabilitiesDto::fromJson(const QJsonObject& obj) {
     HostScreenCapabilitiesDto d;
     d.supported = boolOr(obj, "supported", false);
@@ -388,6 +398,50 @@ HostScreenCapabilitiesDto HostScreenCapabilitiesDto::fromJson(const QJsonObject&
     for (const auto& v : obj.value(QLatin1String("displays")).toArray()) {
         if (v.isObject()) { d.displays.append(HostDisplayDto::fromJson(v.toObject())); }
     }
+
+    for (const auto& v : obj.value(QLatin1String("codecs")).toArray()) {
+        if (v.isString()) {
+            const QString c = v.toString().trimmed().toLower();
+            if (!c.isEmpty() && !d.codecs.contains(c)) { d.codecs.append(c); }
+        }
+    }
+    for (const auto& v : obj.value(QLatin1String("encoders")).toArray()) {
+        if (v.isObject()) {
+            HostEncoderDto enc = HostEncoderDto::fromJson(v.toObject());
+            if (!enc.codec.isEmpty() && !d.codecs.contains(enc.codec)) {
+                d.codecs.append(enc.codec);
+            }
+            if (enc.chroma444) { d.chroma444 = true; }
+            if (enc.codec == QLatin1String("pyrowave")) { d.pyrowave = true; }
+            d.encoders.append(std::move(enc));
+        }
+    }
+    if (obj.contains(QLatin1String("chroma444"))) {
+        d.chroma444 = boolOr(obj, "chroma444", d.chroma444);
+    }
+    if (obj.contains(QLatin1String("pyrowave"))) {
+        d.pyrowave = boolOr(obj, "pyrowave", d.pyrowave);
+    }
+    d.virtualDisplayMaxWidth = std::max(0, intOr(obj, "virtualDisplayMaxWidth", 0));
+    d.virtualDisplayMaxHeight = std::max(0, intOr(obj, "virtualDisplayMaxHeight", 0));
+    d.virtualDisplayMaxRefreshHz = std::max(0, intOr(obj, "virtualDisplayMaxRefreshHz", 0));
+    d.physicalMaxRefreshHz = std::max(0, intOr(obj, "physicalMaxRefreshHz", 0));
+    d.liveReconfigureSupported = boolOr(obj, "liveReconfigureSupported", true);
+    for (const auto& v : obj.value(QLatin1String("pacingModes")).toArray()) {
+        if (v.isString()) {
+            const QString pm = v.toString().trimmed().toLower();
+            if (!pm.isEmpty() && !d.pacingModes.contains(pm)) { d.pacingModes.append(pm); }
+        }
+    }
+    d.hasD103Metadata =
+        obj.contains(QLatin1String("codecs")) || obj.contains(QLatin1String("encoders")) ||
+        obj.contains(QLatin1String("chroma444")) || obj.contains(QLatin1String("pyrowave")) ||
+        obj.contains(QLatin1String("virtualDisplayMaxWidth")) ||
+        obj.contains(QLatin1String("virtualDisplayMaxHeight")) ||
+        obj.contains(QLatin1String("virtualDisplayMaxRefreshHz")) ||
+        obj.contains(QLatin1String("physicalMaxRefreshHz")) ||
+        obj.contains(QLatin1String("liveReconfigureSupported")) ||
+        obj.contains(QLatin1String("pacingModes"));
 
     d.hasStrategyMetadata =
         !d.strategyConfigured.isEmpty() || !d.strategyActive.isEmpty() || !d.strategies.isEmpty() ||

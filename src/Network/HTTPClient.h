@@ -178,7 +178,8 @@ class HTTPClient : public QObject {
     void perform(const QString& url, const QByteArray& method, const QByteArray& body,
                  const QString& deviceId, const QString& hmacProof, const QString& acceptLanguage,
                  const QString& ifNoneMatch, std::function<void(const RawReply&)> done,
-                 int timeoutMs = kTimeoutMs, PinVerifier peerCheckOverride = {});
+                 int timeoutMs = kTimeoutMs, PinVerifier peerCheckOverride = {},
+                 std::size_t maxResponseBytes = 0U);
 
     static constexpr int kTimeoutMs = 5000;
 

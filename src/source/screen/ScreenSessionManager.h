@@ -22,6 +22,7 @@
 #include "core/screen/StreamQuickSettings.h"
 #include "core/screen/ViewerIdentity.h"
 #include "core/screen/ViewerLink.h"
+#include "source/screen/AppArtCache.h"
 #include "source/screen/ScreenAudioOutput.h"
 #include "source/screen/ScreenMediaReceiver.h"
 #include "source/screen/ScreenMpris.h"
@@ -31,6 +32,9 @@
 #include <QByteArray>
 #include <QHash>
 #include <QObject>
+#include <QPointer>
+#include <QScreen>
+#include <QSet>
 #include <QSocketNotifier>
 #include <QString>
 #include <QTimer>
@@ -90,6 +94,19 @@ class ScreenSessionManager : public QObject {
 
     // Wait-free frame exchange consumed by ScreenVideoItem on the QRhi thread.
     VideoFrameExchange* frameExchange() noexcept { return &frameExchange_; }
+
+    // Thread-safe artwork cache shared with QQuickAsyncImageProvider.
+    std::shared_ptr<AppArtCache> artCache() const noexcept { return artCache_; }
+
+    // Tracks the Play window's active QScreen* so display probing follows monitor
+    // moves and SteamOS dock/undock transitions instead of hardcoding primaryScreen().
+    void setActivePlayScreen(QScreen* screen);
+    dish::screen::DisplayProbeSnapshot currentDisplayProbe() const;
+    QString resolvedAutoDisplaySummary() const;
+    QVariantMap hostStreamCapabilitiesFor(const QString& pcId) const;
+    static models::ScreenWriteRequest
+    buildLiveQuickSettingsWrite(const dish::screen::ResolvedStreamSettings& resolved,
+                                bool clientChroma444Supported);
 
     // Direct C++ wakeup invoked on the GUI thread when a decoded video frame
     // arrives, bypassing per-frame QML JS signal dispatch.
@@ -163,9 +180,32 @@ class ScreenSessionManager : public QObject {
     bool canWakePc(const QString& connectionId) const;
     bool isWakingPc(const QString& connectionId) const;
 
-    // ── D-101 6-Control Stream Quick Settings ────────────────────────────────
+    // ── D-103 3-Tier Stream Settings Cascade & Live Reconfigure ──────────────
     dish::screen::StreamQuickSettings quickSettings() const;
     void setQuickSettings(const dish::screen::StreamQuickSettings& settings);
+    dish::screen::ResolvedStreamSettings resolvedStreamSettingsFor(const QString& pcId = QString(),
+                                                                   const QString& appId = QString(),
+                                                                   bool includeLive = false) const;
+    std::optional<dish::screen::StreamSettingsOverride> pcStreamOverride(const QString& pcId) const;
+    void setPcStreamOverride(const QString& pcId,
+                             const dish::screen::StreamSettingsOverride& overrideVal);
+    void resetPcStreamOverride(const QString& pcId);
+    bool hasPcStreamOverride(const QString& pcId) const;
+
+    std::optional<dish::screen::StreamSettingsOverride>
+    gameStreamOverride(const QString& pcId, const QString& appId) const;
+    void setGameStreamOverride(const QString& pcId, const QString& appId,
+                               const dish::screen::StreamSettingsOverride& overrideVal);
+    void resetGameStreamOverride(const QString& pcId, const QString& appId);
+    bool hasGameStreamOverride(const QString& pcId, const QString& appId) const;
+
+    std::optional<dish::screen::StreamSettingsOverride> liveSessionOverride() const {
+        return liveSessionOverride_;
+    }
+    void applyLiveStreamSettings(const dish::screen::StreamSettingsOverride& patch);
+    void resetLiveStreamSettings();
+    bool saveLiveSettingsForGame();
+    bool saveLiveSettingsForPc();
     void lowerBitrateForCongestion();
     void switchCodecToH264();
 
@@ -184,11 +224,14 @@ class ScreenSessionManager : public QObject {
     void sendPlayGuideButton();
     void releaseAllPlayKeys();
 
-    // ── D-99 App Library & Offline Artwork Cache ─────────────────────────────
+    // ── D-104 Rich App Library & Thread-Safe Offline Artwork Cache ───────────
     void refreshAppLibrary(const QString& connectionId);
+    bool isAppLibraryScanning(const QString& connectionId) const;
     QVariantList allAppsFor(const QString& connectionId) const;
-    QByteArray cachedAppArt(const QString& connectionId, const QString& appId) const;
-    void requestAppArt(const QString& connectionId, const QString& appId);
+    QByteArray cachedAppArt(const QString& connectionId, const QString& appId,
+                            const QString& variant = QStringLiteral("cover")) const;
+    void requestAppArt(const QString& connectionId, const QString& appId,
+                       const QString& variant = QStringLiteral("cover"));
 
     // ── D-98 Moonlight First-Class Play Support ──────────────────────────────
     bool isSatellitePlayOpen() const noexcept {
@@ -225,10 +268,19 @@ class ScreenSessionManager : public QObject {
         sleepResumeAppId_ = QStringLiteral("desktop");
         sleepResumeUntilMs_ = 999'999'999'999LL;
     }
+    void setActivePlayContextForTest(const QString& connId, const QString& appId) {
+        sleepResumeActive_ = true;
+        sleepResumeWasMoonlight_ = false;
+        sleepResumeConnId_ = connId;
+        sleepResumeAppId_ = appId;
+        sleepResumeUntilMs_ = 999'999'999'999LL;
+    }
 
   Q_SIGNALS:
     void stateChanged();
     void statsChanged();
+    void displayCapabilitiesChanged();
+    void streamSettingsChanged();
     void raisePlayWindowRequested();
 
   private:
@@ -238,6 +290,7 @@ class ScreenSessionManager : public QObject {
         QList<models::ScreenAppDto> rememberedApps;
         QList<models::ScreenAppDto> libraryApps;
         QString libraryEtag;
+        bool libraryScanning = false;
         std::optional<QString> pendingPlayAppId;
         std::optional<QString> wakePlayAppId;
         std::int64_t wakingUntilMs = 0;
@@ -290,11 +343,13 @@ class ScreenSessionManager : public QObject {
         bool releaseSent = false;
         std::uint32_t maxFrameBytes = 0U;
         QString videoCodec;
+        QString videoChroma;
         QString captureStrategy;
         int videoWidth = 0;
         int videoHeight = 0;
         int videoFps = 0;
         bool videoHdr10 = false;
+        int audioChannels = 0;
         StreamDescriptorMetadata metadata;
         struct LossSample {
             std::uint64_t shown = 0ULL;
@@ -358,7 +413,16 @@ class ScreenSessionManager : public QObject {
     void postSoundEndingToast(dish::screen::SoundEndNotice notice);
 
     dish::screen::ScreenSnapshot buildSnapshot(const QString& connectionId) const;
+    std::optional<models::HostScreenCapabilitiesDto> hostScreenCapsFor(const QString& pcId) const;
     models::ViewerOfferDto buildViewerOffer(const QString& connectionId, int mediaPort) const;
+    static QJsonObject
+    serializeQuickSettingsJson(const dish::screen::ResolvedStreamSettings& resolved,
+                               bool clientChroma444Supported);
+    void dispatchLiveStreamChange(const dish::screen::ResolvedStreamSettings& before,
+                                  const dish::screen::ResolvedStreamSettings& after);
+    void onDisplayTopologyChanged();
+    void hookScreenSignals(QScreen* screen);
+    QString currentPlayAppId() const;
     QString pcDisplayName(const QString& connectionId) const;
     QString formatStatusText(const dish::screen::PlayStatus& status) const;
     QString formatFixLabel(dish::screen::PlayStatusKind kind, bool& tonal) const;
@@ -377,6 +441,13 @@ class ScreenSessionManager : public QObject {
     QString activeMoonlightHostUuid_;
     QString activeMoonlightAppId_;
     QString activeMoonlightAppName_;
+    QString activeStreamAppId_;
+    QPointer<QScreen> activePlayScreen_;
+    std::optional<dish::screen::StreamSettingsOverride> liveSessionOverride_;
+    QString reconfigureStatus_; // "" | "applying" | "switching"
+    QString reconfigureNotice_;
+    std::int64_t reconfigureStartedMs_ = 0;
+    std::int64_t reconfigureNoticeUntilMs_ = 0;
     QString playInputMode_ = QStringLiteral("game");
     bool playInputModeUserOverride_ = false;
     std::uint16_t playInputSeq_ = 0U;
@@ -389,7 +460,7 @@ class ScreenSessionManager : public QObject {
     std::int64_t sleepResumeUntilMs_ = 0;
     std::uint32_t lastSyncedCursorVer_ = 0U;
 
-    QHash<QString, QByteArray> artCache_; // key = connId + "/" + appId
+    std::shared_ptr<AppArtCache> artCache_;
     QSet<QString> artInFlight_;
 
     dish::screen::ViewerIdentity identity_;
