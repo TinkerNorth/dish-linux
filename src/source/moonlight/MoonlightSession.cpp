@@ -965,7 +965,7 @@ void MoonlightSession::startMediaPipeline() {
                                : dish::screen::kSoundChannels;
     pipe->audio = std::make_unique<screen::ScreenAudioOutput>(
         *pipe->soundLink, screen::ScreenAudioOutput::DeviceLostCallback{}, mediaPriority_,
-        pipe->audioWakeFd, ch);
+        pipe->audioWakeFd, ch, screen::ScreenAudioOutput::EndpointLossPolicy::AlwaysRecover);
     (void)pipe->audio->start(false);
 
     MoonlightMediaReceiver::Config rxCfg;

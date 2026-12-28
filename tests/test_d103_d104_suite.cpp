@@ -1208,3 +1208,62 @@ TEST_CASE("D-103 computeStreamOptionSupport intersects client and host capabilit
     CHECK_FALSE(unknownHost.codecPyrowave);
     CHECK_FALSE(unknownHost.chroma444);
 }
+
+TEST_CASE("Audio stream soundStrategy cascade, FastPath1 classification, store round-trip, "
+          "Satellite Auto bitrate estimate, and ScreenAudioOutput recovery policy",
+          "[d103][audio][bitrate]") {
+    using namespace dish::screen;
+    using Policy = dish::source::screen::ScreenAudioOutput::EndpointLossPolicy;
+
+    DisplayProbeSnapshot display{};
+    display.width = 2560;
+    display.height = 1440;
+    display.refreshHz = 120;
+    display.av1Supported = false;
+    display.hevcSupported = true;
+
+    const auto base = resolveStreamSettings(display, StreamQuickSettings{});
+    CHECK(base.effective.soundStrategy == SoundStrategyPreference::Auto);
+    CHECK(base.resolvedSatelliteAutoBitrate.floorMbps == 2);
+    CHECK(base.resolvedSatelliteAutoBitrate.startMbps > 2);
+    CHECK(base.resolvedSatelliteAutoBitrate.ceilingMbps <= 150);
+    CHECK(base.resolvedSatelliteAutoBitrate.ceilingMbps >=
+          base.resolvedSatelliteAutoBitrate.startMbps);
+
+    StreamSettingsOverride liveSound;
+    liveSound.soundStrategy = SoundStrategyPreference::LoopbackShared;
+    const auto next = resolveStreamSettings(display, StreamQuickSettings{}, std::nullopt,
+                                            std::nullopt, liveSound);
+    CHECK(next.effective.soundStrategy == SoundStrategyPreference::LoopbackShared);
+    CHECK(next.source.soundStrategy == StreamSettingsTier::LiveSession);
+    CHECK(classifyLiveReconfigurePath(base.effective, next.effective, false) ==
+          LiveReconfigurePath::FastPath1);
+
+    // QuickSettings JSON serialization includes soundStrategy.
+    const auto req = dish::source::screen::ScreenSessionManager::buildLiveQuickSettingsWrite(
+        next, /*clientChroma444Supported=*/false);
+    REQUIRE(req.quickSettings.has_value());
+    CHECK(req.quickSettings->value(QStringLiteral("soundStrategy")).toString() ==
+          QLatin1String("loopback_shared"));
+
+    // Store persistence round-trip.
+    QTemporaryDir tmp;
+    REQUIRE(tmp.isValid());
+    auto settings = std::make_unique<QSettings>(tmp.filePath(QStringLiteral("sound.ini")),
+                                                QSettings::IniFormat);
+    dish::source::StreamQuickSettingsStore store(std::move(settings));
+    store.setPcOverride(QStringLiteral("pc-1"), liveSound);
+    const auto loaded = store.pcOverride(QStringLiteral("pc-1"));
+    REQUIRE(loaded.has_value());
+    REQUIRE(loaded->soundStrategy.has_value());
+    CHECK(*loaded->soundStrategy == SoundStrategyPreference::LoopbackShared);
+
+    // ScreenAudioOutput endpoint recovery policy.
+    CHECK(dish::source::screen::ScreenAudioOutput::shouldAttemptReopen(Policy::RecoverOrStop, 0));
+    CHECK(dish::source::screen::ScreenAudioOutput::shouldAttemptReopen(Policy::RecoverOrStop, 1));
+    CHECK_FALSE(
+        dish::source::screen::ScreenAudioOutput::shouldAttemptReopen(Policy::RecoverOrStop, 2));
+    CHECK(dish::source::screen::ScreenAudioOutput::shouldAttemptReopen(Policy::AlwaysRecover, 5));
+    CHECK_FALSE(
+        dish::source::screen::ScreenAudioOutput::shouldAttemptReopen(Policy::StopImmediately, 0));
+}

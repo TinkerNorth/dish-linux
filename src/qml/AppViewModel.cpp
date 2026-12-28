@@ -4429,6 +4429,8 @@ QVariantMap streamSettingsToVariantMap(const dish::screen::StreamQuickSettings& 
     m.insert(QStringLiteral("chroma"),
              QString::fromLatin1(dish::screen::chromaWireToken(s.chroma).data()));
     m.insert(QStringLiteral("audioChannels"), s.audioChannels);
+    m.insert(QStringLiteral("soundStrategy"),
+             QString::fromLatin1(dish::screen::soundStrategyWireToken(s.soundStrategy).data()));
     m.insert(QStringLiteral("displayStrategy"),
              QString::fromLatin1(dish::screen::displayStrategyWireToken(s.displayStrategy).data()));
     m.insert(QStringLiteral("sessionMode"),
@@ -4455,6 +4457,8 @@ QVariantMap provenanceToVariantMap(const dish::screen::StreamFieldProvenance& p)
              QString::fromLatin1(dish::screen::streamSettingsTierToken(p.chroma).data()));
     m.insert(QStringLiteral("audioChannels"),
              QString::fromLatin1(dish::screen::streamSettingsTierToken(p.audioChannels).data()));
+    m.insert(QStringLiteral("soundStrategy"),
+             QString::fromLatin1(dish::screen::streamSettingsTierToken(p.soundStrategy).data()));
     m.insert(QStringLiteral("displayStrategy"),
              QString::fromLatin1(dish::screen::streamSettingsTierToken(p.displayStrategy).data()));
     m.insert(QStringLiteral("sessionMode"),
@@ -4473,6 +4477,7 @@ QVariantMap overrideCustomFieldsMap(const std::optional<dish::screen::StreamSett
     m.insert(QStringLiteral("codec"), has && ov->codec.has_value());
     m.insert(QStringLiteral("chroma"), has && ov->chroma.has_value());
     m.insert(QStringLiteral("audioChannels"), has && ov->audioChannels.has_value());
+    m.insert(QStringLiteral("soundStrategy"), has && ov->soundStrategy.has_value());
     m.insert(QStringLiteral("displayStrategy"), has && ov->displayStrategy.has_value());
     m.insert(QStringLiteral("sessionMode"), has && ov->sessionMode.has_value());
     return m;
@@ -4524,6 +4529,10 @@ void applyMapToGlobalSettings(dish::screen::StreamQuickSettings& s, const QVaria
     }
     if (map.contains(QStringLiteral("audioChannels"))) {
         s.audioChannels = map.value(QStringLiteral("audioChannels")).toInt();
+    }
+    if (map.contains(QStringLiteral("soundStrategy"))) {
+        s.soundStrategy = dish::screen::parseSoundStrategy(
+            map.value(QStringLiteral("soundStrategy")).toString().toStdString());
     }
     // Host virtual/physical display strategy and game/desktop input mode.
     if (map.contains(QStringLiteral("displayStrategy"))) {
@@ -4633,6 +4642,14 @@ dish::screen::StreamSettingsOverride applyPatchToOverride(dish::screen::StreamSe
             ov.audioChannels = v.toInt();
         }
     }
+    if (map.contains(QStringLiteral("soundStrategy"))) {
+        const QVariant v = map.value(QStringLiteral("soundStrategy"));
+        if (isInheritSentinel(v)) {
+            ov.soundStrategy.reset();
+        } else {
+            ov.soundStrategy = dish::screen::parseSoundStrategy(v.toString().toStdString());
+        }
+    }
     // Host virtual/physical display strategy and game/desktop input mode.
     if (map.contains(QStringLiteral("displayStrategy"))) {
         const QVariant v = map.value(QStringLiteral("displayStrategy"));
@@ -4737,6 +4754,14 @@ QVariantMap allowedStreamOptionsMap(const dish::screen::DisplayProbeSnapshot& di
     return out;
 }
 
+void attachResolvedBitrateMeta(QVariantMap& m, const dish::screen::ResolvedStreamSettings& r) {
+    m.insert(QStringLiteral("resolvedWidth"), r.resolvedWidth);
+    m.insert(QStringLiteral("resolvedHeight"), r.resolvedHeight);
+    m.insert(QStringLiteral("resolvedFps"), r.resolvedFps);
+    m.insert(QStringLiteral("autoBitrateStartMbps"), r.resolvedSatelliteAutoBitrate.startMbps);
+    m.insert(QStringLiteral("autoBitrateCeilingMbps"), r.resolvedSatelliteAutoBitrate.ceilingMbps);
+}
+
 } // namespace
 
 QString AppViewModel::resolvedAutoDisplaySummary() const {
@@ -4769,7 +4794,15 @@ QVariantMap AppViewModel::displayCapabilities() const {
 }
 
 QVariantMap AppViewModel::globalStreamSettings() const {
-    return streamSettingsToVariantMap(model_->quickSettingsStore()->global());
+    const auto display = model_->screenManager() != nullptr
+                             ? model_->screenManager()->currentDisplayProbe()
+                             : dish::screen::DisplayProbeSnapshot{};
+    const auto resolved =
+        dish::screen::resolveStreamSettings(display, model_->quickSettingsStore()->global());
+    QVariantMap m = streamSettingsToVariantMap(resolved.effective);
+    attachResolvedBitrateMeta(m, resolved);
+    m.insert(QStringLiteral("isMoonlight"), false);
+    return m;
 }
 
 QVariantMap AppViewModel::liveStreamSettings() const {
@@ -4784,6 +4817,8 @@ QVariantMap AppViewModel::liveStreamSettings() const {
     const auto liveOv = model_->screenManager()->liveSessionOverride();
 
     QVariantMap m = streamSettingsToVariantMap(resolved.effective);
+    attachResolvedBitrateMeta(m, resolved);
+    m.insert(QStringLiteral("isMoonlight"), ws.value(QStringLiteral("isMoonlight")).toBool());
     m.insert(QStringLiteral("sources"), provenanceToVariantMap(resolved.source));
     m.insert(QStringLiteral("inherited"), streamSettingsToVariantMap(inherited.effective));
     m.insert(QStringLiteral("customFields"), overrideCustomFieldsMap(liveOv));
@@ -4855,6 +4890,8 @@ QVariantMap AppViewModel::pcStreamSettings(const QString& pcId) const {
     const auto resolved = dish::screen::resolveStreamSettings(display, global, pcOv);
 
     QVariantMap m = streamSettingsToVariantMap(resolved.effective);
+    attachResolvedBitrateMeta(m, resolved);
+    m.insert(QStringLiteral("isMoonlight"), isMoonlightHost(pcId));
     m.insert(QStringLiteral("sources"), provenanceToVariantMap(resolved.source));
     m.insert(QStringLiteral("inherited"), streamSettingsToVariantMap(inherited.effective));
     m.insert(QStringLiteral("customFields"), overrideCustomFieldsMap(pcOv));
@@ -4909,6 +4946,8 @@ QVariantMap AppViewModel::gameStreamSettings(const QString& pcId, const QString&
     const auto resolved = dish::screen::resolveStreamSettings(display, global, pcOv, gameOv);
 
     QVariantMap m = streamSettingsToVariantMap(resolved.effective);
+    attachResolvedBitrateMeta(m, resolved);
+    m.insert(QStringLiteral("isMoonlight"), isMoonlightHost(pcId));
     m.insert(QStringLiteral("sources"), provenanceToVariantMap(resolved.source));
     m.insert(QStringLiteral("inherited"), streamSettingsToVariantMap(inherited.effective));
     m.insert(QStringLiteral("customFields"), overrideCustomFieldsMap(gameOv));
@@ -5293,6 +5332,12 @@ void AppViewModel::toggleSoundHere(const QString& connectionId) {
 void AppViewModel::setScreenSoundRoute(const QString& connectionId, const QString& route) {
     if (model_->screenManager() != nullptr) {
         model_->screenManager()->setSoundRoute(connectionId, route);
+    }
+}
+
+void AppViewModel::setScreenSoundLocalMuted(const QString& connectionId, bool muted) {
+    if (model_->screenManager() != nullptr) {
+        model_->screenManager()->setLocalSoundMuted(connectionId, muted);
     }
 }
 

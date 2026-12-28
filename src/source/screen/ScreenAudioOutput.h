@@ -50,11 +50,33 @@ constexpr const char* audioOutputBackendName(AudioOutputBackend backend) noexcep
 
 class ScreenAudioOutput {
   public:
+    enum class EndpointLossPolicy : std::uint8_t {
+        // Reopens transiently lost PipeWire/SDL streams (e.g. HDMI mode/EDID switches)
+        // up to a bounded retry count before reporting device loss.
+        RecoverOrStop,
+        // Keeps retrying backend reopen across endpoint/HDMI switches (Moonlight).
+        AlwaysRecover,
+        // Reports device loss immediately without attempting reopen.
+        StopImmediately,
+    };
+
+    static constexpr int kMaxTransientRecoverAttempts = 2;
+
+    static constexpr bool shouldAttemptReopen(EndpointLossPolicy policy,
+                                              int failedAttempts) noexcept {
+        if (policy == EndpointLossPolicy::AlwaysRecover) { return true; }
+        if (policy == EndpointLossPolicy::RecoverOrStop) {
+            return failedAttempts < kMaxTransientRecoverAttempts;
+        }
+        return false;
+    }
+
     using DeviceLostCallback = std::function<void()>;
 
     ScreenAudioOutput(dish::screen::SoundLink& link, DeviceLostCallback onDeviceLost = {},
                       PriorityRequester* priority = nullptr, int externalWakeFd = -1,
-                      std::size_t channels = dish::screen::kSoundChannels);
+                      std::size_t channels = dish::screen::kSoundChannels,
+                      EndpointLossPolicy lossPolicy = EndpointLossPolicy::RecoverOrStop);
     ~ScreenAudioOutput();
 
     ScreenAudioOutput(const ScreenAudioOutput&) = delete;
@@ -77,6 +99,14 @@ class ScreenAudioOutput {
     void onSdlAudioDeviceRemoved(std::uint32_t deviceId) noexcept;
 
     AudioOutputBackend backend() const noexcept { return backend_.load(std::memory_order_acquire); }
+    bool isPlaying() const noexcept {
+        return backend() != AudioOutputBackend::None &&
+               !localMuted_.load(std::memory_order_acquire);
+    }
+    void setLocalMuted(bool muted) noexcept { localMuted_.store(muted, std::memory_order_release); }
+    bool isLocalMuted() const noexcept { return localMuted_.load(std::memory_order_acquire); }
+    std::size_t waitingFrames() const noexcept { return playback_.waitingFrames(); }
+    std::uint32_t wantedFrames() const noexcept { return playback_.wantedFrames(); }
     std::uint32_t underruns() const noexcept { return playback_.timesDry(); }
     std::size_t channels() const noexcept { return channels_; }
     double driftRatio() const noexcept { return playback_.currentDriftRatio(); }
@@ -86,6 +116,7 @@ class ScreenAudioOutput {
     bool openBackend(bool headlessManual) noexcept;
     void closeBackend() noexcept;
     void handleDeviceLost() noexcept;
+    void notifyDeviceLostOnce() noexcept;
 
     static void pipeWirePullThunk(void* userdata, std::int16_t* dst, std::size_t frames) noexcept;
     static void pipeWireLostThunk(void* userdata) noexcept;
@@ -95,12 +126,15 @@ class ScreenAudioOutput {
     DeviceLostCallback onDeviceLost_;
     PriorityRequester* priority_ = nullptr;
     std::size_t channels_ = dish::screen::kSoundChannels;
+    EndpointLossPolicy lossPolicy_ = EndpointLossPolicy::RecoverOrStop;
 
     dish::screen::PlaybackBuffer playback_;
     dish::screen::SoundDecoder decoder_;
     int wakeFd_ = -1;
     bool ownsWakeFd_ = true;
     std::atomic<bool> stopping_{false};
+    std::atomic<bool> localMuted_{false};
+    std::atomic<bool> reopenRequested_{false};
     std::atomic<bool> deviceLostNotified_{false};
     std::atomic<AudioOutputBackend> backend_{AudioOutputBackend::None};
     std::thread decodeThread_;

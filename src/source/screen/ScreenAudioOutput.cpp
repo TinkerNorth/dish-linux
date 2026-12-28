@@ -21,6 +21,7 @@ namespace {
 
 constexpr int kDecodePollMs = 5;
 constexpr auto kSdlDeviceWatchStep = std::chrono::milliseconds(200);
+constexpr auto kReopenBackoffStep = std::chrono::milliseconds(120);
 
 int sdlEventWatchThunk(void* userdata, SDL_Event* event) noexcept {
     auto* self = static_cast<ScreenAudioOutput*>(userdata);
@@ -35,10 +36,11 @@ int sdlEventWatchThunk(void* userdata, SDL_Event* event) noexcept {
 
 ScreenAudioOutput::ScreenAudioOutput(dish::screen::SoundLink& link, DeviceLostCallback onDeviceLost,
                                      PriorityRequester* priority, int externalWakeFd,
-                                     std::size_t channels)
+                                     std::size_t channels, EndpointLossPolicy lossPolicy)
     : link_(link), onDeviceLost_(std::move(onDeviceLost)), priority_(priority),
-      channels_(dish::screen::clampSoundChannels(channels)), playback_(channels_),
-      decoder_(playback_, channels_), wakeFd_(externalWakeFd >= 0 ? externalWakeFd : openWakeFd()),
+      channels_(dish::screen::clampSoundChannels(channels)), lossPolicy_(lossPolicy),
+      playback_(channels_), decoder_(playback_, channels_),
+      wakeFd_(externalWakeFd >= 0 ? externalWakeFd : openWakeFd()),
       ownsWakeFd_(externalWakeFd < 0) {}
 
 ScreenAudioOutput::~ScreenAudioOutput() {
@@ -78,13 +80,25 @@ void ScreenAudioOutput::pullSamples(std::int16_t* dstInterleavedStereo,
     const thread::ScopedThreadRole role(thread::ThreadRole::ScreenAudio);
     if (dstInterleavedStereo == nullptr || frames == 0U) { return; }
     playback_.play(dstInterleavedStereo, frames);
+    if (localMuted_.load(std::memory_order_acquire)) {
+        std::memset(dstInterleavedStereo, 0, frames * channels_ * sizeof(std::int16_t));
+    }
+}
+
+void ScreenAudioOutput::notifyDeviceLostOnce() noexcept {
+    if (!deviceLostNotified_.exchange(true, std::memory_order_acq_rel)) {
+        if (onDeviceLost_) { onDeviceLost_(); }
+    }
 }
 
 void ScreenAudioOutput::handleDeviceLost() noexcept {
     if (stopping_.load(std::memory_order_acquire)) { return; }
-    if (!deviceLostNotified_.exchange(true, std::memory_order_acq_rel)) {
-        if (onDeviceLost_) { onDeviceLost_(); }
+    if (backend() != AudioOutputBackend::ManualTest && shouldAttemptReopen(lossPolicy_, 0)) {
+        reopenRequested_.store(true, std::memory_order_release);
+        wake();
+        return;
     }
+    notifyDeviceLostOnce();
 }
 
 bool ScreenAudioOutput::openBackend(bool headlessManual) noexcept {
@@ -151,6 +165,7 @@ bool ScreenAudioOutput::start(bool headlessManual) {
     if (wakeFd_ < 0 || !decoder_.isReady() || decodeThread_.joinable()) { return false; }
     playback_.clear();
     decoder_.forget();
+    reopenRequested_.store(false, std::memory_order_release);
     deviceLostNotified_.store(false, std::memory_order_release);
     stopping_.store(false, std::memory_order_release);
 
@@ -174,8 +189,32 @@ void ScreenAudioOutput::decodeLoop() noexcept {
     if (priority_ != nullptr) { priority_->request(thread::ThreadRole::ScreenAudio); }
 
     auto lastDeviceWatch = std::chrono::steady_clock::now();
+    auto nextReopenAt = std::chrono::steady_clock::time_point::min();
+    int consecutiveReopenFailures = 0;
     dish::screen::SoundPacket packet;
     while (!stopping_.load(std::memory_order_acquire)) {
+        if (reopenRequested_.load(std::memory_order_acquire)) {
+            const auto now = std::chrono::steady_clock::now();
+            if (now >= nextReopenAt) {
+                reopenRequested_.store(false, std::memory_order_release);
+                closeBackend();
+                playback_.clear();
+                decoder_.forget();
+                if (!stopping_.load(std::memory_order_acquire) && openBackend(false)) {
+                    consecutiveReopenFailures = 0;
+                    nextReopenAt = std::chrono::steady_clock::time_point::min();
+                } else if (!stopping_.load(std::memory_order_acquire)) {
+                    ++consecutiveReopenFailures;
+                    if (shouldAttemptReopen(lossPolicy_, consecutiveReopenFailures)) {
+                        nextReopenAt = now + kReopenBackoffStep;
+                        reopenRequested_.store(true, std::memory_order_release);
+                    } else {
+                        notifyDeviceLostOnce();
+                    }
+                }
+            }
+        }
+
         bool drainedAny = false;
         while (link_.packets.pop(&packet, 1U) == 1U) {
             decoder_.take(packet);
@@ -200,8 +239,10 @@ void ScreenAudioOutput::decodeLoop() noexcept {
         pfd.fd = wakeFd_;
         pfd.events = POLLIN;
         // In PipeWire / ManualTest mode, device loss arrives via callback and
-        // audio packets ring wakeFd_ — sleep without periodic 200 Hz wakeups.
-        const int pollTimeoutMs = (devId != 0U) ? kDecodePollMs : -1;
+        // audio packets ring wakeFd_ — sleep without periodic 200 Hz wakeups
+        // unless a bounded transient reopen retry is armed.
+        const bool pendingReopen = reopenRequested_.load(std::memory_order_acquire);
+        const int pollTimeoutMs = (devId != 0U) ? kDecodePollMs : (pendingReopen ? 50 : -1);
         const int rc = ::poll(&pfd, 1, pollTimeoutMs);
         if (rc > 0 && (static_cast<unsigned>(pfd.revents) & static_cast<unsigned>(POLLIN)) != 0U) {
             drainWakeFd(wakeFd_);

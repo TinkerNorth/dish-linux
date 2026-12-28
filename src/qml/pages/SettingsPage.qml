@@ -74,6 +74,31 @@ Kit.Page {
         { value: 150000, label: qsTr("150 Mbps") },
         { value: 250000, label: qsTr("250 Mbps") }
     ]
+    property bool streamBitrateGuideExpanded: false
+    readonly property string streamBitrateExplanationText: {
+        const s = App.globalStreamSettings || ({});
+        const kbps = Number(s.maxBitrateKbps || 0);
+        if (kbps <= 0) {
+            const ceil = Number(s.autoBitrateCeilingMbps || 150);
+            const start = Number(s.autoBitrateStartMbps || 15);
+            const w = Number(s.resolvedWidth || 1920);
+            const h = Number(s.resolvedHeight || 1080);
+            const fps = Number(s.resolvedFps || 60);
+            return qsTr("Auto adapts between 2 and %1 Mbps (starting near %2 Mbps for %3x%4 at %5 Hz). It lowers during congestion and caps at 150 Mbps.")
+                .arg(ceil).arg(start).arg(w).arg(h).arg(fps);
+        }
+        if (kbps <= 10000)
+            return qsTr("10 Mbps upper cap. Best for weak Wi-Fi or cellular links. Still adapts down to 2 Mbps during congestion.");
+        if (kbps <= 25000)
+            return qsTr("25 Mbps upper cap. Fits 720p to 1080p at 60 Hz on busy Wi-Fi. Still adapts down to 2 Mbps during congestion.");
+        if (kbps <= 50000)
+            return qsTr("50 Mbps upper cap. Fits 1080p at 120 Hz or 1440p at 60 Hz on strong Wi-Fi. Still adapts down to 2 Mbps during congestion.");
+        if (kbps <= 100000)
+            return qsTr("100 Mbps upper cap. Fits 1440p at 120 to 144 Hz or 4K at 60 Hz over fast Wi-Fi or Ethernet. Still adapts down to 2 Mbps during congestion.");
+        if (kbps <= 150000)
+            return qsTr("150 Mbps upper cap. Matches Auto's maximum ceiling for 4K at 120 Hz or HDR over Gigabit Ethernet. Still adapts down to 2 Mbps during congestion.");
+        return qsTr("250 Mbps upper cap. Raises the ceiling above Auto's 150 Mbps limit for 4K at 120 to 240 Hz, HDR, or 4:4:4 over wired LAN. Still adapts down to 2 Mbps during congestion.");
+    }
     readonly property var streamPacingOptions: [
         { value: "lowest_latency", label: qsTr("Lowest latency") },
         { value: "balanced",       label: qsTr("Balanced") },
@@ -760,19 +785,103 @@ Kit.Page {
                         }
 
                         // 4. Bitrate
-                        GridLayout {
+                        ColumnLayout {
                             Layout.fillWidth: true
-                            columns: settingsPage.compactRows ? 1 : 2
-                            columnSpacing: Tokens.s6
-                            rowSpacing: Tokens.s2
-                            Label { Layout.fillWidth: true; text: qsTr("Bitrate"); color: Theme.onSurface; font.pixelSize: Tokens.textBase }
-                            Kit.ComboButton {
-                                objectName: "settingsStreamBitrateCombo"
-                                Layout.alignment: settingsPage.compactRows ? Qt.AlignLeft : Qt.AlignRight
-                                options: settingsPage.optionLabels(settingsPage.streamBitrateOptions)
-                                value: settingsPage.labelForValue(settingsPage.streamBitrateOptions, Number(App.globalStreamSettings.maxBitrateKbps || 0))
-                                onPicked: function (lbl) {
-                                    App.setGlobalStreamSettings({ maxBitrateKbps: settingsPage.valueForLabel(settingsPage.streamBitrateOptions, lbl) });
+                            spacing: Tokens.s2
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: settingsPage.compactRows ? 1 : 2
+                                columnSpacing: Tokens.s6
+                                rowSpacing: Tokens.s2
+                                Label { Layout.fillWidth: true; text: qsTr("Bitrate"); color: Theme.onSurface; font.pixelSize: Tokens.textBase }
+                                Kit.ComboButton {
+                                    objectName: "settingsStreamBitrateCombo"
+                                    Layout.alignment: settingsPage.compactRows ? Qt.AlignLeft : Qt.AlignRight
+                                    options: settingsPage.optionLabels(settingsPage.streamBitrateOptions)
+                                    value: settingsPage.labelForValue(settingsPage.streamBitrateOptions, Number(App.globalStreamSettings.maxBitrateKbps || 0))
+                                    onPicked: function (lbl) {
+                                        App.setGlobalStreamSettings({ maxBitrateKbps: settingsPage.valueForLabel(settingsPage.streamBitrateOptions, lbl) });
+                                    }
+                                }
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: settingsPage.streamBitrateExplanationText
+                                color: Theme.muted
+                                font.pixelSize: Tokens.textDetail
+                                wrapMode: Text.WordWrap
+                            }
+                            Kit.TextButton {
+                                objectName: "settingsStreamBitrateGuideToggle"
+                                text: settingsPage.streamBitrateGuideExpanded
+                                      ? qsTr("Hide bitrate guide")
+                                      : qsTr("What each bitrate means")
+                                onClicked: settingsPage.streamBitrateGuideExpanded = !settingsPage.streamBitrateGuideExpanded
+                            }
+                            Rectangle {
+                                visible: settingsPage.streamBitrateGuideExpanded
+                                Layout.fillWidth: true
+                                implicitHeight: settingsBitrateGuideCol.implicitHeight + Tokens.s8
+                                radius: Tokens.radiusControl
+                                color: Theme.surfaceDim
+                                border.width: 1
+                                border.color: Theme.outlineSubtle
+
+                                ColumnLayout {
+                                    id: settingsBitrateGuideCol
+                                    anchors.fill: parent
+                                    anchors.margins: Tokens.s4
+                                    spacing: Tokens.s2
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: qsTr("Auto: Adapts live from 2 to 150 Mbps based on resolution, frame rate, codec, and network headroom (Moonlight picks a fixed target).")
+                                        color: Theme.onSurface
+                                        font.pixelSize: Tokens.textDetail
+                                        wrapMode: Text.WordWrap
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: qsTr("10 Mbps: Weak Wi-Fi or cellular cap.")
+                                        color: Theme.muted
+                                        font.pixelSize: Tokens.textDetail
+                                        wrapMode: Text.WordWrap
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: qsTr("25 Mbps: Busy Wi-Fi cap for 720p to 1080p at 60 Hz.")
+                                        color: Theme.muted
+                                        font.pixelSize: Tokens.textDetail
+                                        wrapMode: Text.WordWrap
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: qsTr("50 Mbps: Strong Wi-Fi cap for 1080p at 120 Hz or 1440p at 60 Hz.")
+                                        color: Theme.muted
+                                        font.pixelSize: Tokens.textDetail
+                                        wrapMode: Text.WordWrap
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: qsTr("100 Mbps: Fast Wi-Fi or Ethernet cap for 1440p at 120 to 144 Hz or 4K at 60 Hz.")
+                                        color: Theme.muted
+                                        font.pixelSize: Tokens.textDetail
+                                        wrapMode: Text.WordWrap
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: qsTr("150 Mbps: Matches Auto's upper ceiling for 4K at 120 Hz or HDR on Gigabit Ethernet.")
+                                        color: Theme.muted
+                                        font.pixelSize: Tokens.textDetail
+                                        wrapMode: Text.WordWrap
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: qsTr("250 Mbps: Raises the cap above Auto's 150 Mbps ceiling for 4K at 120 to 240 Hz, HDR, or 4:4:4 over wired LAN.")
+                                        color: Theme.muted
+                                        font.pixelSize: Tokens.textDetail
+                                        wrapMode: Text.WordWrap
+                                    }
                                 }
                             }
                         }

@@ -662,7 +662,7 @@ Kit.Page {
                             Label {
                                 Layout.fillWidth: true
                                 text: qsTr("Protocol")
-                                color: Theme.onSurface
+                                color: Theme.muted
                                 font.pixelSize: Tokens.textBase
                             }
                             Label {
@@ -670,7 +670,7 @@ Kit.Page {
                                 text: page.detail.settledProtocolVersion && Number(page.detail.settledProtocolVersion) > 0
                                       ? qsTr("v%1").arg(page.detail.settledProtocolVersion)
                                       : qsTr("Unknown")
-                                color: Theme.muted
+                                color: Theme.onSurface
                                 font.family: Tokens.monoFamily
                                 font.pixelSize: Tokens.textDetail
                             }
@@ -685,7 +685,7 @@ Kit.Page {
                             Label {
                                 Layout.fillWidth: true
                                 text: qsTr("Backend")
-                                color: Theme.onSurface
+                                color: Theme.muted
                                 font.pixelSize: Tokens.textBase
                             }
                             Label {
@@ -707,7 +707,7 @@ Kit.Page {
                                     }
                                     return name;
                                 }
-                                color: Theme.muted
+                                color: Theme.onSurface
                                 font.family: Tokens.monoFamily
                                 font.pixelSize: Tokens.textDetail
                             }
@@ -723,13 +723,13 @@ Kit.Page {
                             Label {
                                 Layout.fillWidth: true
                                 text: qsTr("Session counters")
-                                color: Theme.onSurface
+                                color: Theme.muted
                                 font.pixelSize: Tokens.textBase
                             }
                             Label {
                                 Layout.fillWidth: page.compactRows
                                 text: page.telemetryCountersText()
-                                color: Theme.muted
+                                color: Theme.onSurface
                                 font.family: Tokens.monoFamily
                                 font.pixelSize: Tokens.textDetail
                                 font.features: ({ "tnum": 1 })

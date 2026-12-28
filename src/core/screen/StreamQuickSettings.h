@@ -69,6 +69,12 @@ enum class DisplayStrategyPreference : std::uint8_t {
     PhysicalMonitor = 2,
 };
 
+enum class SoundStrategyPreference : std::uint8_t {
+    Auto = 0,
+    VirtualSink = 1,
+    LoopbackShared = 2,
+};
+
 enum class SessionModePreference : std::uint8_t {
     Auto = 0,
     Game = 1,
@@ -253,6 +259,24 @@ inline DisplayStrategyPreference parseDisplayStrategy(std::string_view s) noexce
     return DisplayStrategyPreference::Auto;
 }
 
+inline constexpr std::string_view soundStrategyWireToken(SoundStrategyPreference s) noexcept {
+    switch (s) {
+    case SoundStrategyPreference::VirtualSink:
+        return "virtual_sink";
+    case SoundStrategyPreference::LoopbackShared:
+        return "loopback_shared";
+    case SoundStrategyPreference::Auto:
+    default:
+        return "auto";
+    }
+}
+
+inline SoundStrategyPreference parseSoundStrategy(std::string_view s) noexcept {
+    if (s == "virtual_sink" || s == "virtual") { return SoundStrategyPreference::VirtualSink; }
+    if (s == "loopback_shared" || s == "shared") { return SoundStrategyPreference::LoopbackShared; }
+    return SoundStrategyPreference::Auto;
+}
+
 inline constexpr std::string_view sessionModeWireToken(SessionModePreference m) noexcept {
     switch (m) {
     case SessionModePreference::Game:
@@ -341,6 +365,7 @@ struct StreamQuickSettings {
     CodecPreference codec = CodecPreference::Auto;
     ChromaSubsampling chroma = ChromaSubsampling::Yuv420;
     int audioChannels = 0; // 0 = Auto, 2 = Stereo, 6 = 5.1, 8 = 7.1
+    SoundStrategyPreference soundStrategy = SoundStrategyPreference::Auto;
     DisplayStrategyPreference displayStrategy = DisplayStrategyPreference::Auto;
     SessionModePreference sessionMode = SessionModePreference::Auto;
 
@@ -387,6 +412,7 @@ struct StreamSettingsOverride {
     std::optional<CodecPreference> codec;
     std::optional<ChromaSubsampling> chroma;
     std::optional<int> audioChannels;
+    std::optional<SoundStrategyPreference> soundStrategy;
     std::optional<DisplayStrategyPreference> displayStrategy;
     std::optional<SessionModePreference> sessionMode;
 
@@ -406,6 +432,7 @@ struct StreamSettingsOverride {
         if (codec.has_value()) { ++count; }
         if (chroma.has_value()) { ++count; }
         if (audioChannels.has_value()) { ++count; }
+        if (soundStrategy.has_value()) { ++count; }
         if (displayStrategy.has_value()) { ++count; }
         if (sessionMode.has_value()) { ++count; }
         return count;
@@ -454,6 +481,7 @@ struct StreamSettingsOverride {
         if (higher.codec.has_value()) { codec = higher.codec; }
         if (higher.chroma.has_value()) { chroma = higher.chroma; }
         if (higher.audioChannels.has_value()) { audioChannels = higher.audioChannels; }
+        if (higher.soundStrategy.has_value()) { soundStrategy = higher.soundStrategy; }
         if (higher.displayStrategy.has_value()) { displayStrategy = higher.displayStrategy; }
         if (higher.sessionMode.has_value()) { sessionMode = higher.sessionMode; }
         clamp();
@@ -479,6 +507,9 @@ struct StreamSettingsOverride {
         if (target.audioChannels != base.audioChannels) {
             out.audioChannels = target.audioChannels;
         }
+        if (target.soundStrategy != base.soundStrategy) {
+            out.soundStrategy = target.soundStrategy;
+        }
         if (target.displayStrategy != base.displayStrategy) {
             out.displayStrategy = target.displayStrategy;
         }
@@ -497,11 +528,47 @@ struct StreamFieldProvenance {
     StreamSettingsTier codec = StreamSettingsTier::Auto;
     StreamSettingsTier chroma = StreamSettingsTier::Auto;
     StreamSettingsTier audioChannels = StreamSettingsTier::Auto;
+    StreamSettingsTier soundStrategy = StreamSettingsTier::Auto;
     StreamSettingsTier displayStrategy = StreamSettingsTier::Auto;
     StreamSettingsTier sessionMode = StreamSettingsTier::Auto;
 
     bool operator==(const StreamFieldProvenance&) const = default;
 };
+
+struct SatelliteAutoBitrateRange {
+    int floorMbps = 2;
+    int startMbps = 15;
+    int ceilingMbps = 150;
+
+    bool operator==(const SatelliteAutoBitrateRange&) const = default;
+};
+
+inline SatelliteAutoBitrateRange estimateSatelliteAutoBitrateRange(int width, int height, int fps,
+                                                                   CodecPreference codec,
+                                                                   bool av1Supported,
+                                                                   bool hevcSupported) noexcept {
+    const double safeW = static_cast<double>(std::max(width, 320));
+    const double safeH = static_cast<double>(std::max(height, 240));
+    const double safeFps = static_cast<double>(std::clamp(fps, 24, 480));
+    double bpp = 0.16;
+    if (codec == CodecPreference::Av1) {
+        bpp = 0.09;
+    } else if (codec == CodecPreference::Hevc) {
+        bpp = 0.11;
+    } else if (codec == CodecPreference::H264) {
+        bpp = 0.16;
+    } else if (codec == CodecPreference::PyroWave) {
+        bpp = 0.24;
+    } else if (av1Supported) {
+        bpp = 0.09;
+    } else if (hevcSupported) {
+        bpp = 0.11;
+    }
+    const double rawStart = (safeW * safeH * safeFps * bpp) / 1'000'000.0;
+    const int startMbps = std::clamp(static_cast<int>(std::lround(rawStart)), 2, 150);
+    const int ceilingMbps = std::clamp(startMbps * 3, startMbps, 150);
+    return SatelliteAutoBitrateRange{2, startMbps, ceilingMbps};
+}
 
 struct ResolvedStreamSettings {
     StreamQuickSettings effective;
@@ -515,6 +582,7 @@ struct ResolvedStreamSettings {
     bool resolvedHdr10 = false;
     CodecPreference resolvedCodec = CodecPreference::H264;
     int resolvedMoonlightBitrateKbps = 35000;
+    SatelliteAutoBitrateRange resolvedSatelliteAutoBitrate{};
     int resolvedAudioChannels = 2;
 
     bool operator==(const ResolvedStreamSettings&) const = default;
@@ -581,6 +649,9 @@ resolveStreamSettings(const DisplayProbeSnapshot& display, const StreamQuickSett
     if (global.audioChannels != defaults.audioChannels) {
         out.source.audioChannels = StreamSettingsTier::Global;
     }
+    if (global.soundStrategy != defaults.soundStrategy) {
+        out.source.soundStrategy = StreamSettingsTier::Global;
+    }
     if (global.displayStrategy != defaults.displayStrategy) {
         out.source.displayStrategy = StreamSettingsTier::Global;
     }
@@ -628,6 +699,10 @@ resolveStreamSettings(const DisplayProbeSnapshot& display, const StreamQuickSett
         if (layer.audioChannels.has_value()) {
             out.effective.audioChannels = *layer.audioChannels;
             out.source.audioChannels = tier;
+        }
+        if (layer.soundStrategy.has_value()) {
+            out.effective.soundStrategy = *layer.soundStrategy;
+            out.source.soundStrategy = tier;
         }
         if (layer.displayStrategy.has_value()) {
             out.effective.displayStrategy = *layer.displayStrategy;
@@ -688,6 +763,9 @@ resolveStreamSettings(const DisplayProbeSnapshot& display, const StreamQuickSett
             : computeMoonlightAutoBitrateKbps(out.resolvedWidth, out.resolvedHeight,
                                               out.resolvedFps, out.resolvedCodec, out.resolvedHdr10,
                                               out.effective.chroma == ChromaSubsampling::Yuv444);
+    out.resolvedSatelliteAutoBitrate = estimateSatelliteAutoBitrateRange(
+        out.resolvedWidth, out.resolvedHeight, out.resolvedFps, out.effective.codec,
+        display.av1Supported, display.hevcSupported);
     return out;
 }
 
@@ -705,6 +783,7 @@ inline LiveReconfigurePath classifyLiveReconfigurePath(const StreamQuickSettings
         before.sessionMode != after.sessionMode;
     const bool bitrateChanged = before.maxBitrateKbps != after.maxBitrateKbps;
     const bool pacingChanged = before.pacing != after.pacing;
+    const bool soundStrategyChanged = before.soundStrategy != after.soundStrategy;
 
     if (isMoonlight) {
         // On Moonlight/GameStream, only local frame pacing is 0 ms client-side;
@@ -717,7 +796,9 @@ inline LiveReconfigurePath classifyLiveReconfigurePath(const StreamQuickSettings
 
     if (fast3Changed) { return LiveReconfigurePath::FastPath3; }
     if (fast2Changed) { return LiveReconfigurePath::FastPath2; }
-    if (bitrateChanged || pacingChanged) { return LiveReconfigurePath::FastPath1; }
+    if (bitrateChanged || pacingChanged || soundStrategyChanged) {
+        return LiveReconfigurePath::FastPath1;
+    }
     return LiveReconfigurePath::None;
 }
 

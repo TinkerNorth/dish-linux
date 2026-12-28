@@ -29,6 +29,7 @@ FocusScope {
     property string targetAppName: ""
     property int settingsRevision: 0
     property string promotedNotice: ""
+    property bool bitrateGuideExpanded: false
 
     readonly property var settings: {
         void drawer.settingsRevision;
@@ -37,6 +38,32 @@ FocusScope {
         if (drawer.scope === "game" && drawer.targetPcId.length > 0 && drawer.targetAppId.length > 0)
             return App.gameStreamSettings(drawer.targetPcId, drawer.targetAppId);
         return App.liveStreamSettings;
+    }
+
+    readonly property string bitrateExplanationText: {
+        const kbps = Number(drawer.settings.maxBitrateKbps || 0);
+        if (kbps <= 0) {
+            if (Boolean(drawer.settings.isMoonlight))
+                return qsTr("Auto picks a fixed target bitrate for your resolution, frame rate, HDR, and codec. Changes apply on reconnect.");
+            const ceil = Number(drawer.settings.autoBitrateCeilingMbps || 150);
+            const start = Number(drawer.settings.autoBitrateStartMbps || 15);
+            const w = Number(drawer.settings.resolvedWidth || 1920);
+            const h = Number(drawer.settings.resolvedHeight || 1080);
+            const fps = Number(drawer.settings.resolvedFps || 60);
+            return qsTr("Auto adapts between 2 and %1 Mbps (starting near %2 Mbps for %3x%4 at %5 Hz). It lowers during congestion and caps at 150 Mbps.")
+                .arg(ceil).arg(start).arg(w).arg(h).arg(fps);
+        }
+        if (kbps <= 10000)
+            return qsTr("10 Mbps upper cap. Best for weak Wi-Fi or cellular links. Still adapts down to 2 Mbps during congestion.");
+        if (kbps <= 25000)
+            return qsTr("25 Mbps upper cap. Fits 720p to 1080p at 60 Hz on busy Wi-Fi. Still adapts down to 2 Mbps during congestion.");
+        if (kbps <= 50000)
+            return qsTr("50 Mbps upper cap. Fits 1080p at 120 Hz or 1440p at 60 Hz on strong Wi-Fi. Still adapts down to 2 Mbps during congestion.");
+        if (kbps <= 100000)
+            return qsTr("100 Mbps upper cap. Fits 1440p at 120 to 144 Hz or 4K at 60 Hz over fast Wi-Fi or Ethernet. Still adapts down to 2 Mbps during congestion.");
+        if (kbps <= 150000)
+            return qsTr("150 Mbps upper cap. Matches Auto's maximum ceiling for 4K at 120 Hz or HDR over Gigabit Ethernet. Still adapts down to 2 Mbps during congestion.");
+        return qsTr("250 Mbps upper cap. Raises the ceiling above Auto's 150 Mbps limit for 4K at 120 to 240 Hz, HDR, or 4:4:4 over wired LAN. Still adapts down to 2 Mbps during congestion.");
     }
 
     readonly property var customFields: drawer.settings.customFields || ({})
@@ -535,6 +562,87 @@ FocusScope {
                                     text: modelData.label
                                     activeState: Number(drawer.settings.maxBitrateKbps || 0) === modelData.kbps
                                     onClicked: drawer.updateSetting({ maxBitrateKbps: modelData.kbps })
+                                }
+                            }
+                        }
+                        Text {
+                            text: drawer.bitrateExplanationText
+                            font.pixelSize: Tokens.textCaption
+                            color: Theme.playPillMuted
+                            wrapMode: Text.WordWrap
+                            Layout.fillWidth: true
+                        }
+                        PillChoice {
+                            objectName: "playQuickSettingsBitrateGuideToggle"
+                            text: drawer.bitrateGuideExpanded
+                                  ? qsTr("Hide bitrate guide")
+                                  : qsTr("What each bitrate means")
+                            activeState: drawer.bitrateGuideExpanded
+                            onClicked: drawer.bitrateGuideExpanded = !drawer.bitrateGuideExpanded
+                        }
+                        Rectangle {
+                            visible: drawer.bitrateGuideExpanded
+                            Layout.fillWidth: true
+                            implicitHeight: guideCol.implicitHeight + Tokens.s6
+                            radius: Tokens.radiusButton
+                            color: Theme.playPillHover
+                            border.width: 1
+                            border.color: Theme.playPillBorder
+
+                            ColumnLayout {
+                                id: guideCol
+                                anchors.fill: parent
+                                anchors.margins: Tokens.s3
+                                spacing: Tokens.s1
+
+                                Text {
+                                    text: qsTr("Auto: Adapts live from 2 to 150 Mbps based on resolution, frame rate, codec, and network headroom (Moonlight picks a fixed target).")
+                                    font.pixelSize: Tokens.textCaption
+                                    color: Theme.playPillText
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                                Text {
+                                    text: qsTr("10 Mbps: Weak Wi-Fi or cellular cap.")
+                                    font.pixelSize: Tokens.textCaption
+                                    color: Theme.playPillMuted
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                                Text {
+                                    text: qsTr("25 Mbps: Busy Wi-Fi cap for 720p to 1080p at 60 Hz.")
+                                    font.pixelSize: Tokens.textCaption
+                                    color: Theme.playPillMuted
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                                Text {
+                                    text: qsTr("50 Mbps: Strong Wi-Fi cap for 1080p at 120 Hz or 1440p at 60 Hz.")
+                                    font.pixelSize: Tokens.textCaption
+                                    color: Theme.playPillMuted
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                                Text {
+                                    text: qsTr("100 Mbps: Fast Wi-Fi or Ethernet cap for 1440p at 120 to 144 Hz or 4K at 60 Hz.")
+                                    font.pixelSize: Tokens.textCaption
+                                    color: Theme.playPillMuted
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                                Text {
+                                    text: qsTr("150 Mbps: Matches Auto's upper ceiling for 4K at 120 Hz or HDR on Gigabit Ethernet.")
+                                    font.pixelSize: Tokens.textCaption
+                                    color: Theme.playPillMuted
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                                Text {
+                                    text: qsTr("250 Mbps: Raises the cap above Auto's 150 Mbps ceiling for 4K at 120 to 240 Hz, HDR, or 4:4:4 over wired LAN.")
+                                    font.pixelSize: Tokens.textCaption
+                                    color: Theme.playPillMuted
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
                                 }
                             }
                         }

@@ -692,6 +692,8 @@ QVariantMap ScreenSessionManager::playTelemetryState() const {
         const auto audioOn = dish::screen::effectiveAudioOn(snap);
         if (!soundSupported) {
             in.audio = dish::screen::TelemetryAudioState::NoSound;
+        } else if (userLocalSoundMuted_) {
+            in.audio = dish::screen::TelemetryAudioState::Off;
         } else if (audioOn == dish::screen::PlaceOn::Self &&
                    snap.audioRoute != dish::screen::AudioRoute::Off) {
             in.audio = dish::screen::TelemetryAudioState::On;
@@ -699,6 +701,17 @@ QVariantMap ScreenSessionManager::playTelemetryState() const {
             in.audio = dish::screen::TelemetryAudioState::Off;
         } else {
             in.audio = dish::screen::TelemetryAudioState::Elsewhere;
+        }
+        if (activeStream_->audio != nullptr) {
+            out.insert(QStringLiteral("soundPlaying"), activeStream_->audio->isPlaying());
+            out.insert(QStringLiteral("soundBackend"), QString::fromLatin1(audioOutputBackendName(
+                                                           activeStream_->audio->backend())));
+            out.insert(QStringLiteral("soundWaitingFrames"),
+                       static_cast<int>(activeStream_->audio->waitingFrames()));
+            out.insert(QStringLiteral("soundWantedFrames"),
+                       static_cast<int>(activeStream_->audio->wantedFrames()));
+            out.insert(QStringLiteral("soundUnderruns"),
+                       static_cast<int>(activeStream_->audio->underruns()));
         }
     }
 
@@ -858,10 +871,77 @@ QVariantMap ScreenSessionManager::playWindowState() const {
     out.insert(QStringLiteral("soundOffTransient"), soundOffTransient);
     const bool soundElsewhere = soundAction == dish::screen::PlayPillSoundAction::SoundWithScreen ||
                                 soundAction == dish::screen::PlayPillSoundAction::SoundHere;
-    out.insert(QStringLiteral("mutedLocally"), mutedLocally);
-    out.insert(QStringLiteral("soundMuted"), mutedLocally);
+    const bool hostSoundSupported = !snap.hostSoundKnown || snap.hostSoundSupported;
+    const bool audioReceiving = activeStream_->hasAudio && activeStream_->audio != nullptr;
+    int soundChannels = activeStream_->audioChannels;
+    int soundBitrateKbps = 0;
+    QString soundStrategyActive;
+    bool soundStrategyLockedByHost = false;
+    double hostSoundPeriodMs = 0.0;
+    QString audioPlace;
+    QString audioCastName;
+    QString audioRouteStr = QStringLiteral("picture");
+    if (wifi_ != nullptr) {
+        if (const auto* conn = wifi_->get(connId); conn != nullptr) {
+            if (const auto& optCaps = conn->lastCapabilities(); optCaps.has_value()) {
+                const auto& snd = optCaps->hostSoundDetail;
+                soundStrategyActive = snd.strategyActive;
+                hostSoundPeriodMs = snd.periodMs;
+                const QString cfg = snd.strategyConfigured.trimmed();
+                soundStrategyLockedByHost =
+                    !cfg.isEmpty() && cfg.compare(QStringLiteral("auto"), Qt::CaseInsensitive) != 0;
+            }
+        }
+    }
+    if (rec != nullptr && rec->hasScreenState) {
+        const auto& st = rec->lastState;
+        audioPlace = st.audio.on;
+        audioCastName = st.audio.name;
+        if (!st.audio.route.isEmpty()) { audioRouteStr = st.audio.route; }
+        if (st.stream.has_value()) {
+            if (st.stream->audio.has_value()) {
+                const auto& aud = *st.stream->audio;
+                if (soundChannels <= 0 && aud.channels > 0) { soundChannels = aud.channels; }
+                if (aud.bitrateKbps > 0) { soundBitrateKbps = aud.bitrateKbps; }
+                if (!aud.soundStrategy.isEmpty()) { soundStrategyActive = aud.soundStrategy; }
+            }
+            if (st.stream->telemetry.has_value() &&
+                !st.stream->telemetry->soundStrategyActive.isEmpty()) {
+                soundStrategyActive = st.stream->telemetry->soundStrategyActive;
+            }
+        }
+    }
+    const int effChannels = soundChannels > 0 ? soundChannels : 2;
+    if (soundBitrateKbps <= 0) {
+        soundBitrateKbps =
+            effChannels >= 8 ? 320 : (effChannels >= 6 ? 256 : (effChannels == 1 ? 80 : 128));
+    }
+    out.insert(QStringLiteral("mutedLocally"), mutedLocally || userLocalSoundMuted_);
+    out.insert(QStringLiteral("userLocalSoundMuted"), userLocalSoundMuted_);
+    out.insert(QStringLiteral("soundMuted"), mutedLocally || userLocalSoundMuted_);
     out.insert(QStringLiteral("soundElsewhere"), soundElsewhere);
-    out.insert(QStringLiteral("soundAction"), soundActionStr);
+    out.insert(QStringLiteral("hostSoundSupported"), hostSoundSupported);
+    out.insert(QStringLiteral("audioReceiving"), audioReceiving);
+    out.insert(QStringLiteral("soundPlaying"), audioReceiving && activeStream_->audio->isPlaying());
+    out.insert(QStringLiteral("soundBackend"),
+               audioReceiving
+                   ? QString::fromLatin1(audioOutputBackendName(activeStream_->audio->backend()))
+                   : QString());
+    out.insert(QStringLiteral("soundChannels"), soundChannels);
+    out.insert(QStringLiteral("soundBitrateKbps"), soundBitrateKbps);
+    out.insert(QStringLiteral("soundStrategyActive"), soundStrategyActive);
+    out.insert(QStringLiteral("soundStrategyLockedByHost"), soundStrategyLockedByHost);
+    out.insert(QStringLiteral("hostSoundPeriodMs"), hostSoundPeriodMs);
+    out.insert(QStringLiteral("soundWaitingFrames"),
+               audioReceiving ? static_cast<int>(activeStream_->audio->waitingFrames()) : 0);
+    out.insert(QStringLiteral("soundWantedFrames"),
+               audioReceiving ? static_cast<int>(activeStream_->audio->wantedFrames()) : 0);
+    out.insert(QStringLiteral("soundUnderruns"),
+               audioReceiving ? static_cast<int>(activeStream_->audio->underruns()) : 0);
+    out.insert(QStringLiteral("audioPlace"), audioPlace);
+    out.insert(QStringLiteral("audioCastName"), audioCastName);
+    out.insert(QStringLiteral("audioRoute"), audioRouteStr);
+    out.insert(QStringLiteral("soundAction"), QStringLiteral("audioStream"));
     out.insert(QStringLiteral("pillSoundAction"), soundActionStr);
     const bool hdrActiveNow =
         (activeStream_->videoHdr10) ||
@@ -1620,7 +1700,9 @@ bool ScreenSessionManager::startAudioOutputOn(ActiveStream& active, const QStrin
             QMetaObject::invokeMethod(
                 this, [this] { handleAudioDeviceLost(); }, Qt::QueuedConnection);
         },
-        priority_, active.audioWakeFd, audioChannels);
+        priority_, active.audioWakeFd, audioChannels,
+        ScreenAudioOutput::EndpointLossPolicy::RecoverOrStop);
+    active.audio->setLocalMuted(userLocalSoundMuted_);
     if (!active.audio->start(headlessAudioForTest_)) {
         active.audio.reset();
         active.hasAudio = false;
@@ -1766,6 +1848,7 @@ void ScreenSessionManager::startStream(const QString& connectionId,
     hadFirstFrame_ = false;
     viewerStalled_ = false;
     cannotCapture_ = false;
+    userLocalSoundMuted_ = false;
     endFetchDispatched_ = false;
     if (activeStream_->hasVideo) { lastFrameMs_ = steadyNowMs(); }
     if (const auto recIt = records_.constFind(connectionId);
@@ -1791,6 +1874,7 @@ void ScreenSessionManager::stopActiveStream(bool clearExchange) {
     hadFirstFrame_ = false;
     viewerStalled_ = false;
     cannotCapture_ = false;
+    userLocalSoundMuted_ = false;
     endFetchDispatched_ = false;
     if (clearExchange) { frameExchange_.clear(); }
     updateSoundAloneTrayState();
@@ -2106,6 +2190,9 @@ QJsonObject ScreenSessionManager::serializeQuickSettingsJson(
     qsObj.insert(QStringLiteral("chroma"),
                  QString::fromLatin1(dish::screen::chromaWireToken(wireChroma).data()));
     qsObj.insert(QStringLiteral("audioChannels"), qs.audioChannels);
+    qsObj.insert(
+        QStringLiteral("soundStrategy"),
+        QString::fromLatin1(dish::screen::soundStrategyWireToken(qs.soundStrategy).data()));
     qsObj.insert(QStringLiteral("pacingMode"),
                  QString::fromLatin1(dish::screen::pacingModeWireToken(qs.pacing).data()));
     qsObj.insert(
@@ -2292,12 +2379,22 @@ void ScreenSessionManager::setSoundRoute(const QString& connectionId, const QStr
     const auto snap = buildSnapshot(connectionId);
     if (route == QLatin1String("self")) {
         records_[connectionId].mutedLocally = false;
+        userLocalSoundMuted_ = false;
+        if (activeStream_ != nullptr && activeStream_->connectionId == connectionId &&
+            activeStream_->audio != nullptr) {
+            activeStream_->audio->setLocalMuted(false);
+        }
         releaseOtherActiveStream(connectionId);
         sendSparseWrite(connectionId,
                         dish::screen::screenWriteFor(dish::screen::PlayAct::SoundHereOn, snap),
                         /*soundOnlyAct=*/true);
     } else if (route == QLatin1String("picture")) {
         records_[connectionId].mutedLocally = false;
+        userLocalSoundMuted_ = false;
+        if (activeStream_ != nullptr && activeStream_->connectionId == connectionId &&
+            activeStream_->audio != nullptr) {
+            activeStream_->audio->setLocalMuted(false);
+        }
         pausedSoundConnectionId_.clear();
         const bool askingSoundForLocalPicture =
             isSatellitePlayOpen() && activeStream_->connectionId == connectionId;
@@ -2306,11 +2403,23 @@ void ScreenSessionManager::setSoundRoute(const QString& connectionId, const QStr
                         /*soundOnlyAct=*/askingSoundForLocalPicture);
     } else if (route == QLatin1String("none")) {
         records_[connectionId].mutedLocally = true;
+        userLocalSoundMuted_ = false;
         pausedSoundConnectionId_.clear();
         sendSparseWrite(connectionId,
                         dish::screen::screenWriteFor(dish::screen::PlayAct::SoundOff, snap),
                         /*soundOnlyAct=*/false);
     }
+}
+
+void ScreenSessionManager::setLocalSoundMuted(const QString& connectionId, bool muted) {
+    if (connectionId.isEmpty() || userLocalSoundMuted_ == muted) { return; }
+    userLocalSoundMuted_ = muted;
+    if (activeStream_ != nullptr && activeStream_->connectionId == connectionId &&
+        activeStream_->audio != nullptr) {
+        activeStream_->audio->setLocalMuted(muted);
+    }
+    Q_EMIT stateChanged();
+    Q_EMIT statsChanged();
 }
 
 void ScreenSessionManager::closeApp(const QString& connectionId, const QString& appId, bool force) {

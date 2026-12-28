@@ -290,6 +290,7 @@ StreamAudioDto StreamAudioDto::fromJson(const QJsonObject& obj) {
     a.channelLayout = optString(obj, "channelLayout");
     a.sampleRate = intOr(obj, "sampleRate", 48000);
     a.frameUs = intOr(obj, "frameUs", 5000);
+    a.bitrateKbps = intOr(obj, "bitrateKbps", 0);
     a.soundStrategy = optString(obj, "soundStrategy");
     return a;
 }

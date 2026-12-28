@@ -205,6 +205,9 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
         obj.insert(QStringLiteral("chroma"),
                    QString::fromLatin1(dish::screen::chromaWireToken(next.chroma).data()));
         obj.insert(QStringLiteral("audioChannels"), next.audioChannels);
+        obj.insert(
+            QStringLiteral("soundStrategy"),
+            QString::fromLatin1(dish::screen::soundStrategyWireToken(next.soundStrategy).data()));
         obj.insert(QStringLiteral("displayStrategy"),
                    QString::fromLatin1(
                        dish::screen::displayStrategyWireToken(next.displayStrategy).data()));
@@ -240,6 +243,8 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
         s.chroma = dish::screen::parseChromaSubsampling(
             obj.value(QLatin1String("chroma")).toString().toStdString());
         s.audioChannels = obj.value(QLatin1String("audioChannels")).toInt(0);
+        s.soundStrategy = dish::screen::parseSoundStrategy(
+            obj.value(QLatin1String("soundStrategy")).toString().toStdString());
         s.displayStrategy = dish::screen::parseDisplayStrategy(
             obj.value(QLatin1String("displayStrategy")).toString().toStdString());
         s.sessionMode = dish::screen::parseSessionModePreference(
@@ -280,6 +285,11 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
         }
         if (ov.audioChannels.has_value()) {
             obj.insert(QStringLiteral("audioChannels"), *ov.audioChannels);
+        }
+        if (ov.soundStrategy.has_value()) {
+            obj.insert(QStringLiteral("soundStrategy"),
+                       QString::fromLatin1(
+                           dish::screen::soundStrategyWireToken(*ov.soundStrategy).data()));
         }
         if (ov.displayStrategy.has_value()) {
             obj.insert(QStringLiteral("displayStrategy"),
@@ -330,6 +340,10 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
         }
         if (obj.contains(QLatin1String("audioChannels"))) {
             ov.audioChannels = obj.value(QLatin1String("audioChannels")).toInt(0);
+        }
+        if (obj.contains(QLatin1String("soundStrategy"))) {
+            ov.soundStrategy = dish::screen::parseSoundStrategy(
+                obj.value(QLatin1String("soundStrategy")).toString().toStdString());
         }
         if (obj.contains(QLatin1String("displayStrategy"))) {
             ov.displayStrategy = dish::screen::parseDisplayStrategy(

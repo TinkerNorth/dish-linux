@@ -1022,6 +1022,7 @@ qt_add_qml_module(Dish
         src/qml/AppLibrarySheet.qml
         src/qml/HandheldPromptBar.qml
         src/qml/OnScreenKeyboard.qml
+        src/qml/PlayAudioStreamDrawer.qml
         src/qml/PlayCommandOverlay.qml
         src/qml/PlayQuickSettingsDrawer.qml
         src/qml/PlayStatusBanner.qml
