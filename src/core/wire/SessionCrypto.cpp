@@ -37,12 +37,12 @@ void buildNonceAndAad(std::uint8_t direction, std::uint32_t counter, std::uint32
 
 } // namespace
 
-void deriveSessionKey(const std::uint8_t pairingKey[kCryptoKeySize],
-                      const std::uint8_t sessionSalt[kSessionSaltSize], std::uint32_t token,
-                      std::uint8_t outSessionKey[kCryptoKeySize]) {
+void deriveSessionKeyEx(const std::uint8_t pairingKey[kCryptoKeySize],
+                        const std::uint8_t* sessionSalt, std::size_t saltLen, std::uint32_t token,
+                        std::uint8_t outSessionKey[kCryptoKeySize]) {
     // RFC 5869: PRK = HMAC(salt, IKM); OKM(32) = T1 = HMAC(PRK, info || 0x01).
     std::uint8_t prk[crypto_auth_hmacsha256_BYTES];
-    hmacSha256(sessionSalt, kSessionSaltSize, pairingKey, kCryptoKeySize, prk);
+    hmacSha256(sessionSalt, saltLen, pairingKey, kCryptoKeySize, prk);
 
     static const char infoLabel[] = "satellite-session-v1";
     constexpr std::size_t kLabelLen = sizeof(infoLabel) - 1; // 20, no trailing NUL
@@ -57,6 +57,12 @@ void deriveSessionKey(const std::uint8_t pairingKey[kCryptoKeySize],
     std::memcpy(outSessionKey, t1, kCryptoKeySize);
     sodium_memzero(prk, sizeof(prk));
     sodium_memzero(t1, sizeof(t1));
+}
+
+void deriveSessionKey(const std::uint8_t pairingKey[kCryptoKeySize],
+                      const std::uint8_t sessionSalt[kSessionSaltSize], std::uint32_t token,
+                      std::uint8_t outSessionKey[kCryptoKeySize]) {
+    deriveSessionKeyEx(pairingKey, sessionSalt, kSessionSaltSize, token, outSessionKey);
 }
 
 std::string computeHmacProof(const std::uint8_t pairingKey[kCryptoKeySize],

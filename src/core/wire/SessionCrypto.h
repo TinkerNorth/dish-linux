@@ -16,6 +16,7 @@ namespace dish::wire {
 
 inline constexpr std::size_t kCryptoKeySize = 32;
 inline constexpr std::size_t kSessionSaltSize = 8;
+inline constexpr std::size_t kSessionSaltSizeV7 = 32;
 inline constexpr std::size_t kCryptoNonceSize = 12;
 
 // Nonce direction byte (nonce[0]); keeps the two directions of one session key
@@ -28,6 +29,10 @@ inline constexpr std::uint8_t kDirServerToClient = 0x01;
 // RFC 5869 extract-then-expand, single 32-byte output block. Both ends derive
 // the same key from the session PUT response's token + sessionSalt, so counters
 // restart at 1 with no cross-session nonce reuse.
+// Protocol 1-6 mints an 8-byte salt; Protocol 7+ mints a 32-byte salt.
+void deriveSessionKeyEx(const std::uint8_t pairingKey[kCryptoKeySize],
+                        const std::uint8_t* sessionSalt, std::size_t saltLen, std::uint32_t token,
+                        std::uint8_t outSessionKey[kCryptoKeySize]);
 void deriveSessionKey(const std::uint8_t pairingKey[kCryptoKeySize],
                       const std::uint8_t sessionSalt[kSessionSaltSize], std::uint32_t token,
                       std::uint8_t outSessionKey[kCryptoKeySize]);
