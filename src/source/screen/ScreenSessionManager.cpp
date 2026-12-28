@@ -692,13 +692,10 @@ QVariantMap ScreenSessionManager::playTelemetryState() const {
         const auto audioOn = dish::screen::effectiveAudioOn(snap);
         if (!soundSupported) {
             in.audio = dish::screen::TelemetryAudioState::NoSound;
-        } else if (userLocalSoundMuted_) {
+        } else if (userLocalSoundMuted_ || snap.audioRoute == dish::screen::AudioRoute::Off) {
             in.audio = dish::screen::TelemetryAudioState::Off;
-        } else if (audioOn == dish::screen::PlaceOn::Self &&
-                   snap.audioRoute != dish::screen::AudioRoute::Off) {
+        } else if (audioOn == dish::screen::PlaceOn::Self) {
             in.audio = dish::screen::TelemetryAudioState::On;
-        } else if (snap.audioRoute == dish::screen::AudioRoute::Off) {
-            in.audio = dish::screen::TelemetryAudioState::Off;
         } else {
             in.audio = dish::screen::TelemetryAudioState::Elsewhere;
         }
