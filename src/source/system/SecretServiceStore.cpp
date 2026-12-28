@@ -120,17 +120,14 @@ bool awaitPrompt(const QDBusObjectPath& promptPath) {
     if (!bus.isConnected()) { return false; }
 
     QEventLoop loop;
-    bool dismissed = true;
-    const bool connected = bus.connect(QString::fromLatin1(kService), promptPath.path(),
-                                       QString::fromLatin1(kPromptIface),
-                                       QStringLiteral("Completed"), &loop, SLOT(quit()));
-    if (!connected) { return false; }
+    detail::PromptCompletionReceiver receiver;
+    QObject::connect(&receiver, &detail::PromptCompletionReceiver::finished, &loop,
+                     &QEventLoop::quit);
 
-    // The signal carries (bool dismissed, variant result); a second connection
-    // reads the flag, since the SLOT(quit()) above cannot.
-    QObject context;
-    bus.connect(QString::fromLatin1(kService), promptPath.path(), QString::fromLatin1(kPromptIface),
-                QStringLiteral("Completed"), &context, SLOT(deleteLater()));
+    const bool connected = bus.connect(
+        QString::fromLatin1(kService), promptPath.path(), QString::fromLatin1(kPromptIface),
+        QStringLiteral("Completed"), &receiver, SLOT(onCompleted(bool, QDBusVariant)));
+    if (!connected) { return false; }
 
     QTimer guard;
     guard.setSingleShot(true);
@@ -142,9 +139,8 @@ bool awaitPrompt(const QDBusObjectPath& promptPath) {
                          QStringLiteral("Prompt"), {QString()});
     if (reply.type() != QDBusMessage::ReplyMessage) { return false; }
 
-    loop.exec();
-    dismissed = !guard.isActive(); // fired == timed out
-    return !dismissed;
+    if (!receiver.completed()) { loop.exec(); }
+    return receiver.accepted();
 }
 
 } // namespace

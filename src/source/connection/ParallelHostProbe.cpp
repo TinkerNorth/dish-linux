@@ -20,6 +20,11 @@ namespace {
 
 bool isRfc1918OrLocal(const QString& host) {
     if (host.endsWith(QLatin1String(".local"), Qt::CaseInsensitive)) { return true; }
+    // Bare single-label LAN hostnames (e.g. "gaming-pc", "livingroom") have no
+    // dot and no colons; classify as LAN so they get the fast 800 ms probe budget.
+    if (!host.isEmpty() && !host.contains(QLatin1Char('.')) && !host.contains(QLatin1Char(':'))) {
+        return true;
+    }
     QHostAddress addr;
     if (!addr.setAddress(host)) { return false; }
     if (addr.isLoopback() || addr.isLinkLocal()) { return true; }
@@ -234,7 +239,8 @@ void ParallelHostProbe::start(const QString& rawAddress, const QString& protocol
                 }
                 --probeSelf->pending_;
                 probeSelf->finishIfReady();
-            });
+            },
+            timeoutMs);
     }
 
     finishIfReady();

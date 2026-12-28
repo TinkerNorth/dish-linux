@@ -56,11 +56,11 @@ class MprisPlayerAdaptor final : public QDBusAbstractAdaptor {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.mpris.MediaPlayer2.Player")
 
-    Q_PROPERTY(QString PlaybackStatus READ playbackStatus CONSTANT)
+    Q_PROPERTY(QString PlaybackStatus READ playbackStatus NOTIFY playbackStatusChanged)
     Q_PROPERTY(double Rate READ rate CONSTANT)
     Q_PROPERTY(double MinimumRate READ minimumRate CONSTANT)
     Q_PROPERTY(double MaximumRate READ maximumRate CONSTANT)
-    Q_PROPERTY(QVariantMap Metadata READ metadata CONSTANT)
+    Q_PROPERTY(QVariantMap Metadata READ metadata NOTIFY metadataChanged)
     Q_PROPERTY(double Volume READ volume CONSTANT)
     Q_PROPERTY(qlonglong Position READ position CONSTANT)
     Q_PROPERTY(bool CanGoNext READ canGoNext CONSTANT)
@@ -99,6 +99,10 @@ class MprisPlayerAdaptor final : public QDBusAbstractAdaptor {
     void SetPosition(const QDBusObjectPath&, qlonglong) {}
     void OpenUri(const QString&) {}
 
+  Q_SIGNALS:
+    void playbackStatusChanged();
+    void metadataChanged();
+
   private:
     ScreenMpris* owner_;
 };
@@ -108,7 +112,7 @@ class MprisPlayerAdaptor final : public QDBusAbstractAdaptor {
 ScreenMpris::ScreenMpris(Callbacks callbacks, QObject* parent)
     : QObject(parent), callbacks_(std::move(callbacks)) {
     new detail::MprisRootAdaptor(this);
-    new detail::MprisPlayerAdaptor(this);
+    playerAdaptor_ = new detail::MprisPlayerAdaptor(this);
 }
 
 ScreenMpris::~ScreenMpris() { unregisterFromBus(); }
@@ -197,6 +201,10 @@ void ScreenMpris::unregisterFromBus() {
 }
 
 void ScreenMpris::emitPlayerPropertiesChanged() {
+    if (playerAdaptor_ != nullptr) {
+        emit playerAdaptor_->playbackStatusChanged();
+        emit playerAdaptor_->metadataChanged();
+    }
     if (!registered_) { return; }
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (!bus.isConnected()) { return; }

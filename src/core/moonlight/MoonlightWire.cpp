@@ -196,47 +196,40 @@ std::size_t encodeUtf8Text(std::uint8_t* out, const char* utf8, std::size_t utf8
 std::size_t encodeMultiTouch(std::uint8_t* out, std::uint8_t eventType, std::uint32_t pointerId,
                              float x, float y, float pressure, float contactMajor,
                              float contactMinor, std::uint16_t rotation) {
-    // body: eventType(1)+zero(1)+rotation(2)+pointerId(4)+x(4)+y(4)+pressure(4)+major(4)+minor(4) =
-    // 28 B.
-    std::size_t off = putInputHeader(out, moonproto::kInputMultiTouch, 24);
+    // NV_MULTI_TOUCH_PACKET body (28 B, inside 4 B control hdr + 8 B NV_INPUT_HEADER = 40 B total):
+    // eventType(1) + zero(1) + rotation(u16 LE) + pointerId(u32 LE) + 5 x float32 LE.
+    std::size_t off = putInputHeader(out, moonproto::kInputMultiTouch, 28);
     out[off + 0] = eventType;
-    out[off + 1] = 0;
+    out[off + 1] = 0U;
     putU16Le(out + off + 2, rotation);
     putU32Le(out + off + 4, pointerId);
     putF32Le(out + off + 8, x);
     putF32Le(out + off + 12, y);
     putF32Le(out + off + 16, pressure);
-    // Compact contact size packed in remaining 4 bytes as major/minor u16 normalized.
-    const auto encArea = [](float v) -> std::uint16_t {
-        if (v <= 0.0F) { return 0U; }
-        if (v >= 1.0F) { return 65535U; }
-        return static_cast<std::uint16_t>(v * 65535.0F);
-    };
-    putU16Le(out + off + 20, encArea(contactMajor));
-    putU16Le(out + off + 22, encArea(contactMinor));
+    putF32Le(out + off + 20, contactMajor);
+    putF32Le(out + off + 24, contactMinor);
     return kMultiTouchSize;
 }
 
 std::size_t encodePen(std::uint8_t* out, std::uint8_t eventType, std::uint8_t toolType,
                       std::uint8_t penButtons, float x, float y, float pressure, float contactMajor,
                       float contactMinor, std::uint16_t rotation, std::uint8_t tilt) {
-    std::size_t off = putInputHeader(out, moonproto::kInputPen, 24);
+    // NV_PEN_PACKET body (28 B, inside 4 B control hdr + 8 B NV_INPUT_HEADER = 40 B total):
+    // eventType(1) + toolType(1) + penButtons(1) + zero(1) + 5 x float32 LE + rotation(u16 LE) +
+    // tilt(u8) + zero(1).
+    std::size_t off = putInputHeader(out, moonproto::kInputPen, 28);
     out[off + 0] = eventType;
     out[off + 1] = toolType;
     out[off + 2] = penButtons;
-    out[off + 3] = tilt;
+    out[off + 3] = 0U;
     putF32Le(out + off + 4, x);
     putF32Le(out + off + 8, y);
     putF32Le(out + off + 12, pressure);
-    putU16Le(out + off + 16, rotation);
-    const auto encArea = [](float v) -> std::uint16_t {
-        if (v <= 0.0F) { return 0U; }
-        if (v >= 1.0F) { return 65535U; }
-        return static_cast<std::uint16_t>(v * 65535.0F);
-    };
-    putU16Le(out + off + 18, encArea(contactMajor));
-    putU16Le(out + off + 20, encArea(contactMinor));
-    putU16Le(out + off + 22, 0U);
+    putF32Le(out + off + 16, contactMajor);
+    putF32Le(out + off + 20, contactMinor);
+    putU16Le(out + off + 24, rotation);
+    out[off + 26] = tilt;
+    out[off + 27] = 0U;
     return kPenSize;
 }
 

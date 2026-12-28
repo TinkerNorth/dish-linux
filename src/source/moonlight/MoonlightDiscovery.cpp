@@ -20,6 +20,7 @@ namespace {
 
 constexpr std::uint16_t kTypeA = 1;
 constexpr std::uint16_t kTypePtr = 12;
+constexpr std::uint16_t kTypeTxt = 16;
 constexpr std::uint16_t kTypeSrv = 33;
 constexpr std::uint16_t kClassInQu = 0x8001;
 
@@ -51,6 +52,10 @@ std::optional<DiscoveredMoonlightHost> parseMoonlightResponse(const std::uint8_t
     if (len < 12) { return std::nullopt; }
     const std::uint16_t qd = read16(p + 4);
     const std::uint16_t an = read16(p + 6);
+    const std::uint16_t ns = read16(p + 8);
+    const std::uint16_t ar = read16(p + 10);
+    const std::uint32_t totalRrs = static_cast<std::uint32_t>(an) + static_cast<std::uint32_t>(ns) +
+                                   static_cast<std::uint32_t>(ar);
     std::size_t pos = 12;
 
     for (std::uint16_t i = 0; i < qd; ++i) {
@@ -62,11 +67,12 @@ std::optional<DiscoveredMoonlightHost> parseMoonlightResponse(const std::uint8_t
 
     std::string instance;
     std::string srvTarget;
-    // A GameStream reply packs the SRV (with the host's target name) and that
-    // target's A record; resolve one against the other by name.
+    std::string txtMac;
+    int txtGsPort = 0;
+    // A GameStream / Punktfunk reply packs PTR/SRV/TXT/A across AN + NS + AR.
     std::unordered_map<std::string, std::string> aRecords;
 
-    for (std::uint16_t i = 0; i < an; ++i) {
+    for (std::uint32_t i = 0; i < totalRrs; ++i) {
         std::string owner;
         net::detail::readName(p, len, pos, owner);
         const std::size_t nameLen = net::detail::skipName(p, len, pos);
@@ -86,13 +92,33 @@ std::optional<DiscoveredMoonlightHost> parseMoonlightResponse(const std::uint8_t
                 aRecords.emplace(owner, buf);
             }
         } else if (type == kTypeSrv && rdlen >= 7) {
-            // priority(2) weight(2) port(2), then the target name. The port is
-            // the HTTPS one, which the host mapping below does not use.
+            // priority(2) weight(2) port(2), then the target name.
             std::string target;
             if (net::detail::readName(p, len, rdata + 6, target)) { srvTarget = target; }
         } else if (type == kTypePtr && instance.empty()) {
             std::string n;
             if (net::detail::readName(p, len, rdata, n)) { instance = n.substr(0, n.find('.')); }
+        } else if (type == kTypeTxt) {
+            std::size_t tp = rdata;
+            const std::size_t tend = rdata + rdlen;
+            while (tp < tend) {
+                const std::size_t segLen = p[tp++];
+                if (segLen == 0U || tp + segLen > tend) { break; }
+                const std::string entry(reinterpret_cast<const char*>(p + tp), segLen);
+                tp += segLen;
+                const std::size_t eq = entry.find('=');
+                if (eq == std::string::npos || eq == 0U) { continue; }
+                const std::string key = entry.substr(0, eq);
+                const std::string val = entry.substr(eq + 1U);
+                if (key == "mac" && !val.empty()) {
+                    txtMac = val;
+                } else if (key == "gs_port" && !val.empty()) {
+                    try {
+                        const int parsed = std::stoi(val);
+                        if (parsed > 0 && parsed <= 65535) { txtGsPort = parsed; }
+                    } catch (...) {}
+                }
+            }
         }
         pos = rdata + rdlen;
     }
@@ -109,9 +135,8 @@ std::optional<DiscoveredMoonlightHost> parseMoonlightResponse(const std::uint8_t
     host.name =
         instance.empty() ? QString::fromStdString(address) : QString::fromStdString(instance);
     host.address = QString::fromStdString(address);
-    // The SRV record advertises the HTTPS port; the plain HTTP port is the
-    // GameStream default. Hosts do not advertise it, so keep the default.
-    host.httpPort = 47989;
+    host.httpPort = txtGsPort > 0 ? txtGsPort : 47989;
+    host.macAddress = QString::fromStdString(txtMac);
     return host;
 }
 

@@ -479,5 +479,19 @@ Kit.Page {
         }
     }
 
-    CustomConnectionDialog { id: customDialog }
+    CustomConnectionDialog {
+        id: customDialog
+        onSubmitted: function (transport, pairingStarted) {
+            if (transport === "moonlight" && !pairingStarted && page.shellApi) {
+                const hosts = App.moonlightHosts();
+                for (let i = hosts.length - 1; i >= 0; --i) {
+                    if (!Boolean(hosts[i].paired)) {
+                        page.shellApi.openMoonlightPairing(String(hosts[i].uuid || ""),
+                                                           String(hosts[i].name || hosts[i].address || ""));
+                        break;
+                    }
+                }
+            }
+        }
+    }
 }

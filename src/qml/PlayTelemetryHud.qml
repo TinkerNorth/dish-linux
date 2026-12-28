@@ -74,7 +74,7 @@ Item {
         id: refreshTimer
         interval: 500
         repeat: true
-        running: hud.active
+        running: hud.active && Tokens.windowVisible
         onTriggered: hud.sampleNow()
     }
 
@@ -83,9 +83,9 @@ Item {
         implicitWidth: linesCol.implicitWidth + Tokens.s5 * 2
         implicitHeight: linesCol.implicitHeight + Tokens.s4 * 2
         radius: Tokens.radiusTile
-        color: Theme.playTelemetrySurface
+        color: Theme.telemetryHudScrim
         border.width: 1
-        border.color: Theme.playTelemetryBorder
+        border.color: Theme.telemetryHudBorder
 
         ColumnLayout {
             id: linesCol
@@ -96,41 +96,32 @@ Item {
                 objectName: "playTelemetryLine1"
                 visible: hud.displayLine1.length > 0
                 text: hud.displayLine1
-                font.family: Tokens.monoFamily
-                font.pixelSize: Tokens.textMonoDetail
-                font.weight: Font.DemiBold
-                font.features: ({ "tnum": 1 })
-                color: Theme.playPillText
+                font: Tokens.monoTabularFont
+                color: Theme.telemetryHudText
             }
 
             Text {
                 objectName: "playTelemetryLine2"
                 visible: hud.fullMode && hud.displayLine2.length > 0
                 text: hud.displayLine2
-                font.family: Tokens.monoFamily
-                font.pixelSize: Tokens.textMonoDetail
-                font.features: ({ "tnum": 1 })
-                color: Theme.playPillMuted
+                font: Tokens.monoTabularFont
+                color: Theme.telemetryHudMuted
             }
 
             Text {
                 objectName: "playTelemetryLine3"
                 visible: hud.fullMode && hud.displayLine3.length > 0
                 text: hud.displayLine3
-                font.family: Tokens.monoFamily
-                font.pixelSize: Tokens.textMonoDetail
-                font.features: ({ "tnum": 1 })
-                color: Theme.playPillText
+                font: Tokens.monoTabularFont
+                color: Theme.telemetryHudText
             }
 
             Text {
                 objectName: "playTelemetryLine4"
                 visible: hud.fullMode && hud.displayLine4.length > 0
                 text: hud.displayLine4
-                font.family: Tokens.monoFamily
-                font.pixelSize: Tokens.textMonoDetail
-                font.features: ({ "tnum": 1 })
-                color: Theme.playPillMuted
+                font: Tokens.monoTabularFont
+                color: Theme.telemetryHudMuted
             }
         }
     }

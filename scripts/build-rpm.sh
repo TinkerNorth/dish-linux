@@ -32,7 +32,11 @@ echo "[*] Configuring (preset package) in ${BUILD_DIR}/"
 # DISH_SENTRY_DSN is empty unless release.yml exported it from the repository
 # secret. A hand-run of this script therefore produces a build that cannot
 # transmit, and one that does not pay to fetch and build the SDK either.
-cmake --preset package -DDISH_SENTRY_DSN="${DISH_SENTRY_DSN:-}"
+# DISH_USE_OPENH264 defaults OFF; packagers targeting Fedora's patent-free
+# libavcodec-free without RPMFusion can opt in via DISH_USE_OPENH264=ON.
+cmake --preset package \
+    -DDISH_SENTRY_DSN="${DISH_SENTRY_DSN:-}" \
+    -DDISH_USE_OPENH264="${DISH_USE_OPENH264:-OFF}"
 
 echo "[*] Building"
 cmake --build --preset package --parallel

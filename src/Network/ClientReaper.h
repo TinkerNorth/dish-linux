@@ -46,6 +46,7 @@ class ClientReaper {
     std::vector<std::shared_ptr<SatelliteClient>> queue_;
     std::uint64_t retired_ = 0;
     bool stopping_ = false;
+    std::atomic<std::uint64_t> wakeEpoch_{0};
     std::atomic<std::uint64_t> closed_{0};
     std::thread thread_;
 };

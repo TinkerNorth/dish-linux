@@ -18,6 +18,9 @@ FocusScope {
 
     property bool keyboardOpen: false
     property bool shifted: false
+    property bool ctrlActive: false
+    property bool altActive: false
+    property bool winActive: false
 
     signal closed()
 
@@ -30,15 +33,48 @@ FocusScope {
         if (!osk.keyboardOpen)
             return;
         osk.keyboardOpen = false;
+        osk.ctrlActive = false;
+        osk.altActive = false;
+        osk.winActive = false;
         osk.closed();
     }
 
+    function currentModifiers() {
+        let mods = 0;
+        if (osk.shifted)
+            mods |= Qt.ShiftModifier;
+        if (osk.ctrlActive)
+            mods |= Qt.ControlModifier;
+        if (osk.altActive)
+            mods |= Qt.AltModifier;
+        if (osk.winActive)
+            mods |= Qt.MetaModifier;
+        return mods;
+    }
+
+    function clearStickyModifiers() {
+        osk.shifted = false;
+        osk.ctrlActive = false;
+        osk.altActive = false;
+        osk.winActive = false;
+    }
+
     function pressSpecialKey(qtKey) {
-        App.sendPlayKeyEvent(qtKey, 0, true, false);
-        App.sendPlayKeyEvent(qtKey, 0, false, false);
+        const mods = osk.currentModifiers();
+        App.sendPlayKeyEvent(qtKey, mods, true, false);
+        App.sendPlayKeyEvent(qtKey, mods, false, false);
+        osk.clearStickyModifiers();
     }
 
     function pressChar(normalCh, shiftCh) {
+        if (osk.ctrlActive || osk.altActive || osk.winActive) {
+            const code = normalCh.toUpperCase().charCodeAt(0);
+            const mods = osk.currentModifiers();
+            App.sendPlayKeyEvent(code, mods, true, false);
+            App.sendPlayKeyEvent(code, mods, false, false);
+            osk.clearStickyModifiers();
+            return;
+        }
         const ch = osk.shifted ? shiftCh : normalCh;
         App.sendPlayTextCommit(ch);
         if (osk.shifted)
@@ -80,6 +116,17 @@ FocusScope {
     Keys.onEscapePressed: function (event) {
         osk.close();
         event.accepted = true;
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: Theme.playOverlayScrim
+
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.LeftButton
+            onClicked: osk.close()
+        }
     }
 
     component KeyBtn: AbstractButton {
@@ -224,10 +271,28 @@ FocusScope {
                 }
             }
 
-            // Row 4: Z../ + Space + Done
+            // Row 4: Ctrl/Alt/Win + Z../ + Space + Done
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Tokens.s1
+
+                KeyBtn {
+                    text: qsTr("Ctrl")
+                    activeToggle: osk.ctrlActive
+                    onClicked: osk.ctrlActive = !osk.ctrlActive
+                }
+
+                KeyBtn {
+                    text: qsTr("Alt")
+                    activeToggle: osk.altActive
+                    onClicked: osk.altActive = !osk.altActive
+                }
+
+                KeyBtn {
+                    text: qsTr("Win")
+                    activeToggle: osk.winActive
+                    onClicked: osk.winActive = !osk.winActive
+                }
 
                 Repeater {
                     model: osk.row4

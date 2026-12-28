@@ -317,4 +317,25 @@ TEST_CASE("TokensBridge and ThemeBridge expose D-103/D-104 art scrim and library
     setActiveAppearance(Appearance::Light, false);
     CHECK(theme.artScrim() == QColor::fromRgba(DishTokens::kLightComponents.artScrim));
     CHECK(theme.artOnScrim() == QColor::fromRgba(DishTokens::kLightComponents.artOnScrim));
+
+    // Tokens.windowVisible pauses decorative animations when hidden/minimized.
+    CHECK(tokens.windowVisible());
+    tokens.setWindowVisible(false);
+    CHECK_FALSE(tokens.windowVisible());
+    tokens.setWindowVisible(true);
+    CHECK(tokens.windowVisible());
+
+    // C++ Tokens.monoTabularFont avoids Qt 6.12 qmlcachegen font.features JS literal.
+    const QFont tabFont = tokens.monoTabularFont();
+    CHECK(tabFont.pixelSize() == tokens.textMonoDetail());
+
+    // Wave 0 Telemetry HUD & 8-stop FNV-1a fallback palette tokens.
+    CHECK(theme.telemetryHudScrim() ==
+          QColor::fromRgba(DishTokens::kLightComponents.telemetryHudScrim));
+    CHECK(theme.telemetryHudText() ==
+          QColor::fromRgba(DishTokens::kLightComponents.telemetryHudText));
+    for (int i = 0; i < 8; ++i) {
+        CHECK(theme.fallbackStopStart(i).isValid());
+        CHECK(theme.fallbackStopEnd(i).isValid());
+    }
 }

@@ -99,7 +99,7 @@ AppArtCache::~AppArtCache() {
     std::thread workerToJoin;
     {
         std::lock_guard<std::mutex> lock(state_->workerLifecycleMutex);
-        state_->shuttingDown.store(true, std::memory_order_release);
+        state_->shuttingDown.store(true, std::memory_order_seq_cst);
         if (state_->evictWorker.joinable()) { workerToJoin = std::move(state_->evictWorker); }
     }
     if (workerToJoin.joinable()) {
@@ -190,7 +190,7 @@ QString AppArtCache::imageUrl(const QString& connectionId, const QString& appId,
 }
 
 bool AppArtCache::put(const QString& connectionId, const QString& appId, const QString& variant,
-                      const QByteArray& bytes, const QString& etag) {
+                      const QByteArray& bytes, const QString& etag, const QString& aspect) {
     if (connectionId.isEmpty() || appId.isEmpty() || bytes.isEmpty()) { return false; }
     if (static_cast<std::size_t>(bytes.size()) > kMaxSingleArtBytes) { return false; }
     if (!dish::screen::hasValidArtworkMagicBytes(
@@ -202,6 +202,12 @@ bool AppArtCache::put(const QString& connectionId, const QString& appId, const Q
     const QString norm = normalizeVariant(variant);
     const QString logical = logicalKey(connectionId, appId, norm);
     const QString hash = hashForLogicalKey(logical);
+
+    std::uint64_t startGen = 0ULL;
+    {
+        std::lock_guard<std::mutex> lock(state_->mutex);
+        startGen = state_->purgeGeneration;
+    }
 
     QDir().mkpath(connDirPath(connectionId));
     const QString binPath = binPathFor(connectionId, hash);
@@ -223,28 +229,54 @@ bool AppArtCache::put(const QString& connectionId, const QString& appId, const Q
             const QByteArray etagBytes = etag.toUtf8();
             if (etagFile.write(etagBytes) == etagBytes.size()) { etagFile.commit(); }
         }
+    } else {
+        QFile::remove(etagPath);
     }
 
     bool shouldTriggerEvict = false;
+    bool purgedMidWrite = false;
     {
         std::lock_guard<std::mutex> lock(state_->mutex);
-        EntryMeta& meta = state_->entries[logical];
-        meta.hashKey = hash;
-        if (!etag.isEmpty()) { meta.etag = etag; }
-        meta.presentOnDisk = true;
-        ++meta.revision;
-        ++state_->writesSinceEviction;
-        state_->bytesWrittenSinceEviction += static_cast<std::size_t>(bytes.size());
-        const std::size_t byteThreshold = std::max<std::size_t>(state_->maxDiskBytes / 4U, 1U);
-        if (state_->maxDiskBytes > 0U && (state_->writesSinceEviction >= kEvictWriteThrottleCount ||
-                                          state_->bytesWrittenSinceEviction >= byteThreshold)) {
-            state_->writesSinceEviction = 0U;
-            state_->bytesWrittenSinceEviction = 0U;
-            shouldTriggerEvict = true;
+        if (state_->purgeGeneration != startGen) {
+            purgedMidWrite = true;
+        } else {
+            EntryMeta& meta = state_->entries[logical];
+            meta.hashKey = hash;
+            meta.etag = etag;
+            if (!aspect.isEmpty()) { meta.aspect = aspect; }
+            meta.presentOnDisk = true;
+            ++meta.revision;
+            ++state_->writesSinceEviction;
+            state_->bytesWrittenSinceEviction += static_cast<std::size_t>(bytes.size());
+            const std::size_t byteThreshold = std::max<std::size_t>(state_->maxDiskBytes / 4U, 1U);
+            if (state_->maxDiskBytes > 0U &&
+                (state_->writesSinceEviction >= kEvictWriteThrottleCount ||
+                 state_->bytesWrittenSinceEviction >= byteThreshold)) {
+                state_->writesSinceEviction = 0U;
+                state_->bytesWrittenSinceEviction = 0U;
+                shouldTriggerEvict = true;
+            }
         }
+    }
+    if (purgedMidWrite) {
+        QFile::remove(binPath);
+        QFile::remove(etagPath);
+        return false;
     }
     if (shouldTriggerEvict) { scheduleDiskEvictionIfNeeded(); }
     return true;
+}
+
+QString AppArtCache::aspectFor(const QString& connectionId, const QString& appId,
+                               const QString& variant) const {
+    if (connectionId.isEmpty() || appId.isEmpty()) { return {}; }
+    const QString norm = normalizeVariant(variant);
+    const QString logical = logicalKey(connectionId, appId, norm);
+    std::lock_guard<std::mutex> lock(state_->mutex);
+    if (const auto it = state_->entries.constFind(logical); it != state_->entries.constEnd()) {
+        return it->aspect;
+    }
+    return {};
 }
 
 QImage AppArtCache::loadImage(const QString& connectionId, const QString& appId,
@@ -268,12 +300,20 @@ QImage AppArtCache::loadImage(const QString& connectionId, const QString& appId,
     }
 
     // Perform disk read and QImageReader decode strictly outside the mutex.
-    QFile file(binPathFor(connectionId, hash));
+    const QString binPath = binPathFor(connectionId, hash);
+    QFile file(binPath);
     if (!file.open(QIODevice::ReadOnly)) { return {}; }
     const QByteArray bytes = file.read(static_cast<qint64>(kMaxSingleArtBytes) + 1);
     file.close();
     if (bytes.isEmpty() || static_cast<std::size_t>(bytes.size()) > kMaxSingleArtBytes) {
         return {};
+    }
+
+    // Touch mtime on hit so disk eviction approximates true LRU (best-effort).
+    QFile touchFile(binPath);
+    if (touchFile.open(QIODevice::ReadWrite)) {
+        touchFile.setFileTime(QDateTime::currentDateTimeUtc(), QFileDevice::FileModificationTime);
+        touchFile.close();
     }
 
     QImage decoded = decodeImageBytes(bytes, requestedSize);
@@ -364,6 +404,7 @@ void AppArtCache::purgeConnection(const QString& connectionId) {
     const QString prefix = connectionId + QLatin1Char('\x1f');
     {
         std::lock_guard<std::mutex> lock(state_->mutex);
+        ++state_->purgeGeneration;
         for (auto it = state_->entries.begin(); it != state_->entries.end();) {
             if (it.key().startsWith(prefix)) {
                 it = state_->entries.erase(it);
@@ -381,6 +422,7 @@ void AppArtCache::purgeConnection(const QString& connectionId) {
 void AppArtCache::clearAll() {
     {
         std::lock_guard<std::mutex> lock(state_->mutex);
+        ++state_->purgeGeneration;
         state_->entries.clear();
         state_->imageCache.clear();
     }

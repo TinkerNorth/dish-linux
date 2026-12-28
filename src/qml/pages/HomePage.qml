@@ -49,10 +49,11 @@ Kit.Page {
         function onStateChanged() { ++page.featureRevision; }
     }
 
+    readonly property bool hasActiveCasts: App.activeCastSessions.length > 0
     readonly property bool hasPlayCards: App.playCards.length > 0
     readonly property bool hasBindings: App.boundSlotCount > 0
     readonly property bool hasControllers: App.unboundBindableSlotCount > 0
-    readonly property bool emptyHome: !page.hasPlayCards && !page.hasBindings
+    readonly property bool emptyHome: !page.hasActiveCasts && !page.hasPlayCards && !page.hasBindings
                                       && !page.hasControllers && savedGrid.count === 0
     property int featureRevision: 0
 
@@ -65,6 +66,31 @@ Kit.Page {
         id: bodyColumn
         width: Math.min(Tokens.contentMaxGrid, parent ? parent.width : Tokens.contentMaxGrid)
         spacing: Tokens.sectionGap
+
+        // Active TV Cast sessions (Companion Remote + Pull here + Overlay on TV)
+        ColumnLayout {
+            visible: page.hasActiveCasts
+            Layout.fillWidth: true
+            spacing: Tokens.s4
+            Kit.SectionHeader {
+                label: qsTr("Casting now")
+                Layout.fillWidth: true
+            }
+
+            Repeater {
+                model: App.activeCastSessions
+                delegate: CastingLiveCard {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: Tokens.cardWidth * 2 + Tokens.cardGap
+                    session: modelData
+                    onOpenDestinationPicker: function (pcId, pcName) {
+                        if (page.shellApi)
+                            page.shellApi.openPlayDestinationSheet(pcId, pcName, "", true);
+                    }
+                }
+            }
+        }
 
         // D-91: Play section sits FIRST on Home whenever any PC grants its screen.
         ColumnLayout {
@@ -110,10 +136,19 @@ Kit.Page {
                             soundOffEverywhere: Boolean(playCell.modelData.soundOffEverywhere)
                             showStop: Boolean(playCell.modelData.showStop)
                             actionsEnabled: Boolean(playCell.modelData.actionsEnabled)
+                            showDestinationPill: !Boolean(playCell.modelData.isMoonlight)
+                                                 && playCell.connId.length > 0
+                            destinationLabel: page.shellApi
+                                              ? page.shellApi.preferredDestinationLabel(playCell.connId)
+                                              : qsTr("This device")
                             fixText: String(playCell.modelData.fixText || "")
                             fixFilled: Boolean(playCell.modelData.fixFilled)
 
                             onCardActivated: page.openPcDetail(playCell.connId, playCell.pcName)
+                            onDestinationClicked: {
+                                if (page.shellApi)
+                                    page.shellApi.openPlayDestinationSheet(playCell.connId, playCell.pcName, "", false);
+                            }
                             onAllAppsActivated: {
                                 if (page.shellApi) {
                                     page.shellApi.openAppLibrary(
@@ -135,6 +170,10 @@ Kit.Page {
                                         }
                                     }
                                     App.playMoonlightApp(playCell.connId, appId, title);
+                                } else if (App.supportsMultiStream(playCell.connId)
+                                           && Boolean(App.multiStreamStateFor(playCell.connId).hasOtherViewer)
+                                           && page.shellApi) {
+                                    page.shellApi.openMultiStreamJoin(playCell.connId, playCell.pcName, appId);
                                 } else {
                                     App.playScreenApp(playCell.connId, appId);
                                 }

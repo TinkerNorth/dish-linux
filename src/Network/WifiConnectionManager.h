@@ -194,6 +194,25 @@ class WifiConnectionManager : public QObject {
                             HTTPClient::ScreenLibraryCb cb);
     bool fetchScreenAppArt(const QString& id, const QString& appId, const QString& variant,
                            const QString& etag, HTTPClient::ArtCb cb);
+    bool fetchScreenAppArtWithMeta(const QString& id, const QString& appId, const QString& variant,
+                                   const QString& etag, HTTPClient::ArtMetaCb cb);
+    // ── Protocol v8 Multi-Stream & Cast Overlay control plane ────────────────
+    bool fetchScreenDisplays(const QString& id, HTTPClient::ScreenDisplaysCb cb);
+    bool fetchScreenStreams(const QString& id, HTTPClient::MultiStreamListCb cb);
+    bool createScreenStream(const QString& id, const models::MultiStreamCreateRequest& request,
+                            const QString& acceptLanguage, HTTPClient::MultiStreamCb cb);
+    bool patchScreenStream(const QString& id, const QString& streamId,
+                           const models::MultiStreamPatchRequest& request,
+                           const QString& acceptLanguage, HTTPClient::MultiStreamCb cb);
+    bool deleteScreenStream(const QString& id, const QString& streamId, bool stopApp,
+                            HTTPClient::AckCb cb);
+    bool setStreamInputPolicy(const QString& id, const QString& streamId,
+                              const QString& targetDeviceId, const QString& policy,
+                              HTTPClient::AckCb cb);
+    bool setRosterPanicMute(const QString& id, bool muted, HTTPClient::AckCb cb);
+    bool setCastOverlay(const QString& id, const models::CastOverlayRequest& request,
+                        HTTPClient::AckCb cb);
+    void setHandheldFormFactor(bool handheld) noexcept { handheldFormFactor_ = handheld; }
     bool putHostToSleep(const QString& id, HTTPClient::AckCb cb);
     QString macAddressFor(const QString& id) const;
     void rememberMacAddress(const QString& id, const QString& macAddress);
@@ -460,6 +479,7 @@ class WifiConnectionManager : public QObject {
     QList<models::DiscoveredServer> discovered_;
     std::unordered_map<std::string, int> discoveredMisses_;
     bool scanning_ = false;
+    bool handheldFormFactor_ = false;
     std::uint64_t discoveryGeneration_ = 0;
     std::shared_ptr<std::atomic<bool>> discoveryCancel_;
 

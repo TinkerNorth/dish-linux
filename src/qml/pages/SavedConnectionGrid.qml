@@ -179,7 +179,10 @@ Kit.CardGrid {
                 tone: cell.model.liveLink ? "success" : cell.linking ? "warning" : cell.failed ? "error" : "muted",
                 text: cell.model.liveLink ? qsTranslate("ConnectionsPage", "Streaming") : cell.linking ? qsTranslate("ConnectionsPage", "Starting…")
                       : cell.failed ? qsTranslate("ConnectionsPage", "Couldn’t connect") : qsTranslate("ConnectionsPage", "Paired"),
-                action: cell.linking ? qsTranslate("ConnectionsPage", "Cancel") : qsTranslate("ConnectionsPage", "Open"), filled: false
+                action: cell.model.liveLink ? qsTranslate("ConnectionsPage", "Disconnect")
+                      : cell.linking ? qsTranslate("ConnectionsPage", "Cancel")
+                      : qsTranslate("ConnectionsPage", "Open"),
+                filled: false
             }) : page.satelliteStatus(cell.model)
             readonly property string moonSession: !cell.moon ? ""
                 : cell.model.appName ? qsTranslate("ConnectionsPage", "%1 · %2 of 4").arg(cell.model.appName).arg(cell.model.yourSlots)
@@ -206,14 +209,14 @@ Kit.CardGrid {
                 sessionText: cell.moon ? cell.moonSession
                              : page.satelliteSessionText(cell.model.maxControllers, cell.model.yourSlots,
                                                          cell.model.otherSlots, cell.model.liveLink)
-                pointerText: cell.moon ? qsTranslate("ConnectionsPage", "Mouse control not supported")
+                pointerText: cell.moon ? qsTranslate("ConnectionsPage", "Mouse control in Desktop Mode")
                              : page.satellitePointerText(cell.model.mouseControlState,
                                                          cell.model.pointerRefused, cell.model.liveLink)
                 onCardActivated: page.openPc(cell.model.connectionId, cell.model.label)
                 onActionClicked: {
                     if (!cell.moon)
                         page.runSatelliteAction(cell.model);
-                    else if (cell.linking)
+                    else if (cell.linking || cell.model.liveLink)
                         App.disconnectConnection(cell.model.connectionId);
                     else
                         page.openPc(cell.model.connectionId, cell.model.label);

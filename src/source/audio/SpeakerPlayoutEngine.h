@@ -51,6 +51,10 @@
 #include <utility>
 #include <vector>
 
+namespace dish::source {
+class PriorityRequester;
+}
+
 namespace dish::source::audio {
 
 // Which lane pair of the endpoint a voice writes.
@@ -81,7 +85,8 @@ class SpeakerPlayoutEngine {
     // The default factory builds the wire's speaker decoder (Opus stereo);
     // tests inject a fake to observe the FEC/PLC dispatch and the queue math.
     explicit SpeakerPlayoutEngine(AudioDeviceGateway* gateway, DecoderFactory decoderFactory = {},
-                                  PlayoutDispatch dispatch = PlayoutDispatch::Worker);
+                                  PlayoutDispatch dispatch = PlayoutDispatch::Worker,
+                                  const PriorityRequester* priority = nullptr);
     // Drains what the receive thread already handed over, stops the playout
     // thread, then closes every voice.
     ~SpeakerPlayoutEngine();
@@ -187,6 +192,10 @@ class SpeakerPlayoutEngine {
     // the cell is dropped with its frame.
     static constexpr std::size_t kMaxConnectionIdBytes = 96;
     static constexpr std::size_t kControlQueueCapacity = 32;
+    static constexpr std::size_t kMaxVoices = 32;
+    // Maximum Opus frame duration is 120 ms at 48 kHz = 5760 samples/channel.
+    static constexpr std::size_t kMaxOpusFrameSamples = 5760;
+    static constexpr std::size_t kMaxVoiceChannels = 8;
     struct PendingFrame {
         std::array<char, kMaxConnectionIdBytes> connectionId{};
         std::size_t connectionIdLength = 0;
@@ -200,6 +209,7 @@ class SpeakerPlayoutEngine {
     AudioDeviceGateway* gateway_;
     DecoderFactory decoderFactory_;
     PlayoutDispatch dispatch_;
+    const PriorityRequester* const priority_;
     // The hand-off: the receive threads push, the playout thread pops and sleeps on wake_ when
     // there is nothing to pop.
     thread::MpscQueue<PendingFrame, static_cast<std::size_t>(dish::audio::kPlayoutPendingFrames)>
@@ -209,8 +219,8 @@ class SpeakerPlayoutEngine {
     std::atomic<bool> stopping_{false};
     std::thread worker_;
     // Owned exclusively by worker_ while running (or main thread when Inline / joined):
-    // zero mutexes ever touched on the Playout hot path.
-    std::vector<std::unique_ptr<Voice>> voices_;
+    // fixed array guarantees zero heap allocations on Playout even with 20+ voices.
+    std::array<std::unique_ptr<Voice>, kMaxVoices> voices_{};
     // Main thread only: tracks live voices and refusals for reconcile / caps fold.
     std::vector<ActiveRecord> activeRecords_;
     dish::audio::AudioRefusalLedger refusals_;

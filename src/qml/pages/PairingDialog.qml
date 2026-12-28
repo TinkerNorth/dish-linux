@@ -27,6 +27,7 @@ Kit.ContentDialog {
     property string serverId: ""
     property string serverName: ""
     property bool submitting: false   // forward submit in flight
+    property bool pairedApproved: false
     property bool renameOpen: false
     property bool _clearingOnReject: false
 
@@ -68,6 +69,9 @@ Kit.ContentDialog {
                         .arg(pairDialog.serverName);
         } else if (pairDialog.pinReason === "pending") {
             message = qsTr("%1 hasn’t approved the pairing yet.").arg(pairDialog.serverName);
+        } else if (pairDialog.pinReason === "pinBurned") {
+            message = qsTr("Too many wrong PINs. Wait for a fresh PIN on %1 and try again.")
+                        .arg(pairDialog.serverName);
         } else {
             message = qsTr("That PIN wasn’t accepted. Check the code on %1 and try again.")
                         .arg(pairDialog.serverName);
@@ -97,6 +101,7 @@ Kit.ContentDialog {
         pairDialog.serverName = name;
         if (!sameActiveAttempt) {
             pairDialog.submitting = false;
+            pairDialog.pairedApproved = false;
             pairDialog.pinRejected = false;
             pairDialog.pinReason = "";
             pairDialog.rejections = 0;
@@ -251,7 +256,7 @@ Kit.ContentDialog {
             Layout.bottomMargin: Tokens.s3
 
             Repeater {
-                model: 4
+                model: pairDialog.pinLength
                 delegate: Rectangle {
                     id: reverseCell
                     required property int index
@@ -324,9 +329,7 @@ Kit.ContentDialog {
                 visible: App.reversePairingPhase === "awaiting"
                 text: pairDialog.countdownText
                 color: Theme.muted
-                font.family: Tokens.monoFamily
-                font.pixelSize: Tokens.textCaption
-                font.features: ({ "tnum": 1 })
+                font: Tokens.monoTabularFont
             }
         },
 
@@ -420,10 +423,15 @@ Kit.ContentDialog {
         enabled: pairDialog.visible
 
         function onErrorMessage(message) { pairDialog.submitting = false; }
-        function onPairingSucceeded() { pairDialog.close(); }
+        function onPairingSucceeded() {
+            pairDialog.pairedApproved = true;
+            pairDialog.close();
+        }
         function onReversePairingChanged() {
-            if (App.reversePairingPhase === "approved")
+            if (App.reversePairingPhase === "approved") {
+                pairDialog.pairedApproved = true;
                 pairDialog.close();
+            }
         }
         // Keyed by the STABLE server id: clears PinCells and marks the inline
         // error WITHOUT disturbing Path B's live m:ss countdown or poll.
@@ -442,7 +450,7 @@ Kit.ContentDialog {
     }
 
     onClosed: {
-        if (App.reversePairingPhase !== "approved") {
+        if (!pairDialog.pairedApproved && App.reversePairingPhase !== "approved") {
             App.cancelReversePairing();
             if (pairDialog.serverId.length > 0)
                 App.abandonPairing(pairDialog.serverId);

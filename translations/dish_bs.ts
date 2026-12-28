@@ -48,10 +48,6 @@
         <translation>Zadano</translation>
     </message>
     <message>
-        <source>Recently played</source>
-        <translation>Nedavno igrano</translation>
-    </message>
-    <message>
         <source>Most played</source>
         <translation>Najviše igrano</translation>
     </message>
@@ -74,154 +70,6 @@
     <message>
         <source>Custom settings</source>
         <translation>Prilagođene postavke</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>Automatski</translation>
-    </message>
-    <message>
-        <source>720p</source>
-        <translation>720p</translation>
-    </message>
-    <message>
-        <source>1080p</source>
-        <translation>1080p</translation>
-    </message>
-    <message>
-        <source>1440p</source>
-        <translation>1440p</translation>
-    </message>
-    <message>
-        <source>4K</source>
-        <translation>4K</translation>
-    </message>
-    <message>
-        <source>Native</source>
-        <translation>Izvorna</translation>
-    </message>
-    <message>
-        <source>30 Hz</source>
-        <translation>30 Hz</translation>
-    </message>
-    <message>
-        <source>60 Hz</source>
-        <translation>60 Hz</translation>
-    </message>
-    <message>
-        <source>90 Hz</source>
-        <translation>90 Hz</translation>
-    </message>
-    <message>
-        <source>120 Hz</source>
-        <translation>120 Hz</translation>
-    </message>
-    <message>
-        <source>144 Hz</source>
-        <translation>144 Hz</translation>
-    </message>
-    <message>
-        <source>165 Hz</source>
-        <translation>165 Hz</translation>
-    </message>
-    <message>
-        <source>240 Hz</source>
-        <translation>240 Hz</translation>
-    </message>
-    <message>
-        <source>On (HDR10)</source>
-        <translation>Uključeno (HDR10)</translation>
-    </message>
-    <message>
-        <source>Off (SDR)</source>
-        <translation>Isključeno (SDR)</translation>
-    </message>
-    <message>
-        <source>10 Mbps</source>
-        <translation>10 Mbps</translation>
-    </message>
-    <message>
-        <source>25 Mbps</source>
-        <translation>25 Mbps</translation>
-    </message>
-    <message>
-        <source>50 Mbps</source>
-        <translation>50 Mbps</translation>
-    </message>
-    <message>
-        <source>100 Mbps</source>
-        <translation>100 Mbps</translation>
-    </message>
-    <message>
-        <source>150 Mbps</source>
-        <translation>150 Mbps</translation>
-    </message>
-    <message>
-        <source>250 Mbps</source>
-        <translation>250 Mbps</translation>
-    </message>
-    <message>
-        <source>Lowest latency</source>
-        <translation>Najmanje kašnjenje</translation>
-    </message>
-    <message>
-        <source>Balanced</source>
-        <translation>Uravnoteženo</translation>
-    </message>
-    <message>
-        <source>Smooth</source>
-        <translation>Glatko</translation>
-    </message>
-    <message>
-        <source>AV1</source>
-        <translation>AV1</translation>
-    </message>
-    <message>
-        <source>HEVC</source>
-        <translation>HEVC</translation>
-    </message>
-    <message>
-        <source>H.264</source>
-        <translation>H.264</translation>
-    </message>
-    <message>
-        <source>PyroWave</source>
-        <translation>PyroWave</translation>
-    </message>
-    <message>
-        <source>4:2:0</source>
-        <translation>4:2:0</translation>
-    </message>
-    <message>
-        <source>4:4:4</source>
-        <translation>4:4:4</translation>
-    </message>
-    <message>
-        <source>Stereo</source>
-        <translation>Stereo</translation>
-    </message>
-    <message>
-        <source>5.1 surround</source>
-        <translation>5.1 prostorni zvuk</translation>
-    </message>
-    <message>
-        <source>7.1 surround</source>
-        <translation>7.1 prostorni zvuk</translation>
-    </message>
-    <message>
-        <source>Virtual display</source>
-        <translation>Virtuelni ekran</translation>
-    </message>
-    <message>
-        <source>Physical monitor</source>
-        <translation>Fizički monitor</translation>
-    </message>
-    <message>
-        <source>Game</source>
-        <translation>Igra</translation>
-    </message>
-    <message>
-        <source>Desktop</source>
-        <translation>Radna površina</translation>
     </message>
     <message>
         <source>Steam</source>
@@ -284,10 +132,6 @@
         <translation>Vrati na zadano</translation>
     </message>
     <message>
-        <source>Reset</source>
-        <translation>Resetuj</translation>
-    </message>
-    <message>
         <source>Search library</source>
         <translation>Pretraži biblioteku</translation>
     </message>
@@ -343,100 +187,69 @@
         <source>Close app</source>
         <translation>Zatvori aplikaciju</translation>
     </message>
-    <message>
-        <source>Last played</source>
-        <translation>Posljednje igrano</translation>
+    <message numerus="yes">
+        <source>%1 · Offline · %n app(s)</source>
+        <translation>
+            <numerusform>%1 · Van mreže · %n aplikacija</numerusform>
+            <numerusform>%1 · Van mreže · %n aplikacije</numerusform>
+            <numerusform>%1 · Van mreže · %n aplikacija</numerusform>
+        </translation>
     </message>
     <message>
-        <source>Playtime</source>
-        <translation>Vrijeme igranja</translation>
+        <source>%1 · Offline</source>
+        <translation>%1 · Van mreže</translation>
     </message>
     <message>
-        <source>Release year</source>
-        <translation>Godina izdanja</translation>
+        <source>Favorites</source>
+        <translation>Omiljeno</translation>
     </message>
     <message>
-        <source>Genres</source>
-        <translation>Žanrovi</translation>
+        <source>%1 is offline. Pick any game to wake it and start playing.</source>
+        <translation>%1 je van mreže. Odaberi bilo koju igru da ga probudiš i počneš igrati.</translation>
     </message>
     <message>
-        <source>Install size</source>
-        <translation>Veličina instalacije</translation>
+        <source>%1 is offline. Showing your cached library.</source>
+        <translation>%1 je van mreže. Prikazuje se keširana biblioteka.</translation>
     </message>
     <message>
-        <source>Source</source>
-        <translation>Izvor</translation>
+        <source>Wake PC</source>
+        <translation>Probudi PC</translation>
     </message>
     <message>
-        <source>Resolution</source>
-        <translation>Rezolucija</translation>
+        <source>Favorite</source>
+        <translation>Omiljeno</translation>
     </message>
     <message>
-        <source>Refresh rate</source>
-        <translation>Stopa osvježavanja</translation>
+        <source>Wake and play</source>
+        <translation>Probudi i igraj</translation>
     </message>
     <message>
-        <source>Bitrate</source>
-        <translation>Brzina prijenosa</translation>
+        <source>Remove favorite</source>
+        <translation>Ukloni iz omiljenih</translation>
     </message>
     <message>
-        <source>Frame pacing</source>
-        <translation>Usklađivanje sličica</translation>
+        <source>Add to favorites</source>
+        <translation>Dodaj u omiljene</translation>
     </message>
     <message>
-        <source>Codec</source>
-        <translation>Kodek</translation>
+        <source>Close %1?</source>
+        <translation>Zatvoriti %1?</translation>
     </message>
     <message>
-        <source>Color</source>
-        <translation>Boja</translation>
+        <source>The PC asks the app to close. Anything not saved in the app may be lost.</source>
+        <translation>PC traži od aplikacije da se zatvori. Sve što nije sačuvano u aplikaciji može biti izgubljeno.</translation>
     </message>
     <message>
-        <source>Sound format</source>
-        <translation>Format zvuka</translation>
+        <source>Cancel</source>
+        <translation>Otkaži</translation>
     </message>
     <message>
-        <source>Display strategy</source>
-        <translation>Strategija prikaza</translation>
+        <source>Force close %1?</source>
+        <translation>Prisilno zatvoriti %1?</translation>
     </message>
     <message>
-        <source>Session mode</source>
-        <translation>Način sesije</translation>
-    </message>
-</context>
-<context>
-    <name>AppLibrarySheet</name>
-    <message>
-        <source>Apps</source>
-        <translation>Aplikacije</translation>
-    </message>
-    <message>
-        <source>All apps</source>
-        <translation>Sve aplikacije</translation>
-    </message>
-    <message>
-        <source>Close</source>
-        <translation>Zatvori</translation>
-    </message>
-    <message>
-        <source>Filter apps…</source>
-        <translation>Filtriraj aplikacije…</translation>
-    </message>
-    <message>
-        <source>Filter apps</source>
-        <translation>Filtriraj aplikacije</translation>
-    </message>
-    <message>
-        <source>No apps reported by this PC yet.</source>
-        <translation>Ovaj računar još nije prijavio aplikacije.</translation>
-    </message>
-    <message>
-        <source>No apps match &quot;%1&quot;.</source>
-        <translation>Nijedna aplikacija ne odgovara &quot;%1&quot;.</translation>
-    </message>
-    <message>
-        <source>Running</source>
-        <translation>Pokrenuto</translation>
+        <source>Unsaved progress in %1 will be lost.</source>
+        <translation>Nesačuvani napredak u %1 će biti izgubljen.</translation>
     </message>
 </context>
 <context>
@@ -608,6 +421,10 @@
     <message>
         <source>Diagnostics</source>
         <translation>Dijagnostika</translation>
+    </message>
+    <message>
+        <source>This device</source>
+        <translation>Ovaj uređaj</translation>
     </message>
 </context>
 <context>
@@ -1074,6 +891,69 @@
     </message>
 </context>
 <context>
+    <name>CastingLiveCard</name>
+    <message>
+        <source>TV</source>
+        <translation>TV</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Isključeno</translation>
+    </message>
+    <message>
+        <source>Intro</source>
+        <translation>Uvod</translation>
+    </message>
+    <message>
+        <source>Always</source>
+        <translation>Uvijek</translation>
+    </message>
+    <message>
+        <source>%1 on %2</source>
+        <translation>%1 na %2</translation>
+    </message>
+    <message>
+        <source>Playing %1</source>
+        <translation>Igra se %1</translation>
+    </message>
+    <message>
+        <source>Pull here</source>
+        <translation>Prebaci ovdje</translation>
+    </message>
+    <message>
+        <source>Sound here: On</source>
+        <translation>Zvuk ovdje: Uključen</translation>
+    </message>
+    <message>
+        <source>Sound here</source>
+        <translation>Zvuk ovdje</translation>
+    </message>
+    <message>
+        <source>Switch TV</source>
+        <translation>Promijeni TV</translation>
+    </message>
+    <message>
+        <source>Hide remote</source>
+        <translation>Sakrij daljinski</translation>
+    </message>
+    <message>
+        <source>Remote</source>
+        <translation>Daljinski</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Zaustavi</translation>
+    </message>
+    <message>
+        <source>Overlay on TV</source>
+        <translation>Preklop na TV-u</translation>
+    </message>
+    <message>
+        <source>Guide</source>
+        <translation>Vodič</translation>
+    </message>
+</context>
+<context>
     <name>ConnectionsPage</name>
     <message>
         <source>Connections</source>
@@ -1326,6 +1206,10 @@
     <message>
         <source>Not available</source>
         <translation>Nije dostupan</translation>
+    </message>
+    <message>
+        <source>Mouse control in Desktop Mode</source>
+        <translation>Kontrola miša u Desktop režimu</translation>
     </message>
 </context>
 <context>
@@ -2009,14 +1893,6 @@
         <translation>Podesi kontrole</translation>
     </message>
     <message>
-        <source>%1 · raw DirectInput remap</source>
-        <translation>%1 · sirovo DirectInput remapiranje</translation>
-    </message>
-    <message>
-        <source>Raw DirectInput remap</source>
-        <translation>Sirovo DirectInput remapiranje</translation>
-    </message>
-    <message>
         <source>Unassigned</source>
         <translation>Nedodijeljeno</translation>
     </message>
@@ -2203,6 +2079,14 @@
     <message>
         <source>Then physically press or move the input on your controller to bind it. Esc cancels.</source>
         <translation>Zatim fizički pritisnite ili pomjerite ulaz na kontroleru da ga povežete. Esc otkazuje.</translation>
+    </message>
+    <message>
+        <source>%1 · raw controller remap</source>
+        <translation>%1 · sirovo mapiranje kontrolera</translation>
+    </message>
+    <message>
+        <source>Raw controller remap</source>
+        <translation>Sirovo mapiranje kontrolera</translation>
     </message>
 </context>
 <context>
@@ -3555,10 +3439,6 @@
         <translation>Što Dish prikuplja?</translation>
     </message>
     <message>
-        <source>Almost nothing. Dish doesn’t send gameplay or controller input anywhere except your PC on your local network. Anonymous crash reports are on by default and can be turned off (Settings → Diagnostics). See the privacy policy for the full list.</source>
-        <translation>Gotovo ništa. Dish ne šalje podatke o igranju niti unos kontrolera nigdje osim vašem računaru na lokalnoj mreži. Anonimni izvještaji o padu su uključeni po zadanim postavkama i mogu se isključiti (Postavke → Dijagnostika). Pogledajte politiku privatnosti za potpunu listu.</translation>
-    </message>
-    <message>
         <source>LINKS</source>
         <translation>LINKOVI</translation>
     </message>
@@ -3601,6 +3481,10 @@
     <message>
         <source>Motion (gyro aim) isn’t working.</source>
         <translation>Pokret (žiro nišanjenje) ne radi.</translation>
+    </message>
+    <message>
+        <source>Almost nothing. Dish doesn’t send gameplay or controller input anywhere except your PC on your local network. Anonymous crash reports are opt-in and off by default (Settings → Diagnostics). See the privacy policy for the full list.</source>
+        <translation>Gotovo ništa. Dish ne šalje unos igre ili kontrolera nigdje osim na tvoj PC u lokalnoj mreži. Anonimni izvještaji o rušenju su dobrovoljni i podrazumijevano isključeni (Postavke → Dijagnostika). Pogledaj politiku privatnosti za potpunu listu.</translation>
     </message>
 </context>
 <context>
@@ -3836,6 +3720,14 @@
     <message>
         <source>Reconnect</source>
         <translation>Ponovo poveži</translation>
+    </message>
+    <message>
+        <source>Casting now</source>
+        <translation>Trenutno se emituje</translation>
+    </message>
+    <message>
+        <source>This device</source>
+        <translation>Ovaj uređaj</translation>
     </message>
 </context>
 <context>
@@ -5048,6 +4940,18 @@
         <source>Keep streaming</source>
         <translation>Nastavi strimovati</translation>
     </message>
+    <message>
+        <source>Your active screen, sound, and controller streams will stop.</source>
+        <translation>Aktivni prijenosi ekrana, zvuka i kontrolera će se zaustaviti.</translation>
+    </message>
+    <message>
+        <source>Your active screen stream will stop.</source>
+        <translation>Aktivni prijenos ekrana će se zaustaviti.</translation>
+    </message>
+    <message>
+        <source>Your active screen or sound stream will stop.</source>
+        <translation>Aktivni prijenos ekrana ili zvuka će se zaustaviti.</translation>
+    </message>
 </context>
 <context>
     <name>MoonlightPairingDialog</name>
@@ -5109,6 +5013,96 @@
     </message>
 </context>
 <context>
+    <name>MultiStreamJoinDialog</name>
+    <message>
+        <source>Already streaming on %1</source>
+        <translation>Već se strimuje na %1</translation>
+    </message>
+    <message>
+        <source>this PC</source>
+        <translation>ovaj PC</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Otkaži</translation>
+    </message>
+    <message>
+        <source>Choose whether to join the active session or open your own virtual screen.</source>
+        <translation>Odaberi da li se želiš pridružiti aktivnoj sesiji ili otvoriti vlastiti virtuelni ekran.</translation>
+    </message>
+    <message>
+        <source>Watch or play together</source>
+        <translation>Gledajte ili igrajte zajedno</translation>
+    </message>
+    <message>
+        <source>Join the active stream with shared video and sound.</source>
+        <translation>Pridruži se aktivnom prijenosu sa zajedničkom slikom i zvukom.</translation>
+    </message>
+    <message>
+        <source>My own virtual screen</source>
+        <translation>Moj vlastiti virtuelni ekran</translation>
+    </message>
+    <message>
+        <source>Start an independent virtual display stream without interrupting other viewers.</source>
+        <translation>Pokreni nezavisan virtuelni ekran bez prekidanja drugih gledalaca.</translation>
+    </message>
+    <message>
+        <source>Virtual displays are not available on this PC right now.</source>
+        <translation>Virtuelni ekrani trenutno nisu dostupni na ovom PC-u.</translation>
+    </message>
+    <message>
+        <source>Take over</source>
+        <translation>Preuzmi</translation>
+    </message>
+</context>
+<context>
+    <name>MultiStreamRosterDrawer</name>
+    <message>
+        <source>Gamepad only</source>
+        <translation>Samo kontroler</translation>
+    </message>
+    <message>
+        <source>View only</source>
+        <translation>Samo gledanje</translation>
+    </message>
+    <message>
+        <source>Interactive</source>
+        <translation>Interaktivno</translation>
+    </message>
+    <message>
+        <source>Viewers</source>
+        <translation>Gledaoci</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Gotovo</translation>
+    </message>
+    <message>
+        <source>Resume guest input</source>
+        <translation>Nastavi unos gostiju</translation>
+    </message>
+    <message>
+        <source>Pause guest input</source>
+        <translation>Pauziraj unos gostiju</translation>
+    </message>
+    <message>
+        <source>Only this device is viewing right now.</source>
+        <translation>Trenutno gleda samo ovaj uređaj.</translation>
+    </message>
+    <message>
+        <source>Stream %1</source>
+        <translation>Prijenos %1</translation>
+    </message>
+    <message>
+        <source>%1 (You)</source>
+        <translation>%1 (Ti)</translation>
+    </message>
+    <message>
+        <source>Leave stream</source>
+        <translation>Napusti prijenos</translation>
+    </message>
+</context>
+<context>
     <name>OnScreenKeyboard</name>
     <message>
         <source>Esc</source>
@@ -5137,6 +5131,18 @@
     <message>
         <source>Done</source>
         <translation>Gotovo</translation>
+    </message>
+    <message>
+        <source>Ctrl</source>
+        <translation>Ctrl</translation>
+    </message>
+    <message>
+        <source>Alt</source>
+        <translation>Alt</translation>
+    </message>
+    <message>
+        <source>Win</source>
+        <translation>Win</translation>
     </message>
 </context>
 <context>
@@ -5233,6 +5239,10 @@
         <source>The code changes if the Satellite screen was refreshed.</source>
         <translation>Kod se mijenja ako je ekran na satelitu osvježen.</translation>
     </message>
+    <message>
+        <source>Too many wrong PINs. Wait for a fresh PIN on %1 and try again.</source>
+        <translation>Previše pogrešnih PIN-ova. Sačekaj novi PIN na %1 i pokušaj ponovo.</translation>
+    </message>
 </context>
 <context>
     <name>PcCard</name>
@@ -5326,6 +5336,10 @@
     <message>
         <source>Forget</source>
         <translation>Zaboravi</translation>
+    </message>
+    <message>
+        <source>Also stops the screen on %1.</source>
+        <translation>Također zaustavlja ekran na %1.</translation>
     </message>
 </context>
 <context>
@@ -5549,14 +5563,6 @@
     <message>
         <source>Show on</source>
         <translation>Prikaži na</translation>
-    </message>
-    <message>
-        <source>Looking for TVs…</source>
-        <translation>Traženje TV-a…</translation>
-    </message>
-    <message>
-        <source>Look for TVs</source>
-        <translation>Potraži TV-e</translation>
     </message>
     <message>
         <source>Off</source>
@@ -5898,6 +5904,10 @@
         <source>Connect to check</source>
         <translation>Povežite se za provjeru</translation>
     </message>
+    <message>
+        <source>Choose TV…</source>
+        <translation>Odaberi TV…</translation>
+    </message>
 </context>
 <context>
     <name>PlayAudioStreamDrawer</name>
@@ -6090,20 +6100,20 @@
         <translation>Sačuvaj za ovu igru</translation>
     </message>
     <message>
-        <source>Saved for this game.</source>
-        <translation>Sačuvano za ovu igru.</translation>
-    </message>
-    <message>
         <source>Save for this PC</source>
         <translation>Sačuvaj za ovaj računar</translation>
     </message>
     <message>
-        <source>Saved for this PC.</source>
-        <translation>Sačuvano za ovaj računar.</translation>
-    </message>
-    <message>
         <source>Reset to default</source>
         <translation>Vrati na zadano</translation>
+    </message>
+    <message>
+        <source>Saved audio settings for this game.</source>
+        <translation>Sačuvane audio postavke za ovu igru.</translation>
+    </message>
+    <message>
+        <source>Saved audio settings for this PC.</source>
+        <translation>Sačuvane audio postavke za ovaj PC.</translation>
     </message>
 </context>
 <context>
@@ -6131,6 +6141,14 @@
     <message>
         <source>Stop</source>
         <translation>Zaustavi</translation>
+    </message>
+    <message>
+        <source>This device</source>
+        <translation>Ovaj uređaj</translation>
+    </message>
+    <message>
+        <source>Play on: %1</source>
+        <translation>Igraj na: %1</translation>
     </message>
 </context>
 <context>
@@ -6291,29 +6309,96 @@
         <source>Audio stream</source>
         <translation>Audio tok</translation>
     </message>
+    <message>
+        <source>Unlock pointer</source>
+        <translation>Otključaj pokazivač</translation>
+    </message>
+    <message>
+        <source>Lock pointer</source>
+        <translation>Zaključaj pokazivač</translation>
+    </message>
+    <message>
+        <source>Send clipboard</source>
+        <translation>Pošalji međuspremnik</translation>
+    </message>
+    <message>
+        <source>Move screen to…</source>
+        <translation>Premjesti ekran na…</translation>
+    </message>
+    <message>
+        <source>Viewers</source>
+        <translation>Gledaoci</translation>
+    </message>
+</context>
+<context>
+    <name>PlayDestinationSheet</name>
+    <message>
+        <source>Move screen to</source>
+        <translation>Premjesti ekran na</translation>
+    </message>
+    <message>
+        <source>Play on</source>
+        <translation>Igraj na</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Zatvori</translation>
+    </message>
+    <message>
+        <source>This device</source>
+        <translation>Ovaj uređaj</translation>
+    </message>
+    <message>
+        <source>Pull the screen onto this device.</source>
+        <translation>Prebaci ekran na ovaj uređaj.</translation>
+    </message>
+    <message>
+        <source>Watch and play directly on this screen.</source>
+        <translation>Gledaj i igraj direktno na ovom ekranu.</translation>
+    </message>
+    <message>
+        <source>TVs on your network</source>
+        <translation>TV uređaji na tvojoj mreži</translation>
+    </message>
+    <message>
+        <source>Scanning</source>
+        <translation>Skeniranje</translation>
+    </message>
+    <message>
+        <source>Looking for Dish on TV and Chromecast devices on the same network as %1.</source>
+        <translation>Traženje Dish on TV i Chromecast uređaja na istoj mreži kao %1.</translation>
+    </message>
+    <message>
+        <source>this PC</source>
+        <translation>ovaj PC</translation>
+    </message>
+    <message>
+        <source>Dish on TV (Recommended)</source>
+        <translation>Dish on TV (Preporučeno)</translation>
+    </message>
+    <message>
+        <source>Speaker</source>
+        <translation>Zvučnik</translation>
+    </message>
+    <message>
+        <source>Chromecast</source>
+        <translation>Chromecast</translation>
+    </message>
+    <message>
+        <source>Direct low-latency Dish TV stream.</source>
+        <translation>Direktni Dish TV prijenos niske latencije.</translation>
+    </message>
+    <message>
+        <source>Sound output only.</source>
+        <translation>Samo izlaz zvuka.</translation>
+    </message>
+    <message>
+        <source>Cast screen over local network.</source>
+        <translation>Emituj ekran preko lokalne mreže.</translation>
+    </message>
 </context>
 <context>
     <name>PlayQuickSettingsDrawer</name>
-    <message>
-        <source>Auto</source>
-        <translation>Automatski</translation>
-    </message>
-    <message>
-        <source>50 Mbps</source>
-        <translation>50 Mbps</translation>
-    </message>
-    <message>
-        <source>100 Mbps</source>
-        <translation>100 Mbps</translation>
-    </message>
-    <message>
-        <source>150 Mbps</source>
-        <translation>150 Mbps</translation>
-    </message>
-    <message>
-        <source>250 Mbps</source>
-        <translation>250 Mbps</translation>
-    </message>
     <message>
         <source>Game settings</source>
         <translation>Postavke igre</translation>
@@ -6339,160 +6424,8 @@
         <translation>%1 · Nasljeđuje globalne zadane postavke</translation>
     </message>
     <message>
-        <source>720p</source>
-        <translation>720p</translation>
-    </message>
-    <message>
-        <source>1080p</source>
-        <translation>1080p</translation>
-    </message>
-    <message>
-        <source>1440p</source>
-        <translation>1440p</translation>
-    </message>
-    <message>
-        <source>4K</source>
-        <translation>4K</translation>
-    </message>
-    <message>
-        <source>Native</source>
-        <translation>Izvorna</translation>
-    </message>
-    <message>
-        <source>30 Hz</source>
-        <translation>30 Hz</translation>
-    </message>
-    <message>
-        <source>60 Hz</source>
-        <translation>60 Hz</translation>
-    </message>
-    <message>
-        <source>90 Hz</source>
-        <translation>90 Hz</translation>
-    </message>
-    <message>
-        <source>120 Hz</source>
-        <translation>120 Hz</translation>
-    </message>
-    <message>
-        <source>144 Hz</source>
-        <translation>144 Hz</translation>
-    </message>
-    <message>
-        <source>165 Hz</source>
-        <translation>165 Hz</translation>
-    </message>
-    <message>
-        <source>240 Hz</source>
-        <translation>240 Hz</translation>
-    </message>
-    <message>
-        <source>On (HDR10)</source>
-        <translation>Uključeno (HDR10)</translation>
-    </message>
-    <message>
-        <source>Off (SDR)</source>
-        <translation>Isključeno (SDR)</translation>
-    </message>
-    <message>
-        <source>10 Mbps</source>
-        <translation>10 Mbps</translation>
-    </message>
-    <message>
-        <source>25 Mbps</source>
-        <translation>25 Mbps</translation>
-    </message>
-    <message>
-        <source>Lowest latency</source>
-        <translation>Najmanje kašnjenje</translation>
-    </message>
-    <message>
-        <source>Balanced</source>
-        <translation>Uravnoteženo</translation>
-    </message>
-    <message>
-        <source>Smooth</source>
-        <translation>Glatko</translation>
-    </message>
-    <message>
-        <source>AV1</source>
-        <translation>AV1</translation>
-    </message>
-    <message>
-        <source>HEVC</source>
-        <translation>HEVC</translation>
-    </message>
-    <message>
-        <source>H.264</source>
-        <translation>H.264</translation>
-    </message>
-    <message>
-        <source>PyroWave</source>
-        <translation>PyroWave</translation>
-    </message>
-    <message>
-        <source>4:2:0</source>
-        <translation>4:2:0</translation>
-    </message>
-    <message>
-        <source>4:4:4</source>
-        <translation>4:4:4</translation>
-    </message>
-    <message>
-        <source>Stereo</source>
-        <translation>Stereo</translation>
-    </message>
-    <message>
-        <source>5.1 surround</source>
-        <translation>5.1 prostorni zvuk</translation>
-    </message>
-    <message>
-        <source>7.1 surround</source>
-        <translation>7.1 prostorni zvuk</translation>
-    </message>
-    <message>
-        <source>Virtual display</source>
-        <translation>Virtuelni ekran</translation>
-    </message>
-    <message>
-        <source>Physical monitor</source>
-        <translation>Fizički monitor</translation>
-    </message>
-    <message>
-        <source>Desktop</source>
-        <translation>Radna površina</translation>
-    </message>
-    <message>
-        <source>Custom</source>
-        <translation>Prilagođeno</translation>
-    </message>
-    <message>
-        <source>Default</source>
-        <translation>Zadano</translation>
-    </message>
-    <message>
         <source>Reset to default</source>
         <translation>Vrati na zadano</translation>
-    </message>
-    <message>
-        <source>Reset</source>
-        <translation>Resetuj</translation>
-    </message>
-    <message>
-        <source>Resolution</source>
-        <translation>Rezolucija</translation>
-    </message>
-    <message>
-        <source>Refresh rate</source>
-        <translation>Stopa osvježavanja</translation>
-    </message>
-    <message>
-        <source>Display strategy</source>
-        <translation>Strategija prikaza</translation>
-    </message>
-    <message>
-        <source>Session mode</source>
-        <translation>Način sesije</translation>
     </message>
     <message>
         <source>This session · changes apply live</source>
@@ -6521,98 +6454,6 @@
     <message>
         <source>Done</source>
         <translation>Gotovo</translation>
-    </message>
-    <message>
-        <source>HDR</source>
-        <translation>HDR</translation>
-    </message>
-    <message>
-        <source>Bitrate</source>
-        <translation>Brzina prijenosa</translation>
-    </message>
-    <message>
-        <source>Frame pacing</source>
-        <translation>Usklađivanje sličica</translation>
-    </message>
-    <message>
-        <source>Codec</source>
-        <translation>Kodek</translation>
-    </message>
-    <message>
-        <source>Color</source>
-        <translation>Boja</translation>
-    </message>
-    <message>
-        <source>Sound format</source>
-        <translation>Format zvuka</translation>
-    </message>
-    <message>
-        <source>Auto picks a fixed target bitrate for your resolution, frame rate, HDR, and codec. Changes apply on reconnect.</source>
-        <translation>Auto bira fiksnu ciljnu brzinu prijenosa za vašu rezoluciju, brzinu kadrova, HDR i kodek. Promjene važe pri ponovnom povezivanju.</translation>
-    </message>
-    <message>
-        <source>Auto adapts between 2 and %1 Mbps (starting near %2 Mbps for %3x%4 at %5 Hz). It lowers during congestion and caps at 150 Mbps.</source>
-        <translation>Auto se prilagođava između 2 i %1 Mbps (počinje blizu %2 Mbps za %3x%4 na %5 Hz). Smanjuje se pri zagušenju i ograničava na 150 Mbps.</translation>
-    </message>
-    <message>
-        <source>10 Mbps upper cap. Best for weak Wi-Fi or cellular links. Still adapts down to 2 Mbps during congestion.</source>
-        <translation>Gornja granica 10 Mbps. Najbolje za slab Wi-Fi ili mobilnu mrežu. I dalje se smanjuje do 2 Mbps pri zagušenju.</translation>
-    </message>
-    <message>
-        <source>25 Mbps upper cap. Fits 720p to 1080p at 60 Hz on busy Wi-Fi. Still adapts down to 2 Mbps during congestion.</source>
-        <translation>Gornja granica 25 Mbps. Odgovara za 720p do 1080p na 60 Hz na zauzetom Wi-Fi-ju. I dalje se smanjuje do 2 Mbps pri zagušenju.</translation>
-    </message>
-    <message>
-        <source>50 Mbps upper cap. Fits 1080p at 120 Hz or 1440p at 60 Hz on strong Wi-Fi. Still adapts down to 2 Mbps during congestion.</source>
-        <translation>Gornja granica 50 Mbps. Odgovara za 1080p na 120 Hz ili 1440p na 60 Hz na jakom Wi-Fi-ju. I dalje se smanjuje do 2 Mbps pri zagušenju.</translation>
-    </message>
-    <message>
-        <source>100 Mbps upper cap. Fits 1440p at 120 to 144 Hz or 4K at 60 Hz over fast Wi-Fi or Ethernet. Still adapts down to 2 Mbps during congestion.</source>
-        <translation>Gornja granica 100 Mbps. Odgovara za 1440p na 120 do 144 Hz ili 4K na 60 Hz preko brzog Wi-Fi-ja ili Etherneta. I dalje se smanjuje do 2 Mbps pri zagušenju.</translation>
-    </message>
-    <message>
-        <source>150 Mbps upper cap. Matches Auto&apos;s maximum ceiling for 4K at 120 Hz or HDR over Gigabit Ethernet. Still adapts down to 2 Mbps during congestion.</source>
-        <translation>Gornja granica 150 Mbps. Odgovara gornjoj granici režima Auto za 4K na 120 Hz ili HDR preko Gigabit Etherneta. I dalje se smanjuje do 2 Mbps pri zagušenju.</translation>
-    </message>
-    <message>
-        <source>250 Mbps upper cap. Raises the ceiling above Auto&apos;s 150 Mbps limit for 4K at 120 to 240 Hz, HDR, or 4:4:4 over wired LAN. Still adapts down to 2 Mbps during congestion.</source>
-        <translation>Gornja granica 250 Mbps. Podiže granicu iznad Auto limita od 150 Mbps za 4K na 120 do 240 Hz, HDR ili 4:4:4 preko žičanog LAN-a. I dalje se smanjuje do 2 Mbps pri zagušenju.</translation>
-    </message>
-    <message>
-        <source>Hide bitrate guide</source>
-        <translation>Sakrij vodič brzina prijenosa</translation>
-    </message>
-    <message>
-        <source>What each bitrate means</source>
-        <translation>Šta znači svaka brzina prijenosa</translation>
-    </message>
-    <message>
-        <source>Auto: Adapts live from 2 to 150 Mbps based on resolution, frame rate, codec, and network headroom (Moonlight picks a fixed target).</source>
-        <translation>Auto: Prilagođava se uživo od 2 do 150 Mbps prema rezoluciji, brzini kadrova, kodeku i kapacitetu mreže (Moonlight bira fiksni cilj).</translation>
-    </message>
-    <message>
-        <source>10 Mbps: Weak Wi-Fi or cellular cap.</source>
-        <translation>10 Mbps: Granica za slab Wi-Fi ili mobilnu mrežu.</translation>
-    </message>
-    <message>
-        <source>25 Mbps: Busy Wi-Fi cap for 720p to 1080p at 60 Hz.</source>
-        <translation>25 Mbps: Granica za zauzeti Wi-Fi za 720p do 1080p na 60 Hz.</translation>
-    </message>
-    <message>
-        <source>50 Mbps: Strong Wi-Fi cap for 1080p at 120 Hz or 1440p at 60 Hz.</source>
-        <translation>50 Mbps: Granica za jak Wi-Fi za 1080p na 120 Hz ili 1440p na 60 Hz.</translation>
-    </message>
-    <message>
-        <source>100 Mbps: Fast Wi-Fi or Ethernet cap for 1440p at 120 to 144 Hz or 4K at 60 Hz.</source>
-        <translation>100 Mbps: Granica za brzi Wi-Fi ili Ethernet za 1440p na 120 do 144 Hz ili 4K na 60 Hz.</translation>
-    </message>
-    <message>
-        <source>150 Mbps: Matches Auto&apos;s upper ceiling for 4K at 120 Hz or HDR on Gigabit Ethernet.</source>
-        <translation>150 Mbps: Odgovara gornjoj granici režima Auto za 4K na 120 Hz ili HDR na Gigabit Ethernetu.</translation>
-    </message>
-    <message>
-        <source>250 Mbps: Raises the cap above Auto&apos;s 150 Mbps ceiling for 4K at 120 to 240 Hz, HDR, or 4:4:4 over wired LAN.</source>
-        <translation>250 Mbps: Podiže granicu iznad Auto limita od 150 Mbps za 4K na 120 do 240 Hz, HDR ili 4:4:4 preko žičanog LAN-a.</translation>
     </message>
 </context>
 <context>
@@ -7056,146 +6897,6 @@
         <translation>225%</translation>
     </message>
     <message>
-        <source>720p</source>
-        <translation>720p</translation>
-    </message>
-    <message>
-        <source>1080p</source>
-        <translation>1080p</translation>
-    </message>
-    <message>
-        <source>1440p</source>
-        <translation>1440p</translation>
-    </message>
-    <message>
-        <source>4K</source>
-        <translation>4K</translation>
-    </message>
-    <message>
-        <source>Native</source>
-        <translation>Izvorna</translation>
-    </message>
-    <message>
-        <source>30 Hz</source>
-        <translation>30 Hz</translation>
-    </message>
-    <message>
-        <source>60 Hz</source>
-        <translation>60 Hz</translation>
-    </message>
-    <message>
-        <source>90 Hz</source>
-        <translation>90 Hz</translation>
-    </message>
-    <message>
-        <source>120 Hz</source>
-        <translation>120 Hz</translation>
-    </message>
-    <message>
-        <source>144 Hz</source>
-        <translation>144 Hz</translation>
-    </message>
-    <message>
-        <source>165 Hz</source>
-        <translation>165 Hz</translation>
-    </message>
-    <message>
-        <source>240 Hz</source>
-        <translation>240 Hz</translation>
-    </message>
-    <message>
-        <source>On (HDR10)</source>
-        <translation>Uključeno (HDR10)</translation>
-    </message>
-    <message>
-        <source>Off (SDR)</source>
-        <translation>Isključeno (SDR)</translation>
-    </message>
-    <message>
-        <source>10 Mbps</source>
-        <translation>10 Mbps</translation>
-    </message>
-    <message>
-        <source>25 Mbps</source>
-        <translation>25 Mbps</translation>
-    </message>
-    <message>
-        <source>50 Mbps</source>
-        <translation>50 Mbps</translation>
-    </message>
-    <message>
-        <source>100 Mbps</source>
-        <translation>100 Mbps</translation>
-    </message>
-    <message>
-        <source>150 Mbps</source>
-        <translation>150 Mbps</translation>
-    </message>
-    <message>
-        <source>250 Mbps</source>
-        <translation>250 Mbps</translation>
-    </message>
-    <message>
-        <source>Lowest latency</source>
-        <translation>Najmanje kašnjenje</translation>
-    </message>
-    <message>
-        <source>Balanced</source>
-        <translation>Uravnoteženo</translation>
-    </message>
-    <message>
-        <source>Smooth</source>
-        <translation>Glatko</translation>
-    </message>
-    <message>
-        <source>AV1</source>
-        <translation>AV1</translation>
-    </message>
-    <message>
-        <source>HEVC</source>
-        <translation>HEVC</translation>
-    </message>
-    <message>
-        <source>H.264</source>
-        <translation>H.264</translation>
-    </message>
-    <message>
-        <source>PyroWave</source>
-        <translation>PyroWave</translation>
-    </message>
-    <message>
-        <source>4:2:0</source>
-        <translation>4:2:0</translation>
-    </message>
-    <message>
-        <source>4:4:4</source>
-        <translation>4:4:4</translation>
-    </message>
-    <message>
-        <source>Stereo</source>
-        <translation>Stereo</translation>
-    </message>
-    <message>
-        <source>5.1 surround</source>
-        <translation>5.1 prostorni zvuk</translation>
-    </message>
-    <message>
-        <source>7.1 surround</source>
-        <translation>7.1 prostorni zvuk</translation>
-    </message>
-    <message>
-        <source>Virtual display</source>
-        <translation>Virtuelni ekran</translation>
-    </message>
-    <message>
-        <source>Physical monitor</source>
-        <translation>Fizički monitor</translation>
-    </message>
-    <message>
-        <source>Game</source>
-        <translation>Igra</translation>
-    </message>
-    <message>
         <source>Automatic update checks are off.</source>
         <translation>Automatska provjera ažuriranja je isključena.</translation>
     </message>
@@ -7398,46 +7099,6 @@
     <message>
         <source>Active display: %1. Individual PCs and games inherit these defaults unless customized.</source>
         <translation>Aktivni ekran: %1. Pojedinačni računari i igre nasljeđuju ove zadane postavke osim ako nisu prilagođene.</translation>
-    </message>
-    <message>
-        <source>Resolution</source>
-        <translation>Rezolucija</translation>
-    </message>
-    <message>
-        <source>Refresh rate</source>
-        <translation>Stopa osvježavanja</translation>
-    </message>
-    <message>
-        <source>HDR</source>
-        <translation>HDR</translation>
-    </message>
-    <message>
-        <source>Bitrate</source>
-        <translation>Brzina prijenosa</translation>
-    </message>
-    <message>
-        <source>Frame pacing</source>
-        <translation>Usklađivanje sličica</translation>
-    </message>
-    <message>
-        <source>Codec</source>
-        <translation>Kodek</translation>
-    </message>
-    <message>
-        <source>Color</source>
-        <translation>Boja</translation>
-    </message>
-    <message>
-        <source>Sound format</source>
-        <translation>Format zvuka</translation>
-    </message>
-    <message>
-        <source>Display strategy</source>
-        <translation>Strategija prikaza</translation>
-    </message>
-    <message>
-        <source>Session mode</source>
-        <translation>Način sesije</translation>
     </message>
     <message>
         <source>Platform and input</source>
@@ -7671,70 +7332,6 @@
         <source>Ctrl+1 Home · Ctrl+2 Controllers · Ctrl+3 Connections · Ctrl+4 or Ctrl+, Settings · Ctrl+N Set up · F5 or Ctrl+R Scan · Ctrl+Q Quit · Alt+Left or Backspace Back · F6 / Shift+F6 Switch pane</source>
         <translation>Ctrl+1 Početna · Ctrl+2 Kontroleri · Ctrl+3 Veze · Ctrl+4 ili Ctrl+, Postavke · Ctrl+N Podešavanje · F5 ili Ctrl+R Skeniraj · Ctrl+Q Izlaz · Alt+Lijevo ili Backspace Nazad · F6 / Shift+F6 Promijeni okno</translation>
     </message>
-    <message>
-        <source>Auto adapts between 2 and %1 Mbps (starting near %2 Mbps for %3x%4 at %5 Hz). It lowers during congestion and caps at 150 Mbps.</source>
-        <translation>Auto se prilagođava između 2 i %1 Mbps (počinje blizu %2 Mbps za %3x%4 na %5 Hz). Smanjuje se pri zagušenju i ograničava na 150 Mbps.</translation>
-    </message>
-    <message>
-        <source>10 Mbps upper cap. Best for weak Wi-Fi or cellular links. Still adapts down to 2 Mbps during congestion.</source>
-        <translation>Gornja granica 10 Mbps. Najbolje za slab Wi-Fi ili mobilnu mrežu. I dalje se smanjuje do 2 Mbps pri zagušenju.</translation>
-    </message>
-    <message>
-        <source>25 Mbps upper cap. Fits 720p to 1080p at 60 Hz on busy Wi-Fi. Still adapts down to 2 Mbps during congestion.</source>
-        <translation>Gornja granica 25 Mbps. Odgovara za 720p do 1080p na 60 Hz na zauzetom Wi-Fi-ju. I dalje se smanjuje do 2 Mbps pri zagušenju.</translation>
-    </message>
-    <message>
-        <source>50 Mbps upper cap. Fits 1080p at 120 Hz or 1440p at 60 Hz on strong Wi-Fi. Still adapts down to 2 Mbps during congestion.</source>
-        <translation>Gornja granica 50 Mbps. Odgovara za 1080p na 120 Hz ili 1440p na 60 Hz na jakom Wi-Fi-ju. I dalje se smanjuje do 2 Mbps pri zagušenju.</translation>
-    </message>
-    <message>
-        <source>100 Mbps upper cap. Fits 1440p at 120 to 144 Hz or 4K at 60 Hz over fast Wi-Fi or Ethernet. Still adapts down to 2 Mbps during congestion.</source>
-        <translation>Gornja granica 100 Mbps. Odgovara za 1440p na 120 do 144 Hz ili 4K na 60 Hz preko brzog Wi-Fi-ja ili Etherneta. I dalje se smanjuje do 2 Mbps pri zagušenju.</translation>
-    </message>
-    <message>
-        <source>150 Mbps upper cap. Matches Auto&apos;s maximum ceiling for 4K at 120 Hz or HDR over Gigabit Ethernet. Still adapts down to 2 Mbps during congestion.</source>
-        <translation>Gornja granica 150 Mbps. Odgovara gornjoj granici režima Auto za 4K na 120 Hz ili HDR preko Gigabit Etherneta. I dalje se smanjuje do 2 Mbps pri zagušenju.</translation>
-    </message>
-    <message>
-        <source>250 Mbps upper cap. Raises the ceiling above Auto&apos;s 150 Mbps limit for 4K at 120 to 240 Hz, HDR, or 4:4:4 over wired LAN. Still adapts down to 2 Mbps during congestion.</source>
-        <translation>Gornja granica 250 Mbps. Podiže granicu iznad Auto limita od 150 Mbps za 4K na 120 do 240 Hz, HDR ili 4:4:4 preko žičanog LAN-a. I dalje se smanjuje do 2 Mbps pri zagušenju.</translation>
-    </message>
-    <message>
-        <source>Hide bitrate guide</source>
-        <translation>Sakrij vodič brzina prijenosa</translation>
-    </message>
-    <message>
-        <source>What each bitrate means</source>
-        <translation>Šta znači svaka brzina prijenosa</translation>
-    </message>
-    <message>
-        <source>Auto: Adapts live from 2 to 150 Mbps based on resolution, frame rate, codec, and network headroom (Moonlight picks a fixed target).</source>
-        <translation>Auto: Prilagođava se uživo od 2 do 150 Mbps prema rezoluciji, brzini kadrova, kodeku i kapacitetu mreže (Moonlight bira fiksni cilj).</translation>
-    </message>
-    <message>
-        <source>10 Mbps: Weak Wi-Fi or cellular cap.</source>
-        <translation>10 Mbps: Granica za slab Wi-Fi ili mobilnu mrežu.</translation>
-    </message>
-    <message>
-        <source>25 Mbps: Busy Wi-Fi cap for 720p to 1080p at 60 Hz.</source>
-        <translation>25 Mbps: Granica za zauzeti Wi-Fi za 720p do 1080p na 60 Hz.</translation>
-    </message>
-    <message>
-        <source>50 Mbps: Strong Wi-Fi cap for 1080p at 120 Hz or 1440p at 60 Hz.</source>
-        <translation>50 Mbps: Granica za jak Wi-Fi za 1080p na 120 Hz ili 1440p na 60 Hz.</translation>
-    </message>
-    <message>
-        <source>100 Mbps: Fast Wi-Fi or Ethernet cap for 1440p at 120 to 144 Hz or 4K at 60 Hz.</source>
-        <translation>100 Mbps: Granica za brzi Wi-Fi ili Ethernet za 1440p na 120 do 144 Hz ili 4K na 60 Hz.</translation>
-    </message>
-    <message>
-        <source>150 Mbps: Matches Auto&apos;s upper ceiling for 4K at 120 Hz or HDR on Gigabit Ethernet.</source>
-        <translation>150 Mbps: Odgovara gornjoj granici režima Auto za 4K na 120 Hz ili HDR na Gigabit Ethernetu.</translation>
-    </message>
-    <message>
-        <source>250 Mbps: Raises the cap above Auto&apos;s 150 Mbps ceiling for 4K at 120 to 240 Hz, HDR, or 4:4:4 over wired LAN.</source>
-        <translation>250 Mbps: Podiže granicu iznad Auto limita od 150 Mbps za 4K na 120 do 240 Hz, HDR ili 4:4:4 preko žičanog LAN-a.</translation>
-    </message>
 </context>
 <context>
     <name>SetupWizardPage</name>
@@ -7930,6 +7527,10 @@
         <source>Handing the device over can take a few seconds.</source>
         <translation>Predaja uređaja može potrajati nekoliko sekundi.</translation>
     </message>
+    <message>
+        <source>%1 already has all controller slots in use.</source>
+        <translation>%1 već ima sve slotove za kontrolere zauzete.</translation>
+    </message>
 </context>
 <context>
     <name>StepList</name>
@@ -7956,6 +7557,317 @@
     <message>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
+    </message>
+</context>
+<context>
+    <name>StreamSettingsEditor</name>
+    <message>
+        <source>Auto</source>
+        <translation>Automatski</translation>
+    </message>
+    <message>
+        <source>720p</source>
+        <translation>720p</translation>
+    </message>
+    <message>
+        <source>1080p</source>
+        <translation>1080p</translation>
+    </message>
+    <message>
+        <source>1440p</source>
+        <translation>1440p</translation>
+    </message>
+    <message>
+        <source>4K</source>
+        <translation>4K</translation>
+    </message>
+    <message>
+        <source>Native</source>
+        <translation>Izvorna</translation>
+    </message>
+    <message>
+        <source>30 Hz</source>
+        <translation>30 Hz</translation>
+    </message>
+    <message>
+        <source>60 Hz</source>
+        <translation>60 Hz</translation>
+    </message>
+    <message>
+        <source>90 Hz</source>
+        <translation>90 Hz</translation>
+    </message>
+    <message>
+        <source>120 Hz</source>
+        <translation>120 Hz</translation>
+    </message>
+    <message>
+        <source>144 Hz</source>
+        <translation>144 Hz</translation>
+    </message>
+    <message>
+        <source>165 Hz</source>
+        <translation>165 Hz</translation>
+    </message>
+    <message>
+        <source>240 Hz</source>
+        <translation>240 Hz</translation>
+    </message>
+    <message>
+        <source>On (HDR10)</source>
+        <translation>Uključeno (HDR10)</translation>
+    </message>
+    <message>
+        <source>Off (SDR)</source>
+        <translation>Isključeno (SDR)</translation>
+    </message>
+    <message>
+        <source>5 Mbps</source>
+        <translation>5 Mbps</translation>
+    </message>
+    <message>
+        <source>10 Mbps</source>
+        <translation>10 Mbps</translation>
+    </message>
+    <message>
+        <source>20 Mbps</source>
+        <translation>20 Mbps</translation>
+    </message>
+    <message>
+        <source>35 Mbps</source>
+        <translation>35 Mbps</translation>
+    </message>
+    <message>
+        <source>50 Mbps</source>
+        <translation>50 Mbps</translation>
+    </message>
+    <message>
+        <source>80 Mbps</source>
+        <translation>80 Mbps</translation>
+    </message>
+    <message>
+        <source>100 Mbps</source>
+        <translation>100 Mbps</translation>
+    </message>
+    <message>
+        <source>150 Mbps</source>
+        <translation>150 Mbps</translation>
+    </message>
+    <message>
+        <source>200 Mbps</source>
+        <translation>200 Mbps</translation>
+    </message>
+    <message>
+        <source>250 Mbps</source>
+        <translation>250 Mbps</translation>
+    </message>
+    <message>
+        <source>Lowest latency</source>
+        <translation>Najmanje kašnjenje</translation>
+    </message>
+    <message>
+        <source>Balanced</source>
+        <translation>Uravnoteženo</translation>
+    </message>
+    <message>
+        <source>Smooth</source>
+        <translation>Glatko</translation>
+    </message>
+    <message>
+        <source>AV1</source>
+        <translation>AV1</translation>
+    </message>
+    <message>
+        <source>HEVC</source>
+        <translation>HEVC</translation>
+    </message>
+    <message>
+        <source>H.264</source>
+        <translation>H.264</translation>
+    </message>
+    <message>
+        <source>PyroWave</source>
+        <translation>PyroWave</translation>
+    </message>
+    <message>
+        <source>4:2:0</source>
+        <translation>4:2:0</translation>
+    </message>
+    <message>
+        <source>4:4:4</source>
+        <translation>4:4:4</translation>
+    </message>
+    <message>
+        <source>Stereo</source>
+        <translation>Stereo</translation>
+    </message>
+    <message>
+        <source>5.1 surround</source>
+        <translation>5.1 prostorni zvuk</translation>
+    </message>
+    <message>
+        <source>7.1 surround</source>
+        <translation>7.1 prostorni zvuk</translation>
+    </message>
+    <message>
+        <source>Virtual audio</source>
+        <translation>Virtuelni zvuk</translation>
+    </message>
+    <message>
+        <source>Shared speakers</source>
+        <translation>Zajednički zvučnici</translation>
+    </message>
+    <message>
+        <source>Virtual display</source>
+        <translation>Virtuelni ekran</translation>
+    </message>
+    <message>
+        <source>Physical monitor</source>
+        <translation>Fizički monitor</translation>
+    </message>
+    <message>
+        <source>Game</source>
+        <translation>Igra</translation>
+    </message>
+    <message>
+        <source>Desktop</source>
+        <translation>Radna površina</translation>
+    </message>
+    <message>
+        <source>Auto picks a fixed target bitrate for your resolution, frame rate, HDR, and codec. Changes apply on reconnect.</source>
+        <translation>Auto bira fiksnu ciljnu brzinu prijenosa za vašu rezoluciju, brzinu kadrova, HDR i kodek. Promjene važe pri ponovnom povezivanju.</translation>
+    </message>
+    <message>
+        <source>Auto adapts between 2 and %1 Mbps (starting near %2 Mbps for %3x%4 at %5 Hz). It lowers during congestion and caps at 150 Mbps.</source>
+        <translation>Auto se prilagođava između 2 i %1 Mbps (počinje blizu %2 Mbps za %3x%4 na %5 Hz). Smanjuje se pri zagušenju i ograničava na 150 Mbps.</translation>
+    </message>
+    <message>
+        <source>5 Mbps upper cap. Best for congested mobile or cellular links at 720p.</source>
+        <translation>Gornja granica 5 Mbps. Najbolje za opterećene mobilne mreže u 720p.</translation>
+    </message>
+    <message>
+        <source>10 Mbps upper cap. Fits 720p at 60 Hz over weak Wi-Fi or cellular.</source>
+        <translation>Gornja granica 10 Mbps. Odgovara za 720p pri 60 Hz na slabom Wi-Fi-ju ili mobilnoj mreži.</translation>
+    </message>
+    <message>
+        <source>20 Mbps upper cap. Fits 1080p at 60 Hz on busy Wi-Fi.</source>
+        <translation>Gornja granica 20 Mbps. Odgovara za 1080p pri 60 Hz na opterećenom Wi-Fi-ju.</translation>
+    </message>
+    <message>
+        <source>35 Mbps upper cap. Fits crisp 1080p at 60 to 90 Hz on everyday Wi-Fi.</source>
+        <translation>Gornja granica 35 Mbps. Odgovara za oštar 1080p pri 60 do 90 Hz na običnom Wi-Fi-ju.</translation>
+    </message>
+    <message>
+        <source>50 Mbps upper cap. Fits 1080p at 120 Hz or 1440p at 60 Hz on strong Wi-Fi.</source>
+        <translation>Gornja granica 50 Mbps. Odgovara za 1080p pri 120 Hz ili 1440p pri 60 Hz na jakom Wi-Fi-ju.</translation>
+    </message>
+    <message>
+        <source>80 Mbps upper cap. Fits 1440p at 120 Hz on fast Wi-Fi 6 or Ethernet.</source>
+        <translation>Gornja granica 80 Mbps. Odgovara za 1440p pri 120 Hz na brzom Wi-Fi 6 ili Ethernetu.</translation>
+    </message>
+    <message>
+        <source>100 Mbps upper cap. Fits 1440p at 144 Hz or 4K at 60 Hz over fast Wi-Fi or Ethernet.</source>
+        <translation>Gornja granica 100 Mbps. Odgovara za 1440p pri 144 Hz ili 4K pri 60 Hz preko brzog Wi-Fi-ja ili Etherneta.</translation>
+    </message>
+    <message>
+        <source>150 Mbps upper cap. Matches Auto&apos;s maximum ceiling for 4K at 120 Hz or HDR over Gigabit Ethernet.</source>
+        <translation>Gornja granica 150 Mbps. Odgovara maksimumu opcije Automatski za 4K pri 120 Hz ili HDR na Gigabit Ethernetu.</translation>
+    </message>
+    <message>
+        <source>200 Mbps upper cap. High-detail ceiling for 4K HDR at 120 Hz or 4:4:4 over wired LAN.</source>
+        <translation>Gornja granica 200 Mbps. Visok nivo detalja za 4K HDR pri 120 Hz ili 4:4:4 na žičnoj mreži.</translation>
+    </message>
+    <message>
+        <source>250 Mbps upper cap. Raises the ceiling above Auto&apos;s 150 Mbps limit for 4K at 120 to 240 Hz, HDR, or 4:4:4 over wired LAN.</source>
+        <translation>Gornja granica 250 Mbps. Podiže granicu iznad 150 Mbps opcije Automatski za 4K pri 120 do 240 Hz, HDR ili 4:4:4 na žičnoj mreži.</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>Prilagođeno</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Zadano</translation>
+    </message>
+    <message>
+        <source>Reset to default</source>
+        <translation>Vrati na zadano</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Resetuj</translation>
+    </message>
+    <message>
+        <source>Resolution</source>
+        <translation>Rezolucija</translation>
+    </message>
+    <message>
+        <source>Refresh rate</source>
+        <translation>Stopa osvježavanja</translation>
+    </message>
+    <message>
+        <source>HDR</source>
+        <translation>HDR</translation>
+    </message>
+    <message>
+        <source>Bitrate</source>
+        <translation>Brzina prijenosa</translation>
+    </message>
+    <message>
+        <source>Hide bitrate guide</source>
+        <translation>Sakrij vodič brzina prijenosa</translation>
+    </message>
+    <message>
+        <source>What each bitrate means</source>
+        <translation>Šta znači svaka brzina prijenosa</translation>
+    </message>
+    <message>
+        <source>Auto: Adapts live from 2 to 150 Mbps based on resolution, frame rate, codec, and network headroom (Moonlight picks a fixed target).</source>
+        <translation>Auto: Prilagođava se uživo od 2 do 150 Mbps prema rezoluciji, brzini kadrova, kodeku i kapacitetu mreže (Moonlight bira fiksni cilj).</translation>
+    </message>
+    <message>
+        <source>5 to 20 Mbps: Weak or busy Wi-Fi and cellular links (720p to 1080p at 60 Hz).</source>
+        <translation>5 do 20 Mbps: Slab ili opterećen Wi-Fi i mobilne mreže (720p do 1080p pri 60 Hz).</translation>
+    </message>
+    <message>
+        <source>35 to 80 Mbps: Everyday to fast Wi-Fi 6 (1080p at 120 Hz or 1440p at 60 to 120 Hz).</source>
+        <translation>35 do 80 Mbps: Običan do brz Wi-Fi 6 (1080p pri 120 Hz ili 1440p pri 60 do 120 Hz).</translation>
+    </message>
+    <message>
+        <source>100 to 150 Mbps: Fast Wi-Fi or Gigabit Ethernet (1440p at 144 Hz or 4K at 60 to 120 Hz HDR).</source>
+        <translation>100 do 150 Mbps: Brz Wi-Fi ili Gigabit Ethernet (1440p pri 144 Hz ili 4K pri 60 do 120 Hz HDR).</translation>
+    </message>
+    <message>
+        <source>200 to 250 Mbps: Wired LAN headroom above Auto&apos;s 150 Mbps cap for 4K at 120 to 240 Hz, HDR, or 4:4:4.</source>
+        <translation>200 do 250 Mbps: Dodatni propusni opseg na žičnoj mreži iznad granice od 150 Mbps za 4K pri 120 do 240 Hz, HDR ili 4:4:4.</translation>
+    </message>
+    <message>
+        <source>Frame pacing</source>
+        <translation>Usklađivanje sličica</translation>
+    </message>
+    <message>
+        <source>Codec</source>
+        <translation>Kodek</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>Boja</translation>
+    </message>
+    <message>
+        <source>Sound format</source>
+        <translation>Format zvuka</translation>
+    </message>
+    <message>
+        <source>PC sound capture</source>
+        <translation>Snimanje zvuka računara</translation>
+    </message>
+    <message>
+        <source>Display strategy</source>
+        <translation>Strategija prikaza</translation>
+    </message>
+    <message>
+        <source>Session mode</source>
+        <translation>Način sesije</translation>
     </message>
 </context>
 <context>
@@ -8003,10 +7915,6 @@
         <translation>Igrajte sa svog računara bilo gdje na mreži</translation>
     </message>
     <message>
-        <source>Stream games and desktop apps from your PC with Satellite, Sunshine, or Apollo, or forward a controller plugged into this device with low latency.</source>
-        <translation>Prenesite igre i aplikacije sa svog računara pomoću Satellite, Sunshine ili Apollo, ili proslijedite kontroler povezan na ovaj uređaj uz nisko kašnjenje.</translation>
-    </message>
-    <message>
         <source>Play on this device</source>
         <translation>Igraj na ovom uređaju</translation>
     </message>
@@ -8017,6 +7925,10 @@
     <message>
         <source>Install Satellite on your PC</source>
         <translation>Instalirajte Satellite na svoj računar</translation>
+    </message>
+    <message>
+        <source>Stream games and desktop apps from your PC with Satellite, Sunshine, Apollo, Vibepollo, Wolf, or Punktfunk, or forward a controller plugged into this device with low latency.</source>
+        <translation>Strimuj igre i desktop aplikacije sa svog PC-a putem Satellite, Sunshine, Apollo, Vibepollo, Wolf ili Punktfunk, ili proslijedi kontroler povezan na ovaj uređaj uz nisku latenciju.</translation>
     </message>
 </context>
 <context>
@@ -9035,6 +8947,14 @@
         <source>Another saved PC already uses a different security certificate at that address.</source>
         <translation>Drugi sačuvani računar već koristi drugi sigurnosni certifikat na toj adresi.</translation>
     </message>
+    <message>
+        <source>Too many pairing attempts. Generate a new code on the PC in %1 s.</source>
+        <translation>Previše pokušaja uparivanja. Generiši novi kod na PC-u za %1 s.</translation>
+    </message>
+    <message>
+        <source>Too many pairing attempts. Generate a new code on the PC.</source>
+        <translation>Previše pokušaja uparivanja. Generiši novi kod na PC-u.</translation>
+    </message>
 </context>
 <context>
     <name>dish::qml::AppViewModel</name>
@@ -9184,14 +9104,6 @@
         <source>Idle</source>
         <translation>Neaktivno</translation>
     </message>
-    <message numerus="yes">
-        <source>Streaming to %n controller(s)</source>
-        <translation>
-            <numerusform>Striming ka %n kontroleru</numerusform>
-            <numerusform>Striming ka %n kontrolera</numerusform>
-            <numerusform>Striming ka %n kontrolera</numerusform>
-        </translation>
-    </message>
     <message>
         <source>Show Dish</source>
         <translation>Prikaži Dish</translation>
@@ -9259,6 +9171,14 @@
     <message>
         <source>Settings</source>
         <translation>Podešavanja</translation>
+    </message>
+    <message numerus="yes">
+        <source>Streaming %n controller(s)</source>
+        <translation>
+            <numerusform>Strimovanje %n kontrolera</numerusform>
+            <numerusform>Strimovanje %n kontrolera</numerusform>
+            <numerusform>Strimovanje %n kontrolera</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -9512,6 +9432,34 @@
     <message>
         <source>Sound stopped</source>
         <translation>Zvuk zaustavljen</translation>
+    </message>
+    <message>
+        <source>That TV is no longer available.</source>
+        <translation>Taj TV više nije dostupan.</translation>
+    </message>
+    <message>
+        <source>%1 is no longer available.</source>
+        <translation>%1 više nije dostupan.</translation>
+    </message>
+    <message>
+        <source>Virtual display driver is not available on this PC.</source>
+        <translation>Upravljački program virtuelnog ekrana nije dostupan na ovom PC-u.</translation>
+    </message>
+    <message>
+        <source>All virtual displays on this PC are in use.</source>
+        <translation>Svi virtuelni ekrani na ovom PC-u su zauzeti.</translation>
+    </message>
+    <message>
+        <source>The PC’s video encoder is at capacity.</source>
+        <translation>Video enkoder ovog PC-a je popunjen.</translation>
+    </message>
+    <message>
+        <source>Only an admin device can take over another viewer’s screen.</source>
+        <translation>Samo administratorski uređaj može preuzeti ekran drugog gledaoca.</translation>
+    </message>
+    <message>
+        <source>Couldn’t start the screen session.</source>
+        <translation>Nije moguće pokrenuti sesiju ekrana.</translation>
     </message>
 </context>
 <context>

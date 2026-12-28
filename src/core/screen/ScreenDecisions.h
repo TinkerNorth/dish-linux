@@ -608,7 +608,11 @@ inline SparseScreenWrite screenWriteFor(PlayAct act, const ScreenSnapshot& s,
 
     case PlayAct::SoundOff:
     case PlayAct::SystemStoppedSound:
+        w.audio = "none";
+        return w;
+
     case PlayAct::OtherPcTookSoundOrPicture:
+        w.video = "none";
         w.audio = "none";
         return w;
 
@@ -1058,6 +1062,56 @@ inline std::string formatHostPipelineSummary(const HostPipelineDecision& decisio
     }
 
     return out;
+}
+
+inline constexpr std::string_view v8AudioRouteFromLegacy(std::string_view legacy) noexcept {
+    if (legacy == "picture") { return "with_stream"; }
+    if (legacy == "self" || legacy == "device") { return "device_only"; }
+    if (legacy == "none" || legacy == "off") { return "off"; }
+    if (legacy == "pc_only" || legacy == "both" || legacy == "with_stream" ||
+        legacy == "device_only") {
+        return legacy;
+    }
+    return "with_stream";
+}
+
+inline constexpr std::string_view legacyAudioRouteFromV8(std::string_view v8Route) noexcept {
+    if (v8Route == "with_stream" || v8Route == "picture") { return "picture"; }
+    if (v8Route == "device_only" || v8Route == "self" || v8Route == "device" || v8Route == "both") {
+        return "self";
+    }
+    if (v8Route == "off" || v8Route == "pc_only" || v8Route == "none") { return "none"; }
+    return "picture";
+}
+
+enum class MultiStreamInputPolicy : std::uint8_t {
+    Interactive = 0,
+    GamepadOnly = 1,
+    ViewOnly = 2,
+};
+
+inline constexpr std::string_view inputPolicyWireToken(MultiStreamInputPolicy policy) noexcept {
+    switch (policy) {
+    case MultiStreamInputPolicy::GamepadOnly:
+        return "gamepad_only";
+    case MultiStreamInputPolicy::ViewOnly:
+        return "view_only";
+    case MultiStreamInputPolicy::Interactive:
+    default:
+        return "interactive";
+    }
+}
+
+inline constexpr MultiStreamInputPolicy parseInputPolicy(std::string_view token) noexcept {
+    if (token == "gamepad_only") { return MultiStreamInputPolicy::GamepadOnly; }
+    if (token == "view_only") { return MultiStreamInputPolicy::ViewOnly; }
+    return MultiStreamInputPolicy::Interactive;
+}
+
+inline constexpr std::string_view castOverlayWireToken(std::string_view token) noexcept {
+    if (token == "intro") { return "intro"; }
+    if (token == "pinned" || token == "always") { return "pinned"; }
+    return "off";
 }
 
 } // namespace dish::screen

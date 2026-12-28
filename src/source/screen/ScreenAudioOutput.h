@@ -60,7 +60,16 @@ class ScreenAudioOutput {
         StopImmediately,
     };
 
-    static constexpr int kMaxTransientRecoverAttempts = 2;
+    static constexpr int kMaxTransientRecoverAttempts = 6;
+
+    static constexpr int transientRecoverDelayMs(int failedAttempt) noexcept {
+        constexpr int kScheduleMs[kMaxTransientRecoverAttempts] = {100, 200, 400, 800, 1000, 1000};
+        if (failedAttempt <= 0) { return kScheduleMs[0]; }
+        if (failedAttempt >= kMaxTransientRecoverAttempts) {
+            return kScheduleMs[kMaxTransientRecoverAttempts - 1];
+        }
+        return kScheduleMs[failedAttempt];
+    }
 
     static constexpr bool shouldAttemptReopen(EndpointLossPolicy policy,
                                               int failedAttempts) noexcept {
@@ -70,6 +79,22 @@ class ScreenAudioOutput {
         }
         return false;
     }
+
+    // D-91 privacy guard: headphone unplugs NEVER reopen onto speakers even
+    // under RecoverOrStop or AlwaysRecover; pre-stream PipeWire errors always
+    // fall back to SDL2 once.
+    static constexpr bool shouldReopenForLoss(EndpointLossPolicy policy,
+                                              DishPipeWireLossCause cause,
+                                              int failedAttempts) noexcept {
+        if (cause == DISH_PW_LOSS_HEADPHONE_UNPLUGGED) { return false; }
+        if (cause == DISH_PW_LOSS_PRE_STREAM_ERROR) { return true; }
+        return shouldAttemptReopen(policy, failedAttempts);
+    }
+
+    // Zero-allocation ITU-R BS.775 stereo fold-down used when SDL2 fallback
+    // cannot open a 6- or 8-channel device.
+    static void foldDownToStereo(const std::int16_t* src, std::size_t srcChannels,
+                                 std::int16_t* dstStereo, std::size_t frames) noexcept;
 
     using DeviceLostCallback = std::function<void()>;
 
@@ -115,11 +140,11 @@ class ScreenAudioOutput {
     void decodeLoop() noexcept;
     bool openBackend(bool headlessManual) noexcept;
     void closeBackend() noexcept;
-    void handleDeviceLost() noexcept;
+    void handleDeviceLost(DishPipeWireLossCause cause = DISH_PW_LOSS_TRANSIENT) noexcept;
     void notifyDeviceLostOnce() noexcept;
 
     static void pipeWirePullThunk(void* userdata, std::int16_t* dst, std::size_t frames) noexcept;
-    static void pipeWireLostThunk(void* userdata) noexcept;
+    static void pipeWireLostExThunk(void* userdata, DishPipeWireLossCause cause) noexcept;
     static void sdlAudioCallback(void* userdata, std::uint8_t* stream, int len) noexcept;
 
     dish::screen::SoundLink& link_;
@@ -135,6 +160,8 @@ class ScreenAudioOutput {
     std::atomic<bool> stopping_{false};
     std::atomic<bool> localMuted_{false};
     std::atomic<bool> reopenRequested_{false};
+    std::atomic<bool> forceSdlFallback_{false};
+    std::atomic<bool> sdlDownmixToStereo_{false};
     std::atomic<bool> deviceLostNotified_{false};
     std::atomic<AudioOutputBackend> backend_{AudioOutputBackend::None};
     std::thread decodeThread_;

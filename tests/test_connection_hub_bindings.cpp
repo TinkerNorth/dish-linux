@@ -134,3 +134,23 @@ TEST_CASE("retrying a rejected binding asks the live satellite to apply the same
     hub.unbind(kSlot);
     CHECK_FALSE(conn->slotApplyResult(kSlot).has_value());
 }
+
+TEST_CASE("binding a second controller to the same satellite keeps the first bound",
+          "[hub][multi-controller]") {
+    HubUnderTest h;
+    const QString pad1 = QStringLiteral("sdl:10");
+    const QString pad2 = QStringLiteral("sdl:11");
+    h.hub->bind(pad1, kSatellite);
+    h.hub->bind(pad2, kSatellite);
+
+    const auto table = h.hub->bindings();
+    CHECK(table.size() == 2);
+    CHECK(table.value(pad1) == kSatellite);
+    CHECK(table.value(pad2) == kSatellite);
+
+    // Unbinding pad1 leaves pad2 intact.
+    h.hub->unbind(pad1);
+    const auto after = h.hub->bindings();
+    CHECK(after.size() == 1);
+    CHECK(after.value(pad2) == kSatellite);
+}

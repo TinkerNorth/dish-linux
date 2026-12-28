@@ -81,6 +81,21 @@ OutputColorVerdict resolveFallbackDisplayHdr10(const WaylandSurfaceCaps& caps,
 bool canSendMasteringLuminance(bool supportsMasteringDisplayPrimaries,
                                const Hdr10MasteringMeta& meta) noexcept;
 
+// Returns true iff wp_image_description_creator_params_v1.set_max_cll /
+// set_max_fall (opcodes 8 / 9) are legal to send without triggering a
+// Wayland protocol error on compositors that omit luminance/mastering features.
+bool canSendMaxCllFall(bool supportsMasteringDisplayPrimaries, bool supportsLuminances,
+                       const Hdr10MasteringMeta& meta) noexcept;
+
+struct PhysicalScreenSize {
+    int width = 1920;
+    int height = 1080;
+};
+
+// Computes physical pixel dimensions from Qt logical size + devicePixelRatio,
+// normalizing fractional-scale 1 px truncation (e.g. 1706 * 1.5 = 2559 -> 2560).
+PhysicalScreenSize computePhysicalScreenSize(int logicalW, int logicalH, double dpr) noexcept;
+
 struct PresentationTiming {
     std::uint64_t presentedNs = 0ULL;
     std::uint32_t refreshNs = 0U;
@@ -115,6 +130,21 @@ void configureDefaultSingleWindowFormat(bool hdrRequested, bool allowTearing) no
 // a Play window safely across Qt 6.7-6.12.
 void applyPlayWindowHints(QWindow* window, bool hdr10Active, bool allowTearing,
                           const Hdr10MasteringMeta& meta = {}) noexcept;
+
+// Returns true when Dish's Wayland attachment has actively tagged `window`'s
+// wl_surface with ST.2084 PQ (e.g. Gamescope frog_color_managed_surface or
+// Qt < 6.10 wp_color_management_surface_v1) so ScreenVideoItem outputs
+// PassThroughPq even if QSurfaceFormat still reports 8-bit SRgb.
+bool isSurfaceTaggedPq(const QWindow* window) noexcept;
+
+// Acquires or releases a per-surface zwp_idle_inhibit_manager_v1 idle inhibitor
+// on `window`'s wl_surface (safe no-op off Wayland or when protocol is absent).
+void setPlaySurfaceIdleInhibit(QWindow* window, bool inhibit) noexcept;
+
+// Exposes Qt's live wl_display* and wl_surface* (nullptr off Wayland or without
+// Qt6::GuiPrivate) for Wayland protocol helpers such as LinuxPointerLock.
+void* resolveQtWaylandDisplay() noexcept;
+void* resolveQtWaylandSurface(QWindow* window) noexcept;
 
 // Requests a one-shot wp_presentation_feedback callback for the next commit on
 // `window`, updating latestPresentationTiming(). Safe no-op off Wayland.

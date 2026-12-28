@@ -59,7 +59,7 @@ class DecoderLoad {
         if (hasLeft_) {
             hasLeft_ = false;
             learnFrom(held, nowUs);
-            givenAtUs_ = (atTheDoor == 0U) ? kNever : nowUs;
+            givenAtUs_ = (count_ == 0U && atTheDoor == 0U) ? kNever : nowUs;
             behindSinceUs_ = nowUs;
             const std::uint32_t waiting = held > keepsUpWith_ ? (held - keepsUpWith_) : 0U;
             oneWaited_ = waiting != 0U;

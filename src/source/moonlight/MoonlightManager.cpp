@@ -901,6 +901,19 @@ void MoonlightManager::stopPlayApp() {
     emit rowsChanged();
 }
 
+void MoonlightManager::setPlayAudioMuted(bool muted) noexcept {
+    if (activePlayUuid_.isEmpty()) { return; }
+    if (auto* session = sessions_.value(activePlayUuid_, nullptr)) {
+        session->setLocalAudioMuted(muted);
+    }
+}
+
+bool MoonlightManager::activePlayAudioMuted() const noexcept {
+    if (activePlayUuid_.isEmpty()) { return false; }
+    const auto* session = sessions_.value(activePlayUuid_, nullptr);
+    return session != nullptr && session->localAudioMuted();
+}
+
 const dish::screen::ViewerCounters* MoonlightManager::activePlayCounters() const noexcept {
     if (activePlayUuid_.isEmpty()) { return nullptr; }
     const auto* session = sessions_.value(activePlayUuid_, nullptr);

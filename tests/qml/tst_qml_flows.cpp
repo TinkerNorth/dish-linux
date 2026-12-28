@@ -10,6 +10,7 @@
 #include "UI/Theme.h"
 #include "core/screen/ScreenDecisions.h"
 #include "core/screen/StreamQuickSettings.h"
+#include "qml/AppLibraryModel.h"
 #include "qml/ConnectionListModel.h"
 #include "qml/SlotListModel.h"
 #include "qml/chrome/ThemeBridge.h"
@@ -27,6 +28,7 @@
 #include <QQuickImageProvider>
 #include <QQuickItem>
 #include <QQuickStyle>
+#include <QRectF>
 #include <QString>
 #include <QStringList>
 #include <QUrl>
@@ -62,6 +64,7 @@ class TestScreenVideoItem : public QQuickItem {
     Q_PROPERTY(bool hasFrame READ hasFrame WRITE setHasFrame NOTIFY hasFrameChanged)
     Q_PROPERTY(int videoWidth READ videoWidth NOTIFY frameSizeChanged)
     Q_PROPERTY(int videoHeight READ videoHeight NOTIFY frameSizeChanged)
+    Q_PROPERTY(QRectF videoRect READ videoRect NOTIFY videoRectChanged)
     Q_PROPERTY(QString rendererPath READ rendererPath NOTIFY rendererPathChanged)
     Q_PROPERTY(bool hdrActive READ hdrActive NOTIFY hdrActiveChanged)
     Q_PROPERTY(bool hasRemoteCursor READ hasRemoteCursor NOTIFY hasRemoteCursorChanged)
@@ -80,6 +83,7 @@ class TestScreenVideoItem : public QQuickItem {
     }
     int videoWidth() const noexcept { return hasFrame_ ? 1920 : 0; }
     int videoHeight() const noexcept { return hasFrame_ ? 1080 : 0; }
+    QRectF videoRect() const noexcept { return QRectF(0.0, 0.0, width(), height()); }
     QString rendererPath() const { return QStringLiteral("software"); }
     bool hdrActive() const noexcept { return false; }
     bool hasRemoteCursor() const noexcept { return false; }
@@ -87,10 +91,12 @@ class TestScreenVideoItem : public QQuickItem {
 
     Q_INVOKABLE void notifyFrameAvailable() {}
     Q_INVOKABLE void applyRemoteCursorTo(QObject*) const {}
+    Q_INVOKABLE void clearRemoteCursor(QObject* = nullptr) {}
 
   signals:
     void hasFrameChanged();
     void frameSizeChanged();
+    void videoRectChanged();
     void rendererPathChanged();
     void hdrActiveChanged();
     void hasRemoteCursorChanged();
@@ -126,6 +132,8 @@ class QmlFlowApp final : public QObject {
     Q_PROPERTY(dish::qml::SlotListModel* slotModel READ slotModel CONSTANT)
     Q_PROPERTY(dish::qml::SlotListModel* bindingModel READ bindingModel CONSTANT)
     Q_PROPERTY(dish::qml::ConnectionListModel* connectionModel READ connectionModel CONSTANT)
+    Q_PROPERTY(dish::qml::AppLibraryModel* appLibraryModel READ appLibraryModel CONSTANT)
+    Q_PROPERTY(dish::qml::AppLibraryModel* appLaunchersModel READ appLaunchersModel CONSTANT)
 
     Q_PROPERTY(int themeMode READ themeMode WRITE setThemeMode NOTIFY themeModeChanged)
     Q_PROPERTY(bool crashReportingEnabled READ crashReportingEnabled WRITE setCrashReportingEnabled
@@ -250,7 +258,10 @@ class QmlFlowApp final : public QObject {
     Q_PROPERTY(QVariantMap stickTest READ stickTest NOTIFY stickTestChanged)
 
     Q_PROPERTY(QVariantList playCards READ playCards NOTIFY screenStateChanged)
+    Q_PROPERTY(QVariantList activeCastSessions READ activeCastSessions NOTIFY screenStateChanged)
     Q_PROPERTY(bool playSurfaceOpen READ playSurfaceOpen NOTIFY screenStateChanged)
+    Q_PROPERTY(bool hasActiveScreenOrSound READ hasActiveScreenOrSound NOTIFY screenStateChanged)
+    Q_PROPERTY(bool pointerLocked READ pointerLocked NOTIFY pointerLockedChanged)
     Q_PROPERTY(
         QString playSurfaceConnectionId READ playSurfaceConnectionId NOTIFY screenStateChanged)
     Q_PROPERTY(QString playSurfaceTitle READ playSurfaceTitle NOTIFY screenStateChanged)
@@ -346,6 +357,10 @@ class QmlFlowApp final : public QObject {
         gameOverrides_.clear();
         liveOverrides_ = dish::screen::StreamSettingsOverride{};
         appsByPc_.clear();
+        favoritesByPc_.clear();
+        boundLibraryPcId_.clear();
+        appLibraryModel_.setSourceApps(QString(), QVariantList{});
+        appLaunchersModel_.setSourceApps(QString(), QVariantList{});
         displayProbe_ = dish::screen::DisplayProbeSnapshot{
             .width = 2560,
             .height = 1440,
@@ -464,6 +479,7 @@ class QmlFlowApp final : public QObject {
 
     Q_INVOKABLE void testSetAppsFor(const QString& pcId, const QVariantList& apps) {
         appsByPc_.insert(pcId, apps);
+        if (boundLibraryPcId_ == pcId) { syncAppLibraryModels(); }
         emit screenStateChanged();
     }
 
@@ -507,6 +523,8 @@ class QmlFlowApp final : public QObject {
     dish::qml::SlotListModel* slotModel() { return &slotModel_; }
     dish::qml::SlotListModel* bindingModel() { return &bindingModel_; }
     dish::qml::ConnectionListModel* connectionModel() { return &connectionModel_; }
+    dish::qml::AppLibraryModel* appLibraryModel() { return &appLibraryModel_; }
+    dish::qml::AppLibraryModel* appLaunchersModel() { return &appLaunchersModel_; }
 
     int themeMode() const { return 1; }
     Q_INVOKABLE void setThemeMode(int) {}
@@ -526,7 +544,7 @@ class QmlFlowApp final : public QObject {
     bool windowMaximized() const { return false; }
 
     QString appVersion() const { return QStringLiteral("2.9.0"); }
-    int protocolVersion() const { return 6; }
+    int protocolVersion() const { return 8; }
     bool udevRuleInstalled() const { return true; }
 
     QString deviceName() const { return deviceName_; }
@@ -645,7 +663,28 @@ class QmlFlowApp final : public QObject {
 
     // ── Play window & D-96 telemetry ─────────────────────────────────────────
     QVariantList playCards() const { return {}; }
+    QVariantList activeCastSessions() const { return {}; }
     bool playSurfaceOpen() const { return playOpen_; }
+    bool hasActiveScreenOrSound() const { return playOpen_; }
+    bool pointerLocked() const noexcept { return false; }
+    Q_INVOKABLE bool togglePlayPointerLock(QObject*) { return false; }
+    Q_INVOKABLE void releasePlayPointerLock() {}
+    Q_INVOKABLE void setPlayWindowIdleInhibit(QObject*, bool) {}
+    Q_INVOKABLE void setPlayChromeInteractive(bool) {}
+    Q_INVOKABLE bool supportsMultiStream(const QString&) const { return false; }
+    Q_INVOKABLE void refreshMultiStreamState(const QString&) {}
+    Q_INVOKABLE QVariantMap multiStreamStateFor(const QString&) const { return {}; }
+    Q_INVOKABLE void joinExistingStream(const QString&, const QString&) {}
+    Q_INVOKABLE void createVirtualStream(const QString&, const QString& = QString()) {}
+    Q_INVOKABLE void takeOverStream(const QString&, const QString&, const QString& = QString()) {}
+    Q_INVOKABLE void leaveMultiStream(const QString&, bool = false) {}
+    Q_INVOKABLE void setStreamInputPolicy(const QString&, const QString&, const QString&,
+                                          const QString&) {}
+    Q_INVOKABLE void setRosterPanicMute(const QString&, bool) {}
+    Q_INVOKABLE void setCastOverlay(const QString&, const QString&) {}
+    Q_INVOKABLE QString castOverlayModeFor(const QString&) const { return QStringLiteral("intro"); }
+    Q_INVOKABLE QString screenCastTvName(const QString&) const { return {}; }
+    Q_INVOKABLE bool screenCastSentBySelf(const QString&) const { return false; }
     QString playSurfaceConnectionId() const { return playPcId_; }
     QString playSurfaceTitle() const {
         return playAppName_.isEmpty() ? playPcLabel_
@@ -907,14 +946,37 @@ class QmlFlowApp final : public QObject {
         clipboardSyncEnabled_ = enabled;
         emit clipboardSyncChanged();
     }
-    Q_INVOKABLE void sendPlayKeyEvent(int, int, bool, bool = false) {}
+    Q_INVOKABLE void sendPlayKeyEvent(int, int, bool, bool = false, int = 0) {}
     Q_INVOKABLE void sendPlayTextCommit(const QString&) {}
+    Q_INVOKABLE void sendPlayClipboard() {}
     Q_INVOKABLE void sendPlayPointerAbs(double, double, int, int = 0, int = 0) {}
     Q_INVOKABLE void sendPlayPointerRel(int, int, int, int = 0, int = 0) {}
     Q_INVOKABLE void sendPlayMouseButton(int, bool, int = 1) {}
     Q_INVOKABLE void sendPlaySpecialKey(const QString&) {}
     Q_INVOKABLE void sendPlayGuideButton() {}
     Q_INVOKABLE void releaseAllPlayKeys() {}
+    Q_INVOKABLE void bindAppLibraryPc(const QString& pcId) {
+        boundLibraryPcId_ = pcId;
+        appLibraryModel_.setLocalFavorites(favoritesByPc_.value(pcId));
+        appLaunchersModel_.setLocalFavorites(favoritesByPc_.value(pcId));
+        syncAppLibraryModels();
+    }
+    Q_INVOKABLE void toggleAppFavorite(const QString& pcId, const QString& appId) {
+        auto favs = favoritesByPc_.value(pcId);
+        if (favs.contains(appId)) {
+            favs.remove(appId);
+        } else {
+            favs.insert(appId);
+        }
+        favoritesByPc_.insert(pcId, favs);
+        if (pcId == boundLibraryPcId_) {
+            appLibraryModel_.setLocalFavorites(favs);
+            appLaunchersModel_.setLocalFavorites(favs);
+        }
+    }
+    Q_INVOKABLE bool isAppFavorite(const QString& pcId, const QString& appId) const {
+        return favoritesByPc_.value(pcId).contains(appId);
+    }
     Q_INVOKABLE void refreshAppLibrary(const QString&) {}
     Q_INVOKABLE bool isAppLibraryScanning(const QString&) const { return false; }
     Q_INVOKABLE QVariantList allAppsFor(const QString& pcId) const { return appsByPc_.value(pcId); }
@@ -1330,6 +1392,8 @@ class QmlFlowApp final : public QObject {
     void gamepadNextTab();
     void playOverlayChordTriggered();
     void playModeToggleChordTriggered();
+    void playOskToggleRequested();
+    void pointerLockedChanged();
     void raisePlayWindowRequested();
     void quitReady();
     void testMetricsChanged();
@@ -1351,6 +1415,7 @@ class QmlFlowApp final : public QObject {
         customFields.insert(QStringLiteral("codec"), ov.codec.has_value());
         customFields.insert(QStringLiteral("chroma"), ov.chroma.has_value());
         customFields.insert(QStringLiteral("audioChannels"), ov.audioChannels.has_value());
+        customFields.insert(QStringLiteral("soundStrategy"), ov.soundStrategy.has_value());
         customFields.insert(QStringLiteral("displayStrategy"), ov.displayStrategy.has_value());
         customFields.insert(QStringLiteral("sessionMode"), ov.sessionMode.has_value());
         const auto support = dish::screen::computeStreamOptionSupport(
@@ -1381,6 +1446,8 @@ class QmlFlowApp final : public QObject {
             {QStringLiteral("chroma"),
              QString::fromLatin1(dish::screen::chromaWireToken(s.chroma).data())},
             {QStringLiteral("audioChannels"), s.audioChannels},
+            {QStringLiteral("soundStrategy"),
+             QString::fromLatin1(dish::screen::soundStrategyWireToken(s.soundStrategy).data())},
             {QStringLiteral("displayStrategy"),
              QString::fromLatin1(dish::screen::displayStrategyWireToken(s.displayStrategy).data())},
             {QStringLiteral("sessionMode"),
@@ -1422,6 +1489,10 @@ class QmlFlowApp final : public QObject {
         }
         if (patch.contains(QStringLiteral("audioChannels"))) {
             s.audioChannels = patch.value(QStringLiteral("audioChannels")).toInt();
+        }
+        if (patch.contains(QStringLiteral("soundStrategy"))) {
+            s.soundStrategy = dish::screen::parseSoundStrategy(
+                patch.value(QStringLiteral("soundStrategy")).toString().toStdString());
         }
         if (patch.contains(QStringLiteral("displayStrategy"))) {
             s.displayStrategy = dish::screen::parseDisplayStrategy(
@@ -1500,6 +1571,14 @@ class QmlFlowApp final : public QObject {
                 ov.audioChannels = patch.value(QStringLiteral("audioChannels")).toInt();
             }
         }
+        if (patch.contains(QStringLiteral("soundStrategy"))) {
+            if (isInherit(QStringLiteral("soundStrategy"))) {
+                ov.soundStrategy.reset();
+            } else {
+                ov.soundStrategy = dish::screen::parseSoundStrategy(
+                    patch.value(QStringLiteral("soundStrategy")).toString().toStdString());
+            }
+        }
         if (patch.contains(QStringLiteral("displayStrategy"))) {
             if (isInherit(QStringLiteral("displayStrategy"))) {
                 ov.displayStrategy.reset();
@@ -1528,11 +1607,17 @@ class QmlFlowApp final : public QObject {
         if (src.codec.has_value()) { dst.codec = src.codec; }
         if (src.chroma.has_value()) { dst.chroma = src.chroma; }
         if (src.audioChannels.has_value()) { dst.audioChannels = src.audioChannels; }
+        if (src.soundStrategy.has_value()) { dst.soundStrategy = src.soundStrategy; }
         if (src.displayStrategy.has_value()) { dst.displayStrategy = src.displayStrategy; }
         if (src.sessionMode.has_value()) { dst.sessionMode = src.sessionMode; }
     }
 
     void syncModels() { connectionModel_.setRows(savedConnections_); }
+    void syncAppLibraryModels() {
+        const QVariantList apps = appsByPc_.value(boundLibraryPcId_);
+        appLibraryModel_.setSourceApps(boundLibraryPcId_, apps);
+        appLaunchersModel_.setSourceApps(boundLibraryPcId_, apps);
+    }
 
     QString nameForServerId(const QString& id) const {
         for (const QVariant& v : discovered_) {
@@ -1550,6 +1635,10 @@ class QmlFlowApp final : public QObject {
     dish::qml::SlotListModel slotModel_;
     dish::qml::SlotListModel bindingModel_;
     dish::qml::ConnectionListModel connectionModel_;
+    dish::qml::AppLibraryModel appLibraryModel_{QStringLiteral("games")};
+    dish::qml::AppLibraryModel appLaunchersModel_{QStringLiteral("launchers")};
+    QString boundLibraryPcId_;
+    QHash<QString, QSet<QString>> favoritesByPc_;
     QVariantList discovered_;
     QSet<QString> pairedIds_;
     std::vector<dish::composer::ConnectionRow> savedConnections_;
@@ -1626,6 +1715,9 @@ class QuickFlowSetup final : public QObject {
         qmlRegisterUncreatableType<dish::qml::ConnectionListModel>(
             "Dish.Chrome", 1, 0, "ConnectionListModel",
             QStringLiteral("ConnectionListModel is owned by QmlFlowApp"));
+        qmlRegisterUncreatableType<dish::qml::AppLibraryModel>(
+            "Dish.Chrome", 1, 0, "AppLibraryModel",
+            QStringLiteral("AppLibraryModel is owned by QmlFlowApp"));
         qmlRegisterType<TestScreenVideoItem>("Dish.Chrome", 1, 0, "ScreenVideoItem");
 
         theme_ = new dish::chrome::ThemeBridge(this);
@@ -1644,14 +1736,17 @@ class QuickFlowSetup final : public QObject {
             const char* name;
             const char* rel;
         };
-        static constexpr std::array<QmlEntry, 45> kComponents = {{
+        static constexpr auto kComponents = std::to_array<QmlEntry>({
             {"AppShell", "AppShell.qml"},
-            {"AppLibrarySheet", "AppLibrarySheet.qml"},
             {"AppLibraryPage", "pages/AppLibraryPage.qml"},
+            {"CastingLiveCard", "CastingLiveCard.qml"},
             {"HandheldPromptBar", "HandheldPromptBar.qml"},
+            {"MultiStreamJoinDialog", "MultiStreamJoinDialog.qml"},
+            {"MultiStreamRosterDrawer", "MultiStreamRosterDrawer.qml"},
             {"OnScreenKeyboard", "OnScreenKeyboard.qml"},
             {"PlayAudioStreamDrawer", "PlayAudioStreamDrawer.qml"},
             {"PlayCommandOverlay", "PlayCommandOverlay.qml"},
+            {"PlayDestinationSheet", "PlayDestinationSheet.qml"},
             {"PlayQuickSettingsDrawer", "PlayQuickSettingsDrawer.qml"},
             {"PlayStatusBanner", "PlayStatusBanner.qml"},
             {"PlayTelemetryHud", "PlayTelemetryHud.qml"},
@@ -1666,6 +1761,7 @@ class QuickFlowSetup final : public QObject {
             {"ControllerDbVocabulary", "shared/ControllerDbVocabulary.qml"},
             {"LinkVocabulary", "shared/LinkVocabulary.qml"},
             {"PcContextMenu", "shared/PcContextMenu.qml"},
+            {"StreamSettingsEditor", "shared/StreamSettingsEditor.qml"},
             {"HomePage", "pages/HomePage.qml"},
             {"ControllerGrid", "pages/ControllerGrid.qml"},
             {"SavedConnectionGrid", "pages/SavedConnectionGrid.qml"},
@@ -1690,7 +1786,7 @@ class QuickFlowSetup final : public QObject {
             {"WizardInputPage", "wizard/WizardInputPage.qml"},
             {"WizardDestinationPage", "wizard/WizardDestinationPage.qml"},
             {"WizardSessionPage", "wizard/WizardSessionPage.qml"},
-        }};
+        });
         for (const QmlEntry& entry : kComponents) {
             qmlRegisterType(QUrl::fromLocalFile(base + QString::fromLatin1(entry.rel)),
                             "Dish.Chrome", 1, 0, entry.name);

@@ -194,7 +194,7 @@ TEST_CASE("Protocol 7 collision-free opcodes and 24B v7 pointer / desktop input 
     namespace proto = dish::proto;
     using dish::net::SatelliteClient;
 
-    CHECK(proto::kProtocolVersion == 7);
+    CHECK(proto::kProtocolVersion == 8);
     CHECK(proto::kMsgScreenState == 0x0018); // MUST remain 0x0018!
     CHECK(proto::kMsgKeyboard == 0x0019);
     CHECK(proto::kMsgText == 0x001A);
@@ -268,12 +268,29 @@ TEST_CASE("VirtualMouseController maps sticks to pointer/scroll and face buttons
     CHECK(idle.dy == 0);
     CHECK(idle.wheelV == 0);
 
-    // Strong Left Stick deflection produces smooth pointer movement; A button = left click
-    const auto moving = vm.step(28000, -24000, 0, 26000, 0U, 0U, 0x1000U, 0.016F);
+    // Canonical D-99 sticks: Right stick = cursor, Left stick = scroll; A = left click.
+    const auto moving = vm.step(0, 26000, 28000, -24000, 0U, 0U, 0x1000U, 0.016F);
     CHECK(moving.dx > 0);
     CHECK(moving.dy > 0);
     CHECK((moving.buttons & dish::proto::kPointerButtonLeft) != 0U);
     CHECK(moving.wheelV != 0);
+
+    // X toggles drag-lock (holds left button without A/R2), Y fires OSK edge once.
+    const auto dragOn = vm.step(0, 0, 0, 0, 0U, 0U, 0x4000U | 0x8000U, 0.016F);
+    CHECK(dragOn.dragLockActive);
+    CHECK((dragOn.buttons & dish::proto::kPointerButtonLeft) != 0U);
+    CHECK(dragOn.oskRequested);
+    const auto dragHold = vm.step(0, 0, 0, 0, 0U, 0U, 0x4000U | 0x8000U, 0.016F);
+    CHECK(dragHold.dragLockActive);
+    CHECK_FALSE(dragHold.oskRequested);
+
+    // Opt-in swapSticks flips cursor back to Left stick and scroll to Right stick.
+    vm.reset();
+    vm.setSwapSticks(true);
+    const auto swapped = vm.step(28000, -24000, 0, 26000, 0U, 0U, 0U, 0.016F);
+    CHECK(swapped.dx > 0);
+    CHECK(swapped.dy > 0);
+    CHECK(swapped.wheelV != 0);
 }
 
 TEST_CASE("Clean-room Moonlight RTP video systematic Vandermonde RS FEC, short tail shard zeroing, "

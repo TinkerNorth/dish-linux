@@ -230,6 +230,7 @@ class SlotRouter final : public input::GamepadInputProcessor::InputSink,
     };
     struct FeedbackRoute {
         QString connectionId;
+        int controllerIndex = -1;
         QString slotId;
         std::array<reducer::FeedbackTarget, kFeedbackKinds> targets{};
         std::optional<source::usb::UsbGamepadManager::DirectTarget> direct;
@@ -261,7 +262,8 @@ class SlotRouter final : public input::GamepadInputProcessor::InputSink,
         std::vector<MicRoute> mics;
         std::vector<FeedbackRoute> feedback;
         std::vector<MoonlightFeedback> moonlightFeedback;
-        const FeedbackRoute* feedbackFor(const QString& connectionId) const;
+        const FeedbackRoute* feedbackFor(const QString& connectionId,
+                                         int controllerIndex = -1) const;
         const FeedbackRoute* moonlightFeedbackFor(std::string_view hostUuid,
                                                   std::uint8_t controllerNumber) const;
         const MicRoute* micFor(const std::string& slotId) const;
@@ -282,7 +284,9 @@ class SlotRouter final : public input::GamepadInputProcessor::InputSink,
 
     // The receive thread's half: the session's route, read inside a bracket on its participant.
     template <typename Deliver>
-    void withFeedbackRoute(std::size_t participant, const QString& connectionId, Deliver&& deliver);
+    void withFeedbackRoute(std::size_t participant, const QString& connectionId,
+                           int controllerIndex, Deliver&& deliver);
+    void reclaimStaleSessionParticipants();
     // MoonlightRx's half: the pad's feedback route, read lock-free inside an RCU grace bracket.
     template <typename Deliver>
     void withMoonlightFeedback(std::string_view hostUuid, std::uint8_t controllerNumber,
@@ -327,6 +331,7 @@ class SlotRouter final : public input::GamepadInputProcessor::InputSink,
     const std::shared_ptr<MicShare> mics_ = std::make_shared<MicShare>();
     // GUI thread only.
     QHash<QString, std::size_t> sessionParticipants_;
+    std::uint64_t sessionParticipantsUsedMask_ = 0U;
     // The matcher's answer, written and read on the GUI thread.
     mutable thread::TrackedMutex audioRoutesMtx_{"app.audioRoutes"};
     std::map<int, audio::PadAudioRoute> padAudioRoutes_;

@@ -617,9 +617,14 @@ FocusScope {
                         visible: drawer.canSaveForGame
                         text: qsTr("Save for this game")
                         onClicked: {
-                            if (App.saveLiveSettingsForGame())
-                                drawer.promotedNotice = qsTr("Saved for this game.");
-                            ++drawer.settingsRevision;
+                            if (drawer.pcId.length > 0 && drawer.appId.length > 0) {
+                                App.setGameStreamSettings(drawer.pcId, drawer.appId, {
+                                    audioChannels: drawer.selectedAudioChannels,
+                                    soundStrategy: drawer.selectedSoundStrategy
+                                });
+                                drawer.promotedNotice = qsTr("Saved audio settings for this game.");
+                                ++drawer.settingsRevision;
+                            }
                         }
                     }
 
@@ -627,9 +632,14 @@ FocusScope {
                         visible: drawer.canSaveForPc
                         text: qsTr("Save for this PC")
                         onClicked: {
-                            if (App.saveLiveSettingsForPc())
-                                drawer.promotedNotice = qsTr("Saved for this PC.");
-                            ++drawer.settingsRevision;
+                            if (drawer.pcId.length > 0) {
+                                App.setPcStreamSettings(drawer.pcId, {
+                                    audioChannels: drawer.selectedAudioChannels,
+                                    soundStrategy: drawer.selectedSoundStrategy
+                                });
+                                drawer.promotedNotice = qsTr("Saved audio settings for this PC.");
+                                ++drawer.settingsRevision;
+                            }
                         }
                     }
                 }

@@ -14,6 +14,7 @@
 #pragma once
 
 #include <QQuickItem>
+#include <QRectF>
 #include <QString>
 #include <QtQml/qqmlregistration.h>
 
@@ -33,6 +34,7 @@ class ScreenVideoItem : public QQuickItem {
     Q_PROPERTY(bool hasFrame READ hasFrame NOTIFY hasFrameChanged)
     Q_PROPERTY(int videoWidth READ videoWidth NOTIFY frameSizeChanged)
     Q_PROPERTY(int videoHeight READ videoHeight NOTIFY frameSizeChanged)
+    Q_PROPERTY(QRectF videoRect READ videoRect NOTIFY videoRectChanged)
     Q_PROPERTY(QString rendererPath READ rendererPath NOTIFY rendererPathChanged)
     Q_PROPERTY(bool hdrActive READ hdrActive NOTIFY hdrActiveChanged)
     Q_PROPERTY(bool hasRemoteCursor READ hasRemoteCursor NOTIFY hasRemoteCursorChanged)
@@ -46,6 +48,7 @@ class ScreenVideoItem : public QQuickItem {
     bool hasFrame() const noexcept { return hasFrame_; }
     int videoWidth() const noexcept { return videoWidth_; }
     int videoHeight() const noexcept { return videoHeight_; }
+    QRectF videoRect() const noexcept { return videoRect_; }
     QString rendererPath() const { return rendererPath_; }
     bool hdrActive() const noexcept { return hdrActive_; }
     bool hasRemoteCursor() const noexcept { return hasRemoteCursor_; }
@@ -54,6 +57,10 @@ class ScreenVideoItem : public QQuickItem {
     // Applies the latest active remote hardware cursor (standard or custom
     // RGBA bitmap + hotspot) directly onto a target QQuickItem (e.g. MouseArea).
     Q_INVOKABLE void applyRemoteCursorTo(QObject* itemObj) const;
+    // Clears any active remote hardware cursor on this item (and optional
+    // target QQuickItem such as the Play MouseArea) when the overlay opens or
+    // Game Mode takes focus.
+    Q_INVOKABLE void clearRemoteCursor(QObject* itemObj = nullptr);
 
     // Global process-local pointer set by QmlEntryPoint from AppModel's
     // ScreenSessionManager so QML instantiates ScreenVideoItem with zero
@@ -80,21 +87,25 @@ class ScreenVideoItem : public QQuickItem {
   Q_SIGNALS:
     void hasFrameChanged();
     void frameSizeChanged();
+    void videoRectChanged();
     void rendererPathChanged();
     void hdrActiveChanged();
     void hasRemoteCursorChanged();
     void remoteCursorRevisionChanged();
 
   protected:
+    void geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) override;
     QSGNode* updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData* updatePaintNodeData) override;
 
   private:
     void setFrameMetadata(int width, int height, RendererPath path, bool hdrActive);
+    void updateVideoRect();
     void syncRemoteCursor();
 
     bool hasFrame_ = false;
     int videoWidth_ = 0;
     int videoHeight_ = 0;
+    QRectF videoRect_;
     QString rendererPath_;
     bool hdrActive_ = false;
     bool hasRemoteCursor_ = false;

@@ -19,6 +19,7 @@ ClientReaper::~ClientReaper() {
         std::lock_guard<thread::TrackedMutex> lock(mtx_);
         stopping_ = true;
     }
+    wakeEpoch_.fetch_add(1, std::memory_order_seq_cst);
     wake_.notify();
     thread_.join();
 }
@@ -30,6 +31,7 @@ void ClientReaper::retire(std::shared_ptr<SatelliteClient> client) {
         queue_.push_back(std::move(client));
         ++retired_;
     }
+    wakeEpoch_.fetch_add(1, std::memory_order_seq_cst);
     wake_.notify();
 }
 
@@ -48,6 +50,7 @@ void ClientReaper::drain() {
 void ClientReaper::run() {
     for (;;) {
         wake_.sleepUnless([this] {
+            (void)wakeEpoch_.load(std::memory_order_seq_cst);
             std::lock_guard<thread::TrackedMutex> lock(mtx_);
             return stopping_ || !queue_.empty();
         });

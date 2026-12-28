@@ -31,10 +31,10 @@ constexpr PriorityRequest priorityRequestFor(thread::ThreadRole role) {
     case thread::ThreadRole::MediaReceive:
     case thread::ThreadRole::VideoDecode:
     case thread::ThreadRole::ScreenAudio:
+    case thread::ThreadRole::Playout:
         return PriorityRequest::High;
     case thread::ThreadRole::Gui:
     case thread::ThreadRole::Heartbeat:
-    case thread::ThreadRole::Playout:
     case thread::ThreadRole::AudioCapture:
     case thread::ThreadRole::Update:
     case thread::ThreadRole::Other:

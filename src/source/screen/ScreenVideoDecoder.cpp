@@ -458,6 +458,65 @@ std::vector<std::uint8_t> makeHevcMain10ProbePacket() {
     };
 }
 
+// Minimal valid 64x64 AV1 Profile 0 (8-bit 4:2:0) OBU stream (Temporal
+// Delimiter + reduced_still_picture Sequence Header + Frame Header) used to
+// trigger FFmpeg av1dec::get_pixel_format() and validate Vulkan / VA-API AV1
+// hardware decode support (eliminates RDNA 2 Vulkan AV1 false positives).
+std::vector<std::uint8_t> makeAv1ProbePacket() {
+    return {
+        // OBU_TEMPORAL_DELIMITER (size 0)
+        0x12,
+        0x00,
+        // OBU_SEQUENCE_HEADER (size 6): profile=0, still=1, reduced=1, 64x64, 8-bit 4:2:0
+        0x0A,
+        0x06,
+        0x18,
+        0x15,
+        0x7F,
+        0xFC,
+        0x00,
+        0x08,
+        // OBU_FRAME_HEADER (size 5): uniform 1x1 tile, q=64, no loop filter
+        0x1A,
+        0x05,
+        0xA0,
+        0x00,
+        0x00,
+        0x00,
+        0x40,
+    };
+}
+
+// Minimal valid 64x64 AV1 Profile 0 Main10 (10-bit 4:2:0, BT.2020 + SMPTE ST
+// 2084 PQ color config) OBU stream for hardware 10-bit AV1 probing.
+std::vector<std::uint8_t> makeAv1Main10ProbePacket() {
+    return {
+        // OBU_TEMPORAL_DELIMITER (size 0)
+        0x12,
+        0x00,
+        // OBU_SEQUENCE_HEADER (size 9): profile=0, still=1, reduced=1, 64x64, 10-bit BT.2020 PQ
+        0x0A,
+        0x09,
+        0x18,
+        0x15,
+        0x7F,
+        0xFC,
+        0x0A,
+        0x12,
+        0x20,
+        0x12,
+        0x08,
+        // OBU_FRAME_HEADER (size 5)
+        0x1A,
+        0x05,
+        0xA0,
+        0x00,
+        0x00,
+        0x00,
+        0x40,
+    };
+}
+
 bool probeHwPacketDecode(OpenedCodec& probe, std::vector<std::uint8_t> data) noexcept {
     if (probe.ctx == nullptr || probe.hwState == nullptr) { return false; }
     data.resize(data.size() + AV_INPUT_BUFFER_PADDING_SIZE, 0U);
@@ -486,13 +545,14 @@ bool probeHwPacketDecode(OpenedCodec& probe, std::vector<std::uint8_t> data) noe
 }
 
 bool probeVulkanDecodeSupport(VideoCodecId codecId, OpenedCodec& probe) noexcept {
+    std::vector<std::uint8_t> data;
     if (codecId == VideoCodecId::Av1) {
-        // AV1 Vulkan decode requires a full OBU sequence header; probe succeeds
-        // when avcodec_open2 accepted AV_HWDEVICE_TYPE_VULKAN on AV1.
-        return probe.ctx != nullptr && probe.hwDevice != nullptr;
+        data = makeAv1ProbePacket();
+    } else if (codecId == VideoCodecId::Hevc) {
+        data = makeHevcProbePacket();
+    } else {
+        data = makeH264ProbePacket();
     }
-    std::vector<std::uint8_t> data =
-        codecId == VideoCodecId::Hevc ? makeHevcProbePacket() : makeH264ProbePacket();
     return probeHwPacketDecode(probe, std::move(data));
 }
 
@@ -974,7 +1034,9 @@ VideoCapabilities probeVideoCapabilities() {
             }
             OpenedCodec probe;
             if (!tryOpenBackend(codec, backend, probe)) { continue; }
-            if (backend == DecoderBackend::Vulkan && !probeVulkanDecodeSupport(codec, probe)) {
+            if ((backend == DecoderBackend::Vulkan ||
+                 (backend == DecoderBackend::Vaapi && codec == VideoCodecId::Av1)) &&
+                !probeVulkanDecodeSupport(codec, probe)) {
                 probe.reset();
                 continue;
             }
@@ -985,14 +1047,12 @@ VideoCapabilities probeVideoCapabilities() {
             if ((codec == VideoCodecId::Hevc || codec == VideoCodecId::Av1) && !hwMain10Ok &&
                 (backend == DecoderBackend::Vaapi || backend == DecoderBackend::Vulkan ||
                  backend == DecoderBackend::Cuda)) {
-                if (codec == VideoCodecId::Av1) {
-                    hwMain10Ok = true;
-                } else {
-                    OpenedCodec main10Probe;
-                    if (tryOpenBackend(codec, backend, main10Probe)) {
-                        hwMain10Ok = probeHwPacketDecode(main10Probe, makeHevcMain10ProbePacket());
-                        main10Probe.reset();
-                    }
+                OpenedCodec main10Probe;
+                if (tryOpenBackend(codec, backend, main10Probe)) {
+                    hwMain10Ok = probeHwPacketDecode(
+                        main10Probe, codec == VideoCodecId::Av1 ? makeAv1Main10ProbePacket()
+                                                                : makeHevcMain10ProbePacket());
+                    main10Probe.reset();
                 }
             }
         }
@@ -1076,6 +1136,7 @@ struct ScreenVideoDecoder::Impl {
     Engine engine = Engine::None;
     GStreamerHwSession gst;
     bool gstOpenedHdr10 = false;
+    bool gstOpenedDmaBuf = false;
 #ifdef DISH_HAS_OPENH264
     OpenedOpenH264 openh264;
 #endif
@@ -1152,6 +1213,7 @@ bool ScreenVideoDecoder::openAtLadderIndex(std::size_t index) noexcept {
                                 exchange_.dmaBufAllowed())) {
                 impl_->engine = Impl::Engine::GStreamer;
                 impl_->gstOpenedHdr10 = wantHdr10;
+                impl_->gstOpenedDmaBuf = impl_->gst.zeroCopyDmaBufActive();
                 ladderIndex_ = i;
                 activeBackend_.store(backend, std::memory_order_release);
                 return true;
@@ -1207,6 +1269,9 @@ bool ScreenVideoDecoder::fallbackToNextBackend() noexcept {
 
 bool ScreenVideoDecoder::start() {
     if (wakeFd_ < 0 || ladder_.empty() || thread_.joinable()) { return false; }
+    // Reset any previous stream's render-thread DMA-BUF rejection so a fresh
+    // stream or window switch retries zero-copy DMA-BUF first.
+    exchange_.setDmaBufAllowed(true);
     if (!openAtLadderIndex(0U)) {
         failed_.store(true, std::memory_order_release);
         return false;
@@ -1334,8 +1399,9 @@ void ScreenVideoDecoder::run() noexcept {
             dst.captureTimeUs = submitUs;
             dst.decodedAtUs = decodedUs;
             const bool hdrNow = streamHdr10_.load(std::memory_order_acquire) || lastSubmittedHdr10;
-            dst.colorSpace = hdrNow ? dish::screen::VideoColorSpace::Bt2020PqHdr10
-                                    : dish::screen::VideoColorSpace::Bt709Sdr;
+            // Preserve GStreamer caps colorimetry when it already identified
+            // BT.2020 PQ; only promote SDR -> HDR10 from stream metadata.
+            if (hdrNow) { dst.colorSpace = dish::screen::VideoColorSpace::Bt2020PqHdr10; }
             finishDecodedFrame(outFrameId, submitUs, decodedUs, true);
         }
         return true;
@@ -1400,15 +1466,17 @@ void ScreenVideoDecoder::run() noexcept {
 
         if (impl_->engine == Impl::Engine::GStreamer) {
             const bool wantHdr10 = ready.hdr10 || streamHdr10_.load(std::memory_order_acquire);
-            // Law S-1: if Moonlight/Satellite toggles HDR10 <-> SDR live on an
-            // AppImage GStreamer HW decoder, reopen cleanly with matching caps
-            // so 8-bit Main-profile SDR HEVC decodes cleanly after 10-bit HDR10.
-            if (wantHdr10 != impl_->gstOpenedHdr10 && ladderIndex_ < ladder_.size()) {
+            const bool wantDmaBuf = exchange_.dmaBufAllowed();
+            // Law S-1 & AppImage DMA-BUF fallback: reopen cleanly when HDR10 <->
+            // SDR toggles live OR when ScreenVideoItem rejected DMA-BUF EGL import
+            // so the GStreamer pipeline switches immediately to CPU caps.
+            if ((wantHdr10 != impl_->gstOpenedHdr10 || (impl_->gstOpenedDmaBuf && !wantDmaBuf)) &&
+                ladderIndex_ < ladder_.size()) {
                 if (const auto gstKind = toGstBackendKind(ladder_[ladderIndex_]);
                     gstKind.has_value()) {
-                    if (impl_->gst.open(toGstCodecKind(codec_), *gstKind, wantHdr10,
-                                        exchange_.dmaBufAllowed())) {
+                    if (impl_->gst.open(toGstCodecKind(codec_), *gstKind, wantHdr10, wantDmaBuf)) {
                         impl_->gstOpenedHdr10 = wantHdr10;
+                        impl_->gstOpenedDmaBuf = impl_->gst.zeroCopyDmaBufActive();
                         lastSubmittedHdr10 = wantHdr10;
                     } else if (!fallbackToNextBackend()) {
                         return;

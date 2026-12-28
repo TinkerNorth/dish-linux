@@ -90,7 +90,13 @@ void writeGridArtwork(const QString& configDir, std::uint32_t gridId) {
     saveCard(id + QStringLiteral("p.png"), 600, 900);      // Vertical capsule
     saveCard(id + QStringLiteral(".png"), 920, 430);       // Horizontal capsule
     saveCard(id + QStringLiteral("_hero.png"), 1920, 620); // Hero banner
-    baseIcon.save(gridDir.filePath(id + QStringLiteral("_logo.png")), "PNG");
+    {
+        QSaveFile logoOut(gridDir.filePath(id + QStringLiteral("_logo.png")));
+        if (logoOut.open(QIODevice::WriteOnly)) {
+            baseIcon.save(&logoOut, "PNG");
+            logoOut.commit();
+        }
+    }
 }
 
 void writeSteamInputTemplate(const QString& configDir) {

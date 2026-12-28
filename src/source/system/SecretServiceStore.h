@@ -25,7 +25,10 @@
 
 #pragma once
 
+#include <QDBusVariant>
+#include <QObject>
 #include <QString>
+#include <QVariant>
 
 #include <optional>
 #include <vector>
@@ -33,6 +36,42 @@
 class QDBusObjectPath;
 
 namespace dish::source {
+
+namespace detail {
+
+// Receives org.freedesktop.Secret.Prompt::Completed(bool dismissed, variant result)
+// so canceled/dismissed keyring prompts return false instead of being treated as
+// unlocked. Exposed in the header so unit tests can exercise completion vs
+// dismissal directly without a live D-Bus keyring daemon.
+class PromptCompletionReceiver final : public QObject {
+    Q_OBJECT
+
+  public:
+    explicit PromptCompletionReceiver(QObject* parent = nullptr) : QObject(parent) {}
+
+    bool completed() const noexcept { return completed_; }
+    bool dismissed() const noexcept { return dismissed_; }
+    bool accepted() const noexcept { return completed_ && !dismissed_; }
+    const QVariant& result() const noexcept { return result_; }
+
+  public Q_SLOTS:
+    void onCompleted(bool dismissed, const QDBusVariant& result) {
+        completed_ = true;
+        dismissed_ = dismissed;
+        result_ = result.variant();
+        emit finished();
+    }
+
+  Q_SIGNALS:
+    void finished();
+
+  private:
+    bool completed_ = false;
+    bool dismissed_ = true;
+    QVariant result_;
+};
+
+} // namespace detail
 
 class SecretServiceStore {
   public:

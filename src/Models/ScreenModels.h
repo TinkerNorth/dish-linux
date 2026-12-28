@@ -291,11 +291,29 @@ struct ScreenResponse {
     static ScreenResponse fromJson(const QJsonObject& obj);
 };
 
+struct CastTargetNativeDishDto {
+    QString deviceId;
+    QString name;
+    bool online = false;
+    QString platform; // e.g. "android-tv"
+
+    bool operator==(const CastTargetNativeDishDto&) const = default;
+    static CastTargetNativeDishDto fromJson(const QJsonObject& obj);
+};
+
 struct CastTargetDto {
     QString id;
     QString kind;
     QString name;
     QString model;
+    // Additive v8 Cast target metadata: deduplicates Dish on Android TV against
+    // Chromecast receivers on the same LAN device and hides audio-only speakers.
+    QString capabilityTier; // "android-tv" | "cast-os" | "audio-only" | ""
+    std::optional<CastTargetNativeDishDto> nativeDish;
+
+    bool isAudioOnly() const {
+        return capabilityTier.compare(QLatin1String("audio-only"), Qt::CaseInsensitive) == 0;
+    }
 
     bool operator==(const CastTargetDto&) const = default;
 
@@ -385,6 +403,129 @@ struct ScreenWriteRequest {
                !sessionMode.has_value() && !onGameExit.has_value() && !quickSettings.has_value();
     }
 
+    QJsonObject toJson() const;
+};
+
+// ── Protocol v8 Multi-Stream & Cast Overlay DTOs ─────────────────────────────
+
+struct ScreenDisplayDto {
+    QString id;
+    QString label;
+    QString kind; // "physical" | "virtual"
+    int width = 0;
+    int height = 0;
+    int refreshHz = 0;
+    bool hdr10 = false;
+    bool primary = false;
+    bool inUse = false;
+    QString ownerDeviceId;
+
+    bool operator==(const ScreenDisplayDto&) const = default;
+    static ScreenDisplayDto fromJson(const QJsonObject& obj);
+};
+
+struct ScreenDisplaysResponseDto {
+    QList<ScreenDisplayDto> displays;
+    bool virtualDisplayAvailable = false;
+    int maxVirtualDisplays = 0;
+    int activeVirtualDisplays = 0;
+    std::optional<QString> error;
+    std::optional<QString> code;
+    int httpStatus = 0;
+    bool reachable = false;
+
+    bool ok() const { return reachable && httpStatus >= 200 && httpStatus <= 299; }
+    static ScreenDisplaysResponseDto fromJson(const QJsonObject& obj);
+};
+
+struct StreamRosterEntryDto {
+    QString deviceId;
+    QString deviceName;
+    QString role;        // "admin" | "guest"
+    QString inputPolicy; // "interactive" | "gamepad_only" | "view_only"
+    bool isSelf = false;
+    bool isOwner = false;
+    QString streamId;
+    QString displayId;
+    QString platform; // "linux" | "windows" | "android" | "android-tv" | ...
+
+    bool operator==(const StreamRosterEntryDto&) const = default;
+    static StreamRosterEntryDto fromJson(const QJsonObject& obj);
+};
+
+struct MultiStreamInfoDto {
+    QString streamId;
+    QString displayId;
+    QString displayKind; // "physical" | "virtual"
+    QString appId;
+    QString appName;
+    QString ownerDeviceId;
+    QString ownerDeviceName;
+    QString inputPolicy; // "interactive" | "gamepad_only" | "view_only"
+    QString audioRoute;  // "client" | "host" | "both" | "none"
+    int viewerCount = 0;
+    bool isOwnStream = false;
+    bool canJoin = true;
+    bool canTakeOver = false;
+    QList<StreamRosterEntryDto> viewers;
+    std::optional<ScreenStreamDto> media;
+
+    bool operator==(const MultiStreamInfoDto&) const = default;
+    static MultiStreamInfoDto fromJson(const QJsonObject& obj);
+};
+
+struct MultiStreamListResponseDto {
+    QList<MultiStreamInfoDto> streams;
+    QList<StreamRosterEntryDto> roster;
+    bool panicMuteGuests = false;
+    bool isAdmin = false;
+    int maxStreams = 1;
+    std::optional<QString> error;
+    std::optional<QString> code;
+    int httpStatus = 0;
+    bool reachable = false;
+
+    bool ok() const { return reachable && httpStatus >= 200 && httpStatus <= 299; }
+    static MultiStreamListResponseDto fromJson(const QJsonObject& obj);
+};
+
+struct MultiStreamResponseDto {
+    std::optional<MultiStreamInfoDto> stream;
+    std::optional<ScreenStateDto> legacyState;
+    std::optional<QString> error;
+    std::optional<QString> code;
+    int httpStatus = 0;
+    bool reachable = false;
+
+    bool ok() const { return reachable && httpStatus >= 200 && httpStatus <= 299; }
+    static MultiStreamResponseDto fromJson(const QJsonObject& obj);
+};
+
+struct MultiStreamCreateRequest {
+    QString display;      // "primary" | "virtual" | "<displayId>"
+    QString app;          // optional appId
+    QString audioRoute;   // "client" | "host" | "both" | "none"
+    QString sessionMode;  // "auto" | "game" | "desktop"
+    QString joinStreamId; // non-empty when attaching to an existing stream
+    bool takeOver = false;
+    std::optional<QJsonObject> quickSettings;
+    std::optional<ViewerOfferDto> viewer;
+
+    QJsonObject toJson() const;
+};
+
+struct MultiStreamPatchRequest {
+    std::optional<QString> app;
+    std::optional<QString> audioRoute; // "client" | "host" | "both" | "none"
+    std::optional<QString> sessionMode;
+    std::optional<QJsonObject> quickSettings;
+    std::optional<ViewerOfferDto> viewer;
+
+    QJsonObject toJson() const;
+};
+
+struct CastOverlayRequest {
+    QString mode; // "off" | "intro" | "always"
     QJsonObject toJson() const;
 };
 

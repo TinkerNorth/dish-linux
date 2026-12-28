@@ -174,7 +174,8 @@ void GamepadNavBridge::drainPendingEvents() {
             emit confirmPressed();
             break;
         case NavEventKind::Back:
-            dispatchKeyToFocusedWindow(Qt::Key_Escape);
+            // Emit backPressed() exclusively so AppShell.handleBack() is the
+            // single centralized Back authority (never double-fires Escape).
             emit backPressed();
             break;
         case NavEventKind::Secondary:
@@ -198,6 +199,9 @@ void GamepadNavBridge::drainPendingEvents() {
         case NavEventKind::GuideChord:
             emit sendGuideChordTriggered();
             break;
+        case NavEventKind::OskRequested:
+            emit oskToggleRequested();
+            break;
         }
     }
 
@@ -216,7 +220,8 @@ bool GamepadNavBridge::processGamepadState(std::uint16_t buttons, std::int16_t l
                                            std::int16_t rx, std::int16_t ry, std::uint8_t lt,
                                            std::uint8_t rt) noexcept {
     const bool playActive = playSurfaceActive_.load(std::memory_order_acquire);
-    const bool overlayOpen = playOverlayOpen_.load(std::memory_order_acquire);
+    const bool overlayOpen = playOverlayOpen_.load(std::memory_order_acquire) ||
+                             playChromeInteractive_.load(std::memory_order_acquire);
     const bool desktopMode = desktopInputMode_.load(std::memory_order_acquire);
     const bool navMode =
         uiNavActive_.load(std::memory_order_acquire) && (!playActive || overlayOpen);
@@ -282,8 +287,15 @@ bool GamepadNavBridge::processGamepadState(std::uint16_t buttons, std::int16_t l
         }
         guideChordFired_ = false;
 
-        // Chord E: Hold Start alone for 800 ms -> Game <-> Desktop toggle
-        const bool startOnly = (buttons & kBtnStart) != 0U && (buttons & kBtnBack) == 0U;
+        // Chord E: Hold Start strictly alone for 800 ms -> Game <-> Desktop toggle
+        // (excludes Select, LB/RB, and face buttons so simultaneous game inputs
+        // never accidentally toggle Desktop Mode).
+        constexpr auto kChordEExclusions = static_cast<std::uint16_t>(
+            static_cast<unsigned>(kBtnBack) | static_cast<unsigned>(kBtnLB) |
+            static_cast<unsigned>(kBtnRB) | static_cast<unsigned>(kBtnA) |
+            static_cast<unsigned>(kBtnB) | static_cast<unsigned>(kBtnX) |
+            static_cast<unsigned>(kBtnY));
+        const bool startOnly = (buttons & kBtnStart) != 0U && (buttons & kChordEExclusions) == 0U;
         if (startOnly && !overlayOpen) {
             if (startHoldSinceMs_ == 0) {
                 startHoldSinceMs_ = nowMs;
@@ -311,8 +323,11 @@ bool GamepadNavBridge::processGamepadState(std::uint16_t buttons, std::int16_t l
                 (lastVmTickMs_ > 0 && nowMs > lastVmTickMs_) ? (nowMs - lastVmTickMs_) : 8;
             lastVmTickMs_ = nowMs;
             const float dtSec = static_cast<float>(dtMs) * 0.001F;
+            dish::input::VirtualMouseConfig vmCfg{};
+            vmCfg.swapSticks = vmSwapSticks_.load(std::memory_order_acquire);
             const dish::input::VirtualMouseOutput vm =
-                virtualMouse_.step(lx, ly, rx, ry, lt, rt, buttons, dtSec);
+                virtualMouse_.step(lx, ly, rx, ry, lt, rt, buttons, dtSec, vmCfg);
+            if (vm.oskRequested) { postEvent(NavEventKind::OskRequested); }
             if (vm.anyActivity) {
                 if (vm.dx != 0) { vmDx_.fetch_add(vm.dx, std::memory_order_relaxed); }
                 if (vm.dy != 0) { vmDy_.fetch_add(vm.dy, std::memory_order_relaxed); }

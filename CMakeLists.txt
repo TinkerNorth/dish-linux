@@ -316,6 +316,7 @@ set(DISH_CORE_SOURCES
     src/core/screen/ScreenDecisions.h
     src/core/screen/StreamQuickSettings.h
     src/core/screen/AppLibraryLogic.h
+    src/core/library/FallbackArt.h
     src/core/steam/SteamShortcutVdf.h
     src/core/steam/SteamShortcutVdf.cpp
     src/core/net/WakeOnLan.h
@@ -653,6 +654,8 @@ set(DISH_CORE_SOURCES
     src/source/input/ControllerActivitySource.h
     src/source/input/GamepadNavBridge.h
     src/source/input/GamepadNavBridge.cpp
+    src/source/input/LinuxPointerLock.h
+    src/source/input/LinuxPointerLock.cpp
     src/source/inputrate/InputRateStore.h
     src/source/inputrate/InputRateStore.cpp
     src/source/system/BackgroundPortal.h
@@ -789,6 +792,8 @@ set(DISH_CORE_SOURCES
     src/qml/SlotListModel.cpp
     src/qml/ConnectionListModel.h
     src/qml/ConnectionListModel.cpp
+    src/qml/AppLibraryModel.h
+    src/qml/AppLibraryModel.cpp
     src/qml/AppViewModel.h
     src/qml/AppViewModel.cpp
     # Split out of AppViewModel so the mapping is testable without AppModel.
@@ -1019,11 +1024,14 @@ qt_add_qml_module(Dish
     QML_FILES
         src/qml/Main.qml
         src/qml/AppShell.qml
-        src/qml/AppLibrarySheet.qml
+        src/qml/CastingLiveCard.qml
         src/qml/HandheldPromptBar.qml
+        src/qml/MultiStreamJoinDialog.qml
+        src/qml/MultiStreamRosterDrawer.qml
         src/qml/OnScreenKeyboard.qml
         src/qml/PlayAudioStreamDrawer.qml
         src/qml/PlayCommandOverlay.qml
+        src/qml/PlayDestinationSheet.qml
         src/qml/PlayQuickSettingsDrawer.qml
         src/qml/PlayStatusBanner.qml
         src/qml/PlayTelemetryHud.qml
@@ -1039,6 +1047,7 @@ qt_add_qml_module(Dish
         src/qml/shared/BindingContextMenu.qml
         src/qml/shared/ControllerContextMenu.qml
         src/qml/shared/PcContextMenu.qml
+        src/qml/shared/StreamSettingsEditor.qml
         src/qml/pages/HomePage.qml
         src/qml/pages/ControllerGrid.qml
         src/qml/pages/SavedConnectionGrid.qml

@@ -34,7 +34,8 @@ Item {
     readonly property real centerGap: wire.showGlyph ? Tokens.glyphMd / 2 + Tokens.s4 : 0
     readonly property bool windowVisible: wire.Window.window ? wire.Window.window.visible : true
     readonly property bool animateCrawl: wire.transmitting && !wire.live && wire.visible
-                                         && wire.windowVisible && !Tokens.reducedMotion
+                                         && wire.windowVisible && Tokens.windowVisible
+                                         && !Tokens.reducedMotion
 
     implicitWidth: 60
     implicitHeight: stack.implicitHeight

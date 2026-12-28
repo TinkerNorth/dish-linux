@@ -6,6 +6,7 @@
 #include "UI/DishTokens.h"
 #include "core/screen/HdrColorMath.h"
 #include "source/screen/VideoFrameSurface.h"
+#include "source/screen/WaylandVideoHints.h"
 
 #include <QColor>
 #include <QColorSpace>
@@ -90,6 +91,16 @@ void detectWindowSwapChain(QQuickWindow* window, dish::screen::SwapChainColorSpa
     swapChain = dish::screen::SwapChainColorSpace::Sdr;
     displayHdrActive = false;
     if (window == nullptr) { return; }
+    // Gamescope frog_color_managed_surface or Qt < 6.10 wp_color_manager_v1
+    // may tag an 8-bit/10-bit Wayland surface directly as ST.2084 PQ without
+    // QSurfaceFormat reporting Bt2100Pq. Honor that active surface tag so
+    // selectDisplayRenderMode outputs PassThroughPq instead of tone-mapping
+    // into SDR (which Gamescope would then double-HDR10).
+    if (dish::source::screen::isSurfaceTaggedPq(window)) {
+        swapChain = dish::screen::SwapChainColorSpace::Hdr10PqBt2020;
+        displayHdrActive = true;
+        return;
+    }
     const QSurfaceFormat fmt = window->format();
     const QColorSpace& cs = fmt.colorSpace();
     if (!cs.isValid()) { return; }
@@ -315,14 +326,25 @@ class Nv12VideoMaterial final : public QSGMaterial {
         }
 
         yuvRange_ = yuvRangeUniform(frame.format, frame.range);
-        uvBounds_ = {0.0F, 0.0F, 1.0F, 1.0F};
-        if (frame.dmaBuf.has_value() && frame.dmaBuf->codedWidth >= frame.width &&
-            frame.dmaBuf->codedHeight >= frame.height && frame.dmaBuf->codedWidth > 0U &&
-            frame.dmaBuf->codedHeight > 0U) {
-            uvBounds_[2] =
-                static_cast<float>(frame.width) / static_cast<float>(frame.dmaBuf->codedWidth);
-            uvBounds_[3] =
-                static_cast<float>(frame.height) / static_cast<float>(frame.dmaBuf->codedHeight);
+        const std::uint32_t texW =
+            (frame.dmaBuf.has_value() && frame.dmaBuf->codedWidth >= frame.width &&
+             frame.dmaBuf->codedWidth > 0U)
+                ? frame.dmaBuf->codedWidth
+                : frame.width;
+        const std::uint32_t texH =
+            (frame.dmaBuf.has_value() && frame.dmaBuf->codedHeight >= frame.height &&
+             frame.dmaBuf->codedHeight > 0U)
+                ? frame.dmaBuf->codedHeight
+                : frame.height;
+        const std::uint32_t visW = frame.effectiveVisibleWidth();
+        const std::uint32_t visH = frame.effectiveVisibleHeight();
+        if (texW > 0U && texH > 0U && visW > 0U && visH > 0U) {
+            uvBounds_[0] = static_cast<float>(frame.cropX) / static_cast<float>(texW);
+            uvBounds_[1] = static_cast<float>(frame.cropY) / static_cast<float>(texH);
+            uvBounds_[2] = static_cast<float>(visW) / static_cast<float>(texW);
+            uvBounds_[3] = static_cast<float>(visH) / static_cast<float>(texH);
+        } else {
+            uvBounds_ = {0.0F, 0.0F, 1.0F, 1.0F};
         }
 
         const auto api = window->rendererInterface()->graphicsApi();
@@ -1139,6 +1161,33 @@ void ScreenVideoItem::applyRemoteCursorTo(QObject* itemObj) const {
     }
 }
 
+void ScreenVideoItem::clearRemoteCursor(QObject* itemObj) {
+    unsetCursor();
+    if (auto* target = qobject_cast<QQuickItem*>(itemObj); target != nullptr) {
+        target->unsetCursor();
+    }
+    if (hasRemoteCursor_) {
+        hasRemoteCursor_ = false;
+        Q_EMIT hasRemoteCursorChanged();
+    }
+}
+
+void ScreenVideoItem::geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) {
+    QQuickItem::geometryChange(newGeometry, oldGeometry);
+    if (newGeometry.size() != oldGeometry.size()) { updateVideoRect(); }
+}
+
+void ScreenVideoItem::updateVideoRect() {
+    const QRectF bounds(0.0, 0.0, width(), height());
+    const QRectF next = (videoWidth_ > 0 && videoHeight_ > 0)
+                            ? aspectFitRect(bounds, videoWidth_, videoHeight_)
+                            : bounds;
+    if (videoRect_ != next) {
+        videoRect_ = next;
+        Q_EMIT videoRectChanged();
+    }
+}
+
 void ScreenVideoItem::notifyActiveItems() {
     for (ScreenVideoItem* item : activeVideoItems()) {
         if (item != nullptr) { item->notifyFrameAvailable(); }
@@ -1155,6 +1204,7 @@ void ScreenVideoItem::setFrameMetadata(int width, int height, RendererPath path,
         videoWidth_ = width;
         videoHeight_ = height;
         Q_EMIT frameSizeChanged();
+        updateVideoRect();
     }
     const QString pathText = rendererPathToString(path);
     if (rendererPath_ != pathText) {
@@ -1222,14 +1272,13 @@ QSGNode* ScreenVideoItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*
         root->appendChildNode(root->videoNode);
         root->videoAttached = true;
     }
-    const QRectF fitted =
-        aspectFitRect(bounds, static_cast<int>(frame->width), static_cast<int>(frame->height));
+    const int fw = static_cast<int>(frame->effectiveVisibleWidth());
+    const int fh = static_cast<int>(frame->effectiveVisibleHeight());
+    const QRectF fitted = aspectFitRect(bounds, fw, fh);
     QSGGeometry::updateTexturedRectGeometry(root->videoNode->geometry(), fitted,
                                             QRectF(0.0, 0.0, 1.0, 1.0));
     root->videoNode->markDirty(QSGNode::DirtyGeometry | QSGNode::DirtyMaterial);
 
-    const int fw = static_cast<int>(frame->width);
-    const int fh = static_cast<int>(frame->height);
     const bool hdrNow = frame->isHdr10();
 
     // Only post to the GUI thread when metadata actually transitions, keeping

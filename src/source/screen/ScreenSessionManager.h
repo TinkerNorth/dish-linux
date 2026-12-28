@@ -136,6 +136,7 @@ class ScreenSessionManager : public QObject {
     const VideoCapabilities& videoCapabilities() const noexcept { return videoCaps_; }
 
     bool playSurfaceOpen() const noexcept;
+    bool hasActiveScreenOrSound() const noexcept;
     QString playSurfaceConnectionId() const;
     QString playSurfaceTitle() const;
     QString playSurfaceStatus() const;
@@ -145,7 +146,23 @@ class ScreenSessionManager : public QObject {
 
     // View projections for Home Play cards and PcDetailPage Screen and sound.
     QVariantList playCards() const;
+    QVariantList activeCastSessions() const;
     QVariantMap screenSectionFor(const QString& connectionId) const;
+
+    // ── Protocol v8 Multi-Stream & Cast Overlay ──────────────────────────────
+    bool supportsMultiStream(const QString& connectionId) const;
+    void refreshMultiStreamState(const QString& connectionId);
+    QVariantMap multiStreamStateFor(const QString& connectionId) const;
+    void joinExistingStream(const QString& connectionId, const QString& streamId);
+    void createVirtualStream(const QString& connectionId, const QString& appId = QString());
+    void takeOverStream(const QString& connectionId, const QString& streamId,
+                        const QString& appId = QString());
+    void leaveMultiStream(const QString& connectionId, bool stopApp = false);
+    void setStreamInputPolicy(const QString& connectionId, const QString& streamId,
+                              const QString& targetDeviceId, const QString& policy);
+    void setRosterPanicMute(const QString& connectionId, bool muted);
+    void setCastOverlay(const QString& connectionId, const QString& mode);
+    QString castOverlayModeFor(const QString& connectionId) const;
 
     // Whether the PC currently has a picture cast to a TV by this device (for
     // Forget confirmation) or by anyone (for Disconnect notice).
@@ -215,8 +232,9 @@ class ScreenSessionManager : public QObject {
     void setPlayInputMode(const QString& mode, bool userOverride = true);
     void togglePlayInputMode();
     void sendPlayKeyEvent(int qtKey, std::uint32_t qtModifiers, bool pressed,
-                          bool autoRepeat = false);
+                          bool autoRepeat = false, std::uint32_t nativeScanCode = 0U);
     void sendPlayTextCommit(const QString& text);
+    void sendPlayClipboard(const QString& text);
     void sendPlayPointerAbs(double normX, double normY, std::uint8_t buttons, int wheelV = 0,
                             int wheelH = 0);
     void sendPlayPointerRel(int dx, int dy, std::uint8_t buttons, int wheelV = 0, int wheelH = 0);
@@ -280,6 +298,7 @@ class ScreenSessionManager : public QObject {
   Q_SIGNALS:
     void stateChanged();
     void statsChanged();
+    void appArtReady(const QString& connectionId, const QStringList& appIds);
     void displayCapabilitiesChanged();
     void streamSettingsChanged();
     void raisePlayWindowRequested();
@@ -290,8 +309,22 @@ class ScreenSessionManager : public QObject {
         bool hasScreenState = false;
         QList<models::ScreenAppDto> rememberedApps;
         QList<models::ScreenAppDto> libraryApps;
+        bool offlineLibraryLoaded = false;
         QString libraryEtag;
         bool libraryScanning = false;
+        // Protocol v8 Multi-Stream & Cast state
+        QList<models::ScreenDisplayDto> displays;
+        bool virtualDisplayAvailable = false;
+        int maxVirtualDisplays = 0;
+        int activeVirtualDisplays = 0;
+        QList<models::MultiStreamInfoDto> multiStreams;
+        QList<models::StreamRosterEntryDto> roster;
+        bool isAdmin = false;
+        bool panicMuteGuests = false;
+        QString activeMultiStreamId;
+        QString castOverlayMode = QStringLiteral("intro");
+        QString lastRequestedCastTargetId;
+        QString lastRequestedCastTargetName;
         std::optional<QString> pendingPlayAppId;
         std::optional<QString> wakePlayAppId;
         std::int64_t wakingUntilMs = 0;
@@ -433,6 +466,15 @@ class ScreenSessionManager : public QObject {
     void notifyBindingsMade(const QString& connectionId,
                             const std::vector<BoundPadRecord>& boundPads);
     void notifySoundEnding(dish::screen::SoundEndNotice notice);
+    void queueArtReadyNotification(const QString& connectionId, const QString& appId);
+    void flushPendingArtReady();
+    static QString offlineLibraryPathFor(const QString& connectionId);
+    void ensureOfflineLibraryLoaded(const QString& connectionId, PcRecord& rec) const;
+    void saveOfflineLibraryCache(const QString& connectionId,
+                                 const QList<models::ScreenAppDto>& apps) const;
+    void purgeOfflineLibraryCache(const QString& connectionId) const;
+    void applyMultiStreamResponse(const QString& connectionId,
+                                  const models::MultiStreamResponseDto& resp);
 
     net::WifiConnectionManager* wifi_ = nullptr;
     DishNotifications* notifications_ = nullptr;
@@ -465,6 +507,10 @@ class ScreenSessionManager : public QObject {
 
     std::shared_ptr<AppArtCache> artCache_;
     QSet<QString> artInFlight_;
+    QHash<QString, QSet<QString>> pendingArtReady_;
+    QTimer artNotifyTimer_;
+    QSet<std::uint16_t> heldMoonlightKeys_;
+    std::uint32_t clipboardTransferId_ = 0U;
 
     dish::screen::ViewerIdentity identity_;
     VideoCapabilities videoCaps_;

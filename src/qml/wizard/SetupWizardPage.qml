@@ -76,7 +76,9 @@ Kit.Page {
     // four for a Moonlight binding, which is why it also carries a sub-step
     // indicator. Kit.WizardBanner already renders a variable sub-step count.
     readonly property int stage: wizard.step === 0 ? 1 : wizard.step === 1 ? 2 : 3
-    readonly property int subStep: wizard.step >= 2 ? wizard.step - 2 : 0
+    readonly property int subStep: wizard.step >= 2
+                                   ? Math.min(wizard.hasSessionStep ? 3 : 2, wizard.step - 2)
+                                   : 0
 
     // Resolved by call, not by a property binding: onStepChanged fires BEFORE a
     // binding on `step` re-evaluates, so reading `activePage` from the handler
@@ -181,8 +183,13 @@ Kit.Page {
     // Never a slot NUMBER before bindSlot allocates one. `accounting` is read
     // so the caller's binding re-runs when a slot is bound elsewhere.
     function hostSubText() {
+        const detail = wizard.accounting >= 0 ? App.connectionDetail(wizard.draft.hostId) : ({});
+        const otherSlots = wizard.draft.hostKind === "moonlight" ? 0 : Number(detail.otherSlots || 0);
         const free = wizard.accounting >= 0
-                   ? App.hostSlotCapacityFor(wizard.draft.hostId) - App.hostBoundSlotCount(wizard.draft.hostId) : 0;
+                   ? Math.max(0, App.hostSlotCapacityFor(wizard.draft.hostId)
+                                 - App.hostBoundSlotCount(wizard.draft.hostId)
+                                 - otherSlots)
+                   : 0;
         // A Moonlight session carries the same four, and calling it a satellite
         // would be the one word on this screen that is simply untrue.
         const kind = wizard.draft.hostKind === "moonlight" ? qsTr("moonlight")
@@ -288,6 +295,8 @@ Kit.Page {
         if (reasonToken === "hostUnreachable")
             return qsTr("Couldn’t reach %1. Make sure it’s on and on your network.")
                      .arg(wizard.draft.hostName);
+        if (reasonToken === "hostFull")
+            return qsTr("%1 already has all controller slots in use.").arg(wizard.draft.hostName);
         if (reasonToken === "bindRejected" || reasonToken === "replugFailed"
                 || reasonToken === "busy" || reasonToken === "backendUnavailable")
             return qsTr("%1 refused the binding. Try again.").arg(wizard.draft.hostName);

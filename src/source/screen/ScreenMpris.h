@@ -30,6 +30,10 @@ enum class MprisSoundState : std::uint8_t {
     Paused,       // Paused via MPRIS or headphone unplug (one Play click resumes live)
 };
 
+namespace detail {
+class MprisPlayerAdaptor;
+} // namespace detail
+
 class ScreenMpris : public QObject {
     Q_OBJECT
 
@@ -68,6 +72,7 @@ class ScreenMpris : public QObject {
     void emitPlayerPropertiesChanged();
 
     Callbacks callbacks_;
+    detail::MprisPlayerAdaptor* playerAdaptor_ = nullptr;
     MprisSoundState state_ = MprisSoundState::Unregistered;
     bool registered_ = false;
 };

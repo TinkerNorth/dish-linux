@@ -69,7 +69,11 @@ class AppArtCache {
     // invalidates stale decoded QImage entries, and bumps the key's revision.
     // Returns false if bytes fail magic-byte or size checks.
     bool put(const QString& connectionId, const QString& appId, const QString& variant,
-             const QByteArray& bytes, const QString& etag = QString());
+             const QByteArray& bytes, const QString& etag = QString(),
+             const QString& aspect = QString());
+
+    QString aspectFor(const QString& connectionId, const QString& appId,
+                      const QString& variant = QStringLiteral("cover")) const;
 
     // Thread-safe decoded QImage fetch (RAM QCache hit -> off-lock disk read &
     // scaled QImageReader decode -> RAM QCache populate).
@@ -100,6 +104,7 @@ class AppArtCache {
     struct EntryMeta {
         QString hashKey;
         QString etag;
+        QString aspect;
         std::uint64_t revision = 0ULL;
         bool presentOnDisk = false;
     };
@@ -111,6 +116,7 @@ class AppArtCache {
         mutable std::mutex mutex;
         QCache<QString, QImage> imageCache;
         QHash<QString, EntryMeta> entries;
+        std::uint64_t purgeGeneration = 0ULL;
         std::size_t writesSinceEviction = 0U;
         std::size_t bytesWrittenSinceEviction = 0U;
 

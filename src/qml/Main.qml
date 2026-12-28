@@ -69,9 +69,13 @@ ApplicationWindow {
         App.prepareQuit();
     }
 
+    readonly property bool hasActiveSessionForQuit: App.streamingSlotCount > 0
+                                                    || App.playSurfaceOpen
+                                                    || App.hasActiveScreenOrSound
+
     function requestQuit() {
         shell.requestNavigation(function () {
-            if (App.streamingSlotCount > 0)
+            if (root.hasActiveSessionForQuit)
                 quitConfirm.open();
             else
                 root.approveClose();
@@ -122,17 +126,20 @@ ApplicationWindow {
 
     Shortcut {
         sequence: "Ctrl+Q"
+        enabled: !(inlinePlayLoader.active && inlinePlayLoader.item
+                   && inlinePlayLoader.item.desktopInputActive === true)
         onActivated: root.requestQuit()
     }
 
     // The tray item is derived from this, and the shell is the only thing that
     // knows it.
     // Foreground means shown AND not minimized; hidden-to-tray or minimized
-    // pauses continuous foreground LAN discovery cleanly.
+    // pauses continuous foreground LAN discovery and decorative animations cleanly.
     readonly property bool foregroundVisible: root.visible
                                             && root.visibility !== Window.Minimized
     onForegroundVisibleChanged: {
         App.setWindowVisible(root.foregroundVisible);
+        Tokens.windowVisible = root.foregroundVisible;
     }
 
     Connections {
@@ -143,7 +150,7 @@ ApplicationWindow {
         }
 
         function onQuitRequested(activationToken) {
-            if (App.streamingSlotCount > 0 || shell.currentPageBlocksLeave) {
+            if (root.hasActiveSessionForQuit || shell.currentPageBlocksLeave) {
                 root.presentWindow(activationToken);
                 root.requestQuit();
             } else {
@@ -280,13 +287,18 @@ ApplicationWindow {
         active: App.singleWindowPlay && App.playSurfaceOpen
         visible: active
         onActiveChanged: {
-            if (App.singleWindowPlay)
-                App.setPlaySurfaceVisible(inlinePlayLoader.active && root.foregroundVisible);
+            if (App.singleWindowPlay) {
+                const vis = inlinePlayLoader.active && root.foregroundVisible;
+                App.setPlaySurfaceVisible(vis);
+                App.setPlayWindowIdleInhibit(root, vis);
+            }
             if (inlinePlayLoader.active) {
                 const playItem = inlinePlayLoader.item as Item;
                 if (playItem)
                     playItem.forceActiveFocus(Qt.OtherFocusReason);
             } else {
+                App.releasePlayPointerLock();
+                App.setPlayChromeInteractive(false);
                 App.preparePlayWindowFormat(root, false);
             }
         }
@@ -313,12 +325,32 @@ ApplicationWindow {
                 return raw.length > 0 ? raw : inlinePlay.displayAppName;
             }
             readonly property string inputMode: App.playInputMode
+            readonly property bool playChromeInteractive: inlineOverlay.overlayOpen
+                                                          || inlineQuickSettings.drawerOpen
+                                                          || inlineAudioStream.drawerOpen
+                                                          || inlineRoster.drawerOpen
+                                                          || inlineDestination.opened
+                                                          || inlineOsk.keyboardOpen
+                                                          || inlineCloseConfirm.visible
+                                                          || inlineForceCloseConfirm.visible
             readonly property bool desktopInputActive: inlinePlay.inputMode === "desktop"
-                                                       && !inlineOverlay.overlayOpen
-                                                       && !inlineQuickSettings.drawerOpen
-                                                       && !inlineOsk.keyboardOpen
-                                                       && !inlineCloseConfirm.visible
-                                                       && !inlineForceCloseConfirm.visible
+                                                       && !inlinePlay.playChromeInteractive
+
+            onPlayChromeInteractiveChanged: {
+                App.setPlayChromeInteractive(inlinePlay.playChromeInteractive);
+                if (inlinePlay.playChromeInteractive && App.pointerLocked)
+                    App.releasePlayPointerLock();
+            }
+
+            Timer {
+                id: inlineDesktopEscHoldTimer
+                interval: 1200
+                repeat: false
+                onTriggered: {
+                    App.releaseAllPlayKeys();
+                    inlineOverlay.summon(true);
+                }
+            }
 
             function runSoundAction() {
                 if (inlinePlay.pcId.length <= 0)
@@ -356,6 +388,14 @@ ApplicationWindow {
                     App.preparePlayWindowFormat(inlinePlay.Window.window, Boolean(inlinePlay.stateMap.hdrActive));
                 }
                 function onPlayOverlayChordTriggered() {
+                    if (inlineDestination.opened) {
+                        inlineDestination.close();
+                        return;
+                    }
+                    if (inlineRoster.drawerOpen) {
+                        inlineRoster.close();
+                        return;
+                    }
                     if (inlineAudioStream.drawerOpen) {
                         inlineAudioStream.close();
                         return;
@@ -373,8 +413,18 @@ ApplicationWindow {
                     else
                         inlineOverlay.summon(true);
                 }
+                function onPlayOskToggleRequested() {
+                    if (inlineOsk.keyboardOpen)
+                        inlineOsk.close();
+                    else
+                        inlineOsk.open();
+                }
                 function onGamepadBack() {
-                    if (inlineAudioStream.drawerOpen)
+                    if (inlineDestination.opened)
+                        inlineDestination.close();
+                    else if (inlineRoster.drawerOpen)
+                        inlineRoster.close();
+                    else if (inlineAudioStream.drawerOpen)
                         inlineAudioStream.close();
                     else if (inlineQuickSettings.drawerOpen)
                         inlineQuickSettings.close();
@@ -398,12 +448,19 @@ ApplicationWindow {
                     return;
                 }
                 if (inlinePlay.desktopInputActive) {
-                    App.sendPlayKeyEvent(event.key, event.modifiers, true, event.isAutoRepeat);
+                    if (event.key === Qt.Key_Escape && !event.isAutoRepeat)
+                        inlineDesktopEscHoldTimer.restart();
+                    App.sendPlayKeyEvent(event.key, event.modifiers, true, event.isAutoRepeat,
+                                         event.nativeScanCode);
                     event.accepted = true;
                     return;
                 }
                 if (event.key === Qt.Key_Escape) {
-                    if (inlineAudioStream.drawerOpen)
+                    if (inlineDestination.opened)
+                        inlineDestination.close();
+                    else if (inlineRoster.drawerOpen)
+                        inlineRoster.close();
+                    else if (inlineAudioStream.drawerOpen)
                         inlineAudioStream.close();
                     else if (inlineQuickSettings.drawerOpen)
                         inlineQuickSettings.close();
@@ -418,8 +475,11 @@ ApplicationWindow {
             }
 
             Keys.onReleased: function (event) {
+                if (event.key === Qt.Key_Escape)
+                    inlineDesktopEscHoldTimer.stop();
                 if (inlinePlay.desktopInputActive) {
-                    App.sendPlayKeyEvent(event.key, event.modifiers, false, event.isAutoRepeat);
+                    App.sendPlayKeyEvent(event.key, event.modifiers, false, event.isAutoRepeat,
+                                         event.nativeScanCode);
                     event.accepted = true;
                 }
             }
@@ -428,11 +488,8 @@ ApplicationWindow {
                 id: inlineSurface
                 anchors.fill: parent
                 desktopMode: inlinePlay.inputMode === "desktop"
-                overlayOpen: inlineOverlay.overlayOpen || inlineQuickSettings.drawerOpen
-                             || inlineAudioStream.drawerOpen
-                             || inlineOsk.keyboardOpen
-                             || inlineCloseConfirm.visible || inlineForceCloseConfirm.visible
-                hideCursor: !inlinePlay.desktopInputActive && !inlineOverlay.overlayOpen
+                overlayOpen: inlinePlay.playChromeInteractive
+                hideCursor: !inlinePlay.desktopInputActive && !inlinePlay.playChromeInteractive
                 onPictureSingleClicked: {
                     if (inlineOverlay.overlayOpen)
                         inlineOverlay.dismiss();
@@ -495,15 +552,22 @@ ApplicationWindow {
                 isFullScreen: true
                 confirmOpen: inlineCloseConfirm.visible || inlineForceCloseConfirm.visible
                              || inlineQuickSettings.drawerOpen || inlineAudioStream.drawerOpen
+                             || inlineRoster.drawerOpen || inlineDestination.opened
                              || inlineOsk.keyboardOpen
                 screenReaderActive: Tokens.screenReaderActive
                 inputMode: inlinePlay.inputMode
                 handheldMode: true
                 soundMuted: Boolean(inlinePlay.stateMap.mutedLocally || inlinePlay.stateMap.soundMuted)
                 soundElsewhere: Boolean(inlinePlay.stateMap.soundElsewhere)
+                activeAppId: inlinePlay.appId
                 switchApps: inlinePlay.stateMap.switchApps || []
                 diagnosticToken: String(inlinePlay.stateMap.diagnosticKind
                                         || inlinePlay.stateMap.diagnosticToken || "")
+                supportsMultiStream: !Boolean(inlinePlay.stateMap.isMoonlight)
+                                     && inlinePlay.pcId.length > 0
+                                     && App.supportsMultiStream(inlinePlay.pcId)
+                pointerLocked: App.pointerLocked
+                canMoveToTv: !Boolean(inlinePlay.stateMap.isMoonlight) && inlinePlay.pcId.length > 0
 
                 onDismissed: inlinePlay.forceActiveFocus(Qt.OtherFocusReason)
                 onLeaveStreamRequested: {
@@ -523,6 +587,7 @@ ApplicationWindow {
                 onOpenAudioStreamRequested: {
                     inlineOverlay.dismiss();
                     inlineQuickSettings.close();
+                    inlineRoster.close();
                     inlineOsk.close();
                     inlineAudioStream.open();
                 }
@@ -530,17 +595,19 @@ ApplicationWindow {
                 onOpenQuickSettingsRequested: {
                     inlineOverlay.dismiss();
                     inlineAudioStream.close();
+                    inlineRoster.close();
                     inlineQuickSettings.open();
                 }
                 onOpenKeyboardRequested: {
                     inlineOverlay.dismiss();
                     inlineAudioStream.close();
+                    inlineRoster.close();
                     inlineOsk.open();
                 }
-                onSwitchAppRequested: function (targetAppId) {
+                onSwitchAppRequested: function (targetAppId, targetAppName) {
                     inlineOverlay.dismiss();
                     if (Boolean(inlinePlay.stateMap.isMoonlight))
-                        App.playMoonlightApp(inlinePlay.pcId, targetAppId, "");
+                        App.playMoonlightApp(inlinePlay.pcId, targetAppId, targetAppName);
                     else
                         App.playScreenApp(inlinePlay.pcId, targetAppId);
                 }
@@ -554,6 +621,21 @@ ApplicationWindow {
                         App.lowerBitrateForCongestion();
                     else if (token === "swDecode")
                         App.switchCodecToH264();
+                }
+                onMoveToTvRequested: {
+                    inlineOverlay.dismiss();
+                    inlineDestination.openFor(inlinePlay.pcId, inlinePlay.pcLabel, "this_device", true);
+                }
+                onTogglePointerLockRequested: {
+                    inlineOverlay.dismiss();
+                    App.togglePlayPointerLock(root);
+                }
+                onSendClipboardRequested: App.sendPlayClipboard()
+                onOpenRosterRequested: {
+                    inlineOverlay.dismiss();
+                    inlineQuickSettings.close();
+                    inlineAudioStream.close();
+                    inlineRoster.openFor(inlinePlay.pcId);
                 }
             }
 
@@ -569,6 +651,17 @@ ApplicationWindow {
                 pcId: inlinePlay.pcId
                 appId: inlinePlay.appId
                 stateMap: inlinePlay.stateMap
+                onClosed: inlinePlay.forceActiveFocus(Qt.OtherFocusReason)
+            }
+
+            MultiStreamRosterDrawer {
+                id: inlineRoster
+                anchors.fill: parent
+                onClosed: inlinePlay.forceActiveFocus(Qt.OtherFocusReason)
+            }
+
+            PlayDestinationSheet {
+                id: inlineDestination
                 onClosed: inlinePlay.forceActiveFocus(Qt.OtherFocusReason)
             }
 
@@ -617,11 +710,17 @@ ApplicationWindow {
         eyebrow: qsTr("Streaming")
         heading: qsTr("Quit while streaming?")
         bodyText: {
-            const pcPart = App.onlineCount === 1 && App.firstOnlineName.length > 0
-                ? qsTr("Streaming to %1 will stop.").arg(App.firstOnlineName)
-                : App.onlineCount > 1
-                  ? qsTr("Streaming to %n PC(s) will stop.", "", App.onlineCount)
-                  : qsTr("Your active controller stream will stop.");
+            const pcPart = (App.playSurfaceOpen || App.hasActiveScreenOrSound) && App.streamingSlotCount > 0
+                ? qsTr("Your active screen, sound, and controller streams will stop.")
+                : App.playSurfaceOpen
+                  ? qsTr("Your active screen stream will stop.")
+                  : App.hasActiveScreenOrSound
+                    ? qsTr("Your active screen or sound stream will stop.")
+                    : App.onlineCount === 1 && App.firstOnlineName.length > 0
+                      ? qsTr("Streaming to %1 will stop.").arg(App.firstOnlineName)
+                      : App.onlineCount > 1
+                        ? qsTr("Streaming to %n PC(s) will stop.", "", App.onlineCount)
+                        : qsTr("Your active controller stream will stop.");
             const wakePart = App.keepAwakeLid
                 ? qsTr(" This machine will no longer stay awake with the lid closed.")
                 : App.keepAwakeReach === "display"
@@ -681,6 +780,7 @@ ApplicationWindow {
         }
         root.geometryReady = true;
         App.setWindowVisible(root.foregroundVisible);
+        Tokens.windowVisible = root.foregroundVisible;
 
         const initialRoute = App.takeInitialDeepLink();
         if (App.onboardingNeeded) {

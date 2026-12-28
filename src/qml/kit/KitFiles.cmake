@@ -23,6 +23,7 @@ set(DISH_KIT_QML_FILES
     # design idiom, not an installer detail.
     src/qml/kit/Card.qml
     src/qml/kit/StatusDot.qml
+    src/qml/kit/StatusMark.qml
     src/qml/kit/BrandGlyph.qml
     # The app identity mark (dish-logo) with the busy pulse.
     src/qml/kit/AppMark.qml

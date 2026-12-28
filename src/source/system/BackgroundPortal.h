@@ -33,7 +33,8 @@ class BackgroundPortal : public QObject {
     virtual void requestAutostart(bool enabled, const QString& reason);
 
     static QString autostartDesktopPath(const QString& xdgConfigHome, const QString& homeDir);
-    static QString autostartDesktopContents();
+    static QString autostartDesktopContents(const QString& appImagePath = {});
+    static QStringList autostartCommandLine(const QString& appImagePath = {});
     static bool applyNativeAutostart(const QString& filePath, bool enabled);
     static bool nativeAutostartExists(const QString& filePath);
 

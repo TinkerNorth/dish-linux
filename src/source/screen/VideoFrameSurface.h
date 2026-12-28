@@ -209,11 +209,26 @@ struct VideoFrame {
     std::uint64_t generation = 0ULL;
     std::uint32_t width = 0U;
     std::uint32_t height = 0U;
+    // Optional visible crop region inside the coded/buffer dimensions (e.g.
+    // GStreamer GstVideoCropMeta or non-16-aligned HEVC/H.264 surfaces).
+    // When visibleWidth/visibleHeight are 0, the full width x height is visible.
+    std::uint32_t cropX = 0U;
+    std::uint32_t cropY = 0U;
+    std::uint32_t visibleWidth = 0U;
+    std::uint32_t visibleHeight = 0U;
     VideoPixelFormat format = VideoPixelFormat::Nv12;
     VideoColorRange range = VideoColorRange::Limited;
     dish::screen::VideoColorSpace colorSpace = dish::screen::VideoColorSpace::Bt709Sdr;
     std::uint64_t captureTimeUs = 0ULL;
     std::uint64_t decodedAtUs = 0ULL;
+
+    std::uint32_t effectiveVisibleWidth() const noexcept {
+        return (visibleWidth > 0U && cropX + visibleWidth <= width) ? visibleWidth : width;
+    }
+
+    std::uint32_t effectiveVisibleHeight() const noexcept {
+        return (visibleHeight > 0U && cropY + visibleHeight <= height) ? visibleHeight : height;
+    }
 
     // Zero-copy Linux DMA-BUF path (set when VA-API/Vulkan exports DRM_PRIME).
     std::optional<DmaBufSurface> dmaBuf;
@@ -322,6 +337,10 @@ class VideoFrameExchange {
             slot.frameId = 0U;
             slot.width = 0U;
             slot.height = 0U;
+            slot.cropX = 0U;
+            slot.cropY = 0U;
+            slot.visibleWidth = 0U;
+            slot.visibleHeight = 0U;
             slot.generation = 0ULL;
             slot.colorSpace = dish::screen::VideoColorSpace::Bt709Sdr;
             slot.dmaBuf.reset();

@@ -53,7 +53,7 @@ ColumnLayout {
             }
 
             RotationAnimation on rotation {
-                running: spinner.running && spinner.visible
+                running: spinner.running && spinner.visible && Tokens.windowVisible
                          && (spinner.Window.window ? spinner.Window.window.visible : true)
                          && !Tokens.reducedMotion
                 from: 0

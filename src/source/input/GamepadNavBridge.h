@@ -72,8 +72,14 @@ class GamepadNavBridge : public QObject {
     void setPlayOverlayOpen(bool open) noexcept {
         playOverlayOpen_.store(open, std::memory_order_release);
     }
+    void setPlayChromeInteractive(bool interactive) noexcept {
+        playChromeInteractive_.store(interactive, std::memory_order_release);
+    }
     void setDesktopInputMode(bool desktopMode) noexcept {
         desktopInputMode_.store(desktopMode, std::memory_order_release);
+    }
+    void setVirtualMouseSwapSticks(bool swap) noexcept {
+        vmSwapSticks_.store(swap, std::memory_order_release);
     }
 
     // Updates detected glyph family from attached controller metadata.
@@ -109,6 +115,7 @@ class GamepadNavBridge : public QObject {
     void playOverlayChordTriggered();           // LB+RB+Select+Start | Hold Select+Start 600ms | L5
     void playModeToggleChordTriggered();        // Hold Start 800ms
     void sendGuideChordTriggered();             // Select + Y
+    void oskToggleRequested();                  // Desktop Mode Virtual Mouse Y button
     void virtualMouseMoved(int dx, int dy, std::uint8_t buttons, int wheelV, int wheelH);
 
   private:
@@ -127,6 +134,7 @@ class GamepadNavBridge : public QObject {
         OverlayChord = 11,
         ModeToggleChord = 12,
         GuideChord = 13,
+        OskRequested = 14,
     };
 
     void postEvent(NavEventKind kind) noexcept;
@@ -136,7 +144,9 @@ class GamepadNavBridge : public QObject {
     std::atomic<bool> uiNavActive_{true};
     std::atomic<bool> playSurfaceActive_{false};
     std::atomic<bool> playOverlayOpen_{false};
+    std::atomic<bool> playChromeInteractive_{false};
     std::atomic<bool> desktopInputMode_{false};
+    std::atomic<bool> vmSwapSticks_{false};
     std::atomic<std::uint8_t> family_{static_cast<std::uint8_t>(ControllerGlyphFamily::Xbox)};
 
     // Lock-free SdlInput -> GUI discrete event queue + wake eventfd.

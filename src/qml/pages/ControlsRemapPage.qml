@@ -25,8 +25,8 @@ Kit.Page {
 
     readonly property string headerTitle: qsTr("Configure controls")
     readonly property string headerSub: page.slotName.length > 0
-        ? qsTr("%1 · raw DirectInput remap").arg(page.slotName)
-        : qsTr("Raw DirectInput remap")
+        ? qsTr("%1 · raw controller remap").arg(page.slotName)
+        : qsTr("Raw controller remap")
 
     readonly property bool twoCol:
         page.availableWidth >= Math.round(Tokens.stackBreakpoint * Tokens.textScale)

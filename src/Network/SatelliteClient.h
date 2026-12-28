@@ -643,13 +643,15 @@ class SatelliteClient {
     void startTxLoop();
     void stopTxLoop();
     void txLoop();
-    void sealAndSendOnTx(std::uint16_t msgType, const std::uint8_t* payload, std::size_t len);
+    void sealAndSendOnTx(std::uint16_t msgType, const std::uint8_t* payload, std::size_t len,
+                         std::uint32_t generation);
     // Moves the receive thread's round trips into the window. Caller holds latencyMtx_.
     void drainLatencySamplesLocked() const;
 
     struct TxPacket {
         std::uint16_t msgType = 0;
         std::uint16_t len = 0;
+        std::uint32_t generation = 0;
         std::array<std::uint8_t, proto::kUdpMaxInnerPayloadBytes> payload{};
     };
     static constexpr std::size_t kTxQueueCapacity = 4096;

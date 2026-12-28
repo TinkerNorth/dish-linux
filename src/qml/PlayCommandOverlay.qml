@@ -30,13 +30,17 @@ FocusScope {
     property bool screenReaderActive: false
     property int autoHideIntervalMs: 4000
 
-    // D-99 / D-100 / D-101 / D-102 extensions
+    // D-99 / D-100 / D-101 / D-102 / Protocol v8 extensions
     property string inputMode: "game" // game | desktop
     property bool handheldMode: false
     property bool soundMuted: false
     property bool soundElsewhere: false
+    property string activeAppId: ""
     property var switchApps: []
     property string diagnosticToken: "" // "" | "mediaBlocked" | "congestion" | "swDecode"
+    property bool supportsMultiStream: false
+    property bool pointerLocked: false
+    property bool canMoveToTv: true
 
     property bool overlayOpen: false
 
@@ -112,10 +116,14 @@ FocusScope {
     signal toggleInputModeRequested()
     signal openQuickSettingsRequested()
     signal openKeyboardRequested()
-    signal switchAppRequested(string appId)
+    signal switchAppRequested(string appId, string appName)
     signal specialKeyRequested(string chordId)
     signal sendGuideRequested()
     signal diagnosticFixRequested(string token)
+    signal moveToTvRequested()
+    signal togglePointerLockRequested()
+    signal sendClipboardRequested()
+    signal openRosterRequested()
 
     function summon(focusBar) {
         overlay.overlayOpen = true;
@@ -395,7 +403,7 @@ FocusScope {
         }
     }
 
-    // D-99 Switch app strip (shown when PC offers 2+ apps)
+    // D-99 Switch app strip (bounded horizontal ListView so large libraries never overflow)
     Rectangle {
         id: switchAppStrip
         objectName: "playOverlaySwitchApps"
@@ -403,33 +411,46 @@ FocusScope {
         anchors.bottom: commandBar.top
         anchors.bottomMargin: Tokens.s3
         anchors.horizontalCenter: parent.horizontalCenter
-        width: Math.min(switchRow.implicitWidth + Tokens.s6, parent.width - Tokens.s11)
-        implicitHeight: switchRow.implicitHeight + Tokens.s3
+        width: Math.min(switchLabel.implicitWidth + switchList.contentWidth + Tokens.s8 + Tokens.s4,
+                        Math.max(Tokens.cardMinWidth, parent.width - Tokens.s11))
+        implicitHeight: Tokens.minTouch + Tokens.s3
         radius: Tokens.radiusFloating
         color: Theme.playPillSurface
         border.width: 1
         border.color: Theme.playPillBorder
 
         RowLayout {
-            id: switchRow
-            anchors.centerIn: parent
+            anchors.fill: parent
+            anchors.leftMargin: Tokens.s4
+            anchors.rightMargin: Tokens.s4
             spacing: Tokens.s2
 
             Text {
+                id: switchLabel
                 text: qsTr("Switch app")
                 font.pixelSize: Tokens.textDetail
                 color: Theme.playPillMuted
-                Layout.leftMargin: Tokens.s2
-                Layout.rightMargin: Tokens.s2
+                Layout.alignment: Qt.AlignVCenter
             }
 
-            Repeater {
+            ListView {
+                id: switchList
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                orientation: ListView.Horizontal
+                clip: true
+                spacing: Tokens.s2
+                boundsBehavior: Flickable.StopAtBounds
                 model: overlay.switchApps || []
                 delegate: OverlayButton {
                     required property var modelData
-                    text: String(modelData.name || "")
+                    readonly property string itemAppId: String(modelData.appId || "")
+                    readonly property string itemAppName: String(modelData.name || "")
+                    anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+                    text: itemAppName
                     activeState: Boolean(modelData.selected)
-                    onClicked: overlay.switchAppRequested(String(modelData.appId || ""))
+                                 || (overlay.activeAppId.length > 0 && itemAppId === overlay.activeAppId)
+                    onClicked: overlay.switchAppRequested(itemAppId, itemAppName)
                 }
             }
         }
@@ -550,6 +571,42 @@ FocusScope {
                 visible: overlay.inputMode === "desktop" || overlay.handheldMode
                 text: qsTr("Keyboard")
                 onClicked: overlay.openKeyboardRequested()
+            }
+
+            OverlayButton {
+                id: pointerLockBtn
+                objectName: "playOverlayPointerLockButton"
+                visible: overlay.inputMode === "desktop" && !overlay.handheldMode
+                text: overlay.pointerLocked ? qsTr("Unlock pointer") : qsTr("Lock pointer")
+                activeState: overlay.pointerLocked
+                onClicked: overlay.togglePointerLockRequested()
+            }
+
+            OverlayButton {
+                id: clipboardBtn
+                objectName: "playOverlayClipboardButton"
+                visible: overlay.inputMode === "desktop"
+                text: qsTr("Send clipboard")
+                onClicked: {
+                    overlay.sendClipboardRequested();
+                    overlay.restartAutoHide();
+                }
+            }
+
+            OverlayButton {
+                id: moveTvBtn
+                objectName: "playOverlayMoveToTvButton"
+                visible: overlay.canMoveToTv
+                text: qsTr("Move screen to…")
+                onClicked: overlay.moveToTvRequested()
+            }
+
+            OverlayButton {
+                id: rosterBtn
+                objectName: "playOverlayViewersButton"
+                visible: overlay.supportsMultiStream
+                text: qsTr("Viewers")
+                onClicked: overlay.openRosterRequested()
             }
 
             OverlayButton {

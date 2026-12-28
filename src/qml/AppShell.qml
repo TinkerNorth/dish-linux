@@ -47,11 +47,47 @@ Item {
     property var sessionEntries: []
 
     readonly property bool pairingDialogOpen: shellPairDialog.visible || shellMoonlightPairDialog.visible
+    readonly property bool modalDialogOpen: shellPairDialog.opened
+                                            || shellMoonlightPairDialog.opened
+                                            || deepLinkCustomDialog.opened
+                                            || shellDestinationSheet.opened
+                                            || shellMultiStreamJoin.opened
+                                            || shellQuickSettingsDrawer.drawerOpen
     readonly property string activePairingServerId: shellPairDialog.visible
         ? shellPairDialog.serverId
         : (shellMoonlightPairDialog.visible ? shellMoonlightPairDialog.hostId : "")
 
+    property var visitedTabs: ({ 0: true, 1: false, 2: false, 3: false })
+    property var preferredPlayTargets: ({})
+
     signal pairingDialogClosed(string serverId, bool approved)
+
+    function openPlayDestinationSheet(pcId, pcName, currentTarget, isMove) {
+        if (!pcId || pcId.length === 0)
+            return;
+        const cur = currentTarget || shell.preferredPlayTargets[pcId] || "this_device";
+        shellDestinationSheet.openFor(String(pcId), String(pcName || ""), String(cur), Boolean(isMove));
+    }
+
+    function preferredDestinationLabel(pcId) {
+        const entry = shell.preferredPlayTargets[String(pcId || "")];
+        if (entry && entry.label && entry.label.length > 0)
+            return String(entry.label);
+        return qsTr("This device");
+    }
+
+    function preferredDestinationTarget(pcId) {
+        const entry = shell.preferredPlayTargets[String(pcId || "")];
+        if (entry && entry.target && entry.target.length > 0)
+            return String(entry.target);
+        return "this_device";
+    }
+
+    function openMultiStreamJoin(pcId, pcName, appId) {
+        if (!pcId || pcId.length === 0)
+            return;
+        shellMultiStreamJoin.openFor(String(pcId), String(pcName || ""), String(appId || ""));
+    }
 
     function openSatellitePairing(serverId, serverName) {
         if (!serverId || serverId.length === 0)
@@ -112,13 +148,30 @@ Item {
             shell.sessionEntries = next;
     }
 
+    function ensureTabLoaded(index) {
+        if (index === 1 && !tabControllersStack.loaded) {
+            tabControllersStack.loaded = true;
+            tabControllersStack.push(Qt.resolvedUrl(shell.destinations[1].source), {},
+                                     StackView.Immediate);
+        } else if (index === 2 && !tabConnectionsStack.loaded) {
+            tabConnectionsStack.loaded = true;
+            tabConnectionsStack.push(Qt.resolvedUrl(shell.destinations[2].source), {},
+                                     StackView.Immediate);
+        } else if (index === 3 && !tabSettingsStack.loaded) {
+            tabSettingsStack.loaded = true;
+            tabSettingsStack.push(Qt.resolvedUrl(shell.destinations[3].source), {},
+                                  StackView.Immediate);
+        }
+    }
+
     function selectDestination(index) {
         if (index === shell.currentIndex && contentStack.depth <= 1)
             return;
+        shell.ensureTabLoaded(index);
         shell.currentIndex = index;
         shell.currentTitle = shell.destinations[index].label;
-        // replace() clears any pushed detail: a rail switch is a fresh root.
-        contentStack.replace(null, Qt.resolvedUrl(shell.destinations[index].source));
+        if (contentStack.depth > 1)
+            contentStack.pop(null, StackView.Immediate);
     }
 
     function pushDetail(url, title, props) {
@@ -148,6 +201,41 @@ Item {
     function navigateBack() {
         if (contentStack.depth > 1)
             contentStack.pop();
+    }
+
+    function handleBack() {
+        if (shellDestinationSheet.opened) {
+            shellDestinationSheet.close();
+            return true;
+        }
+        if (shellMultiStreamJoin.opened) {
+            shellMultiStreamJoin.close();
+            return true;
+        }
+        if (shellPairDialog.opened) {
+            shellPairDialog.close();
+            return true;
+        }
+        if (shellMoonlightPairDialog.opened) {
+            shellMoonlightPairDialog.close();
+            return true;
+        }
+        if (deepLinkCustomDialog.opened) {
+            deepLinkCustomDialog.close();
+            return true;
+        }
+        if (shellQuickSettingsDrawer.drawerOpen) {
+            shellQuickSettingsDrawer.close();
+            return true;
+        }
+        const cur = shell._cur;
+        if (cur && typeof cur.handleGamepadBack === "function" && cur.handleGamepadBack())
+            return true;
+        if (shell.backVisible) {
+            shell.requestNavigation(function () { shell.navigateBack(); });
+            return true;
+        }
+        return false;
     }
 
     // Route dish:// URIs and .desktop quicklist actions (N-12) through
@@ -211,7 +299,7 @@ Item {
             } else if (target === "scan") {
                 shell.selectDestination(2);
                 App.rescanAll();
-            } else if (target === "customConnection") {
+            } else if (target === "customConnection" || target === "pairRelay") {
                 shell.selectDestination(2);
                 deepLinkCustomDialog.openPrefilled(String(route.address || ""),
                                                    String(route.transport || "auto"),
@@ -225,7 +313,18 @@ Item {
         toastHost.show(message, severity, actionLabel, actionCallback);
     }
 
-    readonly property var _cur: contentStack.currentItem
+    readonly property var currentTabItem: {
+        if (shell.currentIndex === 0)
+            return tabHomeStack.currentItem;
+        if (shell.currentIndex === 1)
+            return tabControllersStack.currentItem;
+        if (shell.currentIndex === 2)
+            return tabConnectionsStack.currentItem;
+        return tabSettingsStack.currentItem;
+    }
+    readonly property var _cur: contentStack.depth > 1
+                                ? contentStack.currentItem
+                                : shell.currentTabItem
     readonly property bool currentPageBlocksLeave: Boolean(shell._cur && shell._cur.blocksLeave === true)
     readonly property bool pageWantsTelemetry: Boolean(shell._cur && shell._cur.wantsTelemetry === true)
     onPageWantsTelemetryChanged: App.setTelemetryActive(shell.pageWantsTelemetry)
@@ -358,19 +457,22 @@ Item {
     }
 
     function cyclePane(direction) {
-        const panes = [shell.railFirstFocusTarget()];
+        const panes = [];
+        if (!shell.handheldMode)
+            panes.push(shell.railFirstFocusTarget());
         const headerTarget = shell.headerFirstFocusTarget();
         const headerIdx = headerTarget ? panes.length : -1;
         if (headerTarget)
             panes.push(headerTarget);
-        const contentIdx = contentStack.currentItem ? panes.length : -1;
-        if (contentStack.currentItem)
-            panes.push(contentStack.currentItem);
+        const contentTarget = shell._cur || contentStack.currentItem;
+        const contentIdx = contentTarget ? panes.length : -1;
+        if (contentTarget)
+            panes.push(contentTarget);
         if (panes.length === 0)
             return;
 
         let curIdx = contentIdx >= 0 ? contentIdx : 0;
-        if (shell.railFocused)
+        if (!shell.handheldMode && shell.railFocused)
             curIdx = 0;
         else if (shell.headerFocused && headerIdx >= 0)
             curIdx = headerIdx;
@@ -392,13 +494,13 @@ Item {
         }
         function onMoonlightChanged() { shell.refreshSessions(); }
         function onGamepadPrevTab() {
-            if (App.playSurfaceOpen || shellQuickSettingsDrawer.drawerOpen)
+            if (App.playSurfaceOpen || shell.modalDialogOpen)
                 return;
             const prev = (shell.currentIndex - 1 + shell.destinations.length) % shell.destinations.length;
             shell.requestNavigation(function () { shell.selectDestination(prev); });
         }
         function onGamepadNextTab() {
-            if (App.playSurfaceOpen || shellQuickSettingsDrawer.drawerOpen)
+            if (App.playSurfaceOpen || shell.modalDialogOpen)
                 return;
             const next = (shell.currentIndex + 1) % shell.destinations.length;
             shell.requestNavigation(function () { shell.selectDestination(next); });
@@ -406,15 +508,7 @@ Item {
         function onGamepadBack() {
             if (App.playSurfaceOpen)
                 return;
-            if (shellQuickSettingsDrawer.drawerOpen) {
-                shellQuickSettingsDrawer.close();
-                return;
-            }
-            const cur = shell._cur;
-            if (cur && typeof cur.handleGamepadBack === "function" && cur.handleGamepadBack())
-                return;
-            if (shell.backVisible)
-                shell.requestNavigation(function () { shell.navigateBack(); });
+            shell.handleBack();
         }
     }
     Connections {
@@ -1077,7 +1171,7 @@ Item {
                                     id: pillRow
                                     spacing: Tokens.s3
 
-                                    Kit.StatusDot {
+                                    Kit.StatusMark {
                                         Layout.alignment: Qt.AlignVCenter
                                         token: shell.hasErrorSession ? "error"
                                              : shell.troubleSessionCount > 0 ? "warning"
@@ -1223,7 +1317,7 @@ Item {
                         Accessible.name: shell.headerProgress
                     }
 
-                    Kit.StatusDot {
+                    Kit.StatusMark {
                         token: shell.headerDot
                         visible: shell.headerDot.length > 0 && shell.headerSub.length > 0
                     }
@@ -1306,8 +1400,39 @@ Item {
                     if (contentStack.depth <= 1)
                         shell.currentTitle = shell.destinations[shell.currentIndex].label;
                 }
-                Component.onCompleted: contentStack.push(
-                    Qt.resolvedUrl(shell.destinations[0].source), {}, StackView.Immediate)
+
+                // Retained lazy per-tab StackViews live at depth 1 so switching
+                // tabs preserves scroll/filter state while every root page keeps
+                // a valid `StackView.view.shellApi`.
+                initialItem: StackLayout {
+                    id: rootTabs
+                    currentIndex: shell.currentIndex
+
+                    StackView {
+                        id: tabHomeStack
+                        readonly property var shellApi: shell
+                        background: null
+                        initialItem: Qt.resolvedUrl(shell.destinations[0].source)
+                    }
+                    StackView {
+                        id: tabControllersStack
+                        readonly property var shellApi: shell
+                        property bool loaded: false
+                        background: null
+                    }
+                    StackView {
+                        id: tabConnectionsStack
+                        readonly property var shellApi: shell
+                        property bool loaded: false
+                        background: null
+                    }
+                    StackView {
+                        id: tabSettingsStack
+                        readonly property var shellApi: shell
+                        property bool loaded: false
+                        background: null
+                    }
+                }
             }
 
             // D-100 Handheld 36 px bottom contextual Button Prompt Bar
@@ -1345,22 +1470,39 @@ Item {
     PairingDialog {
         id: shellPairDialog
         objectName: "shellPairingDialog"
-        onClosed: shell.pairingDialogClosed(shellPairDialog.serverId,
-                                            App.reversePairingPhase === "approved")
+        onClosed: shell.pairingDialogClosed(
+            shellPairDialog.serverId,
+            shellPairDialog.pairedApproved || App.reversePairingPhase === "approved")
     }
     MoonlightPairingDialog {
         id: shellMoonlightPairDialog
         objectName: "shellMoonlightPairingDialog"
     }
+    PlayDestinationSheet {
+        id: shellDestinationSheet
+        objectName: "shellDestinationSheet"
+        onDestinationChosen: function (pcId, target, label) {
+            const next = Object.assign({}, shell.preferredPlayTargets);
+            next[pcId] = { target: target, label: label };
+            shell.preferredPlayTargets = next;
+        }
+    }
+    MultiStreamJoinDialog {
+        id: shellMultiStreamJoin
+        objectName: "shellMultiStreamJoinDialog"
+    }
 
     Kit.NotificationToastHost {
         id: toastHost
         anchors.fill: parent
+        z: shell.modalDialogOpen ? 0 : 10
         extraBottomMargin: {
             const cur = shell._cur;
             const key = "footer";
             const f = cur && cur[key] ? cur[key] : null;
-            return (f && f.visible) ? f.height : 0;
+            const pageFooter = (f && f.visible) ? f.height : 0;
+            const handheldInset = shell.handheldMode ? (Tokens.handheldPromptBar + Tokens.s3) : 0;
+            return Math.max(pageFooter, handheldInset);
         }
     }
     Connections {

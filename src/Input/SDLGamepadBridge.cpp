@@ -687,7 +687,7 @@ void SDLGamepadBridge::postRumble(GamepadInputProcessor::DeviceIndex device,
                                   std::uint16_t durationMs) {
     if (device < mailboxes_.size()) {
         mailboxes_[device].postRumble(strongMagnitude, weakMagnitude, durationMs);
-        feedbackPending_.store(true, std::memory_order_release);
+        feedbackPending_.store(true, std::memory_order_seq_cst);
         feedbackWake_.notify();
     }
 }
@@ -864,7 +864,7 @@ void SDLGamepadBridge::postTriggerRumble(GamepadInputProcessor::DeviceIndex devi
                                          std::uint16_t durationMs) {
     if (device < mailboxes_.size()) {
         mailboxes_[device].postTriggerRumble(left, right, durationMs);
-        feedbackPending_.store(true, std::memory_order_release);
+        feedbackPending_.store(true, std::memory_order_seq_cst);
         feedbackWake_.notify();
     }
 }
@@ -873,7 +873,7 @@ void SDLGamepadBridge::postLightbar(GamepadInputProcessor::DeviceIndex device, s
                                     std::uint8_t g, std::uint8_t b) {
     if (device < mailboxes_.size()) {
         mailboxes_[device].postLightbar(r, g, b);
-        feedbackPending_.store(true, std::memory_order_release);
+        feedbackPending_.store(true, std::memory_order_seq_cst);
         feedbackWake_.notify();
     }
 }
@@ -884,7 +884,7 @@ void SDLGamepadBridge::postTriggerEffects(
     const std::array<std::uint8_t, usbout::kTriggerEffectBlockBytes>& right) {
     if (device < mailboxes_.size()) {
         mailboxes_[device].postTriggerEffects(left, right);
-        feedbackPending_.store(true, std::memory_order_release);
+        feedbackPending_.store(true, std::memory_order_seq_cst);
         feedbackWake_.notify();
     }
 }
@@ -893,7 +893,7 @@ void SDLGamepadBridge::postPlayerLeds(GamepadInputProcessor::DeviceIndex device,
                                       std::uint8_t ledMask) {
     if (device < mailboxes_.size()) {
         mailboxes_[device].postPlayerLeds(ledMask);
-        feedbackPending_.store(true, std::memory_order_release);
+        feedbackPending_.store(true, std::memory_order_seq_cst);
         feedbackWake_.notify();
     }
 }
@@ -901,7 +901,7 @@ void SDLGamepadBridge::postPlayerLeds(GamepadInputProcessor::DeviceIndex device,
 void SDLGamepadBridge::postMicLed(GamepadInputProcessor::DeviceIndex device, std::uint8_t state) {
     if (device < mailboxes_.size()) {
         mailboxes_[device].postMicLed(state);
-        feedbackPending_.store(true, std::memory_order_release);
+        feedbackPending_.store(true, std::memory_order_seq_cst);
         feedbackWake_.notify();
     }
 }
@@ -970,10 +970,22 @@ void SDLGamepadBridge::applyFeedbackJoystickOutput(FeedbackSlot& slot,
 void SDLGamepadBridge::applyFeedbackControllerOutput(FeedbackSlot& slot,
                                                      const OutputMailbox::Taken& taken) {
     if (slot.gc == nullptr) { return; }
+    constexpr std::int64_t kFeedbackCadenceUs = 12'000;
+    const std::int64_t nowUs =
+        std::chrono::duration_cast<std::chrono::microseconds>(Clock::now().time_since_epoch())
+            .count();
     const OutputState& s = taken.state;
     if ((taken.kinds & output::kRumble) != 0) {
-        thread::blockingRegion("sdl.output");
-        SDL_GameControllerRumble(slot.gc, s.strong, s.weak, s.durationMs);
+        const bool isStop = s.strong == 0U && s.weak == 0U;
+        const bool sameRumble = s.strong == slot.lastRumbleStrong && s.weak == slot.lastRumbleWeak;
+        const bool withinCadence = (nowUs - slot.lastRumbleUs) < kFeedbackCadenceUs;
+        if (isStop || !sameRumble || !withinCadence) {
+            slot.lastRumbleStrong = s.strong;
+            slot.lastRumbleWeak = s.weak;
+            slot.lastRumbleUs = nowUs;
+            thread::blockingRegion("sdl.output");
+            SDL_GameControllerRumble(slot.gc, s.strong, s.weak, s.durationMs);
+        }
     }
     if ((taken.kinds & output::kTriggerRumble) != 0) {
         thread::blockingRegion("sdl.output");
@@ -981,8 +993,18 @@ void SDLGamepadBridge::applyFeedbackControllerOutput(FeedbackSlot& slot,
                                          s.triggerRumbleMs);
     }
     if ((taken.kinds & output::kLightbar) != 0) {
-        thread::blockingRegion("sdl.output");
-        SDL_GameControllerSetLED(slot.gc, s.r, s.g, s.b);
+        const bool sameLed =
+            slot.hasLastLed && s.r == slot.lastLedR && s.g == slot.lastLedG && s.b == slot.lastLedB;
+        const bool withinCadence = (nowUs - slot.lastLedUs) < kFeedbackCadenceUs;
+        if (!sameLed || !withinCadence) {
+            slot.lastLedR = s.r;
+            slot.lastLedG = s.g;
+            slot.lastLedB = s.b;
+            slot.hasLastLed = true;
+            slot.lastLedUs = nowUs;
+            thread::blockingRegion("sdl.output");
+            SDL_GameControllerSetLED(slot.gc, s.r, s.g, s.b);
+        }
     }
     const usbparse::HidParser parser = slot.parser;
     std::array<std::uint8_t, usbout::kMaxOutputReportBytes> report{};

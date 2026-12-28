@@ -57,7 +57,7 @@ Rectangle {
         color: Theme.primary
 
         XAnimator on x {
-            running: bar.sweeping && bar.visible
+            running: bar.sweeping && bar.visible && Tokens.windowVisible
             loops: Animation.Infinite
             from: -bar.width * 0.4
             to: bar.width
