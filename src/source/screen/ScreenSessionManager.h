@@ -392,6 +392,8 @@ class ScreenSessionManager : public QObject {
                            bool soundOnlyAct, bool videoAct);
 
     void reconcileStream(const QString& connectionId, const models::ScreenStateDto& state);
+    void reconcileActiveStreamMedia(const QString& connectionId,
+                                    const models::ScreenStateDto& state);
     void startStream(const QString& connectionId, const models::ScreenStreamDto& stream);
     bool startVideoDecoderOn(ActiveStream& active, const QString& connectionId,
                              const models::StreamVideoDto& video);

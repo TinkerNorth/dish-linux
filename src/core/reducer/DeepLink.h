@@ -109,10 +109,12 @@ inline std::optional<std::uint8_t> hexNibble(char c) noexcept {
 inline std::optional<std::string> percentDecode(std::string_view input, bool plusAsSpace) {
     std::string out;
     out.reserve(input.size());
-    for (std::size_t i = 0; i < input.size(); ++i) {
+    std::size_t i = 0;
+    while (i < input.size()) {
         const char c = input[i];
         if (c == '+') {
             out.push_back(plusAsSpace ? ' ' : '+');
+            ++i;
             continue;
         }
         if (c == '%') {
@@ -124,12 +126,13 @@ inline std::optional<std::string> percentDecode(std::string_view input, bool plu
                                                         static_cast<unsigned int>(*lo));
             if (byte < 0x20u || byte == 0x7Fu) { return std::nullopt; }
             out.push_back(static_cast<char>(byte));
-            i += 2;
+            i += 3;
             continue;
         }
         const auto u = static_cast<unsigned char>(c);
         if (u < 0x20u || u == 0x7Fu) { return std::nullopt; }
         out.push_back(c);
+        ++i;
     }
     return out;
 }

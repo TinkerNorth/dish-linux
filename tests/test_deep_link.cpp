@@ -73,6 +73,12 @@ TEST_CASE("parseDeepLink: decodes controller(s)/<id> and pc/connections/<id> saf
     REQUIRE(bindingPlural.has_value());
     CHECK(bindingPlural->target == DeepLinkTarget::BindingDetail);
     CHECK(bindingPlural->id == "sdl:0-dualsense");
+
+    // Consecutive percent escapes, trailing percent escape, and literal '+' in paths vs queries.
+    const auto consecutive = parseDeepLink("dish://pc/a%3A%3Ab%2B+%20");
+    REQUIRE(consecutive.has_value());
+    CHECK(consecutive->target == DeepLinkTarget::PcDetail);
+    CHECK(consecutive->id == "a::b++ ");
 }
 
 TEST_CASE("parseDeepLink: custom-connection prefills address/host, transport/protocol, and name",

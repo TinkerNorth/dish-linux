@@ -16,6 +16,7 @@
 #include <cstring>
 #include <mutex>
 #include <new>
+#include <optional>
 
 namespace dish::source::screen {
 
@@ -464,8 +465,8 @@ class GstSamplePool {
 
   private:
     void reclaimReturned() noexcept {
-        std::uint32_t idx = 0U;
-        while (returned_.pop(idx)) {
+        while (const std::optional<std::uint32_t> slot = returned_.tryPop()) {
+            const std::uint32_t idx = *slot;
             if (idx < static_cast<std::uint32_t>(kPoolSize)) {
                 if (samples_[idx] != nullptr && unrefFn_ != nullptr) { unrefFn_(samples_[idx]); }
                 samples_[idx] = nullptr;

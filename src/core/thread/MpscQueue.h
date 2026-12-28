@@ -7,6 +7,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 namespace dish::thread {
 
@@ -64,6 +65,17 @@ template <typename T, std::size_t Capacity> class MpscQueue {
         cell.sequence.store(pos + Capacity, std::memory_order_release);
         dequeuePos_.value.store(pos + 1, std::memory_order_release);
         return true;
+    }
+
+    // The oldest item, returned by value; std::nullopt when the queue is empty.
+    std::optional<T> tryPop() noexcept {
+        const std::uint64_t pos = dequeuePos_.value.load(std::memory_order_relaxed);
+        Cell& cell = cells_[static_cast<std::size_t>(pos & kMask)];
+        if (cell.sequence.load(std::memory_order_acquire) != pos + 1) { return std::nullopt; }
+        T item = cell.item;
+        cell.sequence.store(pos + Capacity, std::memory_order_release);
+        dequeuePos_.value.store(pos + 1, std::memory_order_release);
+        return item;
     }
 
     bool empty() const noexcept {

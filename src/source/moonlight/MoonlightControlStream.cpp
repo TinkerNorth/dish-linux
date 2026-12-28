@@ -14,6 +14,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <cstddef>
 
@@ -168,17 +169,17 @@ void MoonlightControlStream::enqueue(const OutboundCmd& cmd) {
 void MoonlightControlStream::signalWake() const noexcept {
     if (wakeFd_ < 0) { return; }
     constexpr std::uint64_t kOne = 1;
-    if (::write(wakeFd_, &kOne, sizeof(kOne)) < 0) {
-        // EAGAIN means the counter is already non-zero and poll() will wake.
-    }
+    // EAGAIN means the counter is already non-zero and poll() will wake.
+    ssize_t n = ::write(wakeFd_, &kOne, sizeof(kOne));
+    while (n < 0 && errno == EINTR) { n = ::write(wakeFd_, &kOne, sizeof(kOne)); }
 }
 
 void MoonlightControlStream::drainWakeFd() const noexcept {
     if (wakeFd_ < 0) { return; }
     std::uint64_t count = 0;
-    if (::read(wakeFd_, &count, sizeof(count)) < 0) {
-        // EAGAIN: nothing queued on the eventfd.
-    }
+    // EAGAIN means nothing is queued on the eventfd.
+    ssize_t n = ::read(wakeFd_, &count, sizeof(count));
+    while (n < 0 && errno == EINTR) { n = ::read(wakeFd_, &count, sizeof(count)); }
 }
 
 void MoonlightControlStream::notifyLink(bool connected) {

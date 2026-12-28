@@ -29,7 +29,7 @@ struct NibbleProducts {
     alignas(kAvx2LaneBytes) std::array<std::uint8_t, kNibbleValues> high{};
 };
 
-constexpr std::array<NibbleProducts, kFieldSize> makeNibbleProducts() noexcept {
+constexpr std::array<NibbleProducts, kFieldSize> kProducts = []() constexpr noexcept {
     std::array<NibbleProducts, kFieldSize> all{};
     for (std::size_t factor = 0; factor < kFieldSize; ++factor) {
         const auto f = static_cast<std::uint8_t>(factor);
@@ -39,9 +39,7 @@ constexpr std::array<NibbleProducts, kFieldSize> makeNibbleProducts() noexcept {
         }
     }
     return all;
-}
-
-constexpr std::array<NibbleProducts, kFieldSize> kProducts = makeNibbleProducts();
+}();
 
 void xorTailBytes(std::uint8_t* target, const std::uint8_t* source, std::size_t from,
                   std::size_t len) noexcept {

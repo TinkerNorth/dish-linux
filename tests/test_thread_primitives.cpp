@@ -303,6 +303,21 @@ TEST_CASE("a full multi-producer queue refuses the push and counts the drop",
     CHECK_FALSE(queue.pop(out));
 }
 
+TEST_CASE("MpscQueue tryPop returns std::nullopt when empty and preserves FIFO values",
+          "[thread-primitives][mpsc]") {
+    dish::thread::MpscQueue<std::uint32_t, 8> queue;
+    CHECK_FALSE(queue.tryPop().has_value());
+    for (std::uint32_t i = 0U; i < 8U; ++i) {
+        REQUIRE(queue.push([i](std::uint32_t& cell) { cell = i; }));
+    }
+    for (std::uint32_t i = 0U; i < 8U; ++i) {
+        const auto popped = queue.tryPop();
+        REQUIRE(popped.has_value());
+        CHECK(*popped == i);
+    }
+    CHECK_FALSE(queue.tryPop().has_value());
+}
+
 TEST_CASE("producers on several threads each keep their own order through the queue",
           "[thread-primitives][mpsc]") {
     constexpr int kProducers = 3;
