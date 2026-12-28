@@ -298,3 +298,23 @@ TEST_CASE("TokensBridge computes D-91 desktop playCardHeight across 1.00x..2.25x
         CHECK(tokens.appTileHeight() >= 76);
     }
 }
+
+TEST_CASE("TokensBridge and ThemeBridge expose D-103/D-104 art scrim and library layout tokens",
+          "[chrome][tokens][theme][d103][d104]") {
+    using namespace dish::ui;
+    const dish::test::ScopedThemeState restoreTheme;
+    TokensBridge tokens;
+    CHECK(tokens.desktopInspectorWidth() == 340);
+    CHECK(tokens.posterCardMinWidth() == 156);
+    CHECK(tokens.artScrim() == QColor::fromRgba(DishTokens::kDarkComponents.artScrim));
+    CHECK(tokens.artOnScrim() == QColor::fromRgba(DishTokens::kDarkComponents.artOnScrim));
+
+    ThemeBridge theme;
+    setActiveAppearance(Appearance::Dark, false);
+    CHECK(theme.artScrim() == QColor::fromRgba(DishTokens::kDarkComponents.artScrim));
+    CHECK(theme.artOnScrim() == QColor::fromRgba(DishTokens::kDarkComponents.artOnScrim));
+
+    setActiveAppearance(Appearance::Light, false);
+    CHECK(theme.artScrim() == QColor::fromRgba(DishTokens::kLightComponents.artScrim));
+    CHECK(theme.artOnScrim() == QColor::fromRgba(DishTokens::kLightComponents.artOnScrim));
+}

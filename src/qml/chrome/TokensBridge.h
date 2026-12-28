@@ -8,6 +8,7 @@
 #include "UI/DishTokens.h"
 #include "UI/Theme.h"
 
+#include <QColor>
 #include <QDBusVariant>
 #include <QEvent>
 #include <QObject>
@@ -178,6 +179,10 @@ class TokensBridge : public QObject {
     Q_PROPERTY(int floatingBarMaxWidth READ floatingBarMaxWidth CONSTANT)
     Q_PROPERTY(int tvDrawerWidth READ tvDrawerWidth CONSTANT)
     Q_PROPERTY(int handheldDrawerWidth READ handheldDrawerWidth CONSTANT)
+    Q_PROPERTY(int desktopInspectorWidth READ desktopInspectorWidth CONSTANT)
+    Q_PROPERTY(int posterCardMinWidth READ posterCardMinWidth CONSTANT)
+    Q_PROPERTY(QColor artScrim READ artScrim CONSTANT)
+    Q_PROPERTY(QColor artOnScrim READ artOnScrim CONSTANT)
     Q_PROPERTY(int narrowBreakpoint READ narrowBreakpoint CONSTANT)
     Q_PROPERTY(int stackBreakpoint READ stackBreakpoint CONSTANT)
     Q_PROPERTY(int wideBreakpoint READ wideBreakpoint CONSTANT)
@@ -315,6 +320,10 @@ class TokensBridge : public QObject {
     int floatingBarMaxWidth() const { return DishTokens::Layout::floatingBarMaxWidth; }
     int tvDrawerWidth() const { return DishTokens::Layout::tvDrawerWidth; }
     int handheldDrawerWidth() const { return DishTokens::Layout::handheldDrawerWidth; }
+    int desktopInspectorWidth() const { return DishTokens::Layout::desktopInspectorWidth; }
+    int posterCardMinWidth() const { return DishTokens::Layout::posterCardMinWidth; }
+    QColor artScrim() const { return QColor::fromRgba(DishTokens::kDarkComponents.artScrim); }
+    QColor artOnScrim() const { return QColor::fromRgba(DishTokens::kDarkComponents.artOnScrim); }
     int narrowBreakpoint() const { return 860; }
     int stackBreakpoint() const { return 760; }
     int wideBreakpoint() const { return 980; }

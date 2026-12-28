@@ -13,6 +13,7 @@
 
 #include "Util/Sandbox.h"
 #include "architecture/StateSource.h"
+#include "repository/AppSettings.h"
 
 #include <QFile>
 #include <QSettings>
@@ -45,7 +46,7 @@ class UpdatePreferenceStore : public arch::StateSource<UpdatePreferences> {
     static constexpr const char* kKeyChecksEnabled = "updates_check_enabled";
     static constexpr const char* kKeySkippedVersion = "updates_skipped_version";
 
-    UpdatePreferenceStore() : UpdatePreferenceStore(std::make_unique<QSettings>()) {}
+    UpdatePreferenceStore() : UpdatePreferenceStore(repository::makeSettings()) {}
 
     explicit UpdatePreferenceStore(std::unique_ptr<QSettings> settings)
         : arch::StateSource<UpdatePreferences>(readInitial(*settings)),

@@ -331,7 +331,11 @@ ApplicationWindow {
 
     Connections {
         target: App
-        function onScreenStateChanged() { playWindow.syncPlayOpenState(); }
+        function onScreenStateChanged() {
+            playWindow.syncPlayOpenState();
+            if (playWindow.visible)
+                App.preparePlayWindowFormat(playWindow, Boolean(playWindow.stateMap.hdrActive));
+        }
         function onHandheldModeChanged() { playWindow.syncPlayOpenState(); }
         function onRaisePlayWindowRequested() { playWindow.bringToFront(); }
         function onPlayOverlayChordTriggered() {
@@ -472,6 +476,8 @@ ApplicationWindow {
             stillRunningAppName: playWindow.stillRunningAppName
             soundFailedTransient: Boolean(playWindow.stateMap.soundFailedTransient)
             soundOffTransient: Boolean(playWindow.stateMap.soundOffTransient)
+            reconfigureStatus: String(playWindow.stateMap.reconfigureStatus || "")
+            reconfigureNotice: String(playWindow.stateMap.reconfigureNotice || "")
 
             onForceCloseRequested: forceCloseConfirm.open()
             onDismissStillRunningRequested: {
@@ -505,10 +511,11 @@ ApplicationWindow {
             screenReaderActive: Tokens.screenReaderActive
             inputMode: playWindow.inputMode
             handheldMode: App.handheldMode
-            soundMuted: Boolean(playWindow.stateMap.soundMuted)
+            soundMuted: Boolean(playWindow.stateMap.mutedLocally || playWindow.stateMap.soundMuted)
             soundElsewhere: Boolean(playWindow.stateMap.soundElsewhere)
             switchApps: playWindow.stateMap.switchApps || []
-            diagnosticToken: String(playWindow.stateMap.diagnosticToken || "")
+            diagnosticToken: String(playWindow.stateMap.diagnosticKind
+                                    || playWindow.stateMap.diagnosticToken || "")
 
             onDismissed: rootItem.forceActiveFocus(Qt.OtherFocusReason)
             onLeaveStreamRequested: {

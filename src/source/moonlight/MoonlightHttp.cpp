@@ -68,7 +68,7 @@ void MoonlightHttp::getPlainResult(const QString& address, int port, const QStri
 
 void MoonlightHttp::getTls(const QString& address, int port, const QString& path,
                            const QUrlQuery& query, const QString& pinnedServerCertPem, BodyCb cb,
-                           int timeoutMs) {
+                           int timeoutMs, std::size_t maxResponseBytes) {
     QUrl url;
     url.setScheme(QStringLiteral("https"));
     url.setHost(address);
@@ -80,7 +80,7 @@ void MoonlightHttp::getTls(const QString& address, int port, const QString& path
         [cb = std::move(cb)](int status, reducer::TransportFailure, const QByteArray& body) {
             cb(status, body);
         },
-        timeoutMs);
+        timeoutMs, maxResponseBytes);
 }
 
 QSslConfiguration MoonlightHttp::tlsConfiguration(const QString& certPem,
@@ -107,7 +107,7 @@ QSslConfiguration MoonlightHttp::tlsConfiguration(const QString& certPem,
 }
 
 void MoonlightHttp::perform(const QUrl& url, bool tls, const QString& pinnedServerCertPem,
-                            ResultCb cb, int timeoutMs) {
+                            ResultCb cb, int timeoutMs, std::size_t maxResponseBytes) {
     // Every GameStream request carries the client's uniqueid plus a per-call
     // uuid nonce; hosts key caches and pairing state on the former.
     QUrl full = url;
@@ -122,6 +122,8 @@ void MoonlightHttp::perform(const QUrl& url, bool tls, const QString& pinnedServ
     request.method = QByteArrayLiteral("GET");
     request.tls = tls ? std::optional(tlsConfiguration(certPem_, privateKeyPem_)) : std::nullopt;
     request.timeoutMs = timeoutMs;
+    request.maxResponseBytes =
+        maxResponseBytes > 0U ? maxResponseBytes : http::kDefaultMaxResponseBytes;
     const QString path = full.path();
     qCDebug(lcMoon) << "http ->" << (tls ? "https" : "http") << full.host() << path;
     http::exchangeHttp(

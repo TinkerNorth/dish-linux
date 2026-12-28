@@ -38,7 +38,9 @@
 #include "source/store/UpdatePreferenceStore.h"
 
 #include <QDateTime>
+#include <QMetaObject>
 #include <QObject>
+#include <QPointer>
 #include <QSet>
 #include <QString>
 #include <QVariantList>
@@ -52,6 +54,7 @@
 #include <vector>
 
 class QTimer;
+class QWindow;
 
 namespace dish {
 class AppModel;
@@ -322,6 +325,14 @@ class AppViewModel : public QObject {
                    NOTIFY clipboardSyncChanged)
     Q_PROPERTY(
         QVariantMap streamQuickSettings READ streamQuickSettings NOTIFY streamQuickSettingsChanged)
+    Q_PROPERTY(QVariantMap globalStreamSettings READ globalStreamSettings NOTIFY
+                   streamQuickSettingsChanged)
+    Q_PROPERTY(
+        QVariantMap liveStreamSettings READ liveStreamSettings NOTIFY streamQuickSettingsChanged)
+    Q_PROPERTY(QString resolvedAutoDisplaySummary READ resolvedAutoDisplaySummary NOTIFY
+                   displayCapabilitiesChanged)
+    Q_PROPERTY(
+        QVariantMap displayCapabilities READ displayCapabilities NOTIFY displayCapabilitiesChanged)
     Q_PROPERTY(int playWindowWidth READ playWindowWidth CONSTANT)
     Q_PROPERTY(int playWindowHeight READ playWindowHeight CONSTANT)
 
@@ -387,6 +398,7 @@ class AppViewModel : public QObject {
     Q_INVOKABLE void saveWindowGeometry(int width, int height, bool maximized);
     Q_INVOKABLE void activateWindow(QObject* windowObj, const QString& activationToken = QString());
     Q_INVOKABLE void preparePlayWindowFormat(QObject* windowObj, bool hdrRequested);
+    Q_INVOKABLE void setActivePlayWindow(QObject* windowObj);
     Q_INVOKABLE QVariantMap takeInitialDeepLink();
     void setStartInBackground(bool startInBackground) { startInBackground_ = startInBackground; }
     void setInitialDeepLink(const reducer::DeepLink& link);
@@ -924,12 +936,31 @@ class AppViewModel : public QObject {
     Q_INVOKABLE QVariantMap installSteamShortcut();
     Q_INVOKABLE void setPlayOverlayOpen(bool open);
 
-    // ── D-101 Telemetry HUD Mode, Stream Quick Settings, WoL ─────────────────
+    // ── D-103 3-Tier Stream Settings Cascade & Display Probing ───────────────
     QString playTelemetryHudMode() const { return uiPrefs_.playTelemetryHudMode(); }
     Q_INVOKABLE void setPlayTelemetryHudMode(const QString& mode);
+    QString resolvedAutoDisplaySummary() const;
+    QVariantMap displayCapabilities() const;
     QVariantMap streamQuickSettings() const;
+    QVariantMap globalStreamSettings() const;
+    QVariantMap liveStreamSettings() const;
     Q_INVOKABLE void setStreamQuickSettings(const QVariantMap& map);
     Q_INVOKABLE void resetStreamQuickSettings();
+    Q_INVOKABLE void setGlobalStreamSettings(const QVariantMap& map);
+    Q_INVOKABLE void resetGlobalStreamSettings();
+    Q_INVOKABLE QVariantMap pcStreamSettings(const QString& pcId) const;
+    Q_INVOKABLE void setPcStreamSettings(const QString& pcId, const QVariantMap& patch);
+    Q_INVOKABLE void resetPcStreamSettings(const QString& pcId);
+    Q_INVOKABLE bool hasPcStreamOverrides(const QString& pcId) const;
+    Q_INVOKABLE QVariantMap gameStreamSettings(const QString& pcId, const QString& appId) const;
+    Q_INVOKABLE void setGameStreamSettings(const QString& pcId, const QString& appId,
+                                           const QVariantMap& patch);
+    Q_INVOKABLE void resetGameStreamSettings(const QString& pcId, const QString& appId);
+    Q_INVOKABLE bool hasGameStreamOverrides(const QString& pcId, const QString& appId) const;
+    Q_INVOKABLE void setLiveStreamSettings(const QVariantMap& patch);
+    Q_INVOKABLE void resetLiveStreamSettings();
+    Q_INVOKABLE bool saveLiveSettingsForGame();
+    Q_INVOKABLE bool saveLiveSettingsForPc();
     Q_INVOKABLE void lowerBitrateForCongestion();
     Q_INVOKABLE void switchCodecToH264();
     Q_INVOKABLE bool wakePc(const QString& connectionId, const QString& andPlayAppId = QString());
@@ -955,7 +986,10 @@ class AppViewModel : public QObject {
     Q_INVOKABLE void sendPlayGuideButton();
     Q_INVOKABLE void releaseAllPlayKeys();
     Q_INVOKABLE void refreshAppLibrary(const QString& connectionId);
+    Q_INVOKABLE bool isAppLibraryScanning(const QString& connectionId) const;
     Q_INVOKABLE QVariantList allAppsFor(const QString& connectionId) const;
+    Q_INVOKABLE void requestAppArt(const QString& connectionId, const QString& appId,
+                                   const QString& variant = QStringLiteral("cover"));
 
     // ── D-98 Universal Multi-Protocol Auto-Probe & Moonlight Play ────────────
     Q_INVOKABLE void probeAndConnectAddress(const QString& rawAddress,
@@ -1072,6 +1106,7 @@ class AppViewModel : public QObject {
     void playTelemetryHudModeChanged();
     void clipboardSyncChanged();
     void streamQuickSettingsChanged();
+    void displayCapabilitiesChanged();
     void handheldModeChanged();
     void activeGamepadFamilyChanged();
     void gamepadNavigate(const QString& direction);
@@ -1329,6 +1364,8 @@ class AppViewModel : public QObject {
     arch::Observable<source::controllerdb::ControllerDbStatus>::Subscription controllerDbSub_;
     arch::Observable<source::ControllerDbPreferences>::Subscription controllerDbPrefsSub_;
     arch::Observable<source::PadTestOutcomeMap>::Subscription outcomesSub_;
+    QPointer<QWindow> trackedPlayWindow_;
+    QMetaObject::Connection playWindowScreenConn_;
 };
 
 } // namespace dish::qml

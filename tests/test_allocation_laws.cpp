@@ -174,7 +174,7 @@ class NoAllocAudioGateway final : public dish::source::audio::AudioDeviceGateway
     void closePlayback(int) override {}
     bool queuePlayback(int, const std::int16_t*, std::size_t sampleCount) override {
         queuedBytes_.fetch_add(sampleCount * sizeof(std::int16_t), std::memory_order_relaxed);
-        queuedCalls_.fetch_add(1U, std::memory_order_relaxed);
+        queuedCalls_.fetch_add(1U, std::memory_order_release);
         return true;
     }
     std::size_t queuedPlaybackBytes(int) override {
@@ -185,7 +185,7 @@ class NoAllocAudioGateway final : public dish::source::audio::AudioDeviceGateway
     void resumePlayback(int) override {}
 
     std::uint64_t queuedCalls() const noexcept {
-        return queuedCalls_.load(std::memory_order_relaxed);
+        return queuedCalls_.load(std::memory_order_acquire);
     }
 
   private:
@@ -587,7 +587,10 @@ TEST_CASE("alloc law 6: SpeakerPlayoutEngine performs zero steady-state heap all
 
     // Warmup both lanes on worker_ before starting global allocation guard,
     // pacing against kPlayoutPendingFrames (8) so a fast Release producer never
-    // overflows the bounded queue before the worker drains.
+    // overflows the bounded queue before the worker drains. AudioJitterWindow
+    // emits in-order packets immediately (0-frame hold), so each iteration
+    // (Speaker + Haptic) produces 2 queued calls and seq 1..6 drains all 12
+    // frames deterministically before ProcessZeroAllocScope arms.
     const auto warmDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
     std::uint64_t warmExpected = 0U;
     for (std::uint16_t seq = 1U; seq <= 6U; ++seq) {
@@ -595,17 +598,13 @@ TEST_CASE("alloc law 6: SpeakerPlayoutEngine performs zero steady-state heap all
                              static_cast<std::size_t>(realOpusLen));
         workerEngine.deliver(connId, 0, PlayoutLane::Haptic, seq, realOpus.data(),
                              static_cast<std::size_t>(realOpusLen));
-        // AudioJitterWindow holds 2 frames per lane before releasing, so seq 3..6
-        // emit 2 queued windows per iteration (8 total once drained).
-        if (seq >= 3U) {
-            warmExpected += 2U;
-            while (workerGw.queuedCalls() < warmExpected &&
-                   std::chrono::steady_clock::now() < warmDeadline) {
-                std::this_thread::yield();
-            }
+        warmExpected += 2U;
+        while (workerGw.queuedCalls() < warmExpected &&
+               std::chrono::steady_clock::now() < warmDeadline) {
+            std::this_thread::yield();
         }
     }
-    REQUIRE(workerGw.queuedCalls() == 8U);
+    REQUIRE(workerGw.queuedCalls() == 12U);
 
     const std::uint64_t workerCallsBefore = workerGw.queuedCalls();
     std::uint64_t workerAllocs = 0U;
@@ -619,7 +618,7 @@ TEST_CASE("alloc law 6: SpeakerPlayoutEngine performs zero steady-state heap all
             workerEngine.deliver(connId, 0, PlayoutLane::Haptic, seq, realOpus.data(),
                                  static_cast<std::size_t>(realOpusLen));
             expectedCalls += 2U;
-            // Pace against kPlayoutPendingFrames (16) so every frame is decoded
+            // Pace against kPlayoutPendingFrames (8) so every frame is decoded
             // on worker_ rather than dropped for queue overflow.
             while (workerGw.queuedCalls() < expectedCalls &&
                    std::chrono::steady_clock::now() < runDeadline) {
@@ -629,7 +628,7 @@ TEST_CASE("alloc law 6: SpeakerPlayoutEngine performs zero steady-state heap all
         workerAllocs = guard.count();
     }
     CHECK(workerAllocs == 0U);
-    CHECK(workerGw.queuedCalls() >= workerCallsBefore + 100U);
+    CHECK(workerGw.queuedCalls() == workerCallsBefore + 100U);
 }
 
 TEST_CASE("alloc law 7: USB raw-HID report parsers and output builders perform zero heap "

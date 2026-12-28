@@ -58,6 +58,7 @@ namespace dish::source::moon {
 struct MoonlightApp {
     QString id;
     QString title;
+    bool hdrSupported = false;
 };
 
 // A row the UI renders, aligned with the satellite ConnectionSummary vocabulary.
@@ -160,8 +161,12 @@ class MoonlightManager : public QObject {
                       screen::VideoFrameExchange* frameExchange,
                       const screen::VideoCapabilities& videoCaps,
                       PriorityRequester* mediaPriority = nullptr);
+    bool reconfigurePlayApp(const QString& uuid, const moonrtsp::StreamConfig& streamConfig);
     void stopPlayApp();
     QString activePlayHostUuid() const { return activePlayUuid_; }
+    bool activePlayHdr10() const noexcept;
+    moonwire::HdrMetadata activePlayHdrMetadata() const noexcept;
+    bool activePlayReconfiguring() const noexcept;
     const dish::screen::ViewerCounters* activePlayCounters() const noexcept;
     MoonlightHttp* httpClient() const noexcept { return http_; }
 
@@ -272,6 +277,8 @@ class MoonlightManager : public QObject {
     void hostAppCancelled(const QString& uuid, bool ok);
     void appsChanged(const QString& uuid);
     void probeFinished(const QString& uuid);
+    void playHdrModeChanged(const QString& uuid, bool enabled);
+    void playReconfigureFinished(const QString& uuid, bool ok);
 
   private:
     // What the last probe of one host learned. Absent means never asked.

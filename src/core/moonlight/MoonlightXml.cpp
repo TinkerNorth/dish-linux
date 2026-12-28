@@ -259,7 +259,8 @@ std::vector<AppEntry> parseAppList(std::string_view xml) {
         const std::string_view block = xml.substr(open, close - open + 6);
         const auto title = tagValue(block, "AppTitle");
         const auto id = tagValue(block, "ID");
-        if (title && id && !id->empty()) { apps.push_back(AppEntry{*title, *id}); }
+        const bool hdrSupported = tagInt(block, "IsHdrSupported").value_or(0) != 0;
+        if (title && id && !id->empty()) { apps.push_back(AppEntry{*title, *id, hdrSupported}); }
         at = close + 6;
     }
     return apps;

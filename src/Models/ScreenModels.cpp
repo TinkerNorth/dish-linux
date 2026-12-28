@@ -33,6 +33,14 @@ std::uint64_t u64Or(const QJsonObject& obj, const char* key, std::uint64_t fallb
     return static_cast<std::uint64_t>(d);
 }
 
+std::int64_t i64Or(const QJsonObject& obj, const char* key, std::int64_t fallback) {
+    const auto v = obj.value(QLatin1String(key));
+    if (!v.isDouble()) { return fallback; }
+    const double d = v.toDouble(static_cast<double>(fallback));
+    if (d < -9007199254740992.0 || d > 9007199254740992.0) { return fallback; }
+    return static_cast<std::int64_t>(d);
+}
+
 bool boolOr(const QJsonObject& obj, const char* key, bool fallback) {
     const auto v = obj.value(QLatin1String(key));
     return v.isBool() ? v.toBool(fallback) : fallback;
@@ -93,6 +101,47 @@ RememberedScreenGrant RememberedScreenGrant::fromJson(const QJsonObject& obj) {
     return g;
 }
 
+QJsonObject ScreenAppArtVariantDto::toJson() const {
+    QJsonObject obj{{"available", available}};
+    if (!etag.isEmpty()) { obj.insert("etag", etag); }
+    if (!aspect.isEmpty()) { obj.insert("aspect", aspect); }
+    return obj;
+}
+
+ScreenAppArtVariantDto ScreenAppArtVariantDto::fromJson(const QJsonObject& obj) {
+    ScreenAppArtVariantDto v;
+    v.available = boolOr(obj, "available", false);
+    v.etag = optString(obj, "etag");
+    v.aspect = optString(obj, "aspect");
+    return v;
+}
+
+QJsonObject ScreenAppArtDto::toJson() const {
+    QJsonObject obj;
+    if (cover.available || !cover.etag.isEmpty()) { obj.insert("cover", cover.toJson()); }
+    if (hero.available || !hero.etag.isEmpty()) { obj.insert("hero", hero.toJson()); }
+    if (logo.available || !logo.etag.isEmpty()) { obj.insert("logo", logo.toJson()); }
+    if (icon.available || !icon.etag.isEmpty()) { obj.insert("icon", icon.toJson()); }
+    return obj;
+}
+
+ScreenAppArtDto ScreenAppArtDto::fromJson(const QJsonObject& obj) {
+    ScreenAppArtDto a;
+    if (const auto c = obj.value(QLatin1String("cover")); c.isObject()) {
+        a.cover = ScreenAppArtVariantDto::fromJson(c.toObject());
+    }
+    if (const auto h = obj.value(QLatin1String("hero")); h.isObject()) {
+        a.hero = ScreenAppArtVariantDto::fromJson(h.toObject());
+    }
+    if (const auto l = obj.value(QLatin1String("logo")); l.isObject()) {
+        a.logo = ScreenAppArtVariantDto::fromJson(l.toObject());
+    }
+    if (const auto i = obj.value(QLatin1String("icon")); i.isObject()) {
+        a.icon = ScreenAppArtVariantDto::fromJson(i.toObject());
+    }
+    return a;
+}
+
 QJsonObject ScreenAppDto::toJson() const {
     QJsonObject obj{
         {"id", id},
@@ -100,11 +149,28 @@ QJsonObject ScreenAppDto::toJson() const {
         {"name", name},
         {"running", running},
     };
+    if (!sortTitle.isEmpty()) { obj.insert("sortTitle", sortTitle); }
     if (!source.isEmpty()) { obj.insert("source", source); }
     if (!category.isEmpty()) { obj.insert("category", category); }
     if (steamAppId > 0) { obj.insert("steamAppId", steamAppId); }
+    if (!installed) { obj.insert("installed", false); }
+    if (lastPlayed > 0) { obj.insert("lastPlayed", static_cast<qint64>(lastPlayed)); }
+    if (playtimeMinutes > 0) { obj.insert("playtimeMinutes", playtimeMinutes); }
+    if (sizeOnDiskBytes > 0ULL) {
+        obj.insert("sizeOnDiskBytes", static_cast<qint64>(sizeOnDiskBytes));
+    }
+    if (releaseYear > 0) { obj.insert("releaseYear", releaseYear); }
+    if (!genres.isEmpty()) {
+        QJsonArray arr;
+        for (const auto& g : genres) { arr.append(g); }
+        obj.insert("genres", arr);
+    }
+    if (favorite) { obj.insert("favorite", true); }
+    if (hidden) { obj.insert("hidden", true); }
+    if (hdrSupported) { obj.insert("hdrSupported", true); }
     if (hasArt) { obj.insert("hasArt", true); }
     if (!artEtag.isEmpty()) { obj.insert("artEtag", artEtag); }
+    if (art.hasAny()) { obj.insert("art", art.toJson()); }
     if (!closable) { obj.insert("closable", false); }
     if (stillRunning) { obj.insert("stillRunning", true); }
     if (!sessionModeHint.isEmpty()) { obj.insert("sessionModeHint", sessionModeHint); }
@@ -118,11 +184,38 @@ ScreenAppDto ScreenAppDto::fromJson(const QJsonObject& obj) {
     a.id = optString(obj, "id");
     a.kind = optString(obj, "kind");
     a.name = optString(obj, "name");
+    a.sortTitle = optString(obj, "sortTitle");
     a.source = optString(obj, "source");
     a.category = optString(obj, "category");
     a.steamAppId = intOr(obj, "steamAppId", 0);
+    a.installed = boolOr(obj, "installed", true);
+    a.lastPlayed = i64Or(obj, "lastPlayed", 0);
+    a.playtimeMinutes = std::max(0, intOr(obj, "playtimeMinutes", 0));
+    a.sizeOnDiskBytes = u64Or(obj, "sizeOnDiskBytes", 0ULL);
+    a.releaseYear = std::max(0, intOr(obj, "releaseYear", 0));
+    if (const auto gArr = obj.value(QLatin1String("genres")); gArr.isArray()) {
+        for (const auto& entry : gArr.toArray()) {
+            if (entry.isString()) {
+                const QString g = entry.toString().trimmed();
+                if (!g.isEmpty()) { a.genres.append(g); }
+            }
+        }
+    }
+    a.favorite = boolOr(obj, "favorite", false);
+    a.hidden = boolOr(obj, "hidden", false);
+    a.hdrSupported = boolOr(obj, "hdrSupported", false);
     a.hasArt = boolOr(obj, "hasArt", false);
     a.artEtag = optString(obj, "artEtag");
+    if (const auto artVal = obj.value(QLatin1String("art")); artVal.isObject()) {
+        a.art = ScreenAppArtDto::fromJson(artVal.toObject());
+    }
+    if (a.art.cover.available) {
+        a.hasArt = true;
+        if (a.artEtag.isEmpty()) { a.artEtag = a.art.cover.etag; }
+    } else if (a.hasArt) {
+        a.art.cover.available = true;
+        if (a.art.cover.etag.isEmpty()) { a.art.cover.etag = a.artEtag; }
+    }
     a.running = boolOr(obj, "running", false);
     a.closing = boolOr(obj, "closing", false);
     a.stillRunning = boolOr(obj, "stillRunning", false);
@@ -389,6 +482,7 @@ QJsonObject ViewerOfferDto::toJson() const {
         {"audio", audio.toJson()},
         {"aead", aeadArr},
         {"link", link},
+        {"liveCodecSwitch", liveCodecSwitch},
     };
     if (cursor) { obj.insert(QStringLiteral("cursor"), true); }
     return obj;

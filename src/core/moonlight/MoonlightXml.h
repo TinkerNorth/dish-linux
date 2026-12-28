@@ -109,6 +109,7 @@ std::optional<ServerInfo> parseServerInfo(std::string_view xml);
 struct AppEntry {
     std::string title;
     std::string id;
+    bool hdrSupported = false;
 };
 
 std::vector<AppEntry> parseAppList(std::string_view xml);

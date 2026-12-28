@@ -124,6 +124,19 @@ MoonlightSession::MoonlightSession(MoonlightHttp* http, repository::MoonlightHos
             dispatch(moonlight::moon_event::HostTerminated{});
         },
         Qt::QueuedConnection);
+    QObject::connect(
+        this, &MoonlightSession::hdrModeChanged, this,
+        [this](bool enabled) {
+            if (mediaPipeline_ != nullptr) {
+                if (mediaPipeline_->decoder != nullptr) {
+                    mediaPipeline_->decoder->setStreamHdr10(enabled);
+                }
+                if (mediaPipeline_->counters != nullptr) {
+                    mediaPipeline_->counters->hdr10Active.store(enabled, std::memory_order_relaxed);
+                }
+            }
+        },
+        Qt::QueuedConnection);
 
     QObject::connect(rtsp_.get(), &MoonlightRtspClient::connected, this,
                      [this] { dispatch(moonlight::moon_event::RtspReady{}); });
@@ -163,7 +176,9 @@ MoonlightSession::MediaPipeline::~MediaPipeline() {
 }
 
 void MoonlightSession::start(const QString& appId, const QString& appName) {
+    ++reconfigureGen_;
     playMode_ = false;
+    reconfiguring_ = false;
     frameExchange_ = nullptr;
     appId_ = appId;
     appName_ = appName;
@@ -184,7 +199,9 @@ void MoonlightSession::startPlayStream(const QString& appId, const QString& appN
                                        screen::VideoFrameExchange* frameExchange,
                                        const screen::VideoCapabilities& videoCaps,
                                        PriorityRequester* priority) {
+    ++reconfigureGen_;
     playMode_ = true;
+    reconfiguring_ = false;
     desiredPlayStream_ = desiredConfig;
     frameExchange_ = frameExchange;
     videoCaps_ = videoCaps;
@@ -198,9 +215,71 @@ void MoonlightSession::startPlayStream(const QString& appId, const QString& appN
     everStarted_ = true;
     refusalMessage_.clear();
     stream_ = desiredConfig;
+    hdr10Active_.store(stream_.hdr10, std::memory_order_release);
     qCInfo(lcMoon) << "play stream start on" << host_.address << "app" << appId_ << "mode"
                    << stream_.width << "x" << stream_.height << "@" << stream_.fps;
     dispatch(moonlight::moon_event::StartRequested{});
+}
+
+bool MoonlightSession::reconfigurePlayStream(const moonrtsp::StreamConfig& desiredConfig) {
+    if (!playMode_ || frameExchange_ == nullptr || appId_.isEmpty()) { return false; }
+    ++reconfigureGen_;
+    reconfiguring_ = true;
+    desiredPlayStream_ = desiredConfig;
+    stream_ = desiredConfig;
+    hdr10Active_.store(stream_.hdr10, std::memory_order_release);
+
+    // Tear down active media/control sockets WITHOUT cancelling the running app
+    // or clearing VideoFrameExchange so the last picture stays mounted under
+    // the "Switching…" pill while /resume + RTSP ANNOUNCE renegotiates.
+    launched_ = false;
+    wentLive_ = false;
+    handBackOnTeardown_ = false;
+    if (control_) {
+        control_->stop(false);
+        control_->setDiscardSockets(-1, -1);
+    }
+    stopMediaPipeline(/*clearExchange=*/false);
+    if (rtsp_) { rtsp_->close(); }
+    if (rtpPingTimer_ != nullptr) { rtpPingTimer_->stop(); }
+    if (rtpVideoFd_ >= 0) {
+        ::close(rtpVideoFd_);
+        rtpVideoFd_ = -1;
+    }
+    if (rtpAudioFd_ >= 0) {
+        ::close(rtpAudioFd_);
+        rtpAudioFd_ = -1;
+    }
+    audioPingPayload_.clear();
+    videoPingPayload_.clear();
+    audioPort_ = 0;
+    videoPort_ = 0;
+    controlPort_ = 0;
+    controlConnectData_ = 0;
+    rtspSessionId_.clear();
+    rtpPingSequence_ = 0;
+    rtspCseq_ = 1;
+    rikeyReady_ = false;
+    refusalMessage_.clear();
+    machine_ = moonlight::SessionState{};
+
+    qCInfo(lcMoon) << "reconfiguring play stream on" << host_.address << "app" << appId_ << "mode"
+                   << stream_.width << "x" << stream_.height << "@" << stream_.fps
+                   << "hdr:" << stream_.hdr10;
+    dispatch(moonlight::moon_event::StartRequested{});
+    return true;
+}
+
+moonwire::HdrMetadata MoonlightSession::hdrMetadata() const noexcept {
+    // Acquire-order against onHostEvent()'s release store on hdr10Active_ so
+    // mastering metadata loads observe the values published before hdr10Active_.
+    static_cast<void>(hdr10Active_.load(std::memory_order_acquire));
+    moonwire::HdrMetadata meta;
+    meta.maxDisplayLuminance = hdrMaxLuminance_.load(std::memory_order_relaxed);
+    meta.minDisplayLuminance = hdrMinLuminance_.load(std::memory_order_relaxed);
+    meta.maxContentLightLevel = hdrMaxCll_.load(std::memory_order_relaxed);
+    meta.maxFrameAverageLightLevel = hdrMaxFall_.load(std::memory_order_relaxed);
+    return meta;
 }
 
 void MoonlightSession::sendKeyboard(bool pressed, std::uint16_t winVk, std::uint8_t modifiers) {
@@ -375,6 +454,10 @@ void MoonlightSession::notifyFailure() {
     if (!machine_.failure) { return; }
     const QString token = failureToken(*machine_.failure);
     qCWarning(lcMoon) << "session on" << host_.address << "gave up:" << token;
+    if (reconfiguring_) {
+        reconfiguring_ = false;
+        emit reconfigureFinished(false);
+    }
     emit failed(token);
 }
 
@@ -439,8 +522,10 @@ void MoonlightSession::setLinkState(MoonlightLinkState state) {
 
 MoonlightHttp::BodyCb MoonlightSession::guarded(MoonlightHttp::BodyCb cb) {
     QPointer<MoonlightSession> self(this);
-    return [self, cb = std::move(cb)](int status, const QByteArray& body) {
-        if (self.isNull()) { return; }
+    const std::uint64_t gen = reconfigureGen_;
+    return [self, gen, cb = std::move(cb)](int status, const QByteArray& body) {
+        auto* live = self.data();
+        if (live == nullptr || live->reconfigureGen_ != gen) { return; }
         cb(status, body);
     };
 }
@@ -562,10 +647,16 @@ bool MoonlightSession::ensureRikey() {
     return true;
 }
 
-// A /resume carries only the key and the audio settings: the app and the mode belong to the
-// session the host is already holding.
+// Controller-only /resume carries only the key and the audio settings so the
+// host's desktop stays untouched; Play-mode /launch and /resume carry mode,
+// HDR, virtualDisplay, and surroundAudioInfo so mid-stream settings apply.
 QUrlQuery MoonlightSession::launchQuery(bool resuming) const {
     QUrlQuery query;
+    const bool useVirtualDisplay = stream_.virtualDisplayOverride.has_value()
+                                       ? *stream_.virtualDisplayOverride
+                                       : host_.virtualDisplay;
+    const bool vendorSupportsVirtual =
+        host_.vendor == QLatin1String("apollo") || host_.vendor == QLatin1String("vibepollo");
     if (!resuming) {
         query.addQueryItem(QStringLiteral("appid"), appId_);
         query.addQueryItem(
@@ -574,11 +665,28 @@ QUrlQuery MoonlightSession::launchQuery(bool resuming) const {
         query.addQueryItem(QStringLiteral("additionalStates"), QStringLiteral("1"));
         query.addQueryItem(QStringLiteral("sops"),
                            playMode_ ? QStringLiteral("1") : QStringLiteral("0"));
-        if (playMode_ && host_.virtualDisplay &&
-            (host_.vendor == QLatin1String("apollo") ||
-             host_.vendor == QLatin1String("vibepollo"))) {
-            query.addQueryItem(QStringLiteral("virtualDisplay"), QStringLiteral("1"));
-            if (stream_.doubleRefresh) {
+        if (playMode_) {
+            query.addQueryItem(QStringLiteral("hdrMode"),
+                               stream_.hdr10 ? QStringLiteral("1") : QStringLiteral("0"));
+            if (vendorSupportsVirtual) {
+                query.addQueryItem(QStringLiteral("virtualDisplay"),
+                                   useVirtualDisplay ? QStringLiteral("1") : QStringLiteral("0"));
+                if (useVirtualDisplay && stream_.doubleRefresh) {
+                    query.addQueryItem(QStringLiteral("double_refresh"), QStringLiteral("1"));
+                }
+            }
+        }
+    } else if (playMode_) {
+        query.addQueryItem(
+            QStringLiteral("mode"),
+            QStringLiteral("%1x%2x%3").arg(stream_.width).arg(stream_.height).arg(stream_.fps));
+        query.addQueryItem(QStringLiteral("sops"), QStringLiteral("1"));
+        query.addQueryItem(QStringLiteral("hdrMode"),
+                           stream_.hdr10 ? QStringLiteral("1") : QStringLiteral("0"));
+        if (vendorSupportsVirtual) {
+            query.addQueryItem(QStringLiteral("virtualDisplay"),
+                               useVirtualDisplay ? QStringLiteral("1") : QStringLiteral("0"));
+            if (useVirtualDisplay && stream_.doubleRefresh) {
                 query.addQueryItem(QStringLiteral("double_refresh"), QStringLiteral("1"));
             }
         }
@@ -747,8 +855,10 @@ void MoonlightSession::onRtspReply(moonlight::RtspStep step,
 }
 
 void MoonlightSession::sendRtspStep(moonlight::RtspStep step) {
+    const std::uint64_t gen = reconfigureGen_;
     rtsp_->request(rtspRequestFor(step),
-                   [this, step](const std::optional<moonrtsp::Response>& response) {
+                   [this, step, gen](const std::optional<moonrtsp::Response>& response) {
+                       if (reconfigureGen_ != gen) { return; }
                        onRtspReply(step, response);
                    });
 }
@@ -781,6 +891,10 @@ void MoonlightSession::startStreaming() {
     }
     if (playMode_ && frameExchange_ != nullptr) {
         startMediaPipeline();
+        if (reconfiguring_) {
+            reconfiguring_ = false;
+            emit reconfigureFinished(true);
+        }
     } else {
         ensureRtpPings();
     }
@@ -908,9 +1022,9 @@ void MoonlightSession::startMediaPipeline() {
     mediaPipeline_ = std::move(pipe);
 }
 
-void MoonlightSession::stopMediaPipeline() {
+void MoonlightSession::stopMediaPipeline(bool clearExchange) {
     mediaPipeline_.reset();
-    if (playMode_ && frameExchange_ != nullptr) { frameExchange_->clear(); }
+    if (clearExchange && playMode_ && frameExchange_ != nullptr) { frameExchange_->clear(); }
 }
 
 void MoonlightSession::setRumbleHandler(RumbleHandler handler) {
@@ -934,12 +1048,6 @@ void MoonlightSession::setTriggerEffectsHandler(TriggerEffectsHandler handler) {
 void MoonlightSession::setPlayerLedsHandler(PlayerLedsHandler handler) {
     const std::lock_guard<thread::TrackedMutex> lock(handlersMtx_);
     handlersDraft_.playerLeds = std::move(handler);
-    handlersBox_.publish(std::make_unique<const DirectHandlers>(handlersDraft_));
-}
-
-void MoonlightSession::setHdrModeHandler(HdrModeHandler handler) {
-    const std::lock_guard<thread::TrackedMutex> lock(handlersMtx_);
-    handlersDraft_.hdrMode = std::move(handler);
     handlersBox_.publish(std::make_unique<const DirectHandlers>(handlersDraft_));
 }
 
@@ -1012,6 +1120,7 @@ void MoonlightSession::teardown() {
     }
     launched_ = false;
     wentLive_ = false;
+    reconfiguring_ = false;
     // Stop control stream strictly BEFORE tearing down mediaPipeline_ so
     // MoonlightRx has joined before any shared pipeline state is destroyed.
     if (control_) {
@@ -1200,8 +1309,16 @@ void MoonlightSession::onHostEvent(const moonwire::HostEvent& event) {
         }
         break;
     case moonwire::HostEventType::HdrMode:
+        // Store mastering metadata BEFORE release-publishing hdr10Active_ so
+        // acquire readers always observe a consistent metadata snapshot.
+        if (event.hdrEnabled) {
+            hdrMaxLuminance_.store(event.hdrMeta.maxDisplayLuminance, std::memory_order_relaxed);
+            hdrMinLuminance_.store(event.hdrMeta.minDisplayLuminance, std::memory_order_relaxed);
+            hdrMaxCll_.store(event.hdrMeta.maxContentLightLevel, std::memory_order_relaxed);
+            hdrMaxFall_.store(event.hdrMeta.maxFrameAverageLightLevel, std::memory_order_relaxed);
+        }
         hdr10Active_.store(event.hdrEnabled, std::memory_order_release);
-        if (rxHandlers_->hdrMode) { rxHandlers_->hdrMode(event.hdrEnabled, event.hdrMeta); }
+        emit hdrModeChanged(event.hdrEnabled);
         break;
     case moonwire::HostEventType::MotionRequest:
         // Per (pad, type) and at the requested rate; 0 stops that one stream.

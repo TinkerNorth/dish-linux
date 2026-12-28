@@ -26,13 +26,16 @@ Item {
     property string stillRunningAppName: ""
     property bool soundFailedTransient: false
     property bool soundOffTransient: false
+    property string reconfigureStatus: "" // "" | "applying" | "switching"
+    property string reconfigureNotice: ""
 
     signal forceCloseRequested()
     signal dismissStillRunningRequested()
 
-    // Strict D-96 status banner priority ladder (never reports slow decoder `behind`):
+    // Strict D-96/D-103 status banner priority ladder (never reports slow decoder `behind`):
     //   starting -> stoppedResponding -> screenNotAvailable -> closing ->
-    //   stillRunning -> couldNotPlaySound -> soundOff -> idle.
+    //   stillRunning -> switching -> applying -> reconfigureNotice ->
+    //   couldNotPlaySound -> soundOff -> idle.
     readonly property string statusKey: {
         if (banner.appStarting || !banner.hasFirstFrame)
             return "starting";
@@ -44,6 +47,12 @@ Item {
             return "closing";
         if (banner.appStillRunning)
             return "stillRunning";
+        if (banner.reconfigureStatus === "switching")
+            return "switching";
+        if (banner.reconfigureStatus === "applying")
+            return "applying";
+        if (banner.reconfigureNotice.length > 0)
+            return "reconfigureNotice";
         if (banner.soundFailedTransient)
             return "couldNotPlaySound";
         if (banner.soundOffTransient)
@@ -52,7 +61,10 @@ Item {
     }
 
     readonly property bool hasStatus: banner.statusKey !== "idle"
-    readonly property bool isProgress: banner.statusKey === "starting" || banner.statusKey === "closing"
+    readonly property bool isProgress: banner.statusKey === "starting"
+                                       || banner.statusKey === "closing"
+                                       || banner.statusKey === "applying"
+                                       || banner.statusKey === "switching"
     readonly property bool isStillRunning: banner.statusKey === "stillRunning"
 
     readonly property string statusText: {
@@ -69,6 +81,12 @@ Item {
                 ? qsTr("%1 is still running.").arg(banner.stillRunningAppName)
                 : qsTr("Still running");
         }
+        if (banner.statusKey === "applying")
+            return qsTr("Applying…");
+        if (banner.statusKey === "switching")
+            return qsTr("Switching…");
+        if (banner.statusKey === "reconfigureNotice")
+            return banner.reconfigureNotice;
         if (banner.statusKey === "couldNotPlaySound")
             return qsTr("Couldn’t play the sound");
         if (banner.statusKey === "soundOff")

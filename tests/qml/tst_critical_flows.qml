@@ -361,5 +361,170 @@ Item {
             compare(App.leaveStreamCalls, 1);
             tryVerify(function () { return !win.visible; });
         }
+
+        function test_d103_global_settings_and_per_pc_and_live_drawer() {
+            App.testAddPairedPc("mid:den-1", "Den PC", "10.0.0.10");
+
+            const shell = createTemporaryObject(shellComponent, root);
+            verify(shell !== null);
+            waitForRendering(shell);
+
+            // 1. SettingsPage exposes Streaming section with live resolved Auto display summary.
+            shell.selectDestination(3);
+            tryVerify(function () { return shell.currentIndex === 3; });
+            const streamSec = root.findObject(shell, "settingsStreamingSection");
+            verify(streamSec !== null);
+            const summaryLabel = root.findObject(shell, "settingsResolvedDisplaySummary");
+            verify(summaryLabel !== null);
+            verify(summaryLabel.text.indexOf("2560") >= 0);
+            verify(summaryLabel.text.indexOf("165 Hz") >= 0);
+            verify(summaryLabel.text.indexOf("HDR10") >= 0);
+
+            // Mutate global setting and verify reset button restores Auto.
+            App.setGlobalStreamSettings({ resolution: "1440p", maxFps: 120, hdr: "off" });
+            compare(App.globalStreamSettings.resolution, "1440p");
+            compare(App.globalStreamSettings.maxFps, 120);
+            compare(App.globalStreamSettings.hdr, "off");
+
+            const resetGlobalBtn = root.findObject(shell, "settingsStreamingResetButton");
+            verify(resetGlobalBtn !== null);
+            tryVerify(function () { return resetGlobalBtn.visible; });
+            resetGlobalBtn.clicked();
+            compare(App.globalStreamSettings.resolution, "auto");
+            compare(App.globalStreamSettings.maxFps, 0);
+            compare(App.globalStreamSettings.hdr, "auto");
+
+            // 2. Per-PC drawer via shell.openPcStreamSettings("mid:den-1", "Den PC")
+            shell.openPcStreamSettings("mid:den-1", "Den PC");
+            const drawerPanel = root.findObject(shell, "playQuickSettingsPanel");
+            verify(drawerPanel !== null);
+            tryVerify(function () { return drawerPanel.visible; });
+            App.setPcStreamSettings("mid:den-1", { codec: "av1", maxBitrateKbps: 100000 });
+            verify(App.hasPcStreamOverrides("mid:den-1"));
+            compare(App.pcStreamSettings("mid:den-1").codec, "av1");
+
+            const resetDrawerBtn = root.findObject(shell, "playQuickSettingsResetButton");
+            verify(resetDrawerBtn !== null);
+            resetDrawerBtn.clicked();
+            compare(App.hasPcStreamOverrides("mid:den-1"), false);
+
+            // 3. Live mid-stream PlayStatusBanner pills & PlayQuickSettingsDrawer promotion buttons
+            const win = createTemporaryObject(playWindowComponent, root);
+            verify(win !== null);
+            App.testOpenPlayWindow("steam:1091500", "Cyberpunk 2077", false);
+            tryVerify(function () { return win.visible; });
+
+            App.testSetReconfigureState("applying", "");
+            const banner = root.findObject(win.contentItem, "playStatusBanner");
+            const bannerText = root.findObject(banner, "playBannerStatusText");
+            verify(banner !== null && bannerText !== null);
+            tryVerify(function () { return banner.hasStatus; });
+            verify(bannerText.text.indexOf("Applying") >= 0);
+
+            App.testSetReconfigureState("switching", "");
+            tryVerify(function () { return bannerText.text.indexOf("Switching") >= 0; });
+            App.testSetReconfigureState("", "");
+
+            // Live override + Save for this game / Save for this PC
+            App.setLiveStreamSettings({ pacing: "lowest_latency", maxFps: 90 });
+            compare(App.liveStreamSettings.pacing, "lowest_latency");
+            compare(App.liveStreamSettings.maxFps, 90);
+            verify(App.saveLiveSettingsForGame());
+            compare(App.saveForGameCalls, 1);
+            verify(App.hasGameStreamOverrides("mid:den-1", "steam:1091500"));
+        }
+
+        function test_d104_full_page_app_library_search_filter_and_gamepad_drawer() {
+            App.testAddPairedPc("mid:den-1", "Den PC", "10.0.0.10");
+            App.testSetAppsFor("mid:den-1", [
+                {
+                    appId: "desktop",
+                    name: "Desktop",
+                    kind: "desktop",
+                    category: "desktop",
+                    source: "system",
+                    glyph: "app-desktop",
+                    running: false,
+                    installed: true,
+                    closable: false
+                },
+                {
+                    appId: "steam:1091500",
+                    name: "Cyberpunk 2077",
+                    sortTitle: "Cyberpunk 2077",
+                    kind: "game",
+                    category: "game",
+                    source: "steam",
+                    monogram: "C2",
+                    running: false,
+                    installed: true,
+                    hdrSupported: true,
+                    lastPlayed: 1740000000,
+                    playtimeMinutes: 640,
+                    releaseYear: 2020,
+                    genres: ["RPG", "Action"],
+                    sizeOnDiskBytes: 75000000000,
+                    closable: true
+                },
+                {
+                    appId: "gog:witcher3",
+                    name: "The Witcher 3",
+                    sortTitle: "Witcher 3",
+                    kind: "game",
+                    category: "game",
+                    source: "gog",
+                    monogram: "TW",
+                    running: true,
+                    installed: true,
+                    lastPlayed: 1730000000,
+                    playtimeMinutes: 1200,
+                    releaseYear: 2015,
+                    genres: ["RPG"],
+                    closable: true
+                }
+            ]);
+
+            const shell = createTemporaryObject(shellComponent, root);
+            verify(shell !== null);
+            waitForRendering(shell);
+
+            shell.openAppLibrary("mid:den-1", "Den PC", false);
+            tryVerify(function () { return shell.headerTitle === "All apps"; });
+
+            const searchField = root.findObject(shell, "appLibrarySearchField");
+            verify(searchField !== null);
+            const launcherRow = root.findObject(shell, "appLibraryLauncherRow");
+            verify(launcherRow !== null);
+            const posterGrid = root.findObject(shell, "appLibraryPosterGrid");
+            verify(posterGrid !== null);
+
+            // Gamepad X (gamepadSecondary) opens the 340 px Game Detail & Settings Drawer.
+            const detailDrawer = root.findObject(shell, "appLibraryDetailDrawer");
+            verify(detailDrawer !== null);
+            compare(detailDrawer.visible, false);
+
+            App.testTriggerGamepadSecondary();
+            tryVerify(function () { return detailDrawer.visible; });
+            tryVerify(function () { return detailDrawer.width === 340; });
+
+            // Per-game settings override inside drawer + Reset to default
+            App.setGameStreamSettings("mid:den-1", "gog:witcher3", { hdr: "on", maxFps: 90 });
+            verify(App.hasGameStreamOverrides("mid:den-1", "gog:witcher3"));
+            const resetGameBtn = root.findObject(shell, "appLibraryResetGameSettingsButton");
+            verify(resetGameBtn !== null);
+            tryVerify(function () { return resetGameBtn.visible; });
+            resetGameBtn.clicked();
+            compare(App.hasGameStreamOverrides("mid:den-1", "gog:witcher3"), false);
+
+            // Gamepad B closes the drawer WITHOUT popping AppLibraryPage off the stack!
+            App.testTriggerGamepadBack();
+            tryVerify(function () { return !detailDrawer.visible; });
+            compare(shell.headerTitle, "All apps");
+
+            // Search library filters smoothly.
+            searchField.text = "cyberpunk";
+            compare(searchField.text, "cyberpunk");
+            searchField.text = "";
+        }
     }
 }

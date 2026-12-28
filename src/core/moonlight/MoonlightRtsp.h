@@ -41,6 +41,8 @@ struct StreamConfig {
     std::uint32_t encryptionEnabled = 0U; // moonproto::kEnc* bitmask
     bool doubleRefresh = false;           // Apollo/Vibepollo double_refresh
     bool refPicInvalidation = false;
+    // Optional D-103 DisplayStrategy override (nullopt = use host default).
+    std::optional<bool> virtualDisplayOverride;
 };
 
 struct DescribeCaps {
