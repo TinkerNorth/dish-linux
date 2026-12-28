@@ -3466,6 +3466,9 @@ bool ScreenSessionManager::hasGameStreamOverride(const QString& pcId, const QStr
     return quickSettingsStore_ != nullptr && quickSettingsStore_->hasGameOverride(pcId, appId);
 }
 
+// Dispatches a live mid-stream settings delta onto the active Moonlight or
+// Satellite session using D-103 Fast Path 1 (rate/pacing), Fast Path 2
+// (in-place picture/HDR/session-mode), or Fast Path 3 (codec/channel switch).
 void ScreenSessionManager::dispatchLiveStreamChange(
     const dish::screen::ResolvedStreamSettings& before,
     const dish::screen::ResolvedStreamSettings& after) {
@@ -3477,6 +3480,8 @@ void ScreenSessionManager::dispatchLiveStreamChange(
         dish::screen::classifyLiveReconfigurePath(before.effective, after.effective, mlOpen);
     if (path == dish::screen::LiveReconfigurePath::None) { return; }
 
+    // Moonlight live path: update local input mode immediately and trigger
+    // /resume + RTSP ANNOUNCE renegotiation when video/audio/HDR params change.
     if (mlOpen && moonlight_ != nullptr) {
         if (after.effective.sessionMode != before.effective.sessionMode) {
             if (after.effective.sessionMode == dish::screen::SessionModePreference::Desktop) {
@@ -3509,6 +3514,8 @@ void ScreenSessionManager::dispatchLiveStreamChange(
         return;
     }
 
+    // Satellite live path: synchronize local session input mode, gate against
+    // D-103 liveReconfigureSupported, and POST the targeted screen write.
     if (satOpen && wifi_ != nullptr && activeStream_ != nullptr) {
         const QString connId = activeStream_->connectionId;
         if (after.effective.sessionMode != before.effective.sessionMode) {
@@ -3544,6 +3551,7 @@ void ScreenSessionManager::dispatchLiveStreamChange(
             }
         }
 
+        // Respect Satellite hosts that advertise liveReconfigureSupported=false.
         if (path != dish::screen::LiveReconfigurePath::FastPath1) {
             if (const auto hostCaps = hostScreenCapsFor(connId);
                 hostCaps.has_value() && hostCaps->hasD103Metadata &&
@@ -3560,6 +3568,7 @@ void ScreenSessionManager::dispatchLiveStreamChange(
         models::ScreenWriteRequest req =
             buildLiveQuickSettingsWrite(after, after.display.chroma444Supported);
 
+        // Select wire framing and status pill based on D-103 Fast Path tier.
         if (path == dish::screen::LiveReconfigurePath::FastPath1) {
             req.keep = activeStream_->streamId;
         } else if (path == dish::screen::LiveReconfigurePath::FastPath2) {

@@ -548,6 +548,10 @@ inline int computeMoonlightAutoBitrateKbps(int width, int height, int fps, Codec
     return std::clamp(rounded, 10000, 150000);
 }
 
+// Resolves the sparse 4-tier cascade (Global -> Per-PC -> Per-Game -> Live)
+// against the active Play window's probed display capabilities, tracking exact
+// provenance per knob and computing concrete target resolution, FPS, HDR10,
+// codec, audio channels, and auto Moonlight bitrate.
 inline ResolvedStreamSettings
 resolveStreamSettings(const DisplayProbeSnapshot& display, const StreamQuickSettings& globalRaw,
                       const std::optional<StreamSettingsOverride>& pcOverride = std::nullopt,
@@ -556,6 +560,7 @@ resolveStreamSettings(const DisplayProbeSnapshot& display, const StreamQuickSett
     ResolvedStreamSettings out;
     out.display = display;
 
+    // Tier 1: clamp global defaults and tag any field deviating from built-in Auto.
     StreamQuickSettings global = globalRaw;
     global.clamp();
 
@@ -583,6 +588,8 @@ resolveStreamSettings(const DisplayProbeSnapshot& display, const StreamQuickSett
         out.source.sessionMode = StreamSettingsTier::Global;
     }
 
+    // Sparse overlay helper: only present knobs overwrite the inherited value
+    // and update the field's provenance tier.
     const auto applyLayer = [&](const std::optional<StreamSettingsOverride>& opt,
                                 StreamSettingsTier tier) {
         if (!opt.has_value()) { return; }
@@ -632,6 +639,7 @@ resolveStreamSettings(const DisplayProbeSnapshot& display, const StreamQuickSett
         }
     };
 
+    // Apply Tier 2 (Per-PC), Tier 3 (Per-Game), and Tier 4 (Live Session) in order.
     applyLayer(pcOverride, StreamSettingsTier::PerPc);
     applyLayer(gameOverride, StreamSettingsTier::PerGame);
     applyLayer(liveOverride, StreamSettingsTier::LiveSession);
@@ -656,6 +664,7 @@ resolveStreamSettings(const DisplayProbeSnapshot& display, const StreamQuickSett
     }
     out.resolvedFps = out.effective.maxFps > 0 ? out.effective.maxFps : dispHz;
 
+    // Resolve HDR10, video codec, audio channels, and auto Moonlight bitrate.
     if (out.effective.hdr == HdrPreference::Off) {
         out.resolvedHdr10 = false;
     } else if (out.effective.hdr == HdrPreference::On) {

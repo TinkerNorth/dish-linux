@@ -4525,6 +4525,7 @@ void applyMapToGlobalSettings(dish::screen::StreamQuickSettings& s, const QVaria
     if (map.contains(QStringLiteral("audioChannels"))) {
         s.audioChannels = map.value(QStringLiteral("audioChannels")).toInt();
     }
+    // Host virtual/physical display strategy and game/desktop input mode.
     if (map.contains(QStringLiteral("displayStrategy"))) {
         s.displayStrategy = dish::screen::parseDisplayStrategy(
             map.value(QStringLiteral("displayStrategy")).toString().toStdString());
@@ -4536,8 +4537,12 @@ void applyMapToGlobalSettings(dish::screen::StreamQuickSettings& s, const QVaria
     s.clamp();
 }
 
+// Applies a partial QML patch map onto a sparse StreamSettingsOverride.
+// Keys carrying the inherit sentinel clear the override so the field falls back
+// to its parent tier; present concrete values parse and clamp into the override.
 dish::screen::StreamSettingsOverride applyPatchToOverride(dish::screen::StreamSettingsOverride ov,
                                                           const QVariantMap& map) {
+    // Video geometry knobs: resolution preset and explicit maxWidth/maxHeight.
     if (map.contains(QStringLiteral("resolution"))) {
         const QVariant v = map.value(QStringLiteral("resolution"));
         if (isInheritSentinel(v)) {
@@ -4570,6 +4575,7 @@ dish::screen::StreamSettingsOverride applyPatchToOverride(dish::screen::StreamSe
             }
         }
     }
+    // Timing, dynamic range, and transport bitrate/pacing knobs.
     if (map.contains(QStringLiteral("maxFps"))) {
         const QVariant v = map.value(QStringLiteral("maxFps"));
         if (isInheritSentinel(v)) {
@@ -4602,6 +4608,7 @@ dish::screen::StreamSettingsOverride applyPatchToOverride(dish::screen::StreamSe
             ov.pacing = dish::screen::parsePacingMode(v.toString().toStdString());
         }
     }
+    // Codec, chroma subsampling, audio channels, and host session knobs.
     if (map.contains(QStringLiteral("codec"))) {
         const QVariant v = map.value(QStringLiteral("codec"));
         if (isInheritSentinel(v)) {
@@ -4626,6 +4633,7 @@ dish::screen::StreamSettingsOverride applyPatchToOverride(dish::screen::StreamSe
             ov.audioChannels = v.toInt();
         }
     }
+    // Host virtual/physical display strategy and game/desktop input mode.
     if (map.contains(QStringLiteral("displayStrategy"))) {
         const QVariant v = map.value(QStringLiteral("displayStrategy"));
         if (isInheritSentinel(v)) {
