@@ -811,7 +811,7 @@ Kit.Page {
                                 font.pixelSize: Tokens.textDetail
                                 wrapMode: Text.WordWrap
                             }
-                            Kit.TextButton {
+                            Kit.OutlineButton {
                                 objectName: "settingsStreamBitrateGuideToggle"
                                 text: settingsPage.streamBitrateGuideExpanded
                                       ? qsTr("Hide bitrate guide")
