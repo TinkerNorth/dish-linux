@@ -1844,13 +1844,14 @@ WifiConnectionManager::sessionMaterialFrom(const models::SessionResponse& resp,
     if (!resp.token.has_value() || !resp.sessionSalt.has_value()) { return std::nullopt; }
     const auto tok = util::fromHex(resp.token->toStdString());
     const auto salt = util::fromHex(resp.sessionSalt->toStdString());
-    if (!tok || tok->size() != 4 || !salt || salt->size() != wire::kSessionSaltSize) {
-        return std::nullopt;
-    }
+    const bool saltOk = salt.has_value() && (salt->size() == wire::kSessionSaltSize ||
+                                             salt->size() == wire::kSessionSaltSizeV7);
+    if (!tok || tok->size() != 4 || !saltOk) { return std::nullopt; }
     SessionMaterial m;
     std::copy_n(tok->begin(), 4, m.token.begin());
     const std::uint32_t tokenBe = bits::loadBe32(m.token.data());
-    wire::deriveSessionKey(pairingKey.data(), salt->data(), tokenBe, m.sessionKey.data());
+    wire::deriveSessionKeyEx(pairingKey.data(), salt->data(), salt->size(), tokenBe,
+                             m.sessionKey.data());
     return m;
 }
 

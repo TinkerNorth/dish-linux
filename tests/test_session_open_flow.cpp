@@ -260,6 +260,27 @@ TEST_CASE("session open: material that does not decode never goes live, and is h
     CHECK(rig.errors() == 1);
 }
 
+TEST_CASE("session open: a Protocol 7 grant carrying a 32-byte salt goes live", "[wifi][session]") {
+    ManagerRig rig;
+    REQUIRE(rig.listener.listening());
+    rig.listener.respond = answeringSessions(
+        200, QJsonObject{{QStringLiteral("connectionId"), QStringLiteral("c-1")},
+                         {QStringLiteral("token"), QStringLiteral("0a0b0c0d")},
+                         {QStringLiteral("sessionSalt"),
+                          QStringLiteral(
+                              "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf")},
+                         {QStringLiteral("epoch"), 1},
+                         {QStringLiteral("protocolVersion"), dish::proto::kProtocolVersion}});
+    keyed(rig);
+
+    rig.wifi->connectTo(rig.server, ConnectIntent::UserInitiated);
+    REQUIRE(spinFor([&] { return inState(rig, SessionState::Live); }));
+
+    CHECK(connection(rig)->client() != nullptr);
+    CHECK(releasesOfTheGrant(rig) == 0);
+    CHECK(rig.errors() == 0);
+}
+
 TEST_CASE("session open: a grant whose controller socket will not open is handed back, and a "
           "user tap hears why",
           "[wifi][session]") {

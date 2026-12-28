@@ -163,7 +163,7 @@ struct HostFeatureGrant {
 struct SessionResponse {
     std::optional<QString> connectionId;
     std::optional<QString> token;       // 8-hex (4 bytes BE)
-    std::optional<QString> sessionSalt; // 16-hex (8 bytes)
+    std::optional<QString> sessionSalt; // 16-hex (8 bytes, v1-v6) or 64-hex (32 bytes, v7+)
     int epoch = 0;
     int maxControllers = 16;
     // Absent on the wire means 1 (a pre-versioning satellite), so an

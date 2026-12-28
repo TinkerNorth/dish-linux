@@ -84,6 +84,19 @@ TEST_CASE("deriveSessionKey matches the pinned HKDF interop vector", "[wire][cry
             "946f704cf07e2dde5e9995a70d3d103753b4687a7ed9656bc6481b06065a8584");
 }
 
+TEST_CASE("deriveSessionKeyEx matches the pinned Protocol 7 32-byte salt HKDF vector",
+          "[wire][crypto]") {
+    const auto key = interopKey();
+    std::uint8_t salt[kSessionSaltSizeV7]{};
+    for (std::size_t i = 0; i < kSessionSaltSizeV7; ++i) {
+        salt[i] = static_cast<std::uint8_t>(0xA0U + i);
+    }
+    std::uint8_t out[kCryptoKeySize];
+    deriveSessionKeyEx(key.data(), salt, kSessionSaltSizeV7, 0x12345678U, out);
+    REQUIRE(toHexLower(out, kCryptoKeySize) ==
+            "b60d8d31697354d5f0773711a9757b50ec79ff5684ab07ab7cde67c35d57bd82");
+}
+
 TEST_CASE("deriveSessionKey is deterministic, never the raw key, varies with inputs",
           "[wire][crypto]") {
     const auto key = interopKey();
