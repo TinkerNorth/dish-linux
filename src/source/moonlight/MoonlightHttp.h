@@ -18,11 +18,12 @@
 
 #include <QByteArray>
 #include <QObject>
-#include <QSslConfiguration>
 #include <QString>
 #include <QUrlQuery>
 
 #include <functional>
+
+class QSslConfiguration;
 
 namespace dish::source::moon {
 

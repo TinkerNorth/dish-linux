@@ -12,6 +12,8 @@
 
 #pragma once
 
+#include "architecture/Observable.h"
+#include "composer/MultiStreamTypes.h"
 #include "core/reducer/GamepadOwnershipReducer.h"
 #include "source/screen/VideoFrameSurface.h"
 
@@ -44,24 +46,23 @@ class InputOwnershipCoordinator : public QObject {
     Q_OBJECT
 
   public:
-    struct ActiveTarget {
-        QString satelliteConnId;
-        QString moonlightHostUuid;
-        bool isMoonlight = false;
-        bool isSatellite = false;
-    };
+    using ActiveTarget = ActivePlayTarget;
 
     InputOwnershipCoordinator(net::WifiConnectionManager* wifi,
                               source::moon::MoonlightManager* moonlight,
                               source::screen::VideoFrameExchange* frameExchange,
                               input::GamepadInputProcessor* processor = nullptr,
                               source::nav::GamepadNavBridge* gamepadNav = nullptr,
-                              QObject* parent = nullptr);
+                              QObject* parent = nullptr,
+                              const arch::Observable<ActivePlayTarget>* targetObs = nullptr);
     ~InputOwnershipCoordinator() override = default;
 
     InputOwnershipCoordinator(const InputOwnershipCoordinator&) = delete;
     InputOwnershipCoordinator& operator=(const InputOwnershipCoordinator&) = delete;
 
+    void setTargetObservable(const arch::Observable<ActivePlayTarget>* targetObs) noexcept {
+        targetObs_ = targetObs;
+    }
     void setTargetResolver(std::function<ActiveTarget()> resolver) {
         resolveTarget_ = std::move(resolver);
     }
@@ -105,6 +106,7 @@ class InputOwnershipCoordinator : public QObject {
     source::screen::VideoFrameExchange* frameExchange_ = nullptr;
     input::GamepadInputProcessor* processor_ = nullptr;
     source::nav::GamepadNavBridge* gamepadNav_ = nullptr;
+    const arch::Observable<ActivePlayTarget>* targetObs_ = nullptr;
     std::function<ActiveTarget()> resolveTarget_;
 
     reducer::GamepadOwnershipDecision lastDecision_{};

@@ -176,6 +176,8 @@ TEST_CASE("src/composer carries zero QVariant, tr(), QtQuick/QtQml, or qml/ incl
             CHECK(code.find("(tr(") == std::string::npos);
             CHECK(code.find("QtQuick") == std::string::npos);
             CHECK(code.find("QtQml") == std::string::npos);
+            CHECK(code.find("QGuiApplication") == std::string::npos);
+            CHECK(code.find("QScreen") == std::string::npos);
             CHECK(code.find("\"qml/") == std::string::npos);
         }
     }

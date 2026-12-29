@@ -8,12 +8,16 @@
 
 #pragma once
 
+#include "core/ports/IClock.h"
+#include "source/screen/IScreenControlTransport.h"
+
 #include <QHash>
 #include <QObject>
 #include <QString>
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 
 namespace dish::net {
@@ -58,11 +62,15 @@ class PowerLifecycleBridge : public QObject {
     PowerLifecycleBridge(net::WifiConnectionManager* wifi,
                          source::moon::MoonlightManager* moonlight, Callbacks callbacks = {},
                          QObject* parent = nullptr);
+    PowerLifecycleBridge(source::screen::IScreenControlTransport* transport,
+                         source::moon::MoonlightManager* moonlight, Callbacks callbacks = {},
+                         const ports::IClock* clock = nullptr, QObject* parent = nullptr);
     ~PowerLifecycleBridge() override = default;
 
     PowerLifecycleBridge(const PowerLifecycleBridge&) = delete;
     PowerLifecycleBridge& operator=(const PowerLifecycleBridge&) = delete;
 
+    void setCallbacks(Callbacks callbacks) noexcept { callbacks_ = std::move(callbacks); }
     // Detaches parent-owned callbacks during owner teardown.
     void clearCallbacks() noexcept { callbacks_ = {}; }
 
@@ -103,8 +111,13 @@ class PowerLifecycleBridge : public QObject {
         std::optional<QString> wakePlayAppId;
     };
 
-    net::WifiConnectionManager* wifi_ = nullptr;
+    std::int64_t nowMs() const noexcept { return clock_->nowMs(); }
+
+    std::unique_ptr<source::screen::IScreenControlTransport> ownedTransport_;
+    source::screen::IScreenControlTransport* transport_ = nullptr;
     source::moon::MoonlightManager* moonlight_ = nullptr;
+    ports::SteadyClock defaultClock_;
+    const ports::IClock* clock_ = nullptr;
     Callbacks callbacks_;
 
     bool sleepResumeActive_ = false;

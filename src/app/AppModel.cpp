@@ -592,9 +592,55 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
         },
         &gamepadNav_);
 
-    multiStream_ = std::make_unique<composer::MultiStreamController>(
-        wifi_.get(), &priority_, std::move(screenHooks), nullptr, moonlight_.get(),
-        &quickSettingsStore_, &processor_, &gamepadNav_);
+    // Flat streaming graph owned in strict acyclic order (H8).
+    screenTransport_ = std::make_unique<source::screen::ScreenControlGateway>(wifi_.get(), nullptr);
+    displayTopology_ = std::make_unique<source::system::DisplayTopologySource>(nullptr);
+    offlineAppLibraryRepo_ = std::make_unique<repository::OfflineAppLibraryRepository>();
+    screenRegistry_ = std::make_unique<composer::ScreenSessionRegistry>(
+        screenTransport_.get(), nullptr, nullptr, &activePlayTarget_);
+    castCoordinator_ = std::make_unique<composer::CastSessionCoordinator>(
+        screenTransport_.get(), screenRegistry_.get(), nullptr);
+    powerBridge_ = std::make_unique<composer::PowerLifecycleBridge>(
+        screenTransport_.get(), moonlight_.get(), composer::PowerLifecycleBridge::Callbacks{},
+        nullptr, nullptr);
+    mediaSupervisor_ = std::make_unique<composer::MediaPipelineSupervisor>(
+        wifi_.get(), &priority_, composer::MediaPipelineSupervisor::Callbacks{}, nullptr);
+    moonlightPlay_ = std::make_unique<composer::MoonlightPlayCoordinator>(
+        moonlight_.get(), &priority_, mediaSupervisor_->frameExchange(),
+        &mediaSupervisor_->videoCapabilities(), nullptr);
+    audioVideoSettings_ = std::make_unique<composer::AudioVideoSettingsController>(
+        wifi_.get(), &quickSettingsStore_, &mediaSupervisor_->videoCapabilities(), nullptr,
+        displayTopology_.get());
+    appLibrary_ = std::make_unique<composer::AppLibraryCoordinator>(
+        screenTransport_.get(), moonlight_.get(), offlineAppLibraryRepo_.get(), nullptr, nullptr);
+    inputOwnership_ = std::make_unique<composer::InputOwnershipCoordinator>(
+        wifi_.get(), moonlight_.get(), mediaSupervisor_->frameExchange(), &processor_, &gamepadNav_,
+        nullptr, &activePlayTarget_);
+    streamReconciler_ = std::make_unique<composer::StreamLifecycleReconciler>(
+        wifi_.get(), screenTransport_.get(), screenRegistry_.get(), mediaSupervisor_.get(),
+        audioVideoSettings_.get(), moonlightPlay_.get(), inputOwnership_.get(), nullptr);
+    streamCommandExecutor_ = std::make_unique<composer::ScreenSessionCommandExecutor>(
+        wifi_.get(), screenTransport_.get(), screenRegistry_.get(), castCoordinator_.get(),
+        moonlightPlay_.get(), mediaSupervisor_.get(), audioVideoSettings_.get(),
+        inputOwnership_.get(), powerBridge_.get(), streamReconciler_.get(), nullptr);
+
+    composer::MultiStreamController::Dependencies msDeps;
+    msDeps.wifi = wifi_.get();
+    msDeps.transport = screenTransport_.get();
+    msDeps.moonlight = moonlight_.get();
+    msDeps.registry = screenRegistry_.get();
+    msDeps.cast = castCoordinator_.get();
+    msDeps.moonlightPlay = moonlightPlay_.get();
+    msDeps.media = mediaSupervisor_.get();
+    msDeps.settings = audioVideoSettings_.get();
+    msDeps.library = appLibrary_.get();
+    msDeps.input = inputOwnership_.get();
+    msDeps.power = powerBridge_.get();
+    msDeps.reconciler = streamReconciler_.get();
+    msDeps.executor = streamCommandExecutor_.get();
+    msDeps.activePlayTarget = &activePlayTarget_;
+    msDeps.hooks = std::move(screenHooks);
+    multiStream_ = std::make_unique<composer::MultiStreamController>(std::move(msDeps), nullptr);
     QObject::connect(&gamepadNav_, &source::nav::GamepadNavBridge::virtualMouseMoved, this,
                      [this](int dx, int dy, std::uint8_t buttons, int wheelV, int wheelH) {
                          if (multiStream_ != nullptr) {
@@ -658,9 +704,22 @@ AppModel::~AppModel() {
     micEngine_.reconcile({});
     speakerEngine_.reconcile({});
 
-    // 4. Destroy streaming coordinator and SlotRouter (which clears processor_'s
-    //    sink) strictly BEFORE usbManager_, usbGateway_, and processor_ (H5).
+    // 4. Destroy streaming coordinator, flat streaming collaborators (H8), and
+    //    SlotRouter strictly BEFORE usbManager_, usbGateway_, and processor_ (H5).
     multiStream_.reset();
+    streamCommandExecutor_.reset();
+    streamReconciler_.reset();
+    inputOwnership_.reset();
+    appLibrary_.reset();
+    audioVideoSettings_.reset();
+    moonlightPlay_.reset();
+    mediaSupervisor_.reset();
+    powerBridge_.reset();
+    castCoordinator_.reset();
+    screenRegistry_.reset();
+    offlineAppLibraryRepo_.reset();
+    displayTopology_.reset();
+    screenTransport_.reset();
     router_.reset();
 
     // 5. Stop platform edges and tear down USB & controller-DB layers cleanly.

@@ -2,10 +2,7 @@
   "allowed_upward_includes": [],
   "allowed_core_qt_files": [],
   "allowed_module_sccs": [],
-  "allowed_composer_violations": [
-    "src/composer/AudioVideoSettingsController.cpp",
-    "src/composer/AudioVideoSettingsController.h"
-  ],
+  "allowed_composer_violations": [],
   "allowed_qml_io_files": [
     "src/qml/AppViewModel.cpp",
     "src/qml/chrome/ThemeBridge.cpp",
@@ -26,10 +23,6 @@
     "src/source/tray/StatusNotifierTrayIcon.cpp": 19
   },
   "file_loc_ratchet": {
-    "src/composer/AudioVideoSettingsController.cpp": 655,
-    "src/composer/MediaPipelineSupervisor.cpp": 803,
-    "src/composer/MultiStreamController.cpp": 2692,
-    "src/composer/MultiStreamController.h": 465,
     "src/qml/AppShell.qml": 1565,
     "src/qml/AppViewModel.cpp": 5786,
     "src/qml/AppViewModel.h": 1439,

@@ -16,6 +16,7 @@ target_include_directories(${DISH_INPUT_PATH_BENCH} PRIVATE
 target_link_libraries(${DISH_INPUT_PATH_BENCH}
     PRIVATE
         dish_app_qml
+        Qt6::Network
         dish_warnings
         dish_strict)
 

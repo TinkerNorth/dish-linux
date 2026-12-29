@@ -5,11 +5,10 @@
 
 #include "Network/WifiConnection.h"
 #include "Network/WifiConnectionManager.h"
-#include "core/util/Hex.h"
 #include "core/model/Protocol.h"
-#include "core/reducer/KeepAwake.h"
 #include "core/screen/MediaCrypto.h"
 #include "core/screen/ScreenWire.h"
+#include "core/util/Hex.h"
 #include "source/screen/ScreenMediaSocket.h"
 #include "source/system/ThreadPriority.h"
 
@@ -18,8 +17,6 @@
 #include <unistd.h>
 
 #include <algorithm>
-#include <chrono>
-#include <limits>
 #include <utility>
 
 namespace dish::composer {
@@ -31,18 +28,18 @@ constexpr std::uint64_t kStallFetchThresholdUs = 5'000'000ULL;
 constexpr int kStatsIntervalMs = 500; // D-96: 2 Hz telemetry HUD cadence
 constexpr std::uint32_t kDefaultMaxFrameBytes = 2U * 1024U * 1024U;
 
-std::int64_t steadyNowMs() noexcept {
-    return std::chrono::duration_cast<std::chrono::milliseconds>(
-               std::chrono::steady_clock::now().time_since_epoch())
-        .count();
+void closeFd(int& fd) noexcept {
+    if (fd >= 0) {
+        ::close(fd);
+        fd = -1;
+    }
 }
 
 } // namespace
 
 MediaPipelineSupervisor::ActiveStream::~ActiveStream() {
     // Stop decoder strictly BEFORE receiver so VideoDecode never wakes a
-    // destroyed receiver, then stop receiver and audio before closing the
-    // shared non-owning eventfds.
+    // destroyed receiver, then stop receiver and audio before closing eventfds.
     if (decoder != nullptr) { decoder->stop(); }
     if (receiver != nullptr) { receiver->stop(); }
     if (audio != nullptr) { audio->stop(); }
@@ -50,14 +47,8 @@ MediaPipelineSupervisor::ActiveStream::~ActiveStream() {
     decoder.reset();
     receiver.reset();
     decoderCbCtx.reset();
-    if (decoderWakeFd >= 0) {
-        ::close(decoderWakeFd);
-        decoderWakeFd = -1;
-    }
-    if (audioWakeFd >= 0) {
-        ::close(audioWakeFd);
-        audioWakeFd = -1;
-    }
+    closeFd(decoderWakeFd);
+    closeFd(audioWakeFd);
 }
 
 MediaPipelineSupervisor::MediaPipelineSupervisor(net::WifiConnectionManager* wifi,
@@ -66,28 +57,14 @@ MediaPipelineSupervisor::MediaPipelineSupervisor(net::WifiConnectionManager* wif
     : QObject(parent), wifi_(wifi), priority_(priority), callbacks_(std::move(callbacks)),
       videoCaps_(source::screen::probeVideoCapabilities()),
       mediaSockFd_(source::screen::openMediaSocket()), frameNotifyFd_(source::screen::openWakeFd()),
-      mpris_(source::screen::ScreenMpris::Callbacks{
-                 [this] {
-                     const QString target =
-                         !pausedSoundConnectionId_.isEmpty()
-                             ? pausedSoundConnectionId_
-                             : (activeStream_ != nullptr ? activeStream_->connectionId : QString());
-                     if (!target.isEmpty()) { Q_EMIT mprisPlayRequested(target); }
-                 },
-                 [this] {
-                     if (activeStream_ != nullptr && !activeStream_->hasVideo &&
-                         activeStream_->hasAudio) {
-                         const QString connId = activeStream_->connectionId;
-                         pausedSoundConnectionId_ = connId;
-                         mpris_.setState(source::screen::MprisSoundState::Paused);
-                         Q_EMIT mprisPauseRequested(connId);
-                     }
-                 },
-                 [this] {
-                     if (callbacks_.raiseWindow) { callbacks_.raiseWindow(); }
-                 },
-             },
-             this) {
+      soundBridge_(nullptr, nullptr, nullptr) {
+    soundBridge_.setRaiseWindowHandler([this] {
+        if (callbacks_.raiseWindow) { callbacks_.raiseWindow(); }
+    });
+    QObject::connect(&soundBridge_, &SoundAloneMediaBridge::playRequested, this,
+                     &MediaPipelineSupervisor::mprisPlayRequested);
+    QObject::connect(&soundBridge_, &SoundAloneMediaBridge::pauseRequested, this,
+                     &MediaPipelineSupervisor::mprisPauseRequested);
     if (frameNotifyFd_ >= 0) {
         frameExchange_.setNotifyEventFd(frameNotifyFd_);
         frameNotifier_ =
@@ -101,20 +78,30 @@ MediaPipelineSupervisor::MediaPipelineSupervisor(net::WifiConnectionManager* wif
     statsTimer_.start();
 }
 
+SoundAloneMediaBridge::ActiveMediaInfo MediaPipelineSupervisor::activeMediaInfo() const {
+    SoundAloneMediaBridge::ActiveMediaInfo info;
+    if (activeStream_ != nullptr) {
+        info.active = true;
+        info.hasVideo = activeStream_->hasVideo;
+        info.hasAudio = activeStream_->hasAudio;
+        info.connectionId = activeStream_->connectionId;
+        info.displayName = callbacks_.pcDisplayName
+                               ? callbacks_.pcDisplayName(activeStream_->connectionId)
+                               : activeStream_->connectionId;
+    }
+    info.anyPlaySurfaceOpen =
+        callbacks_.isAnyPlaySurfaceOpen ? callbacks_.isAnyPlaySurfaceOpen() : hasActiveVideo();
+    return info;
+}
+
 MediaPipelineSupervisor::~MediaPipelineSupervisor() {
     statsTimer_.stop();
     callbacks_ = {};
     stopActiveStream(true);
     frameExchange_.setNotifyEventFd(-1);
     frameNotifier_.reset();
-    if (frameNotifyFd_ >= 0) {
-        ::close(frameNotifyFd_);
-        frameNotifyFd_ = -1;
-    }
-    if (mediaSockFd_ >= 0) {
-        ::close(mediaSockFd_);
-        mediaSockFd_ = -1;
-    }
+    closeFd(frameNotifyFd_);
+    closeFd(mediaSockFd_);
 }
 
 int MediaPipelineSupervisor::ensureMediaSocketPort() {
@@ -131,12 +118,7 @@ void MediaPipelineSupervisor::setUserLocalSoundMuted(bool muted) noexcept {
 }
 
 void MediaPipelineSupervisor::setPlaySurfaceVisible(bool visible) {
-    if (playSurfaceVisible_ == visible) { return; }
-    playSurfaceVisible_ = visible;
-    if (visible && callbacks_.isAnyPlaySurfaceOpen && callbacks_.isAnyPlaySurfaceOpen()) {
-        lastFrameMs_ = steadyNowMs();
-    }
-    updatePictureWakeHold();
+    soundBridge_.setPlaySurfaceVisible(visible, activeMediaInfo());
 }
 
 void MediaPipelineSupervisor::setLiveAudioChannels(std::uint8_t channels) noexcept {
@@ -222,9 +204,7 @@ void MediaPipelineSupervisor::stopVideoDecoderOn(ActiveStream& active) {
 void MediaPipelineSupervisor::stopVideoDecoderOnly() {
     if (activeStream_ != nullptr) {
         stopVideoDecoderOn(*activeStream_);
-        updateMprisState();
-        updateSoundAloneTrayState();
-        updatePictureWakeHold();
+        soundBridge_.syncState(activeMediaInfo());
     }
 }
 
@@ -244,8 +224,8 @@ bool MediaPipelineSupervisor::startAudioOutputOn(ActiveStream& active, std::size
                         const QString connId = activeStream_->connectionId;
                         const bool soundAlone = !activeStream_->hasVideo;
                         if (soundAlone) {
-                            pausedSoundConnectionId_ = connId;
-                            mpris_.setState(source::screen::MprisSoundState::Paused);
+                            soundBridge_.setPausedSoundConnectionId(connId);
+                            soundBridge_.setMprisState(source::screen::MprisSoundState::Paused);
                         }
                         Q_EMIT audioDeviceLost(connId, soundAlone);
                     }
@@ -385,17 +365,15 @@ MediaPipelineSupervisor::startStream(const QString& connectionId,
     active->startedUs = active->clock->nowUs();
 
     activeStream_ = std::move(active);
-    pausedSoundConnectionId_.clear();
+    soundBridge_.clearPausedSoundConnectionId();
     hadFirstFrame_ = false;
     viewerStalled_ = false;
     cannotCapture_ = false;
     userLocalSoundMuted_ = false;
     endFetchDispatched_ = false;
-    if (activeStream_->hasVideo) { lastFrameMs_ = steadyNowMs(); }
     publishTelemetrySnapshot();
-    updateMprisState();
-    updateSoundAloneTrayState();
-    updatePictureWakeHold();
+    if (activeStream_->hasVideo) { soundBridge_.noteFrameArrived(activeMediaInfo()); }
+    soundBridge_.syncState(activeMediaInfo());
     return StartFailureKind::None;
 }
 
@@ -435,7 +413,7 @@ bool MediaPipelineSupervisor::reconcileActiveStreamMedia(const QString& connecti
             if (startVideoDecoderOn(*activeStream_, video)) {
                 activeStream_->hasVideo = true;
                 hadFirstFrame_ = false;
-                lastFrameMs_ = steadyNowMs();
+                soundBridge_.noteFrameArrived(activeMediaInfo());
                 if (activeStream_->receiver != nullptr) { activeStream_->receiver->wake(); }
             } else {
                 outVideoDecoderFailed = true;
@@ -476,43 +454,28 @@ void MediaPipelineSupervisor::stopActiveStream(bool clearExchange) {
     activeStream_.reset();
     lastSyncedCursorVer_ = 0U;
     frameExchange_.cursorMailbox().clear();
-    telemetryMailbox_.reset();
+    telemetry_.reset();
     hadFirstFrame_ = false;
     viewerStalled_ = false;
     cannotCapture_ = false;
     userLocalSoundMuted_ = false;
     endFetchDispatched_ = false;
     if (clearExchange) { frameExchange_.clear(); }
-    updateSoundAloneTrayState();
-    updatePictureWakeHold();
+    soundBridge_.syncState(activeMediaInfo());
 }
 
 void MediaPipelineSupervisor::migrateConnectionId(const QString& oldId, const QString& newId) {
     if (activeStream_ != nullptr && activeStream_->connectionId == oldId) {
         activeStream_->connectionId = newId;
     }
-    if (pausedSoundConnectionId_ == oldId) { pausedSoundConnectionId_ = newId; }
+    soundBridge_.migrateConnectionId(oldId, newId);
     updateSoundAloneTrayState();
 }
 
 void MediaPipelineSupervisor::syncRemoteCursorMailbox() {
-    if (activeStream_ == nullptr || activeStream_->counters == nullptr) { return; }
-    const auto& src = activeStream_->counters->cursorMailbox;
-    const std::uint32_t ver = src.version();
-    if (ver == lastSyncedCursorVer_) { return; }
-    dish::screen::CursorShapeSnapshot snap{};
-    if (!src.read(snap)) { return; }
-    lastSyncedCursorVer_ = ver;
-    if (!snap.active) {
-        frameExchange_.cursorMailbox().clear();
-    } else if (snap.isCustomRgba && snap.rgbaBytes > 0U) {
-        frameExchange_.cursorMailbox().publishCustomRgba(
-            snap.visible, snap.x, snap.y, snap.shapeGen, snap.width, snap.height, snap.hotspotX,
-            snap.hotspotY, snap.rgba.data(), snap.rgbaBytes);
-    } else {
-        frameExchange_.cursorMailbox().publishStandard(snap.visible, snap.x, snap.y, snap.shapeGen,
-                                                       snap.standardShapeId);
-    }
+    if (activeStream_ == nullptr) { return; }
+    StreamTelemetryCollector::syncCursorMailbox(activeStream_->counters.get(), frameExchange_,
+                                                lastSyncedCursorVer_);
 }
 
 void MediaPipelineSupervisor::onFrameEventReadable() {
@@ -521,8 +484,11 @@ void MediaPipelineSupervisor::onFrameEventReadable() {
     const bool hasFrames = frameExchange_.frameCount() > 0ULL;
     const bool firstFrame = !hadFirstFrame_ && hasFrames;
     if (firstFrame) { hadFirstFrame_ = true; }
-    if (hasFrames) { lastFrameMs_ = steadyNowMs(); }
-    updatePictureWakeHold();
+    if (hasFrames) {
+        soundBridge_.noteFrameArrived(activeMediaInfo());
+    } else {
+        updatePictureWakeHold();
+    }
     if (frameWakeCallback_) { frameWakeCallback_(); }
     if (firstFrame) { Q_EMIT firstFrameReceived(); }
 }
@@ -540,24 +506,7 @@ void MediaPipelineSupervisor::tickStats() {
             activeStream_->counters->framesShown.load(std::memory_order_relaxed);
         const std::uint64_t lost =
             activeStream_->counters->framesLost.load(std::memory_order_relaxed);
-        auto& hist = activeStream_->lossHistory;
-        const std::size_t cap = hist.size();
-        if (activeStream_->lossHistoryCount > 0U) {
-            const std::size_t oldestIdx =
-                (activeStream_->lossHistoryHead + cap - activeStream_->lossHistoryCount) % cap;
-            const auto& oldest = hist[oldestIdx];
-            const std::uint64_t dShown = shown >= oldest.shown ? (shown - oldest.shown) : 0ULL;
-            const std::uint64_t dLost = lost >= oldest.lost ? (lost - oldest.lost) : 0ULL;
-            const std::uint64_t total = dShown + dLost;
-            if (total > 0ULL) {
-                activeStream_->hasLossSample = true;
-                activeStream_->rollingLossPercent =
-                    (static_cast<double>(dLost) * 100.0) / static_cast<double>(total);
-            }
-        }
-        hist[activeStream_->lossHistoryHead] = ActiveStream::LossSample{shown, lost};
-        activeStream_->lossHistoryHead = (activeStream_->lossHistoryHead + 1U) % cap;
-        if (activeStream_->lossHistoryCount < cap) { ++activeStream_->lossHistoryCount; }
+        telemetry_.recordLossSample(shown, lost);
     }
     Q_EMIT statsChanged();
 }
@@ -615,189 +564,34 @@ void MediaPipelineSupervisor::tickHealthCheck() {
 }
 
 void MediaPipelineSupervisor::updateMprisState() {
-    if (activeStream_ != nullptr && activeStream_->hasVideo) {
-        pausedSoundConnectionId_.clear();
-        mpris_.setState(source::screen::MprisSoundState::Unregistered);
-        return;
-    }
-    if (activeStream_ != nullptr && !activeStream_->hasVideo && activeStream_->hasAudio) {
-        mpris_.setState(source::screen::MprisSoundState::Playing);
-        return;
-    }
-    if (!pausedSoundConnectionId_.isEmpty()) {
-        mpris_.setState(source::screen::MprisSoundState::Paused);
-        return;
-    }
-    mpris_.setState(source::screen::MprisSoundState::Unregistered);
+    soundBridge_.updateMprisState(activeMediaInfo());
 }
-
 void MediaPipelineSupervisor::updateSoundAloneTrayState() {
-    if (activeStream_ != nullptr && !activeStream_->hasVideo && activeStream_->hasAudio) {
-        const QString pcName = callbacks_.pcDisplayName
-                                   ? callbacks_.pcDisplayName(activeStream_->connectionId)
-                                   : activeStream_->connectionId;
-        soundAlonePcName_.set(pcName.toStdString());
-        return;
-    }
-    soundAlonePcName_.set(std::string{});
+    soundBridge_.updateSoundAloneTrayState(activeMediaInfo());
 }
-
 void MediaPipelineSupervisor::updatePictureWakeHold() {
-    const bool anyPlayOpen =
-        callbacks_.isAnyPlaySurfaceOpen ? callbacks_.isAnyPlaySurfaceOpen() : hasActiveVideo();
-    const bool awake = reducer::screenPictureAwakeAt(anyPlayOpen, playSurfaceVisible_, lastFrameMs_,
-                                                     steadyNowMs());
-    if (awake == lastPictureAwake_) { return; }
-    lastPictureAwake_ = awake;
-    screenPictureAwake_.set(awake);
+    soundBridge_.updatePictureWakeHold(activeMediaInfo());
 }
 
 void MediaPipelineSupervisor::updateActiveStreamMetadata(const QString& connectionId,
                                                          const models::ScreenStateDto& state) {
     if (activeStream_ == nullptr || activeStream_->connectionId != connectionId) { return; }
-    StreamDescriptorMetadata meta{};
+    std::optional<models::CapabilitiesDto> hostCaps;
     if (wifi_ != nullptr) {
         if (const auto* conn = wifi_->get(connectionId); conn != nullptr) {
-            if (const auto& optCaps = conn->lastCapabilities(); optCaps.has_value()) {
-                const auto& caps = *optCaps;
-                const auto& scr = caps.hostScreenDetail;
-                const auto& snd = caps.hostSoundDetail;
-                meta.strategyActive =
-                    dish::screen::parseHostDisplayStrategy(scr.strategyActive.toStdString());
-                if (meta.strategyActive == dish::screen::HostDisplayStrategy::Unknown) {
-                    meta.strategyActive = dish::screen::parseHostDisplayStrategy(
-                        scr.strategyConfigured.toStdString());
-                }
-                meta.soundStrategyActive =
-                    dish::screen::parseHostSoundStrategy(snd.strategyActive.toStdString());
-                if (meta.soundStrategyActive == dish::screen::HostSoundStrategy::Unknown) {
-                    meta.soundStrategyActive =
-                        dish::screen::parseHostSoundStrategy(snd.strategyConfigured.toStdString());
-                }
-                meta.softwareEncoder = scr.softwareEncoder;
-                meta.encoderBackend = scr.encoderName.toStdString();
-                if (scr.hdrActive.has_value()) {
-                    meta.hdr = *scr.hdrActive ? dish::screen::ScreenHdrProfile::Hdr10
-                                              : dish::screen::ScreenHdrProfile::Sdr;
-                }
-            }
+            hostCaps = conn->lastCapabilities();
         }
     }
-    if (state.stream.has_value()) {
-        const auto& stream = *state.stream;
-        if (stream.video.has_value()) {
-            meta.codec = dish::screen::parseScreenCodec(stream.video->codec.toStdString());
-            if (stream.video->width > 0) {
-                meta.videoWidth = static_cast<std::uint32_t>(stream.video->width);
-            }
-            if (stream.video->height > 0) {
-                meta.videoHeight = static_cast<std::uint32_t>(stream.video->height);
-            }
-            if (!stream.video->hdr.isEmpty()) {
-                meta.hdr = dish::screen::parseScreenHdrProfile(stream.video->hdr.toStdString());
-            } else if (stream.video->isHdr10()) {
-                meta.hdr = dish::screen::ScreenHdrProfile::Hdr10;
-            } else if (meta.hdr == dish::screen::ScreenHdrProfile::Unknown) {
-                meta.hdr = dish::screen::ScreenHdrProfile::Sdr;
-            }
-            if (!stream.video->displayMode.isEmpty()) {
-                meta.displayMode =
-                    dish::screen::parseHostDisplayStrategy(stream.video->displayMode.toStdString());
-            }
-            if (stream.video->virtualRefreshHz > 0) {
-                meta.virtualRefreshHz = static_cast<std::uint32_t>(stream.video->virtualRefreshHz);
-            }
-        }
-        if (stream.audio.has_value() && !stream.audio->soundStrategy.isEmpty()) {
-            const auto parsed =
-                dish::screen::parseHostSoundStrategy(stream.audio->soundStrategy.toStdString());
-            if (parsed != dish::screen::HostSoundStrategy::Unknown) {
-                meta.soundStrategyActive = parsed;
-            }
-        }
-        if (stream.telemetry.has_value()) {
-            const auto& t = *stream.telemetry;
-            if (!t.codec.isEmpty()) {
-                const auto c = dish::screen::parseScreenCodec(t.codec.toStdString());
-                if (c != dish::screen::ScreenCodec::Unknown) { meta.codec = c; }
-            }
-            if (!t.hdr.isEmpty()) {
-                const auto h = dish::screen::parseScreenHdrProfile(t.hdr.toStdString());
-                if (h != dish::screen::ScreenHdrProfile::Unknown) { meta.hdr = h; }
-            }
-            if (!t.displayMode.isEmpty()) {
-                const auto dm = dish::screen::parseHostDisplayStrategy(t.displayMode.toStdString());
-                if (dm != dish::screen::HostDisplayStrategy::Unknown) { meta.displayMode = dm; }
-            }
-            if (!t.strategyActive.isEmpty()) {
-                const auto st =
-                    dish::screen::parseHostDisplayStrategy(t.strategyActive.toStdString());
-                if (st != dish::screen::HostDisplayStrategy::Unknown) { meta.strategyActive = st; }
-            }
-            if (!t.soundStrategyActive.isEmpty()) {
-                const auto ss =
-                    dish::screen::parseHostSoundStrategy(t.soundStrategyActive.toStdString());
-                if (ss != dish::screen::HostSoundStrategy::Unknown) {
-                    meta.soundStrategyActive = ss;
-                }
-            }
-            if (!t.encoderName.isEmpty()) { meta.encoderBackend = t.encoderName.toStdString(); }
-            if (t.hasSoftwareEncoder) { meta.softwareEncoder = t.softwareEncoder; }
-        }
-    }
-    if (meta.displayMode == dish::screen::HostDisplayStrategy::Unknown) {
-        meta.displayMode = meta.strategyActive;
-    }
-    if (meta.strategyActive == dish::screen::HostDisplayStrategy::Unknown) {
-        meta.strategyActive = meta.displayMode;
-    }
-    activeStream_->metadata = std::move(meta);
+    telemetry_.updateMetadata(hostCaps, state);
 }
 
 void MediaPipelineSupervisor::publishTelemetrySnapshot() noexcept {
-    if (activeStream_ == nullptr || activeStream_->counters == nullptr) {
-        telemetryMailbox_.reset();
+    if (activeStream_ == nullptr) {
+        telemetry_.publish(nullptr, source::screen::PictureStats{}, false);
         return;
     }
-    constexpr auto kRelaxed = std::memory_order_relaxed;
-    const auto& c = *activeStream_->counters;
-    const source::screen::PictureStats pStats = frameExchange_.stats();
-    const StreamDescriptorMetadata& meta = activeStream_->metadata;
-
-    dish::screen::ScreenTelemetryPod pod{};
-    pod.captureUs = c.captureUs.load(kRelaxed);
-    pod.encodeUs = c.encodeUs.load(kRelaxed);
-    pod.hostQueueUs = c.hostQueueUs.load(kRelaxed);
-    const std::uint64_t rttUs = c.roundTripUs.load(kRelaxed);
-    pod.networkRttUs = rttUs == dish::screen::kUnknownUs
-                           ? 0U
-                           : static_cast<std::uint32_t>(std::min<std::uint64_t>(
-                                 rttUs, std::numeric_limits<std::uint32_t>::max()));
-    pod.clientDecodeUs = static_cast<std::uint32_t>(c.decode10us.load(kRelaxed)) * 10U;
-    pod.clientPipelineUs = c.pipelineUs.load(kRelaxed);
-    pod.renderUs = pod.clientPipelineUs > pod.clientDecodeUs
-                       ? (pod.clientPipelineUs - pod.clientDecodeUs)
-                       : 0U;
-    const std::uint64_t shownFps = c.shownPerSecond.load(kRelaxed);
-    pod.fps = shownFps > 0ULL ? static_cast<std::uint32_t>(shownFps) : ((pStats.fps10x + 5U) / 10U);
-    pod.bitrateBps = c.bitsPerSecond.load(kRelaxed);
-    pod.lossPerMillionRaw = c.lossPerMillion.load(kRelaxed);
-    pod.jitterUs = c.jitterUs.load(kRelaxed);
-    pod.framesDropped = c.framesDropped.load(kRelaxed);
-    pod.codec = meta.codec;
-    const bool wireHdr10 = c.hdr10Active.load(kRelaxed) || activeStream_->videoHdr10;
-    pod.hdr = wireHdr10 ? dish::screen::ScreenHdrProfile::Hdr10 : meta.hdr;
-    pod.hdrActive = (wireHdr10 || pod.hdr == dish::screen::ScreenHdrProfile::Hdr10) ? 1U : 0U;
-    pod.displayMode = meta.displayMode;
-    pod.strategyActive = meta.strategyActive;
-    pod.soundStrategyActive = meta.soundStrategyActive;
-    pod.virtualRefreshHz = meta.virtualRefreshHz;
-    pod.videoWidth = pStats.width > 0U ? pStats.width : meta.videoWidth;
-    pod.videoHeight = pStats.height > 0U ? pStats.height : meta.videoHeight;
-    pod.softwareEncoder = meta.softwareEncoder ? 1U : 0U;
-    pod.setEncoderName(meta.encoderBackend);
-
-    telemetryMailbox_.publish(pod);
+    telemetry_.publish(activeStream_->counters.get(), frameExchange_.stats(),
+                       activeStream_->videoHdr10);
 }
 
 } // namespace dish::composer

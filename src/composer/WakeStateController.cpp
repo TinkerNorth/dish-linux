@@ -3,7 +3,7 @@
 
 #include "composer/WakeStateController.h"
 
-#include "source/system/WakeInhibitor.h"
+#include "source/system/WakeInhibitorPort.h"
 
 namespace dish::composer {
 

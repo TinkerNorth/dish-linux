@@ -82,7 +82,9 @@ TEST_CASE("PowerLifecycleBridge::shutdown() is strictly idempotent (H6)", "[life
     };
     cbs.stopLocalPlayback = [&stopCalls](bool) { ++stopCalls; };
 
-    dish::composer::PowerLifecycleBridge bridge(nullptr, nullptr, std::move(cbs));
+    dish::composer::PowerLifecycleBridge bridge(
+        static_cast<dish::source::screen::IScreenControlTransport*>(nullptr), nullptr,
+        std::move(cbs));
     CHECK_FALSE(bridge.shutdown([&done1]() { ++done1; }));
     CHECK_FALSE(bridge.shutdown([&done2]() { ++done2; }));
     CHECK(stopCalls == 1);

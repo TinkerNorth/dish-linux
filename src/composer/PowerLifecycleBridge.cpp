@@ -4,32 +4,33 @@
 #include "composer/PowerLifecycleBridge.h"
 
 #include "Models/ScreenModels.h"
-#include "Network/WifiConnection.h"
-#include "Network/WifiConnectionManager.h"
 #include "source/connection/WakeOnLanSender.h"
 #include "source/moonlight/MoonlightManager.h"
+#include "source/screen/ScreenControlGateway.h"
 
 #include <QPointer>
 
-#include <chrono>
 #include <utility>
 
 namespace dish::composer {
 
-namespace {
-
-std::int64_t steadyNowMs() noexcept {
-    return std::chrono::duration_cast<std::chrono::milliseconds>(
-               std::chrono::steady_clock::now().time_since_epoch())
-        .count();
-}
-
-} // namespace
-
 PowerLifecycleBridge::PowerLifecycleBridge(net::WifiConnectionManager* wifi,
                                            source::moon::MoonlightManager* moonlight,
                                            Callbacks callbacks, QObject* parent)
-    : QObject(parent), wifi_(wifi), moonlight_(moonlight), callbacks_(std::move(callbacks)) {}
+    : PowerLifecycleBridge(static_cast<source::screen::IScreenControlTransport*>(nullptr),
+                           moonlight, std::move(callbacks), nullptr, parent) {
+    if (wifi != nullptr) {
+        ownedTransport_ = std::make_unique<source::screen::ScreenControlGateway>(wifi, nullptr);
+        transport_ = ownedTransport_.get();
+    }
+}
+
+PowerLifecycleBridge::PowerLifecycleBridge(source::screen::IScreenControlTransport* transport,
+                                           source::moon::MoonlightManager* moonlight,
+                                           Callbacks callbacks, const ports::IClock* clock,
+                                           QObject* parent)
+    : QObject(parent), transport_(transport), moonlight_(moonlight),
+      clock_(clock != nullptr ? clock : &defaultClock_), callbacks_(std::move(callbacks)) {}
 
 void PowerLifecycleBridge::clearSleepResume() {
     if (!sleepResumeActive_ && sleepResumeConnId_.isEmpty()) { return; }
@@ -66,17 +67,18 @@ void PowerLifecycleBridge::prepareForSleep() {
         sleepResumeAppId_ = snap.appId;
         sleepResumeWasMoonlight_ = false;
         if (callbacks_.stopLocalPlayback) { callbacks_.stopLocalPlayback(true); }
-        if (wifi_ != nullptr) {
+        if (transport_ != nullptr) {
             if (snap.speaksV8 && !snap.activeMultiStreamId.isEmpty()) {
-                wifi_->deleteScreenStream(snap.connectionId, snap.activeMultiStreamId,
-                                          /*stopApp=*/false, [](int, bool, const QString&) {});
+                transport_->deleteScreenStream(snap.connectionId, snap.activeMultiStreamId,
+                                               /*stopApp=*/false, this,
+                                               [](int, bool, const QString&) {});
             } else {
                 models::ScreenWriteRequest stopReq;
                 stopReq.video = QStringLiteral("none");
                 const QString lang =
                     callbacks_.acceptLanguage ? callbacks_.acceptLanguage() : QStringLiteral("en");
-                wifi_->writeScreen(snap.connectionId, stopReq, lang,
-                                   [](const models::ScreenResponse&) {});
+                transport_->writeScreen(snap.connectionId, stopReq, lang, this,
+                                        [](const models::ScreenResponse&) {});
             }
         }
         Q_EMIT stateChanged();
@@ -86,7 +88,7 @@ void PowerLifecycleBridge::prepareForSleep() {
 void PowerLifecycleBridge::resumeFromSleep() {
     if (sleepResumeConnId_.isEmpty()) { return; }
     sleepResumeActive_ = true;
-    sleepResumeUntilMs_ = steadyNowMs() + 12'000LL;
+    sleepResumeUntilMs_ = nowMs() + 12'000LL;
     if (sleepResumeWasMoonlight_) {
         const QString uuid = sleepResumeConnId_;
         const QString appId = sleepResumeAppId_;
@@ -98,14 +100,14 @@ void PowerLifecycleBridge::resumeFromSleep() {
             clearSleepResume();
             if (callbacks_.playMoonlightApp) { callbacks_.playMoonlightApp(uuid, appId); }
         }
-    } else if (wifi_ != nullptr) {
-        const QString mac = wifi_->macAddressFor(sleepResumeConnId_);
+    } else if (transport_ != nullptr) {
+        const QString mac = transport_->macAddressFor(sleepResumeConnId_);
         if (!mac.isEmpty()) {
-            const auto srv = wifi_->resolveKnownServer(sleepResumeConnId_);
-            source::connection::sendWakeOnLanPacket(mac, srv.has_value() ? srv->ip : QString());
+            source::connection::sendWakeOnLanPacket(mac,
+                                                    transport_->knownIpFor(sleepResumeConnId_));
         }
-        const auto* conn = wifi_->get(sleepResumeConnId_);
-        if (conn != nullptr && conn->state() == net::SessionState::Live) {
+        const auto pc = transport_->knownPc(sleepResumeConnId_);
+        if (pc.has_value() && pc->live) {
             const QString id = sleepResumeConnId_;
             const QString app =
                 sleepResumeAppId_.isEmpty() ? QStringLiteral("desktop") : sleepResumeAppId_;
@@ -118,7 +120,9 @@ void PowerLifecycleBridge::resumeFromSleep() {
 
 bool PowerLifecycleBridge::canWakePc(const QString& connectionId) const {
     if (connectionId.isEmpty()) { return false; }
-    if (wifi_ != nullptr && !wifi_->macAddressFor(connectionId).isEmpty()) { return true; }
+    if (transport_ != nullptr && !transport_->macAddressFor(connectionId).isEmpty()) {
+        return true;
+    }
     if (moonlight_ != nullptr) {
         if (const auto row = moonlight_->row(connectionId);
             row.has_value() && !row->macAddress.isEmpty()) {
@@ -130,15 +134,15 @@ bool PowerLifecycleBridge::canWakePc(const QString& connectionId) const {
 
 bool PowerLifecycleBridge::isWakingPc(const QString& connectionId) const {
     const auto it = wakeRecords_.constFind(connectionId);
-    return it != wakeRecords_.constEnd() && it->wakingUntilMs > steadyNowMs();
+    return it != wakeRecords_.constEnd() && it->wakingUntilMs > nowMs();
 }
 
 bool PowerLifecycleBridge::wakePc(const QString& connectionId, const QString& andPlayAppId) {
     QString mac;
     QString ip;
-    if (wifi_ != nullptr) {
-        mac = wifi_->macAddressFor(connectionId);
-        if (const auto srv = wifi_->resolveKnownServer(connectionId)) { ip = srv->ip; }
+    if (transport_ != nullptr) {
+        mac = transport_->macAddressFor(connectionId);
+        ip = transport_->knownIpFor(connectionId);
     }
     if (mac.isEmpty() && moonlight_ != nullptr) {
         if (const auto row = moonlight_->row(connectionId)) {
@@ -150,39 +154,35 @@ bool PowerLifecycleBridge::wakePc(const QString& connectionId, const QString& an
     if (!source::connection::sendWakeOnLanPacket(mac, ip)) { return false; }
 
     WakeRecord& rec = wakeRecords_[connectionId];
-    rec.wakingUntilMs = steadyNowMs() + 35'000LL;
+    rec.wakingUntilMs = nowMs() + 35'000LL;
     if (!andPlayAppId.isEmpty()) { rec.wakePlayAppId = andPlayAppId; }
-    if (wifi_ != nullptr) {
-        if (const auto srv = wifi_->resolveKnownServer(connectionId)) {
-            wifi_->connectTo(*srv, net::ConnectIntent::UserInitiated);
-        }
-    }
+    if (transport_ != nullptr) { transport_->connectIfKnown(connectionId); }
     Q_EMIT stateChanged();
     return true;
 }
 
 bool PowerLifecycleBridge::putPcToSleep(const QString& connectionId) {
-    if (wifi_ == nullptr || connectionId.isEmpty()) { return false; }
+    if (transport_ == nullptr || connectionId.isEmpty()) { return false; }
     if (callbacks_.activePlayback) {
         const auto snap = callbacks_.activePlayback();
         if (snap.isSatellite && snap.connectionId == connectionId && callbacks_.stopLocalPlayback) {
             callbacks_.stopLocalPlayback(true);
         }
     }
-    QPointer<PowerLifecycleBridge> self(this);
-    return wifi_->putHostToSleep(connectionId,
-                                 [self, connectionId](int status, bool reachable, const QString&) {
-                                     auto* const s = self.data();
-                                     if (s == nullptr) { return; }
-                                     HostSleepOutcome outcome = HostSleepOutcome::Failed;
-                                     if (reachable && status >= 200 && status <= 299) {
-                                         outcome = HostSleepOutcome::Succeeded;
-                                     } else if (status == 403) {
-                                         outcome = HostSleepOutcome::ForbiddenOnHost;
-                                     }
-                                     Q_EMIT s->hostSleepCompleted(connectionId, outcome);
-                                     Q_EMIT s->stateChanged();
-                                 });
+    return transport_->putHostToSleep(connectionId, this,
+                                      [self = QPointer<PowerLifecycleBridge>(this),
+                                       connectionId](int status, bool reachable, const QString&) {
+                                          auto* const s = self.data();
+                                          if (s == nullptr) { return; }
+                                          HostSleepOutcome outcome = HostSleepOutcome::Failed;
+                                          if (reachable && status >= 200 && status <= 299) {
+                                              outcome = HostSleepOutcome::Succeeded;
+                                          } else if (status == 403) {
+                                              outcome = HostSleepOutcome::ForbiddenOnHost;
+                                          }
+                                          Q_EMIT s->hostSleepCompleted(connectionId, outcome);
+                                          Q_EMIT s->stateChanged();
+                                      });
 }
 
 bool PowerLifecycleBridge::onPcBecameLive(const QString& connectionId) {
@@ -208,7 +208,7 @@ bool PowerLifecycleBridge::onPcBecameLive(const QString& connectionId) {
 }
 
 bool PowerLifecycleBridge::tickTimeouts() {
-    const std::int64_t now = steadyNowMs();
+    const std::int64_t now = nowMs();
     bool changed = false;
     for (auto& rec : wakeRecords_) {
         if (rec.wakingUntilMs > 0 && now >= rec.wakingUntilMs) {
@@ -245,14 +245,15 @@ bool PowerLifecycleBridge::shutdown(std::function<void()> onDispatchedDone) {
     clearSleepResume();
     if (callbacks_.stopLocalPlayback) { callbacks_.stopLocalPlayback(true); }
 
-    if (wifi_ != nullptr && snap.isSatellite && !snap.connectionId.isEmpty()) {
+    if (transport_ != nullptr && snap.isSatellite && !snap.connectionId.isEmpty()) {
         // MS-LIN-05: on Protocol v8 streams, leave cleanly via
         // DELETE /api/screen/streams/:id?stopApp=false so quitting Dish never
         // kills a shared game for other viewers.
         if (snap.speaksV8 && !snap.activeMultiStreamId.isEmpty()) {
-            wifi_->deleteScreenStream(
+            transport_->deleteScreenStream(
                 snap.connectionId, snap.activeMultiStreamId,
-                /*stopApp=*/false, [cb = std::move(onDispatchedDone)](int, bool, const QString&) {
+                /*stopApp=*/false, nullptr,
+                [cb = std::move(onDispatchedDone)](int, bool, const QString&) {
                     if (cb) { cb(); }
                 });
             return true;
@@ -263,10 +264,11 @@ bool PowerLifecycleBridge::shutdown(std::function<void()> onDispatchedDone) {
         if (stopReq.video.has_value() || stopReq.audio.has_value()) {
             const QString lang =
                 callbacks_.acceptLanguage ? callbacks_.acceptLanguage() : QStringLiteral("en");
-            wifi_->writeScreen(snap.connectionId, stopReq, lang,
-                               [cb = std::move(onDispatchedDone)](const models::ScreenResponse&) {
-                                   if (cb) { cb(); }
-                               });
+            transport_->writeScreen(
+                snap.connectionId, stopReq, lang, nullptr,
+                [cb = std::move(onDispatchedDone)](const models::ScreenResponse&) {
+                    if (cb) { cb(); }
+                });
             return true;
         }
     }

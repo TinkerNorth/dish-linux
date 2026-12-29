@@ -329,6 +329,14 @@ set(DISH_TEST_SOURCES
     test_desktop_input_map.cpp
     test_architecture_purity.cpp
     test_app_model_lifecycle.cpp
+    test_screen_transient_clock.cpp
+    test_screen_session_registry.cpp
+    test_cast_session_coordinator.cpp
+    test_power_lifecycle_bridge.cpp
+    test_sound_alone_and_telemetry.cpp
+    test_app_library_coordinator.cpp
+    test_audio_video_settings_controller.cpp
+    test_stream_command_and_reconciler.cpp
     test_multi_stream_session_reducer.cpp
     test_play_overlay_stack.cpp
     test_audio_video_settings_reducer.cpp
@@ -342,6 +350,10 @@ add_executable(DishTests ${DISH_TEST_SOURCES})
 target_link_libraries(DishTests
     PRIVATE
         dish_app_qml
+        Qt6::Gui
+        Qt6::Network
+        Qt6::DBus
+        Qt6::Concurrent
         OpenSSL::Crypto
         Catch2::Catch2
         dish_warnings)
@@ -448,6 +460,7 @@ if(DISH_LOCK_STATS)
     target_link_libraries(DishLockLawTests
         PRIVATE
             dish_app_qml
+            Qt6::Network
             Catch2::Catch2
             dish_warnings)
     catch_discover_tests(DishLockLawTests PROPERTIES SKIP_RETURN_CODE 4)
@@ -492,6 +505,7 @@ if(DISH_SANITIZER STREQUAL "" AND NOT DISH_LOCK_STATS)
                 dish_app_qml
                 dish_kit_face
                 dish_kit_faceplugin
+                Qt6::DBus
                 Qt6::Quick
                 Qt6::Qml
                 Qt6::QuickControls2
@@ -523,6 +537,7 @@ add_executable(DishCoreTests
     test_update_machine.cpp
     test_capture_mode.cpp
     test_sdl_motion_convert.cpp
+    test_screen_transient_clock.cpp
     test_multi_stream_session_reducer.cpp)
 set_target_properties(DishCoreTests PROPERTIES AUTOMOC OFF AUTORCC OFF)
 target_link_libraries(DishCoreTests

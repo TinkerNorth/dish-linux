@@ -292,6 +292,7 @@ set(DISH_PURE_CORE_SOURCES
     src/core/moonlight/MoonlightRtp.cpp
     src/core/moonlight/PunktfunkTransportAdapter.h
     # Protocol 6 screen, sound and apps: pure Qt-free C++20 media core.
+    src/core/ports/IClock.h
     src/core/screen/Secret.h
     src/core/screen/Gf256.h
     src/core/screen/Gf256.cpp
@@ -319,6 +320,7 @@ set(DISH_PURE_CORE_SOURCES
     src/core/screen/SoundDecoder.cpp
     src/core/screen/HdrColorMath.h
     src/core/screen/ScreenTelemetry.h
+    src/core/screen/ScreenTransientClock.h
     src/core/screen/ScreenDecisions.h
     src/core/screen/StreamQuickSettings.h
     src/core/screen/AppLibraryLogic.h
@@ -463,6 +465,8 @@ set(DISH_PURE_CORE_SOURCES
     src/core/reducer/SlotPathFields.h
     src/core/reducer/UpdateMachine.h
     src/core/reducer/UpdateMachine.cpp
+    src/core/reducer/ScreenRestartBackoff.h
+    src/core/reducer/ScreenSessionReducer.h
     src/core/reducer/BluetoothRadioState.h)
 
 set(DISH_IO_SOURCES
@@ -504,6 +508,10 @@ set(DISH_IO_SOURCES
     src/repository/RumblePreferenceRepository.cpp
     src/repository/AudioPreferenceRepository.h
     src/repository/AudioPreferenceRepository.cpp
+    src/repository/OfflineAppLibraryRepository.h
+    src/repository/OfflineAppLibraryRepository.cpp
+    src/repository/AppFavoritesRepository.h
+    src/repository/AppFavoritesRepository.cpp
     src/repository/TouchpadModeRepository.h
     src/source/controllerdb/ControllerDbJson.h
     src/source/controllerdb/ControllerDbJson.cpp
@@ -546,6 +554,8 @@ set(DISH_IO_SOURCES
     src/source/connection/ParallelHostProbe.cpp
     src/source/connection/WakeOnLanSender.h
     src/source/connection/WakeOnLanSender.cpp
+    src/source/net/PeerLinkProbe.h
+    src/source/net/PeerLinkProbe.cpp
     src/source/moonlight/MoonlightLog.h
     src/source/moonlight/MoonlightLog.cpp
     src/source/moonlight/MoonlightHttp.h
@@ -632,6 +642,10 @@ set(DISH_IO_SOURCES
     src/source/screen/ScreenAudioOutput.cpp
     src/source/screen/ScreenMpris.h
     src/source/screen/ScreenMpris.cpp
+    src/source/screen/IScreenControlTransport.h
+    src/source/screen/IScreenMediaViewerPort.h
+    src/source/screen/ScreenControlGateway.h
+    src/source/screen/ScreenControlGateway.cpp
     src/source/screen/AppArtCache.h
     src/source/screen/AppArtCache.cpp
     src/source/inputrate/SlotInputRates.h
@@ -652,8 +666,12 @@ set(DISH_IO_SOURCES
     src/source/system/SecretServiceStore.cpp
     src/source/system/SingleInstance.h
     src/source/system/SingleInstance.cpp
+    src/source/system/DisplayTopologySource.h
+    src/source/system/DisplayTopologySource.cpp
+    src/source/system/SleepMonitorPort.h
     src/source/system/SleepMonitor.h
     src/source/system/SleepMonitor.cpp
+    src/source/system/WakeInhibitorPort.h
     src/source/system/WakeInhibitor.h
     src/source/system/WakeInhibitor.cpp
     src/source/system/WindowActivator.h
@@ -717,6 +735,11 @@ set(DISH_COMPOSER_SOURCES
     src/composer/BackgroundCoordinator.cpp
     src/composer/SleepCoordinator.h
     src/composer/SleepCoordinator.cpp
+    src/composer/MultiStreamTypes.h
+    src/composer/StreamTelemetryCollector.h
+    src/composer/StreamTelemetryCollector.cpp
+    src/composer/SoundAloneMediaBridge.h
+    src/composer/SoundAloneMediaBridge.cpp
     src/composer/MediaPipelineSupervisor.h
     src/composer/MediaPipelineSupervisor.cpp
     src/composer/AudioVideoSettingsController.h
@@ -727,6 +750,20 @@ set(DISH_COMPOSER_SOURCES
     src/composer/InputOwnershipCoordinator.cpp
     src/composer/PowerLifecycleBridge.h
     src/composer/PowerLifecycleBridge.cpp
+    src/composer/ScreenSessionRegistry.h
+    src/composer/ScreenSessionRegistry.cpp
+    src/composer/CastSessionCoordinator.h
+    src/composer/CastSessionCoordinator.cpp
+    src/composer/MoonlightPlayCoordinator.h
+    src/composer/MoonlightPlayCoordinator.cpp
+    src/composer/PlayStateProjector.h
+    src/composer/PlayStateProjector.cpp
+    src/composer/ActivePlayProjector.cpp
+    src/composer/StreamLifecycleReconciler.h
+    src/composer/StreamLifecycleReconciler.cpp
+    src/composer/ScreenSessionCommandExecutor.h
+    src/composer/ScreenSessionCommandExecutor.cpp
+    src/composer/LiveReconfigureExecutor.cpp
     src/composer/MultiStreamController.h
     src/composer/MultiStreamController.cpp
     src/composer/CatalogComposer.h
@@ -857,8 +894,8 @@ target_link_libraries(dish_pure_core
         dish_optimized)
 
 # Layer 2: dish_io (Models, Util, repository, source, Network, Input, update, Sentry)
-# Non-Core Qt links stay PUBLIC during C1-C2 (guarded by check-architecture.py)
-# and flip PRIVATE in C3 once composer/ is fully decoupled (ERR-R4-09).
+# Non-Core Qt modules are strictly PRIVATE so dish_composer (Layer 3) can ONLY
+# compile against Qt6::Core (ERR-R4-09 mechanical CMake firewall).
 add_library(dish_io STATIC ${DISH_IO_SOURCES})
 target_compile_definitions(dish_io PRIVATE
     DISH_SENTRY_DSN="${DISH_SENTRY_DSN}"
@@ -879,13 +916,13 @@ target_link_libraries(dish_io
     PUBLIC
         dish_pure_core
         Qt6::Core
+        PkgConfig::SDL2
+        PkgConfig::OPUS
+    PRIVATE
         Qt6::Network
         Qt6::Gui
         Qt6::DBus
         Qt6::Concurrent
-        PkgConfig::SDL2
-        PkgConfig::OPUS
-    PRIVATE
         OpenSSL::Crypto
         dish_enet
         dish_pw_bridge
@@ -895,7 +932,7 @@ target_link_libraries(dish_io
         dish_hardened
         dish_optimized)
 
-# Layer 3: dish_composer (pure typed C++ coordinators/composers/controllers)
+# Layer 3: dish_composer (pure typed C++ coordinators/composers/controllers — Qt6::Core ONLY)
 add_library(dish_composer STATIC ${DISH_COMPOSER_SOURCES})
 target_link_libraries(dish_composer
     PUBLIC
@@ -916,7 +953,9 @@ target_link_libraries(dish_app_qml
         dish_io
         Qt6::Core
         Qt6::Gui
+        Qt6::DBus
     PRIVATE
+        Qt6::Network
         dish_warnings
         dish_strict
         dish_hardened
@@ -947,9 +986,9 @@ set_target_properties(Dish PROPERTIES OUTPUT_NAME dish)
 if(DISH_QML_AOT_CPP)
     # Apply strict first-party warnings only to first-party UI sources when
     # qmlcachegen generates C++ AOT translation units on the Dish target.
-    target_link_libraries(Dish PRIVATE dish_app_qml Qt6::Gui Qt6::Svg dish_hardened dish_optimized)
+    target_link_libraries(Dish PRIVATE dish_app_qml Qt6::Gui Qt6::DBus Qt6::Svg dish_hardened dish_optimized)
 else()
-    target_link_libraries(Dish PRIVATE dish_app_qml Qt6::Gui Qt6::Svg dish_warnings dish_strict dish_hardened dish_optimized)
+    target_link_libraries(Dish PRIVATE dish_app_qml Qt6::Gui Qt6::DBus Qt6::Svg dish_warnings dish_strict dish_hardened dish_optimized)
 endif()
 # Debug information for the symbol upload in release.yml across all 4 layer libs
 # and Dish (ERR-R4-11).

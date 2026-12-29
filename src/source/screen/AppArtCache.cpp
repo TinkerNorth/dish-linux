@@ -4,22 +4,30 @@
 #include "source/screen/AppArtCache.h"
 
 #include "core/screen/AppLibraryLogic.h"
+#include "core/thread/WorkerWake.h"
 
 #include <QBuffer>
+#include <QCache>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
+#include <QImage>
 #include <QImageReader>
 #include <QSaveFile>
 #include <QSet>
+#include <QSize>
 #include <QStandardPaths>
 #include <QUrl>
 
 #include <algorithm>
+#include <atomic>
 #include <limits>
+#include <mutex>
+#include <thread>
 #include <vector>
 
 namespace dish::source::screen {
@@ -83,6 +91,37 @@ QImage decodeImageBytes(const QByteArray& bytes, const QSize& requestedSize) {
 }
 
 } // namespace
+
+struct AppArtCache::SharedState {
+    struct EntryMeta {
+        QString hashKey;
+        QString etag;
+        QString aspect;
+        std::uint64_t revision = 0ULL;
+        bool presentOnDisk = false;
+    };
+
+    QString cacheDir;
+    std::size_t maxDiskBytes = kDefaultMaxDiskBytes;
+
+    mutable std::mutex mutex;
+    QCache<QString, QImage> imageCache;
+    QHash<QString, EntryMeta> entries;
+    std::uint64_t purgeGeneration = 0ULL;
+    std::size_t writesSinceEviction = 0U;
+    std::size_t bytesWrittenSinceEviction = 0U;
+
+    std::mutex workerLifecycleMutex;
+    std::thread evictWorker;
+    std::atomic<bool> workerStarted{false};
+    std::atomic<bool> evictionPending{false};
+    std::atomic<bool> evictionRunning{false};
+    std::atomic<bool> shuttingDown{false};
+    dish::thread::WorkerWake evictWake;
+    mutable dish::thread::WorkerWake idleWake;
+};
+
+QString AppArtCache::cacheDir() const { return state_->cacheDir; }
 
 AppArtCache::AppArtCache(QString cacheDir, std::size_t maxMemoryBytes, std::size_t maxDiskBytes)
     : state_(std::make_shared<SharedState>()) {
@@ -240,7 +279,7 @@ bool AppArtCache::put(const QString& connectionId, const QString& appId, const Q
         if (state_->purgeGeneration != startGen) {
             purgedMidWrite = true;
         } else {
-            EntryMeta& meta = state_->entries[logical];
+            SharedState::EntryMeta& meta = state_->entries[logical];
             meta.hashKey = hash;
             meta.etag = etag;
             if (!aspect.isEmpty()) { meta.aspect = aspect; }
@@ -321,7 +360,7 @@ QImage AppArtCache::loadImage(const QString& connectionId, const QString& appId,
 
     {
         std::lock_guard<std::mutex> lock(state_->mutex);
-        EntryMeta& meta = state_->entries[logical];
+        SharedState::EntryMeta& meta = state_->entries[logical];
         meta.hashKey = hash;
         meta.presentOnDisk = true;
         // Re-check latest revision in case a concurrent put() raced our disk read.

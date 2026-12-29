@@ -4,6 +4,7 @@
 #include "source/system/ThreadPriority.h"
 
 #include <QDBusConnection>
+#include <QDBusMessage>
 #include <QLoggingCategory>
 #include <QVariant>
 

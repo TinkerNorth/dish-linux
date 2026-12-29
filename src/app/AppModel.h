@@ -32,6 +32,7 @@
 #include "repository/AudioPreferenceRepository.h"
 #include "repository/DeadzoneRepository.h"
 #include "repository/MotionPreferenceRepository.h"
+#include "repository/OfflineAppLibraryRepository.h"
 #include "repository/RumblePreferenceRepository.h"
 #include "core/input/UsbReportParsers.h"
 #include "core/model/Protocol.h"
@@ -86,8 +87,10 @@
 #include "source/store/ThemePreferenceStore.h"
 #include "source/store/UpdatePreferenceStore.h"
 #include "source/store/UsbPathPreferenceStore.h"
+#include "source/screen/ScreenControlGateway.h"
 #include "source/system/BackgroundPortal.h"
 #include "source/system/DiagnosticsHandoff.h"
+#include "source/system/DisplayTopologySource.h"
 #include "source/system/MachineIdentity.h"
 #include "source/system/SleepMonitor.h"
 #include "source/system/ThreadPriority.h"
@@ -871,6 +874,21 @@ class AppModel : public QObject {
     composer::RumbleSwitchController rumbleSwitchController_{
         rumbleEnabledStore_.state(), [this](const QString& slotId) { stopMotors(slotId); }};
     std::unique_ptr<composer::ControllerDbCoordinator> controllerDbCoordinator_;
+    // Flat streaming collaborators owned directly in acyclic order (H8).
+    std::unique_ptr<source::screen::ScreenControlGateway> screenTransport_;
+    std::unique_ptr<source::system::DisplayTopologySource> displayTopology_;
+    std::unique_ptr<repository::OfflineAppLibraryRepository> offlineAppLibraryRepo_;
+    arch::Observable<composer::ActivePlayTarget> activePlayTarget_{composer::ActivePlayTarget{}};
+    std::unique_ptr<composer::ScreenSessionRegistry> screenRegistry_;
+    std::unique_ptr<composer::CastSessionCoordinator> castCoordinator_;
+    std::unique_ptr<composer::PowerLifecycleBridge> powerBridge_;
+    std::unique_ptr<composer::MediaPipelineSupervisor> mediaSupervisor_;
+    std::unique_ptr<composer::MoonlightPlayCoordinator> moonlightPlay_;
+    std::unique_ptr<composer::AudioVideoSettingsController> audioVideoSettings_;
+    std::unique_ptr<composer::AppLibraryCoordinator> appLibrary_;
+    std::unique_ptr<composer::InputOwnershipCoordinator> inputOwnership_;
+    std::unique_ptr<composer::StreamLifecycleReconciler> streamReconciler_;
+    std::unique_ptr<composer::ScreenSessionCommandExecutor> streamCommandExecutor_;
     std::unique_ptr<composer::MultiStreamController> multiStream_;
     std::unique_ptr<composer::FeedbackBenchCoordinator> bench_;
     std::unique_ptr<composer::QtBenchClock> benchClock_;
