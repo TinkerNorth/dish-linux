@@ -9,11 +9,11 @@
 #include "core/ports/IClock.h"
 
 #include <QObject>
+#include <QPointer>
 #include <QTimer>
 
 #include <algorithm>
 #include <cstdint>
-#include <memory>
 #include <unordered_map>
 #include <utility>
 
@@ -42,42 +42,51 @@ class QtTimerScheduler final : public QObject, public ports::ITimerScheduler {
         if (!handle.valid()) { return; }
         const auto it = timers_.find(handle.id);
         if (it == timers_.end()) { return; }
-        if (it->second != nullptr) { it->second->stop(); }
+        QPointer<QTimer> timer = it->second;
         timers_.erase(it);
+        if (timer != nullptr) {
+            timer->stop();
+            timer->disconnect(this);
+            timer->deleteLater();
+        }
     }
 
     void cancelAll() {
-        for (auto& [id, timer] : timers_) {
-            static_cast<void>(id);
-            if (timer != nullptr) { timer->stop(); }
-        }
+        auto timers = std::move(timers_);
         timers_.clear();
+        for (auto& [id, timer] : timers) {
+            static_cast<void>(id);
+            if (timer != nullptr) {
+                timer->stop();
+                timer->disconnect(this);
+                timer->deleteLater();
+            }
+        }
     }
 
   private:
     ports::TimerHandle createTimer(std::int64_t ms, bool singleShot, std::function<void()> fn) {
         const std::uint64_t id = ++nextId_;
-        auto timer = std::make_unique<QTimer>(nullptr);
+        auto* timer = new QTimer(this);
         timer->setSingleShot(singleShot);
         timer->setInterval(static_cast<int>(std::clamp<std::int64_t>(ms, 0, 2'147'483'647LL)));
-        QTimer* raw = timer.get();
-        timers_.emplace(id, std::move(timer));
-        QObject::connect(raw, &QTimer::timeout, this,
+        timers_.emplace(id, QPointer<QTimer>(timer));
+        QObject::connect(timer, &QTimer::timeout, this,
                          [this, id, singleShot, cb = std::move(fn)]() mutable {
                              if (singleShot) {
                                  auto localCb = std::move(cb);
-                                 timers_.erase(id);
+                                 cancel(ports::TimerHandle{id});
                                  if (localCb) { localCb(); }
                                  return;
                              }
                              if (cb) { cb(); }
                          });
-        raw->start();
+        timer->start();
         return ports::TimerHandle{id};
     }
 
     std::uint64_t nextId_ = 0ULL;
-    std::unordered_map<std::uint64_t, std::unique_ptr<QTimer>> timers_;
+    std::unordered_map<std::uint64_t, QPointer<QTimer>> timers_;
 };
 
 } // namespace dish::composer

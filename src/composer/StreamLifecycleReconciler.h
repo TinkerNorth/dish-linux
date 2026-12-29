@@ -70,6 +70,9 @@ class StreamLifecycleReconciler : public QObject {
 
   private:
     dish::screen::ScreenSnapshot snapshotFor(const QString& connectionId) const;
+    void reconcileStartOrKeep(const QString& connectionId, const models::ScreenStateDto& state,
+                              const dish::screen::ScreenSnapshot& snap, bool activeForThisPc,
+                              std::uint32_t currentId);
     void stopSatelliteLocally();
 
     net::WifiConnectionManager* wifi_ = nullptr;

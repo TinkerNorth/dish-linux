@@ -6,6 +6,8 @@
 #include "composer/PowerLifecycleBridge.h"
 #include "source/moonlight/MoonlightManager.h"
 
+#include <QSignalBlocker>
+
 namespace dish::composer {
 
 MoonlightPlayCoordinator::MoonlightPlayCoordinator(
@@ -40,6 +42,11 @@ MoonlightPlayCoordinator::MoonlightPlayCoordinator(
                              Q_EMIT stateChanged();
                          });
     }
+}
+
+MoonlightPlayCoordinator::~MoonlightPlayCoordinator() {
+    const QSignalBlocker block(this);
+    if (!activeHostUuid_.isEmpty() || isPlayOpen()) { stopPlay(/*clearExchange=*/false); }
 }
 
 bool MoonlightPlayCoordinator::isPlayOpen() const noexcept {

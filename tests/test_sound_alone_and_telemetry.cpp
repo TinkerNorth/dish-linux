@@ -136,3 +136,27 @@ TEST_CASE("StreamTelemetryCollector merges metadata, rolling loss window, and cu
     CHECK(outCursor.x == 100);
     CHECK(outCursor.y == 200);
 }
+
+TEST_CASE("SoundAloneMediaBridge clears external media control handlers on destruction",
+          "[composer][media][soundalone][lifecycle]") {
+    FakeClock clock(100'000);
+    FakeSystemMediaControls controls;
+    int raiseCount = 0;
+    {
+        SoundAloneMediaBridge bridge(&clock, &controls);
+        bridge.setRaiseWindowHandler([&] { ++raiseCount; });
+        SoundAloneMediaBridge::ActiveMediaInfo soundOnly;
+        soundOnly.active = true;
+        soundOnly.hasVideo = false;
+        soundOnly.hasAudio = true;
+        soundOnly.connectionId = QStringLiteral("pc-1");
+        bridge.syncState(soundOnly);
+        controls.triggerRaise();
+        CHECK(raiseCount == 1);
+    }
+    // Bridge destroyed: firing any callback on the surviving port must be a safe no-op.
+    controls.triggerPlay();
+    controls.triggerPause();
+    controls.triggerRaise();
+    CHECK(raiseCount == 1);
+}

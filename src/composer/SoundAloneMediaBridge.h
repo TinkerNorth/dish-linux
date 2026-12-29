@@ -38,7 +38,7 @@ class SoundAloneMediaBridge : public QObject {
     SoundAloneMediaBridge(const ports::IClock* clock = nullptr,
                           source::screen::ISystemMediaControlsPort* mediaControls = nullptr,
                           QObject* parent = nullptr);
-    ~SoundAloneMediaBridge() override = default;
+    ~SoundAloneMediaBridge() override;
 
     SoundAloneMediaBridge(const SoundAloneMediaBridge&) = delete;
     SoundAloneMediaBridge& operator=(const SoundAloneMediaBridge&) = delete;

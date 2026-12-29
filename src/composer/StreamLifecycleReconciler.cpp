@@ -95,43 +95,50 @@ void StreamLifecycleReconciler::reconcileStream(const QString& connectionId,
         if (activeForThisPc) { stopSatelliteLocally(); }
         break;
     case dish::screen::ViewerStep::StartOrKeep:
-        if (activeForThisPc && state.stream.has_value() && currentId == state.stream->id) {
-            bool decFailed = false;
-            bool audFailed = false;
-            media_->reconcileActiveStreamMedia(connectionId, state, decFailed, audFailed);
-            if (decFailed) {
-                auto& entry = registry_->ensure(connectionId);
-                entry.localPictureEnd = dish::screen::PlayEndKind::CouldNotShow;
-                entry.localEndingSinceMs = registry_->nowMs();
-                if (callbacks_.sendSparseWrite) {
-                    callbacks_.sendSparseWrite(
-                        connectionId,
-                        dish::screen::screenWriteFor(dish::screen::PlayAct::LeavePlaySurface, snap),
-                        false);
-                }
-            }
-            if (audFailed) {
-                if (!media_->hasActiveVideo()) {
-                    registry_->emitSoundEnding(dish::screen::SoundEndNotice::CouldNotPlay);
-                    if (callbacks_.sendSparseWrite) {
-                        callbacks_.sendSparseWrite(
-                            connectionId,
-                            dish::screen::screenWriteFor(dish::screen::PlayAct::SystemStoppedSound,
-                                                         snap),
-                            false);
-                    }
-                } else {
-                    registry_->ensure(connectionId).soundFailedUntilMs =
-                        registry_->nowMs() + dish::screen::kPlayBannerTransientMs;
-                }
-            }
-        } else if (state.stream.has_value()) {
-            startStreamFromDto(connectionId, *state.stream);
-        }
+        reconcileStartOrKeep(connectionId, state, snap, activeForThisPc, currentId);
         break;
     case dish::screen::ViewerStep::ReopenNewStream:
         if (state.stream.has_value()) { startStreamFromDto(connectionId, *state.stream); }
         break;
+    }
+}
+
+void StreamLifecycleReconciler::reconcileStartOrKeep(const QString& connectionId,
+                                                     const models::ScreenStateDto& state,
+                                                     const dish::screen::ScreenSnapshot& snap,
+                                                     bool activeForThisPc,
+                                                     std::uint32_t currentId) {
+    if (activeForThisPc && state.stream.has_value() && currentId == state.stream->id) {
+        bool decFailed = false;
+        bool audFailed = false;
+        media_->reconcileActiveStreamMedia(connectionId, state, decFailed, audFailed);
+        if (decFailed) {
+            auto& entry = registry_->ensure(connectionId);
+            entry.localPictureEnd = dish::screen::PlayEndKind::CouldNotShow;
+            entry.localEndingSinceMs = registry_->nowMs();
+            if (callbacks_.sendSparseWrite) {
+                callbacks_.sendSparseWrite(
+                    connectionId,
+                    dish::screen::screenWriteFor(dish::screen::PlayAct::LeavePlaySurface, snap),
+                    false);
+            }
+        }
+        if (audFailed) {
+            if (!media_->hasActiveVideo()) {
+                registry_->emitSoundEnding(dish::screen::SoundEndNotice::CouldNotPlay);
+                if (callbacks_.sendSparseWrite) {
+                    callbacks_.sendSparseWrite(connectionId,
+                                               dish::screen::screenWriteFor(
+                                                   dish::screen::PlayAct::SystemStoppedSound, snap),
+                                               false);
+                }
+            } else {
+                registry_->ensure(connectionId).soundFailedUntilMs =
+                    registry_->nowMs() + dish::screen::kPlayBannerTransientMs;
+            }
+        }
+    } else if (state.stream.has_value()) {
+        startStreamFromDto(connectionId, *state.stream);
     }
 }
 

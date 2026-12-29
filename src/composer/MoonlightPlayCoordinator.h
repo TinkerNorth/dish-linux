@@ -40,7 +40,7 @@ class MoonlightPlayCoordinator : public QObject {
                              source::screen::VideoFrameExchange* frameExchange,
                              const source::screen::VideoCapabilities* videoCaps,
                              QObject* parent = nullptr);
-    ~MoonlightPlayCoordinator() override = default;
+    ~MoonlightPlayCoordinator() override;
 
     MoonlightPlayCoordinator(const MoonlightPlayCoordinator&) = delete;
     MoonlightPlayCoordinator& operator=(const MoonlightPlayCoordinator&) = delete;

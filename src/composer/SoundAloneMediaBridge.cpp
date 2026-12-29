@@ -57,6 +57,10 @@ SoundAloneMediaBridge::SoundAloneMediaBridge(
     }
 }
 
+SoundAloneMediaBridge::~SoundAloneMediaBridge() {
+    if (mediaControls_ != nullptr) { mediaControls_->setHandlers({}, {}, {}); }
+}
+
 std::int64_t SoundAloneMediaBridge::nowMs() const noexcept { return clock_->nowMs(); }
 
 void SoundAloneMediaBridge::applyControlsState(source::screen::MprisSoundState state) {
