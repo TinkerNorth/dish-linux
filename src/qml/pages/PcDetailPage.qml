@@ -923,11 +923,26 @@ Kit.Page {
 
                                         Kit.OutlineButton {
                                             size: Kit.DishButton.Small
-                                            text: qsTr("Play")
+                                            text: {
+                                                const cta = String(page.screenSection.primaryCta || "play");
+                                                if (cta === "returnToStream")
+                                                    return qsTr("Return to stream");
+                                                if (cta === "joinStream")
+                                                    return qsTr("Join stream");
+                                                return qsTr("Play");
+                                            }
                                             enabled: page.screenSection.tilesEnabled === true
-                                            onClicked: App.playScreenApp(
-                                                           page.connectionId,
-                                                           String(screenAppRow.modelData.appId || ""))
+                                            onClicked: {
+                                                const aid = String(screenAppRow.modelData.appId || "");
+                                                if (App.supportsMultiStream(page.connectionId)
+                                                    && Boolean(page.screenSection.hasOtherViewer)
+                                                    && page.shellApi) {
+                                                    page.shellApi.openMultiStreamJoin(
+                                                        page.connectionId, page.detail.label, aid);
+                                                } else {
+                                                    App.playScreenApp(page.connectionId, aid);
+                                                }
+                                            }
                                         }
                                     }
                                 }

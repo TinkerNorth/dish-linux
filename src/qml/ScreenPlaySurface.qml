@@ -33,7 +33,10 @@ Rectangle {
     readonly property bool hasPicture: videoItem.hasFrame
     readonly property int videoWidth: videoItem.videoWidth
     readonly property int videoHeight: videoItem.videoHeight
-    readonly property bool forwardPointer: surface.desktopMode && !surface.overlayOpen
+    // DESK-EDGE-21: Pointer forwarding activates in Desktop Mode OR whenever
+    // FPS pointer lock is active in Game Mode, and suspends while Play chrome is open.
+    readonly property bool forwardPointer: (surface.desktopMode || App.pointerLocked)
+                                           && !surface.overlayOpen
 
     signal cursorActivity()
     signal pointerPressed()
@@ -122,7 +125,7 @@ Rectangle {
         acceptedButtons: surface.forwardPointer
             ? (Qt.LeftButton | Qt.RightButton | Qt.MiddleButton | Qt.BackButton | Qt.ForwardButton)
             : Qt.LeftButton
-        cursorShape: surface.hideCursor ? Qt.BlankCursor : Qt.ArrowCursor
+        cursorShape: (surface.hideCursor || App.pointerLocked) ? Qt.BlankCursor : Qt.ArrowCursor
 
         onPositionChanged: function (mouse) {
             surface.cursorActivity();
@@ -183,7 +186,7 @@ Rectangle {
         }
 
         onClicked: {
-            if (surface.forwardPointer)
+            if (surface.forwardPointer || App.pointerLocked)
                 return;
             if (surface.singleClickDebounceMs <= 0)
                 surface.pictureSingleClicked();
@@ -192,7 +195,7 @@ Rectangle {
         }
 
         onDoubleClicked: {
-            if (surface.forwardPointer)
+            if (surface.forwardPointer || App.pointerLocked)
                 return;
             singleClickTimer.stop();
             surface.toggleFullscreenRequested();

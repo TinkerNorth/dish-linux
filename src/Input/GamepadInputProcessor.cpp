@@ -173,6 +173,10 @@ void GamepadInputProcessor::publish(DeviceIndex index, const DeviceState& state)
     }
     r->gamepadEvents.fetch_add(1, std::memory_order_relaxed);
     telEvents_.fetch_add(1, std::memory_order_relaxed);
+    if (const NavObserverFn obs = navObserverFn_.load(std::memory_order_acquire); obs != nullptr) {
+        if (obs(navObserverCtx_.load(std::memory_order_relaxed), index, filtered)) { return; }
+    }
+    if (pauseRemoteGamepad_.load(std::memory_order_acquire)) { return; }
     if (r->forwarded && r->lastForwarded == filtered) { return; }
     r->forwarded = true;
     r->lastForwarded = filtered;
@@ -211,6 +215,7 @@ bool GamepadInputProcessor::publishMotionAt(DeviceIndex index, const MotionSampl
     r->motion.store(sample);
     r->seen.store(r->seen.load(std::memory_order_relaxed) | kSeenMotion, std::memory_order_release);
     r->seq.endWrite();
+    if (pauseRemoteGamepad_.load(std::memory_order_acquire)) { return false; }
     r->motionEvents.fetch_add(1, std::memory_order_relaxed);
     if (sink_ != nullptr) { sink_->motion(index, r->id, sample, deltaUs); }
     if (motionSender_) {
@@ -247,6 +252,7 @@ void GamepadInputProcessor::publishTouchpad(DeviceIndex index, const TouchpadSam
     const bool changed = r->lastTouchpad.has_value() && !sample.sameTouch(*r->lastTouchpad);
     r->lastTouchpad = sample;
     if (touching || changed) { actuations_.fetch_add(1, std::memory_order_relaxed); }
+    if (pauseRemoteGamepad_.load(std::memory_order_acquire)) { return; }
     if (sink_ != nullptr) { sink_->touchpad(index, r->id, sample); }
     if (touchpadSender_) { touchpadSender_(r->id, sample); }
 }
@@ -274,6 +280,11 @@ void GamepadInputProcessor::publishTouchpad(const DeviceId& id, const TouchpadSa
     if (const auto index = add(id)) { publishTouchpad(*index, sample); }
 }
 
+void GamepadInputProcessor::setRemoteGamepadPaused(bool paused) {
+    const bool wasPaused = pauseRemoteGamepad_.exchange(paused, std::memory_order_acq_rel);
+    if (paused && !wasPaused) { zeroAndSendAll(); }
+}
+
 void GamepadInputProcessor::zeroAndSendAll() {
     for (Record& r : records_) {
         if (r.state.load(std::memory_order_acquire) != kLive) { continue; }
@@ -284,6 +295,7 @@ void GamepadInputProcessor::zeroAndSendAll() {
         r.zeroGen.fetch_add(1, std::memory_order_release);
         if (sender_) { sender_(DeviceId(text.chars.data(), text.length), 0, 0, 0, 0, 0, 0, 0, 0); }
     }
+    if (sink_ != nullptr) { sink_->zeroAll(); }
 }
 
 GamepadInputProcessor::Inspection GamepadInputProcessor::inspect(const DeviceId& id) const {

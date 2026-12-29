@@ -24,6 +24,7 @@ Item {
     property string displayLine2: ""
     property string displayLine3: ""
     property string displayLine4: ""
+    property string displayAudioChain: ""
 
     readonly property string effectiveMode: {
         if (hud.hudMode === "off" || hud.hudMode === "compact" || hud.hudMode === "full")
@@ -34,16 +35,21 @@ Item {
     readonly property bool fullMode: hud.effectiveMode === "full"
 
     readonly property bool hasContent: hud.displayLine1.length > 0
+                                       || hud.displayLine4.length > 0
                                        || (hud.fullMode && (hud.displayLine2.length > 0
                                                             || hud.displayLine3.length > 0
-                                                            || hud.displayLine4.length > 0))
+                                                            || hud.displayAudioChain.length > 0))
 
     function sampleNow() {
         const s = hud.stateMap || ({});
-        hud.displayLine1 = String(s.line1 || s.telemetryLine1 || "");
+        let l1 = String(s.line1 || s.telemetryLine1 || "");
+        if (Boolean(s.hdrActive) && l1.length > 0 && l1.indexOf("HDR") < 0)
+            l1 = l1 + " · HDR10";
+        hud.displayLine1 = l1;
         hud.displayLine2 = String(s.line2 || s.telemetryLine2 || "");
         hud.displayLine3 = String(s.line3 || s.telemetryLine3 || "");
         hud.displayLine4 = String(s.line4 || s.telemetryLine4 || "");
+        hud.displayAudioChain = String(s.audioChain || "");
     }
 
     // D-96: strictly non-interactive, pointer-passthrough, and non-focusable.
@@ -118,8 +124,16 @@ Item {
 
             Text {
                 objectName: "playTelemetryLine4"
-                visible: hud.fullMode && hud.displayLine4.length > 0
+                visible: hud.displayLine4.length > 0
                 text: hud.displayLine4
+                font: Tokens.monoTabularFont
+                color: Theme.telemetryHudMuted
+            }
+
+            Text {
+                objectName: "playTelemetryAudioChain"
+                visible: hud.fullMode && hud.displayAudioChain.length > 0
+                text: hud.displayAudioChain
                 font: Tokens.monoTabularFont
                 color: Theme.telemetryHudMuted
             }

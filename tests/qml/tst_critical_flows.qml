@@ -91,6 +91,27 @@ Item {
         ScreenPlayWindow {}
     }
 
+    Component {
+        id: playHostComponent
+        PlaySurfaceHost {
+            anchors.fill: parent
+            inlineMode: true
+            isFullScreen: true
+        }
+    }
+
+    Component {
+        id: joinDialogComponent
+        MultiStreamJoinDialog {}
+    }
+
+    Component {
+        id: oskComponent
+        OnScreenKeyboard {
+            anchors.fill: parent
+        }
+    }
+
     TestCase {
         id: tests
         name: "CriticalFlows"
@@ -232,7 +253,7 @@ Item {
             App.testSetReverseWindowClosed();
             const reverseStatus = root.findObject(dialog, "pairingReverseStatusLabel");
             verify(reverseStatus !== null);
-            tryVerify(function () { return reverseStatus.text.indexOf("Pair a device") >= 0; });
+            tryVerify(function () { return reverseStatus.text.indexOf("Open pairing window") >= 0; });
             compare(countdownLabel.visible, false);
             const retryBtn = root.findObject(dialog, "pairingTryAgainButton");
             verify(retryBtn !== null);
@@ -402,7 +423,7 @@ Item {
             App.setGlobalStreamSettings({ resolution: "1440p", maxFps: 120, hdr: "off" });
             compare(App.globalStreamSettings.resolution, "1440p");
             compare(App.globalStreamSettings.maxFps, 120);
-            compare(App.globalStreamSettings.hdr, "off");
+            compare(App.globalStreamSettings.hdr, "sdr");
 
             const resetGlobalBtn = root.findObject(shell, "settingsStreamingResetButton");
             verify(resetGlobalBtn !== null);
@@ -534,7 +555,11 @@ Item {
             resetGameBtn.clicked();
             compare(App.hasGameStreamOverrides("mid:den-1", "gog:witcher3"), false);
 
-            // Gamepad B closes the drawer WITHOUT popping AppLibraryPage off the stack!
+            // Desktop mode ignores Gamepad B on AppShell (LH-XPLAT-05 Tier-1 purity),
+            // whereas Handheld Mode unwinds the detail drawer cleanly without popping AppLibraryPage!
+            App.testTriggerGamepadBack();
+            verify(detailDrawer.visible);
+            App.setLayoutMode("handheld");
             App.testTriggerGamepadBack();
             tryVerify(function () { return !detailDrawer.visible; });
             compare(shell.headerTitle, "All apps");
@@ -543,6 +568,81 @@ Item {
             searchField.text = "cyberpunk";
             compare(searchField.text, "cyberpunk");
             searchField.text = "";
+        }
+
+        function test_round3_shared_play_host_overlay_stack_pointer_lock_and_guest_join() {
+            // 1. Shared PlaySurfaceHost in SteamOS inlineMode: atomic chord toggle,
+            //    sub-drawer open -> Gamepad B returns to CommandOverlay,
+            //    confirm dialog -> Gamepad B returns to CommandOverlay (NEVER stuck!).
+            App.testOpenPlayWindow("steam:1091500", "Cyberpunk 2077", false);
+            const inlineHost = createTemporaryObject(playHostComponent, root);
+            verify(inlineHost !== null);
+            waitForRendering(inlineHost);
+
+            compare(App.play.chromeInteractive, false);
+            App.testTriggerPlayOverlayChord();
+            compare(App.play.commandOverlayOpen, true);
+
+            App.play.openSubDrawer("videoStream", "videoBtn");
+            compare(App.play.activeSubDrawer, "videoStream");
+            compare(App.play.commandOverlayOpen, false);
+
+            // Atomic chord closes ALL chrome even from inside a sub-drawer.
+            App.testTriggerPlayOverlayChord();
+            compare(App.play.chromeInteractive, false);
+            compare(App.play.activeSubDrawer, "none");
+
+            // Close app confirm unwinds cleanly on Gamepad B without leaving stream.
+            App.play.summonOverlay("");
+            App.play.openConfirm("closeApp", "closeAppBtn");
+            compare(App.play.activeConfirm, "closeApp");
+            App.testTriggerGamepadBack();
+            compare(App.play.activeConfirm, "none");
+            compare(App.play.commandOverlayOpen, true);
+
+            // 2. FPS Pointer Lock in Game Mode (DESK-EDGE-21): forwardPointer activates
+            //    and picture single-click NEVER summons Play chrome while locked.
+            App.play.dismissAll(true);
+            const surface = root.findObject(inlineHost, "playSurface");
+            verify(surface !== null);
+            compare(surface.forwardPointer, false);
+            App.testSetPointerLocked(true);
+            compare(surface.forwardPointer, true);
+            surface.pictureSingleClicked();
+            compare(App.play.chromeInteractive, false);
+            App.testSetPointerLocked(false);
+
+            // 3. Guest MultiStreamJoinDialog (MS-LIN-04): enabled Join stream even when
+            //    streams[] is empty (Guest privacy view) via activeDisplayId / hasOtherViewer!
+            App.testSetMultiStreamState("mid:v8-host", {
+                supported: true,
+                streams: [],
+                isAdmin: false,
+                hasOtherViewer: true,
+                canJoinActiveStream: true,
+                activeDisplayId: "disp:0",
+                canCreateVirtualDisplay: false,
+                separateScreenReason: "driver_not_installed"
+            });
+            const joinDlg = createTemporaryObject(joinDialogComponent, root);
+            verify(joinDlg !== null);
+            joinDlg.openFor("mid:v8-host", "Studio PC", "steam:1091500");
+            const joinCard = root.findObject(joinDlg, "multiStreamJoinTogetherCard");
+            const virtCard = root.findObject(joinDlg, "multiStreamVirtualScreenCard");
+            verify(joinCard !== null && virtCard !== null);
+            compare(joinCard.enabled, true);
+            compare(virtCard.enabled, false);
+            verify(virtCard.subtitle.indexOf("Install the virtual display driver") >= 0);
+
+            // 4. OnScreenKeyboard Light-Mode contrast regression guard (ERR-UX-03):
+            //    Theme.playPillKeySurface stays dark cinema even in Light appearance!
+            App.testSetLightAppearance(true);
+            Theme.refresh();
+            const osk = createTemporaryObject(oskComponent, root);
+            verify(osk !== null);
+            verify(Theme.playPillKeySurface.r < 0.25 && Theme.playPillKeySurface.g < 0.25);
+            App.testSetLightAppearance(false);
+            Theme.refresh();
         }
     }
 }

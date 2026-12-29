@@ -25,6 +25,11 @@ QColor withAlpha(QRgb base, int alpha) {
 
 bool lightActive() { return dish::ui::activeAppearance() == dish::ui::Appearance::Light; }
 
+const DishTokens::ComponentPalette& darkCinemaComponents() noexcept {
+    return dish::ui::activeHighContrast() ? DishTokens::kDarkHighContrastComponents
+                                          : DishTokens::kDarkComponents;
+}
+
 QVariant unwrapVariant(const QDBusVariant& raw) {
     const QVariant outer = raw.variant();
     if (outer.canConvert<QDBusVariant>()) { return outer.value<QDBusVariant>().variant(); }
@@ -146,30 +151,42 @@ QColor ThemeBridge::pictureGround() const {
     return QColor::fromRgba(dish::ui::Theme::pictureGround);
 }
 QColor ThemeBridge::playPillSurface() const {
-    return QColor::fromRgba(DishTokens::kDark.surfaceFloating);
+    return QColor::fromRgba(darkCinemaComponents().playPillSurface);
 }
 QColor ThemeBridge::playPillBorder() const {
-    return QColor::fromRgba(DishTokens::kDark.outlineStrong);
+    return QColor::fromRgba(darkCinemaComponents().playPillBorder);
 }
-QColor ThemeBridge::playPillText() const { return QColor::fromRgba(DishTokens::kDark.onSurface); }
+QColor ThemeBridge::playPillText() const {
+    return QColor::fromRgba(darkCinemaComponents().playPillText);
+}
 QColor ThemeBridge::playPillMuted() const {
-    return QColor::fromRgba(dish::ui::activeHighContrast() ? DishTokens::kDark.onSurface
-                                                           : DishTokens::kDark.muted);
+    return QColor::fromRgba(darkCinemaComponents().playPillMuted);
 }
 QColor ThemeBridge::playPillHover() const { return QColor::fromRgba(DishTokens::kDark.hoverWash); }
 QColor ThemeBridge::playPillPrimary() const { return QColor::fromRgba(DishTokens::kDark.primary); }
 QColor ThemeBridge::playPillActiveFill() const {
-    return dish::ui::activeHighContrast() ? primaryFill()
-                                          : withAlpha(DishTokens::kDark.primary, 56);
+    return dish::ui::activeHighContrast()
+               ? QColor::fromRgba(DishTokens::kDarkHighContrast.primaryFill)
+               : withAlpha(DishTokens::kDark.primary, 56);
 }
 QColor ThemeBridge::playPillWarning() const { return QColor::fromRgba(DishTokens::kDark.warning); }
 QColor ThemeBridge::playPillError() const { return QColor::fromRgba(DishTokens::kDark.error); }
 QColor ThemeBridge::playPillErrorFill() const {
     return QColor::fromRgba(DishTokens::kDark.errorFill);
 }
-QColor ThemeBridge::playPillDisabled() const {
-    return QColor::fromRgba(DishTokens::kDark.disabled);
+QColor ThemeBridge::playPillSuccess() const {
+    return QColor::fromRgba(darkCinemaComponents().playPillSuccess);
 }
+QColor ThemeBridge::playPillDisabled() const {
+    return QColor::fromRgba(darkCinemaComponents().playPillDisabled);
+}
+QColor ThemeBridge::playPillKeySurface() const {
+    return QColor::fromRgba(darkCinemaComponents().playPillKeySurface);
+}
+QColor ThemeBridge::qrQuietZone() const {
+    return QColor::fromRgba(darkCinemaComponents().qrQuietZone);
+}
+QColor ThemeBridge::qrModule() const { return QColor::fromRgba(darkCinemaComponents().qrModule); }
 QColor ThemeBridge::playTelemetrySurface() const { return telemetryHudScrim(); }
 QColor ThemeBridge::playTelemetryBorder() const { return telemetryHudBorder(); }
 QColor ThemeBridge::telemetryHudScrim() const {

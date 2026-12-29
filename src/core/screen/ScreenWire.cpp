@@ -91,13 +91,15 @@ const char* endReasonName(EndReason reason) noexcept {
         return "restarted";
     case EndReason::ViewerFailed:
         return "viewerFailed";
+    case EndReason::AdminStopped:
+        return "adminStopped";
     }
     return "stopped";
 }
 
 EndReason endReasonFromWire(std::uint8_t wire) noexcept {
     if (wire >= static_cast<std::uint8_t>(EndReason::AppExited) &&
-        wire <= static_cast<std::uint8_t>(EndReason::ViewerFailed)) {
+        wire <= static_cast<std::uint8_t>(EndReason::AdminStopped)) {
         return static_cast<EndReason>(wire);
     }
     return EndReason::Stopped;
@@ -175,8 +177,9 @@ std::size_t encodeAudio(const AudioHeader& header, std::span<const std::uint8_t>
     if (primary.empty() || bytes > kMediaInnerMaxBytes || out.size() < bytes) { return 0U; }
     if (!beginMessage(out, MediaKind::Audio, kAudioHeaderBytes)) { return 0U; }
     std::uint8_t* p = out.data();
+    const std::uint32_t chBits = bits::u32(header.flags) & bits::u32(kAudioFlagChMask);
     p[1] = bits::lowByte((previous.empty() ? 0U : bits::u32(kAudioFlagRedundant)) |
-                         (header.pcm16 ? bits::u32(kAudioFlagPcm16) : 0U));
+                         (header.pcm16 ? bits::u32(kAudioFlagPcm16) : 0U) | chBits);
     bits::storeBe16(p + 2, static_cast<std::uint16_t>(primary.size()));
     bits::storeBe32(p + 4, header.seq);
     bits::storeBe32(p + 8, header.sendTimeUs);
@@ -199,6 +202,7 @@ std::optional<AudioMessage> decodeAudio(std::span<const std::uint8_t> inner) noe
     out.header.sendTimeUs = bits::loadBe32(p + 8);
     out.header.captureAgeUs = bits::loadBe32(p + 12);
     out.header.pcm16 = bits::anySet(p[1], kAudioFlagPcm16);
+    out.header.flags = p[1];
     out.primary = packets.first(primaryBytes);
     if (bits::anySet(p[1], kAudioFlagRedundant)) { out.previous = packets.subspan(primaryBytes); }
     return out;

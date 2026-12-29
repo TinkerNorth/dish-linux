@@ -158,6 +158,12 @@ class ScreenVideoDecoder {
 
     static constexpr std::uint32_t kDefaultMaxFrameBytes = 2U * 1024U * 1024U;
 
+    // DESK-EDGE-17: bumps DecoderLink::life, drains queued pre-reopen frames
+    // returning every slot to givenBack, and invokes requestRecoveryWake (IDR)
+    // so live GStreamer HDR/DMA-BUF reopens never stall on missing references.
+    static std::uint32_t resetLinkForLiveReopen(dish::screen::DecoderLink& link,
+                                                const Callbacks& callbacks) noexcept;
+
     ScreenVideoDecoder(VideoCodecId codec, const std::vector<DecoderBackend>& ladder,
                        std::uint32_t expectedFps, dish::screen::DecoderLink& link,
                        const dish::screen::StreamClock& clock, VideoFrameExchange& exchange,

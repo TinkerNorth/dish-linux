@@ -104,6 +104,23 @@ void MoonlightMediaReceiver::reclaimReturnedSlots() noexcept {
     while (decoderLink_.givenBack.pop(&returned, 1U) == 1U) {
         if (returned < kSlotCount) { slotOwnedByDecoder_[returned] = false; }
     }
+    drainDecodedTelemetry();
+}
+
+void MoonlightMediaReceiver::drainDecodedTelemetry() noexcept {
+    dish::screen::DecodedFrame decoded;
+    while (decoderLink_.decoded.tryPop(decoded)) {
+        if (decoded.shown) {
+            counters_.framesShown.fetch_add(1ULL, std::memory_order_relaxed);
+            ++windowFrames_;
+        } else {
+            counters_.framesDropped.fetch_add(1ULL, std::memory_order_relaxed);
+        }
+    }
+    counters_.decode10us.store(decoderLink_.decode10us.load(std::memory_order_acquire),
+                               std::memory_order_relaxed);
+    counters_.behind.store(decoderLink_.behind.load(std::memory_order_acquire),
+                           std::memory_order_relaxed);
 }
 
 std::uint8_t* MoonlightMediaReceiver::acquireVideoSlotBuffer(std::size_t requiredBytes,
@@ -152,8 +169,6 @@ void MoonlightMediaReceiver::publishVideoFrame(
     ready.hdr10 = hdr10Now;
 
     if (decoderLink_.ready.push(&ready, 1U) == 1U) {
-        counters_.framesShown.fetch_add(1ULL, std::memory_order_relaxed);
-        ++windowFrames_;
         if (callbacks_.frameReady != nullptr) { callbacks_.frameReady(callbacks_.context); }
     } else {
         slotOwnedByDecoder_[slotIdx] = false;

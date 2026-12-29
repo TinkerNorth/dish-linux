@@ -148,7 +148,7 @@ FocusScope {
                 radius: Tokens.radiusButton
                 color: kb.activeToggle || kb.accent ? Theme.playPillActiveFill
                      : kb.hovered ? Theme.playPillHover
-                     : Theme.surfaceDim
+                     : Theme.playPillKeySurface
                 border.width: 1
                 border.color: kb.activeToggle || kb.accent
                               ? Theme.playPillPrimary

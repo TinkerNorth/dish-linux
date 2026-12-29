@@ -618,7 +618,7 @@ TEST_CASE("closeActionForReason drives the close transition end-to-end", "[sessi
           SessionFailure::AuthRejected);
     CHECK(closeFromLive(proto::kCloseReasonReplaced).next->phase == SessionPhase::Stale);
     CHECK(closeFromLive(proto::kCloseReasonShutdown).next->phase == SessionPhase::Reconnecting);
-    CHECK(closeFromLive(proto::kCloseReasonKicked).next->phase == SessionPhase::Reconnecting);
+    CHECK(closeFromLive(proto::kCloseReasonKicked).next->phase == SessionPhase::Stale);
 }
 
 TEST_CASE("happy path: discovered -> connect -> rest Ok -> linked -> live", "[session-fsm]") {

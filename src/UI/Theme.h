@@ -77,6 +77,15 @@ struct ThemePalette {
     QRgb padOverlayStroke;
     QRgb padOverlayHalo;
     QRgb padOverlayActiveFill;
+    QRgb playPillSurface;
+    QRgb playPillText;
+    QRgb playPillMuted;
+    QRgb playPillSuccess;
+    QRgb playPillDisabled;
+    QRgb playPillKeySurface;
+    QRgb playPillBorder;
+    QRgb qrQuietZone;
+    QRgb qrModule;
     DishTokens::Shadows shadows;
 };
 
@@ -393,6 +402,15 @@ struct Theme {
     static QRgb padOverlayStroke;
     static QRgb padOverlayHalo;
     static QRgb padOverlayActiveFill;
+    static QRgb playPillSurface;
+    static QRgb playPillText;
+    static QRgb playPillMuted;
+    static QRgb playPillSuccess;
+    static QRgb playPillDisabled;
+    static QRgb playPillKeySurface;
+    static QRgb playPillBorder;
+    static QRgb qrQuietZone;
+    static QRgb qrModule;
     static DishTokens::Shadows shadows;
 };
 

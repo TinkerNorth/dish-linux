@@ -59,6 +59,9 @@ Item {
 
     property var visitedTabs: ({ 0: true, 1: false, 2: false, 3: false })
     property var preferredPlayTargets: ({})
+    property var _focusStack: []
+
+    readonly property bool shellShortcutsEnabled: !App.playSurfaceOpen && !shell.modalDialogOpen
 
     signal pairingDialogClosed(string serverId, bool approved)
 
@@ -175,6 +178,8 @@ Item {
     }
 
     function pushDetail(url, title, props) {
+        const savedFocus = shell.Window ? shell.Window.activeFocusItem : null;
+        shell._focusStack = shell._focusStack.concat([savedFocus]);
         shell.currentTitle = title;
         contentStack.push(Qt.resolvedUrl(url), props || {});
     }
@@ -183,9 +188,11 @@ Item {
     // popping it must never strand the user in Settings.
     function openSetupWizard(slotId) {
         shell.selectDestination(0);
-        contentStack.push(Qt.resolvedUrl("wizard/SetupWizardPage.qml"),
-                          { seedSlotId: slotId || "" });
-        shell.currentTitle = qsTr("Set up Dish");
+        Qt.callLater(function () {
+            contentStack.push(Qt.resolvedUrl("wizard/SetupWizardPage.qml"),
+                              { seedSlotId: slotId || "" });
+            shell.currentTitle = qsTr("Set up Dish");
+        });
     }
 
     // Read optional page declarations through `_cur` (`var`) so qmllint's
@@ -199,11 +206,23 @@ Item {
     }
 
     function navigateBack() {
-        if (contentStack.depth > 1)
+        if (contentStack.depth > 1) {
             contentStack.pop();
+            if (shell._focusStack.length > 0) {
+                const nextStack = shell._focusStack.slice();
+                const restoreItem = nextStack.pop();
+                shell._focusStack = nextStack;
+                if (restoreItem && restoreItem.visible && restoreItem.enabled)
+                    Qt.callLater(function () { restoreItem.forceActiveFocus(Qt.BacktabFocusReason); });
+            }
+        }
     }
 
-    function handleBack() {
+    function closeTopOverlayPopup() {
+        if (sessionPopover.opened) {
+            sessionPopover.close();
+            return true;
+        }
         if (shellDestinationSheet.opened) {
             shellDestinationSheet.close();
             return true;
@@ -228,6 +247,12 @@ Item {
             shellQuickSettingsDrawer.close();
             return true;
         }
+        return false;
+    }
+
+    function handleBack() {
+        if (shell.closeTopOverlayPopup())
+            return true;
         const cur = shell._cur;
         if (cur && typeof cur.handleGamepadBack === "function" && cur.handleGamepadBack())
             return true;
@@ -494,19 +519,19 @@ Item {
         }
         function onMoonlightChanged() { shell.refreshSessions(); }
         function onGamepadPrevTab() {
-            if (App.playSurfaceOpen || shell.modalDialogOpen)
+            if (!shell.handheldMode || App.playSurfaceOpen || shell.modalDialogOpen)
                 return;
             const prev = (shell.currentIndex - 1 + shell.destinations.length) % shell.destinations.length;
             shell.requestNavigation(function () { shell.selectDestination(prev); });
         }
         function onGamepadNextTab() {
-            if (App.playSurfaceOpen || shell.modalDialogOpen)
+            if (!shell.handheldMode || App.playSurfaceOpen || shell.modalDialogOpen)
                 return;
             const next = (shell.currentIndex + 1) % shell.destinations.length;
             shell.requestNavigation(function () { shell.selectDestination(next); });
         }
         function onGamepadBack() {
-            if (App.playSurfaceOpen)
+            if (!shell.handheldMode || App.playSurfaceOpen)
                 return;
             shell.handleBack();
         }
@@ -518,57 +543,65 @@ Item {
 
     Shortcut {
         sequence: "F6"
-        enabled: shell.focusInShell
+        enabled: shell.shellShortcutsEnabled && shell.focusInShell
         onActivated: shell.cyclePane(1)
     }
     Shortcut {
         sequence: "Shift+F6"
-        enabled: shell.focusInShell
+        enabled: shell.shellShortcutsEnabled && shell.focusInShell
         onActivated: shell.cyclePane(-1)
     }
     Shortcut {
         sequence: "Ctrl+1"
+        enabled: shell.shellShortcutsEnabled
         onActivated: shell.requestNavigation(function () { shell.selectDestination(0); })
     }
     Shortcut {
         sequence: "Ctrl+2"
+        enabled: shell.shellShortcutsEnabled
         onActivated: shell.requestNavigation(function () { shell.selectDestination(1); })
     }
     Shortcut {
         sequence: "Ctrl+3"
+        enabled: shell.shellShortcutsEnabled
         onActivated: shell.requestNavigation(function () { shell.selectDestination(2); })
     }
     Shortcut {
         sequence: "Ctrl+4"
+        enabled: shell.shellShortcutsEnabled
         onActivated: shell.requestNavigation(function () { shell.selectDestination(3); })
     }
     Shortcut {
         sequence: "Ctrl+,"
+        enabled: shell.shellShortcutsEnabled
         onActivated: shell.requestNavigation(function () { shell.selectDestination(3); })
     }
     Shortcut {
         sequence: "Ctrl+N"
+        enabled: shell.shellShortcutsEnabled
         onActivated: shell.requestNavigation(function () { shell.openSetupWizard(""); })
     }
     Shortcut {
         sequence: "F5"
-        enabled: shell.focusInShell
+        enabled: shell.shellShortcutsEnabled && shell.focusInShell
         onActivated: App.rescanAll()
     }
     Shortcut {
         sequence: "Ctrl+R"
-        enabled: shell.focusInShell
+        enabled: shell.shellShortcutsEnabled && shell.focusInShell
         onActivated: App.rescanAll()
     }
     Shortcut {
         sequence: "Alt+Left"
-        enabled: shell.backVisible && shell.focusInShell
-        onActivated: shell.requestNavigation(function () { shell.navigateBack(); })
+        enabled: !App.playSurfaceOpen && shell.focusInShell
+                 && (shell.backVisible || shell.modalDialogOpen)
+        onActivated: shell.handleBack()
     }
     Shortcut {
         sequence: "Backspace"
-        enabled: shell.backVisible && !shell.textInputFocused && shell.focusInShell
-        onActivated: shell.requestNavigation(function () { shell.navigateBack(); })
+        enabled: !App.playSurfaceOpen && !shell.textInputFocused && shell.focusInShell
+                 && (shell.backVisible || shell.modalDialogOpen)
+        onActivated: shell.handleBack()
     }
 
     RowLayout {

@@ -40,7 +40,9 @@ FocusScope {
 
     readonly property bool isAuto: Boolean(drawer.settings.isAuto)
     readonly property bool hasOverrides: drawer.scope === "live"
-        ? Boolean(drawer.settings.hasLiveOverrides) || !drawer.isAuto
+        ? (drawer.settings.hasLiveVideoOverrides !== undefined
+           ? Boolean(drawer.settings.hasLiveVideoOverrides)
+           : (Boolean(drawer.settings.hasLiveOverrides) || !drawer.isAuto))
         : Boolean(drawer.settings.hasOverrides)
     readonly property bool canSaveForGame: drawer.scope === "live"
                                            && Boolean(drawer.settings.canSaveForGame)
@@ -50,6 +52,8 @@ FocusScope {
     readonly property string drawerTitle: {
         if (drawer.scope === "game")
             return qsTr("Game settings");
+        if (drawer.scope === "live")
+            return qsTr("Video stream");
         return qsTr("Stream quality");
     }
 
@@ -122,7 +126,7 @@ FocusScope {
         else if (drawer.scope === "game" && drawer.targetPcId.length > 0 && drawer.targetAppId.length > 0)
             App.setGameStreamSettings(drawer.targetPcId, drawer.targetAppId, patch);
         else
-            App.setLiveStreamSettings(patch);
+            App.setLiveVideoSettings(patch);
         ++drawer.settingsRevision;
     }
 
@@ -133,7 +137,7 @@ FocusScope {
         else if (drawer.scope === "game" && drawer.targetPcId.length > 0 && drawer.targetAppId.length > 0)
             App.resetGameStreamSettings(drawer.targetPcId, drawer.targetAppId);
         else
-            App.resetLiveStreamSettings();
+            App.resetLiveVideoSettings();
         ++drawer.settingsRevision;
     }
 
@@ -181,13 +185,13 @@ FocusScope {
         rightPadding: Tokens.s4
         topPadding: Tokens.s2
         bottomPadding: Tokens.s2
-        implicitHeight: Math.max(Tokens.minTouch - Tokens.s2,
+        implicitHeight: Math.max(Tokens.minTouch,
                                  pillText.implicitHeight + pill.topPadding + pill.bottomPadding)
         hoverEnabled: true
         focusPolicy: Qt.StrongFocus
         opacity: pill.enabled ? 1.0 : Tokens.disabledOpacity
 
-        Accessible.role: Accessible.Button
+        Accessible.role: Accessible.RadioButton
         Accessible.name: pill.text
         Accessible.checkable: true
         Accessible.checked: pill.activeState
@@ -353,10 +357,10 @@ FocusScope {
                     PillChoice {
                         objectName: "playQuickSettingsSaveGameButton"
                         visible: drawer.canSaveForGame
-                        text: qsTr("Save for this game")
+                        text: qsTr("Save video for this game")
                         onClicked: {
-                            if (App.saveLiveSettingsForGame())
-                                drawer.promotedNotice = qsTr("Saved for this game.");
+                            if (App.saveLiveVideoForGame())
+                                drawer.promotedNotice = qsTr("Saved video settings for this game.");
                             ++drawer.settingsRevision;
                         }
                     }
@@ -364,10 +368,10 @@ FocusScope {
                     PillChoice {
                         objectName: "playQuickSettingsSavePcButton"
                         visible: drawer.canSaveForPc
-                        text: qsTr("Save for this PC")
+                        text: qsTr("Save video for this PC")
                         onClicked: {
-                            if (App.saveLiveSettingsForPc())
-                                drawer.promotedNotice = qsTr("Saved for this PC.");
+                            if (App.saveLiveVideoForPc())
+                                drawer.promotedNotice = qsTr("Saved video settings for this PC.");
                             ++drawer.settingsRevision;
                         }
                     }
@@ -380,7 +384,9 @@ FocusScope {
 
                 PillChoice {
                     objectName: "playQuickSettingsResetButton"
-                    text: qsTr("Reset to default")
+                    text: drawer.scope === "live"
+                          ? qsTr("Reset video to default")
+                          : qsTr("Reset to default")
                     enabled: drawer.hasOverrides
                     onClicked: drawer.resetAll()
                 }

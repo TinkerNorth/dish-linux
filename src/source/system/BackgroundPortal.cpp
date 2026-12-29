@@ -8,7 +8,6 @@
 
 #include <QCoreApplication>
 #include <QDBusConnection>
-#include <QDBusConnectionInterface>
 #include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QDBusPendingCallWatcher>
@@ -31,13 +30,6 @@ constexpr auto kPortalPath = "/org/freedesktop/portal/desktop";
 constexpr auto kBackgroundInterface = "org.freedesktop.portal.Background";
 constexpr auto kRequestInterface = "org.freedesktop.portal.Request";
 constexpr int kPortalCallTimeoutMs = 5000;
-
-bool portalAvailable(const QDBusConnection& bus) {
-    if (!bus.isConnected()) { return false; }
-    QDBusConnectionInterface* iface = bus.interface();
-    if (iface == nullptr) { return false; }
-    return iface->isServiceRegistered(QLatin1String(kPortalService)).value();
-}
 
 QString resolvedAppImagePath(const QString& overridePath) {
     if (!overridePath.isNull()) { return overridePath.trimmed(); }
@@ -168,7 +160,11 @@ void BackgroundPortal::requestAutostart(bool enabled, const QString& reason) {
     pendingAutostart_ = enabled;
 
     QDBusConnection bus = QDBusConnection::sessionBus();
-    const bool usePortal = util::runningInFlatpak() || portalAvailable(bus);
+    // DESK-EDGE-24: only sandboxed Flatpak packages use the Background portal
+    // for login autostart; AppImage and native .deb/.rpm/Arch packages write
+    // ~/.config/autostart/com.tinkernorth.Dish.desktop directly.
+    const bool usePortal =
+        shouldUseBackgroundPortalForAutostart(util::runningInFlatpak()) && bus.isConnected();
     if (!usePortal) {
         applyNativeFallback(enabled);
         return;
@@ -233,6 +229,10 @@ void BackgroundPortal::onPortalRequestResponse(uint response, const QVariantMap&
     if (response == 0u) {
         const bool granted = results.value(QStringLiteral("autostart"), pendingAutostart_).toBool();
         emit autostartResolved(granted);
+        return;
+    }
+    if (!util::runningInFlatpak()) {
+        applyNativeFallback(pendingAutostart_);
         return;
     }
     emit autostartResolved(previousAutostart_);

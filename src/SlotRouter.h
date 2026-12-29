@@ -211,6 +211,7 @@ class SlotRouter final : public input::GamepadInputProcessor::InputSink,
                 std::uint32_t timestampDeltaUs) override;
     void battery(DeviceIndex index, const DeviceId& id, const BatterySample& sample) override;
     void touchpad(DeviceIndex index, const DeviceId& id, const TouchpadSample& sample) override;
+    void zeroAll() override;
 
   private:
     static constexpr std::size_t kFeedbackKinds = 5;

@@ -343,23 +343,41 @@ struct WaylandClientApi {
     using DisplayConnectFn = void* (*)(const char*);
     using DisplayDisconnectFn = void (*)(void*);
     using DisplayRoundtripFn = int (*)(void*);
+    using DisplayCreateQueueFn = void* (*)(void*);
+    using DisplayRoundtripQueueFn = int (*)(void*, void*);
+    using EventQueueDestroyFn = void (*)(void*);
     using DisplayFlushFn = int (*)(void*);
     using ProxyMarshalFlagsFn = void* (*)(void*, std::uint32_t, const WlInterface*, std::uint32_t,
                                           std::uint32_t, ...);
     using ProxyAddListenerFn = int (*)(void*, void (**)(), void*);
     using ProxyDestroyFn = void (*)(void*);
     using ProxyGetVersionFn = std::uint32_t (*)(void*);
+    using ProxyCreateWrapperFn = void* (*)(void*);
+    using ProxyWrapperDestroyFn = void (*)(void*);
+    using ProxySetQueueFn = void (*)(void*, void*);
 
     DisplayConnectFn displayConnect = nullptr;
     DisplayDisconnectFn displayDisconnect = nullptr;
     DisplayRoundtripFn displayRoundtrip = nullptr;
+    DisplayCreateQueueFn displayCreateQueue = nullptr;
+    DisplayRoundtripQueueFn displayRoundtripQueue = nullptr;
+    EventQueueDestroyFn eventQueueDestroy = nullptr;
     DisplayFlushFn displayFlush = nullptr;
     ProxyMarshalFlagsFn proxyMarshalFlags = nullptr;
     ProxyAddListenerFn proxyAddListener = nullptr;
     ProxyDestroyFn proxyDestroy = nullptr;
     ProxyGetVersionFn proxyGetVersion = nullptr;
+    ProxyCreateWrapperFn proxyCreateWrapper = nullptr;
+    ProxyWrapperDestroyFn proxyWrapperDestroy = nullptr;
+    ProxySetQueueFn proxySetQueue = nullptr;
     const WlInterface* registryInterface = nullptr;
     bool loaded = false;
+
+    bool hasPrivateQueue() const noexcept {
+        return displayCreateQueue != nullptr && displayRoundtripQueue != nullptr &&
+               eventQueueDestroy != nullptr && proxyCreateWrapper != nullptr &&
+               proxyWrapperDestroy != nullptr && proxySetQueue != nullptr;
+    }
 };
 
 template <typename Fn> bool loadWlSym(void* handle, const char* name, Fn& out) noexcept {
@@ -383,6 +401,12 @@ const WaylandClientApi& wlApi() noexcept {
                         loadWlSym(lib, "wl_proxy_add_listener", api.proxyAddListener) &&
                         loadWlSym(lib, "wl_proxy_destroy", api.proxyDestroy) &&
                         loadWlSym(lib, "wl_proxy_get_version", api.proxyGetVersion);
+        static_cast<void>(loadWlSym(lib, "wl_display_create_queue", api.displayCreateQueue));
+        static_cast<void>(loadWlSym(lib, "wl_display_roundtrip_queue", api.displayRoundtripQueue));
+        static_cast<void>(loadWlSym(lib, "wl_event_queue_destroy", api.eventQueueDestroy));
+        static_cast<void>(loadWlSym(lib, "wl_proxy_create_wrapper", api.proxyCreateWrapper));
+        static_cast<void>(loadWlSym(lib, "wl_proxy_wrapper_destroy", api.proxyWrapperDestroy));
+        static_cast<void>(loadWlSym(lib, "wl_proxy_set_queue", api.proxySetQueue));
         api.registryInterface =
             static_cast<const WlInterface*>(::dlsym(lib, "wl_registry_interface"));
         api.loaded = ok && api.registryInterface != nullptr;
@@ -458,6 +482,29 @@ QHash<QString, OutputColorCacheEntry>& outputColorCache() {
     return cache;
 }
 
+std::function<void()>& displayCapsChangedCallback() {
+    static std::function<void()> cb;
+    return cb;
+}
+
+QHash<void*, void*>& persistentColorOutputWatchers() {
+    static QHash<void*, void*> watchers;
+    return watchers;
+}
+
+void destroyPersistentColorOutputWatchers(const WaylandClientApi& api) noexcept {
+    auto& watchers = persistentColorOutputWatchers();
+    for (auto it = watchers.begin(); it != watchers.end(); ++it) {
+        if (api.loaded && it.value() != nullptr) {
+            api.proxyMarshalFlags(it.value(), kColorOutputDestroy, nullptr,
+                                  api.proxyGetVersion(it.value()), kWlMarshalFlagDestroy);
+        }
+    }
+    watchers.clear();
+}
+
+void onPersistentOutputColorChanged(void*, void*) noexcept { notifyWaylandOutputColorChanged(); }
+
 struct WaylandDisplayGlobals {
     void* display = nullptr;
     void* registry = nullptr;
@@ -476,6 +523,7 @@ struct WaylandDisplayGlobals {
     std::uint32_t presentationClockId = 0U;
 
     void reset(const WaylandClientApi& api) noexcept {
+        destroyPersistentColorOutputWatchers(api);
         if (idleInhibitManager != nullptr) {
             api.proxyMarshalFlags(idleInhibitManager, kIdleInhibitMgrDestroy, nullptr,
                                   api.proxyGetVersion(idleInhibitManager), kWlMarshalFlagDestroy);
@@ -611,6 +659,8 @@ void onGlobalBind(void* data, void* registry, std::uint32_t name, const char* in
 void onGlobalRemove(void*, void*, std::uint32_t) noexcept {}
 
 // Lazily binds Wayland globals on Qt's live wl_display* (GUI thread only).
+// Uses a dedicated wl_event_queue (DESK-EDGE-17) so initial registry discovery
+// never runs raw wl_display_roundtrip() on Qt's default event queue.
 WaylandDisplayGlobals* ensureQtDisplayGlobals() noexcept {
     void* dpy = qtWaylandDisplay();
     if (dpy == nullptr) { return nullptr; }
@@ -625,8 +675,25 @@ WaylandDisplayGlobals* ensureQtDisplayGlobals() noexcept {
     sGlobals.caps = WaylandSurfaceCaps{};
     sGlobals.caps.isWayland = true;
 
-    sGlobals.registry = api.proxyMarshalFlags(dpy, 1U, api.registryInterface, 1U, 0U, nullptr);
+    void* queue = api.hasPrivateQueue() ? api.displayCreateQueue(dpy) : nullptr;
+    void* dpyTarget = dpy;
+    void* dpyWrapper = nullptr;
+    if (queue != nullptr) {
+        dpyWrapper = api.proxyCreateWrapper(dpy);
+        if (dpyWrapper != nullptr) {
+            api.proxySetQueue(dpyWrapper, queue);
+            dpyTarget = dpyWrapper;
+        } else {
+            api.eventQueueDestroy(queue);
+            queue = nullptr;
+        }
+    }
+
+    sGlobals.registry =
+        api.proxyMarshalFlags(dpyTarget, 1U, api.registryInterface, 1U, 0U, nullptr);
     if (sGlobals.registry == nullptr) {
+        if (dpyWrapper != nullptr) { api.proxyWrapperDestroy(dpyWrapper); }
+        if (queue != nullptr) { api.eventQueueDestroy(queue); }
         sGlobals.display = nullptr;
         return nullptr;
     }
@@ -636,9 +703,27 @@ WaylandDisplayGlobals* ensureQtDisplayGlobals() noexcept {
         reinterpret_cast<VoidFn>(&onGlobalRemove),
     };
     api.proxyAddListener(sGlobals.registry, kRegListener.data(), &sGlobals);
-    api.displayRoundtrip(dpy);
-    if (sGlobals.colorManager != nullptr || sGlobals.presentation != nullptr) {
+    if (queue != nullptr) {
+        api.displayRoundtripQueue(dpy, queue);
+        if (sGlobals.colorManager != nullptr || sGlobals.presentation != nullptr) {
+            api.displayRoundtripQueue(dpy, queue);
+        }
+        // Move persistent globals back onto Qt's main queue so async runtime
+        // events dispatch normally after our private probe queue is destroyed.
+        for (void* proxy :
+             {sGlobals.tearingManager, sGlobals.colorManager, sGlobals.frogColorFactory,
+              sGlobals.presentation, sGlobals.idleInhibitManager}) {
+            if (proxy != nullptr) { api.proxySetQueue(proxy, nullptr); }
+        }
+        api.proxyDestroy(sGlobals.registry);
+        sGlobals.registry = nullptr;
+        api.proxyWrapperDestroy(dpyWrapper);
+        api.eventQueueDestroy(queue);
+    } else {
         api.displayRoundtrip(dpy);
+        if (sGlobals.colorManager != nullptr || sGlobals.presentation != nullptr) {
+            api.displayRoundtrip(dpy);
+        }
     }
     return &sGlobals;
 }
@@ -720,14 +805,59 @@ OutputColorCacheEntry probeWaylandOutputColor(const QScreen* screen) noexcept {
     void* wlOutput = qtWaylandOutput(screen);
     if (wlOutput == nullptr) { return result; }
 
-    void* colorOutput =
-        api.proxyMarshalFlags(globals->colorManager, kColorMgrGetOutput,
-                              &kWpColorManagementOutputV1Interface, 1U, 0U, nullptr, wlOutput);
-    if (colorOutput == nullptr) { return result; }
-
     using VoidFn = void (*)();
+    // Register a persistent wp_color_management_output_v1 listener on Qt's
+    // main queue per wl_output so live compositor HDR/SDR mode toggles emit
+    // `image_description_changed` and invalidate our cache automatically.
+    auto& watchers = persistentColorOutputWatchers();
+    if (!watchers.contains(wlOutput)) {
+        void* watchProxy =
+            api.proxyMarshalFlags(globals->colorManager, kColorMgrGetOutput,
+                                  &kWpColorManagementOutputV1Interface, 1U, 0U, nullptr, wlOutput);
+        if (watchProxy != nullptr) {
+            static std::array<VoidFn, 1> kWatchListener{
+                reinterpret_cast<VoidFn>(&onPersistentOutputColorChanged),
+            };
+            api.proxyAddListener(watchProxy, kWatchListener.data(), nullptr);
+            watchers.insert(wlOutput, watchProxy);
+        }
+    }
+
+    // Run synchronous query strictly on a private wl_event_queue (DESK-EDGE-17)
+    // so we never dispatch Qt's pending events reentrantly.
+    void* queue = api.hasPrivateQueue() ? api.displayCreateQueue(globals->display) : nullptr;
+    void* cmTarget = globals->colorManager;
+    void* cmWrapper = nullptr;
+    if (queue != nullptr) {
+        cmWrapper = api.proxyCreateWrapper(globals->colorManager);
+        if (cmWrapper != nullptr) {
+            api.proxySetQueue(cmWrapper, queue);
+            cmTarget = cmWrapper;
+        } else {
+            api.eventQueueDestroy(queue);
+            queue = nullptr;
+        }
+    }
+
+    void* colorOutput =
+        api.proxyMarshalFlags(cmTarget, kColorMgrGetOutput, &kWpColorManagementOutputV1Interface,
+                              1U, 0U, nullptr, wlOutput);
+    if (colorOutput == nullptr) {
+        if (cmWrapper != nullptr) { api.proxyWrapperDestroy(cmWrapper); }
+        if (queue != nullptr) { api.eventQueueDestroy(queue); }
+        return result;
+    }
+
     static std::array<VoidFn, 1> kOutListener{reinterpret_cast<VoidFn>(&onProbeOutputChanged)};
     api.proxyAddListener(colorOutput, kOutListener.data(), nullptr);
+
+    const auto roundtrip = [&]() noexcept {
+        if (queue != nullptr) {
+            api.displayRoundtripQueue(globals->display, queue);
+        } else {
+            api.displayRoundtrip(globals->display);
+        }
+    };
 
     void* imageDesc = api.proxyMarshalFlags(colorOutput, kColorOutputGetImageDesc,
                                             &kWpImageDescriptionV1Interface, 1U, 0U, nullptr);
@@ -738,7 +868,7 @@ OutputColorCacheEntry probeWaylandOutputColor(const QScreen* screen) noexcept {
             reinterpret_cast<VoidFn>(&onProbeDescReady),
         };
         api.proxyAddListener(imageDesc, kDescListener.data(), &st);
-        api.displayRoundtrip(globals->display);
+        roundtrip();
 
         if (st.descReady && !st.descFailed) {
             void* info =
@@ -759,7 +889,7 @@ OutputColorCacheEntry probeWaylandOutputColor(const QScreen* screen) noexcept {
                     reinterpret_cast<VoidFn>(&onInfoTargetMaxFall),
                 };
                 api.proxyAddListener(info, kInfoListener.data(), &st);
-                api.displayRoundtrip(globals->display);
+                roundtrip();
                 api.proxyDestroy(info);
             }
             if (st.infoDone) {
@@ -779,6 +909,8 @@ OutputColorCacheEntry probeWaylandOutputColor(const QScreen* screen) noexcept {
 
     api.proxyMarshalFlags(colorOutput, kColorOutputDestroy, nullptr,
                           api.proxyGetVersion(colorOutput), kWlMarshalFlagDestroy);
+    if (cmWrapper != nullptr) { api.proxyWrapperDestroy(cmWrapper); }
+    if (queue != nullptr) { api.eventQueueDestroy(queue); }
     return result;
 }
 
@@ -1278,6 +1410,15 @@ void invalidateDisplayColorProbeCache() noexcept {
     gHasFrogPreferred.store(false, std::memory_order_release);
 }
 
+void setDisplayCapabilitiesChangedCallback(std::function<void()> cb) {
+    displayCapsChangedCallback() = std::move(cb);
+}
+
+void notifyWaylandOutputColorChanged() noexcept {
+    invalidateDisplayColorProbeCache();
+    if (const auto& cb = displayCapsChangedCallback(); cb) { cb(); }
+}
+
 DisplayColorProbeInfo probeDisplayColorForScreen(const QScreen* screen) noexcept {
     DisplayColorProbeInfo info;
     const QScreen* target =
@@ -1453,21 +1594,12 @@ void applyPlayWindowHints(QWindow* window, bool hdr10Active, bool allowTearing,
     WaylandWindowAttachment* att = attachmentFor(window);
     if (att != nullptr) { att->apply(hdr10Active, allowTearing, meta); }
 
-    // Law S-1 (zero one-way HDR10 latch): on Qt 6.10+ Wayland where Qt owns
-    // wp_color_management_surface_v1 via QSurfaceFormat (and frog_color is not
-    // in use), recreating the native surface when hdr10Active flips ensures the
-    // compositor switches cleanly between 10-bit PQ HDR10 and 8-bit sRGB SDR.
-#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
-    const bool managedByFrog = att != nullptr && att->usesFrogSurface();
-    const bool isOffscreen = QGuiApplication::platformName() == QLatin1String("offscreen");
-    if (hdrFlippedWhileVisible && !managedByFrog && !isOffscreen && qtWaylandDisplay() != nullptr) {
-        const QWindow::Visibility prevVis = window->visibility();
-        window->destroy();
-        window->create();
-        window->setVisibility(prevVis);
-        if (att != nullptr) { att->apply(hdr10Active, allowTearing, meta); }
-    }
-#endif
+    // DESK-EDGE-17 / DIV-LIN-05: NEVER destroy and recreate the native QWindow
+    // (window->destroy(); window->create();) on live HDR10 <-> SDR toggles.
+    // Surface depth is pre-requested at startup (QmlEntryPoint.cpp) and HDR
+    // color metadata switches strictly in-place via QSurfaceFormat +
+    // wp_color_management_surface_v1 / frog_color_managed_surface so Gamescope
+    // inlinePlay and Wayland pointer lock are never torn down mid-stream.
 }
 
 void requestPresentationFeedback(QWindow* window) noexcept {

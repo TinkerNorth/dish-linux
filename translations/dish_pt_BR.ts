@@ -249,6 +249,25 @@
         <source>Unsaved progress in %1 will be lost.</source>
         <translation>O progresso não salvo em %1 será perdido.</translation>
     </message>
+    <message>
+        <source>Recently played</source>
+        <translation>Jogados recentemente</translation>
+    </message>
+    <message>
+        <source>Return to stream</source>
+        <translation>Voltar à transmissão</translation>
+    </message>
+    <message>
+        <source>Join stream</source>
+        <translation>Entrar na transmissão</translation>
+    </message>
+    <message numerus="yes">
+        <source>Closes %1 for all %n viewers. Unsaved progress may be lost.</source>
+        <translation>
+            <numerusform>Fecha %1 para %n espectador. O progresso não salvo pode ser perdido.</numerusform>
+            <numerusform>Fecha %1 para todos os %n espectadores. O progresso não salvo pode ser perdido.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>AppShell</name>
@@ -939,12 +958,12 @@
         <translation>Parar</translation>
     </message>
     <message>
-        <source>Overlay on TV</source>
-        <translation>Sobreposição na TV</translation>
-    </message>
-    <message>
         <source>Guide</source>
         <translation>Guia</translation>
+    </message>
+    <message>
+        <source>TV telemetry</source>
+        <translation>Telemetria na TV</translation>
     </message>
 </context>
 <context>
@@ -4840,46 +4859,6 @@
         <translation>Dish</translation>
     </message>
     <message>
-        <source>PC</source>
-        <translation>PC</translation>
-    </message>
-    <message>
-        <source>Desktop</source>
-        <translation>Área de trabalho</translation>
-    </message>
-    <message>
-        <source>Close app</source>
-        <translation>Fechar aplicativo</translation>
-    </message>
-    <message>
-        <source>Close %1?</source>
-        <translation>Fechar %1?</translation>
-    </message>
-    <message>
-        <source>The PC asks the app to close. Anything not saved in the app may be lost.</source>
-        <translation>O PC pede para o aplicativo fechar. Tudo que não foi salvo pode ser perdido.</translation>
-    </message>
-    <message>
-        <source>The picture stops on every device when it has closed.</source>
-        <translation>A imagem para em todos os dispositivos quando ele fechar.</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>Cancelar</translation>
-    </message>
-    <message>
-        <source>Force close</source>
-        <translation>Forçar fechamento</translation>
-    </message>
-    <message>
-        <source>Force close %1?</source>
-        <translation>Forçar fechamento de %1?</translation>
-    </message>
-    <message>
-        <source>Unsaved progress in %1 will be lost.</source>
-        <translation>O progresso não salvo em %1 será perdido.</translation>
-    </message>
-    <message>
         <source>Streaming</source>
         <translation>Transmitindo</translation>
     </message>
@@ -5009,22 +4988,6 @@
         <translation>Cancelar</translation>
     </message>
     <message>
-        <source>Choose whether to join the active session or open your own virtual screen.</source>
-        <translation>Escolha entre entrar na sessão ativa ou abrir sua própria tela virtual.</translation>
-    </message>
-    <message>
-        <source>Watch or play together</source>
-        <translation>Assistir ou jogar juntos</translation>
-    </message>
-    <message>
-        <source>Join the active stream with shared video and sound.</source>
-        <translation>Entre na transmissão ativa com vídeo e som compartilhados.</translation>
-    </message>
-    <message>
-        <source>My own virtual screen</source>
-        <translation>Minha própria tela virtual</translation>
-    </message>
-    <message>
         <source>Start an independent virtual display stream without interrupting other viewers.</source>
         <translation>Inicia uma tela virtual independente sem interromper outros espectadores.</translation>
     </message>
@@ -5035,6 +4998,54 @@
     <message>
         <source>Take over</source>
         <translation>Assumir controle</translation>
+    </message>
+    <message>
+        <source>Install the virtual display driver in Satellite on this PC to start a separate screen.</source>
+        <translation>Instale o driver de tela virtual no Satellite neste PC para iniciar uma tela separada.</translation>
+    </message>
+    <message>
+        <source>Update the virtual display driver in Satellite on this PC to start a separate screen.</source>
+        <translation>Atualize o driver de tela virtual no Satellite neste PC para iniciar uma tela separada.</translation>
+    </message>
+    <message>
+        <source>The virtual display driver on this PC needs attention in Satellite.</source>
+        <translation>O driver de tela virtual neste PC precisa de atenção no Satellite.</translation>
+    </message>
+    <message>
+        <source>All virtual screens on this PC are already in use.</source>
+        <translation>Todas as telas virtuais deste PC já estão em uso.</translation>
+    </message>
+    <message>
+        <source>Separate virtual screens are not supported on this PC.</source>
+        <translation>Telas virtuais separadas não são compatíveis com este PC.</translation>
+    </message>
+    <message>
+        <source>Choose whether to join the active stream or start your own separate screen.</source>
+        <translation>Escolha entre entrar na transmissão ativa ou iniciar sua própria tela separada.</translation>
+    </message>
+    <message>
+        <source>Join stream</source>
+        <translation>Entrar na transmissão</translation>
+    </message>
+    <message>
+        <source>Watch or play together on the active stream.</source>
+        <translation>Assista ou jogue junto na transmissão ativa.</translation>
+    </message>
+    <message>
+        <source>Monitor</source>
+        <translation>Monitor</translation>
+    </message>
+    <message>
+        <source>Start on %1</source>
+        <translation>Iniciar em %1</translation>
+    </message>
+    <message>
+        <source>Use this unused physical monitor without interrupting other viewers.</source>
+        <translation>Use este monitor físico livre sem interromper outros espectadores.</translation>
+    </message>
+    <message>
+        <source>Start new screen</source>
+        <translation>Iniciar nova tela</translation>
     </message>
 </context>
 <context>
@@ -5082,6 +5093,13 @@
     <message>
         <source>Leave stream</source>
         <translation>Sair da transmissão</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n viewer(s) watching this PC right now.</source>
+        <translation>
+            <numerusform>%n espectador assistindo a este PC agora.</numerusform>
+            <numerusform>%n espectadores assistindo a este PC agora.</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -5230,16 +5248,16 @@
         <translation>Abra Parear um dispositivo em %1 primeiro e depois digite o PIN.</translation>
     </message>
     <message>
-        <source>Open Pair a device on %1 first, or enter the PC’s PIN above.</source>
-        <translation>Abra Parear um dispositivo em %1 primeiro ou digite o PIN do PC acima.</translation>
-    </message>
-    <message>
         <source>Too many pairing attempts. Wait %1 s, then try again.</source>
         <translation>Muitas tentativas de pareamento. Aguarde %1 s e tente novamente.</translation>
     </message>
     <message>
         <source>Too many pairing attempts. Wait a moment, then try again.</source>
         <translation>Muitas tentativas de pareamento. Aguarde um momento e tente novamente.</translation>
+    </message>
+    <message>
+        <source>Click Open pairing window in Satellite on %1 first, or enter its PIN above.</source>
+        <translation>Clique primeiro em Abrir janela de pareamento no Satellite em %1 ou digite o PIN acima.</translation>
     </message>
 </context>
 <context>
@@ -5902,6 +5920,14 @@
         <source>Choose TV…</source>
         <translation>Escolher TV…</translation>
     </message>
+    <message>
+        <source>Return to stream</source>
+        <translation>Voltar à transmissão</translation>
+    </message>
+    <message>
+        <source>Join stream</source>
+        <translation>Entrar na transmissão</translation>
+    </message>
 </context>
 <context>
     <name>PlayAudioStreamDrawer</name>
@@ -6014,20 +6040,8 @@
         <translation>Falhas de buffer</translation>
     </message>
     <message>
-        <source>Stream sound</source>
-        <translation>Som da transmissão</translation>
-    </message>
-    <message>
-        <source>With the screen</source>
-        <translation>Com a tela</translation>
-    </message>
-    <message>
         <source>Off</source>
         <translation>Desativado</translation>
-    </message>
-    <message>
-        <source>With the screen plays PC sound here while watching. Off stops sending sound from the PC.</source>
-        <translation>Com a tela reproduz o som do PC aqui enquanto você assiste. Desativado para de enviar som do PC.</translation>
     </message>
     <message>
         <source>This device</source>
@@ -6066,10 +6080,6 @@
         <translation>Surround 7.1</translation>
     </message>
     <message>
-        <source>Stereo uses 128 kbps, 5.1 uses 256 kbps, and 7.1 uses 320 kbps Opus. Changing channel layout briefly reconnects.</source>
-        <translation>Estéreo usa 128 kbps, 5.1 usa 256 kbps e 7.1 usa 320 kbps Opus. Alterar o layout de canais reconecta brevemente.</translation>
-    </message>
-    <message>
         <source>PC sound capture</source>
         <translation>Captura de som do PC</translation>
     </message>
@@ -6090,24 +6100,80 @@
         <translation>Esta sessão · alterações aplicadas ao vivo</translation>
     </message>
     <message>
-        <source>Save for this game</source>
-        <translation>Salvar para este jogo</translation>
-    </message>
-    <message>
-        <source>Save for this PC</source>
-        <translation>Salvar para este PC</translation>
-    </message>
-    <message>
-        <source>Reset to default</source>
-        <translation>Redefinir para o padrão</translation>
-    </message>
-    <message>
         <source>Saved audio settings for this game.</source>
         <translation>Configurações de áudio salvas para este jogo.</translation>
     </message>
     <message>
         <source>Saved audio settings for this PC.</source>
         <translation>Configurações de áudio salvas para este PC.</translation>
+    </message>
+    <message>
+        <source>Auto · %1 on %2</source>
+        <translation>Automático · %1 em %2</translation>
+    </message>
+    <message>
+        <source>Auto · %1</source>
+        <translation>Automático · %1</translation>
+    </message>
+    <message>
+        <source>Reconnecting audio…</source>
+        <translation>Reconectando áudio…</translation>
+    </message>
+    <message>
+        <source>Opus · 48 kHz · %1</source>
+        <translation>Opus · 48 kHz · %1</translation>
+    </message>
+    <message>
+        <source>Output device</source>
+        <translation>Dispositivo de saída</translation>
+    </message>
+    <message>
+        <source>PC is capturing %1 from its current speakers. Switch to Virtual sound for %2.</source>
+        <translation>O PC está capturando %1 dos alto-falantes atuais. Mude para Som virtual para %2.</translation>
+    </message>
+    <message>
+        <source>Switch to Virtual sound</source>
+        <translation>Mudar para Som virtual</translation>
+    </message>
+    <message>
+        <source>Where sound plays</source>
+        <translation>Onde o som toca</translation>
+    </message>
+    <message>
+        <source>Bring sound here</source>
+        <translation>Trazer o som para cá</translation>
+    </message>
+    <message>
+        <source>This device only</source>
+        <translation>Somente este dispositivo</translation>
+    </message>
+    <message>
+        <source>Here + PC speakers</source>
+        <translation>Aqui + alto-falantes do PC</translation>
+    </message>
+    <message>
+        <source>PC speakers only</source>
+        <translation>Somente alto-falantes do PC</translation>
+    </message>
+    <message>
+        <source>Changes to surround format on Moonlight reconnect the session.</source>
+        <translation>Alterar o formato surround no Moonlight reconecta a sessão.</translation>
+    </message>
+    <message>
+        <source>Stereo uses 128 kbps, 5.1 uses 256 kbps, and 7.1 uses 320 kbps Opus. Channel switches apply live.</source>
+        <translation>Estéreo usa 128 kbps, 5.1 usa 256 kbps e 7.1 usa 320 kbps em Opus. As trocas de canal são aplicadas ao vivo.</translation>
+    </message>
+    <message>
+        <source>Save audio for this game</source>
+        <translation>Salvar áudio para este jogo</translation>
+    </message>
+    <message>
+        <source>Save audio for this PC</source>
+        <translation>Salvar áudio para este PC</translation>
+    </message>
+    <message>
+        <source>Reset audio to default</source>
+        <translation>Redefinir áudio para o padrão</translation>
     </message>
 </context>
 <context>
@@ -6224,10 +6290,6 @@
         <translation>Entrada: Jogo</translation>
     </message>
     <message>
-        <source>Quick settings</source>
-        <translation>Configurações rápidas</translation>
-    </message>
-    <message>
         <source>Special keys</source>
         <translation>Teclas especiais</translation>
     </message>
@@ -6322,6 +6384,10 @@
     <message>
         <source>Viewers</source>
         <translation>Espectadores</translation>
+    </message>
+    <message>
+        <source>Video stream</source>
+        <translation>Transmissão de vídeo</translation>
     </message>
 </context>
 <context>
@@ -6426,28 +6492,36 @@
         <translation>Esta sessão · as alterações são aplicadas ao vivo</translation>
     </message>
     <message>
-        <source>Save for this game</source>
-        <translation>Salvar para este jogo</translation>
-    </message>
-    <message>
-        <source>Saved for this game.</source>
-        <translation>Salvo para este jogo.</translation>
-    </message>
-    <message>
-        <source>Save for this PC</source>
-        <translation>Salvar para este PC</translation>
-    </message>
-    <message>
-        <source>Saved for this PC.</source>
-        <translation>Salvo para este PC.</translation>
-    </message>
-    <message>
         <source>Stream quality</source>
         <translation>Qualidade da transmissão</translation>
     </message>
     <message>
         <source>Done</source>
         <translation>Concluído</translation>
+    </message>
+    <message>
+        <source>Video stream</source>
+        <translation>Transmissão de vídeo</translation>
+    </message>
+    <message>
+        <source>Save video for this game</source>
+        <translation>Salvar vídeo para este jogo</translation>
+    </message>
+    <message>
+        <source>Saved video settings for this game.</source>
+        <translation>Configurações de vídeo salvas para este jogo.</translation>
+    </message>
+    <message>
+        <source>Save video for this PC</source>
+        <translation>Salvar vídeo para este PC</translation>
+    </message>
+    <message>
+        <source>Saved video settings for this PC.</source>
+        <translation>Configurações de vídeo salvas para este PC.</translation>
+    </message>
+    <message>
+        <source>Reset video to default</source>
+        <translation>Redefinir vídeo para o padrão</translation>
     </message>
 </context>
 <context>
@@ -6499,6 +6573,56 @@
     <message>
         <source>Dismiss</source>
         <translation>Dispensar</translation>
+    </message>
+</context>
+<context>
+    <name>PlaySurfaceHost</name>
+    <message>
+        <source>PC</source>
+        <translation>PC</translation>
+    </message>
+    <message>
+        <source>Desktop</source>
+        <translation>Área de trabalho</translation>
+    </message>
+    <message>
+        <source>Close app</source>
+        <translation>Fechar aplicativo</translation>
+    </message>
+    <message>
+        <source>Close %1?</source>
+        <translation>Fechar %1?</translation>
+    </message>
+    <message numerus="yes">
+        <source>Closes %1 for all %n viewers. Unsaved progress may be lost.</source>
+        <translation>
+            <numerusform>Fecha %1 para %n espectador. O progresso não salvo pode ser perdido.</numerusform>
+            <numerusform>Fecha %1 para todos os %n espectadores. O progresso não salvo pode ser perdido.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The PC asks the app to close. Anything not saved in the app may be lost.</source>
+        <translation>O PC pede para o aplicativo fechar. Tudo que não foi salvo pode ser perdido.</translation>
+    </message>
+    <message>
+        <source>The picture stops on every device when it has closed.</source>
+        <translation>A imagem para em todos os dispositivos quando ele fechar.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Force close</source>
+        <translation>Forçar fechamento</translation>
+    </message>
+    <message>
+        <source>Force close %1?</source>
+        <translation>Forçar fechamento de %1?</translation>
+    </message>
+    <message>
+        <source>Unsaved progress in %1 will be lost.</source>
+        <translation>O progresso não salvo em %1 será perdido.</translation>
     </message>
 </context>
 <context>
@@ -6668,38 +6792,6 @@
     <message>
         <source>%1 · %2</source>
         <translation>%1 · %2</translation>
-    </message>
-    <message>
-        <source>Close app</source>
-        <translation>Fechar app</translation>
-    </message>
-    <message>
-        <source>Close %1?</source>
-        <translation>Fechar %1?</translation>
-    </message>
-    <message>
-        <source>The PC asks the app to close. Anything not saved in the app may be lost.</source>
-        <translation>O PC pede para o app fechar. O que não foi salvo no app pode ser perdido.</translation>
-    </message>
-    <message>
-        <source>The picture stops on every device when it has closed.</source>
-        <translation>A imagem para em todos os dispositivos quando ele fechar.</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>Cancelar</translation>
-    </message>
-    <message>
-        <source>Force close</source>
-        <translation>Forçar fechamento</translation>
-    </message>
-    <message>
-        <source>Force close %1?</source>
-        <translation>Forçar o fechamento de %1?</translation>
-    </message>
-    <message>
-        <source>Unsaved progress in %1 will be lost.</source>
-        <translation>O progresso não salvo em %1 será perdido.</translation>
     </message>
 </context>
 <context>
@@ -7863,6 +7955,26 @@
         <source>%1 Mbps (Saved)</source>
         <translation>%1 Mbps (Salvo)</translation>
     </message>
+    <message>
+        <source>40 Hz</source>
+        <translation>40 Hz</translation>
+    </message>
+    <message>
+        <source>45 Hz</source>
+        <translation>45 Hz</translation>
+    </message>
+    <message>
+        <source>48 Hz</source>
+        <translation>48 Hz</translation>
+    </message>
+    <message>
+        <source>Video</source>
+        <translation>Vídeo</translation>
+    </message>
+    <message>
+        <source>Audio</source>
+        <translation>Áudio</translation>
+    </message>
 </context>
 <context>
     <name>UpdatePill</name>
@@ -8957,6 +9069,10 @@
         <source>Too many pairing requests. Wait a moment, then try again.</source>
         <translation>Muitas solicitações de pareamento. Aguarde um momento e tente novamente.</translation>
     </message>
+    <message>
+        <source>Disconnected on %1.</source>
+        <translation>Desconectado em %1.</translation>
+    </message>
 </context>
 <context>
     <name>dish::qml::AppViewModel</name>
@@ -9030,10 +9146,6 @@
         <translation>Não foi possível abrir o navegador</translation>
     </message>
     <message>
-        <source>Auto (%1)</source>
-        <translation>Automático (%1)</translation>
-    </message>
-    <message>
         <source>Moonlight host</source>
         <translation>Host Moonlight</translation>
     </message>
@@ -9088,6 +9200,308 @@
     <message>
         <source>Flatpak apps cannot open system Bluetooth settings directly. Open your desktop Bluetooth settings to turn Bluetooth on.</source>
         <translation>Aplicativos Flatpak não podem abrir diretamente as configurações de Bluetooth do sistema. Abra as configurações de Bluetooth da sua área de trabalho para ativar o Bluetooth.</translation>
+    </message>
+</context>
+<context>
+    <name>dish::qml::PlayUiController</name>
+    <message>
+        <source>Desktop</source>
+        <translation>Área de trabalho</translation>
+    </message>
+    <message>
+        <source>Moonlight host</source>
+        <translation>Host Moonlight</translation>
+    </message>
+    <message>
+        <source>Applies on next launch.</source>
+        <translation>Aplica-se na próxima inicialização.</translation>
+    </message>
+    <message>
+        <source>Restart stream to apply.</source>
+        <translation>Reinicie a transmissão para aplicar.</translation>
+    </message>
+    <message>
+        <source>Stopped responding</source>
+        <translation>Parou de responder</translation>
+    </message>
+    <message>
+        <source>Not connected</source>
+        <translation>Não conectado</translation>
+    </message>
+    <message>
+        <source>Connecting…</source>
+        <translation>Conectando…</translation>
+    </message>
+    <message>
+        <source>PC is busy</source>
+        <translation>O PC está ocupado</translation>
+    </message>
+    <message>
+        <source>Connection lost</source>
+        <translation>Conexão perdida</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>Off-line</translation>
+    </message>
+    <message>
+        <source>Needs pairing</source>
+        <translation>Parear novamente</translation>
+    </message>
+    <message>
+        <source>Security identity changed</source>
+        <translation>Identidade de segurança alterada</translation>
+    </message>
+    <message>
+        <source>Update needed</source>
+        <translation>Atualização necessária</translation>
+    </message>
+    <message>
+        <source>Needs Satellite %1 or later</source>
+        <translation>Precisa do Satélite %1 ou posterior</translation>
+    </message>
+    <message>
+        <source>Screen off on the PC</source>
+        <translation>Tela desligada no PC</translation>
+    </message>
+    <message>
+        <source>Screen not supported</source>
+        <translation>Tela não suportada</translation>
+    </message>
+    <message>
+        <source>Screen not available</source>
+        <translation>Tela indisponível</translation>
+    </message>
+    <message>
+        <source>Starting…</source>
+        <translation>Iniciando…</translation>
+    </message>
+    <message>
+        <source>Showing here</source>
+        <translation>Mostrando aqui</translation>
+    </message>
+    <message>
+        <source>On %1</source>
+        <translation>Em %1</translation>
+    </message>
+    <message>
+        <source>On another device</source>
+        <translation>Em outro dispositivo</translation>
+    </message>
+    <message>
+        <source>Couldn’t start</source>
+        <translation>Não foi possível iniciar</translation>
+    </message>
+    <message>
+        <source>Couldn’t show the screen</source>
+        <translation>Não foi possível mostrar a tela</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>Parado</translation>
+    </message>
+    <message>
+        <source>Stopped on PC</source>
+        <translation>Interrompido no PC</translation>
+    </message>
+    <message>
+        <source>App closed</source>
+        <translation>App fechado</translation>
+    </message>
+    <message>
+        <source>Ready</source>
+        <translation>Pronto</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Tentar de novo</translation>
+    </message>
+    <message>
+        <source>Reconnect now</source>
+        <translation>Reconectar agora</translation>
+    </message>
+    <message>
+        <source>Pair again</source>
+        <translation>Parear novamente</translation>
+    </message>
+    <message>
+        <source>How to update</source>
+        <translation>Como atualizar</translation>
+    </message>
+    <message>
+        <source>Update Dish</source>
+        <translation>Atualizar Dish</translation>
+    </message>
+    <message>
+        <source>%1 bound to %2</source>
+        <translation>%1 vinculado a %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n controller(s) bound to %1</source>
+        <translation>
+            <numerusform>%n controle vinculado a %1</numerusform>
+            <numerusform>%n controles vinculados a %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Desfazer</translation>
+    </message>
+    <message>
+        <source>Another device took the sound</source>
+        <translation>Outro dispositivo assumiu o som</translation>
+    </message>
+    <message>
+        <source>Couldn’t play the sound</source>
+        <translation>Não foi possível reproduzir o som</translation>
+    </message>
+    <message>
+        <source>Sound connection lost</source>
+        <translation>Conexão de som perdida</translation>
+    </message>
+    <message>
+        <source>Sound stopped</source>
+        <translation>Som parado</translation>
+    </message>
+    <message>
+        <source>%1 is no longer available.</source>
+        <translation>%1 não está mais disponível.</translation>
+    </message>
+    <message>
+        <source>That TV is no longer available.</source>
+        <translation>Essa TV não está mais disponível.</translation>
+    </message>
+    <message>
+        <source>Turn on “Allow screen and sound” in Satellite on the PC.</source>
+        <translation>Ative “Permitir tela e som” no Satélite no PC.</translation>
+    </message>
+    <message>
+        <source>Only an admin device can take over another viewer’s screen.</source>
+        <translation>Somente um dispositivo administrador pode assumir a tela de outro espectador.</translation>
+    </message>
+    <message>
+        <source>This action requires admin permission on the PC.</source>
+        <translation>Esta ação exige permissão de administrador no PC.</translation>
+    </message>
+    <message>
+        <source>All virtual displays on this PC are in use.</source>
+        <translation>Todas as telas virtuais deste PC estão em uso.</translation>
+    </message>
+    <message>
+        <source>Another viewer started a session on this PC.</source>
+        <translation>Outro espectador iniciou uma sessão neste PC.</translation>
+    </message>
+    <message>
+        <source>Virtual display driver on this PC needs an update (%1 to %2).</source>
+        <translation>O driver de tela virtual neste PC precisa de atualização (%1 para %2).</translation>
+    </message>
+    <message>
+        <source>Virtual display driver on this PC needs an update.</source>
+        <translation>O driver de tela virtual neste PC precisa de atualização.</translation>
+    </message>
+    <message>
+        <source>Virtual display driver is not available on this PC.</source>
+        <translation>O driver de tela virtual não está disponível neste PC.</translation>
+    </message>
+    <message>
+        <source>The PC’s video encoder is at capacity.</source>
+        <translation>O codificador de vídeo deste PC atingiu a capacidade máxima.</translation>
+    </message>
+    <message>
+        <source>Maximum number of streams reached on this PC.</source>
+        <translation>Número máximo de transmissões atingido neste PC.</translation>
+    </message>
+    <message>
+        <source>Maximum number of TV casts reached on this PC.</source>
+        <translation>Número máximo de transmissões para TV atingido neste PC.</translation>
+    </message>
+    <message>
+        <source>Couldn’t start the screen session.</source>
+        <translation>Não foi possível iniciar a sessão de tela.</translation>
+    </message>
+    <message>
+        <source>Putting the PC to sleep.</source>
+        <translation>Colocando o PC em suspensão.</translation>
+    </message>
+    <message>
+        <source>Allow remote sleep in Satellite on the PC first.</source>
+        <translation>Permita primeiro a suspensão remota no Satellite do PC.</translation>
+    </message>
+    <message>
+        <source>Couldn’t put the PC to sleep.</source>
+        <translation>Não foi possível suspender o PC.</translation>
+    </message>
+    <message>
+        <source>Stopped on %1.</source>
+        <translation>Interrompido em %1.</translation>
+    </message>
+    <message>
+        <source>Stopped on PC.</source>
+        <translation>Interrompido no PC.</translation>
+    </message>
+    <message>
+        <source>Closing…</source>
+        <translation>Fechando…</translation>
+    </message>
+    <message>
+        <source>%1 is still running.</source>
+        <translation>%1 ainda está em execução.</translation>
+    </message>
+    <message>
+        <source>Still running</source>
+        <translation>Ainda em execução</translation>
+    </message>
+    <message>
+        <source>Sound off</source>
+        <translation>Som desligado</translation>
+    </message>
+    <message>
+        <source>%1 × %2 · %3 fps · %4 ms</source>
+        <translation>%1 × %2 · %3 fps · %4 ms</translation>
+    </message>
+    <message>
+        <source>Auto (%1)</source>
+        <translation>Automático (%1)</translation>
+    </message>
+    <message>
+        <source>Virtual screen</source>
+        <translation>Tela virtual</translation>
+    </message>
+    <message>
+        <source>Primary screen</source>
+        <translation>Tela principal</translation>
+    </message>
+    <message>
+        <source>This device</source>
+        <translation>Este dispositivo</translation>
+    </message>
+    <message>
+        <source>Another device</source>
+        <translation>Outro dispositivo</translation>
+    </message>
+    <message>
+        <source>All apps</source>
+        <translation>Todos os apps</translation>
+    </message>
+    <message>
+        <source>Saved</source>
+        <translation>Salvo</translation>
+    </message>
+    <message>
+        <source>Satellite</source>
+        <translation>Satélite</translation>
+    </message>
+    <message>
+        <source>Allowed</source>
+        <translation>Permitido</translation>
+    </message>
+    <message>
+        <source>Open Settings in Satellite on the PC to see why.</source>
+        <translation>Abra Configurações no Satélite no PC para ver por quê.</translation>
+    </message>
+    <message>
+        <source>Not available</source>
+        <translation>Indisponível</translation>
     </message>
 </context>
 <context>
@@ -9207,272 +9621,6 @@
     </message>
 </context>
 <context>
-    <name>dish::source::screen::ScreenSessionManager</name>
-    <message>
-        <source>Desktop</source>
-        <translation>Área de trabalho</translation>
-    </message>
-    <message>
-        <source>Starting…</source>
-        <translation>Iniciando…</translation>
-    </message>
-    <message>
-        <source>Closing…</source>
-        <translation>Fechando…</translation>
-    </message>
-    <message>
-        <source>Stopped responding</source>
-        <translation>Parou de responder</translation>
-    </message>
-    <message>
-        <source>%1 × %2 · %3 fps · %4 ms</source>
-        <translation>%1 × %2 · %3 fps · %4 ms</translation>
-    </message>
-    <message>
-        <source>Not connected</source>
-        <translation>Não conectado</translation>
-    </message>
-    <message>
-        <source>Connecting…</source>
-        <translation>Conectando…</translation>
-    </message>
-    <message>
-        <source>PC is busy</source>
-        <translation>O PC está ocupado</translation>
-    </message>
-    <message>
-        <source>Connection lost</source>
-        <translation>Conexão perdida</translation>
-    </message>
-    <message>
-        <source>Offline</source>
-        <translation>Off-line</translation>
-    </message>
-    <message>
-        <source>Needs pairing</source>
-        <translation>Parear novamente</translation>
-    </message>
-    <message>
-        <source>Security identity changed</source>
-        <translation>Identidade de segurança alterada</translation>
-    </message>
-    <message>
-        <source>Update needed</source>
-        <translation>Atualização necessária</translation>
-    </message>
-    <message>
-        <source>Needs Satellite %1 or later</source>
-        <translation>Precisa do Satélite %1 ou posterior</translation>
-    </message>
-    <message>
-        <source>Screen off on the PC</source>
-        <translation>Tela desligada no PC</translation>
-    </message>
-    <message>
-        <source>Screen not supported</source>
-        <translation>Tela não suportada</translation>
-    </message>
-    <message>
-        <source>Screen not available</source>
-        <translation>Tela indisponível</translation>
-    </message>
-    <message>
-        <source>Restart stream to apply.</source>
-        <translation>Reinicie a transmissão para aplicar.</translation>
-    </message>
-    <message>
-        <source>Still running</source>
-        <translation>Ainda em execução</translation>
-    </message>
-    <message>
-        <source>%1 is still running.</source>
-        <translation>%1 ainda está em execução.</translation>
-    </message>
-    <message>
-        <source>Sound off</source>
-        <translation>Som desligado</translation>
-    </message>
-    <message>
-        <source>Showing here</source>
-        <translation>Mostrando aqui</translation>
-    </message>
-    <message>
-        <source>On %1</source>
-        <translation>Em %1</translation>
-    </message>
-    <message>
-        <source>On another device</source>
-        <translation>Em outro dispositivo</translation>
-    </message>
-    <message>
-        <source>Couldn’t start</source>
-        <translation>Não foi possível iniciar</translation>
-    </message>
-    <message>
-        <source>Couldn’t show the screen</source>
-        <translation>Não foi possível mostrar a tela</translation>
-    </message>
-    <message>
-        <source>Stopped</source>
-        <translation>Parado</translation>
-    </message>
-    <message>
-        <source>App closed</source>
-        <translation>App fechado</translation>
-    </message>
-    <message>
-        <source>Ready</source>
-        <translation>Pronto</translation>
-    </message>
-    <message>
-        <source>Try again</source>
-        <translation>Tentar de novo</translation>
-    </message>
-    <message>
-        <source>Reconnect now</source>
-        <translation>Reconectar agora</translation>
-    </message>
-    <message>
-        <source>Pair again</source>
-        <translation>Parear novamente</translation>
-    </message>
-    <message>
-        <source>How to update</source>
-        <translation>Como atualizar</translation>
-    </message>
-    <message>
-        <source>Update Dish</source>
-        <translation>Atualizar Dish</translation>
-    </message>
-    <message>
-        <source>All apps</source>
-        <translation>Todos os apps</translation>
-    </message>
-    <message>
-        <source>Satellite</source>
-        <translation>Satélite</translation>
-    </message>
-    <message>
-        <source>Moonlight host</source>
-        <translation>Host Moonlight</translation>
-    </message>
-    <message>
-        <source>Saved</source>
-        <translation>Salvo</translation>
-    </message>
-    <message>
-        <source>Allowed</source>
-        <translation>Permitido</translation>
-    </message>
-    <message>
-        <source>Turn on “Allow screen and sound” in Satellite on the PC.</source>
-        <translation>Ative “Permitir tela e som” no Satélite no PC.</translation>
-    </message>
-    <message>
-        <source>Open Settings in Satellite on the PC to see why.</source>
-        <translation>Abra Configurações no Satélite no PC para ver por quê.</translation>
-    </message>
-    <message>
-        <source>Not available</source>
-        <translation>Indisponível</translation>
-    </message>
-    <message>
-        <source>%1 bound to %2</source>
-        <translation>%1 vinculado a %2</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n controller(s) bound to %1</source>
-        <translation>
-            <numerusform>%n controle vinculado a %1</numerusform>
-            <numerusform>%n controles vinculados a %1</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Undo</source>
-        <translation>Desfazer</translation>
-    </message>
-    <message>
-        <source>Another device took the sound</source>
-        <translation>Outro dispositivo assumiu o som</translation>
-    </message>
-    <message>
-        <source>Putting the PC to sleep.</source>
-        <translation>Colocando o PC em suspensão.</translation>
-    </message>
-    <message>
-        <source>Allow remote sleep in Satellite on the PC first.</source>
-        <translation>Permita primeiro a suspensão remota no Satellite do PC.</translation>
-    </message>
-    <message>
-        <source>Couldn’t put the PC to sleep.</source>
-        <translation>Não foi possível suspender o PC.</translation>
-    </message>
-    <message>
-        <source>Auto (%1)</source>
-        <translation>Automático (%1)</translation>
-    </message>
-    <message>
-        <source>Applies on next launch.</source>
-        <translation>Aplica-se na próxima inicialização.</translation>
-    </message>
-    <message>
-        <source>Couldn’t play the sound</source>
-        <translation>Não foi possível reproduzir o som</translation>
-    </message>
-    <message>
-        <source>Sound connection lost</source>
-        <translation>Conexão de som perdida</translation>
-    </message>
-    <message>
-        <source>Sound stopped</source>
-        <translation>Som parado</translation>
-    </message>
-    <message>
-        <source>That TV is no longer available.</source>
-        <translation>Essa TV não está mais disponível.</translation>
-    </message>
-    <message>
-        <source>%1 is no longer available.</source>
-        <translation>%1 não está mais disponível.</translation>
-    </message>
-    <message>
-        <source>Virtual display driver is not available on this PC.</source>
-        <translation>O driver de tela virtual não está disponível neste PC.</translation>
-    </message>
-    <message>
-        <source>All virtual displays on this PC are in use.</source>
-        <translation>Todas as telas virtuais deste PC estão em uso.</translation>
-    </message>
-    <message>
-        <source>The PC’s video encoder is at capacity.</source>
-        <translation>O codificador de vídeo deste PC atingiu a capacidade máxima.</translation>
-    </message>
-    <message>
-        <source>Only an admin device can take over another viewer’s screen.</source>
-        <translation>Somente um dispositivo administrador pode assumir a tela de outro espectador.</translation>
-    </message>
-    <message>
-        <source>Couldn’t start the screen session.</source>
-        <translation>Não foi possível iniciar a sessão de tela.</translation>
-    </message>
-    <message>
-        <source>Virtual screen</source>
-        <translation>Tela virtual</translation>
-    </message>
-    <message>
-        <source>Primary screen</source>
-        <translation>Tela principal</translation>
-    </message>
-    <message>
-        <source>This device</source>
-        <translation>Este dispositivo</translation>
-    </message>
-    <message>
-        <source>Another device</source>
-        <translation>Outro dispositivo</translation>
-    </message>
-</context>
-<context>
     <name>dish::source::system::SteamShortcutInstaller</name>
     <message>
         <source>No local Steam profile was found.</source>
@@ -9489,6 +9637,10 @@
     <message>
         <source>Couldn’t write to Steam’s shortcuts file.</source>
         <translation>Não foi possível gravar no arquivo de atalhos do Steam.</translation>
+    </message>
+    <message>
+        <source>Flatpak sandbox blocked Steam access. Run: flatpak override --user --filesystem=xdg-data/Steam:rw com.tinkernorth.Dish</source>
+        <translation>A sandbox do Flatpak bloqueou o acesso ao Steam. Execute: flatpak override --user --filesystem=xdg-data/Steam:rw com.tinkernorth.Dish</translation>
     </message>
 </context>
 </TS>

@@ -25,7 +25,8 @@ namespace dish::screen {
 inline constexpr std::uint32_t kSoundRateHz = 48000U;
 inline constexpr std::size_t kSoundChannels = 2;
 inline constexpr std::size_t kMaxSoundChannels = 8;
-inline constexpr std::size_t kSoundPacketFrames = 240; // 5 ms at 48 kHz
+inline constexpr std::size_t kSoundPacketFrames = 240;    // 5 ms nominal cadence at 48 kHz
+inline constexpr std::size_t kMaxSoundPacketFrames = 960; // up to 20 ms Opus packet at 48 kHz
 
 constexpr std::size_t clampSoundChannels(std::size_t channels) noexcept {
     if (channels == 6U) { return 6U; }
@@ -48,11 +49,12 @@ class PlaybackBuffer {
     explicit PlaybackBuffer(std::size_t channels = kSoundChannels) noexcept
         : channels_(clampSoundChannels(channels)) {}
 
-    std::size_t channels() const noexcept { return channels_; }
+    std::size_t channels() const noexcept { return channels_.load(std::memory_order_acquire); }
 
-    // Call only while the audio callback is stopped.
+    // Call only while the audio callback is stopped (ERR-WIRE-17: atomic keeps
+    // diagnostic readers TSan-clean across threads).
     void setChannels(std::size_t channels) noexcept {
-        channels_ = clampSoundChannels(channels);
+        channels_.store(clampSoundChannels(channels), std::memory_order_release);
         clear();
     }
 
@@ -64,7 +66,7 @@ class PlaybackBuffer {
         if (frames > mostAsked_.load(std::memory_order_relaxed)) {
             mostAsked_.store(static_cast<std::uint32_t>(frames), std::memory_order_relaxed);
         }
-        const std::size_t ch = channels_;
+        const std::size_t ch = channels_.load(std::memory_order_acquire);
         const std::size_t waiting = samples_.depth() / ch;
         const std::uint32_t depth = wantedFrames();
         if (filling_ && waiting < std::max<std::size_t>(depth, frames) && waited_ < depth) {
@@ -288,12 +290,16 @@ class PlaybackBuffer {
     // partially write and rotate channel alignment.
     bool add(const std::int16_t* samples, std::size_t frames) noexcept {
         if (samples == nullptr || frames == 0U) { return false; }
-        const std::size_t needed = frames * channels_;
+        const std::size_t ch = channels_.load(std::memory_order_acquire);
+        const std::size_t needed = frames * ch;
         if (samples_.freeSpace() < needed) { return false; }
         return samples_.push(samples, needed) == needed;
     }
 
-    std::size_t waitingFrames() const noexcept { return samples_.depth() / channels_; }
+    std::size_t waitingFrames() const noexcept {
+        const std::size_t ch = channels_.load(std::memory_order_acquire);
+        return samples_.depth() / ch;
+    }
     std::uint32_t wantedFrames() const noexcept { return wanted_.load(std::memory_order_relaxed); }
     void want(std::uint32_t frames) noexcept { wanted_.store(frames, std::memory_order_relaxed); }
     std::uint32_t mostAskedFrames() const noexcept {
@@ -331,7 +337,7 @@ class PlaybackBuffer {
   private:
     static constexpr std::size_t kSamples = 65536; // ~170 ms at 8 ch, ~680 ms at 2 ch
 
-    std::size_t channels_ = kSoundChannels;
+    std::atomic<std::size_t> channels_{kSoundChannels};
     BulkSpscRing<std::int16_t, kSamples> samples_;
     std::atomic<std::uint32_t> wanted_{kMinDepthFrames};
     std::atomic<std::uint32_t> ranDry_{0U};

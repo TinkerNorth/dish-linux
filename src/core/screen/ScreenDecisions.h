@@ -34,6 +34,7 @@ enum class PlayEndKind : std::uint8_t {
                     // fail
     ConnectionLost, // viewerLost, sessionClosed, unreachable during viewing
     Stopped,        // stopped, disabledByHost, unknown reason
+    AdminStopped,   // adminStopped (ERR-WIRE-13: terminal StayDown, zero auto-rejoin)
     TakenOver,      // takenOver (never shown as status of its own)
     Shutdown,       // shutdown (falls back to PC connection state)
     Restarted,      // restarted (stream replacement, not an ending)
@@ -93,6 +94,7 @@ enum class PlayStatusKind : std::uint8_t {
     CouldNotShow,
     StreamConnectionLost,
     Stopped,
+    AdminStopped,
     AppClosed,
     Ready,
 };
@@ -226,6 +228,7 @@ inline PlayEndKind playEndKindOf(std::string_view reason) noexcept {
         return PlayEndKind::CouldNotShow;
     }
     if (reason == "viewerLost" || reason == "sessionClosed") { return PlayEndKind::ConnectionLost; }
+    if (reason == "adminStopped") { return PlayEndKind::AdminStopped; }
     if (reason == "takenOver") { return PlayEndKind::TakenOver; }
     if (reason == "shutdown") { return PlayEndKind::Shutdown; }
     if (reason == "restarted") { return PlayEndKind::Restarted; }
@@ -477,6 +480,13 @@ inline PlayStatus playStatusFor(const ScreenSnapshot& s, bool isDesktop = true) 
                           {}};
     case PlayEndKind::Stopped:
         return PlayStatus{PlayStatusKind::Stopped,
+                          PlayStatusMark::Ring,
+                          PlayStatusTone::Muted,
+                          PlayStatusTone::Muted,
+                          true,
+                          {}};
+    case PlayEndKind::AdminStopped:
+        return PlayStatus{PlayStatusKind::AdminStopped,
                           PlayStatusMark::Ring,
                           PlayStatusTone::Muted,
                           PlayStatusTone::Muted,

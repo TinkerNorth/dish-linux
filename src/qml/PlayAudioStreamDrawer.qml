@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// PlayAudioStreamDrawer — Live mid-stream Satellite Audio stream drawer
-// matching PlayQuickSettingsDrawer geometry and contrast tokens while
-// surfacing live audio health (Opus format/bitrate, PC capture strategy,
-// output buffer, audio backend, underruns) plus immediate controls for
-// stream sound route, local mute, sound format, and PC sound capture strategy.
+// PlayAudioStreamDrawer — D-110 Live mid-stream Audio stream drawer shared by
+// BOTH Satellite and Moonlight streams. Uses high-contrast dark-cinema tokens
+// (Theme.playPillSuccess / Theme.playPillDisabled), 32 px accessible chips,
+// PipeWire output endpoint telemetry, OS-neutral capturedChannels mismatch
+// guidance, 4-mode routing, and domain-isolated live audio Save / Reset.
 
 pragma ComponentBehavior: Bound
 
@@ -31,16 +31,22 @@ FocusScope {
     }
 
     readonly property var telemetry: App.playTelemetryState || ({})
+    readonly property bool isMoonlight: Boolean(drawer.stateMap.isMoonlight)
     readonly property bool hostSoundSupported: drawer.stateMap.hostSoundSupported === undefined
                                                ? true : Boolean(drawer.stateMap.hostSoundSupported)
     readonly property bool audioReceiving: Boolean(drawer.stateMap.audioReceiving)
     readonly property bool userLocalSoundMuted: Boolean(drawer.stateMap.userLocalSoundMuted)
+    readonly property bool soundRecovering: Boolean(drawer.stateMap.soundRecovering)
     readonly property bool soundPlaying: drawer.telemetry.soundPlaying !== undefined
                                          ? Boolean(drawer.telemetry.soundPlaying)
                                          : Boolean(drawer.stateMap.soundPlaying)
     readonly property string soundBackend: String(drawer.telemetry.soundBackend
                                                   || drawer.stateMap.soundBackend || "")
+    readonly property string soundOutputName: String(drawer.telemetry.soundOutputName
+                                                     || drawer.stateMap.soundOutputName || "")
+    readonly property int soundMaxChannels: Number(drawer.stateMap.soundMaxChannels || 2)
     readonly property int soundChannels: Number(drawer.stateMap.soundChannels || 0)
+    readonly property int soundCapturedChannels: Number(drawer.stateMap.soundCapturedChannels || 0)
     readonly property int soundBitrateKbps: Number(drawer.stateMap.soundBitrateKbps || 128)
     readonly property string soundStrategyActive: String(drawer.stateMap.soundStrategyActive || "")
     readonly property bool soundStrategyLockedByHost: Boolean(drawer.stateMap.soundStrategyLockedByHost)
@@ -58,15 +64,40 @@ FocusScope {
     readonly property string audioCastName: String(drawer.stateMap.audioCastName || "")
     readonly property string audioRoute: String(drawer.stateMap.audioRoute || "picture")
     readonly property bool showLocalHealth: drawer.audioReceiving && !drawer.userLocalSoundMuted
+    readonly property bool soundElsewhere: !drawer.isMoonlight
+                                           && (drawer.audioPlace === "other"
+                                               || drawer.audioPlace === "cast")
 
     readonly property int selectedAudioChannels: Number(drawer.settings.audioChannels || 0)
     readonly property string selectedSoundStrategy: String(drawer.settings.soundStrategy || "auto")
+    readonly property bool hasLiveAudioOverrides: Boolean(drawer.settings.hasLiveAudioOverrides)
     readonly property bool canSaveForGame: Boolean(drawer.settings.canSaveForGame)
     readonly property bool canSaveForPc: Boolean(drawer.settings.canSaveForPc)
+
+    function layoutNameFor(ch) {
+        if (ch >= 8)
+            return "7.1";
+        if (ch >= 6)
+            return "5.1";
+        return "2.0";
+    }
+
+    readonly property bool showCapturedMismatch: !drawer.isMoonlight
+                                                 && drawer.soundCapturedChannels > 0
+                                                 && drawer.soundChannels > drawer.soundCapturedChannels
+
+    readonly property string autoLayoutSummary: {
+        const lay = drawer.layoutNameFor(drawer.soundMaxChannels);
+        if (drawer.soundOutputName.length > 0)
+            return qsTr("Auto · %1 on %2").arg(lay).arg(drawer.soundOutputName);
+        return qsTr("Auto · %1").arg(lay);
+    }
 
     readonly property string statusText: {
         if (!drawer.hostSoundSupported)
             return qsTr("Not supported on this PC");
+        if (drawer.soundRecovering)
+            return qsTr("Reconnecting audio…");
         if (drawer.audioReceiving && drawer.userLocalSoundMuted)
             return qsTr("Muted on this device");
         if (drawer.audioReceiving && drawer.soundPlaying)
@@ -81,12 +112,12 @@ FocusScope {
     }
 
     readonly property color statusColor: {
-        if (!drawer.hostSoundSupported)
+        if (!drawer.hostSoundSupported || drawer.soundRecovering)
             return Theme.playPillWarning;
         if (drawer.audioReceiving && drawer.userLocalSoundMuted)
             return Theme.playPillMuted;
         if (drawer.audioReceiving && drawer.soundPlaying)
-            return Theme.success;
+            return Theme.playPillSuccess;
         if (drawer.audioReceiving)
             return Theme.playPillPrimary;
         return Theme.playPillMuted;
@@ -96,7 +127,9 @@ FocusScope {
         if (!drawer.audioReceiving && drawer.soundChannels <= 0)
             return qsTr("Inactive");
         const ch = drawer.soundChannels > 0 ? drawer.soundChannels : 2;
-        const layout = ch >= 8 ? "7.1" : (ch >= 6 ? "5.1" : (ch === 1 ? "1.0" : "2.0"));
+        const layout = drawer.layoutNameFor(ch);
+        if (drawer.isMoonlight)
+            return qsTr("Opus · 48 kHz · %1").arg(layout);
         return qsTr("Opus · 48 kHz · 5 ms · %1 · %2 kbps").arg(layout).arg(drawer.soundBitrateKbps);
     }
 
@@ -158,7 +191,7 @@ FocusScope {
 
     function updateSetting(patch) {
         drawer.promotedNotice = "";
-        App.setLiveStreamSettings(patch);
+        App.setLiveAudioSettings(patch);
         ++drawer.settingsRevision;
     }
 
@@ -197,13 +230,13 @@ FocusScope {
         rightPadding: Tokens.s4
         topPadding: Tokens.s2
         bottomPadding: Tokens.s2
-        implicitHeight: Math.max(Tokens.minTouch - Tokens.s2,
+        implicitHeight: Math.max(Tokens.minTouch,
                                  pillText.implicitHeight + pill.topPadding + pill.bottomPadding)
         hoverEnabled: true
         focusPolicy: Qt.StrongFocus
         opacity: pill.enabled ? 1.0 : Tokens.disabledOpacity
 
-        Accessible.role: Accessible.Button
+        Accessible.role: Accessible.RadioButton
         Accessible.name: pill.text
         Accessible.checkable: true
         Accessible.checked: pill.activeState
@@ -377,24 +410,32 @@ FocusScope {
                             }
 
                             FactRow {
+                                visible: drawer.soundOutputName.length > 0
+                                labelText: qsTr("Output device")
+                                valueText: drawer.soundOutputName
+                            }
+
+                            FactRow {
+                                visible: !drawer.isMoonlight
                                 labelText: qsTr("PC capture")
                                 valueText: drawer.captureText
                             }
 
                             FactRow {
-                                visible: drawer.bufferText.length > 0
+                                visible: !drawer.isMoonlight && drawer.bufferText.length > 0
                                 labelText: qsTr("Output buffer")
                                 valueText: drawer.bufferText
                             }
 
                             FactRow {
-                                visible: drawer.backendText.length > 0
+                                visible: !drawer.isMoonlight && drawer.backendText.length > 0
                                 labelText: qsTr("Audio output")
                                 valueText: drawer.backendText
                             }
 
                             FactRow {
-                                visible: drawer.showLocalHealth && drawer.soundPlaying
+                                visible: !drawer.isMoonlight && drawer.showLocalHealth
+                                         && drawer.soundPlaying
                                 labelText: qsTr("Underruns")
                                 valueText: String(drawer.soundUnderruns)
                                 valueColor: drawer.soundUnderruns > 0
@@ -403,27 +444,103 @@ FocusScope {
                         }
                     }
 
-                    // 1. Stream sound route
+                    // OS-neutral capturedChannels mismatch notice
+                    Rectangle {
+                        objectName: "audioStreamCapturedMismatchBanner"
+                        visible: drawer.showCapturedMismatch
+                        Layout.fillWidth: true
+                        implicitHeight: mismatchCol.implicitHeight + Tokens.s6
+                        radius: Tokens.radiusButton
+                        color: Theme.playPillHover
+                        border.width: 1
+                        border.color: Theme.playPillWarning
+
+                        ColumnLayout {
+                            id: mismatchCol
+                            anchors.fill: parent
+                            anchors.margins: Tokens.s3
+                            spacing: Tokens.s2
+
+                            Text {
+                                text: qsTr("PC is capturing %1 from its current speakers. Switch to Virtual sound for %2.")
+                                    .arg(drawer.layoutNameFor(drawer.soundCapturedChannels))
+                                    .arg(drawer.layoutNameFor(drawer.soundChannels))
+                                font.pixelSize: Tokens.textCaption
+                                color: Theme.playPillWarning
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+
+                            PillChoice {
+                                visible: !drawer.soundStrategyLockedByHost
+                                text: qsTr("Switch to Virtual sound")
+                                activeState: true
+                                onClicked: drawer.updateSetting({ soundStrategy: "virtual_sink" })
+                            }
+                        }
+                    }
+
+                    // 1. Where sound plays (Satellite 4-mode routing)
                     ColumnLayout {
+                        visible: !drawer.isMoonlight
                         Layout.fillWidth: true
                         spacing: Tokens.s2
                         Text {
-                            text: qsTr("Stream sound")
+                            text: qsTr("Where sound plays")
                             font.pixelSize: Tokens.textDetail
                             font.weight: Font.DemiBold
                             color: Theme.playPillText
+                        }
+                        PillChoice {
+                            objectName: "audioStreamBringSoundHereButton"
+                            visible: drawer.soundElsewhere
+                            text: qsTr("Bring sound here")
+                            activeState: true
+                            onClicked: {
+                                if (drawer.pcId.length > 0)
+                                    App.setScreenSoundRoute(drawer.pcId, "picture");
+                            }
                         }
                         Flow {
                             Layout.fillWidth: true
                             spacing: Tokens.s2
                             PillChoice {
-                                objectName: "audioStreamRouteWithScreen"
-                                text: qsTr("With the screen")
+                                objectName: "audioStreamRouteDeviceOnly"
+                                text: qsTr("This device only")
                                 enabled: drawer.hostSoundSupported
                                 activeState: drawer.audioRoute !== "none"
+                                             && drawer.audioRoute !== "pc_only"
+                                             && drawer.audioRoute !== "both"
+                                             && drawer.selectedSoundStrategy !== "loopback_shared"
                                 onClicked: {
                                     if (drawer.pcId.length > 0)
                                         App.setScreenSoundRoute(drawer.pcId, "picture");
+                                    if (!drawer.soundStrategyLockedByHost
+                                        && drawer.selectedSoundStrategy === "loopback_shared")
+                                        drawer.updateSetting({ soundStrategy: "virtual_sink" });
+                                }
+                            }
+                            PillChoice {
+                                objectName: "audioStreamRouteBoth"
+                                text: qsTr("Here + PC speakers")
+                                enabled: drawer.hostSoundSupported && !drawer.soundStrategyLockedByHost
+                                activeState: drawer.audioRoute === "both"
+                                             || (drawer.audioRoute !== "none"
+                                                 && drawer.selectedSoundStrategy === "loopback_shared")
+                                onClicked: {
+                                    if (drawer.pcId.length > 0)
+                                        App.setScreenSoundRoute(drawer.pcId, "picture");
+                                    drawer.updateSetting({ soundStrategy: "loopback_shared" });
+                                }
+                            }
+                            PillChoice {
+                                objectName: "audioStreamRoutePcOnly"
+                                text: qsTr("PC speakers only")
+                                enabled: drawer.hostSoundSupported
+                                activeState: drawer.audioRoute === "pc_only"
+                                onClicked: {
+                                    if (drawer.pcId.length > 0)
+                                        App.setScreenSoundRoute(drawer.pcId, "none");
                                 }
                             }
                             PillChoice {
@@ -437,16 +554,9 @@ FocusScope {
                                 }
                             }
                         }
-                        Text {
-                            text: qsTr("With the screen plays PC sound here while watching. Off stops sending sound from the PC.")
-                            font.pixelSize: Tokens.textCaption
-                            color: Theme.playPillMuted
-                            wrapMode: Text.WordWrap
-                            Layout.fillWidth: true
-                        }
                     }
 
-                    // 2. Local device mute
+                    // 2. Local device mute (Satellite + Moonlight)
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: Tokens.s2
@@ -489,7 +599,7 @@ FocusScope {
                         }
                     }
 
-                    // 3. Sound format
+                    // 3. Sound format (Satellite live 7.1 <-> 5.1 <-> 2.0 + Moonlight)
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: Tokens.s2
@@ -498,6 +608,14 @@ FocusScope {
                             font.pixelSize: Tokens.textDetail
                             font.weight: Font.DemiBold
                             color: Theme.playPillText
+                        }
+                        Text {
+                            objectName: "audioStreamAutoLayoutSummary"
+                            text: drawer.autoLayoutSummary
+                            font.pixelSize: Tokens.textCaption
+                            color: Theme.playPillMuted
+                            wrapMode: Text.WordWrap
+                            Layout.fillWidth: true
                         }
                         Flow {
                             Layout.fillWidth: true
@@ -528,7 +646,9 @@ FocusScope {
                             }
                         }
                         Text {
-                            text: qsTr("Stereo uses 128 kbps, 5.1 uses 256 kbps, and 7.1 uses 320 kbps Opus. Changing channel layout briefly reconnects.")
+                            text: drawer.isMoonlight
+                                  ? qsTr("Changes to surround format on Moonlight reconnect the session.")
+                                  : qsTr("Stereo uses 128 kbps, 5.1 uses 256 kbps, and 7.1 uses 320 kbps Opus. Channel switches apply live.")
                             font.pixelSize: Tokens.textCaption
                             color: Theme.playPillMuted
                             wrapMode: Text.WordWrap
@@ -536,8 +656,9 @@ FocusScope {
                         }
                     }
 
-                    // 4. PC sound capture strategy
+                    // 4. PC sound capture strategy (Satellite only)
                     ColumnLayout {
+                        visible: !drawer.isMoonlight
                         Layout.fillWidth: true
                         spacing: Tokens.s2
                         Text {
@@ -614,32 +735,24 @@ FocusScope {
                     spacing: Tokens.s2
 
                     PillChoice {
+                        objectName: "audioStreamSaveGameButton"
                         visible: drawer.canSaveForGame
-                        text: qsTr("Save for this game")
+                        text: qsTr("Save audio for this game")
                         onClicked: {
-                            if (drawer.pcId.length > 0 && drawer.appId.length > 0) {
-                                App.setGameStreamSettings(drawer.pcId, drawer.appId, {
-                                    audioChannels: drawer.selectedAudioChannels,
-                                    soundStrategy: drawer.selectedSoundStrategy
-                                });
+                            if (App.saveLiveAudioForGame())
                                 drawer.promotedNotice = qsTr("Saved audio settings for this game.");
-                                ++drawer.settingsRevision;
-                            }
+                            ++drawer.settingsRevision;
                         }
                     }
 
                     PillChoice {
+                        objectName: "audioStreamSavePcButton"
                         visible: drawer.canSaveForPc
-                        text: qsTr("Save for this PC")
+                        text: qsTr("Save audio for this PC")
                         onClicked: {
-                            if (drawer.pcId.length > 0) {
-                                App.setPcStreamSettings(drawer.pcId, {
-                                    audioChannels: drawer.selectedAudioChannels,
-                                    soundStrategy: drawer.selectedSoundStrategy
-                                });
+                            if (App.saveLiveAudioForPc())
                                 drawer.promotedNotice = qsTr("Saved audio settings for this PC.");
-                                ++drawer.settingsRevision;
-                            }
+                            ++drawer.settingsRevision;
                         }
                     }
                 }
@@ -650,8 +763,13 @@ FocusScope {
                 spacing: Tokens.s3
 
                 PillChoice {
-                    text: qsTr("Reset to default")
-                    onClicked: drawer.updateSetting({ audioChannels: 0, soundStrategy: "auto" })
+                    objectName: "audioStreamResetButton"
+                    text: qsTr("Reset audio to default")
+                    enabled: drawer.hasLiveAudioOverrides
+                    onClicked: {
+                        App.resetLiveAudioSettings();
+                        ++drawer.settingsRevision;
+                    }
                 }
 
                 Item { Layout.fillWidth: true }

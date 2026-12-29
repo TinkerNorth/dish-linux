@@ -18,6 +18,7 @@
 #include "core/screen/WindowedMinimum.h"
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 
@@ -44,6 +45,16 @@ class LaneReceiver {
 
     bool isArmed() const noexcept { return armed_; }
     bool isPathLate() const noexcept { return pathLate_; }
+
+    // Safe to call from GUI/control thread on live REST PATCH audio switch;
+    // used as fallback when packets arrive from legacy Satellites with bits 2..3 == 00.
+    void setAudioChannels(std::uint8_t channels) noexcept {
+        const std::uint8_t clamped = (channels == 6U || channels == 8U) ? channels : 2U;
+        audioChannels_.store(clamped, std::memory_order_release);
+    }
+    std::uint8_t audioChannels() const noexcept {
+        return audioChannels_.load(std::memory_order_acquire);
+    }
 
     void onDatagram(std::uint8_t* datagram, std::size_t len, std::uint64_t nowUs) noexcept;
     void settle(std::uint64_t nowUs) noexcept;
@@ -85,6 +96,8 @@ class LaneReceiver {
     bool hasPicture_ = false;
     std::uint32_t reportEveryFrames_ = 1U;
     std::uint64_t frameIntervalUs_ = 16'667U;
+    std::atomic<std::uint8_t> audioChannels_{2U};
+    std::uint8_t lastAudioChannels_ = 0U;
     ReplayWindow window_;
     ClockOffset offset_;
     WindowedMinimum oneWayBaseline_;

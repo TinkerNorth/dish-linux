@@ -22,6 +22,7 @@
 #include "qml/AppLibraryModel.h"
 #include "qml/AppViewModel.h"
 #include "qml/ConnectionListModel.h"
+#include "qml/PlayUiController.h"
 #include "qml/SlotListModel.h"
 
 #include <QtQml/qqmlregistration.h>
@@ -70,6 +71,13 @@ struct AppLibraryModelForeign {
     QML_FOREIGN(dish::qml::AppLibraryModel)
     QML_NAMED_ELEMENT(AppLibraryModel)
     QML_UNCREATABLE("AppLibraryModel is owned by AppViewModel")
+};
+
+struct PlayUiControllerForeign {
+    Q_GADGET
+    QML_FOREIGN(dish::qml::PlayUiController)
+    QML_NAMED_ELEMENT(PlayUiController)
+    QML_UNCREATABLE("PlayUiController is owned by AppViewModel")
 };
 
 } // namespace dish::chrome

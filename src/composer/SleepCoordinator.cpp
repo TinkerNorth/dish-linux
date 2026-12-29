@@ -4,7 +4,7 @@
 #include "composer/SleepCoordinator.h"
 
 #include "composer/ConnectionCoordinator.h"
-#include "source/screen/ScreenSessionManager.h"
+#include "composer/PowerLifecycleBridge.h"
 #include "source/system/SleepMonitor.h"
 
 #include <utility>
@@ -13,9 +13,8 @@ namespace dish::composer {
 
 SleepCoordinator::SleepCoordinator(source::SleepMonitor* monitor,
                                    ConnectionCoordinator* connections,
-                                   source::screen::ScreenSessionManager* screenManager,
-                                   QObject* parent)
-    : QObject(parent), screenManager_(screenManager) {
+                                   PowerLifecycleBridge* powerBridge, QObject* parent)
+    : QObject(parent), powerBridge_(powerBridge) {
     sink_ = [this, connections](reducer::SleepEffect effect) {
         switch (effect) {
         case reducer::SleepEffect::None:
@@ -23,12 +22,12 @@ SleepCoordinator::SleepCoordinator(source::SleepMonitor* monitor,
         case reducer::SleepEffect::TearDown:
             // Pause active UDP 9880 / VA-API / PipeWire cleanly BEFORE
             // tearing down connections so Steam Deck sleep takes <1.5 s.
-            if (screenManager_ != nullptr) { screenManager_->prepareForSleep(); }
+            if (powerBridge_ != nullptr) { powerBridge_->prepareForSleep(); }
             if (connections != nullptr) { connections->prepareForSleep(); }
             break;
         case reducer::SleepEffect::Reconnect:
             if (connections != nullptr) { connections->resumeFromSleep(); }
-            if (screenManager_ != nullptr) { screenManager_->resumeFromSleep(); }
+            if (powerBridge_ != nullptr) { powerBridge_->resumeFromSleep(); }
             break;
         }
     };

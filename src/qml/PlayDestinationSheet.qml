@@ -56,6 +56,8 @@ Kit.ContentDialog {
         sheet.open();
     }
 
+    onOpened: thisDeviceRow.forceActiveFocus(Qt.TabFocusReason)
+
     Connections {
         target: App
         function onScreenStateChanged() { ++sheet.stateRevision; }
@@ -158,6 +160,7 @@ Kit.ContentDialog {
 
     body: [
         TargetRow {
+            id: thisDeviceRow
             objectName: "playDestinationThisDevice"
             titleText: qsTr("This device")
             subtitleText: sheet.moveMode

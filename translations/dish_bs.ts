@@ -251,6 +251,26 @@
         <source>Unsaved progress in %1 will be lost.</source>
         <translation>Nesačuvani napredak u %1 će biti izgubljen.</translation>
     </message>
+    <message>
+        <source>Recently played</source>
+        <translation>Nedavno igrano</translation>
+    </message>
+    <message>
+        <source>Return to stream</source>
+        <translation>Vrati se na prijenos</translation>
+    </message>
+    <message>
+        <source>Join stream</source>
+        <translation>Pridruži se prijenosu</translation>
+    </message>
+    <message numerus="yes">
+        <source>Closes %1 for all %n viewers. Unsaved progress may be lost.</source>
+        <translation>
+            <numerusform>Zatvara %1 za %n gledaoca. Nesačuvani napredak može biti izgubljen.</numerusform>
+            <numerusform>Zatvara %1 za sva %n gledaoca. Nesačuvani napredak može biti izgubljen.</numerusform>
+            <numerusform>Zatvara %1 za svih %n gledalaca. Nesačuvani napredak može biti izgubljen.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>AppShell</name>
@@ -945,12 +965,12 @@
         <translation>Zaustavi</translation>
     </message>
     <message>
-        <source>Overlay on TV</source>
-        <translation>Preklop na TV-u</translation>
-    </message>
-    <message>
         <source>Guide</source>
         <translation>Vodič</translation>
+    </message>
+    <message>
+        <source>TV telemetry</source>
+        <translation>Telemetrija na TV-u</translation>
     </message>
 </context>
 <context>
@@ -4857,46 +4877,6 @@
         <translation>Dish</translation>
     </message>
     <message>
-        <source>PC</source>
-        <translation>Računar</translation>
-    </message>
-    <message>
-        <source>Desktop</source>
-        <translation>Radna površina</translation>
-    </message>
-    <message>
-        <source>Close app</source>
-        <translation>Zatvori aplikaciju</translation>
-    </message>
-    <message>
-        <source>Close %1?</source>
-        <translation>Zatvoriti %1?</translation>
-    </message>
-    <message>
-        <source>The PC asks the app to close. Anything not saved in the app may be lost.</source>
-        <translation>Računar traži od aplikacije da se zatvori. Sve što nije sačuvano može biti izgubljeno.</translation>
-    </message>
-    <message>
-        <source>The picture stops on every device when it has closed.</source>
-        <translation>Slika se zaustavlja na svim uređajima kada se zatvori.</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>Otkaži</translation>
-    </message>
-    <message>
-        <source>Force close</source>
-        <translation>Prisilno zatvori</translation>
-    </message>
-    <message>
-        <source>Force close %1?</source>
-        <translation>Prisilno zatvoriti %1?</translation>
-    </message>
-    <message>
-        <source>Unsaved progress in %1 will be lost.</source>
-        <translation>Nesačuvani napredak u %1 će biti izgubljen.</translation>
-    </message>
-    <message>
         <source>Streaming</source>
         <translation>Striming</translation>
     </message>
@@ -5027,22 +5007,6 @@
         <translation>Otkaži</translation>
     </message>
     <message>
-        <source>Choose whether to join the active session or open your own virtual screen.</source>
-        <translation>Odaberi da li se želiš pridružiti aktivnoj sesiji ili otvoriti vlastiti virtuelni ekran.</translation>
-    </message>
-    <message>
-        <source>Watch or play together</source>
-        <translation>Gledajte ili igrajte zajedno</translation>
-    </message>
-    <message>
-        <source>Join the active stream with shared video and sound.</source>
-        <translation>Pridruži se aktivnom prijenosu sa zajedničkom slikom i zvukom.</translation>
-    </message>
-    <message>
-        <source>My own virtual screen</source>
-        <translation>Moj vlastiti virtuelni ekran</translation>
-    </message>
-    <message>
         <source>Start an independent virtual display stream without interrupting other viewers.</source>
         <translation>Pokreni nezavisan virtuelni ekran bez prekidanja drugih gledalaca.</translation>
     </message>
@@ -5053,6 +5017,54 @@
     <message>
         <source>Take over</source>
         <translation>Preuzmi</translation>
+    </message>
+    <message>
+        <source>Install the virtual display driver in Satellite on this PC to start a separate screen.</source>
+        <translation>Instalirajte upravljački program za virtuelni ekran u Satelliteu na ovom računaru da biste pokrenuli zaseban ekran.</translation>
+    </message>
+    <message>
+        <source>Update the virtual display driver in Satellite on this PC to start a separate screen.</source>
+        <translation>Ažurirajte upravljački program za virtuelni ekran u Satelliteu na ovom računaru da biste pokrenuli zaseban ekran.</translation>
+    </message>
+    <message>
+        <source>The virtual display driver on this PC needs attention in Satellite.</source>
+        <translation>Upravljački program za virtuelni ekran na ovom računaru zahtijeva pažnju u Satelliteu.</translation>
+    </message>
+    <message>
+        <source>All virtual screens on this PC are already in use.</source>
+        <translation>Svi virtuelni ekrani na ovom računaru su već zauzeti.</translation>
+    </message>
+    <message>
+        <source>Separate virtual screens are not supported on this PC.</source>
+        <translation>Zasebni virtuelni ekrani nisu podržani na ovom računaru.</translation>
+    </message>
+    <message>
+        <source>Choose whether to join the active stream or start your own separate screen.</source>
+        <translation>Odaberite želite li se pridružiti aktivnom prijenosu ili pokrenuti vlastiti zasebni ekran.</translation>
+    </message>
+    <message>
+        <source>Join stream</source>
+        <translation>Pridruži se prijenosu</translation>
+    </message>
+    <message>
+        <source>Watch or play together on the active stream.</source>
+        <translation>Gledajte ili igrajte zajedno na aktivnom prijenosu.</translation>
+    </message>
+    <message>
+        <source>Monitor</source>
+        <translation>Monitor</translation>
+    </message>
+    <message>
+        <source>Start on %1</source>
+        <translation>Pokreni na %1</translation>
+    </message>
+    <message>
+        <source>Use this unused physical monitor without interrupting other viewers.</source>
+        <translation>Koristite ovaj slobodni fizički monitor bez prekidanja drugih gledalaca.</translation>
+    </message>
+    <message>
+        <source>Start new screen</source>
+        <translation>Pokreni novi ekran</translation>
     </message>
 </context>
 <context>
@@ -5100,6 +5112,14 @@
     <message>
         <source>Leave stream</source>
         <translation>Napusti prijenos</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n viewer(s) watching this PC right now.</source>
+        <translation>
+            <numerusform>%n gledalac trenutno gleda ovaj računar.</numerusform>
+            <numerusform>%n gledaoca trenutno gledaju ovaj računar.</numerusform>
+            <numerusform>%n gledalaca trenutno gleda ovaj računar.</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -5248,16 +5268,16 @@
         <translation>Prvo otvori Upari uređaj na %1, pa unesi PIN.</translation>
     </message>
     <message>
-        <source>Open Pair a device on %1 first, or enter the PC’s PIN above.</source>
-        <translation>Prvo otvori Upari uređaj na %1 ili iznad unesi PIN sa PC-a.</translation>
-    </message>
-    <message>
         <source>Too many pairing attempts. Wait %1 s, then try again.</source>
         <translation>Previše pokušaja uparivanja. Sačekaj %1 s, pa pokušaj ponovo.</translation>
     </message>
     <message>
         <source>Too many pairing attempts. Wait a moment, then try again.</source>
         <translation>Previše pokušaja uparivanja. Sačekaj trenutak, pa pokušaj ponovo.</translation>
+    </message>
+    <message>
+        <source>Click Open pairing window in Satellite on %1 first, or enter its PIN above.</source>
+        <translation>Prvo kliknite Otvori prozor za uparivanje u Satelliteu na %1 ili unesite PIN iznad.</translation>
     </message>
 </context>
 <context>
@@ -5924,6 +5944,14 @@
         <source>Choose TV…</source>
         <translation>Odaberi TV…</translation>
     </message>
+    <message>
+        <source>Return to stream</source>
+        <translation>Vrati se na prijenos</translation>
+    </message>
+    <message>
+        <source>Join stream</source>
+        <translation>Pridruži se prijenosu</translation>
+    </message>
 </context>
 <context>
     <name>PlayAudioStreamDrawer</name>
@@ -6036,20 +6064,8 @@
         <translation>Prekidi bafera</translation>
     </message>
     <message>
-        <source>Stream sound</source>
-        <translation>Zvuk toka</translation>
-    </message>
-    <message>
-        <source>With the screen</source>
-        <translation>Sa ekranom</translation>
-    </message>
-    <message>
         <source>Off</source>
         <translation>Isključeno</translation>
-    </message>
-    <message>
-        <source>With the screen plays PC sound here while watching. Off stops sending sound from the PC.</source>
-        <translation>Sa ekranom reprodukuje zvuk računara ovdje dok gledate. Isključeno prestaje slati zvuk sa računara.</translation>
     </message>
     <message>
         <source>This device</source>
@@ -6088,10 +6104,6 @@
         <translation>7.1 surround</translation>
     </message>
     <message>
-        <source>Stereo uses 128 kbps, 5.1 uses 256 kbps, and 7.1 uses 320 kbps Opus. Changing channel layout briefly reconnects.</source>
-        <translation>Stereo koristi 128 kbps, 5.1 koristi 256 kbps, a 7.1 koristi 320 kbps Opus. Promjena rasporeda kanala se nakratko ponovo povezuje.</translation>
-    </message>
-    <message>
         <source>PC sound capture</source>
         <translation>Snimanje zvuka računara</translation>
     </message>
@@ -6112,24 +6124,80 @@
         <translation>Ova sesija · promjene se primjenjuju uživo</translation>
     </message>
     <message>
-        <source>Save for this game</source>
-        <translation>Sačuvaj za ovu igru</translation>
-    </message>
-    <message>
-        <source>Save for this PC</source>
-        <translation>Sačuvaj za ovaj računar</translation>
-    </message>
-    <message>
-        <source>Reset to default</source>
-        <translation>Vrati na zadano</translation>
-    </message>
-    <message>
         <source>Saved audio settings for this game.</source>
         <translation>Sačuvane audio postavke za ovu igru.</translation>
     </message>
     <message>
         <source>Saved audio settings for this PC.</source>
         <translation>Sačuvane audio postavke za ovaj PC.</translation>
+    </message>
+    <message>
+        <source>Auto · %1 on %2</source>
+        <translation>Automatski · %1 na %2</translation>
+    </message>
+    <message>
+        <source>Auto · %1</source>
+        <translation>Automatski · %1</translation>
+    </message>
+    <message>
+        <source>Reconnecting audio…</source>
+        <translation>Ponovno povezivanje zvuka…</translation>
+    </message>
+    <message>
+        <source>Opus · 48 kHz · %1</source>
+        <translation>Opus · 48 kHz · %1</translation>
+    </message>
+    <message>
+        <source>Output device</source>
+        <translation>Izlazni uređaj</translation>
+    </message>
+    <message>
+        <source>PC is capturing %1 from its current speakers. Switch to Virtual sound for %2.</source>
+        <translation>Računar snima %1 sa svojih trenutnih zvučnika. Prebacite na Virtuelni zvuk za %2.</translation>
+    </message>
+    <message>
+        <source>Switch to Virtual sound</source>
+        <translation>Prebaci na Virtuelni zvuk</translation>
+    </message>
+    <message>
+        <source>Where sound plays</source>
+        <translation>Gdje se zvuk reproducira</translation>
+    </message>
+    <message>
+        <source>Bring sound here</source>
+        <translation>Dovedi zvuk ovdje</translation>
+    </message>
+    <message>
+        <source>This device only</source>
+        <translation>Samo ovaj uređaj</translation>
+    </message>
+    <message>
+        <source>Here + PC speakers</source>
+        <translation>Ovdje + zvučnici računara</translation>
+    </message>
+    <message>
+        <source>PC speakers only</source>
+        <translation>Samo zvučnici računara</translation>
+    </message>
+    <message>
+        <source>Changes to surround format on Moonlight reconnect the session.</source>
+        <translation>Promjene prostornog zvuka na Moonlightu ponovo povezuju sesiju.</translation>
+    </message>
+    <message>
+        <source>Stereo uses 128 kbps, 5.1 uses 256 kbps, and 7.1 uses 320 kbps Opus. Channel switches apply live.</source>
+        <translation>Stereo koristi 128 kbps, 5.1 koristi 256 kbps, a 7.1 koristi 320 kbps Opus. Promjene kanala se primjenjuju uživo.</translation>
+    </message>
+    <message>
+        <source>Save audio for this game</source>
+        <translation>Sačuvaj zvuk za ovu igru</translation>
+    </message>
+    <message>
+        <source>Save audio for this PC</source>
+        <translation>Sačuvaj zvuk za ovaj računar</translation>
+    </message>
+    <message>
+        <source>Reset audio to default</source>
+        <translation>Vrati zvuk na zadano</translation>
     </message>
 </context>
 <context>
@@ -6246,10 +6314,6 @@
         <translation>Unos: Igra</translation>
     </message>
     <message>
-        <source>Quick settings</source>
-        <translation>Brze postavke</translation>
-    </message>
-    <message>
         <source>Special keys</source>
         <translation>Posebne tipke</translation>
     </message>
@@ -6344,6 +6408,10 @@
     <message>
         <source>Viewers</source>
         <translation>Gledaoci</translation>
+    </message>
+    <message>
+        <source>Video stream</source>
+        <translation>Video prijenos</translation>
     </message>
 </context>
 <context>
@@ -6448,28 +6516,36 @@
         <translation>Ova sesija · promjene se primjenjuju uživo</translation>
     </message>
     <message>
-        <source>Save for this game</source>
-        <translation>Sačuvaj za ovu igru</translation>
-    </message>
-    <message>
-        <source>Saved for this game.</source>
-        <translation>Sačuvano za ovu igru.</translation>
-    </message>
-    <message>
-        <source>Save for this PC</source>
-        <translation>Sačuvaj za ovaj računar</translation>
-    </message>
-    <message>
-        <source>Saved for this PC.</source>
-        <translation>Sačuvano za ovaj računar.</translation>
-    </message>
-    <message>
         <source>Stream quality</source>
         <translation>Kvalitet prijenosa</translation>
     </message>
     <message>
         <source>Done</source>
         <translation>Gotovo</translation>
+    </message>
+    <message>
+        <source>Video stream</source>
+        <translation>Video prijenos</translation>
+    </message>
+    <message>
+        <source>Save video for this game</source>
+        <translation>Sačuvaj video za ovu igru</translation>
+    </message>
+    <message>
+        <source>Saved video settings for this game.</source>
+        <translation>Video postavke sačuvane za ovu igru.</translation>
+    </message>
+    <message>
+        <source>Save video for this PC</source>
+        <translation>Sačuvaj video za ovaj računar</translation>
+    </message>
+    <message>
+        <source>Saved video settings for this PC.</source>
+        <translation>Video postavke sačuvane za ovaj računar.</translation>
+    </message>
+    <message>
+        <source>Reset video to default</source>
+        <translation>Vrati video na zadano</translation>
     </message>
 </context>
 <context>
@@ -6521,6 +6597,57 @@
     <message>
         <source>Dismiss</source>
         <translation>Odbaci</translation>
+    </message>
+</context>
+<context>
+    <name>PlaySurfaceHost</name>
+    <message>
+        <source>PC</source>
+        <translation>Računar</translation>
+    </message>
+    <message>
+        <source>Desktop</source>
+        <translation>Radna površina</translation>
+    </message>
+    <message>
+        <source>Close app</source>
+        <translation>Zatvori aplikaciju</translation>
+    </message>
+    <message>
+        <source>Close %1?</source>
+        <translation>Zatvoriti %1?</translation>
+    </message>
+    <message numerus="yes">
+        <source>Closes %1 for all %n viewers. Unsaved progress may be lost.</source>
+        <translation>
+            <numerusform>Zatvara %1 za %n gledaoca. Nesačuvani napredak može biti izgubljen.</numerusform>
+            <numerusform>Zatvara %1 za sva %n gledaoca. Nesačuvani napredak može biti izgubljen.</numerusform>
+            <numerusform>Zatvara %1 za svih %n gledalaca. Nesačuvani napredak može biti izgubljen.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The PC asks the app to close. Anything not saved in the app may be lost.</source>
+        <translation>Računar traži od aplikacije da se zatvori. Sve što nije sačuvano može biti izgubljeno.</translation>
+    </message>
+    <message>
+        <source>The picture stops on every device when it has closed.</source>
+        <translation>Slika se zaustavlja na svim uređajima kada se zatvori.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Otkaži</translation>
+    </message>
+    <message>
+        <source>Force close</source>
+        <translation>Prisilno zatvori</translation>
+    </message>
+    <message>
+        <source>Force close %1?</source>
+        <translation>Prisilno zatvoriti %1?</translation>
+    </message>
+    <message>
+        <source>Unsaved progress in %1 will be lost.</source>
+        <translation>Nesačuvani napredak u %1 će biti izgubljen.</translation>
     </message>
 </context>
 <context>
@@ -6690,38 +6817,6 @@
     <message>
         <source>%1 · %2</source>
         <translation>%1 · %2</translation>
-    </message>
-    <message>
-        <source>Close app</source>
-        <translation>Zatvori aplikaciju</translation>
-    </message>
-    <message>
-        <source>Close %1?</source>
-        <translation>Zatvoriti %1?</translation>
-    </message>
-    <message>
-        <source>The PC asks the app to close. Anything not saved in the app may be lost.</source>
-        <translation>Računar traži od aplikacije da se zatvori. Sve što nije sačuvano u aplikaciji može biti izgubljeno.</translation>
-    </message>
-    <message>
-        <source>The picture stops on every device when it has closed.</source>
-        <translation>Slika se zaustavlja na svim uređajima kada se zatvori.</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>Otkaži</translation>
-    </message>
-    <message>
-        <source>Force close</source>
-        <translation>Prisilno zatvori</translation>
-    </message>
-    <message>
-        <source>Force close %1?</source>
-        <translation>Prisilno zatvoriti %1?</translation>
-    </message>
-    <message>
-        <source>Unsaved progress in %1 will be lost.</source>
-        <translation>Nesačuvani napredak u %1 će biti izgubljen.</translation>
     </message>
 </context>
 <context>
@@ -7889,6 +7984,26 @@
         <source>%1 Mbps (Saved)</source>
         <translation>%1 Mbps (Sačuvano)</translation>
     </message>
+    <message>
+        <source>40 Hz</source>
+        <translation>40 Hz</translation>
+    </message>
+    <message>
+        <source>45 Hz</source>
+        <translation>45 Hz</translation>
+    </message>
+    <message>
+        <source>48 Hz</source>
+        <translation>48 Hz</translation>
+    </message>
+    <message>
+        <source>Video</source>
+        <translation>Video</translation>
+    </message>
+    <message>
+        <source>Audio</source>
+        <translation>Zvuk</translation>
+    </message>
 </context>
 <context>
     <name>UpdatePill</name>
@@ -8987,6 +9102,10 @@
         <source>Too many pairing requests. Wait a moment, then try again.</source>
         <translation>Previše zahtjeva za uparivanje. Sačekaj trenutak, pa pokušaj ponovo.</translation>
     </message>
+    <message>
+        <source>Disconnected on %1.</source>
+        <translation>Veza prekinuta na %1.</translation>
+    </message>
 </context>
 <context>
     <name>dish::qml::AppViewModel</name>
@@ -9063,10 +9182,6 @@
         <translation>Nije moguće otvoriti preglednik</translation>
     </message>
     <message>
-        <source>Auto (%1)</source>
-        <translation>Automatski (%1)</translation>
-    </message>
-    <message>
         <source>Moonlight host</source>
         <translation>Moonlight host</translation>
     </message>
@@ -9121,6 +9236,309 @@
     <message>
         <source>Flatpak apps cannot open system Bluetooth settings directly. Open your desktop Bluetooth settings to turn Bluetooth on.</source>
         <translation>Flatpak aplikacije ne mogu direktno otvoriti podešavanja Bluetootha sistema. Otvorite podešavanja Bluetootha na radnoj površini da uključite Bluetooth.</translation>
+    </message>
+</context>
+<context>
+    <name>dish::qml::PlayUiController</name>
+    <message>
+        <source>Desktop</source>
+        <translation>Radna površina</translation>
+    </message>
+    <message>
+        <source>Moonlight host</source>
+        <translation>Moonlight host</translation>
+    </message>
+    <message>
+        <source>Applies on next launch.</source>
+        <translation>Primjenjuje se pri sljedećem pokretanju.</translation>
+    </message>
+    <message>
+        <source>Restart stream to apply.</source>
+        <translation>Ponovo pokrenite prijenos za primjenu.</translation>
+    </message>
+    <message>
+        <source>Stopped responding</source>
+        <translation>Prestao odgovarati</translation>
+    </message>
+    <message>
+        <source>Not connected</source>
+        <translation>Nije priključeno</translation>
+    </message>
+    <message>
+        <source>Connecting…</source>
+        <translation>Povezivanje…</translation>
+    </message>
+    <message>
+        <source>PC is busy</source>
+        <translation>Računar je zauzet</translation>
+    </message>
+    <message>
+        <source>Connection lost</source>
+        <translation>Veza prekinuta</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>Van veze</translation>
+    </message>
+    <message>
+        <source>Needs pairing</source>
+        <translation>Potrebno uparivanje</translation>
+    </message>
+    <message>
+        <source>Security identity changed</source>
+        <translation>Sigurnosni identitet je promijenjen</translation>
+    </message>
+    <message>
+        <source>Update needed</source>
+        <translation>Potrebno ažuriranje</translation>
+    </message>
+    <message>
+        <source>Needs Satellite %1 or later</source>
+        <translation>Potreban je Satelit %1 ili noviji</translation>
+    </message>
+    <message>
+        <source>Screen off on the PC</source>
+        <translation>Ekran isključen na računaru</translation>
+    </message>
+    <message>
+        <source>Screen not supported</source>
+        <translation>Ekran nije podržan</translation>
+    </message>
+    <message>
+        <source>Screen not available</source>
+        <translation>Ekran nije dostupan</translation>
+    </message>
+    <message>
+        <source>Starting…</source>
+        <translation>Pokretanje…</translation>
+    </message>
+    <message>
+        <source>Showing here</source>
+        <translation>Prikazuje se ovdje</translation>
+    </message>
+    <message>
+        <source>On %1</source>
+        <translation>Na %1</translation>
+    </message>
+    <message>
+        <source>On another device</source>
+        <translation>Na drugom uređaju</translation>
+    </message>
+    <message>
+        <source>Couldn’t start</source>
+        <translation>Pokretanje nije uspjelo</translation>
+    </message>
+    <message>
+        <source>Couldn’t show the screen</source>
+        <translation>Prikaz ekrana nije uspio</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>Zaustavljeno</translation>
+    </message>
+    <message>
+        <source>Stopped on PC</source>
+        <translation>Zaustavljeno na računaru</translation>
+    </message>
+    <message>
+        <source>App closed</source>
+        <translation>Aplikacija zatvorena</translation>
+    </message>
+    <message>
+        <source>Ready</source>
+        <translation>Spreman</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Pokušaj ponovo</translation>
+    </message>
+    <message>
+        <source>Reconnect now</source>
+        <translation>Poveži ponovo odmah</translation>
+    </message>
+    <message>
+        <source>Pair again</source>
+        <translation>Upari ponovo</translation>
+    </message>
+    <message>
+        <source>How to update</source>
+        <translation>Kako ažurirati</translation>
+    </message>
+    <message>
+        <source>Update Dish</source>
+        <translation>Ažuriraj Dish</translation>
+    </message>
+    <message>
+        <source>%1 bound to %2</source>
+        <translation>%1 povezan s %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n controller(s) bound to %1</source>
+        <translation>
+            <numerusform>%n kontroler povezan s %1</numerusform>
+            <numerusform>%n kontrolera povezana s %1</numerusform>
+            <numerusform>%n kontrolera povezano s %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Poništi</translation>
+    </message>
+    <message>
+        <source>Another device took the sound</source>
+        <translation>Drugi uređaj je preuzeo zvuk</translation>
+    </message>
+    <message>
+        <source>Couldn’t play the sound</source>
+        <translation>Reprodukcija zvuka nije uspjela</translation>
+    </message>
+    <message>
+        <source>Sound connection lost</source>
+        <translation>Veza zvuka je prekinuta</translation>
+    </message>
+    <message>
+        <source>Sound stopped</source>
+        <translation>Zvuk zaustavljen</translation>
+    </message>
+    <message>
+        <source>%1 is no longer available.</source>
+        <translation>%1 više nije dostupan.</translation>
+    </message>
+    <message>
+        <source>That TV is no longer available.</source>
+        <translation>Taj TV više nije dostupan.</translation>
+    </message>
+    <message>
+        <source>Turn on “Allow screen and sound” in Satellite on the PC.</source>
+        <translation>Uključite „Dozvoli ekran i zvuk” u Satelitu na računaru.</translation>
+    </message>
+    <message>
+        <source>Only an admin device can take over another viewer’s screen.</source>
+        <translation>Samo administratorski uređaj može preuzeti ekran drugog gledaoca.</translation>
+    </message>
+    <message>
+        <source>This action requires admin permission on the PC.</source>
+        <translation>Ova radnja zahtijeva administratorsku dozvolu na računaru.</translation>
+    </message>
+    <message>
+        <source>All virtual displays on this PC are in use.</source>
+        <translation>Svi virtuelni ekrani na ovom PC-u su zauzeti.</translation>
+    </message>
+    <message>
+        <source>Another viewer started a session on this PC.</source>
+        <translation>Drugi gledalac je pokrenuo sesiju na ovom računaru.</translation>
+    </message>
+    <message>
+        <source>Virtual display driver on this PC needs an update (%1 to %2).</source>
+        <translation>Upravljački program za virtuelni ekran na ovom računaru treba ažuriranje (%1 na %2).</translation>
+    </message>
+    <message>
+        <source>Virtual display driver on this PC needs an update.</source>
+        <translation>Upravljački program za virtuelni ekran na ovom računaru treba ažuriranje.</translation>
+    </message>
+    <message>
+        <source>Virtual display driver is not available on this PC.</source>
+        <translation>Upravljački program virtuelnog ekrana nije dostupan na ovom PC-u.</translation>
+    </message>
+    <message>
+        <source>The PC’s video encoder is at capacity.</source>
+        <translation>Video enkoder ovog PC-a je popunjen.</translation>
+    </message>
+    <message>
+        <source>Maximum number of streams reached on this PC.</source>
+        <translation>Dostignut je maksimalan broj prijenosa na ovom računaru.</translation>
+    </message>
+    <message>
+        <source>Maximum number of TV casts reached on this PC.</source>
+        <translation>Dostignut je maksimalan broj TV prijenosa na ovom računaru.</translation>
+    </message>
+    <message>
+        <source>Couldn’t start the screen session.</source>
+        <translation>Nije moguće pokrenuti sesiju ekrana.</translation>
+    </message>
+    <message>
+        <source>Putting the PC to sleep.</source>
+        <translation>Uspavljivanje računara.</translation>
+    </message>
+    <message>
+        <source>Allow remote sleep in Satellite on the PC first.</source>
+        <translation>Prvo dozvolite daljinsko uspavljivanje u Satelliteu na računaru.</translation>
+    </message>
+    <message>
+        <source>Couldn’t put the PC to sleep.</source>
+        <translation>Nije moguće uspavati računar.</translation>
+    </message>
+    <message>
+        <source>Stopped on %1.</source>
+        <translation>Zaustavljeno na %1.</translation>
+    </message>
+    <message>
+        <source>Stopped on PC.</source>
+        <translation>Zaustavljeno na računaru.</translation>
+    </message>
+    <message>
+        <source>Closing…</source>
+        <translation>Zatvaranje…</translation>
+    </message>
+    <message>
+        <source>%1 is still running.</source>
+        <translation>%1 još uvijek radi.</translation>
+    </message>
+    <message>
+        <source>Still running</source>
+        <translation>I dalje radi</translation>
+    </message>
+    <message>
+        <source>Sound off</source>
+        <translation>Zvuk isključen</translation>
+    </message>
+    <message>
+        <source>%1 × %2 · %3 fps · %4 ms</source>
+        <translation>%1 × %2 · %3 fps · %4 ms</translation>
+    </message>
+    <message>
+        <source>Auto (%1)</source>
+        <translation>Automatski (%1)</translation>
+    </message>
+    <message>
+        <source>Virtual screen</source>
+        <translation>Virtuelni ekran</translation>
+    </message>
+    <message>
+        <source>Primary screen</source>
+        <translation>Glavni ekran</translation>
+    </message>
+    <message>
+        <source>This device</source>
+        <translation>Ovaj uređaj</translation>
+    </message>
+    <message>
+        <source>Another device</source>
+        <translation>Drugi uređaj</translation>
+    </message>
+    <message>
+        <source>All apps</source>
+        <translation>Sve aplikacije</translation>
+    </message>
+    <message>
+        <source>Saved</source>
+        <translation>Sačuvano</translation>
+    </message>
+    <message>
+        <source>Satellite</source>
+        <translation>Satelit</translation>
+    </message>
+    <message>
+        <source>Allowed</source>
+        <translation>Dozvoljeno</translation>
+    </message>
+    <message>
+        <source>Open Settings in Satellite on the PC to see why.</source>
+        <translation>Otvorite Podešavanja u Satelitu na računaru da vidite zašto.</translation>
+    </message>
+    <message>
+        <source>Not available</source>
+        <translation>Nije dostupno</translation>
     </message>
 </context>
 <context>
@@ -9244,273 +9662,6 @@
     </message>
 </context>
 <context>
-    <name>dish::source::screen::ScreenSessionManager</name>
-    <message>
-        <source>Desktop</source>
-        <translation>Radna površina</translation>
-    </message>
-    <message>
-        <source>Starting…</source>
-        <translation>Pokretanje…</translation>
-    </message>
-    <message>
-        <source>Closing…</source>
-        <translation>Zatvaranje…</translation>
-    </message>
-    <message>
-        <source>Stopped responding</source>
-        <translation>Prestao odgovarati</translation>
-    </message>
-    <message>
-        <source>%1 × %2 · %3 fps · %4 ms</source>
-        <translation>%1 × %2 · %3 fps · %4 ms</translation>
-    </message>
-    <message>
-        <source>Not connected</source>
-        <translation>Nije priključeno</translation>
-    </message>
-    <message>
-        <source>Connecting…</source>
-        <translation>Povezivanje…</translation>
-    </message>
-    <message>
-        <source>PC is busy</source>
-        <translation>Računar je zauzet</translation>
-    </message>
-    <message>
-        <source>Connection lost</source>
-        <translation>Veza prekinuta</translation>
-    </message>
-    <message>
-        <source>Offline</source>
-        <translation>Van veze</translation>
-    </message>
-    <message>
-        <source>Needs pairing</source>
-        <translation>Potrebno uparivanje</translation>
-    </message>
-    <message>
-        <source>Security identity changed</source>
-        <translation>Sigurnosni identitet je promijenjen</translation>
-    </message>
-    <message>
-        <source>Update needed</source>
-        <translation>Potrebno ažuriranje</translation>
-    </message>
-    <message>
-        <source>Needs Satellite %1 or later</source>
-        <translation>Potreban je Satelit %1 ili noviji</translation>
-    </message>
-    <message>
-        <source>Screen off on the PC</source>
-        <translation>Ekran isključen na računaru</translation>
-    </message>
-    <message>
-        <source>Screen not supported</source>
-        <translation>Ekran nije podržan</translation>
-    </message>
-    <message>
-        <source>Screen not available</source>
-        <translation>Ekran nije dostupan</translation>
-    </message>
-    <message>
-        <source>Restart stream to apply.</source>
-        <translation>Ponovo pokrenite prijenos za primjenu.</translation>
-    </message>
-    <message>
-        <source>Still running</source>
-        <translation>I dalje radi</translation>
-    </message>
-    <message>
-        <source>%1 is still running.</source>
-        <translation>%1 još uvijek radi.</translation>
-    </message>
-    <message>
-        <source>Sound off</source>
-        <translation>Zvuk isključen</translation>
-    </message>
-    <message>
-        <source>Showing here</source>
-        <translation>Prikazuje se ovdje</translation>
-    </message>
-    <message>
-        <source>On %1</source>
-        <translation>Na %1</translation>
-    </message>
-    <message>
-        <source>On another device</source>
-        <translation>Na drugom uređaju</translation>
-    </message>
-    <message>
-        <source>Couldn’t start</source>
-        <translation>Pokretanje nije uspjelo</translation>
-    </message>
-    <message>
-        <source>Couldn’t show the screen</source>
-        <translation>Prikaz ekrana nije uspio</translation>
-    </message>
-    <message>
-        <source>Stopped</source>
-        <translation>Zaustavljeno</translation>
-    </message>
-    <message>
-        <source>App closed</source>
-        <translation>Aplikacija zatvorena</translation>
-    </message>
-    <message>
-        <source>Ready</source>
-        <translation>Spreman</translation>
-    </message>
-    <message>
-        <source>Try again</source>
-        <translation>Pokušaj ponovo</translation>
-    </message>
-    <message>
-        <source>Reconnect now</source>
-        <translation>Poveži ponovo odmah</translation>
-    </message>
-    <message>
-        <source>Pair again</source>
-        <translation>Upari ponovo</translation>
-    </message>
-    <message>
-        <source>How to update</source>
-        <translation>Kako ažurirati</translation>
-    </message>
-    <message>
-        <source>Update Dish</source>
-        <translation>Ažuriraj Dish</translation>
-    </message>
-    <message>
-        <source>All apps</source>
-        <translation>Sve aplikacije</translation>
-    </message>
-    <message>
-        <source>Satellite</source>
-        <translation>Satelit</translation>
-    </message>
-    <message>
-        <source>Moonlight host</source>
-        <translation>Moonlight host</translation>
-    </message>
-    <message>
-        <source>Saved</source>
-        <translation>Sačuvano</translation>
-    </message>
-    <message>
-        <source>Allowed</source>
-        <translation>Dozvoljeno</translation>
-    </message>
-    <message>
-        <source>Turn on “Allow screen and sound” in Satellite on the PC.</source>
-        <translation>Uključite „Dozvoli ekran i zvuk” u Satelitu na računaru.</translation>
-    </message>
-    <message>
-        <source>Open Settings in Satellite on the PC to see why.</source>
-        <translation>Otvorite Podešavanja u Satelitu na računaru da vidite zašto.</translation>
-    </message>
-    <message>
-        <source>Not available</source>
-        <translation>Nije dostupno</translation>
-    </message>
-    <message>
-        <source>%1 bound to %2</source>
-        <translation>%1 povezan s %2</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n controller(s) bound to %1</source>
-        <translation>
-            <numerusform>%n kontroler povezan s %1</numerusform>
-            <numerusform>%n kontrolera povezana s %1</numerusform>
-            <numerusform>%n kontrolera povezano s %1</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Undo</source>
-        <translation>Poništi</translation>
-    </message>
-    <message>
-        <source>Another device took the sound</source>
-        <translation>Drugi uređaj je preuzeo zvuk</translation>
-    </message>
-    <message>
-        <source>Putting the PC to sleep.</source>
-        <translation>Uspavljivanje računara.</translation>
-    </message>
-    <message>
-        <source>Allow remote sleep in Satellite on the PC first.</source>
-        <translation>Prvo dozvolite daljinsko uspavljivanje u Satelliteu na računaru.</translation>
-    </message>
-    <message>
-        <source>Couldn’t put the PC to sleep.</source>
-        <translation>Nije moguće uspavati računar.</translation>
-    </message>
-    <message>
-        <source>Auto (%1)</source>
-        <translation>Automatski (%1)</translation>
-    </message>
-    <message>
-        <source>Applies on next launch.</source>
-        <translation>Primjenjuje se pri sljedećem pokretanju.</translation>
-    </message>
-    <message>
-        <source>Couldn’t play the sound</source>
-        <translation>Reprodukcija zvuka nije uspjela</translation>
-    </message>
-    <message>
-        <source>Sound connection lost</source>
-        <translation>Veza zvuka je prekinuta</translation>
-    </message>
-    <message>
-        <source>Sound stopped</source>
-        <translation>Zvuk zaustavljen</translation>
-    </message>
-    <message>
-        <source>That TV is no longer available.</source>
-        <translation>Taj TV više nije dostupan.</translation>
-    </message>
-    <message>
-        <source>%1 is no longer available.</source>
-        <translation>%1 više nije dostupan.</translation>
-    </message>
-    <message>
-        <source>Virtual display driver is not available on this PC.</source>
-        <translation>Upravljački program virtuelnog ekrana nije dostupan na ovom PC-u.</translation>
-    </message>
-    <message>
-        <source>All virtual displays on this PC are in use.</source>
-        <translation>Svi virtuelni ekrani na ovom PC-u su zauzeti.</translation>
-    </message>
-    <message>
-        <source>The PC’s video encoder is at capacity.</source>
-        <translation>Video enkoder ovog PC-a je popunjen.</translation>
-    </message>
-    <message>
-        <source>Only an admin device can take over another viewer’s screen.</source>
-        <translation>Samo administratorski uređaj može preuzeti ekran drugog gledaoca.</translation>
-    </message>
-    <message>
-        <source>Couldn’t start the screen session.</source>
-        <translation>Nije moguće pokrenuti sesiju ekrana.</translation>
-    </message>
-    <message>
-        <source>Virtual screen</source>
-        <translation>Virtuelni ekran</translation>
-    </message>
-    <message>
-        <source>Primary screen</source>
-        <translation>Glavni ekran</translation>
-    </message>
-    <message>
-        <source>This device</source>
-        <translation>Ovaj uređaj</translation>
-    </message>
-    <message>
-        <source>Another device</source>
-        <translation>Drugi uređaj</translation>
-    </message>
-</context>
-<context>
     <name>dish::source::system::SteamShortcutInstaller</name>
     <message>
         <source>No local Steam profile was found.</source>
@@ -9527,6 +9678,10 @@
     <message>
         <source>Couldn’t write to Steam’s shortcuts file.</source>
         <translation>Nije moguće zapisati u Steam datoteku prečica.</translation>
+    </message>
+    <message>
+        <source>Flatpak sandbox blocked Steam access. Run: flatpak override --user --filesystem=xdg-data/Steam:rw com.tinkernorth.Dish</source>
+        <translation>Flatpak izolacija je blokirala pristup Steamu. Pokrenite: flatpak override --user --filesystem=xdg-data/Steam:rw com.tinkernorth.Dish</translation>
     </message>
 </context>
 </TS>

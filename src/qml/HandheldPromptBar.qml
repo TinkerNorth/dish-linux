@@ -23,10 +23,16 @@ Rectangle {
     property bool overVideo: false
 
     readonly property string family: App.activeGamepadFamily
-    readonly property string glyphConfirm: promptBar.family === "playstation" ? "✕" : "A"
-    readonly property string glyphBack: promptBar.family === "playstation" ? "○" : "B"
-    readonly property string glyphSecondary: promptBar.family === "playstation" ? "□" : "X"
-    readonly property string glyphTertiary: promptBar.family === "playstation" ? "△" : "Y"
+    // Positional SDL mapping (SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS="0"):
+    // South=Confirm (Nintendo B), East=Back (Nintendo A), West=Secondary (Y), North=Tertiary (X).
+    readonly property string glyphConfirm: promptBar.family === "playstation" ? "✕"
+                                           : promptBar.family === "nintendo" ? "B" : "A"
+    readonly property string glyphBack: promptBar.family === "playstation" ? "○"
+                                        : promptBar.family === "nintendo" ? "A" : "B"
+    readonly property string glyphSecondary: promptBar.family === "playstation" ? "□"
+                                             : promptBar.family === "nintendo" ? "Y" : "X"
+    readonly property string glyphTertiary: promptBar.family === "playstation" ? "△"
+                                            : promptBar.family === "nintendo" ? "X" : "Y"
     readonly property string glyphLb: {
         if (promptBar.family === "playstation" || promptBar.family === "steamDeck")
             return "L1";

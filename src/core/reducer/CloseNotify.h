@@ -24,9 +24,9 @@ inline CloseAction closeActionForReason(std::uint8_t reason) {
     case proto::kCloseReasonUnpaired:
         return CloseAction::DropKeyRePair;
     case proto::kCloseReasonReplaced:
+    case proto::kCloseReasonKicked:
         return CloseAction::StayDown;
     case proto::kCloseReasonShutdown:
-    case proto::kCloseReasonKicked:
     default:
         return CloseAction::RetryBackoff;
     }

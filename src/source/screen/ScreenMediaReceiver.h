@@ -44,6 +44,10 @@ class ScreenMediaReceiver {
     void wake() const noexcept { signalWakeFd(wakeFd_); }
     int wakeFd() const noexcept { return wakeFd_; }
 
+    // Thread-safe fallback channel update for live REST PATCH switches when
+    // paired with a legacy Satellite whose AudioHeader bits 2..3 are zero.
+    void setAudioChannels(std::uint8_t channels) noexcept { lane_.setAudioChannels(channels); }
+
   private:
     void run() noexcept;
     void readAll() noexcept;

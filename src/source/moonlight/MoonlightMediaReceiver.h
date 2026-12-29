@@ -69,6 +69,10 @@ class MoonlightMediaReceiver {
     bool start();
     void stop();
 
+    // DESK-EDGE-20: drains DecoderLink::decoded and copies decode10us/behind
+    // into ViewerCounters (exposed for deterministic unit tests as well as loop()).
+    void drainDecodedTelemetry() noexcept;
+
   private:
     static constexpr std::size_t kSlotCount = 4U;
     static constexpr std::size_t kVideoRecvBatch = 32U;

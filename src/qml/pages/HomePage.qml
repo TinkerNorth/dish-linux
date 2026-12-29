@@ -82,7 +82,7 @@ Kit.Page {
                 delegate: CastingLiveCard {
                     required property var modelData
                     Layout.fillWidth: true
-                    Layout.maximumWidth: Tokens.cardWidth * 2 + Tokens.cardGap
+                    Layout.maximumWidth: Tokens.cardWidth
                     session: modelData
                     onOpenDestinationPicker: function (pcId, pcName) {
                         if (page.shellApi)
@@ -179,7 +179,12 @@ Kit.Page {
                                 }
                             }
                             onSoundHereClicked: App.toggleSoundHere(playCell.connId)
-                            onStopClicked: App.stopScreen(playCell.connId)
+                            onStopClicked: {
+                                if (Boolean(playCell.modelData.showingHere))
+                                    App.leavePlaySurface();
+                                else
+                                    App.stopScreen(playCell.connId);
+                            }
                             onFixClicked: page.runPlayCardFix(playCell.modelData)
                             onContextMenuRequested: function (menuX, menuY) {
                                 playContextMenu.openFor(playCard, menuX, menuY, playCell.modelData);

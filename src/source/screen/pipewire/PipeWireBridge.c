@@ -3,6 +3,9 @@
 
 #include "source/screen/pipewire/PipeWireBridge.h"
 
+#include <stdlib.h>
+#include <string.h>
+
 static bool dish_pw_contains_ci(const char* haystack, const char* needle) {
     if (haystack == NULL || needle == NULL || needle[0] == '\0') { return false; }
     for (const char* h = haystack; *h != '\0'; ++h) {
@@ -38,6 +41,80 @@ bool dish_pw_is_headphone_hint(const char* formFactor, const char* description,
     return false;
 }
 
+bool dish_pw_should_set_dont_reconnect(bool recoverOrStopPolicy, bool isRemovableHeadphone) {
+    return recoverOrStopPolicy && isRemovableHeadphone;
+}
+
+uint32_t dish_pw_clamp_probe_timeout_ms(uint32_t requestedMs) {
+    if (requestedMs == 0U) { return 250U; }
+    if (requestedMs < 10U) { return 10U; }
+    if (requestedMs > 250U) { return 250U; }
+    return requestedMs;
+}
+
+static bool dish_pw_is_ws(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
+
+bool dish_pw_extract_metadata_sink_name(const char* jsonValue, char* outName, size_t outSize) {
+    if (outName != NULL && outSize > 0U) { outName[0] = '\0'; }
+    if (jsonValue == NULL || outName == NULL || outSize < 2U) { return false; }
+
+    const char* key = strstr(jsonValue, "\"name\"");
+    if (key == NULL) { return false; }
+    const char* p = key + 6;
+    while (*p != '\0' && dish_pw_is_ws(*p)) { ++p; }
+    if (*p != ':') { return false; }
+    ++p;
+    while (*p != '\0' && dish_pw_is_ws(*p)) { ++p; }
+    if (*p != '"') { return false; }
+    ++p;
+
+    size_t written = 0U;
+    while (*p != '\0' && *p != '"') {
+        if (*p == '\\' && p[1] != '\0') { ++p; }
+        if (written + 1U < outSize) { outName[written++] = *p; }
+        ++p;
+    }
+    if (*p != '"' || written == 0U) {
+        outName[0] = '\0';
+        return false;
+    }
+    outName[written] = '\0';
+    return true;
+}
+
+uint32_t dish_pw_parse_sink_channels(const char* audioChannelsProp, const char* audioPositionProp) {
+    if (audioChannelsProp != NULL && audioChannelsProp[0] != '\0') {
+        char* endPtr = NULL;
+        const long parsed = strtol(audioChannelsProp, &endPtr, 10);
+        if (endPtr != audioChannelsProp && parsed > 0) {
+            if (parsed >= 8) { return 8U; }
+            if (parsed >= 6) { return 6U; }
+            return 2U;
+        }
+    }
+    if (audioPositionProp != NULL && audioPositionProp[0] != '\0') {
+        size_t tokens = 0U;
+        bool inToken = false;
+        for (const char* p = audioPositionProp; *p != '\0'; ++p) {
+            const char c = *p;
+            const bool isSep =
+                (c == ',' || c == ' ' || c == '\t' || c == '[' || c == ']' || c == '"');
+            if (!isSep) {
+                if (!inToken) {
+                    ++tokens;
+                    inToken = true;
+                }
+            } else {
+                inToken = false;
+            }
+        }
+        if (tokens >= 8U) { return 8U; }
+        if (tokens >= 6U) { return 6U; }
+        if (tokens > 0U) { return 2U; }
+    }
+    return 2U;
+}
+
 #ifdef DISH_HAS_PIPEWIRE_HEADERS
 
 #include <dlfcn.h>
@@ -46,9 +123,14 @@ bool dish_pw_is_headphone_hint(const char* formFactor, const char* description,
 #include <pthread.h>
 #include <spa/param/audio/format-utils.h>
 #include <stdatomic.h>
-#include <stdbool.h>
-#include <stdlib.h>
-#include <string.h>
+#include <time.h>
+
+#if defined(__has_include)
+#if __has_include(<pipewire/extensions/metadata.h>)
+#define DISH_PW_HAS_METADATA_H 1
+#include <pipewire/extensions/metadata.h>
+#endif
+#endif
 
 typedef void (*pw_init_fn)(int*, char***);
 typedef struct pw_thread_loop* (*pw_thread_loop_new_fn)(const char*, const struct spa_dict*);
@@ -95,7 +177,7 @@ typedef struct PipeWireApi {
     pw_stream_connect_fn streamConnect;
     pw_stream_dequeue_buffer_fn dequeueBuffer;
     pw_stream_queue_buffer_fn queueBuffer;
-    // Optional cold-open symbols used to detect headphone/headset default sinks.
+    // Optional cold-open symbols used to detect default sink channels & headphone form-factor.
     pw_stream_get_properties_fn streamGetProps;
     pw_main_loop_new_fn mainLoopNew;
     pw_main_loop_destroy_fn mainLoopDestroy;
@@ -131,6 +213,18 @@ struct DishPipeWireStream {
 static pthread_once_t g_pw_once = PTHREAD_ONCE_INIT;
 static PipeWireApi g_pw_api;
 static bool g_pw_loaded = false;
+
+static void dish_pw_copy_str(char* dst, size_t dstSize, const char* src) {
+    if (dst == NULL || dstSize == 0U) { return; }
+    if (src == NULL) {
+        dst[0] = '\0';
+        return;
+    }
+    const size_t len = strlen(src);
+    const size_t n = len < (dstSize - 1U) ? len : (dstSize - 1U);
+    memcpy(dst, src, n);
+    dst[n] = '\0';
+}
 
 static bool load_pipewire_api(PipeWireApi* api) {
     memset(api, 0, sizeof(*api));
@@ -191,39 +285,116 @@ static bool load_pipewire_api(PipeWireApi* api) {
     return true;
 }
 
+static void init_pipewire_once(void) {
+    if (load_pipewire_api(&g_pw_api)) {
+        g_pw_api.init(NULL, NULL);
+        g_pw_loaded = true;
+    }
+}
+
+enum { DISH_PW_MAX_PROBED_SINKS = 32 };
+
+typedef struct DishPwSinkRecord {
+    char nodeName[128];
+    char description[128];
+    long priority;
+    uint32_t channels;
+    bool isHeadphone;
+} DishPwSinkRecord;
+
 typedef struct DishPwSinkProbe {
     const PipeWireApi* api;
     struct pw_main_loop* loop;
+    struct pw_core* core;
+    struct pw_registry* reg;
+#if defined(DISH_PW_HAS_METADATA_H)
+    struct pw_metadata* metadata;
+    struct spa_hook metadataListener;
+    bool hasMetadataListener;
+#endif
     int syncSeq;
-    long bestPriority;
-    bool bestIsHeadphone;
+    bool timedOut;
+    bool hasExplicitDefault;
+    char defaultSinkName[128];
+    DishPwSinkRecord sinks[DISH_PW_MAX_PROBED_SINKS];
+    size_t sinkCount;
 } DishPwSinkProbe;
+
+#if defined(DISH_PW_HAS_METADATA_H)
+static int on_probe_metadata_property(void* data, uint32_t subject, const char* key,
+                                      const char* type, const char* value) {
+    (void)subject;
+    (void)type;
+    DishPwSinkProbe* probe = (DishPwSinkProbe*)data;
+    if (probe == NULL || key == NULL || value == NULL) { return 0; }
+
+    if (strcmp(key, "default.audio.sink") == 0) {
+        if (dish_pw_extract_metadata_sink_name(value, probe->defaultSinkName,
+                                               sizeof(probe->defaultSinkName))) {
+            probe->hasExplicitDefault = true;
+        }
+    } else if (strcmp(key, "default.configured.audio.sink") == 0 && !probe->hasExplicitDefault) {
+        dish_pw_extract_metadata_sink_name(value, probe->defaultSinkName,
+                                           sizeof(probe->defaultSinkName));
+    }
+    return 0;
+}
+#endif
 
 static void on_probe_global(void* data, uint32_t id, uint32_t permissions, const char* type,
                             uint32_t version, const struct spa_dict* props) {
-    (void)id;
     (void)permissions;
     (void)version;
     DishPwSinkProbe* probe = (DishPwSinkProbe*)data;
     if (probe == NULL || type == NULL || props == NULL) { return; }
-    if (strcmp(type, PW_TYPE_INTERFACE_Node) != 0) { return; }
 
+#if defined(DISH_PW_HAS_METADATA_H)
+    if (strcmp(type, PW_TYPE_INTERFACE_Metadata) == 0 && probe->metadata == NULL) {
+        const char* metaName = spa_dict_lookup(props, "metadata.name");
+        if (metaName == NULL || strcmp(metaName, "default") == 0) {
+            static const struct pw_metadata_events kMetaEvents = {
+                PW_VERSION_METADATA_EVENTS,
+                .property = on_probe_metadata_property,
+            };
+            probe->metadata =
+                (struct pw_metadata*)pw_registry_bind(probe->reg, id, type, PW_VERSION_METADATA, 0);
+            if (probe->metadata != NULL) {
+                memset(&probe->metadataListener, 0, sizeof(probe->metadataListener));
+                pw_metadata_add_listener(probe->metadata, &probe->metadataListener, &kMetaEvents,
+                                         probe);
+                probe->hasMetadataListener = true;
+                probe->syncSeq = pw_core_sync(probe->core, PW_ID_CORE, 0);
+            }
+        }
+        return;
+    }
+#endif
+
+    if (strcmp(type, PW_TYPE_INTERFACE_Node) != 0) { return; }
     const char* mediaClass = spa_dict_lookup(props, PW_KEY_MEDIA_CLASS);
     if (mediaClass == NULL || strcmp(mediaClass, "Audio/Sink") != 0) { return; }
+    if (probe->sinkCount >= DISH_PW_MAX_PROBED_SINKS) { return; }
 
-    const char* prioStr = spa_dict_lookup(props, "priority.session");
-    long prio = 0;
-    if (prioStr != NULL) { prio = strtol(prioStr, NULL, 10); }
+    DishPwSinkRecord* rec = &probe->sinks[probe->sinkCount++];
+    memset(rec, 0, sizeof(*rec));
 
-    const char* formFactor = spa_dict_lookup(props, "device.form-factor");
+    const char* nodeName = spa_dict_lookup(props, PW_KEY_NODE_NAME);
     const char* desc = spa_dict_lookup(props, PW_KEY_NODE_DESCRIPTION);
+    const char* nick = spa_dict_lookup(props, PW_KEY_NODE_NICK);
+    const char* prioStr = spa_dict_lookup(props, "priority.session");
+    const char* formFactor = spa_dict_lookup(props, "device.form-factor");
     const char* icon = spa_dict_lookup(props, "device.icon-name");
-    const bool isHeadphone = dish_pw_is_headphone_hint(formFactor, desc, icon);
+    const char* chProp = spa_dict_lookup(props, "audio.channels");
+    const char* posProp = spa_dict_lookup(props, "audio.position");
 
-    if (prio > probe->bestPriority) {
-        probe->bestPriority = prio;
-        probe->bestIsHeadphone = isHeadphone;
-    }
+    dish_pw_copy_str(rec->nodeName, sizeof(rec->nodeName), nodeName);
+    dish_pw_copy_str(rec->description, sizeof(rec->description),
+                     (desc != NULL && desc[0] != '\0')
+                         ? desc
+                         : ((nick != NULL && nick[0] != '\0') ? nick : nodeName));
+    rec->priority = (prioStr != NULL) ? strtol(prioStr, NULL, 10) : 0;
+    rec->channels = dish_pw_parse_sink_channels(chProp, posProp);
+    rec->isHeadphone = dish_pw_is_headphone_hint(formFactor, desc, icon);
 }
 
 static void on_probe_core_done(void* data, uint32_t id, int seq) {
@@ -242,16 +413,32 @@ static void on_probe_core_error(void* data, uint32_t id, int seq, int res, const
     if (probe != NULL) { probe->api->mainLoopQuit(probe->loop); }
 }
 
-// Cold-open sink probe (runs strictly outside on_pw_process): inspects the
-// highest-priority Audio/Sink's device.form-factor / description / icon-name so
-// an unplug of personal headphones pauses instead of spilling onto speakers.
-static bool probe_default_sink_is_headphone(const PipeWireApi* api) {
+static void on_probe_timeout(void* data, uint64_t expirations) {
+    (void)expirations;
+    DishPwSinkProbe* probe = (DishPwSinkProbe*)data;
+    if (probe != NULL) {
+        probe->timedOut = true;
+        probe->api->mainLoopQuit(probe->loop);
+    }
+}
+
+// Cold-open bounded (<= 250 ms) sink probe (runs strictly off GUI and RT
+// threads): queries PipeWire's default.audio.sink metadata global (falling back
+// to highest priority.session only if metadata is unavailable) to resolve the
+// active output device name, channel count, and removable-headphone flag.
+static bool probe_default_sink_impl(const PipeWireApi* api, DishPipeWireSinkInfo* outInfo,
+                                    uint32_t timeoutMs) {
+    if (outInfo != NULL) {
+        memset(outInfo, 0, sizeof(*outInfo));
+        outInfo->channels = 2U;
+    }
     if (api == NULL || !api->hasRegistryProbe) { return false; }
 
     struct pw_main_loop* loop = api->mainLoopNew(NULL);
     if (loop == NULL) { return false; }
 
-    struct pw_context* ctx = api->contextNew(api->mainLoopGetLoop(loop), NULL, 0);
+    struct pw_loop* pwLoop = api->mainLoopGetLoop(loop);
+    struct pw_context* ctx = api->contextNew(pwLoop, NULL, 0);
     if (ctx == NULL) {
         api->mainLoopDestroy(loop);
         return false;
@@ -276,8 +463,8 @@ static bool probe_default_sink_is_headphone(const PipeWireApi* api) {
     memset(&probe, 0, sizeof(probe));
     probe.api = api;
     probe.loop = loop;
-    probe.bestPriority = -1;
-    probe.bestIsHeadphone = false;
+    probe.core = core;
+    probe.reg = reg;
 
     static const struct pw_registry_events kRegEvents = {
         PW_VERSION_REGISTRY_EVENTS,
@@ -296,23 +483,70 @@ static bool probe_default_sink_is_headphone(const PipeWireApi* api) {
     pw_registry_add_listener(reg, &regListener, &kRegEvents, &probe);
     pw_core_add_listener(core, &coreListener, &kCoreEvents, &probe);
 
+    const uint32_t clampedMs = dish_pw_clamp_probe_timeout_ms(timeoutMs);
+    struct spa_source* timer = pw_loop_add_timer(pwLoop, on_probe_timeout, &probe);
+    if (timer != NULL) {
+        struct timespec timeout;
+        timeout.tv_sec = (time_t)(clampedMs / 1000U);
+        timeout.tv_nsec = (long)((clampedMs % 1000U) * 1000000U);
+        pw_loop_update_timer(pwLoop, timer, &timeout, NULL, false);
+    }
+
     probe.syncSeq = pw_core_sync(core, PW_ID_CORE, 0);
     if (probe.syncSeq >= 0) { api->mainLoopRun(loop); }
 
+    if (timer != NULL) { pw_loop_destroy_source(pwLoop, timer); }
+#if defined(DISH_PW_HAS_METADATA_H)
+    if (probe.hasMetadataListener) { spa_hook_remove(&probe.metadataListener); }
+    if (probe.metadata != NULL) { api->proxyDestroy((struct pw_proxy*)probe.metadata); }
+#endif
     spa_hook_remove(&coreListener);
     spa_hook_remove(&regListener);
     api->proxyDestroy((struct pw_proxy*)reg);
     api->coreDisconnect(core);
     api->contextDestroy(ctx);
     api->mainLoopDestroy(loop);
-    return probe.bestIsHeadphone;
+
+    const DishPwSinkRecord* chosen = NULL;
+    if (probe.defaultSinkName[0] != '\0') {
+        for (size_t i = 0U; i < probe.sinkCount; ++i) {
+            if (strcmp(probe.sinks[i].nodeName, probe.defaultSinkName) == 0) {
+                chosen = &probe.sinks[i];
+                break;
+            }
+        }
+    }
+    if (chosen == NULL && probe.sinkCount > 0U) {
+        chosen = &probe.sinks[0];
+        for (size_t i = 1U; i < probe.sinkCount; ++i) {
+            if (probe.sinks[i].priority > chosen->priority) { chosen = &probe.sinks[i]; }
+        }
+    }
+
+    if (outInfo != NULL) {
+        outInfo->timedOut = probe.timedOut;
+        if (chosen != NULL) {
+            outInfo->valid = true;
+            outInfo->channels = chosen->channels;
+            outInfo->isRemovableHeadphone = chosen->isHeadphone;
+            dish_pw_copy_str(outInfo->description, sizeof(outInfo->description),
+                             chosen->description);
+            dish_pw_copy_str(outInfo->nodeName, sizeof(outInfo->nodeName), chosen->nodeName);
+        }
+    }
+    return chosen != NULL;
 }
 
-static void init_pipewire_once(void) {
-    if (load_pipewire_api(&g_pw_api)) {
-        g_pw_api.init(NULL, NULL);
-        g_pw_loaded = true;
+bool dish_pw_probe_default_sink(DishPipeWireSinkInfo* outInfo, uint32_t timeoutMs) {
+    pthread_once(&g_pw_once, init_pipewire_once);
+    if (!g_pw_loaded) {
+        if (outInfo != NULL) {
+            memset(outInfo, 0, sizeof(*outInfo));
+            outInfo->channels = 2U;
+        }
+        return false;
     }
+    return probe_default_sink_impl(&g_pw_api, outInfo, timeoutMs);
 }
 
 static void on_pw_process(void* userdata) {
@@ -395,10 +629,14 @@ static void on_pw_state_changed(void* userdata, enum pw_stream_state oldState,
     }
 }
 
-static DishPipeWireStream* open_stream_impl(DishPipeWirePullFn pullFn,
-                                            DishPipeWireDeviceLostFn deviceLostFn,
-                                            DishPipeWireDeviceLostExFn deviceLostExFn,
-                                            void* userdata, uint32_t channels) {
+static DishPipeWireStream*
+open_stream_impl(DishPipeWirePullFn pullFn, DishPipeWireDeviceLostFn deviceLostFn,
+                 DishPipeWireDeviceLostExFn deviceLostExFn, void* userdata, uint32_t channels,
+                 bool allowDontReconnectForHeadphones, DishPipeWireSinkInfo* outSinkInfo) {
+    if (outSinkInfo != NULL) {
+        memset(outSinkInfo, 0, sizeof(*outSinkInfo));
+        outSinkInfo->channels = 2U;
+    }
     pthread_once(&g_pw_once, init_pipewire_once);
     if (!g_pw_loaded) { return NULL; }
 
@@ -413,7 +651,11 @@ static DishPipeWireStream* open_stream_impl(DishPipeWirePullFn pullFn,
     self->deviceLostExFn = deviceLostExFn;
     self->userdata = userdata;
     self->channels = ch;
-    self->routedToHeadphones = probe_default_sink_is_headphone(&self->api);
+
+    DishPipeWireSinkInfo probed;
+    probe_default_sink_impl(&self->api, &probed, 250U);
+    self->routedToHeadphones = probed.isRemovableHeadphone;
+    if (outSinkInfo != NULL) { *outSinkInfo = probed; }
     atomic_init(&self->closing, false);
 
     self->loop = self->api.loopNew("dish-screen-audio", NULL);
@@ -426,14 +668,20 @@ static DishPipeWireStream* open_stream_impl(DishPipeWirePullFn pullFn,
     self->events.process = on_pw_process;
     self->events.state_changed = on_pw_state_changed;
 
-    // node.dont-reconnect = "true" keeps WirePlumber from silently moving the
-    // stream onto built-in speakers when headphones disappear (D-91), while
-    // retaining PW_STREAM_FLAG_AUTOCONNECT for initial routing on PipeWire
-    // 0.3.48 (Ubuntu 22.04 AppImage) and Flatpak.
+    // DESK-EDGE-11 / DIV-LIN-06: set node.dont-reconnect = "true" ONLY when
+    // RecoverOrStop is routed to a removable personal headphone/headset sink so
+    // HDMI/speaker outputs reconnect seamlessly across EDID/mode switches.
+    const bool setDontReconnect = dish_pw_should_set_dont_reconnect(allowDontReconnectForHeadphones,
+                                                                    self->routedToHeadphones);
     struct pw_properties* props =
-        self->api.propsNew(PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CATEGORY, "Playback",
-                           PW_KEY_MEDIA_ROLE, "Game", PW_KEY_APP_NAME, "Dish", PW_KEY_NODE_LATENCY,
-                           "240/48000", "node.dont-reconnect", "true", (const char*)NULL);
+        setDontReconnect
+            ? self->api.propsNew(PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CATEGORY, "Playback",
+                                 PW_KEY_MEDIA_ROLE, "Game", PW_KEY_APP_NAME, "Dish",
+                                 PW_KEY_NODE_LATENCY, "240/48000", "node.dont-reconnect", "true",
+                                 (const char*)NULL)
+            : self->api.propsNew(PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CATEGORY, "Playback",
+                                 PW_KEY_MEDIA_ROLE, "Game", PW_KEY_APP_NAME, "Dish",
+                                 PW_KEY_NODE_LATENCY, "240/48000", (const char*)NULL);
 
     self->stream = self->api.streamNewSimple(self->api.loopGetLoop(self->loop), "Dish PC sound",
                                              props, &self->events, self);
@@ -489,21 +737,29 @@ static DishPipeWireStream* open_stream_impl(DishPipeWirePullFn pullFn,
     return self;
 }
 
+DishPipeWireStream* dish_pw_stream_open_v2(DishPipeWirePullFn pullFn,
+                                           DishPipeWireDeviceLostExFn deviceLostFn, void* userdata,
+                                           uint32_t channels, bool allowDontReconnectForHeadphones,
+                                           DishPipeWireSinkInfo* outSinkInfo) {
+    return open_stream_impl(pullFn, NULL, deviceLostFn, userdata, channels,
+                            allowDontReconnectForHeadphones, outSinkInfo);
+}
+
 DishPipeWireStream* dish_pw_stream_open_ex(DishPipeWirePullFn pullFn,
                                            DishPipeWireDeviceLostExFn deviceLostFn, void* userdata,
                                            uint32_t channels) {
-    return open_stream_impl(pullFn, NULL, deviceLostFn, userdata, channels);
+    return open_stream_impl(pullFn, NULL, deviceLostFn, userdata, channels, true, NULL);
 }
 
 DishPipeWireStream* dish_pw_stream_open_channels(DishPipeWirePullFn pullFn,
                                                  DishPipeWireDeviceLostFn deviceLostFn,
                                                  void* userdata, uint32_t channels) {
-    return open_stream_impl(pullFn, deviceLostFn, NULL, userdata, channels);
+    return open_stream_impl(pullFn, deviceLostFn, NULL, userdata, channels, true, NULL);
 }
 
 DishPipeWireStream* dish_pw_stream_open(DishPipeWirePullFn pullFn,
                                         DishPipeWireDeviceLostFn deviceLostFn, void* userdata) {
-    return open_stream_impl(pullFn, deviceLostFn, NULL, userdata, 2U);
+    return open_stream_impl(pullFn, deviceLostFn, NULL, userdata, 2U, true, NULL);
 }
 
 void dish_pw_stream_close(DishPipeWireStream* stream) {

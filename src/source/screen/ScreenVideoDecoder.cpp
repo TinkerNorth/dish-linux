@@ -1202,6 +1202,20 @@ ScreenVideoDecoder::~ScreenVideoDecoder() {
     }
 }
 
+std::uint32_t ScreenVideoDecoder::resetLinkForLiveReopen(dish::screen::DecoderLink& link,
+                                                         const Callbacks& callbacks) noexcept {
+    const std::uint32_t nextLife = link.life.fetch_add(1U, std::memory_order_acq_rel) + 1U;
+    dish::screen::ReadyFrame stale;
+    while (link.ready.pop(&stale, 1U) == 1U) {
+        const std::uint8_t staleSlot = stale.slot;
+        link.givenBack.push(&staleSlot, 1U);
+    }
+    if (callbacks.requestRecoveryWake != nullptr) {
+        callbacks.requestRecoveryWake(callbacks.context);
+    }
+    return nextLife;
+}
+
 bool ScreenVideoDecoder::openAtLadderIndex(std::size_t index) noexcept {
     if (impl_ == nullptr || index >= ladder_.size()) { return false; }
     impl_->closeActive();
@@ -1210,7 +1224,7 @@ bool ScreenVideoDecoder::openAtLadderIndex(std::size_t index) noexcept {
         if (const auto gstKind = toGstBackendKind(backend); gstKind.has_value()) {
             const bool wantHdr10 = streamHdr10_.load(std::memory_order_acquire);
             if (impl_->gst.open(toGstCodecKind(codec_), *gstKind, wantHdr10,
-                                exchange_.dmaBufAllowed())) {
+                                exchange_.dmaBufAllowed(), expectedFps_)) {
                 impl_->engine = Impl::Engine::GStreamer;
                 impl_->gstOpenedHdr10 = wantHdr10;
                 impl_->gstOpenedDmaBuf = impl_->gst.zeroCopyDmaBufActive();
@@ -1467,17 +1481,21 @@ void ScreenVideoDecoder::run() noexcept {
         if (impl_->engine == Impl::Engine::GStreamer) {
             const bool wantHdr10 = ready.hdr10 || streamHdr10_.load(std::memory_order_acquire);
             const bool wantDmaBuf = exchange_.dmaBufAllowed();
-            // Law S-1 & AppImage DMA-BUF fallback: reopen cleanly when HDR10 <->
-            // SDR toggles live OR when ScreenVideoItem rejected DMA-BUF EGL import
-            // so the GStreamer pipeline switches immediately to CPU caps.
+            // Law S-1 & AppImage DMA-BUF fallback (DESK-EDGE-17): reopen cleanly
+            // when HDR10 <-> SDR toggles live OR when ScreenVideoItem rejected
+            // DMA-BUF EGL import, bumping link_.life, draining stale queued
+            // frames back to givenBack, and requesting an immediate IDR wake.
             if ((wantHdr10 != impl_->gstOpenedHdr10 || (impl_->gstOpenedDmaBuf && !wantDmaBuf)) &&
                 ladderIndex_ < ladder_.size()) {
                 if (const auto gstKind = toGstBackendKind(ladder_[ladderIndex_]);
                     gstKind.has_value()) {
-                    if (impl_->gst.open(toGstCodecKind(codec_), *gstKind, wantHdr10, wantDmaBuf)) {
+                    if (impl_->gst.open(toGstCodecKind(codec_), *gstKind, wantHdr10, wantDmaBuf,
+                                        expectedFps_)) {
                         impl_->gstOpenedHdr10 = wantHdr10;
                         impl_->gstOpenedDmaBuf = impl_->gst.zeroCopyDmaBufActive();
                         lastSubmittedHdr10 = wantHdr10;
+                        static_cast<void>(resetLinkForLiveReopen(link_, callbacks_));
+                        if (!ready.keyframe) { continue; }
                     } else if (!fallbackToNextBackend()) {
                         return;
                     }
@@ -1488,7 +1506,7 @@ void ScreenVideoDecoder::run() noexcept {
             lastSubmittedFrameId = ready.frame;
             lastSubmittedHdr10 = wantHdr10;
             load.given(ready.frame, submitUs);
-            if (!impl_->gst.pushAccessUnit(packetBuf.data(), ready.len, ready.frame)) {
+            if (!impl_->gst.pushAccessUnit(packetBuf.data(), ready.len, ready.frame, submitUs)) {
                 bool didFallback = false;
                 if (!recordDecodeError(false, didFallback)) { return; }
                 continue;

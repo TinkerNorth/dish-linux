@@ -422,15 +422,20 @@ void fetchSnapshotThrough(dish::AppModel* model, const QString& connectionKey, i
 } // namespace
 
 AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
-    : QObject(parent), model_(model), slotModel_(this), bindingModel_(this), connectionModel_(this),
+    : QObject(parent), model_(model),
+      playUiController_(model != nullptr ? model->multiStream() : nullptr,
+                        model != nullptr ? model->notifications() : nullptr, this),
+      slotModel_(this), bindingModel_(this), connectionModel_(this),
       appLibraryModel_(QStringLiteral("games"), this),
       appLaunchersModel_(QStringLiteral("launchers"), this), pointerLock_(this) {
     pointerLock_.setRelativeDeltaHandler([this](int dx, int dy) {
-        if (model_->screenManager() != nullptr) {
-            model_->screenManager()->sendPlayPointerRel(dx, dy, 0U, 0, 0,
-                                                        /*includeButtons=*/false);
+        if (model_->multiStream() != nullptr) {
+            model_->multiStream()->input().sendPlayPointerRel(dx, dy, 0U, 0, 0,
+                                                              /*includeButtons=*/false);
         }
     });
+    QObject::connect(&playUiController_, &PlayUiController::overlayStackChanged, this,
+                     &AppViewModel::syncGamepadOwnership);
     QObject::connect(&pointerLock_, &source::LinuxPointerLock::lockedChanged, this,
                      [this](bool) { emit pointerLockedChanged(); });
     model_->wifi()->setHandheldFormFactor(handheldMode());
@@ -656,21 +661,19 @@ AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
                      &AppViewModel::diagnosticsMailHandedOff);
     QObject::connect(model_, &dish::AppModel::raiseWindowRequested, this,
                      [this] { emit showWindowRequested(QString()); });
-    if (auto* screen = model_->screenManager()) {
-        QObject::connect(
-            screen, &source::screen::ScreenSessionManager::stateChanged, this, [this, screen] {
-                const bool playOpen = screen->playSurfaceOpen();
-                const bool desktop = screen->playInputMode() == QLatin1String("desktop");
-                model_->gamepadNav()->setPlaySurfaceActive(playOpen);
-                model_->gamepadNav()->setDesktopInputMode(desktop);
-                if ((!playOpen || !desktop) && pointerLock_.isLocked()) { pointerLock_.release(); }
-                syncAppLibraryModels();
-                emit screenStateChanged();
-            });
-        QObject::connect(screen, &source::screen::ScreenSessionManager::appArtReady, this,
-                         [this, screen](const QString& connId, const QStringList& appIds) {
+    if (auto* screen = model_->multiStream()) {
+        QObject::connect(screen, &composer::MultiStreamController::stateChanged, this,
+                         [this, screen] {
+                             const bool playOpen = screen->playSurfaceOpen();
+                             if (!playOpen && pointerLock_.isLocked()) { pointerLock_.release(); }
+                             syncGamepadOwnership();
+                             syncAppLibraryModels();
+                             emit screenStateChanged();
+                         });
+        QObject::connect(screen, &composer::MultiStreamController::appArtReady, this,
+                         [this](const QString& connId, const QStringList& appIds) {
                              if (connId != boundAppLibraryPcId_ || appIds.isEmpty()) { return; }
-                             const QVariantList fresh = screen->allAppsFor(connId);
+                             const QVariantList fresh = playUiController_.allAppsFor(connId);
                              QHash<QString, QVariantMap> byId;
                              byId.reserve(appIds.size());
                              for (const QVariant& item : fresh) {
@@ -696,14 +699,14 @@ AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
                              appLibraryModel_.notifyArtReady(connId, appIds, updater);
                              appLaunchersModel_.notifyArtReady(connId, appIds, updater);
                          });
-        QObject::connect(screen, &source::screen::ScreenSessionManager::statsChanged, this,
+        QObject::connect(screen, &composer::MultiStreamController::statsChanged, this,
                          &AppViewModel::screenStatsChanged);
-        QObject::connect(screen, &source::screen::ScreenSessionManager::displayCapabilitiesChanged,
-                         this, &AppViewModel::displayCapabilitiesChanged);
-        QObject::connect(screen, &source::screen::ScreenSessionManager::streamSettingsChanged, this,
+        QObject::connect(screen, &composer::MultiStreamController::displayCapabilitiesChanged, this,
+                         &AppViewModel::displayCapabilitiesChanged);
+        QObject::connect(screen, &composer::MultiStreamController::streamSettingsChanged, this,
                          &AppViewModel::streamQuickSettingsChanged);
-        QObject::connect(screen, &source::screen::ScreenSessionManager::raisePlayWindowRequested,
-                         this, &AppViewModel::raisePlayWindowRequested);
+        QObject::connect(screen, &composer::MultiStreamController::raisePlayWindowRequested, this,
+                         &AppViewModel::raisePlayWindowRequested);
     }
     if (auto* nav = model_->gamepadNav()) {
         QObject::connect(nav, &source::nav::GamepadNavBridge::activeFamilyChanged, this,
@@ -753,6 +756,7 @@ AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
     onConnectionsChanged();
     onTelemetryTick();
     updateTelemetryTimer();
+    syncGamepadOwnership();
 }
 
 // What the header strip reads off the connection list: how many are live, how many exist, and the
@@ -847,6 +851,7 @@ void AppViewModel::publishSlotCounts(const MainUiState& st) {
     unboundBindableSlotCount_ = unboundBindable;
     streamingSlotCount_ = composer::streamingSlotCount(st.slotList);
     updateTelemetryTimer();
+    syncGamepadOwnership();
 }
 
 void AppViewModel::refreshReadyPcCounts() {
@@ -2324,8 +2329,8 @@ void AppViewModel::activateWindow(QObject* windowObj, const QString& activationT
 
 void AppViewModel::setActivePlayWindow(QObject* windowObj) {
     auto* window = qobject_cast<QWindow*>(windowObj);
-    if (window == nullptr || model_->screenManager() == nullptr) { return; }
-    model_->screenManager()->setActivePlayScreen(window->screen());
+    if (window == nullptr || model_->multiStream() == nullptr) { return; }
+    model_->multiStream()->settings().setActivePlayScreen(window->screen());
     if (trackedPlayWindow_.data() == window && playWindowScreenConn_) { return; }
     if (playWindowScreenConn_) {
         QObject::disconnect(playWindowScreenConn_);
@@ -2334,8 +2339,8 @@ void AppViewModel::setActivePlayWindow(QObject* windowObj) {
     trackedPlayWindow_ = window;
     playWindowScreenConn_ =
         QObject::connect(window, &QWindow::screenChanged, this, [this](QScreen* newScreen) {
-            if (model_->screenManager() != nullptr) {
-                model_->screenManager()->setActivePlayScreen(newScreen);
+            if (model_->multiStream() != nullptr) {
+                model_->multiStream()->settings().setActivePlayScreen(newScreen);
             }
         });
 }
@@ -2351,13 +2356,14 @@ void AppViewModel::preparePlayWindowFormat(QObject* windowObj, bool hdrRequested
     dish::screen::StreamQuickSettings effective{};
     source::screen::Hdr10MasteringMeta meta{};
     bool playOpen = false;
-    if (model_->screenManager() != nullptr) {
-        playOpen = model_->screenManager()->playSurfaceOpen();
-        const auto ws = model_->screenManager()->playWindowState();
+    if (model_->multiStream() != nullptr) {
+        playOpen = model_->multiStream()->playSurfaceOpen();
+        const auto ws = playUiController_.playWindowState();
         const QString pcId = ws.value(QStringLiteral("pcId")).toString();
         const QString appId = ws.value(QStringLiteral("appId")).toString();
-        effective = model_->screenManager()
-                        ->resolvedStreamSettingsFor(pcId, appId, /*includeLive=*/true)
+        effective = model_->multiStream()
+                        ->settings()
+                        .resolvedStreamSettingsFor(pcId, appId, /*includeLive=*/true)
                         .effective;
         const int maxLum = ws.value(QStringLiteral("hdrMaxLuminanceNits")).toInt(0);
         if (maxLum > 0) {
@@ -2439,7 +2445,8 @@ void AppViewModel::setTelemetryActive(bool active) {
 
 void AppViewModel::updateTelemetryTimer() {
     if (telemetryTimer_ == nullptr) { return; }
-    const bool shouldRun = windowVisible_ && (telemetryActive_ || streamingSlotCount_ > 0);
+    const bool shouldRun =
+        (windowVisible_ || playSurfaceVisible_) && (telemetryActive_ || streamingSlotCount_ > 0);
     if (shouldRun) {
         if (!telemetryTimer_->isActive()) {
             onTelemetryTick();
@@ -2563,11 +2570,13 @@ void AppViewModel::startInputCapture(const QString& slotId) {
     // second start for another slot just re-points it.
     capturingSlotId_ = slotId;
     model_->setInputCaptureEnabled(true);
+    syncGamepadOwnership();
 }
 
 void AppViewModel::stopInputCapture() {
     capturingSlotId_.clear();
     model_->setInputCaptureEnabled(false);
+    syncGamepadOwnership();
 }
 
 void AppViewModel::onRawJoystickInput(const QString& deviceId, int kind, int index, int value) {
@@ -3715,6 +3724,7 @@ void AppViewModel::startInputInspection(const QString& slotId) {
     if (slotId != inspectedSlotId_) { dropStickTest(); }
     inspectedSlotId_ = slotId;
     model_->setInspectionActive(true);
+    syncGamepadOwnership();
     inspectionTimer_->start();
     onInspectionTick();
 }
@@ -3733,6 +3743,7 @@ void AppViewModel::stopInputInspection() {
     dropStickTest();
     inspectedSlotId_.clear();
     model_->setInspectionActive(false);
+    syncGamepadOwnership();
     publishInputSnapshot({});
     publishStickTest(steadyNowMs());
 }
@@ -4400,22 +4411,18 @@ bool AppViewModel::sendReport(const QString& category, const QString& categoryWo
     return model_->diagnosticsHandoff()->send(mail);
 }
 
-QVariantList AppViewModel::playCards() const {
-    return model_->screenManager() != nullptr ? model_->screenManager()->playCards()
-                                              : QVariantList{};
-}
+QVariantList AppViewModel::playCards() const { return playUiController_.playCards(); }
 
 QVariantList AppViewModel::activeCastSessions() const {
-    return model_->screenManager() != nullptr ? model_->screenManager()->activeCastSessions()
-                                              : QVariantList{};
+    return playUiController_.activeCastSessions();
 }
 
 bool AppViewModel::playSurfaceOpen() const {
-    return model_->screenManager() != nullptr && model_->screenManager()->playSurfaceOpen();
+    return model_->multiStream() != nullptr && model_->multiStream()->playSurfaceOpen();
 }
 
 bool AppViewModel::hasActiveScreenOrSound() const {
-    return model_->screenManager() != nullptr && model_->screenManager()->hasActiveScreenOrSound();
+    return model_->multiStream() != nullptr && model_->multiStream()->hasActiveScreenOrSound();
 }
 
 bool AppViewModel::togglePlayPointerLock(QObject* windowObj) {
@@ -4435,101 +4442,92 @@ void AppViewModel::setPlayWindowIdleInhibit(QObject* windowObj, bool inhibit) {
 }
 
 bool AppViewModel::supportsMultiStream(const QString& connectionId) const {
-    return model_->screenManager() != nullptr &&
-           model_->screenManager()->supportsMultiStream(connectionId);
+    return model_->multiStream() != nullptr &&
+           model_->multiStream()->supportsMultiStream(connectionId);
 }
 
 void AppViewModel::refreshMultiStreamState(const QString& connectionId) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->refreshMultiStreamState(connectionId);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->refreshMultiStreamState(connectionId);
     }
 }
 
 QVariantMap AppViewModel::multiStreamStateFor(const QString& connectionId) const {
-    return model_->screenManager() != nullptr
-               ? model_->screenManager()->multiStreamStateFor(connectionId)
-               : QVariantMap{};
+    return playUiController_.multiStreamStateFor(connectionId);
 }
 
 void AppViewModel::joinExistingStream(const QString& connectionId, const QString& streamId) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->joinExistingStream(connectionId, streamId);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->joinExistingStream(connectionId, streamId);
     }
 }
 
 void AppViewModel::createVirtualStream(const QString& connectionId, const QString& appId) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->createVirtualStream(connectionId, appId);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->createVirtualStream(connectionId, appId);
+    }
+}
+
+void AppViewModel::createStreamOnPhysicalDisplay(const QString& connectionId,
+                                                 const QString& displayId, const QString& appId) {
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->createStreamOnPhysicalDisplay(connectionId, displayId, appId);
     }
 }
 
 void AppViewModel::takeOverStream(const QString& connectionId, const QString& streamId,
                                   const QString& appId) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->takeOverStream(connectionId, streamId, appId);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->takeOverStream(connectionId, streamId, appId);
     }
 }
 
 void AppViewModel::leaveMultiStream(const QString& connectionId, bool stopApp) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->leaveMultiStream(connectionId, stopApp);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->leaveMultiStream(connectionId, stopApp);
     }
 }
 
 void AppViewModel::setStreamInputPolicy(const QString& connectionId, const QString& streamId,
                                         const QString& targetDeviceId, const QString& policy) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->setStreamInputPolicy(connectionId, streamId, targetDeviceId,
-                                                      policy);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->setStreamInputPolicy(connectionId, streamId, targetDeviceId, policy);
     }
 }
 
 void AppViewModel::setRosterPanicMute(const QString& connectionId, bool muted) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->setRosterPanicMute(connectionId, muted);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->setRosterPanicMute(connectionId, muted);
     }
 }
 
 void AppViewModel::setCastOverlay(const QString& connectionId, const QString& mode) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->setCastOverlay(connectionId, mode);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->setCastOverlay(connectionId, mode);
     }
 }
 
 QString AppViewModel::castOverlayModeFor(const QString& connectionId) const {
-    return model_->screenManager() != nullptr
-               ? model_->screenManager()->castOverlayModeFor(connectionId)
+    return model_->multiStream() != nullptr
+               ? model_->multiStream()->castOverlayModeFor(connectionId)
                : QStringLiteral("intro");
 }
 
 QString AppViewModel::playSurfaceConnectionId() const {
-    return model_->screenManager() != nullptr ? model_->screenManager()->playSurfaceConnectionId()
-                                              : QString();
+    return model_->multiStream() != nullptr ? model_->multiStream()->playSurfaceConnectionId()
+                                            : QString();
 }
 
-QString AppViewModel::playSurfaceTitle() const {
-    return model_->screenManager() != nullptr ? model_->screenManager()->playSurfaceTitle()
-                                              : QString();
-}
+QString AppViewModel::playSurfaceTitle() const { return playUiController_.playSurfaceTitle(); }
 
-QString AppViewModel::playSurfaceStatus() const {
-    return model_->screenManager() != nullptr ? model_->screenManager()->playSurfaceStatus()
-                                              : QString();
-}
+QString AppViewModel::playSurfaceStatus() const { return playUiController_.playSurfaceStatus(); }
 
-QString AppViewModel::playSurfaceStats() const {
-    return model_->screenManager() != nullptr ? model_->screenManager()->playSurfaceStats()
-                                              : QString();
-}
+QString AppViewModel::playSurfaceStats() const { return playUiController_.playSurfaceStats(); }
 
-QVariantMap AppViewModel::playWindowState() const {
-    return model_->screenManager() != nullptr ? model_->screenManager()->playWindowState()
-                                              : QVariantMap{{QStringLiteral("open"), false}};
-}
+QVariantMap AppViewModel::playWindowState() const { return playUiController_.playWindowState(); }
 
 QVariantMap AppViewModel::playTelemetryState() const {
-    return model_->screenManager() != nullptr ? model_->screenManager()->playTelemetryState()
-                                              : QVariantMap{};
+    return playUiController_.playTelemetryState();
 }
 
 bool AppViewModel::playTelemetryHudEnabled() const { return uiPrefs_.playTelemetryHudEnabled(); }
@@ -4591,6 +4589,7 @@ void AppViewModel::setLayoutMode(const QString& mode) {
     if (uiPrefs_.layoutMode() == mode) { return; }
     uiPrefs_.setLayoutMode(mode);
     model_->wifi()->setHandheldFormFactor(handheldMode());
+    syncGamepadOwnership();
     emit handheldModeChanged();
 }
 
@@ -4598,6 +4597,7 @@ void AppViewModel::setCliHandheldMode(bool cliHandheld) {
     if (cliHandheldMode_ == cliHandheld) { return; }
     cliHandheldMode_ = cliHandheld;
     model_->wifi()->setHandheldFormFactor(handheldMode());
+    syncGamepadOwnership();
     emit handheldModeChanged();
 }
 
@@ -4617,15 +4617,43 @@ QVariantMap AppViewModel::installSteamShortcut() {
     out.insert(QStringLiteral("alreadyPresent"), res.alreadyPresent);
     out.insert(QStringLiteral("profilesUpdated"), res.profilesUpdated);
     out.insert(QStringLiteral("detail"), res.detail);
+    out.insert(QStringLiteral("sandboxRequired"),
+               res.error == source::system::SteamShortcutError::SandboxPermissionRequired);
     return out;
 }
 
 void AppViewModel::setPlayOverlayOpen(bool open) {
-    if (auto* nav = model_->gamepadNav()) { nav->setPlayOverlayOpen(open); }
+    if (open) {
+        playUiController_.summonOverlay();
+    } else if (playUiController_.chromeInteractive()) {
+        playUiController_.dismissAll(/*focusVideo=*/false);
+    }
+    syncGamepadOwnership();
 }
 
 void AppViewModel::setPlayChromeInteractive(bool interactive) {
     if (auto* nav = model_->gamepadNav()) { nav->setPlayChromeInteractive(interactive); }
+    syncGamepadOwnership();
+}
+
+void AppViewModel::setMainWindowFocused(bool focused) {
+    if (mainWindowFocused_ == focused) { return; }
+    mainWindowFocused_ = focused;
+    syncGamepadOwnership();
+}
+
+void AppViewModel::syncGamepadOwnership() {
+    if (model_ == nullptr || model_->multiStream() == nullptr) { return; }
+    reducer::GamepadOwnershipInputs in;
+    in.handheldMode = handheldMode();
+    in.mainWindowFocused = mainWindowFocused_;
+    in.playSurfaceOpen = model_->multiStream()->playSurfaceOpen();
+    in.playChromeInteractive = playUiController_.chromeInteractive();
+    in.playDesktopInputMode =
+        model_->multiStream()->input().playInputMode() == QLatin1String("desktop");
+    in.hasLiveSatelliteBinding = streamingSlotCount_ > 0;
+    in.onInputDiagnosticsOrRemap = !inspectedSlotId_.isEmpty() || !capturingSlotId_.isEmpty();
+    model_->multiStream()->input().applyOwnership(in);
 }
 
 namespace {
@@ -4943,6 +4971,8 @@ QVariantMap allowedStreamOptionsMap(const dish::screen::DisplayProbeSnapshot& di
 
     QVariantMap hdr;
     hdr.insert(QStringLiteral("auto"), true);
+    hdr.insert(QStringLiteral("hdr10"), support.hdrOn);
+    hdr.insert(QStringLiteral("sdr"), true);
     hdr.insert(QStringLiteral("on"), support.hdrOn);
     hdr.insert(QStringLiteral("off"), true);
 
@@ -4983,18 +5013,13 @@ void attachResolvedBitrateMeta(QVariantMap& m, const dish::screen::ResolvedStrea
 } // namespace
 
 QString AppViewModel::resolvedAutoDisplaySummary() const {
-    if (model_->screenManager() != nullptr) {
-        return model_->screenManager()->resolvedAutoDisplaySummary();
-    }
-    return tr("Auto (%1)")
-        .arg(QString::fromStdString(
-            dish::screen::formatDisplayProbeSummary(dish::screen::DisplayProbeSnapshot{})));
+    return playUiController_.resolvedAutoDisplaySummary();
 }
 
 QVariantMap AppViewModel::displayCapabilities() const {
     const dish::screen::DisplayProbeSnapshot d =
-        model_->screenManager() != nullptr ? model_->screenManager()->currentDisplayProbe()
-                                           : dish::screen::DisplayProbeSnapshot{};
+        model_->multiStream() != nullptr ? model_->multiStream()->settings().currentDisplayProbe()
+                                         : dish::screen::DisplayProbeSnapshot{};
     QVariantMap m;
     m.insert(QStringLiteral("width"), d.width);
     m.insert(QStringLiteral("height"), d.height);
@@ -5012,8 +5037,8 @@ QVariantMap AppViewModel::displayCapabilities() const {
 }
 
 QVariantMap AppViewModel::globalStreamSettings() const {
-    const auto display = model_->screenManager() != nullptr
-                             ? model_->screenManager()->currentDisplayProbe()
+    const auto display = model_->multiStream() != nullptr
+                             ? model_->multiStream()->settings().currentDisplayProbe()
                              : dish::screen::DisplayProbeSnapshot{};
     const auto resolved =
         dish::screen::resolveStreamSettings(display, model_->quickSettingsStore()->global());
@@ -5024,15 +5049,23 @@ QVariantMap AppViewModel::globalStreamSettings() const {
 }
 
 QVariantMap AppViewModel::liveStreamSettings() const {
-    if (model_->screenManager() == nullptr) { return globalStreamSettings(); }
-    const QVariantMap ws = model_->screenManager()->playWindowState();
+    if (model_->multiStream() == nullptr) { return globalStreamSettings(); }
+    const QVariantMap ws = playUiController_.playWindowState();
     const QString pcId = ws.value(QStringLiteral("pcId")).toString();
     const QString appId = ws.value(QStringLiteral("appId")).toString();
-    const auto resolved =
-        model_->screenManager()->resolvedStreamSettingsFor(pcId, appId, /*includeLive=*/true);
-    const auto inherited =
-        model_->screenManager()->resolvedStreamSettingsFor(pcId, appId, /*includeLive=*/false);
-    const auto liveOv = model_->screenManager()->liveSessionOverride();
+    auto& settings = model_->multiStream()->settings();
+    const auto resolved = settings.resolvedStreamSettingsFor(pcId, appId, /*includeLive=*/true);
+    const auto inherited = settings.resolvedStreamSettingsFor(pcId, appId, /*includeLive=*/false);
+    const auto liveOv = settings.liveSessionOverride();
+
+    const bool hasLiveVideoOv =
+        liveOv.has_value() &&
+        (liveOv->hasResolutionOverride() || liveOv->maxFps.has_value() || liveOv->hdr.has_value() ||
+         liveOv->maxBitrateKbps.has_value() || liveOv->pacing.has_value() ||
+         liveOv->codec.has_value() || liveOv->chroma.has_value() ||
+         liveOv->displayStrategy.has_value() || liveOv->sessionMode.has_value());
+    const bool hasLiveAudioOv = liveOv.has_value() && (liveOv->audioChannels.has_value() ||
+                                                       liveOv->soundStrategy.has_value());
 
     QVariantMap m = streamSettingsToVariantMap(resolved.effective);
     attachResolvedBitrateMeta(m, resolved);
@@ -5041,13 +5074,15 @@ QVariantMap AppViewModel::liveStreamSettings() const {
     m.insert(QStringLiteral("inherited"), streamSettingsToVariantMap(inherited.effective));
     m.insert(QStringLiteral("customFields"), overrideCustomFieldsMap(liveOv));
     m.insert(QStringLiteral("hasLiveOverrides"), liveOv.has_value() && !liveOv->isEmpty());
+    m.insert(QStringLiteral("hasLiveVideoOverrides"), hasLiveVideoOv);
+    m.insert(QStringLiteral("hasLiveAudioOverrides"), hasLiveAudioOv);
     m.insert(QStringLiteral("overrideCount"), liveOv.has_value() ? liveOv->overrideCount() : 0);
     m.insert(QStringLiteral("pcId"), pcId);
     m.insert(QStringLiteral("appId"), appId);
     m.insert(QStringLiteral("canSaveForGame"), !pcId.isEmpty() && !appId.isEmpty());
     m.insert(QStringLiteral("canSaveForPc"), !pcId.isEmpty());
     m.insert(QStringLiteral("autoSummary"), resolvedAutoDisplaySummary());
-    const QVariantMap hostCaps = model_->screenManager()->hostStreamCapabilitiesFor(pcId);
+    const QVariantMap hostCaps = playUiController_.hostStreamCapabilitiesFor(pcId);
     m.insert(QStringLiteral("hostCapabilities"), hostCaps);
     m.insert(
         QStringLiteral("allowedOptions"),
@@ -5056,14 +5091,14 @@ QVariantMap AppViewModel::liveStreamSettings() const {
 }
 
 QVariantMap AppViewModel::streamQuickSettings() const {
-    if (model_->screenManager() != nullptr && model_->screenManager()->playSurfaceOpen()) {
+    if (model_->multiStream() != nullptr && model_->multiStream()->playSurfaceOpen()) {
         return liveStreamSettings();
     }
     return globalStreamSettings();
 }
 
 void AppViewModel::setStreamQuickSettings(const QVariantMap& map) {
-    if (model_->screenManager() != nullptr && model_->screenManager()->playSurfaceOpen()) {
+    if (model_->multiStream() != nullptr && model_->multiStream()->playSurfaceOpen()) {
         setLiveStreamSettings(map);
         return;
     }
@@ -5071,7 +5106,7 @@ void AppViewModel::setStreamQuickSettings(const QVariantMap& map) {
 }
 
 void AppViewModel::resetStreamQuickSettings() {
-    if (model_->screenManager() != nullptr && model_->screenManager()->playSurfaceOpen()) {
+    if (model_->multiStream() != nullptr && model_->multiStream()->playSurfaceOpen()) {
         resetLiveStreamSettings();
         return;
     }
@@ -5081,8 +5116,8 @@ void AppViewModel::resetStreamQuickSettings() {
 void AppViewModel::setGlobalStreamSettings(const QVariantMap& map) {
     dish::screen::StreamQuickSettings s = model_->quickSettingsStore()->global();
     applyMapToGlobalSettings(s, map);
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->setQuickSettings(s);
+    if (auto* ms = model_->multiStream()) {
+        ms->settings().setQuickSettings(s, ms->playSurfaceConnectionId(), ms->currentPlayAppId());
     } else {
         model_->quickSettingsStore()->update(s);
     }
@@ -5090,8 +5125,9 @@ void AppViewModel::setGlobalStreamSettings(const QVariantMap& map) {
 }
 
 void AppViewModel::resetGlobalStreamSettings() {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->setQuickSettings(dish::screen::StreamQuickSettings{});
+    if (auto* ms = model_->multiStream()) {
+        ms->settings().setQuickSettings(dish::screen::StreamQuickSettings{},
+                                        ms->playSurfaceConnectionId(), ms->currentPlayAppId());
     } else {
         model_->quickSettingsStore()->resetToAuto();
     }
@@ -5099,8 +5135,8 @@ void AppViewModel::resetGlobalStreamSettings() {
 }
 
 QVariantMap AppViewModel::pcStreamSettings(const QString& pcId) const {
-    const auto display = model_->screenManager() != nullptr
-                             ? model_->screenManager()->currentDisplayProbe()
+    const auto display = model_->multiStream() != nullptr
+                             ? model_->multiStream()->settings().currentDisplayProbe()
                              : dish::screen::DisplayProbeSnapshot{};
     const auto global = model_->quickSettingsStore()->global();
     const auto pcOv = model_->quickSettingsStore()->pcOverride(pcId);
@@ -5117,8 +5153,8 @@ QVariantMap AppViewModel::pcStreamSettings(const QString& pcId) const {
     m.insert(QStringLiteral("overrideCount"), pcOv.has_value() ? pcOv->overrideCount() : 0);
     m.insert(QStringLiteral("autoSummary"), resolvedAutoDisplaySummary());
     QVariantMap hostCaps;
-    if (model_->screenManager() != nullptr) {
-        hostCaps = model_->screenManager()->hostStreamCapabilitiesFor(pcId);
+    if (model_->multiStream() != nullptr) {
+        hostCaps = playUiController_.hostStreamCapabilitiesFor(pcId);
         m.insert(QStringLiteral("hostCapabilities"), hostCaps);
     }
     m.insert(QStringLiteral("allowedOptions"),
@@ -5131,8 +5167,8 @@ void AppViewModel::setPcStreamSettings(const QString& pcId, const QVariantMap& p
     const auto existing = model_->quickSettingsStore()->pcOverride(pcId).value_or(
         dish::screen::StreamSettingsOverride{});
     const auto updated = applyPatchToOverride(existing, patch);
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->setPcStreamOverride(pcId, updated);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->settings().setPcStreamOverride(pcId, updated);
     } else {
         model_->quickSettingsStore()->setPcOverride(pcId, updated);
     }
@@ -5141,8 +5177,8 @@ void AppViewModel::setPcStreamSettings(const QString& pcId, const QVariantMap& p
 
 void AppViewModel::resetPcStreamSettings(const QString& pcId) {
     if (pcId.isEmpty()) { return; }
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->resetPcStreamOverride(pcId);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->settings().resetPcStreamOverride(pcId);
     } else {
         model_->quickSettingsStore()->resetPcOverride(pcId);
     }
@@ -5154,8 +5190,8 @@ bool AppViewModel::hasPcStreamOverrides(const QString& pcId) const {
 }
 
 QVariantMap AppViewModel::gameStreamSettings(const QString& pcId, const QString& appId) const {
-    const auto display = model_->screenManager() != nullptr
-                             ? model_->screenManager()->currentDisplayProbe()
+    const auto display = model_->multiStream() != nullptr
+                             ? model_->multiStream()->settings().currentDisplayProbe()
                              : dish::screen::DisplayProbeSnapshot{};
     const auto global = model_->quickSettingsStore()->global();
     const auto pcOv = model_->quickSettingsStore()->pcOverride(pcId);
@@ -5173,8 +5209,8 @@ QVariantMap AppViewModel::gameStreamSettings(const QString& pcId, const QString&
     m.insert(QStringLiteral("overrideCount"), gameOv.has_value() ? gameOv->overrideCount() : 0);
     m.insert(QStringLiteral("autoSummary"), resolvedAutoDisplaySummary());
     QVariantMap hostCaps;
-    if (model_->screenManager() != nullptr) {
-        hostCaps = model_->screenManager()->hostStreamCapabilitiesFor(pcId);
+    if (model_->multiStream() != nullptr) {
+        hostCaps = playUiController_.hostStreamCapabilitiesFor(pcId);
         m.insert(QStringLiteral("hostCapabilities"), hostCaps);
     }
     m.insert(QStringLiteral("allowedOptions"),
@@ -5189,8 +5225,8 @@ void AppViewModel::setGameStreamSettings(const QString& pcId, const QString& app
                               ->gameOverride(pcId, appId)
                               .value_or(dish::screen::StreamSettingsOverride{});
     const auto updated = applyPatchToOverride(existing, patch);
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->setGameStreamOverride(pcId, appId, updated);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->settings().setGameStreamOverride(pcId, appId, updated);
     } else {
         model_->quickSettingsStore()->setGameOverride(pcId, appId, updated);
     }
@@ -5199,8 +5235,8 @@ void AppViewModel::setGameStreamSettings(const QString& pcId, const QString& app
 
 void AppViewModel::resetGameStreamSettings(const QString& pcId, const QString& appId) {
     if (pcId.isEmpty() || appId.isEmpty()) { return; }
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->resetGameStreamOverride(pcId, appId);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->settings().resetGameStreamOverride(pcId, appId);
     } else {
         model_->quickSettingsStore()->resetGameOverride(pcId, appId);
     }
@@ -5212,81 +5248,161 @@ bool AppViewModel::hasGameStreamOverrides(const QString& pcId, const QString& ap
 }
 
 void AppViewModel::setLiveStreamSettings(const QVariantMap& patch) {
-    if (model_->screenManager() == nullptr) {
+    auto* ms = model_->multiStream();
+    if (ms == nullptr) {
         setGlobalStreamSettings(patch);
         return;
     }
     const auto patchOv = applyPatchToOverride(dish::screen::StreamSettingsOverride{}, patch);
-    model_->screenManager()->applyLiveStreamSettings(patchOv);
+    ms->settings().applyLiveStreamSettings(patchOv, ms->playSurfaceConnectionId(),
+                                           ms->currentPlayAppId());
+    emit streamQuickSettingsChanged();
+}
+
+void AppViewModel::setLiveVideoSettings(const QVariantMap& patch) {
+    auto* ms = model_->multiStream();
+    if (ms == nullptr) { return; }
+    const auto patchOv = applyPatchToOverride(dish::screen::StreamSettingsOverride{}, patch);
+    ms->settings().applyLiveVideoSettings(patchOv, ms->playSurfaceConnectionId(),
+                                          ms->currentPlayAppId());
+    emit streamQuickSettingsChanged();
+}
+
+void AppViewModel::setLiveAudioSettings(const QVariantMap& patch) {
+    auto* ms = model_->multiStream();
+    if (ms == nullptr) { return; }
+    const auto patchOv = applyPatchToOverride(dish::screen::StreamSettingsOverride{}, patch);
+    ms->settings().applyLiveAudioSettings(patchOv, ms->playSurfaceConnectionId(),
+                                          ms->currentPlayAppId());
     emit streamQuickSettingsChanged();
 }
 
 void AppViewModel::resetLiveStreamSettings() {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->resetLiveStreamSettings();
+    if (auto* ms = model_->multiStream()) {
+        ms->settings().resetLiveStreamSettings(ms->playSurfaceConnectionId(),
+                                               ms->currentPlayAppId());
+        emit streamQuickSettingsChanged();
+    }
+}
+
+void AppViewModel::resetLiveVideoSettings() {
+    if (auto* ms = model_->multiStream()) {
+        ms->settings().resetLiveVideoSettings(ms->playSurfaceConnectionId(),
+                                              ms->currentPlayAppId());
+        emit streamQuickSettingsChanged();
+    }
+}
+
+void AppViewModel::resetLiveAudioSettings() {
+    if (auto* ms = model_->multiStream()) {
+        ms->settings().resetLiveAudioSettings(ms->playSurfaceConnectionId(),
+                                              ms->currentPlayAppId());
         emit streamQuickSettingsChanged();
     }
 }
 
 bool AppViewModel::saveLiveSettingsForGame() {
-    if (model_->screenManager() == nullptr) { return false; }
-    const bool ok = model_->screenManager()->saveLiveSettingsForGame();
+    auto* ms = model_->multiStream();
+    if (ms == nullptr) { return false; }
+    const bool ok = ms->settings().saveLiveSettingsForGame(ms->playSurfaceConnectionId(),
+                                                           ms->currentPlayAppId());
     if (ok) { emit streamQuickSettingsChanged(); }
     return ok;
 }
 
 bool AppViewModel::saveLiveSettingsForPc() {
-    if (model_->screenManager() == nullptr) { return false; }
-    const bool ok = model_->screenManager()->saveLiveSettingsForPc();
+    auto* ms = model_->multiStream();
+    if (ms == nullptr) { return false; }
+    const bool ok = ms->settings().saveLiveSettingsForPc(ms->playSurfaceConnectionId());
+    if (ok) { emit streamQuickSettingsChanged(); }
+    return ok;
+}
+
+bool AppViewModel::saveLiveVideoForGame() {
+    auto* ms = model_->multiStream();
+    if (ms == nullptr) { return false; }
+    const bool ok =
+        ms->settings().saveLiveVideoForGame(ms->playSurfaceConnectionId(), ms->currentPlayAppId());
+    if (ok) { emit streamQuickSettingsChanged(); }
+    return ok;
+}
+
+bool AppViewModel::saveLiveVideoForPc() {
+    auto* ms = model_->multiStream();
+    if (ms == nullptr) { return false; }
+    const bool ok = ms->settings().saveLiveVideoForPc(ms->playSurfaceConnectionId());
+    if (ok) { emit streamQuickSettingsChanged(); }
+    return ok;
+}
+
+bool AppViewModel::saveLiveAudioForGame() {
+    auto* ms = model_->multiStream();
+    if (ms == nullptr) { return false; }
+    const bool ok =
+        ms->settings().saveLiveAudioForGame(ms->playSurfaceConnectionId(), ms->currentPlayAppId());
+    if (ok) { emit streamQuickSettingsChanged(); }
+    return ok;
+}
+
+bool AppViewModel::saveLiveAudioForPc() {
+    auto* ms = model_->multiStream();
+    if (ms == nullptr) { return false; }
+    const bool ok = ms->settings().saveLiveAudioForPc(ms->playSurfaceConnectionId());
     if (ok) { emit streamQuickSettingsChanged(); }
     return ok;
 }
 
 void AppViewModel::lowerBitrateForCongestion() {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->lowerBitrateForCongestion();
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->lowerBitrateForCongestion();
         emit streamQuickSettingsChanged();
     }
 }
 
 void AppViewModel::switchCodecToH264() {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->switchCodecToH264();
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->switchCodecToH264();
         emit streamQuickSettingsChanged();
     }
 }
 
 bool AppViewModel::wakePc(const QString& connectionId, const QString& andPlayAppId) {
-    return model_->screenManager() != nullptr &&
-           model_->screenManager()->wakePc(connectionId, andPlayAppId);
+    return model_->multiStream() != nullptr &&
+           model_->multiStream()->power().wakePc(connectionId, andPlayAppId);
 }
 
 bool AppViewModel::putPcToSleep(const QString& connectionId) {
-    return model_->screenManager() != nullptr &&
-           model_->screenManager()->putPcToSleep(connectionId);
+    return model_->multiStream() != nullptr &&
+           model_->multiStream()->power().putPcToSleep(connectionId);
 }
 
 bool AppViewModel::canWakePc(const QString& connectionId) const {
-    return model_->screenManager() != nullptr && model_->screenManager()->canWakePc(connectionId);
+    return model_->multiStream() != nullptr &&
+           model_->multiStream()->power().canWakePc(connectionId);
 }
 
 bool AppViewModel::isWakingPc(const QString& connectionId) const {
-    return model_->screenManager() != nullptr && model_->screenManager()->isWakingPc(connectionId);
+    return model_->multiStream() != nullptr &&
+           model_->multiStream()->power().isWakingPc(connectionId);
 }
 
 QString AppViewModel::playInputMode() const {
-    return model_->screenManager() != nullptr ? model_->screenManager()->playInputMode()
-                                              : QStringLiteral("game");
+    return model_->multiStream() != nullptr ? model_->multiStream()->input().playInputMode()
+                                            : QStringLiteral("game");
 }
 
 void AppViewModel::setPlayInputMode(const QString& mode) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->setPlayInputMode(mode, true);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->input().setPlayInputMode(mode, true);
+        syncGamepadOwnership();
     }
 }
 
 void AppViewModel::togglePlayInputMode() {
-    if (model_->screenManager() != nullptr) { model_->screenManager()->togglePlayInputMode(); }
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->input().togglePlayInputMode();
+        syncGamepadOwnership();
+    }
 }
 
 void AppViewModel::setClipboardSyncEnabled(bool enabled) {
@@ -5297,61 +5413,63 @@ void AppViewModel::setClipboardSyncEnabled(bool enabled) {
 
 void AppViewModel::sendPlayKeyEvent(int qtKey, int qtModifiers, bool pressed, bool autoRepeat,
                                     int nativeScanCode) {
-    if (model_->screenManager() != nullptr) {
+    if (model_->multiStream() != nullptr) {
         const auto scan = nativeScanCode > 0 ? static_cast<std::uint32_t>(nativeScanCode) : 0U;
-        model_->screenManager()->sendPlayKeyEvent(qtKey, static_cast<std::uint32_t>(qtModifiers),
-                                                  pressed, autoRepeat, scan);
+        model_->multiStream()->input().sendPlayKeyEvent(
+            qtKey, static_cast<std::uint32_t>(qtModifiers), pressed, autoRepeat, scan);
     }
 }
 
 void AppViewModel::sendPlayTextCommit(const QString& text) {
-    if (model_->screenManager() != nullptr) { model_->screenManager()->sendPlayTextCommit(text); }
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->input().sendPlayTextCommit(text);
+    }
 }
 
 void AppViewModel::sendPlayClipboard() {
-    if (model_->screenManager() == nullptr) { return; }
+    if (model_->multiStream() == nullptr) { return; }
     const auto* clipboard = QGuiApplication::clipboard();
     if (clipboard == nullptr) { return; }
     const QString text = clipboard->text();
-    if (!text.isEmpty()) { model_->screenManager()->sendPlayClipboard(text); }
+    if (!text.isEmpty()) { model_->multiStream()->input().sendPlayClipboard(text); }
 }
 
 void AppViewModel::sendPlayPointerAbs(double normX, double normY, int buttons, int wheelV,
                                       int wheelH) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->sendPlayPointerAbs(
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->input().sendPlayPointerAbs(
             normX, normY, static_cast<std::uint8_t>(buttons), wheelV, wheelH);
     }
 }
 
 void AppViewModel::sendPlayPointerRel(int dx, int dy, int buttons, int wheelV, int wheelH) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->sendPlayPointerRel(dx, dy, static_cast<std::uint8_t>(buttons),
-                                                    wheelV, wheelH);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->input().sendPlayPointerRel(
+            dx, dy, static_cast<std::uint8_t>(buttons), wheelV, wheelH);
     }
 }
 
 void AppViewModel::sendPlayMouseButton(int buttonMask, bool pressed, int moonlightBtn) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->sendPlayMouseButton(static_cast<std::uint8_t>(buttonMask), pressed,
-                                                     moonlightBtn);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->input().sendPlayMouseButton(static_cast<std::uint8_t>(buttonMask),
+                                                           pressed, moonlightBtn);
     }
 }
 
 void AppViewModel::sendPlaySpecialKey(const QString& chordId) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->sendPlaySpecialKey(chordId);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->input().sendPlaySpecialKey(chordId);
     }
 }
 
 void AppViewModel::sendPlayGuideButton(const QString& connectionId) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->sendPlayGuideButton(connectionId);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->input().sendPlayGuideButton(connectionId);
     }
 }
 
 void AppViewModel::releaseAllPlayKeys() {
-    if (model_->screenManager() != nullptr) { model_->screenManager()->releaseAllPlayKeys(); }
+    if (model_->multiStream() != nullptr) { model_->multiStream()->input().releaseAllPlayKeys(); }
 }
 
 void AppViewModel::bindAppLibraryPc(const QString& connectionId) {
@@ -5418,32 +5536,31 @@ void AppViewModel::saveFavoritesForPc(const QString& connectionId,
 }
 
 void AppViewModel::refreshAppLibrary(const QString& connectionId) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->refreshAppLibrary(connectionId);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->refreshAppLibrary(connectionId);
     }
 }
 
 bool AppViewModel::isAppLibraryScanning(const QString& connectionId) const {
-    return model_->screenManager() != nullptr &&
-           model_->screenManager()->isAppLibraryScanning(connectionId);
+    return model_->multiStream() != nullptr &&
+           model_->multiStream()->library().isAppLibraryScanning(connectionId);
 }
 
 QVariantList AppViewModel::allAppsFor(const QString& connectionId) const {
-    return model_->screenManager() != nullptr ? model_->screenManager()->allAppsFor(connectionId)
-                                              : QVariantList{};
+    return playUiController_.allAppsFor(connectionId);
 }
 
 void AppViewModel::requestAppArt(const QString& connectionId, const QString& appId,
                                  const QString& variant) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->requestAppArt(connectionId, appId, variant);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->library().requestAppArt(connectionId, appId, variant);
     }
 }
 
 void AppViewModel::playMoonlightApp(const QString& hostUuid, const QString& appId,
                                     const QString& appName) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->playMoonlightApp(hostUuid, appId, appName);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->playMoonlightApp(hostUuid, appId, appName);
     }
 }
 
@@ -5558,7 +5675,7 @@ void AppViewModel::raisePlayWindow() {
 }
 
 void AppViewModel::prepareQuit() {
-    if (model_->screenManager() == nullptr) {
+    if (model_->multiStream() == nullptr) {
         emit quitReady();
         return;
     }
@@ -5568,7 +5685,7 @@ void AppViewModel::prepareQuit() {
         *fired = true;
         emit quitReady();
     };
-    const bool dispatched = model_->screenManager()->shutdown(finish);
+    const bool dispatched = model_->multiStream()->shutdown(finish);
     if (dispatched) {
         constexpr int kQuitFlushBudgetMs = 250;
         QTimer::singleShot(kQuitFlushBudgetMs, this, finish);
@@ -5579,98 +5696,86 @@ QVariantMap AppViewModel::screenSectionFor(const QString& connectionId) const {
     if (!model_->wifi()->hasPersistedPairing(connectionId)) {
         return QVariantMap{{QStringLiteral("visible"), false}};
     }
-    return model_->screenManager() != nullptr
-               ? model_->screenManager()->screenSectionFor(connectionId)
-               : QVariantMap{{QStringLiteral("visible"), false}};
+    return playUiController_.screenSectionFor(connectionId);
 }
 
 QString AppViewModel::screenCastTvName(const QString& connectionId) const {
-    return model_->screenManager() != nullptr ? model_->screenManager()->castTvNameFor(connectionId)
-                                              : QString();
+    return model_->multiStream() != nullptr ? model_->multiStream()->castTvNameFor(connectionId)
+                                            : QString();
 }
 
 bool AppViewModel::screenCastSentBySelf(const QString& connectionId) const {
-    return model_->screenManager() != nullptr &&
-           model_->screenManager()->castSentBySelfFor(connectionId);
+    return model_->multiStream() != nullptr &&
+           model_->multiStream()->castSentBySelfFor(connectionId);
 }
 
 void AppViewModel::playScreenApp(const QString& connectionId, const QString& appId) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->playApp(connectionId, appId);
-    }
+    if (model_->multiStream() != nullptr) { model_->multiStream()->playApp(connectionId, appId); }
 }
 
 void AppViewModel::showScreenHere(const QString& connectionId) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->showScreenHere(connectionId);
-    }
+    if (model_->multiStream() != nullptr) { model_->multiStream()->showScreenHere(connectionId); }
 }
 
 void AppViewModel::showScreenOn(const QString& connectionId, const QString& target) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->showScreenOn(connectionId, target);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->showScreenOn(connectionId, target);
     }
 }
 
 void AppViewModel::stopScreen(const QString& connectionId) {
-    if (model_->screenManager() != nullptr) { model_->screenManager()->stopScreen(connectionId); }
+    if (model_->multiStream() != nullptr) { model_->multiStream()->stopScreen(connectionId); }
 }
 
 void AppViewModel::toggleSoundHere(const QString& connectionId) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->toggleSoundHere(connectionId);
-    }
+    if (model_->multiStream() != nullptr) { model_->multiStream()->toggleSoundHere(connectionId); }
 }
 
 void AppViewModel::setScreenSoundRoute(const QString& connectionId, const QString& route) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->setSoundRoute(connectionId, route);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->setSoundRoute(connectionId, route);
     }
 }
 
 void AppViewModel::setScreenSoundLocalMuted(const QString& connectionId, bool muted) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->setLocalSoundMuted(connectionId, muted);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->setLocalSoundMuted(connectionId, muted);
     }
 }
 
 void AppViewModel::closeScreenApp(const QString& connectionId, const QString& appId) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->closeApp(connectionId, appId);
-    }
+    if (model_->multiStream() != nullptr) { model_->multiStream()->closeApp(connectionId, appId); }
 }
 
 void AppViewModel::forceCloseScreenApp(const QString& connectionId, const QString& appId) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->forceCloseApp(connectionId, appId);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->forceCloseApp(connectionId, appId);
     }
 }
 
 void AppViewModel::dismissStillRunningBanner(const QString& connectionId) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->dismissStillRunningBanner(connectionId);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->dismissStillRunningBanner(connectionId);
     }
 }
 
 void AppViewModel::refreshScreenTargets(const QString& connectionId) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->refreshTargets(connectionId);
-    }
+    if (model_->multiStream() != nullptr) { model_->multiStream()->refreshTargets(connectionId); }
 }
 
 void AppViewModel::leavePlaySurface() {
-    if (model_->screenManager() != nullptr) { model_->screenManager()->leavePlaySurface(); }
+    if (model_->multiStream() != nullptr) { model_->multiStream()->leavePlaySurface(); }
 }
 
 void AppViewModel::setPlaySurfaceVisible(bool visible) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->setPlaySurfaceVisible(visible);
-    }
+    playSurfaceVisible_ = visible;
+    updateTelemetryTimer();
+    if (model_->multiStream() != nullptr) { model_->multiStream()->setPlaySurfaceVisible(visible); }
 }
 
 void AppViewModel::cancelPendingPlay(const QString& connectionId) {
-    if (model_->screenManager() != nullptr) {
-        model_->screenManager()->cancelPendingPlay(connectionId);
+    if (model_->multiStream() != nullptr) {
+        model_->multiStream()->cancelPendingPlay(connectionId);
     }
 }
 

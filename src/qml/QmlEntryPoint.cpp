@@ -7,6 +7,7 @@
 #include "qml/AppLibraryModel.h"
 #include "qml/AppViewModel.h"
 #include "qml/ConnectionListModel.h"
+#include "qml/PlayUiController.h"
 #include "qml/ScreenVideoItem.h"
 #include "qml/SlotListModel.h"
 #include "qml/chrome/ForeignTypes.h"
@@ -257,6 +258,9 @@ void registerListModelTypes() {
     qmlRegisterUncreatableType<dish::qml::AppLibraryModel>(
         "Dish.Chrome", 1, 0, "AppLibraryModel",
         QStringLiteral("AppLibraryModel is owned by AppViewModel"));
+    qmlRegisterUncreatableType<dish::qml::PlayUiController>(
+        "Dish.Chrome", 1, 0, "PlayUiController",
+        QStringLiteral("PlayUiController is owned by AppViewModel"));
     qmlRegisterType<dish::qml::ScreenVideoItem>("Dish.Chrome", 1, 0, "ScreenVideoItem");
 }
 
@@ -363,9 +367,10 @@ int runQmlApp(dish::AppModel& model, const QmlLaunchOptions& options) {
     QGuiApplication::setQuitOnLastWindowClosed(false);
 
     registerListModelTypes();
-    if (auto* screen = model.screenManager()) {
+    if (auto* screen = model.multiStream()) {
         dish::qml::ScreenVideoItem::setSharedExchange(screen->frameExchange());
-        screen->setFrameWakeCallback([] { dish::qml::ScreenVideoItem::notifyActiveItems(); });
+        screen->media().setFrameWakeCallback(
+            [] { dish::qml::ScreenVideoItem::notifyActiveItems(); });
     }
 
     // Declared before the engine so it outlives it.
@@ -393,20 +398,23 @@ int runQmlApp(dish::AppModel& model, const QmlLaunchOptions& options) {
             [&appVm, tokens = bridges.tokens]() { tokens->setUiScaleOverride(appVm.uiScale()); });
     }
 
-    // Configure default QSurfaceFormat BEFORE Main.qml constructs its
-    // single-window QPlatformWindow (Gamescope / Handheld Mode) so 10-bit PQ
-    // HDR10 and swapInterval reach the native surface on first creation.
-    if (appVm.singleWindowPlay()) {
-        const auto quick = model.screenManager() != nullptr ? model.screenManager()->quickSettings()
-                                                            : dish::screen::StreamQuickSettings{};
+    // DESK-EDGE-17 / DIV-LIN-05: pre-request 10-bit PQ surface format BEFORE
+    // QPlatformWindow creation so live HDR10 <-> SDR toggles switch color
+    // metadata strictly in-place without ever recreating the native window.
+    {
+        const auto quick = model.multiStream() != nullptr
+                               ? model.multiStream()->settings().quickSettings()
+                               : dish::screen::StreamQuickSettings{};
         const bool wantHdr = quick.hdr != dish::screen::HdrPreference::Off;
         const bool allowTearing = quick.pacing == dish::screen::FramePacingMode::LowestLatency;
-        dish::source::screen::configureDefaultSingleWindowFormat(wantHdr, allowTearing);
+        if (appVm.singleWindowPlay() || wantHdr) {
+            dish::source::screen::configureDefaultSingleWindowFormat(wantHdr, allowTearing);
+        }
     }
 
     QQmlApplicationEngine engine;
     engine.addImageProvider(QStringLiteral("brand"), new BrandGlyphImageProvider);
-    auto artCache = model.screenManager() != nullptr ? model.screenManager()->artCache() : nullptr;
+    auto artCache = model.multiStream() != nullptr ? model.multiStream()->artCache() : nullptr;
     engine.addImageProvider(QStringLiteral("dishart"),
                             new AppArtImageProvider(std::move(artCache)));
     wireThemeRefresh(engine, model, appVm, bridges.theme);

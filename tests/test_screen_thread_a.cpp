@@ -32,7 +32,8 @@
 #include "core/screen/ViewerIdentity.h"
 #include "core/screen/ViewerLink.h"
 #include "source/notification/DishNotifications.h"
-#include "source/screen/ScreenSessionManager.h"
+#include "composer/MultiStreamController.h"
+#include "qml/PlayUiController.h"
 #include "source/screen/ScreenVideoDecoder.h"
 #include "source/screen/VideoFrameSurface.h"
 
@@ -985,7 +986,8 @@ TEST_CASE("ScreenSessionManager projects D-95 Host pipeline and telemetrySnapsho
     };
 
     dish::source::DishNotifications notifications;
-    sscr::ScreenSessionManager mgr(rig.wifi.get(), &notifications, nullptr);
+    dish::composer::MultiStreamController mgr(rig.wifi.get(), nullptr);
+    dish::qml::PlayUiController ui(&mgr, &notifications);
     mgr.setHeadlessAudioForTest(true);
 
     // Idle telemetry mailbox must report unmeasured loss as nullopt.
@@ -1001,7 +1003,7 @@ TEST_CASE("ScreenSessionManager projects D-95 Host pipeline and telemetrySnapsho
         },
         8000));
 
-    const QVariantMap sec = mgr.screenSectionFor(pcId);
+    const QVariantMap sec = ui.screenSectionFor(pcId);
     CHECK(sec.value(QStringLiteral("hostPipelineVisible")).toBool());
     CHECK(sec.value(QStringLiteral("hostPipelineDisplay")).toString() ==
           QStringLiteral("virtualDisplay"));
@@ -1021,7 +1023,7 @@ TEST_CASE("ScreenSessionManager projects D-95 Host pipeline and telemetrySnapsho
     legacyCaps.hostSound.supported = true;
     conn->setLastCapabilities(legacyCaps);
 
-    const QVariantMap legacySec = mgr.screenSectionFor(pcId);
+    const QVariantMap legacySec = ui.screenSectionFor(pcId);
     CHECK_FALSE(legacySec.value(QStringLiteral("hostPipelineVisible")).toBool());
     CHECK_FALSE(legacySec.value(QStringLiteral("hostPipelineSoftwareEncoder")).toBool());
 }

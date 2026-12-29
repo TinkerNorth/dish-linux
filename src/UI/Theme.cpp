@@ -88,6 +88,15 @@ ThemePalette fromDishTokens(const DishTokens::Palette& p, const DishTokens::Comp
         c.padOverlayStroke,
         c.padOverlayHalo,
         c.padOverlayActiveFill,
+        c.playPillSurface,
+        c.playPillText,
+        c.playPillMuted,
+        c.playPillSuccess,
+        c.playPillDisabled,
+        c.playPillKeySurface,
+        c.playPillBorder,
+        c.qrQuietZone,
+        c.qrModule,
         s,
     };
 }
@@ -280,8 +289,9 @@ const ThemePalette& lightPalette() {
 }
 
 const ThemePalette& darkHighContrastPalette() {
-    static const ThemePalette kDarkHc = fromDishTokens(
-        DishTokens::kDarkHighContrast, DishTokens::kDarkComponents, DishTokens::kDarkShadows);
+    static const ThemePalette kDarkHc =
+        fromDishTokens(DishTokens::kDarkHighContrast, DishTokens::kDarkHighContrastComponents,
+                       DishTokens::kDarkShadows);
     return kDarkHc;
 }
 
@@ -351,6 +361,15 @@ QRgb Theme::padOverlayFill = darkPalette().padOverlayFill;
 QRgb Theme::padOverlayStroke = darkPalette().padOverlayStroke;
 QRgb Theme::padOverlayHalo = darkPalette().padOverlayHalo;
 QRgb Theme::padOverlayActiveFill = darkPalette().padOverlayActiveFill;
+QRgb Theme::playPillSurface = darkPalette().playPillSurface;
+QRgb Theme::playPillText = darkPalette().playPillText;
+QRgb Theme::playPillMuted = darkPalette().playPillMuted;
+QRgb Theme::playPillSuccess = darkPalette().playPillSuccess;
+QRgb Theme::playPillDisabled = darkPalette().playPillDisabled;
+QRgb Theme::playPillKeySurface = darkPalette().playPillKeySurface;
+QRgb Theme::playPillBorder = darkPalette().playPillBorder;
+QRgb Theme::qrQuietZone = darkPalette().qrQuietZone;
+QRgb Theme::qrModule = darkPalette().qrModule;
 DishTokens::Shadows Theme::shadows = darkPalette().shadows;
 
 void setActivePalette(const ThemePalette& palette) {
@@ -407,6 +426,15 @@ void setActivePalette(const ThemePalette& palette) {
     Theme::padOverlayStroke = palette.padOverlayStroke;
     Theme::padOverlayHalo = palette.padOverlayHalo;
     Theme::padOverlayActiveFill = palette.padOverlayActiveFill;
+    Theme::playPillSurface = palette.playPillSurface;
+    Theme::playPillText = palette.playPillText;
+    Theme::playPillMuted = palette.playPillMuted;
+    Theme::playPillSuccess = palette.playPillSuccess;
+    Theme::playPillDisabled = palette.playPillDisabled;
+    Theme::playPillKeySurface = palette.playPillKeySurface;
+    Theme::playPillBorder = palette.playPillBorder;
+    Theme::qrQuietZone = palette.qrQuietZone;
+    Theme::qrModule = palette.qrModule;
     Theme::shadows = palette.shadows;
 }
 

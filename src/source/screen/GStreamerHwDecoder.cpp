@@ -33,7 +33,6 @@ constexpr int kGstFormatTime = 3;
 constexpr int kGstMapRead = 1;
 constexpr unsigned int kGstMessageError = 1U << 1U;
 constexpr std::uint64_t kGstClockTimeNone = ~std::uint64_t{0ULL};
-constexpr std::uint64_t kPtsUnitNs = 1'000'000ULL;
 constexpr unsigned int kAppsinkMaxBuffers = 1U;
 
 struct GstMiniObjectLayout {
@@ -718,8 +717,11 @@ bool probeGStreamerHwHdr10(GstHwBackendKind kind, GstCodecKind codec) noexcept {
 }
 
 bool GStreamerHwSession::open(GstCodecKind codec, GstHwBackendKind kind, bool preferP010,
-                              bool allowDmaBuf) noexcept {
+                              bool allowDmaBuf, std::uint32_t nominalFps) noexcept {
     close();
+    setNominalFps(nominalFps);
+    ptsRing_.fill(PtsFrameEntry{});
+    ptsRingCursor_ = 0U;
     const GstApi& api = gstApi();
     if (!api.loaded) { return false; }
 
@@ -778,7 +780,7 @@ void GStreamerHwSession::close() noexcept {
 }
 
 bool GStreamerHwSession::pushAccessUnit(const std::uint8_t* data, std::size_t size,
-                                        std::uint32_t frameId) noexcept {
+                                        std::uint32_t frameId, std::uint64_t ptsUs) noexcept {
     if (pipeline_ == nullptr || appsrc_ == nullptr || data == nullptr || size == 0U) {
         return false;
     }
@@ -793,8 +795,12 @@ bool GStreamerHwSession::pushAccessUnit(const std::uint8_t* data, std::size_t si
     }
 
     auto* buf = static_cast<GstBufferLayout*>(rawBuf);
-    buf->pts = static_cast<std::uint64_t>(frameId) * kPtsUnitNs;
+    const std::uint64_t ptsNs = gstBufferPtsNs(ptsUs, frameId, nominalFps_);
+    buf->pts = ptsNs;
     buf->dts = kGstClockTimeNone;
+    buf->duration = gstFrameDurationNs(nominalFps_);
+    ptsRing_[ptsRingCursor_] = PtsFrameEntry{ptsNs, frameId, true};
+    ptsRingCursor_ = (ptsRingCursor_ + 1U) % kPtsRingSize;
 
     return api.appSrcPushBuffer(appsrc_, rawBuf) == kGstFlowOk;
 }
@@ -840,7 +846,18 @@ GstPullStatus GStreamerHwSession::pullFrame(VideoFrame& dst, std::uint32_t& outF
 
     const auto* buf = static_cast<const GstBufferLayout*>(rawBuf);
     if (buf->pts != kGstClockTimeNone) {
-        outFrameId = static_cast<std::uint32_t>(buf->pts / kPtsUnitNs);
+        bool matched = false;
+        for (const PtsFrameEntry& entry : ptsRing_) {
+            if (entry.valid && entry.ptsNs == buf->pts) {
+                outFrameId = entry.frameId;
+                matched = true;
+                break;
+            }
+        }
+        if (!matched) {
+            const std::uint64_t dur = gstFrameDurationNs(nominalFps_);
+            outFrameId = static_cast<std::uint32_t>(dur > 0ULL ? (buf->pts / dur) : 0ULL);
+        }
     }
 
     const auto uw = static_cast<std::uint32_t>(width);

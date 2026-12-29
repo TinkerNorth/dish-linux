@@ -75,7 +75,11 @@ class ThemeBridge : public QObject {
     Q_PROPERTY(QColor playPillWarning READ playPillWarning NOTIFY paletteChanged)
     Q_PROPERTY(QColor playPillError READ playPillError NOTIFY paletteChanged)
     Q_PROPERTY(QColor playPillErrorFill READ playPillErrorFill NOTIFY paletteChanged)
+    Q_PROPERTY(QColor playPillSuccess READ playPillSuccess NOTIFY paletteChanged)
     Q_PROPERTY(QColor playPillDisabled READ playPillDisabled NOTIFY paletteChanged)
+    Q_PROPERTY(QColor playPillKeySurface READ playPillKeySurface NOTIFY paletteChanged)
+    Q_PROPERTY(QColor qrQuietZone READ qrQuietZone NOTIFY paletteChanged)
+    Q_PROPERTY(QColor qrModule READ qrModule NOTIFY paletteChanged)
     Q_PROPERTY(QColor playTelemetrySurface READ playTelemetrySurface NOTIFY paletteChanged)
     Q_PROPERTY(QColor playTelemetryBorder READ playTelemetryBorder NOTIFY paletteChanged)
     Q_PROPERTY(QColor telemetryHudScrim READ telemetryHudScrim NOTIFY paletteChanged)
@@ -155,7 +159,11 @@ class ThemeBridge : public QObject {
     QColor playPillWarning() const;
     QColor playPillError() const;
     QColor playPillErrorFill() const;
+    QColor playPillSuccess() const;
     QColor playPillDisabled() const;
+    QColor playPillKeySurface() const;
+    QColor qrQuietZone() const;
+    QColor qrModule() const;
     QColor playTelemetrySurface() const;
     QColor playTelemetryBorder() const;
     QColor telemetryHudScrim() const;

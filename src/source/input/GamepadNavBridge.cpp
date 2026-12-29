@@ -13,8 +13,8 @@
 
 #include <unistd.h>
 
-#include <chrono>
 #include <cctype>
+#include <chrono>
 
 namespace dish::source::nav {
 
@@ -107,13 +107,21 @@ QString GamepadNavBridge::activeFamilyToken() const {
     return QString::fromLatin1(controllerGlyphFamilyToken(fam));
 }
 
+bool GamepadNavBridge::sdlInterceptThunk(void* ctx, std::uint32_t padKey, std::uint16_t buttons,
+                                         std::int16_t lx, std::int16_t ly, std::int16_t rx,
+                                         std::int16_t ry, std::uint8_t lt, std::uint8_t rt,
+                                         std::uint32_t extButtons) noexcept {
+    auto* self = static_cast<GamepadNavBridge*>(ctx);
+    if (self == nullptr) { return false; }
+    return self->processGamepadStateForPad(padKey, buttons, lx, ly, extButtons, steadyNowMs(), rx,
+                                           ry, lt, rt);
+}
+
 bool GamepadNavBridge::sdlInterceptThunk(void* ctx, std::uint16_t buttons, std::int16_t lx,
                                          std::int16_t ly, std::int16_t rx, std::int16_t ry,
                                          std::uint8_t lt, std::uint8_t rt,
                                          std::uint32_t extButtons) noexcept {
-    auto* self = static_cast<GamepadNavBridge*>(ctx);
-    if (self == nullptr) { return false; }
-    return self->processGamepadState(buttons, lx, ly, extButtons, steadyNowMs(), rx, ry, lt, rt);
+    return sdlInterceptThunk(ctx, 0U, buttons, lx, ly, rx, ry, lt, rt, extButtons);
 }
 
 void GamepadNavBridge::signalWake() noexcept {
@@ -123,20 +131,15 @@ void GamepadNavBridge::signalWake() noexcept {
 }
 
 void GamepadNavBridge::postEvent(NavEventKind kind) noexcept {
-    if (eventQueue_.tryPush(kind)) { signalWake(); }
+    const auto bit = static_cast<std::uint32_t>(kind);
+    if (bit == 0U || bit >= 32U) { return; }
+    pendingEvents_.fetch_or(std::uint32_t{1U} << bit, std::memory_order_acq_rel);
+    signalWake();
 }
 
 void GamepadNavBridge::dispatchKeyToFocusedWindow(int qtKey) {
+    // LH-XPLAT-02: Never fall back to unfocused top-level windows!
     QWindow* win = QGuiApplication::focusWindow();
-    if (win == nullptr) {
-        const auto windows = QGuiApplication::topLevelWindows();
-        for (QWindow* w : windows) {
-            if (w != nullptr && w->isVisible()) {
-                win = w;
-                break;
-            }
-        }
-    }
     if (win == nullptr) { return; }
     QKeyEvent press(QEvent::KeyPress, qtKey, Qt::NoModifier);
     QCoreApplication::sendEvent(win, &press);
@@ -148,9 +151,10 @@ void GamepadNavBridge::drainPendingEvents() {
     if (wakeFd_ >= 0) { screen::drainWakeFd(wakeFd_); }
     wakeSignalled_.store(false, std::memory_order_release);
 
-    NavEventKind kind = NavEventKind::None;
-    while (eventQueue_.tryPop(kind)) {
-        switch (kind) {
+    const std::uint32_t bits = pendingEvents_.exchange(0U, std::memory_order_acq_rel);
+    for (std::uint32_t b = 1U; b <= static_cast<std::uint32_t>(NavEventKind::OskRequested); ++b) {
+        if ((bits & (std::uint32_t{1U} << b)) == 0U) { continue; }
+        switch (static_cast<NavEventKind>(b)) {
         case NavEventKind::None:
             break;
         case NavEventKind::DirUp:
@@ -174,8 +178,8 @@ void GamepadNavBridge::drainPendingEvents() {
             emit confirmPressed();
             break;
         case NavEventKind::Back:
-            // Emit backPressed() exclusively so AppShell.handleBack() is the
-            // single centralized Back authority (never double-fires Escape).
+            // Emit backPressed() exclusively so AppShell.handleBack() / PlayOverlayStack
+            // is the single centralized Back authority (never double-fires Escape).
             emit backPressed();
             break;
         case NavEventKind::Secondary:
@@ -215,10 +219,13 @@ void GamepadNavBridge::drainPendingEvents() {
     }
 }
 
-bool GamepadNavBridge::processGamepadState(std::uint16_t buttons, std::int16_t lx, std::int16_t ly,
-                                           std::uint32_t extButtons, std::int64_t nowMs,
-                                           std::int16_t rx, std::int16_t ry, std::uint8_t lt,
-                                           std::uint8_t rt) noexcept {
+bool GamepadNavBridge::processGamepadStateForPad(std::uint32_t padKey, std::uint16_t buttons,
+                                                 std::int16_t lx, std::int16_t ly,
+                                                 std::uint32_t extButtons, std::int64_t nowMs,
+                                                 std::int16_t rx, std::int16_t ry, std::uint8_t lt,
+                                                 std::uint8_t rt) noexcept {
+    PadNavState& st = padStates_[static_cast<std::size_t>(padKey) % kMaxNavPads];
+
     const bool playActive = playSurfaceActive_.load(std::memory_order_acquire);
     const bool overlayOpen = playOverlayOpen_.load(std::memory_order_acquire) ||
                              playChromeInteractive_.load(std::memory_order_acquire);
@@ -233,23 +240,23 @@ bool GamepadNavBridge::processGamepadState(std::uint16_t buttons, std::int16_t l
             static_cast<unsigned>(kBtnLB) | static_cast<unsigned>(kBtnRB) |
             static_cast<unsigned>(kBtnBack) | static_cast<unsigned>(kBtnStart));
         if ((buttons & kFourChord) == kFourChord) {
-            if (!fourBtnChordFired_) {
-                fourBtnChordFired_ = true;
+            if (!st.fourBtnChordFired) {
+                st.fourBtnChordFired = true;
                 postEvent(NavEventKind::OverlayChord);
             }
-            prevButtons_ = buttons;
-            prevExtButtons_ = extButtons;
+            st.prevButtons = buttons;
+            st.prevExtButtons = extButtons;
             return true;
         }
-        fourBtnChordFired_ = false;
+        st.fourBtnChordFired = false;
 
         // Chord B: L5 back paddle on Steam Deck (edge)
         const bool l5Now = (extButtons & proto::kExtButtonLeftPaddle2) != 0U;
-        const bool l5Prev = (prevExtButtons_ & proto::kExtButtonLeftPaddle2) != 0U;
+        const bool l5Prev = (st.prevExtButtons & proto::kExtButtonLeftPaddle2) != 0U;
         if (l5Now && !l5Prev && !overlayOpen) {
             postEvent(NavEventKind::OverlayChord);
-            prevButtons_ = buttons;
-            prevExtButtons_ = extButtons;
+            st.prevButtons = buttons;
+            st.prevExtButtons = extButtons;
             return true;
         }
 
@@ -257,39 +264,37 @@ bool GamepadNavBridge::processGamepadState(std::uint16_t buttons, std::int16_t l
         constexpr auto kSelectStart = static_cast<std::uint16_t>(static_cast<unsigned>(kBtnBack) |
                                                                  static_cast<unsigned>(kBtnStart));
         if ((buttons & kSelectStart) == kSelectStart) {
-            if (selectStartHoldSinceMs_ == 0) {
-                selectStartHoldSinceMs_ = nowMs;
-                selectStartFired_ = false;
-            } else if (!selectStartFired_ &&
-                       (nowMs - selectStartHoldSinceMs_) >= kSelectStartHoldMs) {
-                selectStartFired_ = true;
+            if (st.selectStartHoldSinceMs == 0) {
+                st.selectStartHoldSinceMs = nowMs;
+                st.selectStartFired = false;
+            } else if (!st.selectStartFired &&
+                       (nowMs - st.selectStartHoldSinceMs) >= kSelectStartHoldMs) {
+                st.selectStartFired = true;
                 postEvent(NavEventKind::OverlayChord);
-                prevButtons_ = buttons;
-                prevExtButtons_ = extButtons;
+                st.prevButtons = buttons;
+                st.prevExtButtons = extButtons;
                 return true;
             }
         } else {
-            selectStartHoldSinceMs_ = 0;
-            selectStartFired_ = false;
+            st.selectStartHoldSinceMs = 0;
+            st.selectStartFired = false;
         }
 
         // Chord D: Select + Y -> Send Guide button
         constexpr auto kGuideChord = static_cast<std::uint16_t>(static_cast<unsigned>(kBtnBack) |
                                                                 static_cast<unsigned>(kBtnY));
         if ((buttons & kGuideChord) == kGuideChord) {
-            if (!guideChordFired_) {
-                guideChordFired_ = true;
+            if (!st.guideChordFired) {
+                st.guideChordFired = true;
                 postEvent(NavEventKind::GuideChord);
             }
-            prevButtons_ = buttons;
-            prevExtButtons_ = extButtons;
+            st.prevButtons = buttons;
+            st.prevExtButtons = extButtons;
             return true;
         }
-        guideChordFired_ = false;
+        st.guideChordFired = false;
 
         // Chord E: Hold Start strictly alone for 800 ms -> Game <-> Desktop toggle
-        // (excludes Select, LB/RB, and face buttons so simultaneous game inputs
-        // never accidentally toggle Desktop Mode).
         constexpr auto kChordEExclusions = static_cast<std::uint16_t>(
             static_cast<unsigned>(kBtnBack) | static_cast<unsigned>(kBtnLB) |
             static_cast<unsigned>(kBtnRB) | static_cast<unsigned>(kBtnA) |
@@ -297,35 +302,35 @@ bool GamepadNavBridge::processGamepadState(std::uint16_t buttons, std::int16_t l
             static_cast<unsigned>(kBtnY));
         const bool startOnly = (buttons & kBtnStart) != 0U && (buttons & kChordEExclusions) == 0U;
         if (startOnly && !overlayOpen) {
-            if (startHoldSinceMs_ == 0) {
-                startHoldSinceMs_ = nowMs;
-                startHoldFired_ = false;
-            } else if (!startHoldFired_ && (nowMs - startHoldSinceMs_) >= kStartModeToggleMs) {
-                startHoldFired_ = true;
+            if (st.startHoldSinceMs == 0) {
+                st.startHoldSinceMs = nowMs;
+                st.startHoldFired = false;
+            } else if (!st.startHoldFired && (nowMs - st.startHoldSinceMs) >= kStartModeToggleMs) {
+                st.startHoldFired = true;
                 postEvent(NavEventKind::ModeToggleChord);
-                prevButtons_ = buttons;
-                prevExtButtons_ = extButtons;
+                st.prevButtons = buttons;
+                st.prevExtButtons = extButtons;
                 return true;
             }
         } else {
-            startHoldSinceMs_ = 0;
-            startHoldFired_ = false;
+            st.startHoldSinceMs = 0;
+            st.startHoldFired = false;
         }
 
         // Unobstructed Desktop Mode: drive Controller Virtual Mouse lock-free!
         if (!overlayOpen && desktopMode) {
-            if (!prevDesktopMode_) {
-                virtualMouse_.reset();
-                lastVmTickMs_ = nowMs;
-                prevDesktopMode_ = true;
+            if (!st.prevDesktopMode) {
+                st.virtualMouse.reset();
+                st.lastVmTickMs = nowMs;
+                st.prevDesktopMode = true;
             }
             const std::int64_t dtMs =
-                (lastVmTickMs_ > 0 && nowMs > lastVmTickMs_) ? (nowMs - lastVmTickMs_) : 8;
-            lastVmTickMs_ = nowMs;
+                (st.lastVmTickMs > 0 && nowMs > st.lastVmTickMs) ? (nowMs - st.lastVmTickMs) : 8;
+            st.lastVmTickMs = nowMs;
             const float dtSec = static_cast<float>(dtMs) * 0.001F;
-            virtualMouse_.setSwapSticks(vmSwapSticks_.load(std::memory_order_acquire));
+            st.virtualMouse.setSwapSticks(vmSwapSticks_.load(std::memory_order_acquire));
             const dish::input::VirtualMouseOutput vm =
-                virtualMouse_.step(lx, ly, rx, ry, lt, rt, buttons, dtSec);
+                st.virtualMouse.step(lx, ly, rx, ry, lt, rt, buttons, dtSec);
             if (vm.oskRequested) { postEvent(NavEventKind::OskRequested); }
             if (vm.anyActivity) {
                 if (vm.dx != 0) { vmDx_.fetch_add(vm.dx, std::memory_order_relaxed); }
@@ -336,25 +341,25 @@ bool GamepadNavBridge::processGamepadState(std::uint16_t buttons, std::int16_t l
                 vmDirty_.store(true, std::memory_order_release);
                 signalWake();
             }
-            prevButtons_ = buttons;
-            prevExtButtons_ = extButtons;
+            st.prevButtons = buttons;
+            st.prevExtButtons = extButtons;
             return true;
         }
-        prevDesktopMode_ = false;
+        st.prevDesktopMode = false;
 
         // Unobstructed Game Mode: 100% pass-through (zero UI interference!).
         if (!overlayOpen) {
-            prevButtons_ = buttons;
-            prevExtButtons_ = extButtons;
+            st.prevButtons = buttons;
+            st.prevExtButtons = extButtons;
             return false;
         }
     } else {
-        prevDesktopMode_ = false;
+        st.prevDesktopMode = false;
     }
 
     if (!navMode) {
-        prevButtons_ = buttons;
-        prevExtButtons_ = extButtons;
+        st.prevButtons = buttons;
+        st.prevExtButtons = extButtons;
         return false;
     }
 
@@ -370,17 +375,17 @@ bool GamepadNavBridge::processGamepadState(std::uint16_t buttons, std::int16_t l
         dir = 4;
     }
 
-    if (dir != 0 && (dir != prevDir_ || nowMs >= nextRepeatMs_)) {
-        nextRepeatMs_ = nowMs + (dir != prevDir_ ? kRepeatInitialMs : kRepeatStepMs);
+    if (dir != 0 && (dir != st.prevDir || nowMs >= st.nextRepeatMs)) {
+        st.nextRepeatMs = nowMs + (dir != st.prevDir ? kRepeatInitialMs : kRepeatStepMs);
         postEvent(dir == 1   ? NavEventKind::DirUp
                   : dir == 2 ? NavEventKind::DirDown
                   : dir == 3 ? NavEventKind::DirLeft
                              : NavEventKind::DirRight);
     }
-    prevDir_ = dir;
+    st.prevDir = dir;
 
-    const auto rising = [this, buttons](std::uint16_t bit) noexcept {
-        return (buttons & bit) != 0U && (prevButtons_ & bit) == 0U;
+    const auto rising = [&st, buttons](std::uint16_t bit) noexcept {
+        return (buttons & bit) != 0U && (st.prevButtons & bit) == 0U;
     };
 
     if (rising(kBtnA)) { postEvent(NavEventKind::Confirm); }
@@ -390,8 +395,8 @@ bool GamepadNavBridge::processGamepadState(std::uint16_t buttons, std::int16_t l
     if (rising(kBtnLB)) { postEvent(NavEventKind::PrevTab); }
     if (rising(kBtnRB)) { postEvent(NavEventKind::NextTab); }
 
-    prevButtons_ = buttons;
-    prevExtButtons_ = extButtons;
+    st.prevButtons = buttons;
+    st.prevExtButtons = extButtons;
     return true;
 }
 

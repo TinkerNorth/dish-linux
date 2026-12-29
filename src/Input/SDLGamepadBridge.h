@@ -206,6 +206,9 @@ class SDLGamepadBridge : public QObject {
         navInterceptCtx_.store(ctx, std::memory_order_relaxed);
         navInterceptFn_.store(fn, std::memory_order_release);
     }
+    void setInsideGamescope(bool inside) noexcept {
+        insideGamescope_.store(inside, std::memory_order_release);
+    }
 
   signals:
     void devicesChanged();
@@ -379,6 +382,9 @@ class SDLGamepadBridge : public QObject {
     std::atomic<bool> running_{false};
     std::atomic<bool> feedbackRunning_{false};
     std::atomic<bool> feedbackPending_{false};
+    bool shouldRejectSdlDevice(int deviceIndex, int vid, int pid, const char* name,
+                               const char* devPath) const;
+    std::atomic<bool> insideGamescope_{false};
     std::atomic<bool> sdlReady_{false};
     std::atomic<NavInterceptFn> navInterceptFn_{nullptr};
     std::atomic<void*> navInterceptCtx_{nullptr};

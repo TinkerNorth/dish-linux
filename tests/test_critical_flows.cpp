@@ -23,7 +23,8 @@
 #include "core/screen/ScreenDecisions.h"
 #include "core/screen/ViewerIdentity.h"
 #include "source/notification/DishNotifications.h"
-#include "source/screen/ScreenSessionManager.h"
+#include "composer/MultiStreamController.h"
+#include "qml/PlayUiController.h"
 #include "source/store/UiPreferenceStore.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -456,7 +457,8 @@ TEST_CASE("D-96 ScreenSessionManager: Close app -> stillRunning -> dismiss / For
     };
 
     dish::source::DishNotifications notifications;
-    ScreenSessionManager mgr(rig.wifi.get(), &notifications, nullptr);
+    dish::composer::MultiStreamController mgr(rig.wifi.get(), nullptr);
+    dish::qml::PlayUiController ui(&mgr, &notifications);
     mgr.setHeadlessAudioForTest(true);
 
     rig.wifi->pairWithPin(rig.server, QStringLiteral("1234"));
@@ -488,18 +490,18 @@ TEST_CASE("D-96 ScreenSessionManager: Close app -> stillRunning -> dismiss / For
         dst.uvPlane.assign(128U, 0x80U);
         mgr.frameExchange()->publishWrite(600U, 2U);
     }
-    const QVariantMap hud = mgr.playTelemetryState();
+    const QVariantMap hud = ui.playTelemetryState();
     CHECK(hud.value(QStringLiteral("line1")).toString().contains(QStringLiteral("16x16")));
     CHECK_FALSE(hud.value(QStringLiteral("line2")).toString().isEmpty());
     CHECK_FALSE(hud.value(QStringLiteral("line4")).toString().isEmpty());
-    CHECK(mgr.playWindowState().value(QStringLiteral("pillSoundAction")).toString() ==
+    CHECK(ui.playWindowState().value(QStringLiteral("pillSoundAction")).toString() ==
           QStringLiteral("mute"));
 
     // 2. Local Mute -> Unmute sound state transitions.
     mgr.setSoundRoute(pcId, QStringLiteral("none"));
     REQUIRE(spinFor(
         [&] {
-            const QVariantMap ws = mgr.playWindowState();
+            const QVariantMap ws = ui.playWindowState();
             return ws.value(QStringLiteral("mutedLocally")).toBool() &&
                    ws.value(QStringLiteral("pillSoundAction")).toString() ==
                        QStringLiteral("unmute");
@@ -511,18 +513,18 @@ TEST_CASE("D-96 ScreenSessionManager: Close app -> stillRunning -> dismiss / For
     //    and PcDetailPage Force close button.
     mgr.closeApp(pcId, QStringLiteral("steam"));
     REQUIRE(spinFor(
-        [&] { return mgr.playWindowState().value(QStringLiteral("appStillRunning")).toBool(); },
+        [&] { return ui.playWindowState().value(QStringLiteral("appStillRunning")).toBool(); },
         5000));
     {
         std::lock_guard<std::mutex> lock(mu);
         REQUIRE(deletePaths.size() == 1U);
         CHECK(deletePaths[0] == QStringLiteral("/api/screen/apps/steam"));
     }
-    CHECK(mgr.playWindowState().value(QStringLiteral("stillRunningAppName")).toString() ==
+    CHECK(ui.playWindowState().value(QStringLiteral("stillRunningAppName")).toString() ==
           QStringLiteral("Steam Big Picture"));
-    CHECK(mgr.playSurfaceStatus() == QStringLiteral("Steam Big Picture is still running."));
+    CHECK(ui.playSurfaceStatus() == QStringLiteral("Steam Big Picture is still running."));
 
-    const QVariantList appRows = mgr.screenSectionFor(pcId).value(QStringLiteral("apps")).toList();
+    const QVariantList appRows = ui.screenSectionFor(pcId).value(QStringLiteral("apps")).toList();
     bool sawForceCloseRow = false;
     for (const QVariant& item : appRows) {
         const QVariantMap row = item.toMap();
@@ -537,7 +539,7 @@ TEST_CASE("D-96 ScreenSessionManager: Close app -> stillRunning -> dismiss / For
 
     // 4. Dismissing the banner clears stillRunning without force-closing the app.
     mgr.dismissStillRunningBanner(pcId);
-    CHECK_FALSE(mgr.playWindowState().value(QStringLiteral("appStillRunning")).toBool());
+    CHECK_FALSE(ui.playWindowState().value(QStringLiteral("appStillRunning")).toBool());
     {
         std::lock_guard<std::mutex> lock(mu);
         CHECK(deletePaths.size() == 1U);
@@ -551,7 +553,7 @@ TEST_CASE("D-96 ScreenSessionManager: Close app -> stillRunning -> dismiss / For
         REQUIRE(deletePaths.size() == 2U);
         CHECK(deletePaths[1] == QStringLiteral("/api/screen/apps/steam?force=true"));
     }
-    CHECK_FALSE(mgr.playWindowState().value(QStringLiteral("appStillRunning")).toBool());
+    CHECK_FALSE(ui.playWindowState().value(QStringLiteral("appStillRunning")).toBool());
 
     // 6. Re-open stream and verify Leave stream sends {"video":"none"} without closing app.
     mgr.playApp(pcId, QStringLiteral("steam"));
