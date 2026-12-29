@@ -710,7 +710,8 @@ TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA inv
     CHECK(fgHeader.contains(
         QStringLiteral("in.discoveryActive || in.satelliteScanning || in.moonlightScanning")));
     const QString wifiCpp =
-        readTextFile(root + QStringLiteral("/src/Network/WifiConnectionManager.cpp"));
+        readTextFile(root + QStringLiteral("/src/Network/WifiConnectionManager.cpp")) +
+        readTextFile(root + QStringLiteral("/src/Network/WifiPairing.cpp"));
     CHECK(wifiCpp.contains(QStringLiteral("discoveredHostListsEqual")));
     CHECK(wifiCpp.contains(QStringLiteral("advanceDiscoveryGrace")));
     CHECK(wifiCpp.contains(QStringLiteral("selectResolvedSatelliteIpv4")));
@@ -799,7 +800,8 @@ TEST_CASE("D-84: Bluetooth, honest Flatpak, Cancel, Home and Connections IA inva
     // 3. Enabled Cancel on .connecting/.linking across Home, Connections, PcDetail,
     //    SessionPopover; ControllerPage clears applyErrorMessage on user cancel.
     const QString wifiCpp =
-        readTextFile(root + QStringLiteral("/src/Network/WifiConnectionManager.cpp"));
+        readTextFile(root + QStringLiteral("/src/Network/WifiConnectionManager.cpp")) +
+        readTextFile(root + QStringLiteral("/src/Network/WifiPairing.cpp"));
     CHECK(wifiCpp.contains(QStringLiteral("conn->state() != SessionState::Linking")));
 
     const QString moonCpp =
@@ -866,7 +868,9 @@ TEST_CASE("D-84: Bluetooth, honest Flatpak, Cancel, Home and Connections IA inva
     // AppViewModel routes Moonlight address edits through AppModel::updateMoonlightHostAddress.
     const QString appVmCpp3 = readTextFile(root + QStringLiteral("/src/qml/AppViewModel.cpp"));
     CHECK(appVmCpp3.contains(QStringLiteral("model_->updateMoonlightHostAddress(")));
-    const QString appModelCpp = readTextFile(root + QStringLiteral("/src/app/AppModel.cpp"));
+    const QString appModelCpp =
+        readTextFile(root + QStringLiteral("/src/app/AppModel.cpp")) +
+        readTextFile(root + QStringLiteral("/src/app/AppModelMoonlightAndCatalog.cpp"));
     CHECK(appModelCpp.contains(QStringLiteral("QString AppModel::updateMoonlightHostAddress(")));
 
     // 4. D-84.2 Action button vs CapabilityChip separation + D-88 BindingCard / ControllerCard IA.

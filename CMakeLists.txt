@@ -709,7 +709,10 @@ set(DISH_IO_SOURCES
     src/Network/WifiConnection.h
     src/Network/WifiConnection.cpp
     src/Network/WifiConnectionManager.h
+    src/Network/WifiConnectionHelpers.h
     src/Network/WifiConnectionManager.cpp
+    src/Network/WifiPairing.cpp
+    src/Network/WifiScreenControl.cpp
     src/Network/ConnectionHub.h
     src/Network/ConnectionHub.cpp
     src/Network/ConnectionStore.h
@@ -817,6 +820,9 @@ set(DISH_APP_QML_SOURCES
     src/app/SlotRouter.cpp
     src/app/AppModel.h
     src/app/AppModel.cpp
+    src/app/AppModelAudio.cpp
+    src/app/AppModelSlots.cpp
+    src/app/AppModelMoonlightAndCatalog.cpp
     src/UI/CrashReport.h
     src/UI/CrashReport.cpp
     src/UI/DesktopShellCopy.h
