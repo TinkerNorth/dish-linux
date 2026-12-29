@@ -922,87 +922,94 @@ QVariantList PlayUiController::activeCastSessions() const {
     return out;
 }
 
-QVariantMap PlayUiController::multiStreamStateFor(const QString& connectionId) const {
+namespace {
+
+QVariantMap emptyMultiStreamStateMap(bool supported) {
     QVariantMap out;
-    const bool supported = controller_ != nullptr && controller_->supportsMultiStream(connectionId);
     out.insert(QStringLiteral("supported"), supported);
-    const auto optPc = controller_ != nullptr ? controller_->pcViewFor(connectionId) : std::nullopt;
-    if (!supported || !optPc.has_value()) {
-        out.insert(QStringLiteral("streams"), QVariantList{});
-        out.insert(QStringLiteral("sessions"), QVariantList{});
-        out.insert(QStringLiteral("displays"), QVariantList{});
-        out.insert(QStringLiteral("unusedPhysicalDisplays"), QVariantList{});
-        out.insert(QStringLiteral("roster"), QVariantList{});
-        out.insert(QStringLiteral("isAdmin"), false);
-        out.insert(QStringLiteral("panicMuted"), false);
-        out.insert(QStringLiteral("panicMutedGuests"), false);
-        out.insert(QStringLiteral("panicMuteGuests"), false);
-        out.insert(QStringLiteral("virtualDisplayAvailable"), false);
-        out.insert(QStringLiteral("canJoinActiveStream"), false);
-        out.insert(QStringLiteral("canStartSeparateScreen"), false);
-        out.insert(QStringLiteral("canCreateVirtualDisplay"), false);
-        out.insert(QStringLiteral("hasUnusedPhysicalDisplay"), false);
-        out.insert(QStringLiteral("hasOtherViewer"), false);
-        out.insert(QStringLiteral("activeStreamId"), QString());
-        out.insert(QStringLiteral("activeDisplayId"), QString());
-        out.insert(QStringLiteral("activeViewerCount"), 0);
-        out.insert(QStringLiteral("separateScreenReason"), QString());
-        out.insert(QStringLiteral("virtualDisplayUnavailableReason"), QString());
-        out.insert(QStringLiteral("primaryCta"), QStringLiteral("play"));
-        out.insert(QStringLiteral("secondaryCta"), QStringLiteral("none"));
-        return out;
+    out.insert(QStringLiteral("streams"), QVariantList{});
+    out.insert(QStringLiteral("sessions"), QVariantList{});
+    out.insert(QStringLiteral("displays"), QVariantList{});
+    out.insert(QStringLiteral("unusedPhysicalDisplays"), QVariantList{});
+    out.insert(QStringLiteral("roster"), QVariantList{});
+    out.insert(QStringLiteral("isAdmin"), false);
+    out.insert(QStringLiteral("panicMuted"), false);
+    out.insert(QStringLiteral("panicMutedGuests"), false);
+    out.insert(QStringLiteral("panicMuteGuests"), false);
+    out.insert(QStringLiteral("virtualDisplayAvailable"), false);
+    out.insert(QStringLiteral("canJoinActiveStream"), false);
+    out.insert(QStringLiteral("canStartSeparateScreen"), false);
+    out.insert(QStringLiteral("canCreateVirtualDisplay"), false);
+    out.insert(QStringLiteral("hasUnusedPhysicalDisplay"), false);
+    out.insert(QStringLiteral("hasOtherViewer"), false);
+    out.insert(QStringLiteral("activeStreamId"), QString());
+    out.insert(QStringLiteral("activeDisplayId"), QString());
+    out.insert(QStringLiteral("activeViewerCount"), 0);
+    out.insert(QStringLiteral("separateScreenReason"), QString());
+    out.insert(QStringLiteral("virtualDisplayUnavailableReason"), QString());
+    out.insert(QStringLiteral("primaryCta"), QStringLiteral("play"));
+    out.insert(QStringLiteral("secondaryCta"), QStringLiteral("none"));
+    return out;
+}
+
+QString labelForMultiStreamDisplay(const composer::PcRecordView& pc, const QString& displayId,
+                                   const QString& kind) {
+    for (const auto& d : pc.displays) {
+        if (d.id == displayId && !d.label.isEmpty()) { return d.label; }
     }
-    const auto& pc = *optPc;
+    return kind == QLatin1String("virtual") ? PlayUiController::tr("Virtual screen")
+                                            : PlayUiController::tr("Primary screen");
+}
 
-    auto labelForDisplay = [&pc](const QString& displayId, const QString& kind) -> QString {
-        for (const auto& d : pc.displays) {
-            if (d.id == displayId && !d.label.isEmpty()) { return d.label; }
+QVariantList buildMultiStreamViewers(const models::MultiStreamInfoDto& st, bool isOwn) {
+    QVariantList streamViewers;
+    if (!st.viewers.isEmpty()) {
+        for (const auto& v : st.viewers) {
+            QVariantMap vm;
+            vm.insert(QStringLiteral("deviceId"), v.deviceId);
+            vm.insert(QStringLiteral("deviceName"), v.deviceName);
+            vm.insert(QStringLiteral("role"), v.role);
+            vm.insert(QStringLiteral("inputPolicy"), v.inputPolicy);
+            vm.insert(QStringLiteral("isSelf"), v.isSelf);
+            vm.insert(QStringLiteral("isOwner"), v.isOwner);
+            vm.insert(QStringLiteral("streamId"), v.streamId.isEmpty() ? st.streamId : v.streamId);
+            vm.insert(QStringLiteral("displayId"),
+                      v.displayId.isEmpty() ? st.displayId : v.displayId);
+            streamViewers.push_back(vm);
         }
-        return kind == QLatin1String("virtual") ? tr("Virtual screen") : tr("Primary screen");
-    };
+        return streamViewers;
+    }
 
-    QString ownPolicy = QStringLiteral("interactive");
+    QVariantMap vm;
+    vm.insert(QStringLiteral("deviceId"), st.ownerDeviceId);
+    vm.insert(QStringLiteral("deviceName"), !st.ownerDeviceName.isEmpty()
+                                                ? st.ownerDeviceName
+                                                : (isOwn ? PlayUiController::tr("This device")
+                                                         : PlayUiController::tr("Another device")));
+    vm.insert(QStringLiteral("role"), st.ownerRole);
+    vm.insert(QStringLiteral("inputPolicy"), st.inputPolicy);
+    vm.insert(QStringLiteral("isSelf"), isOwn);
+    vm.insert(QStringLiteral("isOwner"), true);
+    vm.insert(QStringLiteral("streamId"), st.streamId);
+    vm.insert(QStringLiteral("displayId"), st.displayId);
+    streamViewers.push_back(vm);
+    return streamViewers;
+}
+
+QVariantList buildMultiStreamEntries(const composer::PcRecordView& pc, QString& ownPolicy) {
     QVariantList streamsList;
     for (const auto& st : pc.multiStreams) {
         const bool isOwn = st.isOwnStream || (!pc.activeMultiStreamId.isEmpty() &&
                                               st.streamId == pc.activeMultiStreamId);
         if (isOwn && !st.inputPolicy.isEmpty()) { ownPolicy = st.inputPolicy; }
-        QVariantList streamViewers;
-        if (!st.viewers.isEmpty()) {
-            for (const auto& v : st.viewers) {
-                QVariantMap vm;
-                vm.insert(QStringLiteral("deviceId"), v.deviceId);
-                vm.insert(QStringLiteral("deviceName"), v.deviceName);
-                vm.insert(QStringLiteral("role"), v.role);
-                vm.insert(QStringLiteral("inputPolicy"), v.inputPolicy);
-                vm.insert(QStringLiteral("isSelf"), v.isSelf);
-                vm.insert(QStringLiteral("isOwner"), v.isOwner);
-                vm.insert(QStringLiteral("streamId"),
-                          v.streamId.isEmpty() ? st.streamId : v.streamId);
-                vm.insert(QStringLiteral("displayId"),
-                          v.displayId.isEmpty() ? st.displayId : v.displayId);
-                streamViewers.push_back(vm);
-            }
-        } else {
-            QVariantMap vm;
-            vm.insert(QStringLiteral("deviceId"), st.ownerDeviceId);
-            vm.insert(QStringLiteral("deviceName"),
-                      !st.ownerDeviceName.isEmpty()
-                          ? st.ownerDeviceName
-                          : (isOwn ? tr("This device") : tr("Another device")));
-            vm.insert(QStringLiteral("role"), st.ownerRole);
-            vm.insert(QStringLiteral("inputPolicy"), st.inputPolicy);
-            vm.insert(QStringLiteral("isSelf"), isOwn);
-            vm.insert(QStringLiteral("isOwner"), true);
-            vm.insert(QStringLiteral("streamId"), st.streamId);
-            vm.insert(QStringLiteral("displayId"), st.displayId);
-            streamViewers.push_back(vm);
-        }
+        const QVariantList streamViewers = buildMultiStreamViewers(st, isOwn);
+
         QVariantMap m;
         m.insert(QStringLiteral("streamId"), st.streamId);
         m.insert(QStringLiteral("displayId"), st.displayId);
         m.insert(QStringLiteral("displayKind"), st.displayKind);
-        m.insert(QStringLiteral("displayLabel"), labelForDisplay(st.displayId, st.displayKind));
+        m.insert(QStringLiteral("displayLabel"),
+                 labelForMultiStreamDisplay(pc, st.displayId, st.displayKind));
         m.insert(QStringLiteral("appId"), st.appId);
         m.insert(QStringLiteral("appName"), st.appName);
         m.insert(QStringLiteral("ownerDeviceId"), st.ownerDeviceId);
@@ -1017,14 +1024,18 @@ QVariantMap PlayUiController::multiStreamStateFor(const QString& connectionId) c
         m.insert(QStringLiteral("canTakeOver"), st.canTakeOver || pc.isAdmin);
         streamsList.push_back(m);
     }
+    return streamsList;
+}
 
+QVariantList buildMultiStreamSessions(const composer::PcRecordView& pc) {
     QVariantList sessionsList;
     for (const auto& s : pc.sessions) {
         QVariantMap sm;
         sm.insert(QStringLiteral("displayId"), s.displayId);
         sm.insert(QStringLiteral("displayLabel"),
-                  !s.displayLabel.isEmpty() ? s.displayLabel
-                                            : labelForDisplay(s.displayId, s.displayKind));
+                  !s.displayLabel.isEmpty()
+                      ? s.displayLabel
+                      : labelForMultiStreamDisplay(pc, s.displayId, s.displayKind));
         sm.insert(QStringLiteral("displayKind"), s.displayKind);
         sm.insert(QStringLiteral("appId"), s.appId);
         sm.insert(QStringLiteral("appName"), s.appName);
@@ -1037,9 +1048,12 @@ QVariantMap PlayUiController::multiStreamStateFor(const QString& connectionId) c
         sm.insert(QStringLiteral("castTargetName"), s.castTargetName);
         sessionsList.push_back(sm);
     }
+    return sessionsList;
+}
 
+QVariantList buildMultiStreamDisplays(const composer::PcRecordView& pc,
+                                      QVariantList& unusedPhysicalOut) {
     QVariantList displaysList;
-    QVariantList unusedPhysicalList;
     for (const auto& d : pc.displays) {
         QVariantMap dm;
         dm.insert(QStringLiteral("id"), d.id);
@@ -1054,10 +1068,13 @@ QVariantMap PlayUiController::multiStreamStateFor(const QString& connectionId) c
         dm.insert(QStringLiteral("inUse"), d.inUse);
         displaysList.push_back(dm);
         if (d.kind == QLatin1String("physical") && d.attachCount == 0 && !d.inUse) {
-            unusedPhysicalList.push_back(dm);
+            unusedPhysicalOut.push_back(dm);
         }
     }
+    return displaysList;
+}
 
+QVariantList buildMultiStreamRoster(const composer::PcRecordView& pc, QString& ownPolicy) {
     QVariantList rosterList;
     for (const auto& r : pc.roster) {
         if (r.isSelf) { ownPolicy = r.inputPolicy; }
@@ -1073,7 +1090,10 @@ QVariantMap PlayUiController::multiStreamStateFor(const QString& connectionId) c
         rm.insert(QStringLiteral("platform"), r.platform);
         rosterList.push_back(rm);
     }
+    return rosterList;
+}
 
+QVariantMap buildVddMap(const composer::PcRecordView& pc) {
     QVariantMap vddMap;
     vddMap.insert(QStringLiteral("id"), pc.vdd.id);
     vddMap.insert(QStringLiteral("installed"), pc.vdd.installed);
@@ -1082,17 +1102,12 @@ QVariantMap PlayUiController::multiStreamStateFor(const QString& connectionId) c
     vddMap.insert(QStringLiteral("versionState"), pc.vdd.versionState);
     vddMap.insert(QStringLiteral("ready"), reducer::isVirtualDisplayDriverReady(pc.msState.vdd));
     vddMap.insert(QStringLiteral("maxDisplays"), pc.vdd.maxDisplays);
+    return vddMap;
+}
 
-    const QString activeDisplayId =
-        QString::fromStdString(reducer::findPrimaryActiveDisplayId(pc.msState));
-    const bool canStartSeparate = reducer::canStartSeparateScreenFor(pc.msState);
-
-    out.insert(QStringLiteral("streams"), streamsList);
-    out.insert(QStringLiteral("sessions"), sessionsList);
-    out.insert(QStringLiteral("displays"), displaysList);
-    out.insert(QStringLiteral("unusedPhysicalDisplays"), unusedPhysicalList);
-    out.insert(QStringLiteral("roster"), rosterList);
-    out.insert(QStringLiteral("vdd"), vddMap);
+void populateMultiStreamFlags(QVariantMap& out, const composer::PcRecordView& pc,
+                              const QString& activeDisplayId, bool hasUnusedPhysical,
+                              const QString& ownPolicy) {
     out.insert(QStringLiteral("isAdmin"), pc.isAdmin);
     out.insert(QStringLiteral("panicMuted"), pc.panicMuteGuests);
     out.insert(QStringLiteral("panicMutedGuests"), pc.panicMuteGuests);
@@ -1100,10 +1115,11 @@ QVariantMap PlayUiController::multiStreamStateFor(const QString& connectionId) c
     out.insert(QStringLiteral("virtualDisplayAvailable"), pc.canCreateVirtualDisplay);
     out.insert(QStringLiteral("canJoinActiveStream"),
                pc.canJoinActiveStream || pc.hasOtherViewer || !activeDisplayId.isEmpty());
-    out.insert(QStringLiteral("canStartSeparateScreen"), canStartSeparate);
+    out.insert(QStringLiteral("canStartSeparateScreen"),
+               reducer::canStartSeparateScreenFor(pc.msState));
     out.insert(QStringLiteral("canCreateVirtualDisplay"), pc.canCreateVirtualDisplay);
     out.insert(QStringLiteral("hasUnusedPhysicalDisplay"),
-               pc.hasUnusedPhysicalDisplay || !unusedPhysicalList.isEmpty());
+               pc.hasUnusedPhysicalDisplay || hasUnusedPhysical);
     out.insert(QStringLiteral("maxVirtualDisplays"), pc.maxVirtualDisplays);
     out.insert(QStringLiteral("activeVirtualDisplays"), pc.activeVirtualDisplays);
     out.insert(QStringLiteral("activeViewerCount"), pc.activeViewerCount);
@@ -1114,6 +1130,34 @@ QVariantMap PlayUiController::multiStreamStateFor(const QString& connectionId) c
     out.insert(QStringLiteral("virtualDisplayUnavailableReason"),
                pc.virtualDisplayUnavailableReason);
     out.insert(QStringLiteral("ownInputPolicy"), ownPolicy);
+}
+
+} // namespace
+
+QVariantMap PlayUiController::multiStreamStateFor(const QString& connectionId) const {
+    const bool supported = controller_ != nullptr && controller_->supportsMultiStream(connectionId);
+    const auto optPc = controller_ != nullptr ? controller_->pcViewFor(connectionId) : std::nullopt;
+    if (!supported || !optPc.has_value()) { return emptyMultiStreamStateMap(supported); }
+    const auto& pc = *optPc;
+
+    QString ownPolicy = QStringLiteral("interactive");
+    QVariantList unusedPhysicalList;
+    const QVariantList streamsList = buildMultiStreamEntries(pc, ownPolicy);
+    const QVariantList sessionsList = buildMultiStreamSessions(pc);
+    const QVariantList displaysList = buildMultiStreamDisplays(pc, unusedPhysicalList);
+    const QVariantList rosterList = buildMultiStreamRoster(pc, ownPolicy);
+    const QString activeDisplayId =
+        QString::fromStdString(reducer::findPrimaryActiveDisplayId(pc.msState));
+
+    QVariantMap out;
+    out.insert(QStringLiteral("supported"), supported);
+    out.insert(QStringLiteral("streams"), streamsList);
+    out.insert(QStringLiteral("sessions"), sessionsList);
+    out.insert(QStringLiteral("displays"), displaysList);
+    out.insert(QStringLiteral("unusedPhysicalDisplays"), unusedPhysicalList);
+    out.insert(QStringLiteral("roster"), rosterList);
+    out.insert(QStringLiteral("vdd"), buildVddMap(pc));
+    populateMultiStreamFlags(out, pc, activeDisplayId, !unusedPhysicalList.isEmpty(), ownPolicy);
     out.insert(QStringLiteral("primaryCta"), ctaToken(pc.cta.primary));
     out.insert(QStringLiteral("secondaryCta"), ctaToken(pc.cta.secondary));
     return out;
