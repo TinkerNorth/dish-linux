@@ -129,6 +129,7 @@ TEST_CASE("drain returns once every client retired before it is closed", "[clien
 
     reaper.drain();
 
+    CHECK(reaper.pendingCount() == 0U);
     for (const auto& client : clients) { CHECK_FALSE(client->isOpen()); }
 }
 

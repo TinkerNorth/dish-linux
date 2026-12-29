@@ -13,8 +13,6 @@
 
 #pragma once
 
-#include "core/diagnostics/Json.h"
-
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -129,12 +127,8 @@ std::string bcdText(std::uint16_t bcd);
 std::string_view endpointTypeToken(EndpointType type);
 std::string_view descriptorSourceToken(DescriptorSource source);
 
-// `hardware.interfaces` with their endpoints.
-Json interfacesJson(const std::vector<UsbInterface>& interfaces);
 // `hardware.descriptorSha256`: the SHA-256 of the device descriptor followed by every
-// configuration in index order, as the bus delivered them (Android's getRawDescriptors(), Linux's
-// sysfs `descriptors`, the Windows hub request); none for a pad with no raw descriptors.
+// configuration in index order, as the bus delivered them; none for a pad with no raw descriptors.
 std::optional<std::string> rawDescriptorsSha256(const UsbHardwareFacts& hardware);
-Json descriptorSha256Json(const UsbHardwareFacts& hardware);
 
 } // namespace dish::diagnostics

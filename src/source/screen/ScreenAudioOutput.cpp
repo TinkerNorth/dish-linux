@@ -5,6 +5,13 @@
 
 #include "architecture/TrackedMutex.h"
 
+#include <QByteArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QJsonValue>
+#include <QLatin1String>
+
 #include <SDL.h>
 #include <poll.h>
 #include <pthread.h>
@@ -32,6 +39,34 @@ std::int16_t clampSampleInt32(std::int32_t v) noexcept {
     constexpr std::int32_t kMax = std::numeric_limits<std::int16_t>::max();
     return static_cast<std::int16_t>(std::clamp(v, kMin, kMax));
 }
+
+extern "C" bool extractPipeWireSinkNameJson(const char* jsonValue, char* outName,
+                                            std::size_t outSize) noexcept {
+    if (outName != nullptr && outSize > 0U) { outName[0] = '\0'; }
+    if (jsonValue == nullptr || outName == nullptr || outSize < 2U) { return false; }
+    try {
+        QJsonParseError err{};
+        const QJsonDocument doc = QJsonDocument::fromJson(QByteArray(jsonValue), &err);
+        if (err.error != QJsonParseError::NoError || !doc.isObject()) { return false; }
+        const QJsonValue nameVal = doc.object().value(QLatin1String("name"));
+        if (!nameVal.isString()) { return false; }
+        const QByteArray utf8 = nameVal.toString().toUtf8();
+        if (utf8.isEmpty()) { return false; }
+        const std::size_t copyLen = std::min(static_cast<std::size_t>(utf8.size()), outSize - 1U);
+        std::memcpy(outName, utf8.constData(), copyLen);
+        outName[copyLen] = '\0';
+        return true;
+    } catch (...) { return false; }
+}
+
+void ensurePipeWireJsonExtractorRegistered() noexcept {
+    dish_pw_set_metadata_sink_name_extractor(&extractPipeWireSinkNameJson);
+}
+
+[[maybe_unused]] const bool kPipeWireJsonExtractorRegistered = []() noexcept {
+    ensurePipeWireJsonExtractorRegistered();
+    return true;
+}();
 
 int sdlEventWatchThunk(void* userdata, SDL_Event* event) noexcept {
     auto* self = static_cast<ScreenAudioOutput*>(userdata);
@@ -99,6 +134,7 @@ bool ScreenAudioOutput::ensureSdlAudioInitializedOnGuiThread() noexcept {
 }
 
 DishPipeWireSinkInfo ScreenAudioOutput::probeDefaultOutputSink(std::uint32_t timeoutMs) noexcept {
+    ensurePipeWireJsonExtractorRegistered();
     DishPipeWireSinkInfo info{};
     info.channels = 2U;
     dish_pw_probe_default_sink(&info, timeoutMs);
@@ -108,6 +144,7 @@ DishPipeWireSinkInfo ScreenAudioOutput::probeDefaultOutputSink(std::uint32_t tim
 DishPipeWireSinkInfo
 ScreenAudioOutput::probeDefaultOutputSinkCancellable(std::uint32_t timeoutMs,
                                                      DishPipeWireProbeCancel* cancel) noexcept {
+    ensurePipeWireJsonExtractorRegistered();
     DishPipeWireSinkInfo info{};
     info.channels = 2U;
     dish_pw_probe_default_sink_cancellable(&info, timeoutMs, cancel);

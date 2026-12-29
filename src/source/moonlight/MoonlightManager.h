@@ -22,7 +22,7 @@
 
 #include "core/moonlight/MoonlightPadSlots.h"
 #include "core/moonlight/MoonlightSessionUi.h"
-#include "core/moonlight/MoonlightXml.h"
+#include "core/moonlight/MoonlightServerInfo.h"
 #include "core/reducer/RestOutcome.h"
 #include "repository/MoonlightHostRepository.h"
 #include "repository/MoonlightIdentityRepository.h"

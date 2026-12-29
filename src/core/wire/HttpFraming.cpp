@@ -102,6 +102,8 @@ HttpParse complete(HttpResponse response) { return {State::Complete, std::move(r
 
 HttpParse malformed() { return {State::Malformed, {}}; }
 
+HttpParse tooLarge() { return {State::TooLarge, {}}; }
+
 // Short of a whole response: worth waiting on while the peer is there, broken once it has gone.
 HttpParse stillShort(bool peerClosed) {
     return {peerClosed ? State::Malformed : State::Incomplete, {}};
@@ -143,11 +145,16 @@ HttpParse readTrailers(HttpResponse response, Cursor& cursor, bool peerClosed) {
 }
 
 // RFC 9112 7.1: a chunk is its size in hex, that many bytes and a line end; size zero is the last.
-HttpParse readChunks(HttpResponse response, Cursor& cursor, bool peerClosed) {
+HttpParse readChunks(HttpResponse response, Cursor& cursor, bool peerClosed,
+                     std::size_t maxBodyBytes) {
     while (const std::optional<std::string_view> sizeLine = cursor.line()) {
         const std::optional<std::size_t> size = chunkSizeOf(*sizeLine);
         if (!size) { return malformed(); }
         if (*size == 0) { return readTrailers(std::move(response), cursor, peerClosed); }
+        if (maxBodyBytes > 0U &&
+            (*size > maxBodyBytes || response.body.size() > maxBodyBytes - *size)) {
+            return tooLarge();
+        }
         const std::optional<std::string_view> data = cursor.take(*size);
         if (!data) { return stillShort(peerClosed); }
         const std::optional<std::string_view> dataEnd = cursor.line();
@@ -158,31 +165,42 @@ HttpParse readChunks(HttpResponse response, Cursor& cursor, bool peerClosed) {
     return stillShort(peerClosed);
 }
 
-HttpParse readLength(HttpResponse response, Cursor& cursor, bool peerClosed) {
-    const std::optional<std::size_t> length = countOf(response.header("content-length"), 10);
-    if (!length) { return malformed(); }
-    const std::optional<std::string_view> body = cursor.take(*length);
+HttpParse readLength(HttpResponse response, Cursor& cursor, bool peerClosed,
+                     std::size_t maxBodyBytes) {
+    const std::string rawLen = response.header("content-length");
+    std::size_t length = 0U;
+    const auto [stop, error] =
+        std::from_chars(rawLen.data(), rawLen.data() + rawLen.size(), length, 10);
+    if (error == std::errc::result_out_of_range) {
+        return maxBodyBytes > 0U ? tooLarge() : malformed();
+    }
+    if (error != std::errc() || stop != rawLen.data() + rawLen.size()) { return malformed(); }
+    if (maxBodyBytes > 0U && length > maxBodyBytes) { return tooLarge(); }
+    const std::optional<std::string_view> body = cursor.take(length);
     if (!body) { return stillShort(peerClosed); }
     response.body = std::string(*body);
     return complete(std::move(response));
 }
 
-HttpParse readUntilClose(HttpResponse response, const Cursor& cursor, bool peerClosed) {
+HttpParse readUntilClose(HttpResponse response, const Cursor& cursor, bool peerClosed,
+                         std::size_t maxBodyBytes) {
+    if (maxBodyBytes > 0U && cursor.rest().size() > maxBodyBytes) { return tooLarge(); }
     if (!peerClosed) { return {State::Incomplete, {}}; }
     response.body = std::string(cursor.rest());
     return complete(std::move(response));
 }
 
-HttpParse readBody(HttpResponse response, Cursor& cursor, bool peerClosed) {
+HttpParse readBody(HttpResponse response, Cursor& cursor, bool peerClosed,
+                   std::size_t maxBodyBytes) {
     switch (framingOf(response)) {
     case Framing::None:
         return complete(std::move(response));
     case Framing::Chunked:
-        return readChunks(std::move(response), cursor, peerClosed);
+        return readChunks(std::move(response), cursor, peerClosed, maxBodyBytes);
     case Framing::Length:
-        return readLength(std::move(response), cursor, peerClosed);
+        return readLength(std::move(response), cursor, peerClosed, maxBodyBytes);
     case Framing::UntilClose:
-        return readUntilClose(std::move(response), cursor, peerClosed);
+        return readUntilClose(std::move(response), cursor, peerClosed, maxBodyBytes);
     }
     return malformed();
 }
@@ -214,13 +232,15 @@ std::string formatHttpRequest(std::string_view method, std::string_view target,
     return out;
 }
 
-HttpParse parseHttpResponse(std::string_view received, bool peerClosed) {
+HttpParse parseHttpResponse(std::string_view received, bool peerClosed, std::size_t maxBodyBytes) {
     Cursor cursor(received);
     for (;;) {
         HttpParse head = readHead(cursor, peerClosed);
         if (head.state != State::Complete) { return head; }
         const bool isInterim = head.response.status < 200;
-        if (!isInterim) { return readBody(std::move(head.response), cursor, peerClosed); }
+        if (!isInterim) {
+            return readBody(std::move(head.response), cursor, peerClosed, maxBodyBytes);
+        }
     }
 }
 

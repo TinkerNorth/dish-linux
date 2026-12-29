@@ -128,6 +128,26 @@ TEST_CASE("a reply naming a host resolves to its address", "[moonlight][discover
     CHECK(host->isValid());
 }
 
+TEST_CASE("multi-host AR response correlates SRV target to matching A record",
+          "[moonlight][discovery]") {
+    std::vector<std::uint8_t> pkt;
+    put16(pkt, 0);
+    put16(pkt, 0x8400);
+    put16(pkt, 0); // qd
+    put16(pkt, 1); // an
+    put16(pkt, 0); // ns
+    put16(pkt, 3); // ar
+    appendRr(pkt, "_nvstream._tcp.local", 12, ptrRdata("LivingRoom._nvstream._tcp.local"));
+    appendRr(pkt, "other.local", 1, aRdata(10, 0, 0, 99));
+    appendRr(pkt, "LivingRoom._nvstream._tcp.local", 33, srvRdata(47984, "livingroom.local"));
+    appendRr(pkt, "livingroom.local", 1, aRdata(192, 168, 1, 77));
+
+    const auto host = detail::parseMoonlightResponse(pkt.data(), pkt.size());
+    REQUIRE(host.has_value());
+    CHECK(host->name == QStringLiteral("LivingRoom"));
+    CHECK(host->address == QStringLiteral("192.168.1.77"));
+}
+
 TEST_CASE("a reply with no address at all is not a host", "[moonlight][discovery]") {
     // Everything but the A record: a name with nowhere to send anything is not
     // a row, and inventing one would put an unreachable host in the list.

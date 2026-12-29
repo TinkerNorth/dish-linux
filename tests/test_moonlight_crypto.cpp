@@ -142,3 +142,13 @@ TEST_CASE("cert helpers reject garbage input", "[moonlight][crypto]") {
     CHECK_FALSE(certSignature("not a pem").has_value());
     CHECK_FALSE(certFingerprintHex("").has_value());
 }
+
+TEST_CASE("randomBytes is fail-closed on null buffers and fills output", "[moonlight][crypto]") {
+    CHECK(randomBytes(nullptr, 0));
+    CHECK_FALSE(randomBytes(nullptr, 16));
+    std::array<std::uint8_t, 32> a{};
+    std::array<std::uint8_t, 32> b{};
+    REQUIRE(randomBytes(a.data(), a.size()));
+    REQUIRE(randomBytes(b.data(), b.size()));
+    CHECK(a != b);
+}

@@ -238,7 +238,7 @@ ColumnLayout {
     }
 
     function clockText(atMs) {
-        return Qt.formatTime(new Date(atMs), "HH:mm:ss");
+        return Qt.formatTime(new Date(atMs), Locale.ShortFormat);
     }
 
     function recordText(record) {

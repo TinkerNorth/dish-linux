@@ -5,7 +5,7 @@
 // injectable gateway seam, so its async FSM can't be unit-driven without
 // sockets. These re-derive the decision rules it composes as pure logic.
 
-#include "core/net/IpLiterals.h"
+#include "source/net/HostAddressParser.h"
 #include "core/reducer/Backoff.h"
 #include "core/reducer/CloseNotify.h"
 #include "core/reducer/RestOutcome.h"

@@ -20,7 +20,7 @@
 #include "core/moonlight/MoonlightTouchDiffer.h"
 #include "core/moonlight/MoonlightTriggerRumble.h"
 #include "core/moonlight/MoonlightWire.h"
-#include "core/moonlight/MoonlightXml.h"
+#include "core/moonlight/MoonlightServerInfo.h"
 #include "core/screen/StreamClock.h"
 #include "core/screen/ViewerLink.h"
 #include "core/thread/LatestValue.h"

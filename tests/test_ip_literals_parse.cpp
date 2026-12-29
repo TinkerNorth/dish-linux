@@ -8,7 +8,7 @@
 // the two are distinguishable: each rejected input would classify as PRIVATE if
 // it parsed at all, so a false answer can only mean the parse refused it.
 
-#include "core/net/IpLiterals.h"
+#include "source/net/HostAddressParser.h"
 
 #include <catch2/catch_test_macros.hpp>
 

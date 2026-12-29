@@ -5,6 +5,8 @@
 
 #include "qml/PlayViewMaps.h"
 
+#include <QCoreApplication>
+#include <QLocale>
 #include <QVariantMap>
 
 namespace dish::qml {
@@ -74,6 +76,23 @@ void AppLibraryViewModel::requestAppArt(const QString& connectionId, const QStri
     if (multiStream_ != nullptr) {
         multiStream_->library().requestAppArt(connectionId, appId, variant);
     }
+}
+
+QString AppLibraryViewModel::formatPlaytime(int minutes) const {
+    if (minutes <= 0) { return {}; }
+    const QLocale locale;
+    if (minutes < 60) {
+        return QCoreApplication::translate("AppLibraryPage", "%1 min")
+            .arg(locale.toString(minutes));
+    }
+    const double hours = static_cast<double>(minutes) / 60.0;
+    return QCoreApplication::translate("AppLibraryPage", "%1 hrs")
+        .arg(locale.toString(hours, 'f', minutes >= 600 ? 0 : 1));
+}
+
+QString AppLibraryViewModel::formatInstallSize(qint64 bytes) const {
+    if (bytes <= 0) { return {}; }
+    return QLocale().formattedDataSize(bytes, 1);
 }
 
 void AppLibraryViewModel::syncModels() {

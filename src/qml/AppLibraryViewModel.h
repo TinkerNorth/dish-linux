@@ -44,6 +44,8 @@ class AppLibraryViewModel : public QObject {
     Q_INVOKABLE QVariantList allAppsFor(const QString& connectionId) const;
     Q_INVOKABLE void requestAppArt(const QString& connectionId, const QString& appId,
                                    const QString& variant = QStringLiteral("cover"));
+    Q_INVOKABLE QString formatPlaytime(int minutes) const;
+    Q_INVOKABLE QString formatInstallSize(qint64 bytes) const;
 
     void syncModels();
     void setTestAppsFor(const QString& connectionId, const QVariantList& apps);

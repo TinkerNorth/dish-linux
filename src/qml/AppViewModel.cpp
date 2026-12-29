@@ -3,6 +3,8 @@
 
 #include "qml/AppViewModel.h"
 
+#include "source/net/DeepLinkCodec.h"
+
 #include "Network/WifiConnectionManager.h"
 #include "Util/Sandbox.h"
 #include "app/AppModel.h"
@@ -386,7 +388,7 @@ void AppViewModel::dispatchActivate(const QString& activationToken) {
 }
 
 void AppViewModel::dispatchDeepLinkUri(const QString& uri, const QString& activationToken) {
-    const auto parsed = reducer::parseDeepLink(uri.toStdString());
+    const auto parsed = net::parseDeepLink(uri.toStdString());
     if (!parsed.has_value()) {
         Q_EMIT showWindowRequested(activationToken);
         return;

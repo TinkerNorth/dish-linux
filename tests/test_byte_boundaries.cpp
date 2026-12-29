@@ -6,7 +6,7 @@
 // bit of a 16-bit word, the top bit of a 32-bit one. These pin behaviour, so they hold before and
 // after the parsers move to unsigned-only bitwise arithmetic.
 
-#include "core/util/Endian.h"
+#include "core/Bits.h"
 #include "core/input/GamepadButtonLayouts.h"
 #include "core/input/UsbHidLayout.h"
 #include "core/input/UsbReportParsers.h"
@@ -20,7 +20,7 @@
 namespace usbparse = dish::input::usbparse;
 namespace usbhid = dish::input::usbhid;
 namespace layout = dish::input::layout;
-namespace util = dish::util;
+namespace bits = dish::bits;
 
 TEST_CASE("a little-endian int16 takes its sign from the high byte alone", "[bytes][usb-parsers]") {
     const std::array<std::uint8_t, 2> zero{0x00, 0x00};
@@ -89,17 +89,17 @@ TEST_CASE("every face button a DualShock 4 byte carries survives its top bit",
 
 TEST_CASE("big-endian words keep their top bit", "[bytes][endian]") {
     const std::array<std::uint8_t, 8> top{0x80, 0x00, 0x00, 0x01, 0xFF, 0x7F, 0x80, 0xFF};
-    CHECK(util::readU16Be(top.data()) == 0x8000U);
-    CHECK(util::readU16Be(top.data() + 4) == 0xFF7FU);
-    CHECK(util::readU32Be(top.data()) == 0x80000001U);
-    CHECK(util::readU32Be(top.data() + 4) == 0xFF7F80FFU);
-    CHECK(util::readU64Be(top.data()) == 0x80000001FF7F80FFULL);
+    CHECK(bits::loadBe16(top.data()) == 0x8000U);
+    CHECK(bits::loadBe16(top.data() + 4) == 0xFF7FU);
+    CHECK(bits::loadBe32(top.data()) == 0x80000001U);
+    CHECK(bits::loadBe32(top.data() + 4) == 0xFF7F80FFU);
+    CHECK(bits::loadBe64(top.data()) == 0x80000001FF7F80FFULL);
 
     std::array<std::uint8_t, 4> out{};
-    util::putU32Be(out.data(), 0x80FF7F01U);
+    bits::storeBe32(out.data(), 0x80FF7F01U);
     CHECK(out == std::array<std::uint8_t, 4>{0x80, 0xFF, 0x7F, 0x01});
     std::array<std::uint8_t, 2> half{};
-    util::putU16Be(half.data(), 0xFF80U);
+    bits::storeBe16(half.data(), 0xFF80U);
     CHECK(half == std::array<std::uint8_t, 2>{0xFF, 0x80});
 }
 

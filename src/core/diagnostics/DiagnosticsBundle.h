@@ -21,7 +21,6 @@
 
 #include "core/diagnostics/DeviceFacts.h"
 #include "core/diagnostics/HostSnapshot.h"
-#include "core/diagnostics/Json.h"
 #include "core/diagnostics/PadLanes.h"
 #include "core/diagnostics/PadTestOutcomes.h"
 #include "core/diagnostics/UsbDescriptors.h"
@@ -121,9 +120,9 @@ struct BundleController {
     std::optional<BundleInput> input;
     std::optional<BundleOutput> output;
     std::optional<BundleBluetooth> bluetooth;
-    // The person's capture of this pad (usb-descriptors-v1), only for the controller their report
-    // names.
-    std::optional<diagnostics::Json> capture;
+    // The person's capture of this pad (usb-descriptors-v1 JSON), only for the controller their
+    // report names.
+    std::optional<std::string> capture;
 };
 
 // One controller slot of a session, as this client asked for it and the host applied it. Each
@@ -202,8 +201,8 @@ struct BundleHost {
     bool speaker = false;
     bool hapticAudio = false;
     std::optional<BundleSession> session;
-    // The host's own document, from its diagnostics route.
-    std::optional<diagnostics::Json> hostSnapshot;
+    // The host's own document (raw UTF-8 JSON), from its diagnostics route.
+    std::optional<std::string> hostSnapshot;
     // What this client already fetched, written when the host's own document is missing.
     std::optional<BundleCapabilities> capabilities;
     std::optional<BundleMoonlightInfo> moonlight;
@@ -253,10 +252,5 @@ struct BundleFacts {
     std::vector<std::string> hostAddresses;
     std::vector<BundleLogEvent> log;
 };
-
-std::string buildDiagnosticsBundle(const BundleFacts& facts);
-
-// "Host 1" for the first host, and so on.
-std::string hostAlias(std::size_t index);
 
 } // namespace dish::composer

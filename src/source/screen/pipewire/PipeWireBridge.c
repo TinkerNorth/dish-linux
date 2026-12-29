@@ -3,6 +3,7 @@
 
 #include "source/screen/pipewire/PipeWireBridge.h"
 
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -52,34 +53,18 @@ uint32_t dish_pw_clamp_probe_timeout_ms(uint32_t requestedMs) {
     return requestedMs;
 }
 
-static bool dish_pw_is_ws(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
+static _Atomic(DishPipeWireExtractSinkNameFn) g_sink_name_extractor = NULL;
+
+void dish_pw_set_metadata_sink_name_extractor(DishPipeWireExtractSinkNameFn fn) {
+    atomic_store_explicit(&g_sink_name_extractor, fn, memory_order_release);
+}
 
 bool dish_pw_extract_metadata_sink_name(const char* jsonValue, char* outName, size_t outSize) {
     if (outName != NULL && outSize > 0U) { outName[0] = '\0'; }
     if (jsonValue == NULL || outName == NULL || outSize < 2U) { return false; }
-
-    const char* key = strstr(jsonValue, "\"name\"");
-    if (key == NULL) { return false; }
-    const char* p = key + 6;
-    while (*p != '\0' && dish_pw_is_ws(*p)) { ++p; }
-    if (*p != ':') { return false; }
-    ++p;
-    while (*p != '\0' && dish_pw_is_ws(*p)) { ++p; }
-    if (*p != '"') { return false; }
-    ++p;
-
-    size_t written = 0U;
-    while (*p != '\0' && *p != '"') {
-        if (*p == '\\' && p[1] != '\0') { ++p; }
-        if (written + 1U < outSize) { outName[written++] = *p; }
-        ++p;
-    }
-    if (*p != '"' || written == 0U) {
-        outName[0] = '\0';
-        return false;
-    }
-    outName[written] = '\0';
-    return true;
+    DishPipeWireExtractSinkNameFn fn =
+        atomic_load_explicit(&g_sink_name_extractor, memory_order_acquire);
+    return (fn != NULL) && fn(jsonValue, outName, outSize);
 }
 
 uint32_t dish_pw_parse_sink_channels(const char* audioChannelsProp, const char* audioPositionProp) {
@@ -122,7 +107,6 @@ uint32_t dish_pw_parse_sink_channels(const char* audioChannelsProp, const char* 
 #include <pipewire/version.h>
 #include <pthread.h>
 #include <spa/param/audio/format-utils.h>
-#include <stdatomic.h>
 #include <time.h>
 
 #if defined(__has_include)

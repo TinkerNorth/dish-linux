@@ -299,3 +299,16 @@ TEST_CASE("option lookup is case-insensitive", "[moonlight][rtsp]") {
     REQUIRE(resp.has_value());
     CHECK(sessionId(*resp) == "ABC");
 }
+
+TEST_CASE("parseDescribeCaps accepts both x-ss-general and x-ml-general encryption prefixes",
+          "[moonlight][rtsp]") {
+    const auto ss = parseDescribeCaps("a=x-ss-general.encryptionSupported:3\r\n"
+                                      "a=x-ss-general.encryptionRequested:1\r\n");
+    CHECK(ss.encryptionSupported == 3U);
+    CHECK(ss.encryptionRequested == 1U);
+
+    const auto ml = parseDescribeCaps("a=x-ml-general.encryptionSupported:5\r\n"
+                                      "a=x-ml-general.encryptionRequested:2\r\n");
+    CHECK(ml.encryptionSupported == 5U);
+    CHECK(ml.encryptionRequested == 2U);
+}

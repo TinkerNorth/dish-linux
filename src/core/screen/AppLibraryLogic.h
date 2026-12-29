@@ -142,44 +142,4 @@ inline bool matchesLibraryFilter(const LibraryItemKey& item, std::string_view qu
     return true;
 }
 
-// Deterministic 1-2 uppercase letter monogram for the typographic fallback card
-// when an app has no cached artwork.
-inline std::string fallbackMonogram(std::string_view title) {
-    std::string out;
-    bool takeNext = true;
-    for (const char ch : title) {
-        const auto uc = static_cast<unsigned char>(ch);
-        if (std::isalnum(uc) != 0) {
-            if (takeNext) {
-                out.push_back(static_cast<char>(std::toupper(uc)));
-                if (out.size() == 2U) { break; }
-                takeNext = false;
-            }
-        } else {
-            takeNext = true;
-        }
-    }
-    if (out.empty()) { return "G"; }
-    return out;
-}
-
-// Validates that raw image bytes begin with PNG, JPEG, or WebP magic bytes
-// (D-104 artwork safety: never pass unverified/HTML/empty bytes to decoders).
-inline bool hasValidArtworkMagicBytes(const std::uint8_t* data, std::size_t size) noexcept {
-    if (data == nullptr || size < 12U) { return false; }
-    // PNG: 89 50 4E 47 0D 0A 1A 0A
-    if (data[0] == 0x89U && data[1] == 0x50U && data[2] == 0x4EU && data[3] == 0x47U &&
-        data[4] == 0x0DU && data[5] == 0x0AU && data[6] == 0x1AU && data[7] == 0x0AU) {
-        return true;
-    }
-    // JPEG: FF D8 FF
-    if (data[0] == 0xFFU && data[1] == 0xD8U && data[2] == 0xFFU) { return true; }
-    // WebP: "RIFF" .... "WEBP"
-    if (data[0] == 'R' && data[1] == 'I' && data[2] == 'F' && data[3] == 'F' && data[8] == 'W' &&
-        data[9] == 'E' && data[10] == 'B' && data[11] == 'P') {
-        return true;
-    }
-    return false;
-}
-
 } // namespace dish::screen

@@ -8,7 +8,6 @@
 #pragma once
 
 #include "core/diagnostics/HostSnapshot.h"
-#include "core/diagnostics/Json.h"
 
 #include <functional>
 #include <map>
@@ -19,17 +18,17 @@
 namespace dish::diagnostics {
 
 // The route's answer as the gateway read it: `snapshot` only when the body was
-// a JSON object of the connection-diagnostics format, already converted.
+// a JSON object of the connection-diagnostics format (raw UTF-8 JSON).
 struct SnapshotFetchReply {
     int status = 0;
     bool timedOut = false;
-    std::optional<Json> snapshot;
+    std::optional<std::string> snapshot;
 };
 
 struct HostSnapshotOutcome {
     SnapshotError error = SnapshotError::Offline;
-    // The host's own document, present only when `error` is None.
-    std::optional<Json> snapshot;
+    // The host's own document as raw UTF-8 JSON, present only when `error` is None.
+    std::optional<std::string> snapshot;
 };
 
 // By the link's key (the connection's id in the app, never anything the bundle writes).

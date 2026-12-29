@@ -92,33 +92,43 @@ if ! git diff --quiet -- translations/; then
 fi
 
 echo
-incomplete=0
-for ts in translations/dish_*.ts; do
-    total=$(grep -c '<message' "$ts" || true)
-    unfinished=$(grep -c 'type="unfinished"' "$ts" || true)
-    printf '%-28s %s/%s translated\n' "$(basename "$ts")" "$((total - unfinished))" "$total"
-    [[ "$unfinished" -eq 0 ]] || incomplete=1
-done
+python3 -I - translations/dish_*.ts <<'PY'
+import os
+import sys
+import xml.etree.ElementTree as ET
 
-if [[ "$incomplete" -ne 0 ]]; then
-    echo
-    echo "Untranslated strings remain. Every catalogue must be complete before"
-    echo "merge: a missing translation is not a blank, it is English shown to"
-    echo "someone who does not read English."
-    echo
-    echo "Sources still needing words (the union across catalogues):"
-    # -B4 spans the <source> above each unfinished <translation>. Written to a
-    # variable rather than piped into head, so a short read cannot SIGPIPE the
-    # script out from under `set -o pipefail`.
-    missing="$(grep -h -B4 'type="unfinished"' translations/dish_*.ts |
-        sed -n 's,.*<source>\(.*\)</source>.*,\1,p' | sort -u || true)"
-    printf '%s\n' "$missing" | sed -n '1,30p' | sed 's,^,  ,'
-    total_missing="$(printf '%s\n' "$missing" | grep -c . || true)"
-    if [[ "$total_missing" -gt 30 ]]; then
-        echo "  … and $((total_missing - 30)) more"
-    fi
-    exit 1
-fi
+incomplete = False
+missing_sources = set()
+for ts_path in sys.argv[1:]:
+    root = ET.parse(ts_path).getroot()
+    messages = root.findall(".//message")
+    unfinished = 0
+    for msg in messages:
+        tr = msg.find("translation")
+        if tr is not None and tr.get("type") == "unfinished":
+            unfinished += 1
+            src = msg.find("source")
+            if src is not None and src.text:
+                missing_sources.add(src.text)
+    total = len(messages)
+    print(f"{os.path.basename(ts_path):<28} {total - unfinished}/{total} translated")
+    if unfinished > 0:
+        incomplete = True
+
+if incomplete:
+    print()
+    print("Untranslated strings remain. Every catalogue must be complete before")
+    print("merge: a missing translation is not a blank, it is English shown to")
+    print("someone who does not read English.")
+    print()
+    print("Sources still needing words (the union across catalogues):")
+    ordered = sorted(missing_sources)
+    for src in ordered[:30]:
+        print(f"  {src}")
+    if len(ordered) > 30:
+        print(f"  … and {len(ordered) - 30} more")
+    sys.exit(1)
+PY
 
 echo
 echo "Translation catalogues are in sync, and every catalogue is complete."

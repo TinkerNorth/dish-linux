@@ -3,39 +3,29 @@
 
 #include "core/net/WakeOnLan.h"
 
+#include <sodium.h>
+
 #include <cstring>
 
 namespace dish::net {
 
-namespace {
-
-std::optional<std::uint8_t> hexNibble(char c) noexcept {
-    if (c >= '0' && c <= '9') { return static_cast<std::uint8_t>(c - '0'); }
-    if (c >= 'a' && c <= 'f') { return static_cast<std::uint8_t>(10 + (c - 'a')); }
-    if (c >= 'A' && c <= 'F') { return static_cast<std::uint8_t>(10 + (c - 'A')); }
-    return std::nullopt;
-}
-
-} // namespace
-
 std::optional<MacBytes> parseMacAddress(std::string_view text) noexcept {
-    std::array<std::uint8_t, 12> nibbles{};
-    std::size_t count = 0U;
-    for (const char c : text) {
-        if (c == ':' || c == '-' || c == '.' || c == ' ') { continue; }
-        const auto n = hexNibble(c);
-        if (!n.has_value() || count >= 12U) { return std::nullopt; }
-        nibbles[count++] = *n;
+    while (!text.empty() &&
+           (text.back() == ':' || text.back() == '-' || text.back() == '.' || text.back() == ' ')) {
+        text.remove_suffix(1U);
     }
-    if (count != 12U) { return std::nullopt; }
-
     MacBytes mac{};
+    std::size_t binLen = 0U;
+    const char* hexEnd = nullptr;
+    if (sodium_hex2bin(mac.data(), mac.size(), text.data(), text.size(), ":-. ", &binLen,
+                       &hexEnd) != 0 ||
+        binLen != kMacAddressBytes || hexEnd != text.data() + text.size()) {
+        return std::nullopt;
+    }
+
     bool allZero = true;
     bool allFf = true;
-    for (std::size_t i = 0; i < kMacAddressBytes; ++i) {
-        const auto b = static_cast<std::uint8_t>((static_cast<unsigned>(nibbles[i * 2U]) << 4U) |
-                                                 static_cast<unsigned>(nibbles[(i * 2U) + 1U]));
-        mac[i] = b;
+    for (const std::uint8_t b : mac) {
         if (b != 0x00U) { allZero = false; }
         if (b != 0xFFU) { allFf = false; }
     }

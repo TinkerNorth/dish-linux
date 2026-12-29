@@ -8,7 +8,6 @@
 #pragma once
 
 #include "composer/QtTimerScheduler.h"
-#include "core/diagnostics/Json.h"
 #include "core/diagnostics/ReportCapture.h"
 #include "core/diagnostics/UsbDescriptors.h"
 #include "core/ports/IClock.h"
@@ -21,6 +20,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace dish::composer {
@@ -71,8 +71,8 @@ class CaptureModeCoordinator : public QObject {
     std::optional<diagnostics::CaptureProgress> controllerCaptureProgress() const noexcept {
         return captureProgress_;
     }
-    std::optional<diagnostics::Json> captureJsonFor(const QString& slotId,
-                                                    const QString& reportSlotId) const;
+    std::optional<std::string> captureJsonFor(const QString& slotId,
+                                              const QString& reportSlotId) const;
 
   Q_SIGNALS:
     void rawInputCaptured(const QString& slotId, int kind, int index, int value);

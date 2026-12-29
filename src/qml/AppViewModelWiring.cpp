@@ -202,7 +202,7 @@ void fetchConnectionSnapshot(dish::AppModel* model, const QString& key, int time
 DiagnosticsBundleInputs gatherDiagnosticsBundleInputs(
     const dish::AppModel* model, const composer::DiagnosticsSessionCoordinator* session,
     const QString& appVersion,
-    std::function<std::optional<diagnostics::Json>(const QString&, const QString&)> captureFor) {
+    std::function<std::optional<std::string>(const QString&, const QString&)> captureFor) {
     DiagnosticsBundleInputs in;
     in.appVersion = appVersion;
     if (model == nullptr) { return in; }

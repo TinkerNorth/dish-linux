@@ -37,32 +37,11 @@ Rectangle {
         drawerPlayBtn.forceActiveFocus(Qt.TabFocusReason);
     }
 
-    function formatPlaytime(minutes) {
-        const m = Number(minutes || 0);
-        if (m <= 0)
-            return "";
-        if (m < 60)
-            return qsTranslate("AppLibraryPage", "%1 min").arg(m);
-        const hours = (m / 60.0).toFixed(m >= 600 ? 0 : 1);
-        return qsTranslate("AppLibraryPage", "%1 hrs").arg(hours);
-    }
-
     function formatLastPlayed(epochSec) {
         const sec = Number(epochSec || 0);
         if (sec <= 0)
             return "";
         return Qt.formatDate(new Date(sec * 1000), Locale.ShortFormat);
-    }
-
-    function formatInstallSize(bytes) {
-        const b = Number(bytes || 0);
-        if (b <= 0)
-            return "";
-        const gb = b / (1024 * 1024 * 1024);
-        if (gb >= 1.0)
-            return qsTranslate("AppLibraryPage", "%1 GB").arg(gb.toFixed(gb >= 10.0 ? 0 : 1));
-        const mb = Math.max(1, Math.round(b / (1024 * 1024)));
-        return qsTranslate("AppLibraryPage", "%1 MB").arg(mb);
     }
 
     visible: detailDrawer.detailOpen && detailDrawer.selectedApp !== null
@@ -165,10 +144,12 @@ Rectangle {
                         const parts = [];
                         if (detailDrawer.selectedSourceName.length > 0)
                             parts.push(detailDrawer.selectedSourceName);
-                        const pt = detailDrawer.formatPlaytime(detailDrawer.selectedApp.playtimeMinutes);
+                        const pt = App.library.formatPlaytime(
+                            Math.round(Number(detailDrawer.selectedApp.playtimeMinutes || 0)));
                         if (pt.length > 0)
                             parts.push(pt);
-                        const sz = detailDrawer.formatInstallSize(detailDrawer.selectedApp.sizeOnDiskBytes);
+                        const sz = App.library.formatInstallSize(
+                            Math.round(Number(detailDrawer.selectedApp.sizeOnDiskBytes || 0)));
                         if (sz.length > 0)
                             parts.push(sz);
                         const lp = detailDrawer.formatLastPlayed(detailDrawer.selectedApp.lastPlayed);

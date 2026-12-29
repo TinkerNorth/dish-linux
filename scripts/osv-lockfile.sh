@@ -76,13 +76,17 @@ pins=(
     "https://github.com/catchorg/Catch2 ${catch2_commit}"
 )
 
-entries=()
+resolved=()
 for line in "${pins[@]}"; do
     url="${line%% *}"
     pin="${line#* }"
     commit=$(resolve_commit "${url}" "${pin}")
     [[ "${commit}" =~ ^[0-9a-f]{40}$ ]] || fail "pin '${pin}' does not resolve in ${url}"
-    entries+=("{\"package\":{\"name\":\"${url}\",\"commit\":\"${commit}\"}}")
+    resolved+=("${url}" "${commit}")
 done
-joined=$(IFS=,; echo "${entries[*]}")
-printf '{"results":[{"packages":[%s]}]}\n' "${joined}"
+python3 -I -c '
+import json, sys
+args = sys.argv[1:]
+pkgs = [{"package": {"name": args[i], "commit": args[i + 1]}} for i in range(0, len(args), 2)]
+print(json.dumps({"results": [{"packages": pkgs}]}, separators=(",", ":")))
+' "${resolved[@]}"

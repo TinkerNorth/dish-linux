@@ -4,33 +4,24 @@
 #include "source/net/PeerLinkProbe.h"
 
 #include "core/model/Protocol.h"
-#include "source/screen/ScreenMediaSocket.h"
 
 #include <QDir>
 #include <QHostAddress>
 #include <QNetworkInterface>
-
-#include <arpa/inet.h>
-#include <sys/socket.h>
-#include <unistd.h>
+#include <QUdpSocket>
 
 namespace dish::source::network {
 
 QString detectLinkTypeForPeer(const QString& peerIp) {
-    const auto peer = source::screen::makeIpv4Peer(peerIp.toStdString(), proto::kDefaultScreenPort);
-    if (!peer.has_value()) { return QStringLiteral("wifi"); }
+    // Pre-parse to QHostAddress (never pass QString to connectToHost, which
+    // would trigger async DNS!) so UDP connect resolves the route synchronously.
+    QHostAddress peerAddr;
+    if (!peerAddr.setAddress(peerIp)) { return QStringLiteral("wifi"); }
 
-    const int probeSock = ::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, IPPROTO_UDP);
-    if (probeSock < 0) { return QStringLiteral("wifi"); }
-    QHostAddress localAddr;
-    if (::connect(probeSock, reinterpret_cast<const sockaddr*>(&*peer), sizeof(*peer)) == 0) {
-        sockaddr_in local{};
-        socklen_t len = sizeof(local);
-        if (::getsockname(probeSock, reinterpret_cast<sockaddr*>(&local), &len) == 0) {
-            localAddr = QHostAddress(ntohl(local.sin_addr.s_addr));
-        }
-    }
-    ::close(probeSock);
+    QUdpSocket probeSock;
+    probeSock.connectToHost(peerAddr, proto::kDefaultScreenPort);
+    if (probeSock.state() != QAbstractSocket::ConnectedState) { return QStringLiteral("wifi"); }
+    const QHostAddress localAddr = probeSock.localAddress();
     if (localAddr.isNull()) { return QStringLiteral("wifi"); }
 
     const QList<QNetworkInterface> ifaces = QNetworkInterface::allInterfaces();

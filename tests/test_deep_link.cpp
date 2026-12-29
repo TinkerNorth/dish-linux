@@ -5,17 +5,19 @@
 // .desktop quicklist actions, and CLI launch arguments.
 
 #include "core/reducer/DeepLink.h"
+#include "source/net/DeepLinkCodec.h"
 
 #include <catch2/catch_test_macros.hpp>
 
-#include <string>
-#include <vector>
+#include <QStringList>
 
+#include <string>
+
+using dish::net::parseDeepLink;
+using dish::net::parseLaunchArgs;
 using dish::reducer::DeepLink;
 using dish::reducer::DeepLinkTarget;
-using dish::reducer::parseDeepLink;
 using dish::reducer::parseDesktopAction;
-using dish::reducer::parseLaunchArgs;
 
 TEST_CASE("parseDeepLink: accepts all allowlisted static destinations", "[deeplink]") {
     const auto empty = parseDeepLink("dish://");
@@ -221,22 +223,26 @@ TEST_CASE("parseDesktopAction: allowlists quicklist actions only", "[deeplink]")
 }
 
 TEST_CASE("parseLaunchArgs: parses --background and optional dish:// URI", "[deeplink]") {
-    const auto plain = parseLaunchArgs({"dish"});
+    const auto plain = parseLaunchArgs(QStringList{QStringLiteral("dish")});
     CHECK_FALSE(plain.startInBackground);
     CHECK(plain.rawUri.empty());
     CHECK_FALSE(plain.deepLink.has_value());
 
-    const auto bg = parseLaunchArgs({"dish", "--background"});
+    const auto bg =
+        parseLaunchArgs(QStringList{QStringLiteral("dish"), QStringLiteral("--background")});
     CHECK(bg.startInBackground);
     CHECK(bg.rawUri.empty());
 
-    const auto uri = parseLaunchArgs({"dish", "dish://diagnostics"});
+    const auto uri =
+        parseLaunchArgs(QStringList{QStringLiteral("dish"), QStringLiteral("dish://diagnostics")});
     CHECK_FALSE(uri.startInBackground);
     CHECK(uri.rawUri == "dish://diagnostics");
     REQUIRE(uri.deepLink.has_value());
     CHECK(uri.deepLink->target == DeepLinkTarget::Diagnostics);
 
-    const auto both = parseLaunchArgs({"dish", "--unknown", "--background", "dish://scan"});
+    const auto both =
+        parseLaunchArgs(QStringList{QStringLiteral("dish"), QStringLiteral("--unknown"),
+                                    QStringLiteral("--background"), QStringLiteral("dish://scan")});
     CHECK(both.startInBackground);
     CHECK(both.rawUri == "dish://scan");
     REQUIRE(both.deepLink.has_value());

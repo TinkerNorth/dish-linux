@@ -4,8 +4,10 @@
 #include "source/moonlight/MoonlightPairingFlow.h"
 
 #include "core/moonlight/MoonlightPairingCrypto.h"
-#include "core/moonlight/MoonlightXml.h"
+#include "source/moonlight/MoonlightXmlParser.h"
 #include "source/moonlight/MoonlightLog.h"
+
+#include <sodium.h>
 
 #include <array>
 #include <cstdint>
@@ -49,12 +51,11 @@ void MoonlightPairingFlow::start(const QString& hostUuid, const QString& address
     std::array<std::uint8_t, 16> salt{};
     std::array<std::uint8_t, 16> challenge{};
     std::array<std::uint8_t, 16> secret{};
-    std::uint32_t pinRandom = 0;
-    if (!fillRandom(salt) || !fillRandom(challenge) || !fillRandom(secret) ||
-        !mooncrypto::randomBytes(reinterpret_cast<std::uint8_t*>(&pinRandom), sizeof(pinRandom))) {
+    if (!fillRandom(salt) || !fillRandom(challenge) || !fillRandom(secret)) {
         fail(QStringLiteral("crypto"));
         return;
     }
+    const std::uint32_t pinRandom = randombytes_uniform(10000U);
     pin_ = QString::fromStdString(moonpair::pinFromRandom(pinRandom));
     session_ = std::make_unique<moonpair::PairingSession>(clientCertPem.toStdString(),
                                                           clientKeyPem.toStdString(), salt,

@@ -8,9 +8,9 @@
 #include <openssl/bio.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
-#include <openssl/rand.h>
 #include <openssl/rsa.h>
 #include <openssl/x509.h>
+#include <sodium.h>
 
 #include <cstring>
 #include <memory>
@@ -78,7 +78,10 @@ std::array<std::uint8_t, kSha256Size> sha256(const std::uint8_t* data, std::size
 }
 
 bool randomBytes(std::uint8_t* out, std::size_t len) {
-    return RAND_bytes(out, static_cast<int>(len)) == 1;
+    if (len == 0) { return true; }
+    if (out == nullptr) { return false; }
+    randombytes_buf(out, len);
+    return true;
 }
 
 std::array<std::uint8_t, kAesKeySize>

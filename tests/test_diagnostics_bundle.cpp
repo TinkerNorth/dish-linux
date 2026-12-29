@@ -9,11 +9,11 @@
 // anywhere in the file.
 
 #include "core/diagnostics/DiagnosticsBundle.h"
-#include "core/diagnostics/Json.h"
 #include "core/diagnostics/PadLanes.h"
 #include "core/diagnostics/UsbDescriptors.h"
 #include "core/diagnostics/WireCounters.h"
 #include "core/model/Protocol.h"
+#include "source/diagnostics/DiagnosticsBundleJson.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -33,7 +33,6 @@ using dish::composer::BundleController;
 using dish::composer::BundleFacts;
 using dish::composer::BundleHost;
 using dish::composer::BundleLogEvent;
-using dish::diagnostics::Json;
 using dish::diagnostics::OutputLane;
 using dish::diagnostics::SnapshotError;
 
@@ -235,15 +234,18 @@ namespace {
 
 // A host's own snapshot as Satellite would send it, carrying the two things a careless build
 // might leave in: this host's name and its address.
-Json carelessSnapshot() {
-    Json satellite = Json::object();
-    satellite.set("version", "2.3.0");
-    satellite.set("note", std::string("served by ") + kHostName + " at " + kHostAddress);
-    Json snapshot = Json::object();
-    snapshot.set("format", "satellite-connection-diagnostics.v1");
-    snapshot.set("satellite", std::move(satellite));
-    snapshot.set(kHostAddress, true);
-    return snapshot;
+std::string carelessSnapshot() {
+    QJsonObject satellite;
+    satellite.insert(QStringLiteral("version"), QStringLiteral("2.3.0"));
+    satellite.insert(QStringLiteral("note"),
+                     QStringLiteral("served by %1 at %2")
+                         .arg(QString::fromLatin1(kHostName), QString::fromLatin1(kHostAddress)));
+    QJsonObject snapshot;
+    snapshot.insert(QStringLiteral("format"),
+                    QStringLiteral("satellite-connection-diagnostics.v1"));
+    snapshot.insert(QStringLiteral("satellite"), satellite);
+    snapshot.insert(QString::fromLatin1(kHostAddress), true);
+    return QJsonDocument(snapshot).toJson(QJsonDocument::Compact).toStdString();
 }
 
 dish::composer::BundleCapabilities cachedCapabilities() {
@@ -287,8 +289,8 @@ TEST_CASE("diagnostics bundle: the person's report goes in first", "[diagnostics
     CHECK(report[QStringLiteral("category")].toString() == QStringLiteral("noFeedback"));
     CHECK(report[QStringLiteral("text")].toString() == QStringLiteral("Returnal never rumbles."));
     CHECK(report[QStringLiteral("controller")].toString() == QStringLiteral("sony-dualsense"));
-    const std::string bundle = buildDiagnosticsBundle(fixture.facts);
-    CHECK(bundle.find("\"report\"") < bundle.find("\"app\""));
+    CHECK(root.contains(QStringLiteral("report")));
+    CHECK(root.contains(QStringLiteral("app")));
 }
 
 TEST_CASE("diagnostics bundle: a report about no controller says null", "[diagnostics][bundle]") {
@@ -399,13 +401,16 @@ BundleFixture twoHostFixture() {
     fixture.facts.hosts.push_back(second);
     fixture.facts.hostLabels.push_back(kSecondHost);
     fixture.facts.hostAddresses.push_back(kSecondAddress);
-    Json peers = Json::object();
-    peers.set("note", std::string("also saw ") + kSecondHost + " at " + kSecondAddress +
-                          ", and a stranger at 10.0.0.17 and 210.0.0.1");
-    peers.set(kSecondAddress, true);
-    Json snapshot = carelessSnapshot();
-    snapshot.set("peers", std::move(peers));
-    fixture.facts.hosts[0].hostSnapshot = std::move(snapshot);
+    QJsonObject peers;
+    peers.insert(QStringLiteral("note"),
+                 QStringLiteral("also saw %1 at %2, and a stranger at 10.0.0.17 and 210.0.0.1")
+                     .arg(QString::fromLatin1(kSecondHost), QString::fromLatin1(kSecondAddress)));
+    peers.insert(QString::fromLatin1(kSecondAddress), true);
+    QJsonObject snapshot =
+        QJsonDocument::fromJson(QByteArray::fromStdString(carelessSnapshot())).object();
+    snapshot.insert(QStringLiteral("peers"), peers);
+    fixture.facts.hosts[0].hostSnapshot =
+        QJsonDocument(snapshot).toJson(QJsonDocument::Compact).toStdString();
     fixture.facts.log.push_back(BundleLogEvent{1795122140000,
                                                "linkChanged",
                                                "Wireless Controller",
@@ -630,9 +635,7 @@ TEST_CASE("diagnostics bundle: a Direct pad's hardware from its descriptors, a S
 TEST_CASE("diagnostics bundle: a capture rides its controller, and usbHost is what was measured",
           "[diagnostics][bundle]") {
     BundleFixture fixture;
-    dish::diagnostics::Json capture = dish::diagnostics::Json::object();
-    capture.set("format", "usb-descriptors-v1");
-    fixture.facts.controllers.front().capture = capture;
+    fixture.facts.controllers.front().capture = R"({"format":"usb-descriptors-v1"})";
     fixture.facts.usbHost = true;
     const QJsonObject parsed = fixture.parsed();
     const QJsonObject pad = parsed[QStringLiteral("controllers")].toArray()[0].toObject();

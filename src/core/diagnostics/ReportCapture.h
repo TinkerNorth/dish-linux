@@ -9,7 +9,6 @@
 
 #pragma once
 
-#include "core/diagnostics/Json.h"
 #include "core/diagnostics/UsbDescriptors.h"
 
 #include <array>
@@ -138,10 +137,5 @@ struct RestReport {
 // first, read now, taken off the wall clock's now.
 std::vector<RestReport> restReportsOf(const std::vector<CapturedReport>& kept,
                                       std::int64_t loopClockNowMs, std::int64_t wallClockNowMs);
-
-// `capture` for the pad the person picked: the hex of its 18-byte device descriptor and of every
-// configuration in index order, its strings by role (never the serial number), its report
-// descriptor and the reports at rest. A field the platform could not read is null.
-Json captureJson(const UsbHardwareFacts& hardware, const std::vector<RestReport>& reports);
 
 } // namespace dish::diagnostics

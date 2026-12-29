@@ -8,6 +8,8 @@
 #include "core/model/Protocol.h"
 #include "architecture/TrackedMutex.h"
 
+#include <QCommandLineOption>
+#include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QFile>
 #include <QJsonArray>
@@ -139,116 +141,105 @@ const char* pumpName(const Options& o) {
     return o.pump.wait == dish::input::pump::WaitStrategy::Spin ? "spin" : "timer";
 }
 
-void printUsage(std::ostream& out) {
-    out << "usage: bench_input_path [options]\n"
-           "  --mode synthetic|vigem  synthetic (default) publishes into the processor; vigem\n"
-           "                          is Windows-only and reports that it is not available here\n"
-           "  --rate <hz>             pad A and the DualSense (default 1000)\n"
-           "  --secs <s>              seconds per run (default 3)\n"
-           "  --reps <n>              interleaved repetitions after a discarded warm-up; the rep\n"
-           "                          whose p99.9 is the median is reported (default 3)\n"
-           "  --mic-hz <hz>           S5's mic frames per second (default 50)\n"
-           "  --scenarios <list>      comma-separated subset of S1..S7 (default all)\n"
-           "  --receiver spin|block   how a measured session's loopback satellite waits for a\n"
-           "                          datagram: spinning (default) or blocked in recvfrom\n"
-           "  --pump timer|spin       how the SDL thread waits between pump cycles (default "
-           "timer)\n"
-           "  --pump-us <us>          the SDL thread's pump period (default 500)\n"
-           "  --json <path>           also write the results, settings and machine as JSON\n"
-           "  --csv <path>            also write the result rows as CSV\n"
-           "  --smoke                 every scenario for 0.2 s, one rep, no warm-up; the exit\n"
-           "                          code is the harness's own accounting, never a latency\n"
-           "  --help                  this text\n"
-           "Every producer paces to absolute deadlines: clock_nanosleep to 300 us before each\n"
-           "deadline, then a spin.\n";
-}
-
-template <typename T> bool parseNumber(const std::string& text, T& out) {
-    const char* first = text.c_str();
-    const char* last = first + text.size();
+template <typename T> bool parseNumber(const QString& text, T& out) {
+    const QByteArray utf8 = text.toUtf8();
+    const char* first = utf8.constData();
+    const char* last = first + utf8.size();
     const auto [ptr, ec] = std::from_chars(first, last, out);
     return ec == std::errc{} && ptr == last;
 }
 
-std::vector<std::string> splitList(std::string_view text) {
-    std::vector<std::string> out;
-    std::size_t start = 0;
-    while (start <= text.size()) {
-        const std::size_t comma = text.find(',', start);
-        const std::size_t stop = comma == std::string_view::npos ? text.size() : comma;
-        if (stop > start) { out.emplace_back(text.substr(start, stop - start)); }
-        if (comma == std::string_view::npos) { break; }
-        start = comma + 1;
-    }
-    return out;
-}
+std::optional<Options> parseOptions(const QStringList& args, QString& helpOut) {
+    QCommandLineParser parser;
+    parser.setApplicationDescription(QStringLiteral(
+        "Every producer paces to absolute deadlines: clock_nanosleep to 300 us before each\n"
+        "deadline, then a spin."));
+    const QCommandLineOption helpOpt = parser.addHelpOption();
+    const QCommandLineOption modeOpt(QStringLiteral("mode"),
+                                     QStringLiteral("synthetic (default) or vigem"),
+                                     QStringLiteral("synthetic|vigem"));
+    const QCommandLineOption rateOpt(QStringLiteral("rate"), QStringLiteral("pad A rate in Hz"),
+                                     QStringLiteral("hz"));
+    const QCommandLineOption secsOpt(QStringLiteral("secs"), QStringLiteral("seconds per run"),
+                                     QStringLiteral("s"));
+    const QCommandLineOption repsOpt(QStringLiteral("reps"), QStringLiteral("repetitions"),
+                                     QStringLiteral("n"));
+    const QCommandLineOption micOpt(QStringLiteral("mic-hz"), QStringLiteral("S5 mic frames/sec"),
+                                    QStringLiteral("hz"));
+    const QCommandLineOption scenOpt(QStringLiteral("scenarios"),
+                                     QStringLiteral("comma-separated subset of S1..S7"),
+                                     QStringLiteral("list"));
+    const QCommandLineOption recvOpt(QStringLiteral("receiver"), QStringLiteral("spin or block"),
+                                     QStringLiteral("spin|block"));
+    const QCommandLineOption pumpOpt(QStringLiteral("pump"), QStringLiteral("timer or spin"),
+                                     QStringLiteral("timer|spin"));
+    const QCommandLineOption pumpUsOpt(QStringLiteral("pump-us"), QStringLiteral("SDL pump period"),
+                                       QStringLiteral("us"));
+    const QCommandLineOption jsonOpt(QStringLiteral("json"), QStringLiteral("write JSON output"),
+                                     QStringLiteral("path"));
+    const QCommandLineOption csvOpt(QStringLiteral("csv"), QStringLiteral("write CSV output"),
+                                    QStringLiteral("path"));
+    const QCommandLineOption smokeOpt(QStringLiteral("smoke"),
+                                      QStringLiteral("0.2 s, one rep, no warm-up"));
+    parser.addOptions({modeOpt, rateOpt, secsOpt, repsOpt, micOpt, scenOpt, recvOpt, pumpOpt,
+                       pumpUsOpt, jsonOpt, csvOpt, smokeOpt});
+    helpOut = parser.helpText();
 
-// Applies one flag; false on an unknown flag, a missing value or a value out of range.
-bool applyFlag(Options& o, std::string_view flag, const std::function<const char*()>& value) {
-    if (flag == "--help") {
-        o.help = true;
-        return true;
+    if (!parser.parse(args) || !parser.positionalArguments().isEmpty()) {
+        std::cerr << "bench_input_path: " << parser.errorText().toStdString() << "\n";
+        return std::nullopt;
     }
-    if (flag == "--smoke") {
-        o.smoke = true;
-        return true;
-    }
-    const char* v = value();
-    if (v == nullptr) { return false; }
-    const std::string_view text(v);
-    if (flag == "--mode") {
-        if (text != "synthetic" && text != "vigem") { return false; }
-        o.mode = text == "vigem" ? Mode::Vigem : Mode::Synthetic;
-        return true;
-    }
-    if (flag == "--receiver") {
-        if (text != "spin" && text != "block") { return false; }
-        o.spinReceivers = text == "spin";
-        return true;
-    }
-    if (flag == "--pump") {
-        if (text != "timer" && text != "spin") { return false; }
-        o.pump.wait = text == "spin" ? dish::input::pump::WaitStrategy::Spin
-                                     : dish::input::pump::WaitStrategy::Timer;
-        return true;
-    }
-    if (flag == "--pump-us") {
-        int periodUs = 0;
-        if (!parseNumber(std::string(text), periodUs) || periodUs <= 0) { return false; }
-        o.pump.period = dish::input::pump::policyFromSettings(false, periodUs).period;
-        return true;
-    }
-    if (flag == "--rate") { return parseNumber(std::string(text), o.rateHz) && o.rateHz > 0.0; }
-    if (flag == "--secs") { return parseNumber(std::string(text), o.secs) && o.secs > 0.0; }
-    if (flag == "--reps") { return parseNumber(std::string(text), o.reps) && o.reps > 0; }
-    if (flag == "--mic-hz") { return parseNumber(std::string(text), o.micHz) && o.micHz > 0.0; }
-    if (flag == "--scenarios") {
-        o.scenarios = splitList(text);
-        return !o.scenarios.empty();
-    }
-    if (flag == "--json") {
-        o.json = std::string(text);
-        return true;
-    }
-    if (flag == "--csv") {
-        o.csv = std::string(text);
-        return true;
-    }
-    return false;
-}
 
-std::optional<Options> parseOptions(int argc, char** argv) {
     Options o;
-    for (int i = 1; i < argc; ++i) {
-        const std::string_view flag(argv[i]);
-        const auto value = [&i, argc, argv]() -> const char* {
-            return i + 1 < argc ? argv[++i] : nullptr;
-        };
-        if (!applyFlag(o, flag, value)) {
-            std::cerr << "bench_input_path: bad option " << flag << "\n";
+    if (parser.isSet(helpOpt)) {
+        o.help = true;
+        return o;
+    }
+    o.smoke = parser.isSet(smokeOpt);
+    if (parser.isSet(modeOpt)) {
+        const QString v = parser.value(modeOpt);
+        if (v != QLatin1String("synthetic") && v != QLatin1String("vigem")) { return std::nullopt; }
+        o.mode = v == QLatin1String("vigem") ? Mode::Vigem : Mode::Synthetic;
+    }
+    if (parser.isSet(recvOpt)) {
+        const QString v = parser.value(recvOpt);
+        if (v != QLatin1String("spin") && v != QLatin1String("block")) { return std::nullopt; }
+        o.spinReceivers = v == QLatin1String("spin");
+    }
+    if (parser.isSet(pumpOpt)) {
+        const QString v = parser.value(pumpOpt);
+        if (v != QLatin1String("timer") && v != QLatin1String("spin")) { return std::nullopt; }
+        o.pump.wait = v == QLatin1String("spin") ? dish::input::pump::WaitStrategy::Spin
+                                                 : dish::input::pump::WaitStrategy::Timer;
+    }
+    if (parser.isSet(pumpUsOpt)) {
+        int periodUs = 0;
+        if (!parseNumber(parser.value(pumpUsOpt), periodUs) || periodUs <= 0) {
             return std::nullopt;
         }
+        o.pump.period = dish::input::pump::policyFromSettings(false, periodUs).period;
     }
+    if (parser.isSet(rateOpt) && (!parseNumber(parser.value(rateOpt), o.rateHz) || o.rateHz <= 0)) {
+        return std::nullopt;
+    }
+    if (parser.isSet(secsOpt) && (!parseNumber(parser.value(secsOpt), o.secs) || o.secs <= 0)) {
+        return std::nullopt;
+    }
+    if (parser.isSet(repsOpt) && (!parseNumber(parser.value(repsOpt), o.reps) || o.reps <= 0)) {
+        return std::nullopt;
+    }
+    if (parser.isSet(micOpt) && (!parseNumber(parser.value(micOpt), o.micHz) || o.micHz <= 0)) {
+        return std::nullopt;
+    }
+    if (parser.isSet(scenOpt)) {
+        for (const QString& item :
+             parser.value(scenOpt).split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+            o.scenarios.push_back(item.toStdString());
+        }
+        if (o.scenarios.empty()) { return std::nullopt; }
+    }
+    if (parser.isSet(jsonOpt)) { o.json = parser.value(jsonOpt).toStdString(); }
+    if (parser.isSet(csvOpt)) { o.csv = parser.value(csvOpt).toStdString(); }
     if (o.smoke) {
         o.secs = kSmokeSecs;
         o.reps = 1;
@@ -1225,21 +1216,22 @@ void printBanner(std::ostream& out, const Options& o) {
 namespace {
 
 int runBench(int argc, char** argv) {
-    const std::optional<Options> parsed = parseOptions(argc, argv);
+    QCoreApplication app(argc, argv);
+    QString helpText;
+    const std::optional<Options> parsed = parseOptions(QCoreApplication::arguments(), helpText);
     if (!parsed.has_value()) {
-        printUsage(std::cerr);
+        std::cerr << helpText.toStdString();
         return kExitUsage;
     }
     const Options& options = *parsed;
     if (options.help) {
-        printUsage(std::cout);
+        std::cout << helpText.toStdString();
         return 0;
     }
     if (sodium_init() < 0) {
         std::cerr << "bench_input_path: libsodium failed to initialise\n";
         return kExitHarness;
     }
-    QCoreApplication app(argc, argv);
     dt::setThreadRole(dt::ThreadRole::Gui);
     printBanner(std::cout, options);
     const Report report = options.mode == Mode::Vigem ? runVigem() : runSynthetic(options);

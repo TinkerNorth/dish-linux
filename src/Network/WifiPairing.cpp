@@ -6,10 +6,10 @@
 #include "Network/WifiConnectionHelpers.h"
 
 #include "Network/PairingOutcome.h"
-#include "core/net/IpLiterals.h"
 #include "core/net/Tofu.h"
 #include "core/reducer/ReversePairing.h"
 #include "source/http/SatelliteTlsVerifier.h"
+#include "source/net/HostAddressParser.h"
 
 #include <QAbstractSocket>
 #include <QDateTime>
@@ -18,8 +18,9 @@
 #include <QTimer>
 #include <QtGlobal>
 
+#include <sodium.h>
+
 #include <algorithm>
-#include <random>
 #include <variant>
 
 namespace dish::net {
@@ -639,9 +640,10 @@ void WifiConnectionManager::endPairingRequest(const QString& id,
 // The value is random but the shape is fixed by the pure formatter, so the displayed PIN is always
 // exactly 4 digits. Retrying avoids repeating the immediately preceding code.
 QString WifiConnectionManager::drawReversePin(const QString& avoid) {
-    std::random_device rd;
     for (int attempt = 0; attempt < 16; ++attempt) {
-        const QString candidate = QString::fromStdString(reducer::formatReversePin(rd()));
+        const std::uint32_t raw =
+            randombytes_uniform(static_cast<std::uint32_t>(reducer::kReversePinModulus));
+        const QString candidate = QString::fromStdString(reducer::formatReversePin(raw));
         if (avoid.isEmpty() || candidate != avoid) { return candidate; }
     }
     // Deterministic fallback guaranteeing a distinct 4-digit code if the RNG ever collided.

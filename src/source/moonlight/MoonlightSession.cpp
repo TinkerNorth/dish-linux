@@ -10,7 +10,7 @@
 #include "core/moonlight/MoonlightButtonMap.h"
 #include "core/moonlight/MoonlightPairingCrypto.h"
 #include "core/moonlight/MoonlightProtocol.h"
-#include "core/moonlight/MoonlightXml.h"
+#include "source/moonlight/MoonlightXmlParser.h"
 #include "source/moonlight/MoonlightLog.h"
 #include "source/screen/ScreenMediaSocket.h"
 

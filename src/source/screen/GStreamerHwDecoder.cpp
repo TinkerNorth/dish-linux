@@ -10,6 +10,7 @@
 
 #include <array>
 #include <atomic>
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -17,6 +18,7 @@
 #include <mutex>
 #include <new>
 #include <optional>
+#include <system_error>
 
 namespace dish::source::screen {
 
@@ -637,30 +639,11 @@ std::uint64_t parseGstDmaBufModifier(const char* drmFormat) noexcept {
     if (colon == nullptr || colon[1] == '\0') { return kDrmFormatModInvalid; }
     const char* p = colon + 1;
     if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) { p += 2; }
-    if (*p == '\0') { return kDrmFormatModInvalid; }
+    const std::size_t len = std::strlen(p);
+    if (len == 0U || len > 16U) { return kDrmFormatModInvalid; }
     std::uint64_t value = 0ULL;
-    std::size_t digits = 0U;
-    while (*p != '\0') {
-        const char c = *p++;
-        std::uint64_t nibble = 0ULL;
-        if (c >= '0' && c <= '9') {
-            nibble = static_cast<std::uint64_t>(static_cast<unsigned char>(c)) -
-                     static_cast<std::uint64_t>('0');
-        } else if (c >= 'a' && c <= 'f') {
-            nibble =
-                std::uint64_t{10U} + (static_cast<std::uint64_t>(static_cast<unsigned char>(c)) -
-                                      static_cast<std::uint64_t>('a'));
-        } else if (c >= 'A' && c <= 'F') {
-            nibble =
-                std::uint64_t{10U} + (static_cast<std::uint64_t>(static_cast<unsigned char>(c)) -
-                                      static_cast<std::uint64_t>('A'));
-        } else {
-            return kDrmFormatModInvalid;
-        }
-        if (digits >= 16U) { return kDrmFormatModInvalid; }
-        value = (value << 4U) | nibble;
-        ++digits;
-    }
+    const auto [stop, ec] = std::from_chars(p, p + len, value, 16);
+    if (ec != std::errc() || stop != p + len) { return kDrmFormatModInvalid; }
     return value;
 }
 

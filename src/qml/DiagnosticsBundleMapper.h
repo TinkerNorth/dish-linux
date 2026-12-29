@@ -71,7 +71,7 @@ struct DiagnosticsBundleInputs {
     std::function<std::optional<source::usb::UsbDeviceInfo>(const QString&)> directDeviceFor;
     std::function<std::optional<diagnostics::WriteVerdict>(const QString&)> lastDirectWrite;
     std::function<std::optional<models::CatalogDto>(const QString&)> cachedCatalog;
-    std::function<std::optional<diagnostics::Json>(const QString&, const QString&)> captureFor;
+    std::function<std::optional<std::string>(const QString&, const QString&)> captureFor;
 };
 
 bool isOlderDiagnosticsSatellite(const net::WifiConnection& conn);

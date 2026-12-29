@@ -3,7 +3,6 @@
 
 #include "core/moonlight/MoonlightWire.h"
 
-#include "core/util/Endian.h"
 #include "core/Bits.h"
 #include "core/moonlight/MoonlightProtocol.h"
 
@@ -39,7 +38,7 @@ std::size_t putInputHeader(std::uint8_t* out, std::uint32_t inputType, std::size
     const std::size_t dataSize = 4 + bodyLen; // input type + body
     putU16Le(out, moonproto::kPktInputData);
     putU16Le(out + 2, static_cast<std::uint16_t>(4 + dataSize)); // size prefix + data
-    util::putU32Be(out + 4, static_cast<std::uint32_t>(dataSize));
+    bits::storeBe32(out + 4, static_cast<std::uint32_t>(dataSize));
     putU32Le(out + 8, inputType);
     return 12;
 }
@@ -130,8 +129,8 @@ std::size_t encodeControllerBattery(std::uint8_t* out, std::uint8_t controllerNu
 
 std::size_t encodeMouseMoveRel(std::uint8_t* out, std::int16_t deltaX, std::int16_t deltaY) {
     std::size_t off = putInputHeader(out, moonproto::kInputMouseMoveRel, 4);
-    util::putU16Be(out + off, static_cast<std::uint16_t>(deltaX));
-    util::putU16Be(out + off + 2, static_cast<std::uint16_t>(deltaY));
+    bits::storeBe16(out + off, static_cast<std::uint16_t>(deltaX));
+    bits::storeBe16(out + off + 2, static_cast<std::uint16_t>(deltaY));
     return kMouseMoveRelSize;
 }
 
@@ -139,12 +138,12 @@ std::size_t encodeMouseMoveAbs(std::uint8_t* out, std::int16_t x, std::int16_t y
                                std::int16_t refWidth, std::int16_t refHeight) {
     // body: x(i16 BE) + y(i16 BE) + unused(2) + width(i16 BE) + height(i16 BE) = 10 B.
     std::size_t off = putInputHeader(out, moonproto::kInputMouseMoveAbs, 10);
-    util::putU16Be(out + off + 0, static_cast<std::uint16_t>(x));
-    util::putU16Be(out + off + 2, static_cast<std::uint16_t>(y));
+    bits::storeBe16(out + off + 0, static_cast<std::uint16_t>(x));
+    bits::storeBe16(out + off + 2, static_cast<std::uint16_t>(y));
     out[off + 4] = 0;
     out[off + 5] = 0;
-    util::putU16Be(out + off + 6, static_cast<std::uint16_t>(refWidth));
-    util::putU16Be(out + off + 8, static_cast<std::uint16_t>(refHeight));
+    bits::storeBe16(out + off + 6, static_cast<std::uint16_t>(refWidth));
+    bits::storeBe16(out + off + 8, static_cast<std::uint16_t>(refHeight));
     return kMouseMoveAbsSize;
 }
 
@@ -159,8 +158,8 @@ std::size_t encodeMouseButton(std::uint8_t* out, bool pressed, std::uint8_t butt
 std::size_t encodeMouseScroll(std::uint8_t* out, std::int16_t amount) {
     // body: scrollAmt1(i16 BE) + scrollAmt2(i16 BE) + zero(2) = 6 B.
     std::size_t off = putInputHeader(out, moonproto::kInputMouseScroll, 6);
-    util::putU16Be(out + off + 0, static_cast<std::uint16_t>(amount));
-    util::putU16Be(out + off + 2, static_cast<std::uint16_t>(amount));
+    bits::storeBe16(out + off + 0, static_cast<std::uint16_t>(amount));
+    bits::storeBe16(out + off + 2, static_cast<std::uint16_t>(amount));
     out[off + 4] = 0;
     out[off + 5] = 0;
     return kMouseScrollSize;
@@ -168,7 +167,7 @@ std::size_t encodeMouseScroll(std::uint8_t* out, std::int16_t amount) {
 
 std::size_t encodeMouseHScroll(std::uint8_t* out, std::int16_t amount) {
     std::size_t off = putInputHeader(out, moonproto::kInputMouseHScroll, 2);
-    util::putU16Be(out + off, static_cast<std::uint16_t>(amount));
+    bits::storeBe16(out + off, static_cast<std::uint16_t>(amount));
     return kMouseHScrollSize;
 }
 
@@ -290,7 +289,7 @@ std::size_t encodeTermination(std::uint8_t* out) {
     putU16Le(out, moonproto::kPktTermination);
     putU16Le(out + 2, 4);
     // The reason rides big-endian, per Wolf's TERMINATE_REASON_GRACEFULL.
-    util::putU32Be(out + 4, moonproto::kTerminateReasonGraceful);
+    bits::storeBe32(out + 4, moonproto::kTerminateReasonGraceful);
     return kTerminationSize;
 }
 

@@ -119,14 +119,6 @@
         <translation>%1 h</translation>
     </message>
     <message>
-        <source>%1 GB</source>
-        <translation>%1 Go</translation>
-    </message>
-    <message>
-        <source>%1 MB</source>
-        <translation>%1 Mo</translation>
-    </message>
-    <message>
         <source>Reset to default</source>
         <translation>Réinitialiser par défaut</translation>
     </message>
