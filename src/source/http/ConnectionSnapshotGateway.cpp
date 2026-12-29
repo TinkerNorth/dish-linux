@@ -80,11 +80,11 @@ std::optional<diagnostics::Json> connectionSnapshotFromBody(const QByteArray& bo
 ConnectionSnapshotGateway::ConnectionSnapshotGateway(Fetch fetch) : fetch_(std::move(fetch)) {}
 
 void ConnectionSnapshotGateway::fetch(const std::string& connectionKey, Reply reply) {
-    fetch_(
-        QString::fromStdString(connectionKey), diagnostics::kSnapshotTimeoutMs,
-        [reply = std::move(reply)](int status, bool timedOut, const QByteArray& body) {
-            reply(composer::SnapshotFetchReply{status, timedOut, connectionSnapshotFromBody(body)});
-        });
+    fetch_(QString::fromStdString(connectionKey), diagnostics::kSnapshotTimeoutMs,
+           [reply = std::move(reply)](int status, bool timedOut, const QByteArray& body) {
+               reply(diagnostics::SnapshotFetchReply{status, timedOut,
+                                                     connectionSnapshotFromBody(body)});
+           });
 }
 
 } // namespace dish::source

@@ -7,6 +7,7 @@
 // two-stage derivation it performs is replicated below and pinned here instead.
 
 #include "Models/Models.h"
+#include "Models/CatalogAdapters.h"
 #include "core/reducer/PickerVisibility.h"
 
 #include <catch2/catch_test_macros.hpp>

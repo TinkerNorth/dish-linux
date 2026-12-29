@@ -3,7 +3,7 @@
 
 #include "source/screen/ScreenAudioOutput.h"
 
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 
 #include <SDL.h>
 #include <poll.h>

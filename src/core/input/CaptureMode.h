@@ -9,7 +9,7 @@
 
 #pragma once
 
-#include "Input/JoystickMapping.h" // CaptureKind + capture{Axis,Button,Hat}Passes
+#include "core/input/CaptureThresholds.h" // CaptureKind + capture{Axis,Button,Hat}Passes
 
 #include <string>
 #include <variant>

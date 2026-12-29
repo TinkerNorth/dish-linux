@@ -38,7 +38,7 @@ class ConnectionStore {
     // keeps keys in the config file, which is what every test wants; the
     // production wiring in net::ConnectionStore passes a real one.
     explicit ConnectionStore(std::shared_ptr<QSettings> settings = nullptr,
-                             std::shared_ptr<source::SecretServiceStore> secrets = nullptr);
+                             std::shared_ptr<SecretStorePort> secrets = nullptr);
 
     // The stable per-install device id (the X-Device-Id machineId). One owner.
     QString getOrCreateDeviceId();

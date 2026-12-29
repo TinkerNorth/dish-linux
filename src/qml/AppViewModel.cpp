@@ -6,8 +6,8 @@
 #include "qml/HomeCards.h"
 #include "qml/RenderTokens.h"
 
-#include "AppModel.h"
-#include "FeatureSettings.h"
+#include "app/AppModel.h"
+#include "app/FeatureSettings.h"
 #include "Util/Sandbox.h"
 #include "Input/GamepadInputProcessor.h"
 #include "Input/JoystickMapping.h"
@@ -28,6 +28,7 @@
 #include "core/reducer/FeedbackRouting.h"
 #include "core/reducer/SessionDiagnostics.h"
 #include "UI/CrashReport.h"
+#include "Models/CatalogAdapters.h"
 #include "core/catalog/BundledCatalog.h"
 #include "core/input/Deadzones.h"
 #include "core/input/InputReadout.h"
@@ -72,7 +73,7 @@
 #include "source/system/PowerStatus.h"
 #include "source/usb/UsbSysfs.h"
 #include "source/audio/SpeakerPlayoutEngine.h"
-#include "SlotRouter.h"
+#include "app/SlotRouter.h"
 #include "UI/Theme.h"
 #include "UI/licenses/LicenseManifest.h"
 
@@ -2870,7 +2871,7 @@ QVariantList AppViewModel::canonicalCapabilitiesForCandidate(
         if (!hostIsBluetooth && in.hostResolved) {
             const auto hostFeatures = model_->catalogHostFeatures(hostId);
             in.hostMouseControl = reducer::hostAdvertisesMouseControl(hostFeatures);
-            const auto rumble = hostFeatures.constFind(catalog::kFeatureRumble);
+            const auto rumble = hostFeatures.constFind(catalog::toQString(catalog::kFeatureRumble));
             in.hostRumble = rumble == hostFeatures.constEnd() ? true : rumble->supported;
         }
         if (!hostIsBluetooth) {
@@ -3589,14 +3590,16 @@ bool AppViewModel::updateChecksEnabled() const {
     return update_.checksEnabled;
 }
 
-QString AppViewModel::updateVersion() const { return update_.availableVersion; }
+QString AppViewModel::updateVersion() const {
+    return QString::fromStdString(update_.availableVersion);
+}
 
 QString AppViewModel::updateErrorToken() const {
     if (update_.phase != reducer::UpdatePhase::Failed) { return {}; }
     return updateErrorTokenFor(update_.error);
 }
 
-QString AppViewModel::updateNotesUrl() const { return update_.notesUrl; }
+QString AppViewModel::updateNotesUrl() const { return QString::fromStdString(update_.notesUrl); }
 
 QDateTime AppViewModel::updateLastCheck() const { return model_->updates()->lastCheck(); }
 
@@ -3613,8 +3616,8 @@ void AppViewModel::checkForUpdatesNow() {
 void AppViewModel::skipUpdate() { model_->updates()->skipAvailableVersion(); }
 
 void AppViewModel::openReleaseNotes() {
-    const QString url =
-        update_.notesUrl.isEmpty() ? QString::fromLatin1(kReleasesPageUrl) : update_.notesUrl;
+    const QString url = update_.notesUrl.empty() ? QString::fromLatin1(kReleasesPageUrl)
+                                                 : QString::fromStdString(update_.notesUrl);
     openExternalUrl(url);
 }
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
-#include "AppModel.h"
+#include "app/AppModel.h"
 
 #include "repository/AppSettings.h"
 #include "core/Bits.h"
@@ -15,6 +15,7 @@
 #include "core/moonlight/MoonlightProtocol.h"
 #include "core/moonlight/MoonlightTelemetry.h"
 #include "core/moonlight/MoonlightTouchDiffer.h"
+#include "Models/CatalogAdapters.h"
 #include "core/reducer/CatalogFeatureGate.h"
 #include "core/reducer/CatalogPrewarm.h"
 #include "core/reducer/DirectPadKey.h"
@@ -154,10 +155,11 @@ moonlight::TouchFinger touchFinger(bool active, std::uint8_t id, std::int16_t x,
 
 } // namespace
 
-AppModel::AppModel(QObject* parent)
-    : AppModel(std::make_unique<source::FreedesktopWakeInhibitor>(), parent) {}
+AppModel::AppModel(QObject* parent, PlatformHooks hooks)
+    : AppModel(std::make_unique<source::FreedesktopWakeInhibitor>(), parent, std::move(hooks)) {}
 
-AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* parent)
+AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* parent,
+                   PlatformHooks hooks)
     : QObject(parent), store_(std::make_unique<net::ConnectionStore>()),
       wifi_(new net::WifiConnectionManager(store_.get(), &priority_, this)),
       hub_(new net::ConnectionHub(wifi_, store_.get(), this)),
@@ -170,13 +172,15 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
       wakeComposer_(streamingSlotCount_, controllerActivity_.state(), keepAwakeStore_.state(),
                     screenPictureAwake_),
       wakeController_(wakeComposer_.state(), inhibitor_.get()),
-      themeController_(themeStore_.state()), crashController_(crashStore_.state(), &crashBackend_),
-      tray_(source::makeSystemTrayIcon()),
+      themeController_(themeStore_.state(), std::move(hooks.detectSystemAppearance),
+                       std::move(hooks.applyAppearance)),
+      crashController_(crashStore_.state(), &crashBackend_), tray_(source::makeSystemTrayIcon()),
       notifier_(std::make_unique<source::FreedesktopNotifier>()),
       backgroundPortal_(std::make_unique<source::BackgroundPortal>()),
       sleepMonitor_(std::make_unique<source::LogindSleepMonitor>()),
       backgroundCoordinator_(new composer::BackgroundCoordinator(
-          &backgroundStore_, tray_.get(), notifier_.get(), this, backgroundPortal_.get())),
+          &backgroundStore_, tray_.get(), notifier_.get(), this, backgroundPortal_.get(),
+          std::move(hooks.backgroundCopy))),
       sleepCoordinator_(
           new composer::SleepCoordinator(sleepMonitor_.get(), connections_, nullptr, this)),
       trayComposer_(backgroundCoordinator_->windowVisible(), streamingSlotCount_, onlinePcsCount_,
@@ -2153,7 +2157,8 @@ int AppModel::currentTypeForConnection(const QString& connId, const QString& slo
     // half of the hint is matched; an unresolvable pad passes an empty key.
     const auto identity = boundPadIdentity(slotId);
     const QString vidPid =
-        identity ? reducer::vidPidKey(identity->first, identity->second) : QString();
+        identity ? QString::fromStdString(reducer::vidPidKey(identity->first, identity->second))
+                 : QString();
     return reducer::seedControllerType(userOverride, cached, /*sdlTypeSlug=*/QString(), vidPid);
 }
 
@@ -2304,12 +2309,14 @@ void AppModel::prewarmCatalogs() {
     const auto conns = wifi_->connections();
     links.reserve(static_cast<std::size_t>(conns.size()));
     for (auto* conn : conns) {
-        links.emplace_back(conn->server().id(), conn->state() == net::SessionState::Live);
+        links.emplace_back(conn->server().id().toStdString(),
+                           conn->state() == net::SessionState::Live);
     }
     const auto targets = reducer::catalogPrewarmTargets(links, prewarmedCatalogs_);
     if (targets.empty()) { return; }
     const QString acceptLanguage = QLocale().bcp47Name();
-    for (const auto& satId : targets) {
+    for (const auto& satIdStd : targets) {
+        const QString satId = QString::fromStdString(satIdStd);
         auto* conn = wifi_->get(satId);
         if (conn == nullptr) { continue; }
         // Unlike refreshCatalogForConnection this never touches catalogState_:

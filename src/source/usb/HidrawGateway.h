@@ -31,7 +31,7 @@
 #include "core/diagnostics/UsbDescriptors.h"
 #include "core/input/UsbHidLayout.h"
 #include "core/input/UsbReportParsers.h"
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 
 #include <atomic>
 #include <charconv>

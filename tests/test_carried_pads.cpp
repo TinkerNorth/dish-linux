@@ -5,6 +5,7 @@
 // ordinal. Both read the same list in the same order, so the manifest and the
 // ordinal beside it can never disagree.
 
+#include "Models/CatalogAdapters.h"
 #include "core/reducer/CarriedPads.h"
 
 #include <catch2/catch_test_macros.hpp>

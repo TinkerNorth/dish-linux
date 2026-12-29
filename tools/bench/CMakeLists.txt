@@ -15,7 +15,7 @@ target_include_directories(${DISH_INPUT_PATH_BENCH} PRIVATE
     ${PROJECT_SOURCE_DIR}/tests)
 target_link_libraries(${DISH_INPUT_PATH_BENCH}
     PRIVATE
-        dish_core
+        dish_app_qml
         dish_warnings
         dish_strict)
 

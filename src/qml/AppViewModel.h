@@ -25,7 +25,7 @@
 #include "qml/SlotListModel.h"
 #include "source/input/LinuxPointerLock.h"
 #include "composer/ConnectionsComposer.h"
-#include "composer/DiagnosticsBundle.h"
+#include "core/diagnostics/DiagnosticsBundle.h"
 #include "composer/HostSnapshotCollector.h"
 #include "core/diagnostics/ReportCapture.h"
 #include "core/diagnostics/UsbDescriptors.h"

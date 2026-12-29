@@ -3,23 +3,23 @@
 
 #pragma once
 
-#include "FeatureSettings.h"
+#include "app/FeatureSettings.h"
 #include "Input/GamepadInputProcessor.h"
 #include "Input/SDLGamepadBridge.h"
 #include "Models/Models.h"
 #include "Network/ConnectionHub.h"
 #include "Network/ConnectionStore.h"
 #include "Network/WifiConnectionManager.h"
-#include "SlotRouter.h"
+#include "app/SlotRouter.h"
 #include "Util/Sandbox.h"
 #include "architecture/Observable.h"
 #include "composer/CatalogComposer.h"
 #include "composer/ControllerDbCoordinator.h"
 #include "composer/BackgroundCoordinator.h"
 #include "composer/ConnectionCoordinator.h"
-#include "composer/CrashReportingBackend.h"
-#include "composer/DiagnosticsRecorder.h"
 #include "composer/CrashReportingController.h"
+#include "composer/DiagnosticsRecorder.h"
+#include "source/system/CrashReportingBackend.h"
 #include "composer/MultiStreamController.h"
 #include "composer/RumbleSwitchController.h"
 #include "composer/SleepCoordinator.h"
@@ -54,7 +54,7 @@
 #include "core/audio/AudioRefusal.h"
 #include "core/audio/PadAudioMatcher.h"
 #include "core/thread/MpscQueue.h"
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 #include "source/audio/MicCaptureEngine.h"
 #include "source/audio/SdlAudioGateway.h"
 #include "source/audio/SpeakerPlayoutEngine.h"
@@ -133,9 +133,18 @@ struct MainUiState {
 class AppModel : public QObject {
     Q_OBJECT
   public:
+    // Optional UI-layer hooks injected from main() (Layer 8) so src/app/ never
+    // includes src/UI/ upward while production keeps live theme and desktop copy.
+    struct PlatformHooks {
+        composer::ThemeController::SystemReader detectSystemAppearance;
+        composer::ThemeController::ApplySink applyAppearance;
+        composer::BackgroundCopy backgroundCopy;
+    };
+
     // The unique_ptr overload lets tests inject a fake inhibitor.
-    explicit AppModel(QObject* parent = nullptr);
-    AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* parent = nullptr);
+    explicit AppModel(QObject* parent = nullptr, PlatformHooks hooks = {});
+    AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* parent = nullptr,
+             PlatformHooks hooks = {});
     ~AppModel() override;
 
     net::ConnectionStore* store() { return store_.get(); }
@@ -916,7 +925,7 @@ class AppModel : public QObject {
     // Satellite ids already catalog-warmed for their current Live stretch;
     // reducer::catalogPrewarmTargets re-arms an id when its link leaves Live.
     // Main-thread-only.
-    std::set<QString> prewarmedCatalogs_;
+    std::set<std::string> prewarmedCatalogs_;
 
     // The presence oracle both the binding-presence gate and the emulation-type
     // seed read. Refilled at the top of every rebuild(), so it is never staler

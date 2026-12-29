@@ -234,7 +234,7 @@ TEST_CASE("HttpManifestGateway: a 200 yields the parsed manifest and the exact b
     REQUIRE(spinUntil([&result] { return result.has_value(); }));
     REQUIRE(result->manifest.has_value());
     CHECK(result->error == UpdateError::None);
-    CHECK(result->manifest->version == QStringLiteral("0.2.0"));
+    CHECK(result->manifest->version == "0.2.0");
     // Snapshotted verbatim beside the manifest so a support request can show
     // what the client was actually told.
     CHECK(result->body == goldenManifest());
@@ -347,7 +347,7 @@ TEST_CASE("HttpManifestGateway: a cancelled fetch never steals the next fetch's 
 
     REQUIRE(spinUntil([&second] { return second.has_value(); }));
     REQUIRE(second->manifest.has_value());
-    CHECK(second->manifest->version == QStringLiteral("0.2.0"));
+    CHECK(second->manifest->version == "0.2.0");
     CHECK_FALSE(firstCalled);
 }
 

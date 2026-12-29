@@ -20,7 +20,7 @@
 #include "ManagerRig.h"
 #include "Models/Models.h"
 #include "Models/ScreenModels.h"
-#include "Util/Hex.h"
+#include "core/util/Hex.h"
 #include "core/screen/FrameStore.h"
 #include "core/screen/HdrColorMath.h"
 #include "core/screen/LaneReceiver.h"

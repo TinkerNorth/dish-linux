@@ -6,7 +6,7 @@
 
 #pragma once
 
-#include "Input/SdlMotionConvert.h"
+#include "core/input/SdlMotionConvert.h"
 
 #include <cstdint>
 #include <map>

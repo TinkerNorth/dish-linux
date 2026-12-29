@@ -8,8 +8,8 @@
 #pragma once
 
 #include "architecture/Controller.h"
+#include "core/model/Appearance.h"
 #include "source/store/ThemePreferenceStore.h"
-#include "UI/Theme.h"
 
 #include <functional>
 
@@ -22,10 +22,8 @@ class ThemeController : public arch::Controller<source::ThemeMode> {
     // Applies a resolved Appearance (set the active palette + re-theme).
     using ApplySink = std::function<void(ui::Appearance)>;
 
-    // Production ctor: the real OS reader plus a live palette swap.
-    explicit ThemeController(const arch::Observable<source::ThemeMode>& mode);
-
-    // Test ctor: inject both seams.
+    // Inject both OS system reader and palette apply sink (wired by AppModel
+    // from UI/Theme in production, stubbed directly in tests).
     ThemeController(const arch::Observable<source::ThemeMode>& mode, SystemReader systemReader,
                     ApplySink applySink);
 

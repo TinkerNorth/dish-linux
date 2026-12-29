@@ -5,7 +5,7 @@
 
 #include "Network/WifiConnection.h"
 #include "Network/WifiConnectionManager.h"
-#include "Util/Hex.h"
+#include "core/util/Hex.h"
 #include "core/model/Protocol.h"
 #include "core/reducer/KeepAwake.h"
 #include "core/screen/MediaCrypto.h"

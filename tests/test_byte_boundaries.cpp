@@ -6,7 +6,7 @@
 // bit of a 16-bit word, the top bit of a 32-bit one. These pin behaviour, so they hold before and
 // after the parsers move to unsigned-only bitwise arithmetic.
 
-#include "Util/Endian.h"
+#include "core/util/Endian.h"
 #include "core/input/GamepadButtonLayouts.h"
 #include "core/input/UsbHidLayout.h"
 #include "core/input/UsbReportParsers.h"

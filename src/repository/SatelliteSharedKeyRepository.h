@@ -21,7 +21,7 @@
 #pragma once
 
 #include "architecture/Repository.h"
-#include "source/system/SecretServiceStore.h"
+#include "repository/SecretStorePort.h"
 
 #include <QSettings>
 #include <QString>
@@ -34,9 +34,8 @@ namespace dish::repository {
 
 class SatelliteSharedKeyRepository : public arch::Repository<QString, QString> {
   public:
-    explicit SatelliteSharedKeyRepository(
-        std::shared_ptr<QSettings> settings = nullptr,
-        std::shared_ptr<source::SecretServiceStore> secrets = nullptr);
+    explicit SatelliteSharedKeyRepository(std::shared_ptr<QSettings> settings = nullptr,
+                                          std::shared_ptr<SecretStorePort> secrets = nullptr);
 
     std::optional<QString> get(const QString& id) const override;
     std::vector<QString> all() const override;
@@ -51,7 +50,7 @@ class SatelliteSharedKeyRepository : public arch::Repository<QString, QString> {
     bool keyringUsable() const;
 
     std::shared_ptr<QSettings> settings_;
-    std::shared_ptr<source::SecretServiceStore> secrets_;
+    std::shared_ptr<SecretStorePort> secrets_;
     mutable std::mutex mutex_;
 };
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
-#include "composer/CrashReportingBackend.h"
+#include "source/system/CrashReportingBackend.h"
 
 #include <QDir>
 #include <QLoggingCategory>

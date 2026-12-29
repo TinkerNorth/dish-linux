@@ -8927,43 +8927,6 @@
     </message>
 </context>
 <context>
-    <name>dish::composer::BackgroundCoordinator</name>
-    <message>
-        <source>Dish is still running</source>
-        <translation>Dish est toujours en cours d&apos;exécution</translation>
-    </message>
-    <message>
-        <source>Controllers keep streaming. Quit from the tray icon.</source>
-        <translation>Les manettes continuent de diffuser. Quittez depuis l&apos;icône de la zone de notification.</translation>
-    </message>
-    <message>
-        <source>Start Dish in the background when you sign in so controllers can stream without opening the window.</source>
-        <translation>Lancer Dish en arrière-plan à l’ouverture de session pour que les manettes diffusent sans ouvrir la fenêtre.</translation>
-    </message>
-    <message numerus="yes">
-        <source>Streaming · %n controller(s)</source>
-        <translation>
-            <numerusform>Diffusion · %n manette</numerusform>
-            <numerusform>Diffusion · %n manettes</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Sound on %1</source>
-        <translation>Son sur %1</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n PC(s) online</source>
-        <translation>
-            <numerusform>%n PC en ligne</numerusform>
-            <numerusform>%n PC en ligne</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Running in background</source>
-        <translation>En cours d’exécution en arrière-plan</translation>
-    </message>
-</context>
-<context>
     <name>dish::net::PairingOutcome</name>
     <message>
         <source>Server unreachable</source>
@@ -9648,6 +9611,43 @@
     <message>
         <source>Flatpak sandbox blocked Steam access. Run: flatpak override --user --filesystem=xdg-data/Steam:rw com.tinkernorth.Dish</source>
         <translation>Le bac à sable Flatpak a bloqué l’accès à Steam. Exécutez : flatpak override --user --filesystem=xdg-data/Steam:rw com.tinkernorth.Dish</translation>
+    </message>
+</context>
+<context>
+    <name>dish::ui::DesktopShellCopy</name>
+    <message>
+        <source>Dish is still running</source>
+        <translation>Dish est toujours en cours d&apos;exécution</translation>
+    </message>
+    <message>
+        <source>Controllers keep streaming. Quit from the tray icon.</source>
+        <translation>Les manettes continuent de diffuser. Quittez depuis l&apos;icône de la zone de notification.</translation>
+    </message>
+    <message>
+        <source>Start Dish in the background when you sign in so controllers can stream without opening the window.</source>
+        <translation>Lancer Dish en arrière-plan à l’ouverture de session pour que les manettes diffusent sans ouvrir la fenêtre.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Streaming · %n controller(s)</source>
+        <translation>
+            <numerusform>Diffusion · %n manette</numerusform>
+            <numerusform>Diffusion · %n manettes</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Sound on %1</source>
+        <translation>Son sur %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n PC(s) online</source>
+        <translation>
+            <numerusform>%n PC en ligne</numerusform>
+            <numerusform>%n PC en ligne</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Running in background</source>
+        <translation>En cours d’exécution en arrière-plan</translation>
     </message>
 </context>
 </TS>

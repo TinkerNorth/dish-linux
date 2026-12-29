@@ -2,48 +2,53 @@
 // Copyright (C) 2026 Dish contributors.
 //
 // Which offered virtual type is the natural default for a detected physical pad,
-// resolved from the catalog's optional per-type `emulates` hints. The mapping
-// policy lives on the server so new hardware needs no client release; this only
-// matches the pad's identity against it. With no hints the caller degrades to
-// first-offered, so an interim or legacy catalog behaves as it always did.
+// resolved from the catalog's optional per-type `emulates` hints. Pure Qt-free C++20.
 
 #pragma once
 
 #include "core/Bits.h"
-#include "Models/Models.h"
+#include "core/catalog/CatalogTypes.h"
 
-#include <QChar>
-#include <QList>
-#include <QString>
-
+#include <algorithm>
+#include <array>
+#include <cstdint>
 #include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace dish::reducer {
 
 // The catalog's `usb` identities are lowercase zero-padded hex "vid:pid". A 0/0
-// identity means SDL could not read the descriptor, so it yields empty and never
-// matches rather than colliding with a real key.
-inline QString vidPidKey(int vendorId, int productId) {
+// identity means SDL could not read the descriptor, so it yields empty.
+inline std::string vidPidKey(int vendorId, int productId) {
     if (vendorId == 0 && productId == 0) { return {}; }
-    return QStringLiteral("%1:%2")
-        .arg(bits::asUint32(vendorId) & 0xFFFFU, 4, 16, QLatin1Char('0'))
-        .arg(bits::asUint32(productId) & 0xFFFFU, 4, 16, QLatin1Char('0'));
+    static constexpr char kHex[] = "0123456789abcdef";
+    const std::uint32_t vid = bits::asUint32(vendorId) & 0xFFFFU;
+    const std::uint32_t pid = bits::asUint32(productId) & 0xFFFFU;
+    std::array<char, 9> buf{};
+    buf[0] = kHex[(vid >> 12U) & 0xFU];
+    buf[1] = kHex[(vid >> 8U) & 0xFU];
+    buf[2] = kHex[(vid >> 4U) & 0xFU];
+    buf[3] = kHex[vid & 0xFU];
+    buf[4] = ':';
+    buf[5] = kHex[(pid >> 12U) & 0xFU];
+    buf[6] = kHex[(pid >> 8U) & 0xFU];
+    buf[7] = kHex[(pid >> 4U) & 0xFU];
+    buf[8] = kHex[pid & 0xFU];
+    return std::string(buf.data(), buf.size());
 }
 
-// Both sides are lowercase protocol constants, so the compares are verbatim.
-// Empty detected fields match nothing, so an unknown pad cannot accidentally
-// equal a hint whose own field is absent.
-inline bool emulatesMatches(const models::CatalogEmulatesDto& hint, const QString& sdlTypeSlug,
-                            const QString& vidPid) {
-    if (!sdlTypeSlug.isEmpty() && hint.sdlType == sdlTypeSlug) { return true; }
-    return !vidPid.isEmpty() && hint.usb.contains(vidPid);
+inline bool emulatesMatches(const catalog::CatalogEmulatesFact& hint, std::string_view sdlTypeSlug,
+                            std::string_view vidPid) {
+    if (!sdlTypeSlug.empty() && hint.sdlType == sdlTypeSlug) { return true; }
+    if (vidPid.empty()) { return false; }
+    return std::find(hint.usb.cbegin(), hint.usb.cend(), vidPid) != hint.usb.cend();
 }
 
-// The caller pre-filters with isTypeOfferable; per the contract, hints ride only
-// offered types. First match in catalog order wins, so a pad matching two hints
-// gets the server's curated preference.
-inline std::optional<int> seedFromEmulates(const QList<models::CatalogTypeDto>& offeredTypes,
-                                           const QString& sdlTypeSlug, const QString& vidPid) {
+inline std::optional<int>
+seedFromEmulates(const std::vector<catalog::CatalogTypeFact>& offeredTypes,
+                 std::string_view sdlTypeSlug, std::string_view vidPid) {
     for (const auto& type : offeredTypes) {
         if (!type.emulates) { continue; }
         if (emulatesMatches(*type.emulates, sdlTypeSlug, vidPid)) { return type.id; }

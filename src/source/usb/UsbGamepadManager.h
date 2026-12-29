@@ -26,7 +26,7 @@
 #include "core/input/UsbOutputReports.h"
 #include "core/reducer/DirectPadKey.h"
 #include "core/reducer/UsbPathMachine.h"
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 
 #include <array>
 #include <cstdint>

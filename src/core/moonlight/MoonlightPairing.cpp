@@ -3,7 +3,7 @@
 
 #include "core/moonlight/MoonlightPairing.h"
 
-#include "Util/Hex.h"
+#include "core/util/Hex.h"
 
 #include <algorithm>
 #include <cctype>

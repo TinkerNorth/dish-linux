@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 #include "core/thread/WorkerWake.h"
 
 #include <atomic>

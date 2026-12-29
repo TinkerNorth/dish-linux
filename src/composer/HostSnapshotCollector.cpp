@@ -15,16 +15,6 @@ struct HostSnapshotCollector::Batch {
     Done done;
 };
 
-HostSnapshotOutcome snapshotOutcomeOf(SnapshotFetchReply reply) {
-    const diagnostics::SnapshotReply seen{reply.status, reply.timedOut, reply.snapshot.has_value()};
-    HostSnapshotOutcome outcome;
-    outcome.error = diagnostics::snapshotErrorOf(seen);
-    if (outcome.error == diagnostics::SnapshotError::None) {
-        outcome.snapshot = std::move(reply.snapshot);
-    }
-    return outcome;
-}
-
 HostSnapshotCollector::HostSnapshotCollector(HostSnapshotGateway& gateway) : gateway_(gateway) {}
 
 HostSnapshotCollector::~HostSnapshotCollector() = default;

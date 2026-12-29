@@ -18,7 +18,7 @@
 #include "core/thread/MpscQueue.h"
 #include "core/thread/Seqlock.h"
 #include "core/thread/SpscRing.h"
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 #include "core/thread/WorkerWake.h"
 
 #include <arpa/inet.h>

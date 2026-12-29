@@ -4,7 +4,6 @@
 #include "repository/AppSettings.h"
 #include "repository/ConnectionStore.h"
 
-#include "Network/WifiConnection.h"
 #include "repository/SettingsKeys.h"
 
 #include <QSet>
@@ -16,11 +15,9 @@ namespace dish::repository {
 
 namespace {
 
-// Must stay WifiConnection::idFor verbatim: the session manager files a
-// satellite's pairing key under that id, so any divergence orphans the key.
-QString idForServer(const models::DiscoveredServer& server) {
-    return net::WifiConnection::idFor(server);
-}
+// Matches WifiConnection::idFor verbatim (both call server.id()): the session
+// manager files a satellite's pairing key under that id.
+QString idForServer(const models::DiscoveredServer& server) { return server.id(); }
 
 bool isBlank(const QString& s) { return s.trimmed().isEmpty(); }
 
@@ -55,7 +52,7 @@ void migrateLegacyNamespaces(QSettings& settings) {
 } // namespace
 
 ConnectionStore::ConnectionStore(std::shared_ptr<QSettings> settings,
-                                 std::shared_ptr<source::SecretServiceStore> secrets)
+                                 std::shared_ptr<SecretStorePort> secrets)
     : settings_(settings ? std::move(settings) : repository::makeSettings()), satellites_(nullptr),
       keys_(nullptr), pins_(nullptr), screenGrants_(nullptr) {
     migrateLegacyNamespaces(*settings_);

@@ -3,7 +3,7 @@
 //
 // Dish 1.0 parity, architecture, token, protocol v5, no-suppression, and SPDX checks.
 
-#include "FeatureSettings.h"
+#include "app/FeatureSettings.h"
 #include "Network/SatelliteClient.h"
 #include "Network/WifiConnection.h"
 #include "Network/WifiConnectionManager.h"

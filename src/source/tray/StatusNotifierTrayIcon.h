@@ -22,6 +22,7 @@
 #pragma once
 
 #include "core/reducer/TrayPresentation.h"
+#include "source/tray/SniPixmap.h"
 #include "source/tray/TrayIcon.h"
 
 #include <QByteArray>
@@ -38,17 +39,6 @@
 class QDBusServiceWatcher;
 
 namespace dish::source {
-
-struct SniIconPixmap {
-    int width = 0;
-    int height = 0;
-    QByteArray data;
-
-    bool operator==(const SniIconPixmap& o) const {
-        return width == o.width && height == o.height && data == o.data;
-    }
-};
-using SniIconPixmapList = QList<SniIconPixmap>;
 
 struct SniToolTip {
     QString iconName;
@@ -156,8 +146,6 @@ std::unique_ptr<TrayIcon> makeSystemTrayIcon();
 
 } // namespace dish::source
 
-Q_DECLARE_METATYPE(dish::source::SniIconPixmap)
-Q_DECLARE_METATYPE(dish::source::SniIconPixmapList)
 Q_DECLARE_METATYPE(dish::source::SniToolTip)
 Q_DECLARE_METATYPE(dish::source::DbusMenuLayoutItem)
 Q_DECLARE_METATYPE(dish::source::DbusMenuItemProperties)

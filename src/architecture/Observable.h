@@ -6,7 +6,7 @@
 
 #pragma once
 
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 
 #include <cstdint>
 #include <functional>

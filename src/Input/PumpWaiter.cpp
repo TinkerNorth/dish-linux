@@ -3,7 +3,7 @@
 
 #include "Input/PumpWaiter.h"
 
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 
 #include <time.h>
 

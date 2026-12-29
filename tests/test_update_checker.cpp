@@ -71,12 +71,12 @@ class FakeManifestGateway : public ManifestGateway {
 UpdateManifest manifest(const QString& version, const QString& minimum = QStringLiteral("0.1.0")) {
     UpdateManifest m;
     m.schema = 1;
-    m.product = QStringLiteral("dish-linux");
-    m.version = version;
-    m.channel = QStringLiteral("stable");
-    m.minimumSupportedVersion = minimum;
+    m.product = "dish-linux";
+    m.version = version.toStdString();
+    m.channel = "stable";
+    m.minimumSupportedVersion = minimum.toStdString();
     m.releaseNotesUrl =
-        QStringLiteral("https://github.com/TinkerNorth/dish-linux/releases/tag/") + version;
+        "https://github.com/TinkerNorth/dish-linux/releases/tag/" + version.toStdString();
     return m;
 }
 
@@ -192,7 +192,7 @@ TEST_CASE("checker: a fired check fetches, and the manifest lands as Available",
     h.gateway->answerWith(manifest(QStringLiteral("0.2.0")));
     const auto status = h.checker->snapshot();
     CHECK(status.phase == UpdatePhase::Available);
-    CHECK(status.availableVersion == QStringLiteral("0.2.0"));
+    CHECK(status.availableVersion == "0.2.0");
     // The periodic cadence is re-armed off the same manifest.
     CHECK(h.checker->pendingCheckDelayMs() == kPeriodicIntervalMs);
 }
@@ -402,7 +402,7 @@ TEST_CASE("checker: skipping the offered version persists the skip", "[update][c
     h.checker->skipAvailableVersion();
     CHECK(h.prefs->skippedVersion() == QStringLiteral("0.2.0"));
     CHECK(h.checker->snapshot().phase == UpdatePhase::UpToDate);
-    CHECK(h.checker->snapshot().availableVersion.isEmpty());
+    CHECK(h.checker->snapshot().availableVersion.empty());
 }
 
 TEST_CASE("checker: skipping with nothing offered is a no-op", "[update][checker]") {
@@ -427,7 +427,7 @@ TEST_CASE("checker: a required update surfaces as required", "[update][checker]"
     h.checker->skipAvailableVersion();
     CHECK(h.checker->snapshot().phase == UpdatePhase::Available);
     CHECK(h.checker->snapshot().required);
-    CHECK(h.checker->snapshot().availableVersion == QStringLiteral("0.2.0"));
+    CHECK(h.checker->snapshot().availableVersion == "0.2.0");
     CHECK(h.prefs->skippedVersion().isEmpty());
 }
 

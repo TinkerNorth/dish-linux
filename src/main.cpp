@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
-#include "AppModel.h"
+#include "app/AppModel.h"
 #include "UI/CrashHandler.h"
+#include "UI/DesktopShellCopy.h"
 #include "UI/DishTokens.h"
+#include "UI/Theme.h"
 #include "Util/Localization.h"
 #include "Util/UnixSignalWatcher.h"
 #include "core/reducer/DeepLink.h"
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 #include "qml/QmlEntryPoint.h"
 #include "source/system/SingleInstance.h"
 
@@ -117,7 +119,17 @@ int main(int argc, char* argv[]) {
     }
 
     // runQmlApp owns the engine and exposes the model to QML as the `App` singleton.
-    dish::AppModel model;
+    dish::AppModel::PlatformHooks hooks;
+    hooks.detectSystemAppearance = [] { return dish::ui::detectSystemAppearance(); };
+    hooks.applyAppearance = [](dish::ui::Appearance appearance) {
+        dish::ui::setActiveAppearance(appearance);
+    };
+    hooks.backgroundCopy = dish::composer::BackgroundCopy{
+        dish::ui::DesktopShellCopy::backgroundAutostartReason,
+        dish::ui::DesktopShellCopy::backgroundPortalStatus,
+        dish::ui::DesktopShellCopy::backgroundStillRunningNotice,
+    };
+    dish::AppModel model(nullptr, std::move(hooks));
     model.start();
     dish::qml::QmlLaunchOptions qmlLaunch;
     qmlLaunch.startInBackground = launch.startInBackground;

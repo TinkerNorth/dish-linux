@@ -37,7 +37,7 @@
 #include "FixtureIdentity.h"
 #include "TestEventLoop.h"
 
-#include "Util/Hex.h"
+#include "core/util/Hex.h"
 #include "core/moonlight/MoonlightControlCipher.h"
 #include "core/moonlight/MoonlightPadSlots.h"
 #include "core/moonlight/MoonlightPairingCrypto.h"

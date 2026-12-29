@@ -7,7 +7,7 @@
 // flights, and REPAIR exchanges against satellite's screen-v1.json /
 // screen_vectors.h test vectors.
 
-#include "Util/Hex.h"
+#include "core/util/Hex.h"
 #include "core/screen/FrameStore.h"
 #include "core/screen/MediaCrypto.h"
 #include "core/screen/ScreenWire.h"

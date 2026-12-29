@@ -3,7 +3,7 @@
 
 #include "core/moonlight/MoonlightPairingCrypto.h"
 
-#include "Util/Hex.h"
+#include "core/util/Hex.h"
 
 #include <openssl/bio.h>
 #include <openssl/evp.h>

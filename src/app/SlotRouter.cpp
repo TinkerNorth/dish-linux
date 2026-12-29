@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
-#include "SlotRouter.h"
+#include "app/SlotRouter.h"
 
-#include "FeatureSettings.h"
+#include "app/FeatureSettings.h"
 #include "Input/SDLGamepadBridge.h"
-#include "LightbarRouting.h"
+#include "app/LightbarRouting.h"
 #include "Network/ConnectionHub.h"
 #include "Network/WifiConnection.h"
 #include "Network/WifiConnectionManager.h"

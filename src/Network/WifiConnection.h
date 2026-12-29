@@ -10,7 +10,7 @@
 #include "core/reducer/PairingMachine.h"
 #include "core/reducer/ProtocolNegotiation.h"
 #include "core/reducer/SatelliteSessionMachine.h"
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 
 #include <QObject>
 #include <QString>

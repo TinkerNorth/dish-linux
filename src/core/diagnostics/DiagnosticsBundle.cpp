@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
-#include "composer/DiagnosticsBundle.h"
+#include "core/diagnostics/DiagnosticsBundle.h"
 
 #include "core/controllerdb/Vocabulary.h"
 #include "core/diagnostics/HostIdentity.h"

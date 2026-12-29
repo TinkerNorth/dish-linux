@@ -6,7 +6,7 @@
 #include "core/Bits.h"
 #include "core/moonlight/MoonlightHostIdentity.h"
 
-#include "Util/Hex.h"
+#include "core/util/Hex.h"
 #include "core/moonlight/MoonlightButtonMap.h"
 #include "core/moonlight/MoonlightPairingCrypto.h"
 #include "core/moonlight/MoonlightProtocol.h"

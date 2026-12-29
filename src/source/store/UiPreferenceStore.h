@@ -8,9 +8,8 @@
 
 #pragma once
 
-#include "UI/DishTokens.h"
-#include "UI/Theme.h"
 #include "architecture/StateSource.h"
+#include "core/model/WindowBounds.h"
 #include "repository/AppSettings.h"
 
 #include <QSettings>
@@ -126,8 +125,8 @@ class UiPreferenceStore : public arch::StateSource<UiPreferences> {
     // Persists only size and maximized state (never screen coordinates, which
     // Wayland forbids clients from controlling).
     void setWindowGeometry(int width, int height, bool maximized) {
-        const int normW = normalizeDimension(width, DishTokens::Layout::windowMinWidth);
-        const int normH = normalizeDimension(height, DishTokens::Layout::windowMinHeight);
+        const int normW = normalizeDimension(width, ui::kWindowMinWidth);
+        const int normH = normalizeDimension(height, ui::kWindowMinHeight);
         UiPreferences next = state().value();
         if (next.windowWidth == normW && next.windowHeight == normH &&
             next.windowMaximized == maximized) {
@@ -217,12 +216,10 @@ class UiPreferenceStore : public arch::StateSource<UiPreferences> {
             settings.value(QLatin1String(kKeyDeviceName), QString()).toString().trimmed();
         bool okW = false;
         const int rawW = settings.value(QLatin1String(kKeyWindowWidth), 0).toInt(&okW);
-        initial.windowWidth =
-            okW ? normalizeDimension(rawW, DishTokens::Layout::windowMinWidth) : 0;
+        initial.windowWidth = okW ? normalizeDimension(rawW, ui::kWindowMinWidth) : 0;
         bool okH = false;
         const int rawH = settings.value(QLatin1String(kKeyWindowHeight), 0).toInt(&okH);
-        initial.windowHeight =
-            okH ? normalizeDimension(rawH, DishTokens::Layout::windowMinHeight) : 0;
+        initial.windowHeight = okH ? normalizeDimension(rawH, ui::kWindowMinHeight) : 0;
         initial.windowMaximized =
             settings.value(QLatin1String(kKeyWindowMaximized), false).toBool();
         bool okPlayW = false;

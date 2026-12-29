@@ -3,7 +3,7 @@
 
 #include "qml/QmlEntryPoint.h"
 
-#include "AppModel.h"
+#include "app/AppModel.h"
 #include "qml/AppLibraryModel.h"
 #include "qml/AppViewModel.h"
 #include "qml/ConnectionListModel.h"

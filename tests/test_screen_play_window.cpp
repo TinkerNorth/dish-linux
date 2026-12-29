@@ -9,7 +9,7 @@
 #include "ScopedThemeState.h"
 #include "UI/DishTokens.h"
 #include "UI/Theme.h"
-#include "Util/Hex.h"
+#include "core/util/Hex.h"
 #include "architecture/Observable.h"
 #include "composer/BackgroundCoordinator.h"
 #include "composer/TrayComposer.h"

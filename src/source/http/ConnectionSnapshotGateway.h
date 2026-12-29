@@ -10,7 +10,7 @@
 
 #pragma once
 
-#include "composer/HostSnapshotCollector.h"
+#include "core/diagnostics/HostSnapshotPort.h"
 #include "core/diagnostics/Json.h"
 
 #include <QByteArray>
@@ -29,7 +29,7 @@ diagnostics::Json jsonFromQt(const QJsonValue& value);
 // The body as a snapshot: empty unless it is an object whose `format` is the route's own.
 std::optional<diagnostics::Json> connectionSnapshotFromBody(const QByteArray& body);
 
-class ConnectionSnapshotGateway : public composer::HostSnapshotGateway {
+class ConnectionSnapshotGateway : public diagnostics::HostSnapshotGateway {
   public:
     // The answer as the network layer heard it: the status (0 for none), whether the deadline
     // passed first, and the body.

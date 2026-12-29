@@ -3,7 +3,7 @@
 
 #include "source/moonlight/MoonlightControlStream.h"
 
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 #include "source/system/ThreadPriority.h"
 
 #include <enet/enet.h>

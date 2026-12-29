@@ -3,6 +3,8 @@
 
 #include "ConnectionStore.h"
 
+#include "source/system/SecretServiceStore.h"
+
 namespace dish::net {
 
 ConnectionStore::ConnectionStore(std::unique_ptr<QSettings> settings) {

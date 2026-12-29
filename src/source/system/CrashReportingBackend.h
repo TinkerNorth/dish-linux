@@ -30,18 +30,14 @@
 
 #pragma once
 
-namespace dish::composer {
+#include "core/diagnostics/ICrashReportingBackend.h"
 
-class CrashReportingBackend {
-  public:
-    virtual ~CrashReportingBackend() = default;
-    virtual void setEnabled(bool enabled) = 0;
-};
+namespace dish::composer {
 
 // Arms and disarms the Sentry native SDK. Inert when the SDK was not compiled
 // in, which is every build without a DSN, so an ordinary source checkout still
 // builds and behaves with no extra dependency.
-class SentryCrashReportingBackend : public CrashReportingBackend {
+class SentryCrashReportingBackend : public diagnostics::ICrashReportingBackend {
   public:
     // The SDK keeps its run state and any pending envelope under
     // QStandardPaths::AppLocalDataLocation + "/sentry", resolved at arm time: a

@@ -8,7 +8,7 @@
 // host by its label in every line about it. None of those values may appear
 // anywhere in the file.
 
-#include "composer/DiagnosticsBundle.h"
+#include "core/diagnostics/DiagnosticsBundle.h"
 #include "core/diagnostics/Json.h"
 #include "core/diagnostics/PadLanes.h"
 #include "core/diagnostics/UsbDescriptors.h"

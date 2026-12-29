@@ -247,18 +247,25 @@ endif()
 
 
 # --------------------------------------------------------------------------
-# Core library: everything except main.cpp and the QML entry point, so the
-# tests can link it.
+# 4-layer static architecture (Round-4):
+#   1. dish_pure_core  (AUTOMOC OFF, ZERO Qt!)
+#   2. dish_io         (Models, Util, repository, source, Network, Input, update, Sentry)
+#   3. dish_composer   (composer/ — Qt6::Core ONLY once C3 flips dish_io non-Core Qt PRIVATE)
+#   4. dish_app_qml    (app/, UI/, non-Quick qml/ facades + qt_extract_metatypes)
 # --------------------------------------------------------------------------
-set(DISH_CORE_SOURCES
+set(DISH_PURE_CORE_SOURCES
     src/architecture/Observable.h
     src/architecture/Combiner.h
     src/architecture/Composer.h
     src/architecture/StateSource.h
     src/architecture/Controller.h
     src/architecture/Repository.h
+    src/architecture/TrackedMutex.h
     src/core/AsyncState.h
-    src/core/thread/TrackedMutex.h
+    src/core/util/AtomicCounter.h
+    src/core/util/Hex.h
+    src/core/util/Hex.cpp
+    src/core/util/Endian.h
     src/core/wire/SessionCrypto.h
     src/core/wire/SessionCrypto.cpp
     src/core/wire/HttpFraming.h
@@ -322,6 +329,8 @@ set(DISH_CORE_SOURCES
     src/core/net/WakeOnLan.cpp
     src/core/model/Protocol.h
     src/core/model/IdentityKey.h
+    src/core/model/Appearance.h
+    src/core/model/WindowBounds.h
     src/core/net/Tofu.h
     src/core/net/Tofu.cpp
     src/core/net/IpLiterals.h
@@ -331,9 +340,6 @@ set(DISH_CORE_SOURCES
     src/core/update/UpdateVersion.cpp
     src/core/update/UpdateManifest.h
     src/core/update/UpdateManifest.cpp
-    # The fleet's controller database (dish-website docs/controller-db.md): the records, the
-    # index, the strings fallback and every decision over them in core; the Qt JSON reader, the
-    # store and the network gateway at the source edge; the check's sequencing in composer.
     src/core/controllerdb/ControllerRecord.h
     src/core/controllerdb/Vocabulary.h
     src/core/controllerdb/ControllerCatalog.h
@@ -343,62 +349,61 @@ set(DISH_CORE_SOURCES
     src/core/controllerdb/IssueMatch.h
     src/core/controllerdb/DbFetch.h
     src/core/controllerdb/AttachedRecords.h
-    # The model each pad is pinned to at attach, and the resolver the composition root swaps.
     src/core/controllerdb/PadModel.h
     src/core/controllerdb/PadModel.cpp
-    src/source/controllerdb/ControllerDbJson.h
-    src/source/controllerdb/ControllerDbJson.cpp
-    src/source/controllerdb/ControllerDbStore.h
-    src/source/controllerdb/ControllerDbStore.cpp
-    src/source/controllerdb/ControllerDbGateway.h
-    src/source/controllerdb/ControllerDbGateway.cpp
-    src/source/store/ControllerDbPreferenceStore.h
-    src/composer/ControllerDbCoordinator.h
-    src/composer/ControllerDbCoordinator.cpp
-    # The bundled copy, :/controllers/v1, in dish_core beside the store that reads it.
-    resources/controllerdb.qrc
-    # Diagnostics at every level and the bundle by email (docs/diagnostics-bundle.md): the
-    # write verdict, the test outcomes, the mail decisions and the JSON writer in core, the
-    # bundle builder in composer, the xdg-email hand-off and the machine's identity at the system
-    # edge.
     src/core/diagnostics/WriteVerdict.h
-    # A pad's hardware from its descriptors, the capture of its reports at rest, the measured
-    # usbHost and Bluetooth link; the sysfs readers at the USB edge.
     src/core/diagnostics/UsbDescriptors.h
     src/core/diagnostics/UsbDescriptors.cpp
     src/core/diagnostics/ReportCapture.h
     src/core/diagnostics/ReportCapture.cpp
     src/core/diagnostics/UsbHost.h
-    src/core/input/BluetoothServices.h
-    src/source/usb/UsbSysfs.h
-    src/source/usb/UsbSysfs.cpp
     src/core/diagnostics/PadTestOutcomes.h
     src/core/diagnostics/MailHandoff.h
     src/core/diagnostics/HostIdentity.h
     src/core/diagnostics/Json.h
     src/core/diagnostics/Json.cpp
-    src/source/store/PadTestOutcomeStore.h
-    src/composer/DiagnosticsBundle.h
-    src/composer/DiagnosticsBundle.cpp
-    src/source/system/MachineIdentity.h
-    src/source/system/MachineIdentity.cpp
-    src/source/system/DiagnosticsHandoff.h
-    src/source/system/DiagnosticsHandoff.cpp
-    # The support report's second cut (docs/diagnostics-bundle.md, "Second cut"): the report's
-    # category, the host-snapshot decisions, the wire and lane counters and the PC's power and
-    # thermal facts in core, the snapshot collector in composer, the snapshot route's reader and the
-    # sysfs power and thermal read at the source edge.
     src/core/diagnostics/ReportForm.h
     src/core/diagnostics/HostSnapshot.h
+    src/core/diagnostics/HostSnapshotPort.h
+    src/core/diagnostics/ICrashReportingBackend.h
     src/core/diagnostics/WireCounters.h
     src/core/diagnostics/PadLanes.h
     src/core/diagnostics/DeviceFacts.h
-    src/composer/HostSnapshotCollector.h
-    src/composer/HostSnapshotCollector.cpp
-    src/source/http/ConnectionSnapshotGateway.h
-    src/source/http/ConnectionSnapshotGateway.cpp
-    src/source/system/PowerStatus.h
-    src/source/system/PowerStatus.cpp
+    src/core/diagnostics/DiagnosticsBundle.h
+    src/core/diagnostics/DiagnosticsBundle.cpp
+    src/core/input/BluetoothServices.h
+    src/core/input/GamepadButtonLayouts.h
+    src/core/input/DesktopInputMap.h
+    src/core/input/VirtualMouseController.h
+    src/core/input/CaptureThresholds.h
+    src/core/input/CaptureMode.h
+    src/core/input/Deadzones.h
+    src/core/input/SdlMotionConvert.h
+    src/core/input/SdlMotionConvert.cpp
+    src/core/input/PhysicalMotionSource.h
+    src/core/input/HidTransport.h
+    src/core/input/PumpPacing.h
+    src/core/input/DirtySet.h
+    src/core/input/InputReadout.h
+    src/core/input/StickHealth.h
+    src/core/input/OutputMailbox.h
+    src/core/input/OutputCadence.h
+    src/core/input/UsbReportParsers.h
+    src/core/input/UsbHidLayout.h
+    src/core/audio/BenchAudio.h
+    src/core/audio/AudioJitter.h
+    src/core/audio/AudioCodec.h
+    src/core/audio/PadAudioMatcher.h
+    src/core/audio/AudioEnginePolicy.h
+    src/core/catalog/BundledCatalog.h
+    src/core/catalog/CatalogTypes.h
+    src/core/catalog/LegacyCatalogTranslator.h
+    src/core/thread/GraceEpoch.h
+    src/core/thread/MpscQueue.h
+    src/core/thread/WorkerWake.h
+    src/core/thread/LatestValue.h
+    src/core/thread/Seqlock.h
+    src/core/thread/SpscRing.h
     src/core/reducer/RestOutcome.h
     src/core/reducer/Backoff.h
     src/core/reducer/BackgroundMode.h
@@ -437,38 +442,16 @@ set(DISH_CORE_SOURCES
     src/core/reducer/InputRateTracker.h
     src/core/reducer/MotionIndicatorState.h
     src/core/reducer/LatencyWindow.h
-    # The Diagnostics page: the session's own account of itself, the flight
-    # recorder's diff, and the input inspector's readout and stick tests.
     src/core/reducer/SessionDiagnostics.h
     src/core/reducer/DiagnosticsLog.h
-    src/core/input/InputReadout.h
-    src/core/input/StickHealth.h
     src/core/reducer/FeedbackBench.h
     src/core/reducer/BenchItems.h
     src/core/reducer/BenchSteps.h
     src/core/reducer/BenchSurfaces.h
     src/core/reducer/BenchRuns.h
-    src/core/audio/BenchAudio.h
     src/core/reducer/CapabilitySolver.h
     src/core/reducer/CapabilitySolver.cpp
     src/core/reducer/HostAudioVerdict.h
-    # Controller audio: the reorder window, the pure codec seam, the
-    # pad-to-endpoint matcher and the engine rules in core; the libopus link,
-    # the SDL device gateway and the engines at the source edge with the other
-    # third-party-facing code.
-    src/core/audio/AudioJitter.h
-    src/core/audio/AudioCodec.h
-    src/core/audio/PadAudioMatcher.h
-    src/core/audio/AudioEnginePolicy.h
-    src/source/audio/OpusAudioCodec.h
-    src/source/audio/OpusAudioCodec.cpp
-    src/source/audio/AudioDeviceGateway.h
-    src/source/audio/SdlAudioGateway.h
-    src/source/audio/SdlAudioGateway.cpp
-    src/source/audio/MicCaptureEngine.h
-    src/source/audio/MicCaptureEngine.cpp
-    src/source/audio/SpeakerPlayoutEngine.h
-    src/source/audio/SpeakerPlayoutEngine.cpp
     src/core/reducer/ApplyBindingMachine.h
     src/core/reducer/CatalogFeatureGate.h
     src/core/reducer/CatalogPrewarm.h
@@ -480,64 +463,78 @@ set(DISH_CORE_SOURCES
     src/core/reducer/SlotPathFields.h
     src/core/reducer/UpdateMachine.h
     src/core/reducer/UpdateMachine.cpp
-    src/core/catalog/BundledCatalog.h
-    src/core/catalog/LegacyCatalogTranslator.h
-    src/core/input/GamepadButtonLayouts.h
-    src/core/input/DesktopInputMap.h
-    src/core/input/VirtualMouseController.h
-    src/core/input/CaptureMode.h
-    src/core/input/Deadzones.h
-    src/core/input/PhysicalMotionSource.h
-    # The hidraw bus lookup behind the Bluetooth-vs-USB question.
-    src/core/input/HidTransport.h
-    src/core/input/PumpPacing.h
-    src/core/input/DirtySet.h
-    src/Input/TouchGate.h
-    src/core/thread/GraceEpoch.h
-    src/core/thread/MpscQueue.h
-    src/core/thread/WorkerWake.h
-    src/core/input/OutputMailbox.h
-    src/core/input/OutputCadence.h
-    src/core/thread/LatestValue.h
-    src/core/thread/Seqlock.h
-    src/core/thread/SpscRing.h
-    # Byte layouts mirrored 1:1 from dish-android's usb_parsers.cpp /
-    # usb_hid_descriptor.cpp; keep the two in step when either side gains a
-    # model.
-    src/core/input/UsbReportParsers.h
-    src/core/input/UsbHidLayout.h
-    src/Util/AtomicCounter.h
-    src/Util/Hex.h
-    src/Util/Hex.cpp
-    src/Util/Endian.h
-    src/Util/HostBattery.h
-    src/Util/HostBattery.cpp
-    src/Util/UnixSignalWatcher.h
-    src/Util/UnixSignalWatcher.cpp
-    # In dish_core so test_translations exercises the real locale-fallback path
-    # rather than a copy of it.
-    src/Util/Localization.h
-    src/Util/Localization.cpp
+    src/core/reducer/BluetoothRadioState.h)
+
+set(DISH_IO_SOURCES
     src/Models/Models.h
     src/Models/Models.cpp
     src/Models/ScreenModels.h
     src/Models/ScreenModels.cpp
-    src/Network/SatelliteClient.h
-    src/Network/SatelliteClient.cpp
-    src/Network/PairingOutcome.h
-    src/Network/PairingOutcome.cpp
-    src/Network/HTTPClient.h
-    src/Network/HTTPClient.cpp
-    src/Network/ClientReaper.h
-    src/Network/ClientReaper.cpp
-    src/Network/WifiConnection.h
-    src/Network/WifiConnection.cpp
-    src/Network/WifiConnectionManager.h
-    src/Network/WifiConnectionManager.cpp
-    src/Network/ConnectionHub.h
-    src/Network/ConnectionHub.cpp
-    src/Network/ConnectionStore.h
-    src/Network/ConnectionStore.cpp
+    src/Models/CatalogAdapters.h
+    src/Util/HostBattery.h
+    src/Util/HostBattery.cpp
+    src/Util/UnixSignalWatcher.h
+    src/Util/UnixSignalWatcher.cpp
+    src/Util/Localization.h
+    src/Util/Localization.cpp
+    src/repository/AppSettings.h
+    src/repository/AppSettings.cpp
+    src/repository/SettingsKeys.h
+    src/repository/SecretStorePort.h
+    src/repository/RememberedWifiEq.h
+    src/repository/SatellitePinRepository.h
+    src/repository/SatellitePinRepository.cpp
+    src/repository/SatelliteSharedKeyRepository.h
+    src/repository/SatelliteSharedKeyRepository.cpp
+    src/repository/RememberedSatelliteRepository.h
+    src/repository/RememberedSatelliteRepository.cpp
+    src/repository/RememberedScreenGrantRepository.h
+    src/repository/RememberedScreenGrantRepository.cpp
+    src/repository/MoonlightIdentityRepository.h
+    src/repository/MoonlightIdentityRepository.cpp
+    src/repository/MoonlightHostRepository.h
+    src/repository/MoonlightHostRepository.cpp
+    src/repository/ConnectionStore.h
+    src/repository/ConnectionStore.cpp
+    src/repository/DeadzoneRepository.h
+    src/repository/DeadzoneRepository.cpp
+    src/repository/MotionPreferenceRepository.h
+    src/repository/MotionPreferenceRepository.cpp
+    src/repository/RumblePreferenceRepository.h
+    src/repository/RumblePreferenceRepository.cpp
+    src/repository/AudioPreferenceRepository.h
+    src/repository/AudioPreferenceRepository.cpp
+    src/repository/TouchpadModeRepository.h
+    src/source/controllerdb/ControllerDbJson.h
+    src/source/controllerdb/ControllerDbJson.cpp
+    src/source/controllerdb/ControllerDbStore.h
+    src/source/controllerdb/ControllerDbStore.cpp
+    src/source/controllerdb/ControllerDbGateway.h
+    src/source/controllerdb/ControllerDbGateway.cpp
+    src/source/store/ControllerDbPreferenceStore.h
+    resources/controllerdb.qrc
+    src/source/usb/UsbSysfs.h
+    src/source/usb/UsbSysfs.cpp
+    src/source/store/PadTestOutcomeStore.h
+    src/source/system/MachineIdentity.h
+    src/source/system/MachineIdentity.cpp
+    src/source/system/DiagnosticsHandoff.h
+    src/source/system/DiagnosticsHandoff.cpp
+    src/source/http/ConnectionSnapshotGateway.h
+    src/source/http/ConnectionSnapshotGateway.cpp
+    src/source/system/PowerStatus.h
+    src/source/system/PowerStatus.cpp
+    src/source/system/CrashReportingBackend.h
+    src/source/system/CrashReportingBackend.cpp
+    src/source/audio/OpusAudioCodec.h
+    src/source/audio/OpusAudioCodec.cpp
+    src/source/audio/AudioDeviceGateway.h
+    src/source/audio/SdlAudioGateway.h
+    src/source/audio/SdlAudioGateway.cpp
+    src/source/audio/MicCaptureEngine.h
+    src/source/audio/MicCaptureEngine.cpp
+    src/source/audio/SpeakerPlayoutEngine.h
+    src/source/audio/SpeakerPlayoutEngine.cpp
     src/source/connection/LANDiscovery.h
     src/source/connection/LANDiscovery.cpp
     src/source/connection/MdnsDiscovery.h
@@ -549,8 +546,6 @@ set(DISH_CORE_SOURCES
     src/source/connection/ParallelHostProbe.cpp
     src/source/connection/WakeOnLanSender.h
     src/source/connection/WakeOnLanSender.cpp
-    # Moonlight-host IO edge: HTTP/RTSP/ENet transports, discovery, pairing,
-    # the session coordinator and the subsystem manager.
     src/source/moonlight/MoonlightLog.h
     src/source/moonlight/MoonlightLog.cpp
     src/source/moonlight/MoonlightHttp.h
@@ -569,14 +564,10 @@ set(DISH_CORE_SOURCES
     src/source/moonlight/MoonlightSession.cpp
     src/source/moonlight/MoonlightManager.h
     src/source/moonlight/MoonlightManager.cpp
-    # The HTTP/1.1 transport both REST clients ride: one socket per call, on
-    # the caller's thread.
     src/source/http/HttpExchange.h
     src/source/http/HttpExchange.cpp
     src/source/http/SatelliteTlsVerifier.h
     src/source/http/SatelliteTlsVerifier.cpp
-    # An ETag cache over HTTPClient::getCatalog, not a durable Repository,
-    # despite the name.
     src/source/http/SatelliteCatalogRepository.h
     src/source/http/SatelliteCatalogRepository.cpp
     src/source/store/ControllerTypeStore.h
@@ -595,8 +586,6 @@ set(DISH_CORE_SOURCES
     src/source/store/SatelliteMotionBackendStatusStore.cpp
     src/source/store/UsbPathPreferenceStore.h
     src/source/store/UsbPathPreferenceStore.cpp
-    # Keyed under "joystick_remaps", deliberately disjoint from the
-    # "usb_path_choices" key above.
     src/source/store/JoystickRemapStore.h
     src/source/store/JoystickRemapStore.cpp
     src/source/store/OnboardingPreferenceStore.h
@@ -611,8 +600,7 @@ set(DISH_CORE_SOURCES
     src/source/store/BackgroundPreferenceStore.h
     src/source/store/KeepAwakePreferenceStore.h
     src/source/store/UpdatePreferenceStore.h
-    # xpad publishes no hidraw node for Xbox pads, so this path serves
-    # DualSense/DS4/Switch Pro/8BitDo and Xbox pads stay on SDL.
+    src/source/store/DiagnosticsLogStore.h
     src/source/usb/UsbDeviceGateway.h
     src/source/usb/HidrawGateway.h
     src/source/usb/HidrawGateway.cpp
@@ -627,9 +615,6 @@ set(DISH_CORE_SOURCES
     src/source/notification/DishNotifications.cpp
     src/source/notification/DesktopNotifier.h
     src/source/notification/DesktopNotifier.cpp
-    # Protocol 6 screen & sound streaming IO edge: raw POSIX UDP media socket,
-    # all-GPU LGPL FFmpeg decoder, wait-free triple-buffered frame exchange,
-    # 5 ms PipeWire/SDL2 audio output, sound-alone MPRIS2, and coordinator.
     src/source/screen/ScreenMediaSocket.h
     src/source/screen/ScreenMediaSocket.cpp
     src/source/screen/ScreenMediaReceiver.h
@@ -659,67 +644,69 @@ set(DISH_CORE_SOURCES
     src/source/system/BackgroundPortal.cpp
     src/source/system/BluetoothRadioProbe.h
     src/source/system/BluetoothRadioProbe.cpp
-    src/core/reducer/BluetoothRadioState.h
     src/source/system/BluetoothLinkReader.h
     src/source/system/BluetoothLinkReader.cpp
     src/source/system/SecretServiceStore.h
+    src/source/system/SecretServiceStore.cpp
     src/source/system/SingleInstance.h
     src/source/system/SingleInstance.cpp
     src/source/system/SleepMonitor.h
+    src/source/system/SleepMonitor.cpp
     src/source/system/WakeInhibitor.h
+    src/source/system/WakeInhibitor.cpp
     src/source/system/WindowActivator.h
     src/source/system/WindowActivator.cpp
-    src/source/system/SecretServiceStore.cpp
-    src/source/system/SleepMonitor.cpp
-    src/source/system/WakeInhibitor.cpp
     src/source/system/ThreadPriority.h
     src/source/system/ThreadPriority.cpp
     src/source/system/SteamShortcutInstaller.h
     src/source/system/SteamShortcutInstaller.cpp
     src/source/tray/TrayIcon.h
+    src/source/tray/SniPixmap.h
     src/source/tray/SniIcon.h
     src/source/tray/SniIcon.cpp
     src/source/tray/StatusNotifierTrayIcon.h
     src/source/tray/StatusNotifierTrayIcon.cpp
-    # The tray's IconPixmap PNGs ride dish_core so DishTests and the exe both
-    # carry them; SniIcon.cpp's Q_INIT_RESOURCE keeps the archive member alive.
     resources/tray.qrc
-    # Update checking. In dish_core (not the exe) because the tests link this
-    # library, not the exe.
+    src/Network/SatelliteClient.h
+    src/Network/SatelliteClient.cpp
+    src/Network/PairingOutcome.h
+    src/Network/PairingOutcome.cpp
+    src/Network/HTTPClient.h
+    src/Network/HTTPClient.cpp
+    src/Network/ClientReaper.h
+    src/Network/ClientReaper.cpp
+    src/Network/WifiConnection.h
+    src/Network/WifiConnection.cpp
+    src/Network/WifiConnectionManager.h
+    src/Network/WifiConnectionManager.cpp
+    src/Network/ConnectionHub.h
+    src/Network/ConnectionHub.cpp
+    src/Network/ConnectionStore.h
+    src/Network/ConnectionStore.cpp
+    src/Input/TouchGate.h
+    src/Input/GamepadInputProcessor.h
+    src/Input/GamepadInputProcessor.cpp
+    src/Input/JoystickMapping.h
+    src/Input/JoystickMapping.cpp
+    src/Input/ControllerShadow.h
+    src/Input/ControllerShadow.cpp
+    src/Input/PumpWaiter.h
+    src/Input/PumpWaiter.cpp
+    src/Input/SDLGamepadBridge.h
+    src/Input/SDLGamepadBridge.cpp
     src/update/UpdatePorts.h
+    src/update/UpdateManifestJson.h
+    src/update/UpdateManifestJson.cpp
     src/update/HttpGateways.h
     src/update/HttpGateways.cpp
     src/update/UpdateChecker.h
-    src/update/UpdateChecker.cpp
-    src/UI/CrashReport.h
-    src/repository/AppSettings.h
-    src/repository/SettingsKeys.h
-    src/repository/RememberedWifiEq.h
-    src/repository/SatellitePinRepository.h
-    src/repository/SatellitePinRepository.cpp
-    src/repository/SatelliteSharedKeyRepository.h
-    src/repository/SatelliteSharedKeyRepository.cpp
-    src/repository/RememberedSatelliteRepository.h
-    src/repository/RememberedSatelliteRepository.cpp
-    src/repository/RememberedScreenGrantRepository.h
-    src/repository/RememberedScreenGrantRepository.cpp
-    src/repository/MoonlightIdentityRepository.h
-    src/repository/MoonlightIdentityRepository.cpp
-    src/repository/MoonlightHostRepository.h
-    src/repository/MoonlightHostRepository.cpp
-    src/repository/ConnectionStore.h
-    src/UI/CrashReport.cpp
-    src/repository/AppSettings.cpp
-    src/repository/ConnectionStore.cpp
-    src/repository/DeadzoneRepository.h
-    src/repository/DeadzoneRepository.cpp
-    src/repository/MotionPreferenceRepository.h
-    src/repository/MotionPreferenceRepository.cpp
-    src/repository/RumblePreferenceRepository.h
-    src/repository/RumblePreferenceRepository.cpp
-    src/repository/AudioPreferenceRepository.h
-    src/repository/AudioPreferenceRepository.cpp
-    src/repository/TouchpadModeRepository.h
+    src/update/UpdateChecker.cpp)
+
+set(DISH_COMPOSER_SOURCES
+    src/composer/ControllerDbCoordinator.h
+    src/composer/ControllerDbCoordinator.cpp
+    src/composer/HostSnapshotCollector.h
+    src/composer/HostSnapshotCollector.cpp
     src/composer/ConnectionsComposer.h
     src/composer/ConnectionsComposer.cpp
     src/composer/ConnectionCoordinator.h
@@ -745,7 +732,6 @@ set(DISH_CORE_SOURCES
     src/composer/MotionCapabilityComposer.h
     src/composer/MotionCapabilityComposer.cpp
     src/composer/StreamingSlotCount.h
-    src/source/store/DiagnosticsLogStore.h
     src/composer/DiagnosticsRecorder.h
     src/composer/DiagnosticsRecorder.cpp
     src/composer/WakeStateComposer.h
@@ -761,13 +747,21 @@ set(DISH_CORE_SOURCES
     src/composer/TrayController.cpp
     src/composer/ThemeController.h
     src/composer/ThemeController.cpp
-    src/composer/CrashReportingBackend.h
-    src/composer/CrashReportingBackend.cpp
     src/composer/CrashReportingController.h
-    src/composer/CrashReportingController.cpp
-    # Theme and FontStacks are in dish_core, not the exe, so ThemeController,
-    # ThemeBridge/TokensBridge and the tests can all reach them; the tests
-    # cannot link the exe target.
+    src/composer/CrashReportingController.cpp)
+
+set(DISH_APP_QML_SOURCES
+    src/app/FeatureSettings.h
+    src/app/FeatureSettings.cpp
+    src/app/LightbarRouting.h
+    src/app/SlotRouter.h
+    src/app/SlotRouter.cpp
+    src/app/AppModel.h
+    src/app/AppModel.cpp
+    src/UI/CrashReport.h
+    src/UI/CrashReport.cpp
+    src/UI/DesktopShellCopy.h
+    src/UI/DesktopShellCopy.cpp
     src/UI/Theme.h
     src/UI/Theme.cpp
     src/UI/FontStacks.h
@@ -775,25 +769,6 @@ set(DISH_CORE_SOURCES
     src/UI/SlotLiveStats.h
     src/UI/licenses/LicenseManifest.h
     src/UI/licenses/LicenseManifest.cpp
-    src/Input/GamepadInputProcessor.h
-    src/Input/GamepadInputProcessor.cpp
-    src/Input/SdlMotionConvert.h
-    src/Input/SdlMotionConvert.cpp
-    src/Input/JoystickMapping.h
-    src/Input/JoystickMapping.cpp
-    src/Input/ControllerShadow.h
-    src/Input/ControllerShadow.cpp
-    src/Input/PumpWaiter.h
-    src/Input/PumpWaiter.cpp
-    src/Input/SDLGamepadBridge.h
-    src/Input/SDLGamepadBridge.cpp
-    src/FeatureSettings.h
-    src/FeatureSettings.cpp
-    src/LightbarRouting.h
-    src/SlotRouter.h
-    src/SlotRouter.cpp
-    src/AppModel.h
-    src/AppModel.cpp
     # QObject/QAbstractListModel only, no Qml/Quick, so the tests link them
     # directly. Registration into QML happens in the exe's QmlEntryPoint.
     src/qml/RenderTokens.h
@@ -807,7 +782,6 @@ set(DISH_CORE_SOURCES
     src/qml/PlayUiController.cpp
     src/qml/AppViewModel.h
     src/qml/AppViewModel.cpp
-    # Split out of AppViewModel so the mapping is testable without AppModel.
     src/qml/AppSettingsMaps.h
     src/qml/AppSettingsMaps.cpp
     src/qml/DiagnosticsMaps.h
@@ -858,66 +832,99 @@ else()
     message(STATUS "dish: Sentry SDK built from source, inproc backend (${DISH_SENTRY_RELEASE})")
 endif()
 
-add_library(dish_core STATIC ${DISH_CORE_SOURCES})
-target_include_directories(dish_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_compile_definitions(dish_core PUBLIC DISH_VERSION="${PROJECT_VERSION}")
+# Layer 1: dish_pure_core (AUTOMOC OFF — ZERO Qt include directories!)
+add_library(dish_pure_core STATIC ${DISH_PURE_CORE_SOURCES})
+set_target_properties(dish_pure_core PROPERTIES AUTOMOC OFF AUTORCC OFF)
+target_include_directories(dish_pure_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_definitions(dish_pure_core PUBLIC DISH_VERSION="${PROJECT_VERSION}")
 # PUBLIC: TrackedMutex changes layout with it, so every consumer must agree.
 if(DISH_LOCK_STATS)
-    target_compile_definitions(dish_core PUBLIC DISH_LOCK_STATS)
+    target_compile_definitions(dish_pure_core PUBLIC DISH_LOCK_STATS)
     message(STATUS "dish: lock statistics ON (a measurement build, never a release)")
 endif()
-# Crash-reporting identity. PRIVATE: only the backend needs these, and a
-# PUBLIC define would leak the DSN onto every consumer's command line.
-target_compile_definitions(dish_core PRIVATE
+target_link_libraries(dish_pure_core
+    PUBLIC
+        Threads::Threads
+        PkgConfig::SODIUM
+    PRIVATE
+        PkgConfig::OPUS
+        OpenSSL::Crypto
+        dish_warnings
+        dish_strict
+        dish_hardened
+        dish_optimized)
+
+# Layer 2: dish_io (Models, Util, repository, source, Network, Input, update, Sentry)
+# Non-Core Qt links stay PUBLIC during C1-C2 (guarded by check-architecture.py)
+# and flip PRIVATE in C3 once composer/ is fully decoupled (ERR-R4-09).
+add_library(dish_io STATIC ${DISH_IO_SOURCES})
+target_compile_definitions(dish_io PRIVATE
     DISH_SENTRY_DSN="${DISH_SENTRY_DSN}"
     DISH_SENTRY_RELEASE="${DISH_SENTRY_RELEASE}")
 if(NOT DISH_SENTRY_DSN STREQUAL "")
-    target_compile_definitions(dish_core PRIVATE DISH_HAS_SENTRY=1)
-    target_link_libraries(dish_core PRIVATE sentry::sentry)
+    target_compile_definitions(dish_io PRIVATE DISH_HAS_SENTRY=1)
+    target_link_libraries(dish_io PRIVATE sentry::sentry)
 endif()
 if(DISH_HAS_FFMPEG)
-    target_compile_definitions(dish_core PUBLIC DISH_HAS_FFMPEG=1)
-    target_link_libraries(dish_core PRIVATE PkgConfig::AVCODEC PkgConfig::AVUTIL)
+    target_compile_definitions(dish_io PUBLIC DISH_HAS_FFMPEG=1)
+    target_link_libraries(dish_io PRIVATE PkgConfig::AVCODEC PkgConfig::AVUTIL)
 endif()
 if(DISH_HAS_OPENH264)
-    target_compile_definitions(dish_core PUBLIC DISH_HAS_OPENH264=1)
-    target_link_libraries(dish_core PRIVATE PkgConfig::OPENH264)
+    target_compile_definitions(dish_io PUBLIC DISH_HAS_OPENH264=1)
+    target_link_libraries(dish_io PRIVATE PkgConfig::OPENH264)
 endif()
-target_link_libraries(dish_core
+target_link_libraries(dish_io
     PUBLIC
-        Qt6::Core Qt6::Network
-        # For the theme palette (QColor + QStyleHints) and the role models.
+        dish_pure_core
+        Qt6::Core
+        Qt6::Network
         Qt6::Gui
-        # ScreenSaver inhibit, the BlueZ adapter probe, the appearance portal and rtkit.
         Qt6::DBus
-        # The Moonlight mDNS scan runs off the GUI thread via QtConcurrent::run.
         Qt6::Concurrent
-        PkgConfig::SODIUM
         PkgConfig::SDL2
-        # Controller audio (see the pkg_check_modules comment above).
         PkgConfig::OPUS
-        Threads::Threads
+    PRIVATE
+        OpenSSL::Crypto
+        dish_enet
+        dish_pw_bridge
+        ${CMAKE_DL_LIBS}
+        dish_warnings
+        dish_strict
+        dish_hardened
+        dish_optimized)
+
+# Layer 3: dish_composer (pure typed C++ coordinators/composers/controllers)
+add_library(dish_composer STATIC ${DISH_COMPOSER_SOURCES})
+target_link_libraries(dish_composer
+    PUBLIC
+        dish_pure_core
+        Qt6::Core
+        dish_io
     PRIVATE
         dish_warnings
         dish_strict
         dish_hardened
-        dish_optimized
-        # The Moonlight-host pairing/control crypto and the vendored ENet
-        # transport. PRIVATE: no dish_core header exposes an OpenSSL or ENet
-        # type across the library boundary.
-        OpenSSL::Crypto
-        dish_enet
-        dish_pw_bridge
-        ${CMAKE_DL_LIBS})
+        dish_optimized)
 
-# AppViewModel and the two role models live here, but their QML identities are
-# declared from the Dish target (src/qml/chrome/ForeignTypes.h). qmltyperegistrar
-# can only expand a QML_FOREIGN declaration when it can read the foreign class's
-# meta-object, which reaches it as a --foreign-types argument: this call writes
-# dish_core's metatypes .json and puts it on Dish's SOURCES through the
-# INTERFACE_SOURCES genex that qt_add_qml_module's QT_CONSUMES_METATYPES enables.
-# Without it the App singleton lands in the qmltypes with no properties at all.
-qt_extract_metatypes(dish_core)
+# Layer 4: dish_app_qml (composition root, UI tokens/copy, non-Quick QML facades)
+add_library(dish_app_qml STATIC ${DISH_APP_QML_SOURCES})
+target_link_libraries(dish_app_qml
+    PUBLIC
+        dish_composer
+        dish_io
+        Qt6::Core
+        Qt6::Gui
+    PRIVATE
+        dish_warnings
+        dish_strict
+        dish_hardened
+        dish_optimized)
+
+# AppViewModel and sub-facades/role models live here; qmltyperegistrar reads
+# their meta-objects through dish_app_qml's extracted metatypes .json.
+qt_extract_metatypes(dish_app_qml)
+
+set(_dish_layer_targets dish_pure_core dish_io dish_composer dish_app_qml)
 
 # --------------------------------------------------------------------------
 # UI executable
@@ -938,15 +945,16 @@ set_target_properties(Dish PROPERTIES OUTPUT_NAME dish)
 if(DISH_QML_AOT_CPP)
     # Apply strict first-party warnings only to first-party UI sources when
     # qmlcachegen generates C++ AOT translation units on the Dish target.
-    target_link_libraries(Dish PRIVATE dish_core Qt6::Gui Qt6::Svg dish_hardened dish_optimized)
+    target_link_libraries(Dish PRIVATE dish_app_qml Qt6::Gui Qt6::Svg dish_hardened dish_optimized)
 else()
-    target_link_libraries(Dish PRIVATE dish_core Qt6::Gui Qt6::Svg dish_warnings dish_strict dish_hardened dish_optimized)
+    target_link_libraries(Dish PRIVATE dish_app_qml Qt6::Gui Qt6::Svg dish_warnings dish_strict dish_hardened dish_optimized)
 endif()
-# Debug information for the symbol upload in release.yml. Only builds that can
-# transmit carry it, the .deb and .rpm strip on packaging and linuxdeploy strips
-# the AppImage, so nothing shipped carries it.
+# Debug information for the symbol upload in release.yml across all 4 layer libs
+# and Dish (ERR-R4-11).
 if(NOT DISH_SENTRY_DSN STREQUAL "")
-    target_compile_options(dish_core PRIVATE -g)
+    foreach(_dish_tgt IN LISTS _dish_layer_targets)
+        target_compile_options(${_dish_tgt} PRIVATE -g)
+    endforeach()
     target_compile_options(Dish PRIVATE -g)
 endif()
 
@@ -1175,8 +1183,8 @@ if(TARGET Qt6::GuiPrivate)
         endforeach()
     endif()
     if(_dish_qrhi_ok AND _dish_qrhi_header)
-        target_link_libraries(dish_core PRIVATE Qt6::GuiPrivate)
-        target_compile_definitions(dish_core PRIVATE DISH_HAS_QT_GUI_PRIVATE=1)
+        target_link_libraries(dish_io PRIVATE Qt6::GuiPrivate)
+        target_compile_definitions(dish_io PRIVATE DISH_HAS_QT_GUI_PRIVATE=1)
         target_link_libraries(Dish PRIVATE Qt6::GuiPrivate)
         target_compile_definitions(Dish PRIVATE DISH_HAS_QRHI=1 DISH_HAS_QT_GUI_PRIVATE=1)
         message(STATUS "dish: Qt6::GuiPrivate QRhi persistent texture upload enabled")
@@ -1195,7 +1203,9 @@ endif()
 # then runs in the untranslated source strings.
 # --------------------------------------------------------------------------
 if(Qt6LinguistTools_FOUND)
-    qt_add_translations(Dish
+    qt_add_translations(
+        TARGETS Dish
+        SOURCE_TARGETS Dish dish_app_qml dish_composer dish_io
         TS_FILES
             translations/dish_en.ts
             translations/dish_bs.ts
@@ -1203,6 +1213,7 @@ if(Qt6LinguistTools_FOUND)
             translations/dish_es.ts
             translations/dish_fr.ts
             translations/dish_pt_BR.ts
+        RESOURCE_PREFIX "/i18n"
         # Must stay identical to the lupdate call in
         # scripts/check-translations.sh, or `update_translations` writes
         # <location> tags the staleness gate then fails on.

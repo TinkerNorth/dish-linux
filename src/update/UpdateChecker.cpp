@@ -50,7 +50,7 @@ UpdateChecker::~UpdateChecker() {
 
 void UpdateChecker::construct() {
     reducer::UpdateStatus initial;
-    initial.currentVersion = QString::fromLatin1(DISH_VERSION);
+    initial.currentVersion = DISH_VERSION;
     status_.set(initial);
 
     checkTimer_ = new QTimer(this);
@@ -100,7 +100,7 @@ void UpdateChecker::hookConnectivity() {
 
 void UpdateChecker::onPrefsChanged(const source::UpdatePreferences& prefs) {
     const bool enabled = !flatpakManaged_ && prefs.checksEnabled;
-    dispatch(reducer::update_event::PrefsChanged{enabled, prefs.skippedVersion});
+    dispatch(reducer::update_event::PrefsChanged{enabled, prefs.skippedVersion.toStdString()});
 }
 
 void UpdateChecker::setFlatpakManaged(bool managed) {
@@ -122,7 +122,7 @@ void UpdateChecker::setClock(ClockFn clock) {
 
 void UpdateChecker::setCurrentVersion(const QString& version) {
     reducer::UpdateStatus next = status_.value();
-    next.currentVersion = version;
+    next.currentVersion = version.toStdString();
     status_.set(next);
 }
 
@@ -170,8 +170,10 @@ void UpdateChecker::skipAvailableVersion() {
     // refuses a required SkipRequested, but a persisted skippedVersion comes
     // back as PrefsChanged and mutes the unsupported-build nag for good.
     const reducer::UpdateStatus current = status_.value();
-    if (current.availableVersion.isEmpty() || current.required) { return; }
-    if (prefs_ != nullptr) { prefs_->setSkippedVersion(current.availableVersion); }
+    if (current.availableVersion.empty() || current.required) { return; }
+    if (prefs_ != nullptr) {
+        prefs_->setSkippedVersion(QString::fromStdString(current.availableVersion));
+    }
     dispatch(reducer::update_event::SkipRequested{current.availableVersion});
 }
 
@@ -237,7 +239,7 @@ void UpdateChecker::execute(const reducer::UpdateEffect& effect) {
     }
 
     if (const auto* n = std::get_if<reducer::update_effect::Notify>(&effect)) {
-        emit notice(n->notice, n->version);
+        emit notice(n->notice, QString::fromStdString(n->version));
     }
 }
 
