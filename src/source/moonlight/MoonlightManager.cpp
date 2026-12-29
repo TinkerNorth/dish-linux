@@ -11,10 +11,8 @@
 #include "source/http/HttpExchange.h"
 #include "source/moonlight/MoonlightLog.h"
 
-#include <QFutureWatcher>
 #include <QHostInfo>
 #include <QSet>
-#include <QtConcurrent>
 
 #include <algorithm>
 #include <unordered_set>
@@ -66,6 +64,7 @@ MoonlightManager::MoonlightManager(const std::shared_ptr<QSettings>& settings, Q
     : QObject(parent), settings_(settings), identityRepo_(settings), hostRepo_(settings),
       http_(new MoonlightHttp(this)), pairingFlow_(std::make_unique<MoonlightPairingFlow>(http_)),
       priority_(priority) {
+    discoveryMailbox_->owner = this;
     deviceName_ = QStringLiteral("Dish (%1)").arg(QHostInfo::localHostName());
 
     QObject::connect(pairingFlow_.get(), &MoonlightPairingFlow::pinReady, this,
@@ -118,6 +117,15 @@ MoonlightManager::~MoonlightManager() {
         discoveryCancel_.reset();
     }
     ++discoveryGeneration_;
+    {
+        std::lock_guard<std::mutex> lock(discoveryMailbox_->mtx);
+        discoveryMailbox_->owner = nullptr;
+        discoveryMailbox_->pendingResults.reset();
+    }
+    for (auto& worker : discoveryWorkers_) {
+        if (worker.thread.joinable()) { worker.thread.join(); }
+    }
+    discoveryWorkers_.clear();
     stopSessions();
 }
 
@@ -240,21 +248,54 @@ void MoonlightManager::startDiscovery(bool force) {
         scanning_ = true;
         emit scanningChanged();
     }
+    reapFinishedDiscoveryWorkers();
     const std::uint64_t gen = ++discoveryGeneration_;
     auto cancel = std::make_shared<std::atomic<bool>>(false);
     discoveryCancel_ = cancel;
-    auto* watcher = new QFutureWatcher<QList<DiscoveredMoonlightHost>>(this);
-    QObject::connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, gen, cancel] {
-        const QList<DiscoveredMoonlightHost> found = watcher->result();
-        watcher->deleteLater();
-        if (gen != discoveryGeneration_ || cancel->load(std::memory_order_relaxed)) { return; }
-        scanning_ = false;
-        onDiscovered(found);
-        emit scanningChanged();
-    });
-    watcher->setFuture(QtConcurrent::run([cancel] {
-        return MoonlightDiscovery::discover(MoonlightDiscovery::kDefaultTimeoutMs, cancel.get());
-    }));
+    auto done = std::make_shared<std::atomic<bool>>(false);
+    discoveryWorkers_.push_back(DiscoveryWorker{
+        done, std::thread([mailbox = discoveryMailbox_, cancel, done, gen] {
+            const QList<DiscoveredMoonlightHost> found =
+                MoonlightDiscovery::discover(MoonlightDiscovery::kDefaultTimeoutMs, cancel.get());
+            {
+                std::lock_guard<std::mutex> lock(mailbox->mtx);
+                if (mailbox->owner != nullptr && gen >= mailbox->pendingGen) {
+                    mailbox->pendingGen = gen;
+                    mailbox->pendingResults = found;
+                    QMetaObject::invokeMethod(mailbox->owner, "drainPendingDiscovery",
+                                              Qt::QueuedConnection);
+                }
+            }
+            done->store(true, std::memory_order_release);
+        })});
+}
+
+void MoonlightManager::reapFinishedDiscoveryWorkers() {
+    auto it = discoveryWorkers_.begin();
+    while (it != discoveryWorkers_.end()) {
+        if (it->done != nullptr && it->done->load(std::memory_order_acquire)) {
+            if (it->thread.joinable()) { it->thread.join(); }
+            it = discoveryWorkers_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+void MoonlightManager::drainPendingDiscovery() {
+    reapFinishedDiscoveryWorkers();
+    std::uint64_t gen = 0;
+    std::optional<QList<DiscoveredMoonlightHost>> found;
+    {
+        std::lock_guard<std::mutex> lock(discoveryMailbox_->mtx);
+        gen = discoveryMailbox_->pendingGen;
+        found = std::move(discoveryMailbox_->pendingResults);
+        discoveryMailbox_->pendingResults.reset();
+    }
+    if (!found.has_value() || gen != discoveryGeneration_) { return; }
+    scanning_ = false;
+    onDiscovered(*found);
+    emit scanningChanged();
 }
 
 void MoonlightManager::onDiscovered(const QList<DiscoveredMoonlightHost>& hosts) {

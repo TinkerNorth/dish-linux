@@ -24,8 +24,10 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -465,6 +467,8 @@ class WifiConnectionManager : public QObject {
     // Drops the key, parks Stale and stops retrying. Centralised so every REST
     // path treats a terminal auth failure identically.
     void onTerminalAuthFailure(WifiConnection* conn, const QString& id, ConnectIntent intent);
+    Q_INVOKABLE void drainPendingDiscovery();
+    void reapFinishedDiscoveryWorkers();
 
     ConnectionStore* store_;
     HTTPClient* http_;
@@ -485,6 +489,18 @@ class WifiConnectionManager : public QObject {
     bool handheldFormFactor_ = false;
     std::uint64_t discoveryGeneration_ = 0;
     std::shared_ptr<std::atomic<bool>> discoveryCancel_;
+    struct DiscoveryMailbox {
+        std::mutex mtx;
+        WifiConnectionManager* owner = nullptr;
+        std::uint64_t pendingGen = 0;
+        std::optional<QList<models::DiscoveredServer>> pendingResults;
+    };
+    struct DiscoveryWorker {
+        std::shared_ptr<std::atomic<bool>> done;
+        std::thread thread;
+    };
+    std::shared_ptr<DiscoveryMailbox> discoveryMailbox_ = std::make_shared<DiscoveryMailbox>();
+    std::vector<DiscoveryWorker> discoveryWorkers_;
 
     struct CustomAttempt {
         std::uint64_t generation = 0;

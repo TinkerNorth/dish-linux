@@ -29,11 +29,11 @@
 #include <QDateTime>
 #include <QHostAddress>
 #include <QHostInfo>
+#include <QLoggingCategory>
 #include <QMap>
 #include <QSet>
 #include <QSignalBlocker>
 #include <QTimer>
-#include <QtConcurrent/QtConcurrent>
 #include <QtGlobal>
 
 #include <algorithm>
@@ -251,6 +251,7 @@ WifiConnectionManager::WifiConnectionManager(ConnectionStore* store,
                                              const source::PriorityRequester* priority,
                                              QObject* parent)
     : QObject(parent), store_(store), http_(new HTTPClient(this)), priority_(priority) {
+    discoveryMailbox_->owner = this;
     deviceId_ = store_->getOrCreateDeviceId();
     deviceName_ = QHostInfo::localHostName();
     if (deviceName_.isEmpty()) { deviceName_ = QStringLiteral("Linux"); }
@@ -351,6 +352,15 @@ WifiConnectionManager::~WifiConnectionManager() {
         discoveryCancel_.reset();
     }
     ++discoveryGeneration_;
+    {
+        std::lock_guard<std::mutex> lock(discoveryMailbox_->mtx);
+        discoveryMailbox_->owner = nullptr;
+        discoveryMailbox_->pendingResults.reset();
+    }
+    for (auto& worker : discoveryWorkers_) {
+        if (worker.thread.joinable()) { worker.thread.join(); }
+    }
+    discoveryWorkers_.clear();
     for (auto* c : connections_) {
         const QSignalBlocker block(c);
         c->markDisconnected();
@@ -503,32 +513,64 @@ void WifiConnectionManager::startDiscovery(bool force) {
         scanning_ = true;
         emit scanningChanged();
     }
+    reapFinishedDiscoveryWorkers();
     const std::uint64_t gen = ++discoveryGeneration_;
     auto cancel = std::make_shared<std::atomic<bool>>(false);
     discoveryCancel_ = cancel;
-    auto* watcher = new QFutureWatcher<QList<models::DiscoveredServer>>(this);
-    QObject::connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, gen, cancel] {
-        const QList<models::DiscoveredServer> next = watcher->result();
-        watcher->deleteLater();
-        if (gen != discoveryGeneration_ || cancel->load(std::memory_order_relaxed)) { return; }
-        scanning_ = false;
-        applyDiscoveryResults(next);
-        emit scanningChanged();
-    });
-    watcher->setFuture(QtConcurrent::run([cancel] {
-        auto mdnsFuture = QtConcurrent::run([cancel] {
-            return MdnsDiscovery::discover(MdnsDiscovery::kDefaultTimeoutMs, cancel.get());
-        });
-        const QList<models::DiscoveredServer> beacon = LANDiscovery::discover(
-            LANDiscovery::kDefaultPort, LANDiscovery::kDefaultTimeoutMs, cancel.get());
-        const QList<models::DiscoveredServer> mdns = mdnsFuture.result();
-        const QList<models::DiscoveredServer> merged =
-            DiscoveryGateway::mergeDiscovered(beacon, mdns);
-        qInfo("discovery scan: broadcast=%lld mdns=%lld merged=%lld",
-              static_cast<long long>(beacon.size()), static_cast<long long>(mdns.size()),
-              static_cast<long long>(merged.size()));
-        return merged;
-    }));
+    auto done = std::make_shared<std::atomic<bool>>(false);
+    discoveryWorkers_.push_back(DiscoveryWorker{
+        done, std::thread([mailbox = discoveryMailbox_, cancel, done, gen] {
+            QList<models::DiscoveredServer> mdns;
+            std::thread mdnsThread([&mdns, cancel] {
+                mdns = MdnsDiscovery::discover(MdnsDiscovery::kDefaultTimeoutMs, cancel.get());
+            });
+            const QList<models::DiscoveredServer> beacon = LANDiscovery::discover(
+                LANDiscovery::kDefaultPort, LANDiscovery::kDefaultTimeoutMs, cancel.get());
+            mdnsThread.join();
+            const QList<models::DiscoveredServer> merged =
+                DiscoveryGateway::mergeDiscovered(beacon, mdns);
+            qInfo("discovery scan: broadcast=%lld mdns=%lld merged=%lld",
+                  static_cast<long long>(beacon.size()), static_cast<long long>(mdns.size()),
+                  static_cast<long long>(merged.size()));
+            {
+                std::lock_guard<std::mutex> lock(mailbox->mtx);
+                if (mailbox->owner != nullptr && gen >= mailbox->pendingGen) {
+                    mailbox->pendingGen = gen;
+                    mailbox->pendingResults = merged;
+                    QMetaObject::invokeMethod(mailbox->owner, "drainPendingDiscovery",
+                                              Qt::QueuedConnection);
+                }
+            }
+            done->store(true, std::memory_order_release);
+        })});
+}
+
+void WifiConnectionManager::reapFinishedDiscoveryWorkers() {
+    auto it = discoveryWorkers_.begin();
+    while (it != discoveryWorkers_.end()) {
+        if (it->done != nullptr && it->done->load(std::memory_order_acquire)) {
+            if (it->thread.joinable()) { it->thread.join(); }
+            it = discoveryWorkers_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+void WifiConnectionManager::drainPendingDiscovery() {
+    reapFinishedDiscoveryWorkers();
+    std::uint64_t gen = 0;
+    std::optional<QList<models::DiscoveredServer>> next;
+    {
+        std::lock_guard<std::mutex> lock(discoveryMailbox_->mtx);
+        gen = discoveryMailbox_->pendingGen;
+        next = std::move(discoveryMailbox_->pendingResults);
+        discoveryMailbox_->pendingResults.reset();
+    }
+    if (!next.has_value() || gen != discoveryGeneration_) { return; }
+    scanning_ = false;
+    applyDiscoveryResults(*next);
+    emit scanningChanged();
 }
 
 void WifiConnectionManager::wireSlotSync(WifiConnection* conn) {

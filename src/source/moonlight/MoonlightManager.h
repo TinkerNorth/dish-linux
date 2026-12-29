@@ -41,8 +41,10 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -307,6 +309,8 @@ class MoonlightManager : public QObject {
     };
 
     void ensureIdentityLoaded();
+    Q_INVOKABLE void drainPendingDiscovery();
+    void reapFinishedDiscoveryWorkers();
     void onDiscovered(const QList<DiscoveredMoonlightHost>& hosts);
     // Records the refusal, says so in the log, and tells the surfaces. Every
     // way pair() can end without reaching the wire goes through here: a Pair
@@ -384,6 +388,18 @@ class MoonlightManager : public QObject {
     bool scanning_ = false;
     std::uint64_t discoveryGeneration_ = 0;
     std::shared_ptr<std::atomic<bool>> discoveryCancel_;
+    struct DiscoveryMailbox {
+        std::mutex mtx;
+        MoonlightManager* owner = nullptr;
+        std::uint64_t pendingGen = 0;
+        std::optional<QList<DiscoveredMoonlightHost>> pendingResults;
+    };
+    struct DiscoveryWorker {
+        std::shared_ptr<std::atomic<bool>> done;
+        std::thread thread;
+    };
+    std::shared_ptr<DiscoveryMailbox> discoveryMailbox_ = std::make_shared<DiscoveryMailbox>();
+    std::vector<DiscoveryWorker> discoveryWorkers_;
     // Discovered-but-not-yet-remembered hosts, keyed by a synthetic uuid
     // ("addr:<address>") until serverinfo hands back the real one.
     QHash<QString, MoonlightRow> discovered_;
