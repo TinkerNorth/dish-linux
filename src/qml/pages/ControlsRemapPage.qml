@@ -495,60 +495,16 @@ Kit.Page {
                     }
                 }
 
-                Kit.Card {
+                ControlsRemapFooter {
                     Layout.fillWidth: true
-                    dense: true
-
-                    contentItem: ColumnLayout {
-                        spacing: Tokens.s3
-
-                        Kit.LabeledSwitch {
-                            Layout.fillWidth: true
-                            label: qsTr("Invert left stick Y")
-                            checked: page.remap.invertLeftY === true
-                            onToggled: checked => {
-                                App.controllers.setSlotInvert(page.slotId, "leftY", checked);
-                                page.refresh();
-                            }
-                        }
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: 1
-                            color: Theme.outline
-                        }
-                        Kit.LabeledSwitch {
-                            Layout.fillWidth: true
-                            label: qsTr("Invert right stick Y")
-                            checked: page.remap.invertRightY === true
-                            onToggled: checked => {
-                                App.controllers.setSlotInvert(page.slotId, "rightY", checked);
-                                page.refresh();
-                            }
-                        }
-                    }
-                }
-
-                GridLayout {
-                    Layout.fillWidth: true
-                    columns: page.compactRows ? 1 : 2
-                    columnSpacing: Tokens.s5
-                    rowSpacing: Tokens.s3
-
-                    Label {
-                        Layout.fillWidth: true
-                        text: qsTr("Stored for this controller model. Applies on the next report, no re-attach.")
-                        color: Theme.muted
-                        font.pixelSize: Tokens.textDetail
-                        wrapMode: Text.WordWrap
-                    }
-                    Kit.DishButton {
-                        variant: Kit.DishButton.Outline
-                        text: qsTr("Reset to defaults")
-                        onClicked: {
-                            page.cancelCapture();
-                            App.controllers.resetSlotRemap(page.slotId);
-                            page.refresh();
-                        }
+                    slotId: page.slotId
+                    remap: page.remap
+                    compactRows: page.compactRows
+                    onChanged: page.refresh()
+                    onResetRequested: {
+                        page.cancelCapture();
+                        App.controllers.resetSlotRemap(page.slotId);
+                        page.refresh();
                     }
                 }
             }

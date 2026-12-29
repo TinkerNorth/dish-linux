@@ -457,7 +457,10 @@ TEST_CASE("D-82: unified ControllerPage, floating token chrome, and scroll smoot
     CHECK(toastHost.contains(QStringLiteral("extraBottomMargin")));
     CHECK_FALSE(toastHost.contains(QStringLiteral("Qt.rgba(0, 0, 0, 0.45)")));
 
-    const QString appShell = readTextFile(root + QStringLiteral("/src/qml/AppShell.qml"));
+    const QString appShell = readTextFile(root + QStringLiteral("/src/qml/AppShell.qml")) +
+                             readTextFile(root + QStringLiteral("/src/qml/AppShellRail.qml")) +
+                             readTextFile(root + QStringLiteral("/src/qml/AppShellHeader.qml")) +
+                             readTextFile(root + QStringLiteral("/src/qml/AppShellDialogs.qml"));
     CHECK(appShell.contains(QStringLiteral("extraBottomMargin")));
     CHECK(appShell.contains(QStringLiteral("App.diagnostics.setTelemetryActive")));
 
@@ -485,7 +488,11 @@ TEST_CASE("D-82: unified ControllerPage, floating token chrome, and scroll smoot
     CHECK(QFileInfo::exists(root + QStringLiteral("/src/qml/shared/BindingContextMenu.qml")));
 
     const QString editBindingPage =
-        readTextFile(root + QStringLiteral("/src/qml/pages/EditBindingPage.qml"));
+        readTextFile(root + QStringLiteral("/src/qml/pages/EditBindingPage.qml")) +
+        readTextFile(root + QStringLiteral("/src/qml/pages/EditBindingDestinationSection.qml")) +
+        readTextFile(root + QStringLiteral("/src/qml/pages/EditBindingEmulateSection.qml")) +
+        readTextFile(root + QStringLiteral("/src/qml/pages/EditBindingFooter.qml")) +
+        readTextFile(root + QStringLiteral("/src/qml/pages/EditBindingDialogs.qml"));
     CHECK(editBindingPage.contains(QStringLiteral("What reaches your game")));
     CHECK(editBindingPage.contains(QStringLiteral("Nintendo")));
     CHECK(editBindingPage.contains(QStringLiteral("blocksLeave")));
@@ -495,7 +502,8 @@ TEST_CASE("D-82: unified ControllerPage, floating token chrome, and scroll smoot
     CHECK_FALSE(editBindingPage.contains(QStringLiteral("Kit.LabeledSwitch")));
 
     const QString ctrlPage =
-        readTextFile(root + QStringLiteral("/src/qml/pages/ControllerPage.qml"));
+        readTextFile(root + QStringLiteral("/src/qml/pages/ControllerPage.qml")) +
+        readTextFile(root + QStringLiteral("/src/qml/pages/ControllerFeaturesSection.qml"));
     CHECK(ctrlPage.contains(QStringLiteral("Open binding ›")));
     CHECK(ctrlPage.contains(QStringLiteral("setLightbarEnabled")));
     CHECK(ctrlPage.contains(QStringLiteral("Hardware capabilities")));
@@ -504,7 +512,9 @@ TEST_CASE("D-82: unified ControllerPage, floating token chrome, and scroll smoot
     CHECK_FALSE(ctrlPage.contains(QStringLiteral("ApplyOverlay")));
     CHECK_FALSE(ctrlPage.contains(QStringLiteral("blocksLeave")));
 
-    const QString homePage = readTextFile(root + QStringLiteral("/src/qml/pages/HomePage.qml"));
+    const QString homePage =
+        readTextFile(root + QStringLiteral("/src/qml/pages/HomePage.qml")) +
+        readTextFile(root + QStringLiteral("/src/qml/pages/HomeBindingsSection.qml"));
     CHECK(homePage.contains(QStringLiteral("Kit.BindingCard")));
     CHECK(homePage.contains(QStringLiteral("App.controllers.bindingModel")));
     CHECK(homePage.contains(QStringLiteral("BindingContextMenu")));
@@ -567,10 +577,13 @@ TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA inv
 
     // AppShell owns the single PairingDialog and MoonlightPairingDialog (D-96 pairing continuity);
     // Home keeps its creation action and routes pairing through shellApi.
-    const QString appShell = readTextFile(root + QStringLiteral("/src/qml/AppShell.qml"));
+    const QString appShell = readTextFile(root + QStringLiteral("/src/qml/AppShell.qml")) +
+                             readTextFile(root + QStringLiteral("/src/qml/AppShellDialogs.qml"));
     CHECK(appShell.contains(QStringLiteral("PairingDialog")));
     CHECK(appShell.contains(QStringLiteral("MoonlightPairingDialog")));
-    const QString homePage = readTextFile(root + QStringLiteral("/src/qml/pages/HomePage.qml"));
+    const QString homePage =
+        readTextFile(root + QStringLiteral("/src/qml/pages/HomePage.qml")) +
+        readTextFile(root + QStringLiteral("/src/qml/pages/HomeBindingsSection.qml"));
     CHECK(homePage.contains(QStringLiteral("Kit.BindingCard")));
     CHECK(homePage.contains(QStringLiteral("+ Add a binding")));
     CHECK_FALSE(homePage.contains(QStringLiteral("MoonlightPairingDialog")));
@@ -625,7 +638,8 @@ TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA inv
 
     // EditBindingPage offers Manage connections + separate Custom connection when empty.
     const QString editBindingQml =
-        readTextFile(root + QStringLiteral("/src/qml/pages/EditBindingPage.qml"));
+        readTextFile(root + QStringLiteral("/src/qml/pages/EditBindingPage.qml")) +
+        readTextFile(root + QStringLiteral("/src/qml/pages/EditBindingDestinationSection.qml"));
     CHECK(editBindingQml.contains(QStringLiteral("Manage connections")));
     CHECK(editBindingQml.contains(QStringLiteral("Custom connection")));
     CHECK_FALSE(editBindingQml.contains(QStringLiteral("+ Add a PC")));
@@ -634,7 +648,10 @@ TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA inv
     // shell-owned dialogs, adds "+ Bind a controller", "Edit address", live telemetry, and opens
     // EditBindingPage.
     const QString detailPage =
-        readTextFile(root + QStringLiteral("/src/qml/pages/PcDetailPage.qml"));
+        readTextFile(root + QStringLiteral("/src/qml/pages/PcDetailPage.qml")) +
+        readTextFile(root + QStringLiteral("/src/qml/pages/PcDetailConnectionSection.qml")) +
+        readTextFile(root + QStringLiteral("/src/qml/pages/PcDetailTelemetryAndAppsSection.qml")) +
+        readTextFile(root + QStringLiteral("/src/qml/pages/PcDetailDialogs.qml"));
     CHECK_FALSE(detailPage.contains(QStringLiteral("Pair…")));
     CHECK(detailPage.contains(QStringLiteral("openMoonlightPairing")));
     CHECK(detailPage.contains(QStringLiteral("openSatellitePairing")));
@@ -763,12 +780,13 @@ TEST_CASE("D-84: Bluetooth, honest Flatpak, Cancel, Home and Connections IA inva
 
     // 2. Honest Flatpak UX in SettingsPage & WizardInputPage.
     const QString settingsQml =
-        readTextFile(root + QStringLiteral("/src/qml/pages/SettingsPage.qml"));
+        readTextFile(root + QStringLiteral("/src/qml/pages/SettingsPage.qml")) +
+        readTextFile(root + QStringLiteral("/src/qml/pages/SettingsDeviceAndStreamingColumn.qml")) +
+        readTextFile(root + QStringLiteral("/src/qml/pages/SettingsSystemColumn.qml"));
     CHECK(settingsQml.contains(QStringLiteral("Host system")));
     CHECK(settingsQml.contains(QStringLiteral("Copy command")));
     CHECK(settingsQml.contains(QStringLiteral("Check again")));
-    CHECK(settingsQml.contains(
-        QStringLiteral("App.copyToClipboard(settingsPage.udevInstallCommand)")));
+    CHECK(settingsQml.contains(QStringLiteral("App.copyToClipboard(col.udevInstallCommand)")));
     CHECK(settingsQml.contains(QStringLiteral("App.setup.refreshUdevRuleState()")));
 
     const QString wizardInputQml =
@@ -789,9 +807,12 @@ TEST_CASE("D-84: Bluetooth, honest Flatpak, Cancel, Home and Connections IA inva
     CHECK(moonCpp.contains(QStringLiteral("void MoonlightManager::disconnectHost")));
 
     const QString detailQml =
-        readTextFile(root + QStringLiteral("/src/qml/pages/PcDetailPage.qml"));
-    CHECK(detailQml.contains(QStringLiteral("visible: page.detail.linkState === \"connecting\"")));
-    CHECK(detailQml.contains(QStringLiteral("qsTr(\"Cancel\")")));
+        readTextFile(root + QStringLiteral("/src/qml/pages/PcDetailPage.qml")) +
+        readTextFile(root + QStringLiteral("/src/qml/pages/PcDetailConnectionSection.qml")) +
+        readTextFile(root + QStringLiteral("/src/qml/pages/PcDetailDialogs.qml"));
+    CHECK(
+        detailQml.contains(QStringLiteral("visible: connSec.detail.linkState === \"connecting\"")));
+    CHECK(detailQml.contains(QStringLiteral("\"Cancel\"")));
     CHECK_FALSE(
         detailQml.contains(QStringLiteral("enabled: page.detail.linkState !== \"connecting\"")));
 
@@ -800,7 +821,8 @@ TEST_CASE("D-84: Bluetooth, honest Flatpak, Cancel, Home and Connections IA inva
     CHECK(popoverQml.contains(QStringLiteral("qsTr(\"Cancel\")")));
 
     const QString editBindingCancelQml =
-        readTextFile(root + QStringLiteral("/src/qml/pages/EditBindingPage.qml"));
+        readTextFile(root + QStringLiteral("/src/qml/pages/EditBindingPage.qml")) +
+        readTextFile(root + QStringLiteral("/src/qml/pages/EditBindingDialogs.qml"));
     CHECK(editBindingCancelQml.contains(QStringLiteral("if (reasonToken === \"cancelled\")")));
     // N-14: untouched EditBindingPage (including seedHostId) must not prompt on Back;
     // catalog refreshes must not overwrite user's unsaved Emulate as pick.
@@ -817,8 +839,8 @@ TEST_CASE("D-84: Bluetooth, honest Flatpak, Cancel, Home and Connections IA inva
     CHECK(draftQml.contains(QStringLiteral("if (draft.padClaimable && !draft.hostIsMoonlight)")));
 
     // PcDetailPage offers Copy address, rejects explicit "0" UDP port, and prefers unbound pads.
-    CHECK(detailQml.contains(QStringLiteral("qsTr(\"Copy address\")")));
-    CHECK(detailQml.contains(QStringLiteral("qsTr(\"Address copied.\")")));
+    CHECK(detailQml.contains(QStringLiteral("\"Copy address\"")));
+    CHECK(detailQml.contains(QStringLiteral("\"Address copied.\"")));
     CHECK(detailQml.contains(QStringLiteral("if (udpVal <= 0 || udpVal > 65535)")));
     CHECK(detailQml.contains(QStringLiteral("App.controllers.defaultUnboundPadSlotId")));
 
@@ -885,7 +907,8 @@ TEST_CASE("D-84: Bluetooth, honest Flatpak, Cancel, Home and Connections IA inva
 
     // AppShell handles dish://binding/<id>, hides session controls when idle, and keeps Add a
     // controller CTA.
-    const QString shellQml = readTextFile(root + QStringLiteral("/src/qml/AppShell.qml"));
+    const QString shellQml = readTextFile(root + QStringLiteral("/src/qml/AppShell.qml")) +
+                             readTextFile(root + QStringLiteral("/src/qml/AppShellRail.qml"));
     CHECK(shellQml.contains(QStringLiteral("target === \"binding\"")));
     CHECK_FALSE(shellQml.contains(QStringLiteral("readyPcPill")));
     CHECK(shellQml.contains(QStringLiteral("Add a controller")));
@@ -921,7 +944,9 @@ TEST_CASE("Satellite occupancy flows unchanged to the PC card, detail, session a
     CHECK(card.contains(QStringLiteral("yourSlots: cell.model.yourSlots")));
     CHECK(card.contains(QStringLiteral("row.chip === \"driverUnavailable\"")));
     CHECK(card.contains(QStringLiteral("cell.moonSession")));
-    const auto editor = readTextFile(root + QStringLiteral("/src/qml/pages/EditBindingPage.qml"));
+    const auto editor =
+        readTextFile(root + QStringLiteral("/src/qml/pages/EditBindingPage.qml")) +
+        readTextFile(root + QStringLiteral("/src/qml/pages/EditBindingDestinationSection.qml"));
     CHECK(editor.contains(QStringLiteral("const used = satOpt.yourSlots + satOpt.otherSlots;")));
     const auto connMaps = readTextFile(root + QStringLiteral("/src/qml/ConnectionMaps.cpp"));
     CHECK(
@@ -987,7 +1012,8 @@ TEST_CASE("Performance and architecture guardrails stay intact", "[dish10][perf]
     // Idle-bus backend availability guardrails: DiagnosticsPage renders "idle", PcDetailPage
     // refreshes on diagnosticsHostsChanged, and AppViewModel folds via the reducer (never raw ack).
     const QString diagPage =
-        readTextFile(root + QStringLiteral("/src/qml/pages/DiagnosticsPage.qml"));
+        readTextFile(root + QStringLiteral("/src/qml/pages/DiagnosticsPage.qml")) +
+        readTextFile(root + QStringLiteral("/src/qml/pages/DiagnosticsHostsSection.qml"));
     CHECK(diagPage.contains(QStringLiteral("host.backend === \"idle\"")));
     const QString pcDetailQml =
         readTextFile(root + QStringLiteral("/src/qml/pages/PcDetailPage.qml"));

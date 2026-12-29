@@ -428,6 +428,7 @@ set(DISH_PURE_CORE_SOURCES
     src/core/reducer/TrayPresentation.h
     src/core/reducer/ConnectionRows.h
     src/core/reducer/CarriedPads.h
+    src/core/reducer/BindingDraftReducer.h
     src/core/reducer/LateSlotConverge.h
     src/core/reducer/ResendPacer.h
     src/core/reducer/BindingPresence.h
@@ -1144,13 +1145,18 @@ qt_add_qml_module(Dish
     QML_FILES
         src/qml/Main.qml
         src/qml/AppShell.qml
+        src/qml/AppShellDialogs.qml
+        src/qml/AppShellHeader.qml
+        src/qml/AppShellRail.qml
         src/qml/CastingLiveCard.qml
         src/qml/HandheldPromptBar.qml
         src/qml/MultiStreamJoinDialog.qml
         src/qml/MultiStreamRosterDrawer.qml
         src/qml/OnScreenKeyboard.qml
         src/qml/PlayAudioStreamDrawer.qml
+        src/qml/PlayAudioStreamControls.qml
         src/qml/PlayCommandOverlay.qml
+        src/qml/PlayOverlayControlsBar.qml
         src/qml/PlayDestinationSheet.qml
         src/qml/PlayQuickSettingsDrawer.qml
         src/qml/PlayStatusBanner.qml
@@ -1169,25 +1175,48 @@ qt_add_qml_module(Dish
         src/qml/shared/ControllerContextMenu.qml
         src/qml/shared/PcContextMenu.qml
         src/qml/shared/StreamSettingsEditor.qml
+        src/qml/shared/StreamSettingsAudioSection.qml
+        src/qml/shared/StreamSettingsBitrateGuide.qml
         src/qml/pages/HomePage.qml
+        src/qml/pages/HomeBindingsSection.qml
         src/qml/pages/ControllerGrid.qml
         src/qml/pages/SavedConnectionGrid.qml
         src/qml/pages/ControllersPage.qml
         src/qml/pages/ConnectionsPage.qml
         src/qml/pages/SettingsPage.qml
+        src/qml/pages/SettingsDeviceAndStreamingColumn.qml
+        src/qml/pages/SettingsSystemColumn.qml
         # Detail pages pushed via Qt.resolvedUrl, so they must be listed in the
         # module or the resolved URL maps to no registered component.
         src/qml/pages/PcDetailPage.qml
+        src/qml/pages/PcDetailConnectionSection.qml
+        src/qml/pages/PcDetailDialogs.qml
+        src/qml/pages/PcDetailScreenSection.qml
+        src/qml/pages/PcDetailTelemetryAndAppsSection.qml
         src/qml/pages/AppLibraryPage.qml
+        src/qml/pages/AppLibraryDetailDrawer.qml
+        src/qml/pages/AppLibraryDialogs.qml
+        src/qml/pages/AppLibraryHeaderBar.qml
+        src/qml/pages/AppLibraryLauncherRow.qml
+        src/qml/pages/AppLibraryPosterCard.qml
         src/qml/pages/EditBindingPage.qml
+        src/qml/pages/EditBindingDestinationSection.qml
+        src/qml/pages/EditBindingDialogs.qml
+        src/qml/pages/EditBindingEmulateSection.qml
+        src/qml/pages/EditBindingFooter.qml
         src/qml/pages/ControllerPage.qml
+        src/qml/pages/ControllerFeaturesSection.qml
         src/qml/pages/CrashReportPage.qml
         src/qml/pages/DeadzoneSettingsPage.qml
         src/qml/pages/DonatePage.qml
         src/qml/pages/LicensesPage.qml
         src/qml/pages/ControlsRemapPage.qml
+        src/qml/pages/ControlsRemapFooter.qml
         src/qml/pages/DiagnosticsPage.qml
+        src/qml/pages/DiagnosticsControllersSection.qml
+        src/qml/pages/DiagnosticsHostsSection.qml
         src/qml/pages/InputInspectorPage.qml
+        src/qml/pages/InputInspectorBenchSection.qml
         src/qml/pages/ReportProblemPage.qml
         src/qml/pages/CustomConnectionDialog.qml
         src/qml/pages/MoonlightPairingDialog.qml
@@ -1196,6 +1225,8 @@ qt_add_qml_module(Dish
         src/qml/onboarding/WelcomeScreen.qml
         src/qml/onboarding/HelpScreen.qml
         src/qml/wizard/SetupWizardPage.qml
+        src/qml/wizard/SetupWizardDialogs.qml
+        src/qml/wizard/SetupWizardFooter.qml
         src/qml/wizard/WizardInputPage.qml
         src/qml/wizard/WizardDestinationPage.qml
         src/qml/wizard/WizardTypePage.qml

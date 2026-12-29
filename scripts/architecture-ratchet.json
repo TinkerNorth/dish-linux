@@ -6,22 +6,7 @@
   "allowed_qml_io_files": [],
   "allowed_async_raw_this_files": [],
   "allowed_non_ui_tr_counts": {},
-  "file_loc_ratchet": {
-    "src/qml/AppShell.qml": 1565,
-    "src/qml/PlayAudioStreamDrawer.qml": 787,
-    "src/qml/PlayCommandOverlay.qml": 749,
-    "src/qml/pages/AppLibraryPage.qml": 1393,
-    "src/qml/pages/ControllerPage.qml": 715,
-    "src/qml/pages/ControlsRemapPage.qml": 558,
-    "src/qml/pages/DiagnosticsPage.qml": 1072,
-    "src/qml/pages/EditBindingPage.qml": 997,
-    "src/qml/pages/HomePage.qml": 769,
-    "src/qml/pages/InputInspectorPage.qml": 683,
-    "src/qml/pages/PcDetailPage.qml": 1677,
-    "src/qml/pages/SettingsPage.qml": 1054,
-    "src/qml/shared/StreamSettingsEditor.qml": 621,
-    "src/qml/wizard/SetupWizardPage.qml": 678
-  },
+  "file_loc_ratchet": {},
   "facade_surface_ratchet": {},
   "exempt_loc_files": [
     "src/UI/DishTokens.h",

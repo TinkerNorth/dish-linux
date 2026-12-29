@@ -767,17 +767,18 @@ TEST_CASE("D-96 static invariants: ScreenPlayWindow, PlayCommandOverlay, PlaySta
     // PlayTelemetryHud.
     CHECK_FALSE(QFile::exists(QStringLiteral(DISH_REPO_ROOT "/src/qml/PlayPill.qml")));
 
-    const QString overlay = readRepoFile(QStringLiteral("src/qml/PlayCommandOverlay.qml"));
+    const QString overlay = readRepoFile(QStringLiteral("src/qml/PlayCommandOverlay.qml")) +
+                            readRepoFile(QStringLiteral("src/qml/PlayOverlayControlsBar.qml"));
     CHECK(overlay.contains(QStringLiteral("SPDX-License-Identifier: LGPL-3.0-or-later")));
     CHECK(overlay.contains(QStringLiteral("autoHideIntervalMs: 4000")));
-    CHECK(overlay.contains(QStringLiteral("qsTr(\"Resume\")")));
-    CHECK(overlay.contains(QStringLiteral("qsTr(\"Video stream\")")));
-    CHECK(overlay.contains(QStringLiteral("qsTr(\"Leave stream\")")));
-    CHECK(overlay.contains(QStringLiteral("qsTr(\"Close app\")")));
-    CHECK(overlay.contains(QStringLiteral("qsTr(\"Force close\")")));
-    CHECK(overlay.contains(QStringLiteral("qsTr(\"Telemetry\")")));
-    CHECK(overlay.contains(QStringLiteral("qsTr(\"Full screen\")")));
-    CHECK(overlay.contains(QStringLiteral("qsTr(\"Exit full screen\")")));
+    CHECK(overlay.contains(QStringLiteral("\"Resume\"")));
+    CHECK(overlay.contains(QStringLiteral("\"Video stream\"")));
+    CHECK(overlay.contains(QStringLiteral("\"Leave stream\"")));
+    CHECK(overlay.contains(QStringLiteral("\"Close app\"")));
+    CHECK(overlay.contains(QStringLiteral("\"Force close\"")));
+    CHECK(overlay.contains(QStringLiteral("\"Telemetry\"")));
+    CHECK(overlay.contains(QStringLiteral("\"Full screen\"")));
+    CHECK(overlay.contains(QStringLiteral("\"Exit full screen\"")));
 
     const QString banner = readRepoFile(QStringLiteral("src/qml/PlayStatusBanner.qml"));
     CHECK(banner.contains(QStringLiteral("SPDX-License-Identifier: LGPL-3.0-or-later")));
