@@ -76,6 +76,7 @@ FocusScope {
 
     readonly property var sortOptions: [
         { token: "default",  label: qsTr("Default") },
+        { token: "recent",   label: qsTr("Recently played") },
         { token: "playtime", label: qsTr("Most played") },
         { token: "name",     label: qsTr("Name (A to Z)") }
     ]
@@ -108,6 +109,13 @@ FocusScope {
         return App.gameStreamSettings(page.connectionId, String(page.selectedApp.appId || ""));
     }
     readonly property bool selectedHasOverrides: Boolean(page.selectedGameSettings.hasOverrides)
+    readonly property var msState: {
+        void page.stateRevision;
+        return !page.isMoonlight && page.connectionId.length > 0
+               ? App.multiStreamStateFor(page.connectionId) : ({});
+    }
+    readonly property int activeViewerCount: Number(page.msState && page.msState.activeViewerCount
+                                                    ? page.msState.activeViewerCount : 0)
     readonly property bool selectedIsFavorite: {
         void page.stateRevision;
         return page.selectedAppId.length > 0
@@ -1239,9 +1247,17 @@ FocusScope {
                                 id: drawerPlayBtn
                                 objectName: "appLibraryDrawerPlayButton"
                                 size: Kit.DishButton.Small
-                                text: page.pcOffline && page.canWakeThisPc
-                                      ? qsTr("Wake and play")
-                                      : qsTr("Play")
+                                text: {
+                                    if (page.pcOffline && page.canWakeThisPc)
+                                        return qsTr("Wake and play");
+                                    const cta = String(page.msState && page.msState.primaryCta
+                                                       ? page.msState.primaryCta : "play");
+                                    if (cta === "returnToStream")
+                                        return qsTr("Return to stream");
+                                    if (cta === "joinStream")
+                                        return qsTr("Join stream");
+                                    return qsTr("Play");
+                                }
                                 onClicked: {
                                     if (page.selectedApp) {
                                         page.launchAppById(String(page.selectedApp.appId || ""),
@@ -1345,7 +1361,10 @@ FocusScope {
         objectName: "appLibraryCloseConfirm"
         eyebrow: qsTr("Close app")
         heading: qsTr("Close %1?").arg(page.pendingCloseAppName)
-        bodyText: qsTr("The PC asks the app to close. Anything not saved in the app may be lost.")
+        bodyText: page.activeViewerCount > 1
+            ? qsTr("Closes %1 for all %n viewers. Unsaved progress may be lost.",
+                   "", page.activeViewerCount).arg(page.pendingCloseAppName)
+            : qsTr("The PC asks the app to close. Anything not saved in the app may be lost.")
         acceptText: qsTr("Close app")
         rejectText: qsTr("Cancel")
         destructiveAccept: true

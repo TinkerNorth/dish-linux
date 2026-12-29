@@ -2,12 +2,14 @@
 // Copyright (C) 2026 Dish contributors.
 //
 // Lock-free Gamepad Focus Engine, Play Chord Detector, and Desktop Mode
-// Controller Virtual Mouse (D-99, D-100):
-//   - Runs its intercept on ThreadRole::SdlInput with ZERO locks, ZERO heap
-//     allocations, and ZERO QMetaObject::invokeMethod calls: discrete nav/chord
-//     events flow through a lock-free BulkSpscRing + eventfd wake, and 2 kHz
-//     Desktop Mode Virtual Mouse deltas coalesce through lock-free atomics.
-//   - Tracks active controller glyph family ("steamDeck"|"xbox"|"playstation"|"nintendo").
+// Controller Virtual Mouse (D-99, D-100, D-113):
+//   - Runs on ThreadRole::SdlInput and ThreadRole::UsbReader with ZERO locks,
+//     ZERO heap allocations, and ZERO QMetaObject::invokeMethod calls:
+//     * Discrete nav/chord events coalesce via wait-free atomic bitmask + eventfd wake.
+//     * Per-device edge/chord/virtual-mouse state lives in a fixed 64-slot
+//       array indexed by DeviceIndex (strictly single-writer per device -> TSan-clean!).
+//     * 2 kHz Desktop Mode Virtual Mouse deltas coalesce via lock-free atomics.
+//   - `uiNavActive_` defaults strictly to `false` (never steals Desktop Linux pads!).
 //   - 100% bypassed during unobstructed Game Mode Play EXCEPT for the 3
 //     non-conflicting Play chords (never touching STEAM or `...` buttons):
 //       * Command Overlay: LB+RB+Select+Start, OR Hold Select+Start 600 ms, OR L5
@@ -17,13 +19,14 @@
 #pragma once
 
 #include "core/input/VirtualMouseController.h"
-#include "core/screen/BulkSpscRing.h"
 
 #include <QObject>
 #include <QSocketNotifier>
 #include <QString>
 
+#include <array>
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -59,12 +62,17 @@ class GamepadNavBridge : public QObject {
     Q_OBJECT
 
   public:
+    static constexpr std::size_t kMaxNavPads = 64U;
+
     explicit GamepadNavBridge(QObject* parent = nullptr);
     ~GamepadNavBridge() override;
 
-    // GUI-thread state setters (stored in atomics for lock-free reads on SdlInput).
+    // GUI-thread state setters (stored in atomics for lock-free reads on SdlInput/UsbReader).
     void setUiNavigationActive(bool active) noexcept {
         uiNavActive_.store(active, std::memory_order_release);
+    }
+    bool uiNavigationActive() const noexcept {
+        return uiNavActive_.load(std::memory_order_acquire);
     }
     void setPlaySurfaceActive(bool active) noexcept {
         playSurfaceActive_.store(active, std::memory_order_release);
@@ -86,18 +94,29 @@ class GamepadNavBridge : public QObject {
     void updateActiveFamily(int vendorId, int productId, const QString& name);
     QString activeFamilyToken() const;
 
-    // Hot-path SDL intercept callback (runs on ThreadRole::SdlInput, ZERO locks,
-    // ZERO heap allocations, ZERO QMetaObject calls). Returns true when UI
-    // navigation, a Play chord, or Desktop Mode Virtual Mouse consumed the frame.
+    // Hot-path intercept callbacks (ZERO locks, ZERO heap allocations, ZERO QMetaObject calls).
+    // Returns true when UI navigation, a Play chord, or Desktop Mode Virtual Mouse consumed
+    // the frame.
+    static bool sdlInterceptThunk(void* ctx, std::uint32_t padKey, std::uint16_t buttons,
+                                  std::int16_t lx, std::int16_t ly, std::int16_t rx,
+                                  std::int16_t ry, std::uint8_t lt, std::uint8_t rt,
+                                  std::uint32_t extButtons) noexcept;
     static bool sdlInterceptThunk(void* ctx, std::uint16_t buttons, std::int16_t lx,
                                   std::int16_t ly, std::int16_t rx, std::int16_t ry,
                                   std::uint8_t lt, std::uint8_t rt,
                                   std::uint32_t extButtons) noexcept;
 
+    bool processGamepadStateForPad(std::uint32_t padKey, std::uint16_t buttons, std::int16_t lx,
+                                   std::int16_t ly, std::uint32_t extButtons, std::int64_t nowMs,
+                                   std::int16_t rx = 0, std::int16_t ry = 0, std::uint8_t lt = 0,
+                                   std::uint8_t rt = 0) noexcept;
+
     bool processGamepadState(std::uint16_t buttons, std::int16_t lx, std::int16_t ly,
                              std::uint32_t extButtons, std::int64_t nowMs, std::int16_t rx = 0,
                              std::int16_t ry = 0, std::uint8_t lt = 0,
-                             std::uint8_t rt = 0) noexcept;
+                             std::uint8_t rt = 0) noexcept {
+        return processGamepadStateForPad(0U, buttons, lx, ly, extButtons, nowMs, rx, ry, lt, rt);
+    }
 
     // Drains queued lock-free events on the GUI thread (called automatically by
     // QSocketNotifier on wakeFd_, or synchronously in headless unit tests).
@@ -137,11 +156,31 @@ class GamepadNavBridge : public QObject {
         OskRequested = 14,
     };
 
+    // Single-writer per DeviceIndex slot: guarantees zero cross-pad chord clobbering
+    // and zero TSan races when SdlInput and UsbReader publish simultaneously.
+    struct PadNavState {
+        std::uint16_t prevButtons = 0U;
+        std::uint32_t prevExtButtons = 0U;
+        int prevDir = 0; // 0=none, 1=up, 2=down, 3=left, 4=right
+        std::int64_t nextRepeatMs = 0;
+        std::int64_t lastVmTickMs = 0;
+        bool prevDesktopMode = false;
+        dish::input::VirtualMouseController virtualMouse{};
+        std::int64_t selectStartHoldSinceMs = 0;
+        bool selectStartFired = false;
+        bool fourBtnChordFired = false;
+        bool guideChordFired = false;
+        std::int64_t startHoldSinceMs = 0;
+        bool startHoldFired = false;
+    };
+
     void postEvent(NavEventKind kind) noexcept;
     void signalWake() noexcept;
     static void dispatchKeyToFocusedWindow(int qtKey);
 
-    std::atomic<bool> uiNavActive_{true};
+    // Strictly false by default (LH-XPLAT-02): Desktop Linux pads pass through unless
+    // InputOwnershipCoordinator explicitly enables Handheld UI navigation.
+    std::atomic<bool> uiNavActive_{false};
     std::atomic<bool> playSurfaceActive_{false};
     std::atomic<bool> playOverlayOpen_{false};
     std::atomic<bool> playChromeInteractive_{false};
@@ -149,13 +188,13 @@ class GamepadNavBridge : public QObject {
     std::atomic<bool> vmSwapSticks_{false};
     std::atomic<std::uint8_t> family_{static_cast<std::uint8_t>(ControllerGlyphFamily::Xbox)};
 
-    // Lock-free SdlInput -> GUI discrete event queue + wake eventfd.
-    dish::screen::BulkSpscRing<NavEventKind, 64> eventQueue_;
+    // Wait-free multi-producer (SdlInput + UsbReader) -> GUI atomic event bitmask + eventfd wake.
+    std::atomic<std::uint32_t> pendingEvents_{0U};
     int wakeFd_ = -1;
     std::atomic<bool> wakeSignalled_{false};
     std::unique_ptr<QSocketNotifier> wakeNotifier_;
 
-    // Lock-free SdlInput -> GUI coalescing Virtual Mouse accumulator.
+    // Lock-free coalescing Virtual Mouse accumulator.
     std::atomic<int> vmDx_{0};
     std::atomic<int> vmDy_{0};
     std::atomic<int> vmWheelV_{0};
@@ -163,21 +202,7 @@ class GamepadNavBridge : public QObject {
     std::atomic<std::uint8_t> vmButtons_{0U};
     std::atomic<bool> vmDirty_{false};
 
-    // SdlInput-thread-only edge, chord, and virtual-mouse state (no mutex needed).
-    std::uint16_t prevButtons_ = 0U;
-    std::uint32_t prevExtButtons_ = 0U;
-    int prevDir_ = 0; // 0=none, 1=up, 2=down, 3=left, 4=right
-    std::int64_t nextRepeatMs_ = 0;
-    std::int64_t lastVmTickMs_ = 0;
-    bool prevDesktopMode_ = false;
-    dish::input::VirtualMouseController virtualMouse_{};
-
-    std::int64_t selectStartHoldSinceMs_ = 0;
-    bool selectStartFired_ = false;
-    bool fourBtnChordFired_ = false;
-    bool guideChordFired_ = false;
-    std::int64_t startHoldSinceMs_ = 0;
-    bool startHoldFired_ = false;
+    std::array<PadNavState, kMaxNavPads> padStates_{};
 };
 
 } // namespace dish::source::nav

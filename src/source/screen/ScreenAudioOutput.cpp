@@ -24,6 +24,8 @@ namespace {
 constexpr int kDecodePollMs = 5;
 constexpr auto kSdlDeviceWatchStep = std::chrono::milliseconds(200);
 constexpr std::size_t kFoldDownChunkFrames = 256U;
+std::atomic<bool> gSdlAudioInitAttempted{false};
+std::atomic<bool> gSdlAudioReady{false};
 
 std::int16_t clampSampleInt32(std::int32_t v) noexcept {
     constexpr std::int32_t kMin = std::numeric_limits<std::int16_t>::min();
@@ -86,12 +88,30 @@ void ScreenAudioOutput::foldDownToStereo(const std::int16_t* src, std::size_t sr
     }
 }
 
+bool ScreenAudioOutput::ensureSdlAudioInitializedOnGuiThread() noexcept {
+    if (gSdlAudioReady.load(std::memory_order_acquire)) { return true; }
+    if (gSdlAudioInitAttempted.exchange(true, std::memory_order_acq_rel)) {
+        return gSdlAudioReady.load(std::memory_order_acquire);
+    }
+    const bool ok = (SDL_WasInit(SDL_INIT_AUDIO) != 0U) || (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0);
+    gSdlAudioReady.store(ok, std::memory_order_release);
+    return ok;
+}
+
+DishPipeWireSinkInfo ScreenAudioOutput::probeDefaultOutputSink(std::uint32_t timeoutMs) noexcept {
+    DishPipeWireSinkInfo info{};
+    info.channels = 2U;
+    dish_pw_probe_default_sink(&info, timeoutMs);
+    return info;
+}
+
 ScreenAudioOutput::ScreenAudioOutput(dish::screen::SoundLink& link, DeviceLostCallback onDeviceLost,
                                      PriorityRequester* priority, int externalWakeFd,
                                      std::size_t channels, EndpointLossPolicy lossPolicy)
     : link_(link), onDeviceLost_(std::move(onDeviceLost)), priority_(priority),
       channels_(dish::screen::clampSoundChannels(channels)), lossPolicy_(lossPolicy),
-      playback_(channels_), decoder_(playback_, channels_),
+      playback_(channels_.load(std::memory_order_relaxed)),
+      decoder_(playback_, channels_.load(std::memory_order_relaxed)),
       wakeFd_(externalWakeFd >= 0 ? externalWakeFd : openWakeFd()),
       ownsWakeFd_(externalWakeFd < 0) {}
 
@@ -118,20 +138,20 @@ void ScreenAudioOutput::sdlAudioCallback(void* userdata, std::uint8_t* stream, i
     auto* self = static_cast<ScreenAudioOutput*>(userdata);
     if (self == nullptr || stream == nullptr || len <= 0) { return; }
     auto* out = reinterpret_cast<std::int16_t*>(stream);
-    if (self->sdlDownmixToStereo_.load(std::memory_order_acquire) && self->channels_ > 2U) {
+    const std::size_t ch = self->channels_.load(std::memory_order_acquire);
+    if (self->sdlDownmixToStereo_.load(std::memory_order_acquire) && ch > 2U) {
         const std::size_t totalFrames = static_cast<std::size_t>(len) / (sizeof(std::int16_t) * 2U);
         std::array<std::int16_t, kFoldDownChunkFrames * dish::screen::kMaxSoundChannels> scratch{};
         std::size_t offset = 0U;
         while (offset < totalFrames) {
             const std::size_t chunk = std::min(kFoldDownChunkFrames, totalFrames - offset);
             self->pullSamples(scratch.data(), chunk);
-            foldDownToStereo(scratch.data(), self->channels_, out + (offset * 2U), chunk);
+            foldDownToStereo(scratch.data(), ch, out + (offset * 2U), chunk);
             offset += chunk;
         }
         return;
     }
-    const std::size_t frames =
-        static_cast<std::size_t>(len) / (sizeof(std::int16_t) * self->channels_);
+    const std::size_t frames = static_cast<std::size_t>(len) / (sizeof(std::int16_t) * ch);
     self->pullSamples(out, frames);
 }
 
@@ -146,7 +166,8 @@ void ScreenAudioOutput::pullSamples(std::int16_t* dstInterleavedStereo,
     if (dstInterleavedStereo == nullptr || frames == 0U) { return; }
     playback_.play(dstInterleavedStereo, frames);
     if (localMuted_.load(std::memory_order_acquire)) {
-        std::memset(dstInterleavedStereo, 0, frames * channels_ * sizeof(std::int16_t));
+        const std::size_t ch = channels_.load(std::memory_order_acquire);
+        std::memset(dstInterleavedStereo, 0, frames * ch * sizeof(std::int16_t));
     }
 }
 
@@ -179,44 +200,49 @@ bool ScreenAudioOutput::openBackend(bool headlessManual) noexcept {
     }
 
     sdlDownmixToStereo_.store(false, std::memory_order_release);
+    const std::size_t ch = channels_.load(std::memory_order_acquire);
 
     // 1. Primary: native PipeWire via runtime dlopen (5 ms = 240/48000, 2.0/5.1/7.1)
     // unless a pre-streaming PipeWire ERROR forced SDL2 fallback.
     if (!forceSdlFallback_.load(std::memory_order_acquire)) {
-        pwStream_ = dish_pw_stream_open_ex(&ScreenAudioOutput::pipeWirePullThunk,
-                                           &ScreenAudioOutput::pipeWireLostExThunk, this,
-                                           static_cast<std::uint32_t>(channels_));
+        DishPipeWireSinkInfo sinkInfo{};
+        const bool allowDontReconnect = (lossPolicy_ == EndpointLossPolicy::RecoverOrStop);
+        pwStream_ = dish_pw_stream_open_v2(
+            &ScreenAudioOutput::pipeWirePullThunk, &ScreenAudioOutput::pipeWireLostExThunk, this,
+            static_cast<std::uint32_t>(ch), allowDontReconnect, &sinkInfo);
         if (pwStream_ != nullptr) {
+            if (sinkInfo.valid && sinkInfo.channels >= 2U) {
+                endpointChannels_.store(sinkInfo.channels, std::memory_order_release);
+            }
             backend_.store(AudioOutputBackend::PipeWire, std::memory_order_release);
             return true;
         }
     }
 
     // 2. Fallback: SDL2 callback-mode default device (pipewire-pulse / PulseAudio / ALSA).
-    if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) { return false; }
-    sdlAudioInited_ = true;
+    // DESK-EDGE-12: never call SDL_InitSubSystem/SDL_QuitSubSystem(SDL_INIT_AUDIO)
+    // from dish-sound-dec; SDL audio is initialized once on the GUI thread.
+    if (!gSdlAudioReady.load(std::memory_order_acquire) && SDL_WasInit(SDL_INIT_AUDIO) == 0U) {
+        return false;
+    }
 
     SDL_AudioSpec want{};
     want.freq = static_cast<int>(dish::screen::kSoundRateHz);
     want.format = AUDIO_S16SYS;
-    want.channels = static_cast<Uint8>(channels_);
+    want.channels = static_cast<Uint8>(ch);
     want.samples = static_cast<Uint16>(dish::screen::kSoundPacketFrames);
     want.callback = &ScreenAudioOutput::sdlAudioCallback;
     want.userdata = this;
 
     SDL_AudioSpec have{};
     SDL_AudioDeviceID dev = SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0);
-    if (dev == 0U && channels_ > 2U) {
+    if (dev == 0U && ch > 2U) {
         // Stereo fold-down fallback when the SDL2 sink rejects 5.1/7.1.
         want.channels = 2U;
         dev = SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0);
         if (dev != 0U) { sdlDownmixToStereo_.store(true, std::memory_order_release); }
     }
-    if (dev == 0U) {
-        SDL_QuitSubSystem(SDL_INIT_AUDIO);
-        sdlAudioInited_ = false;
-        return false;
-    }
+    if (dev == 0U) { return false; }
     sdlDeviceId_.store(dev, std::memory_order_release);
     SDL_AddEventWatch(&sdlEventWatchThunk, this);
     sdlWatchRegistered_ = true;
@@ -236,15 +262,13 @@ void ScreenAudioOutput::closeBackend() noexcept {
     }
     const std::uint32_t devId = sdlDeviceId_.exchange(0U, std::memory_order_acq_rel);
     if (devId != 0U) { SDL_CloseAudioDevice(devId); }
-    if (sdlAudioInited_) {
-        SDL_QuitSubSystem(SDL_INIT_AUDIO);
-        sdlAudioInited_ = false;
-    }
     backend_.store(AudioOutputBackend::None, std::memory_order_release);
 }
 
 bool ScreenAudioOutput::start(bool headlessManual) {
     if (wakeFd_ < 0 || !decoder_.isReady() || decodeThread_.joinable()) { return false; }
+    headlessManual_ = headlessManual;
+    if (!headlessManual) { static_cast<void>(ensureSdlAudioInitializedOnGuiThread()); }
     playback_.clear();
     decoder_.forget();
     reopenRequested_.store(false, std::memory_order_release);
@@ -253,9 +277,29 @@ bool ScreenAudioOutput::start(bool headlessManual) {
     deviceLostNotified_.store(false, std::memory_order_release);
     stopping_.store(false, std::memory_order_release);
 
-    if (!openBackend(headlessManual)) { return false; }
+    // Headless unit/lock-law tests open ManualTest deterministically right away.
+    // Live PipeWire/SDL2 backends open on decodeThread_ so startup NEVER blocks
+    // the Qt GUI thread on PipeWire registry probing (<= 250 ms) or audio open!
+    if (headlessManual_) {
+        if (!openBackend(true)) { return false; }
+    }
     decodeThread_ = std::thread([this] { decodeLoop(); });
     return true;
+}
+
+void ScreenAudioOutput::reconfigureChannelLayout(std::size_t targetChannels) noexcept {
+    // ERR-WIRE-17: ALWAYS stop the OS audio callback BEFORE updating
+    // PlaybackBuffer::channels_ and switching the pre-allocated SoundDecoder
+    // bank so there is zero TSan race with pullSamples() / sdlAudioCallback().
+    closeBackend();
+    channels_.store(targetChannels, std::memory_order_release);
+    playback_.setChannels(targetChannels);
+    decoder_.reconfigureChannels(targetChannels);
+    if (!stopping_.load(std::memory_order_acquire)) {
+        if (!openBackend(headlessManual_)) {
+            reopenRequested_.store(true, std::memory_order_release);
+        }
+    }
 }
 
 void ScreenAudioOutput::stop() {
@@ -275,6 +319,19 @@ void ScreenAudioOutput::decodeLoop() noexcept {
     auto lastDeviceWatch = std::chrono::steady_clock::now();
     auto nextReopenAt = std::chrono::steady_clock::time_point::min();
     int consecutiveReopenFailures = 0;
+
+    if (!headlessManual_ && !stopping_.load(std::memory_order_acquire)) {
+        if (!openBackend(false)) {
+            ++consecutiveReopenFailures;
+            if (shouldAttemptReopen(lossPolicy_, consecutiveReopenFailures)) {
+                nextReopenAt = std::chrono::steady_clock::now() +
+                               std::chrono::milliseconds(transientRecoverDelayMs(0));
+                reopenRequested_.store(true, std::memory_order_release);
+            } else {
+                notifyDeviceLostOnce();
+            }
+        }
+    }
     dish::screen::SoundPacket packet;
     while (!stopping_.load(std::memory_order_acquire)) {
         if (reopenRequested_.load(std::memory_order_acquire)) {
@@ -284,7 +341,7 @@ void ScreenAudioOutput::decodeLoop() noexcept {
                 closeBackend();
                 playback_.clear();
                 decoder_.forget();
-                if (!stopping_.load(std::memory_order_acquire) && openBackend(false)) {
+                if (!stopping_.load(std::memory_order_acquire) && openBackend(headlessManual_)) {
                     consecutiveReopenFailures = 0;
                     nextReopenAt = std::chrono::steady_clock::time_point::min();
                 } else if (!stopping_.load(std::memory_order_acquire)) {
@@ -302,6 +359,10 @@ void ScreenAudioOutput::decodeLoop() noexcept {
 
         bool drainedAny = false;
         while (link_.packets.pop(&packet, 1U) == 1U) {
+            const std::size_t curCh = channels_.load(std::memory_order_acquire);
+            const std::size_t targetCh = dish::screen::clampSoundChannels(
+                packet.channels != 0U ? static_cast<std::size_t>(packet.channels) : curCh);
+            if (targetCh != curCh) { reconfigureChannelLayout(targetCh); }
             decoder_.take(packet);
             drainedAny = true;
         }

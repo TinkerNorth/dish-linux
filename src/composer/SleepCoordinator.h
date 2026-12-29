@@ -14,14 +14,12 @@
 
 namespace dish::source {
 class SleepMonitor;
-namespace screen {
-class ScreenSessionManager;
-}
 } // namespace dish::source
 
 namespace dish::composer {
 
 class ConnectionCoordinator;
+class PowerLifecycleBridge;
 
 class SleepCoordinator : public QObject {
     Q_OBJECT
@@ -29,14 +27,11 @@ class SleepCoordinator : public QObject {
     using EffectSink = std::function<void(reducer::SleepEffect)>;
 
     SleepCoordinator(source::SleepMonitor* monitor, ConnectionCoordinator* connections,
-                     source::screen::ScreenSessionManager* screenManager = nullptr,
-                     QObject* parent = nullptr);
+                     PowerLifecycleBridge* powerBridge = nullptr, QObject* parent = nullptr);
     SleepCoordinator(source::SleepMonitor* monitor, EffectSink sink, QObject* parent = nullptr);
     ~SleepCoordinator() override = default;
 
-    void setScreenManager(source::screen::ScreenSessionManager* screenManager) noexcept {
-        screenManager_ = screenManager;
-    }
+    void setPowerBridge(PowerLifecycleBridge* powerBridge) noexcept { powerBridge_ = powerBridge; }
 
     reducer::SleepPhase phase() const { return phase_; }
 
@@ -47,7 +42,7 @@ class SleepCoordinator : public QObject {
     void onPreparingForSleep(bool starting);
 
     EffectSink sink_;
-    source::screen::ScreenSessionManager* screenManager_ = nullptr;
+    PowerLifecycleBridge* powerBridge_ = nullptr;
     reducer::SleepPhase phase_ = reducer::SleepPhase::Awake;
 };
 

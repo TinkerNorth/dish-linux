@@ -82,7 +82,7 @@ Kit.Page {
                 delegate: CastingLiveCard {
                     required property var modelData
                     Layout.fillWidth: true
-                    Layout.maximumWidth: Tokens.cardWidth * 2 + Tokens.cardGap
+                    Layout.maximumWidth: Tokens.cardWidth
                     session: modelData
                     onOpenDestinationPicker: function (pcId, pcName) {
                         if (page.shellApi)
@@ -179,7 +179,12 @@ Kit.Page {
                                 }
                             }
                             onSoundHereClicked: App.toggleSoundHere(playCell.connId)
-                            onStopClicked: App.stopScreen(playCell.connId)
+                            onStopClicked: {
+                                if (Boolean(playCell.modelData.showingHere))
+                                    App.leavePlaySurface();
+                                else
+                                    App.stopScreen(playCell.connId);
+                            }
                             onFixClicked: page.runPlayCardFix(playCell.modelData)
                             onContextMenuRequested: function (menuX, menuY) {
                                 playContextMenu.openFor(playCard, menuX, menuY, playCell.modelData);
@@ -400,7 +405,18 @@ Kit.Page {
             visible: Boolean(playContextMenu.cardData.canShowHere)
             height: visible ? implicitHeight : 0
             text: qsTr("Show here")
-            onTriggered: App.showScreenHere(String(playContextMenu.cardData.connectionId || ""))
+            onTriggered: {
+                const cid = String(playContextMenu.cardData.connectionId || "");
+                if (Boolean(playContextMenu.cardData.supportsMultiStream)
+                    && Boolean(playContextMenu.cardData.hasOtherViewer)
+                    && page.shellApi
+                    && typeof page.shellApi.openMultiStreamJoin === "function") {
+                    page.shellApi.openMultiStreamJoin(
+                        cid, String(playContextMenu.cardData.name || ""), "");
+                } else {
+                    App.showScreenHere(cid);
+                }
+            }
         }
         MenuItem {
             visible: Boolean(playContextMenu.cardData.showSoundHere)
@@ -422,7 +438,12 @@ Kit.Page {
                      && Boolean(playContextMenu.cardData.actionsEnabled)
             height: visible ? implicitHeight : 0
             text: qsTr("Stop")
-            onTriggered: App.stopScreen(String(playContextMenu.cardData.connectionId || ""))
+            onTriggered: {
+                if (Boolean(playContextMenu.cardData.showingHere))
+                    App.leavePlaySurface();
+                else
+                    App.stopScreen(String(playContextMenu.cardData.connectionId || ""));
+            }
         }
     }
 

@@ -5,16 +5,21 @@
 // desktop streaming:
 //   - Wayland: zwp_pointer_constraints_v1 (lock_pointer) +
 //     zwp_relative_pointer_manager_v1 (get_relative_pointer) over
-//     libwayland-client.so.0 using Qt's live wl_display*, wl_surface*, and
-//     wl_pointer*.
-//   - X11: XGrabPointer confine + center warp fallback over libX11.so.6.
-// Zero compile-time dependency on wayland-protocols or libX11 headers.
+//     libwayland-client.so.0 using a dedicated wl_event_queue (zero raw
+//     wl_display_roundtrip on Qt's queue) and QEvent::PlatformSurface
+//     detach/re-acquire across wl_surface destruction/recreation.
+//   - X11: XGrabPointer confine + XInput2 XI_RawMotion via dlopen(libXi.so.6)
+//     (zero HiDPI fractional cursor-warp spin), with warp fallback only if
+//     libXi.so.6 is absent.
+// Zero compile-time dependency on wayland-protocols, libX11, or libXi headers.
 
 #pragma once
 
+#include <QAbstractNativeEventFilter>
 #include <QObject>
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 
@@ -27,8 +32,20 @@ constexpr double wlFixedToDouble(std::int32_t fixed) noexcept {
     return static_cast<double>(fixed) / 256.0;
 }
 
-// Sub-pixel residual accumulator for fractional Wayland relative_motion deltas
-// so slow mouse movement never truncates to 0.
+// Converts XInput2 FP3232 (signed 32-bit integral + unsigned 32-bit frac) to double.
+constexpr double xiFp3232ToDouble(std::int32_t integral, std::uint32_t frac) noexcept {
+    return static_cast<double>(integral) + (static_cast<double>(frac) / 4294967296.0);
+}
+
+// Parses an XCB xcb_input_raw_motion_event_t buffer (including XCB's 4-byte
+// full_sequence at offset 32) and extracts unaccelerated relative X/Y deltas
+// for axes 0 and 1. Pure and unit-testable without a live X server.
+bool parseXInput2RawMotionDelta(const std::uint8_t* xcbEventBytes, std::size_t maxBytes,
+                                std::uint8_t xiOpcode, double& outDx, double& outDy) noexcept;
+
+// Sub-pixel residual accumulator for fractional Wayland / XInput2 relative
+// deltas so slow mouse movement never truncates to 0 and fractional HiDPI
+// scales never induce warp feedback spin.
 struct RelativeMotionAccumulator {
     double remX = 0.0;
     double remY = 0.0;
@@ -49,7 +66,7 @@ struct RelativeMotionAccumulator {
     }
 };
 
-class LinuxPointerLock final : public QObject {
+class LinuxPointerLock final : public QObject, public QAbstractNativeEventFilter {
     Q_OBJECT
 
   public:
@@ -69,7 +86,18 @@ class LinuxPointerLock final : public QObject {
     void release();
 
     bool isLocked() const noexcept { return locked_; }
+    bool isUsingXInput2() const noexcept { return usingXInput2_; }
+    bool hasWaylandProxies() const noexcept {
+        return wlLockedPointer_ != nullptr || wlRelativePointer_ != nullptr;
+    }
+    bool pendingWaylandReacquire() const noexcept { return reacquireOnSurfaceCreated_; }
     QWindow* lockedWindow() const noexcept { return window_; }
+
+    // Exposed for deterministic Wayland surface-lifecycle unit tests.
+    void handlePlatformSurfaceLifecycle(bool aboutToBeDestroyed);
+
+    // QAbstractNativeEventFilter override for X11 XInput2 XI_RawMotion events.
+    bool nativeEventFilter(const QByteArray& eventType, void* message, qintptr* result) override;
 
   Q_SIGNALS:
     void lockedChanged(bool locked);
@@ -82,6 +110,8 @@ class LinuxPointerLock final : public QObject {
     void releaseWayland();
     bool acquireX11(QWindow* window);
     void releaseX11();
+    bool enableXInput2RawMotion(void* display);
+    void disableXInput2RawMotion(void* display);
     void handleWaylandRelativeMotion(std::int32_t dxUnaccel, std::int32_t dyUnaccel) noexcept;
     void handleWaylandUnlocked() noexcept;
 
@@ -96,7 +126,11 @@ class LinuxPointerLock final : public QObject {
     bool locked_ = false;
     bool usingWayland_ = false;
     bool usingX11_ = false;
+    bool usingXInput2_ = false;
+    bool nativeFilterInstalled_ = false;
+    bool reacquireOnSurfaceCreated_ = false;
     bool ignoreNextWarp_ = false;
+    std::uint8_t xiOpcode_ = 0U;
     RelativeMotionAccumulator accum_{};
 
     // Wayland proxies (owned while locked)

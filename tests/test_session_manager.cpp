@@ -112,11 +112,11 @@ TEST_CASE("manager close: replaced stays down (a newer PUT owns the session)", "
             reducer::CloseAction::StayDown);
 }
 
-TEST_CASE("manager close: shutdown and kicked reconnect on the backoff curve", "[manager][close]") {
+TEST_CASE("manager close: shutdown reconnects and kicked stays down", "[manager][close]") {
     REQUIRE(reducer::closeActionForReason(dish::proto::kCloseReasonShutdown) ==
             reducer::CloseAction::RetryBackoff);
     REQUIRE(reducer::closeActionForReason(dish::proto::kCloseReasonKicked) ==
-            reducer::CloseAction::RetryBackoff);
+            reducer::CloseAction::StayDown);
 }
 
 TEST_CASE("manager guard: a public ip target is refused (private-literal rule)",

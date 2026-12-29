@@ -28,6 +28,9 @@ FocusScope {
         return drawer.pcId.length > 0 ? App.multiStreamStateFor(drawer.pcId) : ({});
     }
     readonly property var streams: drawer.msState && drawer.msState.streams ? drawer.msState.streams : []
+    readonly property var sessions: drawer.msState && drawer.msState.sessions ? drawer.msState.sessions : []
+    readonly property int activeViewerCount: Number(drawer.msState && drawer.msState.activeViewerCount
+                                                    ? drawer.msState.activeViewerCount : 0)
     readonly property bool isAdmin: Boolean(drawer.msState && drawer.msState.isAdmin)
     readonly property bool panicMuted: Boolean(
         drawer.msState && (drawer.msState.panicMutedGuests
@@ -102,7 +105,7 @@ FocusScope {
         rightPadding: Tokens.s4
         topPadding: Tokens.s2
         bottomPadding: Tokens.s2
-        implicitHeight: Math.max(Tokens.minTouch - Tokens.s2,
+        implicitHeight: Math.max(Tokens.minTouch,
                                  btnLbl.implicitHeight + btn.topPadding + btn.bottomPadding)
         hoverEnabled: true
         focusPolicy: Qt.StrongFocus
@@ -237,7 +240,9 @@ FocusScope {
 
                     Text {
                         visible: drawer.streams.length === 0
-                        text: qsTr("Only this device is viewing right now.")
+                        text: drawer.activeViewerCount > 1
+                              ? qsTr("%n viewer(s) watching this PC right now.", "", drawer.activeViewerCount)
+                              : qsTr("Only this device is viewing right now.")
                         font.pixelSize: Tokens.textDetail
                         color: Theme.playPillMuted
                         wrapMode: Text.WordWrap

@@ -107,7 +107,7 @@ TEST_CASE("close-notify reason maps to the right teardown action", "[udp][close]
     REQUIRE(reducer::closeActionForReason(proto::kCloseReasonReplaced) == CloseAction::StayDown);
     REQUIRE(reducer::closeActionForReason(proto::kCloseReasonShutdown) ==
             CloseAction::RetryBackoff);
-    REQUIRE(reducer::closeActionForReason(proto::kCloseReasonKicked) == CloseAction::RetryBackoff);
+    REQUIRE(reducer::closeActionForReason(proto::kCloseReasonKicked) == CloseAction::StayDown);
 }
 
 TEST_CASE("close-notify reason bytes match the contract", "[udp][close]") {

@@ -412,3 +412,17 @@ Desktop PRs with no Android counterpart and no action needed: keep-awake modes
 (#34), tray and suspend survival (#33), keyring-backed secrets (#34), the
 release and packaging work (#35 to #45), the shared build story (#49), Sentry
 releases (#63).
+
+## 7. Round-3 Architecture, Audio, Wayland/Gamescope, Multi-Stream & Handheld Parity
+
+| Capability | Status (Linux) | Notes |
+|---|---|---|
+| Phase 0 pure Qt-free reducers (`src/core/reducer/`) | ✅ | `MultiStreamSessionReducer`, `PlayOverlayStack`, `AudioVideoSettingsReducer`, `GamepadOwnershipReducer`, `VirtualPadFilter` |
+| `ScreenSessionManager` decomposed into 6 `src/composer/` collaborators + thin `PlayUiController` | ✅ | Zero `tr()` and zero `QVariantMap` under `src/source/` (outside D-Bus `ScreenMpris`) and `src/composer/` |
+| Unified `PlaySurfaceHost.qml` for Desktop (`ScreenPlayWindow.qml`) & SteamOS Handheld (`Main.qml` `inlinePlayLoader`) | ✅ | Single overlay stack, shared quick settings / audio / roster / OSK / confirmations |
+| Live audio `7.1 <-> 5.1 <-> 2.0` (`AudioHeader` bits `2..3`, pre-allocated 3-bank `OpusMSDecoder`, PCM16 Vorbis remap) | ✅ | Stop/close backend before `PlaybackBuffer::setChannels()`, cross-channel `REDUNDANT` drop, bounded async `<= 250 ms` PipeWire default-sink probe, headphone-only `node.dont-reconnect`, GUI-thread `SDL_INIT_AUDIO` |
+| Domain-isolated Video (`Video stream`) & Audio (`Audio stream`) live drawers on Satellite & Moonlight | ✅ | Independent Video/Audio Reset & Save; Sound-Alone live write omits `video` |
+| Wayland / Gamescope HDR10, `40/45/48 Hz` Deck presets, zero-destruction HDR toggle, GStreamer real PTS & `FrameStore <= 48 MiB` | ✅ | Persistent `wp_color_management_output_v1` on dedicated `wl_event_queue`, no `window->destroy(); window->create();`, monotonic `lateThrough_` |
+| FPS Pointer Lock (`LinuxPointerLock`: Wayland `SurfaceAboutToBeDestroyed` + X11 `XI_RawMotion`) | ✅ | `forwardPointer` enabled in Game Mode when pointer locked; sub-pixel residual accumulation |
+| Desktop Tier-1 gamepad purity & Steam Deck Gamescope handheld auto-detect | ✅ | `GamepadNavBridge::uiNavActive_` defaults `false`, `28DE:11FF` allowed when `28DE:1205` absent, Nintendo positional prompt legends, `setRemoteGamepadPaused()` / `zeroAndSendAll()`, `eventfd` zero-alloc wake |
+| Protocol v8 Multi-Stream & Cast (`GET /api/screen/streams`, `EndReason::AdminStopped = 14`, Guest Join, unused physical displays) | ✅ | HTTP 201 grace immunity, UPPER_SNAKE error codes, `DishLiveSatelliteE2ETests` (`scripts/e2e_local.sh`) |

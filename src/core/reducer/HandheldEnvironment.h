@@ -109,8 +109,10 @@ inline constexpr HandheldVerdict evaluateHandheldMode(UiLayoutPreference pref,
     v.insideGamescope =
         s.steamGamepadUi || s.steamTenfoot || s.gamescopeWayland || s.gamescopeDesktop;
 
-    const bool autoHandheld = s.cliHandheldFlag || v.insideGamescope || s.steamDeckEnv ||
-                              (s.builtInHandheldPad && s.compactPrimaryDisplay);
+    // LH-XPLAT-04 / DIV-LIN-08: Strictly Gamescope or explicit --handheld CLI flag.
+    // Never auto-flip docked Steam Decks (STEAM_DECK=1) or fractionally-scaled 1080p
+    // desktop displays (<= 900 logical px) into Handheld Mode!
+    const bool autoHandheld = s.cliHandheldFlag || v.insideGamescope;
 
     switch (pref) {
     case UiLayoutPreference::Handheld:

@@ -25,6 +25,15 @@ typedef enum DishPipeWireLossCause {
     DISH_PW_LOSS_PRE_STREAM_ERROR = 2,
 } DishPipeWireLossCause;
 
+typedef struct DishPipeWireSinkInfo {
+    bool valid;
+    bool isRemovableHeadphone;
+    bool timedOut;
+    uint32_t channels;
+    char description[128];
+    char nodeName[128];
+} DishPipeWireSinkInfo;
+
 typedef void (*DishPipeWirePullFn)(void* userdata, int16_t* dstInterleaved, size_t frames);
 typedef void (*DishPipeWireDeviceLostFn)(void* userdata);
 typedef void (*DishPipeWireDeviceLostExFn)(void* userdata, DishPipeWireLossCause cause);
@@ -37,13 +46,35 @@ typedef void (*DishPipeWireDeviceLostExFn)(void* userdata, DishPipeWireLossCause
 bool dish_pw_is_headphone_hint(const char* formFactor, const char* description,
                                const char* iconName);
 
+// Pure policy helper (DESK-EDGE-11 / DIV-LIN-06): set node.dont-reconnect ONLY
+// for RecoverOrStop streams routed to a removable personal headphone/headset.
+bool dish_pw_should_set_dont_reconnect(bool recoverOrStopPolicy, bool isRemovableHeadphone);
+
+// Clamps PipeWire registry probe timeout into [10, 250] ms (default 250 ms).
+uint32_t dish_pw_clamp_probe_timeout_ms(uint32_t requestedMs);
+
+// Parses PipeWire default.audio.sink JSON payload {"name":"<sink>"} into outName.
+bool dish_pw_extract_metadata_sink_name(const char* jsonValue, char* outName, size_t outSize);
+
+// Parses PipeWire Audio/Sink channel count from audio.channels or audio.position
+// into the normalized Dish channel ladder {2, 6, 8}.
+uint32_t dish_pw_parse_sink_channels(const char* audioChannelsProp, const char* audioPositionProp);
+
 #ifdef DISH_HAS_PIPEWIRE_HEADERS
+// Bounded (<= 250 ms) cold PipeWire default.audio.sink probe. Call strictly off
+// the GUI thread and outside real-time audio callbacks.
+bool dish_pw_probe_default_sink(DishPipeWireSinkInfo* outInfo, uint32_t timeoutMs);
+
 // Opens a 48 kHz S16LE PipeWire stream with PW_KEY_NODE_LATENCY = "240/48000"
-// (5 ms) and node.dont-reconnect = "true" supporting 2, 6 (5.1), or 8 (7.1)
-// channels. Keeps PW_STREAM_FLAG_AUTOCONNECT for initial routing compatibility
-// with PipeWire 0.3.48+ / WirePlumber while preventing silent speaker spillover
-// on headphone unplug. Returns NULL if libpipewire-0.3.so.0 or a PipeWire
-// daemon is unavailable.
+// (5 ms) supporting 2, 6 (5.1), or 8 (7.1) channels. Sets
+// node.dont-reconnect = "true" ONLY when allowDontReconnectForHeadphones is
+// true AND the active sink is a removable headphone/headset (DESK-EDGE-11).
+// Returns NULL if libpipewire-0.3.so.0 or a PipeWire daemon is unavailable.
+DishPipeWireStream* dish_pw_stream_open_v2(DishPipeWirePullFn pullFn,
+                                           DishPipeWireDeviceLostExFn deviceLostFn, void* userdata,
+                                           uint32_t channels, bool allowDontReconnectForHeadphones,
+                                           DishPipeWireSinkInfo* outSinkInfo);
+
 DishPipeWireStream* dish_pw_stream_open_ex(DishPipeWirePullFn pullFn,
                                            DishPipeWireDeviceLostExFn deviceLostFn, void* userdata,
                                            uint32_t channels);
@@ -57,6 +88,18 @@ DishPipeWireStream* dish_pw_stream_open(DishPipeWirePullFn pullFn,
 
 void dish_pw_stream_close(DishPipeWireStream* stream);
 #elif defined(__cplusplus)
+inline bool dish_pw_probe_default_sink(DishPipeWireSinkInfo* outInfo, uint32_t) noexcept {
+    if (outInfo != nullptr) { *outInfo = DishPipeWireSinkInfo{}; }
+    return false;
+}
+
+inline DishPipeWireStream* dish_pw_stream_open_v2(DishPipeWirePullFn, DishPipeWireDeviceLostExFn,
+                                                  void*, uint32_t, bool,
+                                                  DishPipeWireSinkInfo* outSinkInfo) noexcept {
+    if (outSinkInfo != nullptr) { *outSinkInfo = DishPipeWireSinkInfo{}; }
+    return nullptr;
+}
+
 inline DishPipeWireStream* dish_pw_stream_open_ex(DishPipeWirePullFn, DishPipeWireDeviceLostExFn,
                                                   void*, uint32_t) noexcept {
     return nullptr;

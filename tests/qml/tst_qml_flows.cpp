@@ -12,6 +12,7 @@
 #include "core/screen/StreamQuickSettings.h"
 #include "qml/AppLibraryModel.h"
 #include "qml/ConnectionListModel.h"
+#include "qml/PlayUiController.h"
 #include "qml/SlotListModel.h"
 #include "qml/chrome/ThemeBridge.h"
 #include "qml/chrome/TokensBridge.h"
@@ -259,6 +260,7 @@ class QmlFlowApp final : public QObject {
     Q_PROPERTY(QVariantMap inputSnapshot READ inputSnapshot NOTIFY inputSnapshotChanged)
     Q_PROPERTY(QVariantMap stickTest READ stickTest NOTIFY stickTestChanged)
 
+    Q_PROPERTY(dish::qml::PlayUiController* play READ playController CONSTANT)
     Q_PROPERTY(QVariantList playCards READ playCards NOTIFY screenStateChanged)
     Q_PROPERTY(QVariantList activeCastSessions READ activeCastSessions NOTIFY screenStateChanged)
     Q_PROPERTY(bool playSurfaceOpen READ playSurfaceOpen NOTIFY screenStateChanged)
@@ -336,6 +338,10 @@ class QmlFlowApp final : public QObject {
         syncModels();
 
         playOpen_ = false;
+        pointerLocked_ = false;
+        playUi_.dismissAll(false);
+        multiStreamStatesByPc_.clear();
+        multiStreamSupportedIds_.clear();
         playPcId_.clear();
         playPcLabel_.clear();
         playAppId_.clear();
@@ -516,6 +522,21 @@ class QmlFlowApp final : public QObject {
     Q_INVOKABLE void testTriggerGamepadSecondary() { emit gamepadSecondary(); }
     Q_INVOKABLE void testTriggerGamepadTertiary() { emit gamepadTertiary(); }
     Q_INVOKABLE void testTriggerGamepadBack() { emit gamepadBack(); }
+    Q_INVOKABLE void testTriggerPlayOverlayChord() { emit playOverlayChordTriggered(); }
+    Q_INVOKABLE void testSetPointerLocked(bool locked) {
+        if (pointerLocked_ == locked) { return; }
+        pointerLocked_ = locked;
+        emit pointerLockedChanged();
+    }
+    Q_INVOKABLE void testSetMultiStreamState(const QString& pcId, const QVariantMap& st) {
+        multiStreamSupportedIds_.insert(pcId);
+        multiStreamStatesByPc_.insert(pcId, st);
+        emit screenStateChanged();
+    }
+    Q_INVOKABLE void testSetLightAppearance(bool light) {
+        dish::ui::setActiveAppearance(
+            light ? dish::ui::Appearance::Light : dish::ui::Appearance::Dark, false);
+    }
 
     // ── Property getters ─────────────────────────────────────────────────────
     QString statusText() const { return QStringLiteral("Ready"); }
@@ -681,20 +702,37 @@ class QmlFlowApp final : public QObject {
     QVariantMap stickTest() const { return {}; }
 
     // ── Play window & D-96 telemetry ─────────────────────────────────────────
+    dish::qml::PlayUiController* playController() noexcept { return &playUi_; }
     QVariantList playCards() const { return {}; }
     QVariantList activeCastSessions() const { return {}; }
     bool playSurfaceOpen() const { return playOpen_; }
     bool hasActiveScreenOrSound() const { return playOpen_; }
-    bool pointerLocked() const noexcept { return false; }
-    Q_INVOKABLE bool togglePlayPointerLock(QObject*) { return false; }
-    Q_INVOKABLE void releasePlayPointerLock() {}
+    bool pointerLocked() const noexcept { return pointerLocked_; }
+    Q_INVOKABLE bool togglePlayPointerLock(QObject*) {
+        pointerLocked_ = !pointerLocked_;
+        emit pointerLockedChanged();
+        return pointerLocked_;
+    }
+    Q_INVOKABLE void releasePlayPointerLock() {
+        if (pointerLocked_) {
+            pointerLocked_ = false;
+            emit pointerLockedChanged();
+        }
+    }
     Q_INVOKABLE void setPlayWindowIdleInhibit(QObject*, bool) {}
     Q_INVOKABLE void setPlayChromeInteractive(bool) {}
-    Q_INVOKABLE bool supportsMultiStream(const QString&) const { return false; }
+    Q_INVOKABLE void setMainWindowFocused(bool) {}
+    Q_INVOKABLE bool supportsMultiStream(const QString& pcId) const {
+        return multiStreamSupportedIds_.contains(pcId);
+    }
     Q_INVOKABLE void refreshMultiStreamState(const QString&) {}
-    Q_INVOKABLE QVariantMap multiStreamStateFor(const QString&) const { return {}; }
+    Q_INVOKABLE QVariantMap multiStreamStateFor(const QString& pcId) const {
+        return multiStreamStatesByPc_.value(pcId);
+    }
     Q_INVOKABLE void joinExistingStream(const QString&, const QString&) {}
     Q_INVOKABLE void createVirtualStream(const QString&, const QString& = QString()) {}
+    Q_INVOKABLE void createStreamOnPhysicalDisplay(const QString&, const QString&,
+                                                   const QString& = QString()) {}
     Q_INVOKABLE void takeOverStream(const QString&, const QString&, const QString& = QString()) {}
     Q_INVOKABLE void leaveMultiStream(const QString&, bool = false) {}
     Q_INVOKABLE void setStreamInputPolicy(const QString&, const QString&, const QString&,
@@ -917,8 +955,31 @@ class QmlFlowApp final : public QObject {
         emit streamQuickSettingsChanged();
         emit testMetricsChanged();
     }
+    Q_INVOKABLE void setLiveVideoSettings(const QVariantMap& patch) {
+        setLiveStreamSettings(patch);
+    }
+    Q_INVOKABLE void setLiveAudioSettings(const QVariantMap& patch) {
+        setLiveStreamSettings(patch);
+    }
     Q_INVOKABLE void resetLiveStreamSettings() {
         liveOverrides_ = dish::screen::StreamSettingsOverride{};
+        emit streamQuickSettingsChanged();
+    }
+    Q_INVOKABLE void resetLiveVideoSettings() {
+        liveOverrides_.resolution.reset();
+        liveOverrides_.maxFps.reset();
+        liveOverrides_.hdr.reset();
+        liveOverrides_.maxBitrateKbps.reset();
+        liveOverrides_.pacing.reset();
+        liveOverrides_.codec.reset();
+        liveOverrides_.chroma.reset();
+        liveOverrides_.displayStrategy.reset();
+        liveOverrides_.sessionMode.reset();
+        emit streamQuickSettingsChanged();
+    }
+    Q_INVOKABLE void resetLiveAudioSettings() {
+        liveOverrides_.audioChannels.reset();
+        liveOverrides_.soundStrategy.reset();
         emit streamQuickSettingsChanged();
     }
     Q_INVOKABLE bool saveLiveSettingsForGame() {
@@ -944,6 +1005,10 @@ class QmlFlowApp final : public QObject {
         emit testMetricsChanged();
         return true;
     }
+    Q_INVOKABLE bool saveLiveVideoForGame() { return saveLiveSettingsForGame(); }
+    Q_INVOKABLE bool saveLiveVideoForPc() { return saveLiveSettingsForPc(); }
+    Q_INVOKABLE bool saveLiveAudioForGame() { return saveLiveSettingsForGame(); }
+    Q_INVOKABLE bool saveLiveAudioForPc() { return saveLiveSettingsForPc(); }
     Q_INVOKABLE void lowerBitrateForCongestion() {}
     Q_INVOKABLE void switchCodecToH264() {}
     Q_INVOKABLE bool wakePc(const QString&, const QString& = QString()) { return false; }
@@ -1300,7 +1365,8 @@ class QmlFlowApp final : public QObject {
     Q_INVOKABLE void stopScreen(const QString&) {}
     Q_INVOKABLE void toggleSoundHere(const QString&) {}
     Q_INVOKABLE void setScreenSoundRoute(const QString&, const QString& route) {
-        playMutedLocally_ = (route == QLatin1String("none"));
+        playMutedLocally_ = (route == QLatin1String("none") || route == QLatin1String("off") ||
+                             route == QLatin1String("pc_only"));
         emit screenStateChanged();
         emit screenStatsChanged();
     }
@@ -1654,6 +1720,7 @@ class QmlFlowApp final : public QObject {
         return id;
     }
 
+    dish::qml::PlayUiController playUi_{nullptr, nullptr, this};
     dish::qml::SlotListModel slotModel_;
     dish::qml::SlotListModel bindingModel_;
     dish::qml::ConnectionListModel connectionModel_;
@@ -1680,6 +1747,9 @@ class QmlFlowApp final : public QObject {
     std::size_t pinCounter_ = 0;
 
     bool playOpen_ = false;
+    bool pointerLocked_ = false;
+    QSet<QString> multiStreamSupportedIds_;
+    QHash<QString, QVariantMap> multiStreamStatesByPc_;
     QString playPcId_;
     QString playPcLabel_;
     QString playAppId_;
@@ -1741,6 +1811,9 @@ class QuickFlowSetup final : public QObject {
         qmlRegisterUncreatableType<dish::qml::AppLibraryModel>(
             "Dish.Chrome", 1, 0, "AppLibraryModel",
             QStringLiteral("AppLibraryModel is owned by QmlFlowApp"));
+        qmlRegisterUncreatableType<dish::qml::PlayUiController>(
+            "Dish.Chrome", 1, 0, "PlayUiController",
+            QStringLiteral("PlayUiController is owned by QmlFlowApp"));
         qmlRegisterType<TestScreenVideoItem>("Dish.Chrome", 1, 0, "ScreenVideoItem");
 
         theme_ = new dish::chrome::ThemeBridge(this);
@@ -1772,6 +1845,7 @@ class QuickFlowSetup final : public QObject {
             {"PlayDestinationSheet", "PlayDestinationSheet.qml"},
             {"PlayQuickSettingsDrawer", "PlayQuickSettingsDrawer.qml"},
             {"PlayStatusBanner", "PlayStatusBanner.qml"},
+            {"PlaySurfaceHost", "PlaySurfaceHost.qml"},
             {"PlayTelemetryHud", "PlayTelemetryHud.qml"},
             {"ScreenPlaySurface", "ScreenPlaySurface.qml"},
             {"ScreenPlayWindow", "ScreenPlayWindow.qml"},

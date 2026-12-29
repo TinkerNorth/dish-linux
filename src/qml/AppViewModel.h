@@ -21,6 +21,7 @@
 #include "core/reducer/UpdateMachine.h"
 #include "qml/AppLibraryModel.h"
 #include "qml/ConnectionListModel.h"
+#include "qml/PlayUiController.h"
 #include "qml/SlotListModel.h"
 #include "source/input/LinuxPointerLock.h"
 #include "composer/ConnectionsComposer.h"
@@ -314,6 +315,7 @@ class AppViewModel : public QObject {
     Q_PROPERTY(QVariantMap stickTest READ stickTest NOTIFY stickTestChanged)
 
     // ── Protocol 6-8: Play cards, Cast, Multi-Stream & Play surface ──────────
+    Q_PROPERTY(dish::qml::PlayUiController* play READ playController CONSTANT)
     Q_PROPERTY(QVariantList playCards READ playCards NOTIFY screenStateChanged)
     Q_PROPERTY(QVariantList activeCastSessions READ activeCastSessions NOTIFY screenStateChanged)
     Q_PROPERTY(bool playSurfaceOpen READ playSurfaceOpen NOTIFY screenStateChanged)
@@ -901,6 +903,7 @@ class AppViewModel : public QObject {
     QVariantMap controllerCapture() const;
 
     // ── Protocol 6-8: Play, screen, Cast & Multi-Stream ──────────────────────
+    PlayUiController* playController() noexcept { return &playUiController_; }
     QVariantList playCards() const;
     QVariantList activeCastSessions() const;
     bool playSurfaceOpen() const;
@@ -915,6 +918,9 @@ class AppViewModel : public QObject {
     Q_INVOKABLE void joinExistingStream(const QString& connectionId, const QString& streamId);
     Q_INVOKABLE void createVirtualStream(const QString& connectionId,
                                          const QString& appId = QString());
+    Q_INVOKABLE void createStreamOnPhysicalDisplay(const QString& connectionId,
+                                                   const QString& displayId,
+                                                   const QString& appId = QString());
     Q_INVOKABLE void takeOverStream(const QString& connectionId, const QString& streamId,
                                     const QString& appId = QString());
     Q_INVOKABLE void leaveMultiStream(const QString& connectionId, bool stopApp = false);
@@ -970,6 +976,7 @@ class AppViewModel : public QObject {
     Q_INVOKABLE QVariantMap installSteamShortcut();
     Q_INVOKABLE void setPlayOverlayOpen(bool open);
     Q_INVOKABLE void setPlayChromeInteractive(bool interactive);
+    Q_INVOKABLE void setMainWindowFocused(bool focused);
 
     // ── D-103 3-Tier Stream Settings Cascade & Display Probing ───────────────
     QString playTelemetryHudMode() const { return uiPrefs_.playTelemetryHudMode(); }
@@ -993,9 +1000,17 @@ class AppViewModel : public QObject {
     Q_INVOKABLE void resetGameStreamSettings(const QString& pcId, const QString& appId);
     Q_INVOKABLE bool hasGameStreamOverrides(const QString& pcId, const QString& appId) const;
     Q_INVOKABLE void setLiveStreamSettings(const QVariantMap& patch);
+    Q_INVOKABLE void setLiveVideoSettings(const QVariantMap& patch);
+    Q_INVOKABLE void setLiveAudioSettings(const QVariantMap& patch);
     Q_INVOKABLE void resetLiveStreamSettings();
+    Q_INVOKABLE void resetLiveVideoSettings();
+    Q_INVOKABLE void resetLiveAudioSettings();
     Q_INVOKABLE bool saveLiveSettingsForGame();
     Q_INVOKABLE bool saveLiveSettingsForPc();
+    Q_INVOKABLE bool saveLiveVideoForGame();
+    Q_INVOKABLE bool saveLiveVideoForPc();
+    Q_INVOKABLE bool saveLiveAudioForGame();
+    Q_INVOKABLE bool saveLiveAudioForPc();
     Q_INVOKABLE void lowerBitrateForCongestion();
     Q_INVOKABLE void switchCodecToH264();
     Q_INVOKABLE bool wakePc(const QString& connectionId, const QString& andPlayAppId = QString());
@@ -1212,11 +1227,13 @@ class AppViewModel : public QObject {
     void addMoonlightAppFields(QVariantMap& m, const QString& uuid) const;
     int moonlightControllerOrdinal(const QString& slotId, int otherControllers) const;
 
+    void syncGamepadOwnership();
     void syncAppLibraryModels();
     QSet<QString> loadFavoritesForPc(const QString& connectionId) const;
     void saveFavoritesForPc(const QString& connectionId, const QSet<QString>& favs) const;
 
     dish::AppModel* model_;
+    PlayUiController playUiController_;
     SlotListModel slotModel_;
     SlotListModel bindingModel_;
     ConnectionListModel connectionModel_;
@@ -1248,6 +1265,8 @@ class AppViewModel : public QObject {
     qulonglong totalSent_ = 0;
     bool telemetryActive_ = false;
     bool windowVisible_ = true;
+    bool mainWindowFocused_ = false;
+    bool playSurfaceVisible_ = false;
     bool startInBackground_ = false;
     bool cliHandheldMode_ = false;
     std::optional<reducer::DeepLink> initialDeepLink_;

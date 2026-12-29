@@ -102,7 +102,8 @@ enum class LiveReconfigurePath : std::uint8_t {
     FastPath3 = 3, // Codec/chroma/audio switch or GameStream /resume reconnect
 };
 
-inline constexpr std::array<int, 8> kRefreshRateChoicesHz = {0, 30, 60, 90, 120, 144, 165, 240};
+inline constexpr std::array<int, 11> kRefreshRateChoicesHz = {0,  30,  40,  45,  48, 60,
+                                                              90, 120, 144, 165, 240};
 
 // Canonical D-105 11-stop bitrate ladder (kbps; 0 = Auto).
 inline constexpr std::array<int, 11> kBitrateChoicesKbps = {
@@ -200,9 +201,9 @@ inline FramePacingMode parsePacingMode(std::string_view s) noexcept {
 inline constexpr std::string_view hdrPreferenceWireToken(HdrPreference h) noexcept {
     switch (h) {
     case HdrPreference::On:
-        return "on";
+        return "hdr10";
     case HdrPreference::Off:
-        return "off";
+        return "sdr";
     case HdrPreference::Auto:
     default:
         return "auto";

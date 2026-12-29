@@ -29,13 +29,45 @@ bool fits(const ShardPlan& plan, std::uint32_t shard, std::size_t len) noexcept 
 } // namespace
 
 FrameStore::FrameStore(std::uint32_t maxFrameBytes)
-    : maxFrameBytes_(maxFrameBytes), slots_(std::make_unique<std::array<Slot, kSlots>>()) {
+    : maxFrameBytes_(std::min(maxFrameBytes, kMaxFrameBytesCap)),
+      slots_(std::make_unique<std::array<Slot, kSlots>>()) {
     if (maxFrameBytes_ == 0U) { return; }
-    const std::size_t half = static_cast<std::size_t>(maxFrameBytes_) + kPaddingBytes;
-    for (Slot& slot : *slots_) {
-        slot.data = std::make_unique<std::uint8_t[]>(half);
-        slot.parity = std::make_unique<std::uint8_t[]>(half);
+    const std::size_t fullCap = static_cast<std::size_t>(maxFrameBytes_) + kPaddingBytes;
+    const bool allFullFits = (fullCap * (kSlots + kParitySlots)) <= kMaxAllocatedBytesBudget;
+    const std::size_t stdPayload =
+        std::min<std::size_t>(static_cast<std::size_t>(maxFrameBytes_), kStandardDataBytes);
+    const std::size_t stdCap = stdPayload + kPaddingBytes;
+
+    for (std::size_t i = 0U; i < kSlots; ++i) {
+        Slot& slot = (*slots_)[i];
+        const bool isLarge = allFullFits || i < kLargeDataSlots;
+        const std::size_t cap = isLarge ? fullCap : stdCap;
+        slot.dataCapacity = isLarge ? static_cast<std::size_t>(maxFrameBytes_) : stdPayload;
+        slot.data = std::make_unique<std::uint8_t[]>(cap);
+        allocatedBytes_ += cap;
     }
+    for (ParityBuffer& p : parityPool_) {
+        p.inUse = false;
+        p.bytes = std::make_unique<std::uint8_t[]>(fullCap);
+        allocatedBytes_ += fullCap;
+    }
+}
+
+std::uint8_t* FrameStore::acquireParity(Slot& slot) noexcept {
+    if (slot.parityIdx < kParitySlots) { return parityPool_[slot.parityIdx].bytes.get(); }
+    for (std::size_t i = 0U; i < kParitySlots; ++i) {
+        if (!parityPool_[i].inUse && parityPool_[i].bytes != nullptr) {
+            parityPool_[i].inUse = true;
+            slot.parityIdx = static_cast<std::uint8_t>(i);
+            return parityPool_[i].bytes.get();
+        }
+    }
+    return nullptr;
+}
+
+void FrameStore::releaseParity(Slot& slot) noexcept {
+    if (slot.parityIdx < kParitySlots) { parityPool_[slot.parityIdx].inUse = false; }
+    slot.parityIdx = kNoParityPool;
 }
 
 FrameStore::Slot* FrameStore::slotOf(std::uint32_t frame) noexcept {
@@ -52,27 +84,35 @@ const FrameStore::Slot* FrameStore::slotOf(std::uint32_t frame) const noexcept {
     return nullptr;
 }
 
-FrameStore::Slot* FrameStore::oldestPending() noexcept {
+FrameStore::Slot* FrameStore::oldestPending(std::size_t minCapacity) noexcept {
     Slot* oldest = nullptr;
     for (Slot& slot : *slots_) {
-        if (!slot.isPending()) { continue; }
+        if (!slot.isPending() || slot.dataCapacity < minCapacity) { continue; }
         if (oldest == nullptr || isNewer32(oldest->frame, slot.frame)) { oldest = &slot; }
     }
     return oldest;
 }
 
-FrameStore::Slot* FrameStore::takeSlot(std::uint32_t frame) noexcept {
+FrameStore::Slot* FrameStore::takeSlot(std::uint32_t frame, std::size_t frameBytes) noexcept {
+    Slot* bestFree = nullptr;
     for (Slot& slot : *slots_) {
-        if (slot.state == State::Free) { return &slot; }
+        if (slot.state != State::Free || slot.dataCapacity < frameBytes) { continue; }
+        if (bestFree == nullptr || slot.dataCapacity < bestFree->dataCapacity) { bestFree = &slot; }
     }
-    Slot* oldest = oldestPending();
+    if (bestFree != nullptr) {
+        releaseParity(*bestFree);
+        return bestFree;
+    }
+    Slot* oldest = oldestPending(frameBytes);
     if (oldest == nullptr || !isNewer32(frame, oldest->frame)) { return nullptr; }
     std::uint32_t gap = 0U;
     if (holdsReference_ && givenUp_ == 0U && firstGapIn(settled_ + 1U, oldest->frame, gap)) {
         givenUp_ = gap;
     }
     if (oldest->state == State::Complete) { ++wholeGivenUp_; }
+    releaseParity(*oldest);
     settled_ = oldest->frame;
+    if (isNewer32(settled_, lateThrough_)) { lateThrough_ = settled_; }
     return oldest;
 }
 
@@ -94,7 +134,7 @@ FrameStore::Slot* FrameStore::slotFor(const VideoHeader& header, const ShardPlan
         }
         return agrees ? known : nullptr;
     }
-    Slot* slot = takeSlot(header.frame);
+    Slot* slot = takeSlot(header.frame, header.frameBytes);
     if (slot == nullptr) { return nullptr; }
     slot->state = State::Filling;
     slot->keyframe = header.keyframe();
@@ -108,6 +148,7 @@ FrameStore::Slot* FrameStore::slotFor(const VideoHeader& header, const ShardPlan
     slot->encode10us = header.encode10us;
     slot->captureAgeUs = header.captureAgeUs;
     slot->blocksDone = 0U;
+    slot->blockDoneMask = 0U;
     slot->firstArrivalUs = nowUs;
     slot->plan = plan;
     slot->dataHeld.fill(0U);
@@ -171,11 +212,13 @@ bool FrameStore::placeParity(Slot& slot, std::uint32_t index, const std::uint8_t
     for (std::uint32_t i = 0; i < held; ++i) {
         if (rows[i] == row) { return false; }
     }
+    std::uint8_t* parityBytes = acquireParity(slot);
+    if (parityBytes == nullptr) { return false; }
     const std::size_t paritySlot =
         static_cast<std::size_t>(block) +
         (static_cast<std::size_t>(held) * static_cast<std::size_t>(plan.blocks));
     const std::size_t dstOffset = paritySlot * static_cast<std::size_t>(plan.shardBytes);
-    std::memcpy(slot.parity.get() + dstOffset, bytes, plan.shardBytes);
+    std::memcpy(parityBytes + dstOffset, bytes, plan.shardBytes);
     rows[held] = row;
     ++slot.parityHeld[block];
     if (slot.stillNeeded(block) == 0U) { finishBlock(slot, block); }
@@ -183,8 +226,13 @@ bool FrameStore::placeParity(Slot& slot, std::uint32_t index, const std::uint8_t
 }
 
 void FrameStore::finishBlock(Slot& slot, std::uint32_t block) noexcept {
+    if (slot.isBlockDone(block)) { return; }
+    slot.blockDoneMask |= (std::uint32_t{1U} << block);
     ++slot.blocksDone;
     if (slot.parityHeld[block] == 0U) { return; }
+    std::uint8_t* parityBytes =
+        (slot.parityIdx < kParitySlots) ? parityPool_[slot.parityIdx].bytes.get() : nullptr;
+    if (parityBytes == nullptr) { return; }
     const ShardPlan& plan = slot.plan;
     MissingShards missing;
     const std::uint32_t count = plan.blockDataShards(block);
@@ -196,13 +244,14 @@ void FrameStore::finishBlock(Slot& slot, std::uint32_t block) noexcept {
         static_cast<std::size_t>(block) * static_cast<std::size_t>(plan.shardBytes);
     const std::size_t stride =
         static_cast<std::size_t>(plan.blocks) * static_cast<std::size_t>(plan.shardBytes);
-    rebuildBlock(BlockShards{slot.data.get() + offset, stride, count, slot.parity.get() + offset,
-                             stride, slot.rows[block].data(), plan.shardBytes},
+    rebuildBlock(BlockShards{slot.data.get() + offset, stride, count, parityBytes + offset, stride,
+                             slot.rows[block].data(), plan.shardBytes},
                  missing);
     slot.rebuilt = true;
 }
 
 void FrameStore::complete(Slot& slot, std::uint64_t nowUs) noexcept {
+    releaseParity(slot);
     slot.state = State::Complete;
     records_[slot.frame % kRecords] = FrameRecord{
         slot.frame,       slot.packets,    slot.firstArrivalUs, nowUs,     slot.captureUs,
@@ -254,6 +303,7 @@ std::uint32_t FrameStore::dropOlderThan(std::uint32_t frame) noexcept {
     for (Slot& slot : *slots_) {
         if (!slot.isPending() || !isNewer32(frame, slot.frame)) { continue; }
         if (slot.state == State::Complete) { ++dropped; }
+        releaseParity(slot);
         slot.state = State::Free;
     }
     return dropped;
@@ -274,7 +324,9 @@ void FrameStore::handOver(Slot& slot) noexcept {
     newestDecoded_ = slot.frame;
     holdsReference_ = true;
     settled_ = slot.frame;
+    if (isNewer32(settled_, lateThrough_)) { lateThrough_ = settled_; }
     givenUp_ = 0U;
+    releaseParity(slot);
     slot.state = State::WithDecoder;
 }
 
@@ -314,9 +366,11 @@ bool FrameStore::advanceLate(std::uint64_t nowUs) noexcept {
     while (due < raiseCount_ && raises_[due].atUs + kLateAfterUs <= nowUs) { ++due; }
     if (due == 0U) { return false; }
     const std::uint32_t from = isNewer32(lateThrough_, settled_) ? lateThrough_ : settled_;
-    lateThrough_ = raises_[due - 1U].through;
+    const std::uint32_t candidate = raises_[due - 1U].through;
+    if (isNewer32(candidate, lateThrough_)) { lateThrough_ = candidate; }
     for (std::size_t i = due; i < raiseCount_; ++i) { raises_[i - due] = raises_[i]; }
     raiseCount_ -= due;
+    if (!isNewer32(lateThrough_, from)) { return false; }
     std::uint32_t frame = 0U;
     return firstGapIn(from + 1U, lateThrough_, frame);
 }
@@ -330,6 +384,7 @@ std::uint64_t FrameStore::nextLateUs() const noexcept {
 
 bool FrameStore::firstGapIn(std::uint32_t from, std::uint32_t through,
                             std::uint32_t& frame) const noexcept {
+    if (isNewer32(from, through)) { return false; }
     if (!holdsReference_) { return firstUnfinishedKeyframeIn(from, through, frame); }
     for (std::uint32_t f = from; !isNewer32(f, through); ++f) {
         const Slot* slot = slotOf(f);
@@ -361,6 +416,7 @@ bool FrameStore::oldestGap(Gap& out) const noexcept {
         out.frame = givenUp_;
         return true;
     }
+    if (!isNewer32(lateThrough_, settled_)) { return false; }
     if (!firstGapIn(settled_ + 1U, lateThrough_, out.frame)) { return false; }
     const Slot* slot = slotOf(out.frame);
     if (slot == nullptr) { return true; }

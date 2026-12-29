@@ -37,6 +37,11 @@ class BackgroundPortal : public QObject {
     static QStringList autostartCommandLine(const QString& appImagePath = {});
     static bool applyNativeAutostart(const QString& filePath, bool enabled);
     static bool nativeAutostartExists(const QString& filePath);
+    // DESK-EDGE-24: restrict org.freedesktop.portal.Background autostart to
+    // Flatpak; AppImage & native packages write ~/.config/autostart directly.
+    static constexpr bool shouldUseBackgroundPortalForAutostart(bool runningInFlatpak) noexcept {
+        return runningInFlatpak;
+    }
 
   signals:
     void autostartResolved(bool enabled);

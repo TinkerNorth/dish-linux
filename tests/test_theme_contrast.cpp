@@ -6,6 +6,7 @@
 // accent focus-ring lift (D-26).
 
 #include "UI/Theme.h"
+#include "qml/chrome/ThemeBridge.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -146,4 +147,40 @@ TEST_CASE("Settings portal parsers handle color-scheme, reduced-motion, and text
     REQUIRE(highScale.has_value());
     CHECK(*highScale == 2.25);
     CHECK_FALSE(parsePortalTextScale(QVariant(), QVariant()).has_value());
+}
+
+TEST_CASE("dark-cinema playPill tokens clear WCAG contrast and never leak Light-HC teal",
+          "[theme][contrast][play-pill]") {
+    using dish::chrome::ThemeBridge;
+    using dish::ui::Appearance;
+
+    const QRgb pillBg = DishTokens::kDarkComponents.playPillSurface;
+    const QRgb keyBg = DishTokens::kDarkComponents.playPillKeySurface;
+    requireContrast(DishTokens::kDarkComponents.playPillText, pillBg, 4.5, "playPillText");
+    requireContrast(DishTokens::kDarkComponents.playPillMuted, pillBg, 4.5, "playPillMuted");
+    requireContrast(DishTokens::kDarkComponents.playPillSuccess, pillBg, 4.5, "playPillSuccess");
+    requireContrast(DishTokens::kDarkComponents.playPillDisabled, pillBg, 3.0, "playPillDisabled");
+    requireContrast(DishTokens::kDarkComponents.playPillText, keyBg, 4.5,
+                    "playPillText on playPillKeySurface");
+
+    // ERR-UX-03: Under Light High Contrast, playPill* stays dark-cinema and playPillActiveFill
+    // must use kDarkHighContrast.primaryFill rather than Light primaryFill().
+    const auto prevApp = dish::ui::activeAppearance();
+    const bool prevHc = dish::ui::activeHighContrast();
+    ThemeBridge bridge;
+    dish::ui::setActiveAppearance(Appearance::Light, true);
+    CHECK(bridge.playPillSurface().rgba() ==
+          DishTokens::kDarkHighContrastComponents.playPillSurface);
+    CHECK(bridge.playPillSuccess().rgba() ==
+          DishTokens::kDarkHighContrastComponents.playPillSuccess);
+    CHECK(bridge.playPillKeySurface().rgba() ==
+          DishTokens::kDarkHighContrastComponents.playPillKeySurface);
+    CHECK(bridge.playPillDisabled().rgba() ==
+          DishTokens::kDarkHighContrastComponents.playPillDisabled);
+    CHECK(bridge.playPillActiveFill().rgba() == DishTokens::kDarkHighContrast.primaryFill);
+    CHECK(bridge.playPillActiveFill().rgba() != bridge.primaryFill().rgba());
+    CHECK(bridge.qrQuietZone().rgba() == 0xFFFFFFFFu);
+    CHECK(bridge.qrModule().rgba() == 0xFF000000u);
+
+    dish::ui::setActiveAppearance(prevApp, prevHc);
 }

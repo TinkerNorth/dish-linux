@@ -28,6 +28,7 @@ struct StreamOffer {
     // Nominal frame interval in us (0 when sound-only or unknown -> defaults to 16,667 us).
     std::uint32_t frameIntervalUs = 16'667U;
     bool hdr10 = false;
+    std::uint8_t audioChannels = 2U;
 };
 
 struct DecodedFrame {
@@ -58,6 +59,7 @@ struct SoundPacket {
     std::uint32_t sendTimeUs = 0U;
     std::uint16_t primaryBytes = 0U;
     std::uint16_t previousBytes = 0U;
+    std::uint8_t channels = 0U;
     bool pcm16 = false;
     std::array<std::uint8_t, kMaxSoundPacketBytes> bytes{};
 };

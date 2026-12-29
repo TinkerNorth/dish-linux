@@ -314,7 +314,7 @@ Kit.ContentDialog {
                       : App.reversePairingPhase === "timedout"
                           ? qsTr("No approval. The code expired.")
                       : App.reversePairingPhase === "windowclosed"
-                          ? qsTr("Open Pair a device on %1 first, or enter the PC’s PIN above.")
+                          ? qsTr("Click Open pairing window in Satellite on %1 first, or enter its PIN above.")
                                 .arg(pairDialog.serverName)
                       : App.reversePairingPhase === "ratelimited"
                           ? (App.reversePairingRetryAfterSec > 0

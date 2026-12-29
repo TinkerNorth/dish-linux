@@ -194,6 +194,9 @@ class GamepadInputProcessor {
                              const BatterySample& sample) = 0;
         virtual void touchpad(DeviceIndex index, const DeviceId& id,
                               const TouchpadSample& sample) = 0;
+        // GUI thread: flush neutral reports across every routed slot when remote
+        // forwarding is paused (LH-XPLAT-03 / DESK-EDGE-05).
+        virtual void zeroAll() {}
 
       protected:
         InputSink() = default;
@@ -240,6 +243,23 @@ class GamepadInputProcessor {
     bool publishMotionAt(const DeviceId& id, const MotionSample& sample, std::uint64_t nowUs);
     void publishBattery(const DeviceId& id, const BatterySample& sample);
     void publishTouchpad(const DeviceId& id, const TouchpadSample& sample);
+
+    // Optional lock-free observer invoked on each device's reader thread
+    // (SdlInput or UsbReader) before remote forwarding so chords, Desktop Virtual
+    // Mouse, and Handheld UI navigation cover SDL, USB-Direct, and raw joysticks.
+    using NavObserverFn = bool (*)(void* ctx, DeviceIndex index, const DeviceState& state) noexcept;
+    void setNavObserver(NavObserverFn fn, void* ctx) noexcept {
+        navObserverCtx_.store(ctx, std::memory_order_relaxed);
+        navObserverFn_.store(fn, std::memory_order_release);
+    }
+
+    // Unified remote-gamepad pause gate across SDL, USB-Direct, raw joysticks,
+    // gyro, and touchpad (LH-XPLAT-03 / DESK-EDGE-05). Transitioning false -> true
+    // immediately flushes a neutral report across all active devices.
+    void setRemoteGamepadPaused(bool paused);
+    bool isRemoteGamepadPaused() const noexcept {
+        return pauseRemoteGamepad_.load(std::memory_order_acquire);
+    }
 
     // Sends a neutral report to the report sender for every device, whatever it last sent; each
     // device's latch then holds the zeros, so its next report goes out unless it is neutral too.
@@ -322,6 +342,9 @@ class GamepadInputProcessor {
     std::atomic<int> telEvents_{0};
     std::atomic<int> telSends_{0};
     std::atomic<std::uint64_t> telTotalSent_{0};
+    std::atomic<bool> pauseRemoteGamepad_{false};
+    std::atomic<NavObserverFn> navObserverFn_{nullptr};
+    std::atomic<void*> navObserverCtx_{nullptr};
 };
 
 std::int16_t scaleAxis(float v, float maxMagnitude);

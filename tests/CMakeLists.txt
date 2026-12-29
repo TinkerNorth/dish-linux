@@ -326,7 +326,15 @@ set(DISH_TEST_SOURCES
     test_wayland_video_hints.cpp
     test_window_activator.cpp
     test_steam_vdf.cpp
-    test_desktop_input_map.cpp)
+    test_desktop_input_map.cpp
+    test_multi_stream_session_reducer.cpp
+    test_play_overlay_stack.cpp
+    test_audio_video_settings_reducer.cpp
+    test_gamepad_ownership_reducer.cpp
+    test_virtual_pad_filter.cpp
+    test_gamepad_nav_bridge.cpp
+    test_screen_audio.cpp
+    test_pointer_lock_input.cpp)
 
 add_executable(DishTests ${DISH_TEST_SOURCES})
 target_link_libraries(DishTests
@@ -494,3 +502,17 @@ if(DISH_SANITIZER STREQUAL "" AND NOT DISH_LOCK_STATS)
         add_dependencies(DishTests DishQmlFlowTests)
     endif()
 endif()
+
+# Live Satellite E2E target (ERR-UX-13): runs via scripts/e2e_local.sh when
+# DISH_E2E_HOST is configured; cleanly skips in headless CI when unset.
+add_executable(DishLiveSatelliteE2ETests
+    main.cpp
+    e2e/test_live_satellite_e2e.cpp)
+target_link_libraries(DishLiveSatelliteE2ETests
+    PRIVATE
+        dish_core
+        Catch2::Catch2
+        dish_warnings)
+add_test(NAME DishLiveSatelliteE2ETests COMMAND DishLiveSatelliteE2ETests)
+set_tests_properties(DishLiveSatelliteE2ETests PROPERTIES SKIP_RETURN_CODE 4)
+add_dependencies(DishTests DishLiveSatelliteE2ETests)

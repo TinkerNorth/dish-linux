@@ -24,6 +24,7 @@
 #include <opus.h>
 #include <sodium.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -502,4 +503,53 @@ TEST_CASE(
         }
     }
     CHECK(anyNonZero);
+}
+
+TEST_CASE("FrameStore: bounded <= 48 MiB pool budget and monotonic lateThrough_ (DESK-EDGE-20)",
+          "[screen][framestore][regression]") {
+    FrameStore capped(FrameStore::kMaxFrameBytesCap);
+    CHECK(capped.allocatedBytes() <= FrameStore::kMaxAllocatedBytesBudget);
+
+    // Oversized maxFrameBytes clamps cleanly to kMaxFrameBytesCap and stays <= 48 MiB.
+    FrameStore oversized(FrameStore::kMaxFrameBytesCap * 4U);
+    CHECK(oversized.allocatedBytes() <= FrameStore::kMaxAllocatedBytesBudget);
+
+    // lateThrough_ monotonicity: advancing via advanceLate or eviction never regresses.
+    FrameStore store(64U * 1024U);
+    std::array<std::uint8_t, 512> shard{};
+    shard.fill(0x5AU);
+
+    auto makeHdr = [](std::uint32_t frame, bool key, std::uint16_t shardIdx,
+                      std::uint16_t dataShards) {
+        VideoHeader h{};
+        h.flags = key ? kVideoFlagKeyframe : 0U;
+        h.frame = frame;
+        h.refFrame = key ? 0U : (frame - 1U);
+        h.frameBytes = static_cast<std::uint32_t>(dataShards * 512U);
+        h.dataShards = dataShards;
+        h.parityShards = 0U;
+        h.shard = shardIdx;
+        h.sendTimeUs = frame * 16'667U;
+        return h;
+    };
+
+    // Place keyframe 1 complete, then incomplete frames 2..20 to trigger both
+    // advanceLate() and takeSlot() eviction.
+    CHECK(store.place(makeHdr(1U, true, 0U, 1U), shard.data(), shard.size(), 1'000ULL) ==
+          Placed::Completed);
+    ReadyFrame rf{};
+    REQUIRE(store.nextReady(rf));
+    store.giveBack(rf.slot);
+
+    std::uint32_t maxSeenLate = store.lateThrough();
+    for (std::uint32_t f = 2U; f <= 25U; ++f) {
+        const std::uint64_t nowUs = static_cast<std::uint64_t>(f) * 10'000ULL;
+        static_cast<void>(
+            store.place(makeHdr(f, false, 0U, 2U), shard.data(), shard.size(), nowUs));
+        static_cast<void>(store.advanceLate(nowUs + FrameStore::kLateAfterUs + 500ULL));
+        const std::uint32_t cur = store.lateThrough();
+        CHECK(cur >= maxSeenLate);
+        maxSeenLate = std::max(maxSeenLate, cur);
+    }
+    CHECK(maxSeenLate >= 10U);
 }

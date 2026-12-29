@@ -39,7 +39,8 @@
 #include "source/moonlight/MoonlightManager.h"
 #include "source/screen/GStreamerHwDecoder.h"
 #include "source/screen/ScreenMediaSocket.h"
-#include "source/screen/ScreenSessionManager.h"
+#include "composer/MultiStreamController.h"
+#include "qml/PlayUiController.h"
 #include "source/screen/VideoFrameSurface.h"
 
 #include <QSettings>
@@ -651,7 +652,7 @@ TEST_CASE("P0-1/P1-2 DMA-BUF surface identity, pool epochs, and GStreamer drm-fo
     CHECK(parseGstDmaBufModifier("NV12:xyz") == kDrmFormatModInvalid);
 }
 
-TEST_CASE("P0-2 ScreenSessionManager stays crash-free during Moonlight Play & sleep-resume when "
+TEST_CASE("P0-2 MultiStreamController stays crash-free during Moonlight Play & sleep-resume when "
           "activeStream_ is null",
           "[screen][moonlight][d98][d100]") {
     using namespace dish::source::screen;
@@ -675,7 +676,8 @@ TEST_CASE("P0-2 ScreenSessionManager stays crash-free during Moonlight Play & sl
         tmp.path() + QStringLiteral("/p02_conn.ini"), QSettings::IniFormat));
     dish::net::WifiConnectionManager wifi(&store);
     dish::source::moon::MoonlightManager moonlight(settings);
-    ScreenSessionManager mgr(&wifi, nullptr, nullptr, {}, nullptr, &moonlight, nullptr);
+    dish::composer::MultiStreamController mgr(&wifi, nullptr, {}, nullptr, &moonlight, nullptr);
+    dish::qml::PlayUiController ui(&mgr);
 
     mgr.playMoonlightApp(host.uuid, QStringLiteral("1"), QStringLiteral("Desktop"));
     CHECK_FALSE(mgr.isSatellitePlayOpen());
@@ -685,19 +687,19 @@ TEST_CASE("P0-2 ScreenSessionManager stays crash-free during Moonlight Play & sl
     // Exercise every previously-crashing method with activeStream_ == nullptr!
     mgr.tickStatsForTest();
     mgr.tickHousekeepingForTest();
-    const QVariantMap tel = mgr.playTelemetryState();
+    const QVariantMap tel = ui.playTelemetryState();
     CHECK(tel.contains(QStringLiteral("telemetryLine1")));
-    const QVariantMap win = mgr.playWindowState();
+    const QVariantMap win = ui.playWindowState();
     CHECK(win.value(QStringLiteral("isMoonlight")).toBool());
-    const QVariantList cards = mgr.playCards();
+    const QVariantList cards = ui.playCards();
     CHECK(cards.size() >= 1);
-    const QVariantMap sec = mgr.screenSectionFor(QStringLiteral("mid:nonexistent"));
+    const QVariantMap sec = ui.screenSectionFor(QStringLiteral("mid:nonexistent"));
     CHECK(sec.value(QStringLiteral("visible")).toBool());
 
     // Simulate Steam Deck Moonlight sleep -> resume cycle (immediately re-opens Moonlight Play)
-    mgr.prepareForSleep();
+    mgr.power().prepareForSleep();
     CHECK_FALSE(mgr.isMoonlightPlayOpen());
-    mgr.resumeFromSleep();
+    mgr.power().resumeFromSleep();
     CHECK(mgr.isMoonlightPlayOpen());
     CHECK(mgr.playSurfaceOpen());
 
@@ -705,15 +707,15 @@ TEST_CASE("P0-2 ScreenSessionManager stays crash-free during Moonlight Play & sl
     // null)
     mgr.leavePlaySurface();
     mgr.enterSleepResumeWaitForTest(QStringLiteral("mid:offline-pc"));
-    CHECK(mgr.isReconnectingFromSleep());
+    CHECK(mgr.power().isReconnectingFromSleep());
     CHECK(mgr.playSurfaceOpen());
     mgr.tickStatsForTest();
     mgr.tickHousekeepingForTest();
-    const QVariantMap sleepTel = mgr.playTelemetryState();
+    const QVariantMap sleepTel = ui.playTelemetryState();
     CHECK(sleepTel.contains(QStringLiteral("telemetryLine1")));
-    const QVariantMap sleepWin = mgr.playWindowState();
+    const QVariantMap sleepWin = ui.playWindowState();
     CHECK(sleepWin.value(QStringLiteral("reconnecting")).toBool());
-    CHECK_FALSE(mgr.playCards().isEmpty());
+    CHECK_FALSE(ui.playCards().isEmpty());
 
     bool doneCalled = false;
     mgr.shutdown([&] { doneCalled = true; });

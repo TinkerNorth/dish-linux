@@ -28,7 +28,9 @@ LaneReceiver::LaneReceiver(const StreamOffer& offer, const StreamKeys& keys, Dec
     : decoder_(decoder), sound_(sound), counters_(counters), port_(port),
       frames_(offer.maxFrameBytes), hasPicture_(offer.maxFrameBytes != 0U),
       reportEveryFrames_(std::max(offer.reportEveryFrames, 1U)),
-      frameIntervalUs_(offer.frameIntervalUs != 0U ? offer.frameIntervalUs : 16'667U) {
+      frameIntervalUs_(offer.frameIntervalUs != 0U ? offer.frameIntervalUs : 16'667U),
+      audioChannels_((offer.audioChannels == 6U || offer.audioChannels == 8U) ? offer.audioChannels
+                                                                              : 2U) {
     armed_ = up_.arm(offer.cipher, keys.up, offer.streamId) &&
              down_.arm(offer.cipher, keys.down, offer.streamId);
     counters_.hdr10Active.store(offer.hdr10, kRelaxed);
@@ -172,16 +174,25 @@ void LaneReceiver::onAudio(std::span<const std::uint8_t> inner, std::uint64_t no
     const auto msg = decodeAudio(inner);
     if (!msg.has_value()) { return; }
     echoAndCheckLate(msg->header.sendTimeUs, nowUs);
+    const std::uint8_t fallbackCh = audioChannels_.load(std::memory_order_acquire);
+    const std::uint8_t pktCh = audioChannelsFromFlags(msg->header.flags, fallbackCh);
+    // ERR-WIRE-20: never decode a cross-channel REDUNDANT payload after a live
+    // channel-layout transition (e.g. stereo trailing frame under 5.1/7.1).
+    const bool layoutChanged = lastAudioChannels_ != 0U && lastAudioChannels_ != pktCh;
+    lastAudioChannels_ = pktCh;
+
     SoundPacket packet;
     packet.seq = msg->header.seq;
     packet.sendTimeUs = msg->header.sendTimeUs;
     packet.primaryBytes = static_cast<std::uint16_t>(msg->primary.size());
-    packet.previousBytes = static_cast<std::uint16_t>(msg->previous.size());
+    packet.previousBytes =
+        layoutChanged ? std::uint16_t{0U} : static_cast<std::uint16_t>(msg->previous.size());
+    packet.channels = pktCh;
     packet.pcm16 = msg->header.pcm16;
     if (!msg->primary.empty()) {
         std::memcpy(packet.bytes.data(), msg->primary.data(), msg->primary.size());
     }
-    if (!msg->previous.empty()) {
+    if (!layoutChanged && !msg->previous.empty()) {
         std::memcpy(packet.bytes.data() + msg->primary.size(), msg->previous.data(),
                     msg->previous.size());
     }

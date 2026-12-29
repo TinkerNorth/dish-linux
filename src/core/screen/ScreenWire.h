@@ -78,6 +78,33 @@ inline constexpr std::uint8_t kCursorFlagHasShape = 0x02U;
 inline constexpr std::uint8_t kCursorFlagStandardShape = 0x04U;
 inline constexpr std::uint8_t kAudioFlagRedundant = 0x01U;
 inline constexpr std::uint8_t kAudioFlagPcm16 = 0x02U;
+inline constexpr std::uint8_t kAudioFlagChShift = 2U;
+inline constexpr std::uint8_t kAudioFlagChMask = 0x0CU;
+inline constexpr std::uint8_t kAudioFlagChLegacy = 0x00U;
+inline constexpr std::uint8_t kAudioFlagCh20 = 0x04U;
+inline constexpr std::uint8_t kAudioFlagCh51 = 0x08U;
+inline constexpr std::uint8_t kAudioFlagCh71 = 0x0CU;
+
+constexpr std::uint8_t audioFlagsForChannels(std::uint8_t channels) noexcept {
+    if (channels == 2U) { return kAudioFlagCh20; }
+    if (channels == 6U) { return kAudioFlagCh51; }
+    if (channels == 8U) { return kAudioFlagCh71; }
+    return kAudioFlagChLegacy;
+}
+
+constexpr std::uint8_t audioChannelsFromFlags(std::uint8_t flags,
+                                              std::uint8_t fallback = 2U) noexcept {
+    switch (static_cast<std::uint8_t>(flags & kAudioFlagChMask)) {
+    case kAudioFlagCh20:
+        return 2U;
+    case kAudioFlagCh51:
+        return 6U;
+    case kAudioFlagCh71:
+        return 8U;
+    default:
+        return (fallback == 6U || fallback == 8U) ? fallback : 2U;
+    }
+}
 
 inline constexpr std::uint8_t kCursorStandardCustom = 0U;
 inline constexpr std::uint8_t kCursorStandardArrow = 1U;
@@ -118,6 +145,7 @@ enum class EndReason : std::uint8_t {
     Shutdown = 11,
     Restarted = 12,
     ViewerFailed = 13,
+    AdminStopped = 14,
 };
 
 const char* endReasonName(EndReason reason) noexcept;
@@ -173,6 +201,11 @@ struct AudioHeader {
     std::uint32_t sendTimeUs = 0U;
     std::uint32_t captureAgeUs = 0U;
     bool pcm16 = false;
+    std::uint8_t flags = 0U;
+
+    constexpr std::uint8_t channels(std::uint8_t fallback = 2U) const noexcept {
+        return audioChannelsFromFlags(flags, fallback);
+    }
 };
 
 struct AudioMessage {

@@ -274,6 +274,15 @@ struct ComponentPalette {
     QRgb padOverlayStroke;
     QRgb padOverlayHalo;
     QRgb padOverlayActiveFill;
+    QRgb playPillSurface;
+    QRgb playPillText;
+    QRgb playPillMuted;
+    QRgb playPillSuccess;
+    QRgb playPillDisabled;
+    QRgb playPillKeySurface;
+    QRgb playPillBorder;
+    QRgb qrQuietZone;
+    QRgb qrModule;
 };
 
 inline constexpr ComponentPalette kDarkComponents{
@@ -295,6 +304,15 @@ inline constexpr ComponentPalette kDarkComponents{
     /*padOverlayStroke*/ 0xC7E6ECFFu,
     /*padOverlayHalo*/ 0x80000000u,
     /*padOverlayActiveFill*/ 0x664FE3FFu,
+    /*playPillSurface*/ 0xEB0C1027u,
+    /*playPillText*/ 0xFFE6ECFFu,
+    /*playPillMuted*/ 0xFF93A0C8u,
+    /*playPillSuccess*/ 0xFF4ADE80u,
+    /*playPillDisabled*/ 0xFF6C7799u,
+    /*playPillKeySurface*/ 0xFF242B3Du,
+    /*playPillBorder*/ 0xFF6C7799u,
+    /*qrQuietZone*/ 0xFFFFFFFFu,
+    /*qrModule*/ 0xFF000000u,
 };
 
 inline constexpr ComponentPalette kLightComponents{
@@ -316,11 +334,54 @@ inline constexpr ComponentPalette kLightComponents{
     /*padOverlayStroke*/ 0xC7E6ECFFu,
     /*padOverlayHalo*/ 0x80000000u,
     /*padOverlayActiveFill*/ 0x664FE3FFu,
+    /*playPillSurface*/ 0xEB0C1027u,
+    /*playPillText*/ 0xFFE6ECFFu,
+    /*playPillMuted*/ 0xFF93A0C8u,
+    /*playPillSuccess*/ 0xFF4ADE80u,
+    /*playPillDisabled*/ 0xFF6C7799u,
+    /*playPillKeySurface*/ 0xFF242B3Du,
+    /*playPillBorder*/ 0xFF6C7799u,
+    /*qrQuietZone*/ 0xFFFFFFFFu,
+    /*qrModule*/ 0xFF000000u,
 };
 
-// Windows contrast-theme component palette helper (D-46, D-105): returns opaque system colours for HUD and overlays.
+// Linux high-contrast dark component palette (D-47, D-110): steps playSummonHandle and playPill roles.
+
+inline constexpr ComponentPalette kDarkHighContrastComponents{
+    /*sessionPillFill*/ 0x2922C55Eu,
+    /*sessionPillText*/ 0xFFE6ECFFu,
+    /*micChipLive*/ 0xFFFF6B5Cu,
+    /*artScrim*/ 0xCC060818u,
+    /*artOnScrim*/ 0xFFE6ECFFu,
+    /*telemetryHudScrim*/ 0xEB060818u,
+    /*telemetryHudBorder*/ 0xFF6C7799u,
+    /*telemetryHudText*/ 0xFFE6ECFFu,
+    /*telemetryHudMuted*/ 0xFF93A0C8u,
+    /*playOverlayScrim*/ 0xAD000000u,
+    /*playSummonHandle*/ 0x99FFFFFFu,
+    /*artTopScrim*/ 0xA6060818u,
+    /*padArrangeScrim*/ 0x2E000000u,
+    /*touchCursorReticle*/ 0xFF4FE3FFu,
+    /*padOverlayFill*/ 0x52060818u,
+    /*padOverlayStroke*/ 0xC7E6ECFFu,
+    /*padOverlayHalo*/ 0x80000000u,
+    /*padOverlayActiveFill*/ 0x664FE3FFu,
+    /*playPillSurface*/ 0xFA0C1027u,
+    /*playPillText*/ 0xFFE6ECFFu,
+    /*playPillMuted*/ 0xFFE6ECFFu,
+    /*playPillSuccess*/ 0xFF4ADE80u,
+    /*playPillDisabled*/ 0xFF93A0C8u,
+    /*playPillKeySurface*/ 0xFF242B3Du,
+    /*playPillBorder*/ 0xFFE6ECFFu,
+    /*qrQuietZone*/ 0xFFFFFFFFu,
+    /*qrModule*/ 0xFF000000u,
+};
+
+// Windows contrast-theme component palette helper (D-46, D-105, D-110): returns opaque system colours for HUD and overlays.
+// QR quiet-zone and module remain black-on-white for camera scannability.
 constexpr ComponentPalette componentPaletteForWindowsContrast(QRgb window, QRgb windowText,
-                                                              QRgb highlight) noexcept {
+                                                              QRgb highlight, QRgb grayText,
+                                                              QRgb buttonFace) noexcept {
     return ComponentPalette{
         /*sessionPillFill*/ window,
         /*sessionPillText*/ windowText,
@@ -340,7 +401,21 @@ constexpr ComponentPalette componentPaletteForWindowsContrast(QRgb window, QRgb 
         /*padOverlayStroke*/ windowText,
         /*padOverlayHalo*/ window,
         /*padOverlayActiveFill*/ highlight,
+        /*playPillSurface*/ window,
+        /*playPillText*/ windowText,
+        /*playPillMuted*/ windowText,
+        /*playPillSuccess*/ highlight,
+        /*playPillDisabled*/ grayText,
+        /*playPillKeySurface*/ buttonFace,
+        /*playPillBorder*/ windowText,
+        /*qrQuietZone*/ 0xFFFFFFFFu,
+        /*qrModule*/ 0xFF000000u,
     };
+}
+
+constexpr ComponentPalette componentPaletteForWindowsContrast(QRgb window, QRgb windowText,
+                                                              QRgb highlight) noexcept {
+    return componentPaletteForWindowsContrast(window, windowText, highlight, windowText, window);
 }
 
 struct FallbackStop {

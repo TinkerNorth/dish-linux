@@ -2563,6 +2563,20 @@ bool WifiConnectionManager::fetchScreenDisplays(const QString& id,
     return true;
 }
 
+bool WifiConnectionManager::fetchScreenStreams(const QString& id,
+                                               HTTPClient::MultiStreamListCb cb) {
+    const WifiConnection* conn = connections_.value(id, nullptr);
+    if (conn == nullptr || !conn->screenGranted()) { return false; }
+    if (conn->state() != SessionState::Live && conn->state() != SessionState::Faltering) {
+        return false;
+    }
+    const auto creds = credentialsFor(id);
+    if (!creds.has_value()) { return false; }
+    const models::DiscoveredServer server = conn->server();
+    http_->getScreenStreams(server.ip, server.httpPort, deviceId_, creds->proof, std::move(cb));
+    return true;
+}
+
 bool WifiConnectionManager::createScreenStream(const QString& id,
                                                const models::MultiStreamCreateRequest& request,
                                                const QString& acceptLanguage,
@@ -2861,11 +2875,16 @@ void WifiConnectionManager::handleServerClose(WifiConnection* conn,
         store_->forgetKey(id);
         break;
     case reducer::CloseAction::StayDown:
-        // replaced: a newer PUT already owns the session.
+        // replaced (newer PUT owns session) or kicked (admin disconnect on PC):
+        // stay down without auto-reconnect and keep pairing keys intact (DESK-EDGE-07).
         conn->markDisconnected();
+        if (reason == proto::kCloseReasonKicked) {
+            const QString label = !server.name.isEmpty() ? server.name : server.ip;
+            emit connectionEvent(makeError(tr("Disconnected on %1.").arg(label)));
+        }
         break;
     case reducer::CloseAction::RetryBackoff:
-        // shutdown or kicked, both transient.
+        // shutdown (transient).
         conn->markDisconnected();
         scheduleRetry(server, ConnectIntent::RetryAfterDeath);
         break;

@@ -14,6 +14,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 
 class QScreen;
 class QWindow;
@@ -117,6 +118,22 @@ DisplayColorProbeInfo probeDisplayColorForScreen(const QScreen* screen = nullptr
 // Invalidates cached per-output color probe entries on dock/undock or screen
 // topology changes (QGuiApplication::screenAdded/screenRemoved/primaryScreenChanged).
 void invalidateDisplayColorProbeCache() noexcept;
+
+// Registers a GUI-thread callback fired whenever a persistent Wayland
+// wp_color_management_output_v1 emits `image_description_changed`.
+void setDisplayCapabilitiesChangedCallback(std::function<void()> cb);
+
+// Handles a Wayland wp_color_management_output_v1 `image_description_changed`
+// event: invalidates cached output color probes and invokes the registered
+// display-capabilities callback (also callable directly by unit tests).
+void notifyWaylandOutputColorChanged() noexcept;
+
+// Policy helper (DESK-EDGE-17 / DIV-LIN-05): live HDR10 <-> SDR toggles MUST
+// NEVER call window->destroy(); window->create(); (switches metadata in-place).
+constexpr bool shouldRecreateWindowForLiveHdrToggle(bool /*isSingleWindowOrGamescope*/,
+                                                    bool /*hdrFlippedWhileVisible*/) noexcept {
+    return false;
+}
 
 // Configures QSurfaceFormat::setDefaultFormat BEFORE Main.qml constructs its
 // single-window QPlatformWindow (Gamescope / Handheld Mode) so 10-bit PQ HDR10

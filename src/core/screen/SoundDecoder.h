@@ -51,13 +51,15 @@ class SoundDecoder {
 
     std::size_t channels() const noexcept { return channels_; }
 
-    // Switches active channel count live (2.0 <-> 5.1 <-> 7.1) without
-    // destroying the SoundDecoder instance. Safe only when audio callback is
-    // stopped or reconfigured alongside `buffer_.setChannels(newChannels)`.
-    bool reconfigureChannels(std::size_t newChannels);
+    // Switches active channel count live (2.0 <-> 5.1 <-> 7.1) across the
+    // pre-allocated 3-bank Opus decoder pool with ZERO heap allocations.
+    // Safe only when audio callback is stopped or reconfigured alongside
+    // `buffer_.setChannels(newChannels)`.
+    bool reconfigureChannels(std::size_t newChannels) noexcept;
 
     bool isReady() const noexcept {
-        if (channels_ > 2U) { return msDecoder_ != nullptr; }
+        if (channels_ == 8U) { return msDecoder71_ != nullptr; }
+        if (channels_ == 6U) { return msDecoder51_ != nullptr; }
         return decoder_ != nullptr;
     }
 
@@ -69,7 +71,13 @@ class SoundDecoder {
     std::uint64_t skipped() const noexcept { return skipped_; }
 
   private:
-    using Samples = std::array<std::int16_t, kSoundPacketFrames * kMaxSoundChannels>;
+    using Samples = std::array<std::int16_t, kMaxSoundPacketFrames * kMaxSoundChannels>;
+
+    ::OpusMSDecoder* activeMsDecoder() const noexcept {
+        if (channels_ == 8U) { return msDecoder71_.get(); }
+        if (channels_ == 6U) { return msDecoder51_.get(); }
+        return nullptr;
+    }
 
     void startOver() noexcept;
     void decode(const std::uint8_t* packet, std::size_t len) noexcept;
@@ -81,10 +89,9 @@ class SoundDecoder {
 
     PlaybackBuffer& buffer_;
     std::size_t channels_ = kSoundChannels;
-    int msStreams_ = 1;
-    int msCoupledStreams_ = 1;
     std::unique_ptr<::OpusDecoder, OpusDecoderFree> decoder_;
-    std::unique_ptr<::OpusMSDecoder, OpusMsDecoderFree> msDecoder_;
+    std::unique_ptr<::OpusMSDecoder, OpusMsDecoderFree> msDecoder51_;
+    std::unique_ptr<::OpusMSDecoder, OpusMsDecoderFree> msDecoder71_;
     Samples samples_{};
     Samples skippedSamples_{};
     bool hasSkipped_ = false;

@@ -647,8 +647,6 @@ set(DISH_CORE_SOURCES
     src/source/screen/ScreenMpris.cpp
     src/source/screen/AppArtCache.h
     src/source/screen/AppArtCache.cpp
-    src/source/screen/ScreenSessionManager.h
-    src/source/screen/ScreenSessionManager.cpp
     src/source/inputrate/SlotInputRates.h
     src/source/input/ControllerActivitySource.h
     src/source/input/GamepadNavBridge.h
@@ -730,6 +728,18 @@ set(DISH_CORE_SOURCES
     src/composer/BackgroundCoordinator.cpp
     src/composer/SleepCoordinator.h
     src/composer/SleepCoordinator.cpp
+    src/composer/MediaPipelineSupervisor.h
+    src/composer/MediaPipelineSupervisor.cpp
+    src/composer/AudioVideoSettingsController.h
+    src/composer/AudioVideoSettingsController.cpp
+    src/composer/AppLibraryCoordinator.h
+    src/composer/AppLibraryCoordinator.cpp
+    src/composer/InputOwnershipCoordinator.h
+    src/composer/InputOwnershipCoordinator.cpp
+    src/composer/PowerLifecycleBridge.h
+    src/composer/PowerLifecycleBridge.cpp
+    src/composer/MultiStreamController.h
+    src/composer/MultiStreamController.cpp
     src/composer/CatalogComposer.h
     src/composer/CatalogComposer.cpp
     src/composer/MotionCapabilityComposer.h
@@ -793,6 +803,8 @@ set(DISH_CORE_SOURCES
     src/qml/ConnectionListModel.cpp
     src/qml/AppLibraryModel.h
     src/qml/AppLibraryModel.cpp
+    src/qml/PlayUiController.h
+    src/qml/PlayUiController.cpp
     src/qml/AppViewModel.h
     src/qml/AppViewModel.cpp
     # Split out of AppViewModel so the mapping is testable without AppModel.
@@ -1033,6 +1045,7 @@ qt_add_qml_module(Dish
         src/qml/PlayDestinationSheet.qml
         src/qml/PlayQuickSettingsDrawer.qml
         src/qml/PlayStatusBanner.qml
+        src/qml/PlaySurfaceHost.qml
         src/qml/PlayTelemetryHud.qml
         src/qml/ScreenPlaySurface.qml
         src/qml/ScreenPlayWindow.qml

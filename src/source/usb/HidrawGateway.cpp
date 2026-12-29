@@ -5,6 +5,7 @@
 
 #include "core/Bits.h"
 #include "core/input/UsbOutputReports.h"
+#include "core/input/VirtualPadFilter.h"
 #include "source/system/ThreadPriority.h"
 #include "source/usb/UsbSysfs.h"
 
@@ -310,6 +311,14 @@ std::optional<ProbedNode> probe(const std::string& hidrawName) {
     const std::string uevent = readSysfsText(sysDir + "/uevent");
     const auto ids = detail::parseHidIds(uevent);
     if (!ids || ids->bus != kBusUsb) { return std::nullopt; }
+    // DESK-EDGE-02 / ERR-WIRE-14: Reject uhid/virtual hidraw nodes lacking a real
+    // kernel usb_device sysfs ancestor or carrying a satellite/uhid HID_PHYS.
+    const std::string usbDev = usbDeviceOf(hidrawName);
+    const std::string hidPhys = detail::ueventValue(uevent, "HID_PHYS");
+    const std::string hidName = detail::ueventValue(uevent, "HID_NAME");
+    if (dish::input::isVirtualHidrawDevice(!usbDev.empty(), hidPhys, hidName)) {
+        return std::nullopt;
+    }
 
     ProbedNode probed;
     probed.node = "/dev/" + hidrawName;

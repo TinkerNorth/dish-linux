@@ -43,12 +43,14 @@ FocusScope {
     property bool canMoveToTv: true
 
     property bool overlayOpen: false
+    property bool autoHidePaused: false
 
     readonly property bool interactionActive: topBarHover.hovered
                                               || bottomBarHover.hovered
                                               || specialKeysMenu.opened
                                               || overlay.activeFocus
                                               || overlay.confirmOpen
+                                              || overlay.autoHidePaused
                                               || overlay.screenReaderActive
 
     readonly property string titleText: overlay.displayAppName.length > 0
@@ -65,7 +67,7 @@ FocusScope {
 
     readonly property string diagnosticText: {
         if (overlay.diagnosticToken === "mediaBlocked")
-            return qsTr("Video packets are not arriving on UDP 9880. Check firewall rules on this device and your PC.");
+            return qsTr("Video packets are not arriving. Check firewall rules on this device and your PC.");
         if (overlay.diagnosticToken === "congestion")
             return qsTr("Network congestion is affecting stream smoothness.");
         if (overlay.diagnosticToken === "swDecode")
@@ -124,6 +126,31 @@ FocusScope {
     signal togglePointerLockRequested()
     signal sendClipboardRequested()
     signal openRosterRequested()
+    signal specialKeysMenuOpenChanged(bool open)
+
+    function focusControl(token) {
+        if (token === "videoBtn")
+            quickSettingsBtn.forceActiveFocus(Qt.TabFocusReason);
+        else if (token === "soundBtn" && soundBtn.visible && soundBtn.enabled)
+            soundBtn.forceActiveFocus(Qt.TabFocusReason);
+        else if (token === "rosterBtn" && rosterBtn.visible)
+            rosterBtn.forceActiveFocus(Qt.TabFocusReason);
+        else if (token === "keyboardBtn" && keyboardBtn.visible)
+            keyboardBtn.forceActiveFocus(Qt.TabFocusReason);
+        else if (token === "destinationBtn" && moveTvBtn.visible)
+            moveTvBtn.forceActiveFocus(Qt.TabFocusReason);
+        else if (token === "closeAppBtn" && closeAppBtn.visible)
+            closeAppBtn.forceActiveFocus(Qt.TabFocusReason);
+        else if (token === "leaveBtn")
+            leaveStreamBtn.forceActiveFocus(Qt.TabFocusReason);
+        else
+            resumeBtn.forceActiveFocus(Qt.TabFocusReason);
+    }
+
+    function closeSubMenu() {
+        if (specialKeysMenu.opened)
+            specialKeysMenu.close();
+    }
 
     function summon(focusBar) {
         overlay.overlayOpen = true;
@@ -149,7 +176,15 @@ FocusScope {
             autoHideTimer.stop();
     }
 
-    onOverlayOpenChanged: App.setPlayOverlayOpen(overlay.overlayOpen)
+    onOverlayOpenChanged: {
+        if (!overlay.overlayOpen) {
+            autoHideTimer.stop();
+            if (specialKeysMenu.opened)
+                specialKeysMenu.close();
+        } else {
+            overlay.restartAutoHide();
+        }
+    }
     onInteractionActiveChanged: overlay.restartAutoHide()
 
     opacity: overlay.overlayOpen ? 1.0 : 0.0
@@ -517,7 +552,7 @@ FocusScope {
             OverlayButton {
                 id: quickSettingsBtn
                 objectName: "playOverlayQuickSettingsButton"
-                text: qsTr("Quick settings")
+                text: qsTr("Video stream")
                 onClicked: overlay.openQuickSettingsRequested()
             }
 
@@ -530,6 +565,30 @@ FocusScope {
 
                 Menu {
                     id: specialKeysMenu
+                    onOpenedChanged: overlay.specialKeysMenuOpenChanged(specialKeysMenu.opened)
+                    background: Rectangle {
+                        implicitWidth: Tokens.cardMinWidth
+                        radius: Tokens.radiusCard
+                        color: Theme.playPillSurface
+                        border.width: 1
+                        border.color: Theme.playPillBorder
+                    }
+                    delegate: MenuItem {
+                        id: skItem
+                        implicitHeight: Tokens.minTouch
+                        contentItem: Text {
+                            text: skItem.text
+                            font.pixelSize: Tokens.textDetail
+                            font.weight: Font.Medium
+                            color: Theme.playPillText
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        background: Rectangle {
+                            radius: Tokens.radiusButton
+                            color: skItem.highlighted || skItem.hovered
+                                   ? Theme.playPillHover : "transparent"
+                        }
+                    }
                     MenuItem {
                         text: qsTr("Alt+Tab")
                         onTriggered: overlay.specialKeyRequested("altTab")
@@ -576,7 +635,7 @@ FocusScope {
             OverlayButton {
                 id: pointerLockBtn
                 objectName: "playOverlayPointerLockButton"
-                visible: overlay.inputMode === "desktop" && !overlay.handheldMode
+                visible: !overlay.handheldMode
                 text: overlay.pointerLocked ? qsTr("Unlock pointer") : qsTr("Lock pointer")
                 activeState: overlay.pointerLocked
                 onClicked: overlay.togglePointerLockRequested()

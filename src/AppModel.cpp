@@ -18,6 +18,7 @@
 #include "core/reducer/CatalogFeatureGate.h"
 #include "core/reducer/CatalogPrewarm.h"
 #include "core/reducer/DirectPadKey.h"
+#include "core/reducer/HandheldEnvironment.h"
 #include "core/reducer/HostBuiltInPad.h"
 #include "core/reducer/PickerVisibility.h"
 #include "core/reducer/RumbleRouting.h"
@@ -25,6 +26,7 @@
 #include "core/reducer/TouchpadRouting.h"
 #include "core/reducer/UsbTwinDedup.h"
 #include "source/moonlight/MoonlightBindingReattach.h"
+#include "source/screen/ScreenAudioOutput.h"
 
 #include <algorithm>
 #include <chrono>
@@ -246,7 +248,7 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
                      &AppModel::stopAllStreaming);
     QObject::connect(backgroundCoordinator_,
                      &composer::BackgroundCoordinator::stopScreenSoundRequested, this, [this] {
-                         if (screenManager_ != nullptr) { screenManager_->stopSoundAlone(); }
+                         if (multiStream_ != nullptr) { multiStream_->stopSoundAlone(); }
                      });
     QObject::connect(backgroundCoordinator_, &composer::BackgroundCoordinator::scanAgainRequested,
                      this, &AppModel::rescanNow);
@@ -271,7 +273,7 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
                      });
     windowVisibleSub_ = backgroundCoordinator_->windowVisible().subscribe(
         [this](bool visible) {
-            if (screenManager_ != nullptr) { screenManager_->setMainWindowVisible(visible); }
+            if (multiStream_ != nullptr) { multiStream_->setMainWindowVisible(visible); }
             evaluateDiscovery();
             updateInputRateTimer();
         },
@@ -529,13 +531,22 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
     machine_ = source::readMachineIdentity();
     diagnosticsHandoff_ = new source::DiagnosticsHandoff(this);
 
-    source::screen::ScreenSessionManager::HostHooks screenHooks;
-    screenHooks.bindUnboundPads = [this](const QString& connectionId)
-        -> std::vector<source::screen::ScreenSessionManager::BoundPadRecord> {
-        std::vector<source::screen::ScreenSessionManager::BoundPadRecord> bound;
+    composer::MultiStreamController::HostHooks screenHooks;
+    screenHooks.bindUnboundPads =
+        [this](const QString& connectionId) -> std::vector<composer::BoundPadRecord> {
+        std::vector<composer::BoundPadRecord> bound;
+        int remainingCapacity = 16;
+        if (const auto* conn = wifi_->get(connectionId); conn != nullptr) {
+            const int cap = std::clamp(conn->maxControllers(), 1, 16);
+            remainingCapacity = std::max(0, cap - conn->yourSlots() - conn->otherSlots());
+        }
+        if (remainingCapacity <= 0) { return bound; }
         QStringList slotIds;
         for (const auto& slot : state_.slotList) {
-            if (slot.boundConnectionId.has_value() || slot.waitingForController || !slot.bindable) {
+            if (static_cast<int>(slotIds.size()) >= remainingCapacity) { break; }
+            if (slot.boundConnectionId.has_value() || slot.waitingForController || !slot.bindable ||
+                slot.registering() || slot.isMoonlightBinding ||
+                !moonlight_->boundHostFor(slot.id).isEmpty()) {
                 continue;
             }
             const int chosenType = currentTypeForConnection(connectionId, slot.id);
@@ -552,28 +563,35 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
     screenHooks.raiseWindow = [this] { emit raiseWindowRequested(); };
     parallelProbe_ = new source::connection::ParallelHostProbe(wifi_->httpClient(),
                                                                moonlight_->httpClient(), this);
-    bridge_->setNavIntercept(
-        [](void* ctx, const input::SDLGamepadBridge::RawButtonState& state) noexcept {
+    const auto startupEnv = reducer::evaluateHandheldMode(
+        reducer::UiLayoutPreference::Auto, reducer::probeProcessHandheldSignals(false, false, 0));
+    bridge_->setInsideGamescope(startupEnv.insideGamescope);
+    // Install GamepadNavBridge on GamepadInputProcessor (single observer covering SDL,
+    // USB-Direct HidrawGateway, and raw joysticks with per-DeviceIndex TSan isolation).
+    processor_.setNavObserver(
+        [](void* ctx, input::GamepadInputProcessor::DeviceIndex index,
+           const input::GamepadInputProcessor::DeviceState& state) noexcept {
             return source::nav::GamepadNavBridge::sdlInterceptThunk(
-                ctx, state.buttons, state.lx, state.ly, state.rx, state.ry, state.lt, state.rt,
-                state.extButtons);
+                ctx, index, state.wButtons, state.lx, state.ly, state.rx, state.ry, state.lt,
+                state.rt, state.extButtons);
         },
         &gamepadNav_);
 
-    screenManager_ = std::make_unique<source::screen::ScreenSessionManager>(
-        wifi_, &notifications_, &priority_, std::move(screenHooks), this, moonlight_,
-        &quickSettingsStore_);
+    multiStream_ = std::make_unique<composer::MultiStreamController>(
+        wifi_, &priority_, std::move(screenHooks), this, moonlight_, &quickSettingsStore_,
+        &processor_, &gamepadNav_);
     QObject::connect(&gamepadNav_, &source::nav::GamepadNavBridge::virtualMouseMoved, this,
                      [this](int dx, int dy, std::uint8_t buttons, int wheelV, int wheelH) {
-                         if (screenManager_ != nullptr) {
-                             screenManager_->sendPlayPointerRel(dx, dy, buttons, wheelV, wheelH);
+                         if (multiStream_ != nullptr) {
+                             multiStream_->input().sendPlayPointerRel(dx, dy, buttons, wheelV,
+                                                                      wheelH);
                          }
                      });
-    sleepCoordinator_->setScreenManager(screenManager_.get());
-    screenManager_->setMainWindowVisible(backgroundCoordinator_->windowVisible().value());
-    screenPictureAwakeSub_ = screenManager_->screenPictureAwake().subscribe(
+    sleepCoordinator_->setPowerBridge(&multiStream_->power());
+    multiStream_->setMainWindowVisible(backgroundCoordinator_->windowVisible().value());
+    screenPictureAwakeSub_ = multiStream_->screenPictureAwake().subscribe(
         [this](bool awake) { screenPictureAwake_.set(awake); }, true);
-    soundAlonePcNameSub_ = screenManager_->soundAlonePcName().subscribe(
+    soundAlonePcNameSub_ = multiStream_->soundAlonePcName().subscribe(
         [this](const std::string& pc) { soundAlonePcName_.set(pc); }, true);
 
     rebuild();
@@ -582,10 +600,11 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
 AppModel::~AppModel() {
     soundAlonePcNameSub_ = arch::Observable<std::string>::Subscription{};
     screenPictureAwakeSub_ = arch::Observable<bool>::Subscription{};
+    processor_.setNavObserver(nullptr, nullptr);
     bridge_->setNavIntercept(nullptr, nullptr);
-    if (sleepCoordinator_ != nullptr) { sleepCoordinator_->setScreenManager(nullptr); }
-    if (screenManager_ != nullptr) { screenManager_->shutdown(); }
-    screenManager_.reset();
+    if (sleepCoordinator_ != nullptr) { sleepCoordinator_->setPowerBridge(nullptr); }
+    if (multiStream_ != nullptr) { multiStream_->shutdown(); }
+    multiStream_.reset();
     benchClock_.reset();
     bench_.reset();
     // Order matters. Stop the input thread first so no further SDL report races
@@ -792,6 +811,10 @@ std::optional<models::ConnectionSummary> AppModel::moonlightSummary(const QStrin
 }
 
 void AppModel::start() {
+    // DESK-EDGE-12: initialize SDL_INIT_AUDIO once on the GUI thread before
+    // SdlInput or dish-sound-dec start so background threads never call
+    // SDL_InitSubSystem/SDL_QuitSubSystem concurrently.
+    static_cast<void>(source::screen::ScreenAudioOutput::ensureSdlAudioInitializedOnGuiThread());
     bridge_->start(featureSettings_->pumpPolicy());
     wifi_->autoReconnectAll();
     autoReconnectTimer_->start();

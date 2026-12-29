@@ -551,6 +551,19 @@ void SlotRouter::touchpad(DeviceIndex index, const DeviceId& /*id*/, const Touch
     if (route.moonlight.touch && route.touchpad) { route.moonlight.touch(s); }
 }
 
+void SlotRouter::zeroAll() {
+    std::lock_guard<thread::TrackedMutex> lock(routesMtx_);
+    if (published_ == nullptr) { return; }
+    const DeviceState neutral{};
+    for (const InputRoute& route : published_->inputs) {
+        if (route.client) {
+            route.client->sendReport(route.controllerIndex, 0, 0, 0, 0, 0, 0, 0, 0);
+        } else if (route.moonlight.report) {
+            route.moonlight.report(neutral);
+        }
+    }
+}
+
 // One mic sender's participant and slot; every copy of the sender shares it, and the last one to
 // go gives the participant back.
 class SlotRouter::MicLease {

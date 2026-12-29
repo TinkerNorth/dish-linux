@@ -20,6 +20,7 @@
 #include "composer/CrashReportingBackend.h"
 #include "composer/DiagnosticsRecorder.h"
 #include "composer/CrashReportingController.h"
+#include "composer/MultiStreamController.h"
 #include "composer/RumbleSwitchController.h"
 #include "composer/SleepCoordinator.h"
 
@@ -66,7 +67,6 @@
 #include "source/http/SatelliteCatalogRepository.h"
 #include "source/notification/DesktopNotifier.h"
 #include "source/notification/DishNotifications.h"
-#include "source/screen/ScreenSessionManager.h"
 #include "source/store/StreamQuickSettingsStore.h"
 #include "source/store/BackgroundPreferenceStore.h"
 #include "source/store/ControllerDbPreferenceStore.h"
@@ -156,11 +156,9 @@ class AppModel : public QObject {
     // The app's in-app toast bus, including one-shot per-toast actions (e.g.
     // Undo for D-91 bindings made by playing).
     source::DishNotifications* notifications() { return &notifications_; }
-    // Protocol 6/7 screen, sound and app streaming coordinator.
-    source::screen::ScreenSessionManager* screenManager() { return screenManager_.get(); }
-    const source::screen::ScreenSessionManager* screenManager() const {
-        return screenManager_.get();
-    }
+    // Protocol 6/7/8 screen, sound, Cast, Moonlight Play, and Multi-Stream coordinator.
+    composer::MultiStreamController* multiStream() { return multiStream_.get(); }
+    const composer::MultiStreamController* multiStream() const { return multiStream_.get(); }
     source::StreamQuickSettingsStore* quickSettingsStore() { return &quickSettingsStore_; }
     source::nav::GamepadNavBridge* gamepadNav() { return &gamepadNav_; }
     source::connection::ParallelHostProbe* parallelProbe() { return parallelProbe_; }
@@ -954,7 +952,7 @@ class AppModel : public QObject {
     source::StreamQuickSettingsStore quickSettingsStore_;
     source::nav::GamepadNavBridge gamepadNav_;
     source::connection::ParallelHostProbe* parallelProbe_ = nullptr;
-    std::unique_ptr<source::screen::ScreenSessionManager> screenManager_;
+    std::unique_ptr<composer::MultiStreamController> multiStream_;
     arch::Observable<bool>::Subscription screenPictureAwakeSub_;
     arch::Observable<std::string>::Subscription soundAlonePcNameSub_;
     std::unique_ptr<source::controllerdb::ControllerDbStore> controllerDbStore_;

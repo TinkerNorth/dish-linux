@@ -30,7 +30,8 @@
 #include "repository/AppSettings.h"
 #include "source/http/HttpExchange.h"
 #include "source/screen/AppArtCache.h"
-#include "source/screen/ScreenSessionManager.h"
+#include "composer/AudioVideoSettingsController.h"
+#include "composer/MultiStreamController.h"
 #include "source/screen/ScreenVideoDecoder.h"
 #include "source/screen/VideoFrameSurface.h"
 #include "source/screen/WaylandVideoHints.h"
@@ -657,8 +658,8 @@ TEST_CASE("P0-6 saveLiveSettingsForPc does not leak active Per-Game overrides in
           "override",
           "[d103][stream-settings][regression]") {
     using namespace dish::screen;
+    using dish::composer::AudioVideoSettingsController;
     using dish::source::StreamQuickSettingsStore;
-    using dish::source::screen::ScreenSessionManager;
 
     QTemporaryDir tmp;
     REQUIRE(tmp.isValid());
@@ -683,16 +684,16 @@ TEST_CASE("P0-6 saveLiveSettingsForPc does not leak active Per-Game overrides in
     gameOv.maxFps = 60;
     store.setGameOverride(QStringLiteral("mid:pc-1"), QStringLiteral("steam:cyberpunk"), gameOv);
 
-    ScreenSessionManager mgr(nullptr, nullptr, nullptr, {}, nullptr, nullptr, &store);
-    mgr.setActivePlayContextForTest(QStringLiteral("mid:pc-1"), QStringLiteral("steam:cyberpunk"));
+    AudioVideoSettingsController settings(nullptr, &store, nullptr);
 
     // Tier 4 Live override: user changes ONLY bitrate to 80 Mbps and pacing to LowestLatency
     StreamSettingsOverride livePatch{};
     livePatch.maxBitrateKbps = 80000;
     livePatch.pacing = FramePacingMode::LowestLatency;
-    mgr.applyLiveStreamSettings(livePatch);
+    settings.applyLiveStreamSettings(livePatch, QStringLiteral("mid:pc-1"),
+                                     QStringLiteral("steam:cyberpunk"));
 
-    REQUIRE(mgr.saveLiveSettingsForPc());
+    REQUIRE(settings.saveLiveSettingsForPc(QStringLiteral("mid:pc-1")));
 
     // Verify saved Tier 2 PC override contains existing PC override + Live changes ONLY,
     // and ZERO leaked Per-Game overrides (resolution/hdr/maxFps)!
@@ -707,8 +708,8 @@ TEST_CASE("P0-6 saveLiveSettingsForPc does not leak active Per-Game overrides in
 
     // Per-Game override remains intact for that game, while another game on the same PC
     // inherits Global + PC cleanly without the leaked game settings.
-    const auto otherGame =
-        mgr.resolvedStreamSettingsFor(QStringLiteral("mid:pc-1"), QStringLiteral("steam:hades"));
+    const auto otherGame = settings.resolvedStreamSettingsFor(QStringLiteral("mid:pc-1"),
+                                                              QStringLiteral("steam:hades"));
     CHECK(otherGame.effective.resolution == ResolutionPreset::Auto);
     CHECK(otherGame.effective.hdr == HdrPreference::Auto);
     CHECK(otherGame.effective.maxFps == 120);
@@ -720,7 +721,7 @@ TEST_CASE("P0-1/P0-5 POST /api/screen wire contract: top-level sessionMode auto,
           "inside quickSettings, honest 4:2:0/PyroWave/liveCodecSwitch",
           "[d103][wire][regression]") {
     using namespace dish::screen;
-    using dish::source::screen::ScreenSessionManager;
+    using dish::composer::AudioVideoSettingsController;
 
     DisplayProbeSnapshot display{};
     display.width = 2560;
@@ -737,7 +738,7 @@ TEST_CASE("P0-1/P0-5 POST /api/screen wire contract: top-level sessionMode auto,
 
     const auto resolved = resolveStreamSettings(display, qs);
     const dish::models::ScreenWriteRequest req =
-        ScreenSessionManager::buildLiveQuickSettingsWrite(resolved, false);
+        AudioVideoSettingsController::buildLiveQuickSettingsWrite(resolved, false);
     const QJsonObject body = req.toJson();
 
     // Top-level sessionMode MUST be emitted explicitly even when "auto".
@@ -1240,7 +1241,7 @@ TEST_CASE("Audio stream soundStrategy cascade, FastPath1 classification, store r
           LiveReconfigurePath::FastPath1);
 
     // QuickSettings JSON serialization includes soundStrategy.
-    const auto req = dish::source::screen::ScreenSessionManager::buildLiveQuickSettingsWrite(
+    const auto req = dish::composer::AudioVideoSettingsController::buildLiveQuickSettingsWrite(
         next, /*clientChroma444Supported=*/false);
     REQUIRE(req.quickSettings.has_value());
     CHECK(req.quickSettings->value(QStringLiteral("soundStrategy")).toString() ==

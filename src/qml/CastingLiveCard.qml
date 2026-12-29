@@ -133,7 +133,7 @@ Kit.Card {
                 spacing: Tokens.s3
 
                 Label {
-                    text: qsTr("Overlay on TV")
+                    text: qsTr("TV telemetry")
                     color: Theme.muted
                     font.pixelSize: Tokens.textDetail
                     font.weight: Font.DemiBold

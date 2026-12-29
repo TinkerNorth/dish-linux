@@ -40,6 +40,7 @@
 #include <netinet/in.h>
 #include <openssl/evp.h>
 #include <opus/opus.h>
+#include <opus/opus_multistream.h>
 #include <sodium.h>
 #include <sys/socket.h>
 #include <sys/time.h>
@@ -389,22 +390,69 @@ TEST_CASE("alloc law 2: Protocol 6 SoundDecoder and PlaybackBuffer perform zero 
     pkt.previousBytes = 0U;
     std::memcpy(pkt.bytes.data(), encoded.data(), static_cast<std::size_t>(encLen));
 
-    // Warmup decode + pull.
+    // Warmup decode + pull across 2.0, 5.1, and 7.1 real Opus multistream banks.
+    constexpr std::array<unsigned char, 6> kMap51 = {0U, 1U, 4U, 5U, 2U, 3U};
+    constexpr std::array<unsigned char, 8> kMap71 = {0U, 1U, 6U, 7U, 4U, 5U, 2U, 3U};
+    OpusMSEncoder* enc51 =
+        opus_multistream_encoder_create(static_cast<opus_int32>(scr::kSoundRateHz), 6, 4, 2,
+                                        kMap51.data(), OPUS_APPLICATION_RESTRICTED_LOWDELAY, &err);
+    REQUIRE(enc51 != nullptr);
+    REQUIRE(err == OPUS_OK);
+    OpusMSEncoder* enc71 =
+        opus_multistream_encoder_create(static_cast<opus_int32>(scr::kSoundRateHz), 8, 5, 3,
+                                        kMap71.data(), OPUS_APPLICATION_RESTRICTED_LOWDELAY, &err);
+    REQUIRE(enc71 != nullptr);
+    REQUIRE(err == OPUS_OK);
+
+    std::array<std::int16_t, scr::kSoundPacketFrames * 8U> pcmSurroundIn{};
+    std::array<std::int16_t, scr::kSoundPacketFrames * 8U> pcmSurroundOut{};
+    std::array<std::uint8_t, 512> enc51Buf{};
+    std::array<std::uint8_t, 512> enc71Buf{};
+    const int enc51Len = opus_multistream_encode(
+        enc51, pcmSurroundIn.data(), static_cast<int>(scr::kSoundPacketFrames), enc51Buf.data(),
+        static_cast<opus_int32>(enc51Buf.size()));
+    const int enc71Len = opus_multistream_encode(
+        enc71, pcmSurroundIn.data(), static_cast<int>(scr::kSoundPacketFrames), enc71Buf.data(),
+        static_cast<opus_int32>(enc71Buf.size()));
+    REQUIRE(enc51Len > 0);
+    REQUIRE(enc71Len > 0);
+
+    scr::SoundPacket pkt51{};
+    pkt51.channels = 6U;
+    pkt51.primaryBytes = static_cast<std::uint16_t>(enc51Len);
+    std::memcpy(pkt51.bytes.data(), enc51Buf.data(), static_cast<std::size_t>(enc51Len));
+
+    scr::SoundPacket pkt71{};
+    pkt71.channels = 8U;
+    pkt71.primaryBytes = static_cast<std::uint16_t>(enc71Len);
+    std::memcpy(pkt71.bytes.data(), enc71Buf.data(), static_cast<std::size_t>(enc71Len));
+
+    pkt.channels = 2U;
     decoder.take(pkt);
     buffer.play(pcmOut.data(), scr::kSoundPacketFrames);
 
+    // Live 8 -> 6 -> 2 -> 8 Opus multistream switching MUST perform ZERO allocations!
     std::uint64_t allocs = 0U;
     {
         const ZeroAllocScope guard;
-        for (std::uint32_t seq = 2U; seq <= 120U; ++seq) {
-            pkt.seq = seq;
-            pkt.sendTimeUs = seq * 5000U;
-            decoder.take(pkt);
-            buffer.play(pcmOut.data(), scr::kSoundPacketFrames);
+        constexpr std::array<std::size_t, 4> kSeqChannels = {8U, 6U, 2U, 8U};
+        std::uint32_t seq = 2U;
+        for (const std::size_t ch : kSeqChannels) {
+            buffer.setChannels(ch);
+            static_cast<void>(decoder.reconfigureChannels(ch));
+            scr::SoundPacket& activePkt = (ch == 8U) ? pkt71 : (ch == 6U ? pkt51 : pkt);
+            for (int i = 0; i < 30; ++i) {
+                activePkt.seq = seq++;
+                activePkt.sendTimeUs = seq * 5000U;
+                decoder.take(activePkt);
+                buffer.play(pcmSurroundOut.data(), scr::kSoundPacketFrames);
+            }
         }
         allocs = guard.count();
     }
 
+    opus_multistream_encoder_destroy(enc71);
+    opus_multistream_encoder_destroy(enc51);
     opus_encoder_destroy(enc);
     CHECK(allocs == 0U);
 }
@@ -942,6 +990,12 @@ TEST_CASE("alloc law 10: PlaybackBuffer (2.0/5.1/7.1 drift resampling), CursorMa
             (void)cursorBox.read(cursorSnap);
 
             (void)nav.processGamepadState(0U, 28000, -12000, 0U, 1000 + (i * 8), 0, 22000, 0U, 0U);
+            // Multi-pad interleaved SdlInput hot-path (fixed std::array<PadNavState, 16>):
+            // zero allocations even when 4 controllers send states simultaneously.
+            for (std::uint32_t pad = 0U; pad < 4U; ++pad) {
+                (void)nav.processGamepadStateForPad(pad, (i % 4 == 0) ? 0x1000U : 0U, 18000, -9000,
+                                                    0U, 1000 + (i * 8), 0, 14000, 0U, 0U);
+            }
         }
         allocs = guard.count();
     }

@@ -21,6 +21,7 @@ ColumnLayout {
     property string scope: "global"
     property var settings: ({})
     property bool darkOverlay: false
+    property bool showAudioSection: editor.scope !== "live"
     property bool showProvenance: editor.scope === "pc" || editor.scope === "game"
     property bool bitrateGuideExpanded: false
 
@@ -29,6 +30,7 @@ ColumnLayout {
 
     readonly property var customFields: editor.settings && editor.settings.customFields
                                         ? editor.settings.customFields : ({})
+    readonly property bool isMoonlight: Boolean(editor.settings && editor.settings.isMoonlight)
     readonly property bool pyrowaveSupported: Boolean(App.displayCapabilities.pyrowaveSupported)
 
     readonly property color headingColor: editor.darkOverlay ? Theme.playPillText : Theme.onSurface
@@ -64,6 +66,9 @@ ColumnLayout {
     readonly property var refreshOptions: [
         { label: qsTr("Auto"),   fps: 0 },
         { label: qsTr("30 Hz"),  fps: 30 },
+        { label: qsTr("40 Hz"),  fps: 40 },
+        { label: qsTr("45 Hz"),  fps: 45 },
+        { label: qsTr("48 Hz"),  fps: 48 },
         { label: qsTr("60 Hz"),  fps: 60 },
         { label: qsTr("90 Hz"),  fps: 90 },
         { label: qsTr("120 Hz"), fps: 120 },
@@ -74,8 +79,8 @@ ColumnLayout {
 
     readonly property var hdrOptions: [
         { label: qsTr("Auto"),       value: "auto" },
-        { label: qsTr("On (HDR10)"), value: "on" },
-        { label: qsTr("Off (SDR)"),  value: "off" }
+        { label: qsTr("On (HDR10)"), value: "hdr10" },
+        { label: qsTr("Off (SDR)"),  value: "sdr" }
     ]
 
     // Canonical D-105 11-stop bitrate ladder (kbps).
@@ -198,13 +203,13 @@ ColumnLayout {
         rightPadding: Tokens.s4
         topPadding: Tokens.s2
         bottomPadding: Tokens.s2
-        implicitHeight: Math.max(Tokens.minTouch - Tokens.s2,
+        implicitHeight: Math.max(Tokens.minTouch,
                                  pillText.implicitHeight + pill.topPadding + pill.bottomPadding)
         hoverEnabled: true
         focusPolicy: Qt.StrongFocus
         opacity: pill.enabled ? 1.0 : Tokens.disabledOpacity
 
-        Accessible.role: Accessible.Button
+        Accessible.role: Accessible.RadioButton
         Accessible.name: pill.text
         Accessible.checkable: true
         Accessible.checked: pill.activeState
@@ -283,6 +288,16 @@ ColumnLayout {
         }
     }
 
+    // Video section heading (persistent editors that show both Video & Audio)
+    Text {
+        visible: editor.showAudioSection
+        text: qsTr("Video")
+        font.pixelSize: Tokens.textCaption
+        font.weight: Font.DemiBold
+        color: editor.mutedColor
+        Layout.fillWidth: true
+    }
+
     // 1. Resolution
     ColumnLayout {
         Layout.fillWidth: true
@@ -337,9 +352,17 @@ ColumnLayout {
                 model: editor.hdrOptions
                 delegate: PillChoice {
                     required property var modelData
+                    readonly property string curHdr: {
+                        const raw = String(editor.settings.hdr || "auto");
+                        if (raw === "on")
+                            return "hdr10";
+                        if (raw === "off")
+                            return "sdr";
+                        return raw;
+                    }
                     text: modelData.label
                     enabled: editor.optionAllowed("hdr", modelData.value)
-                    activeState: String(editor.settings.hdr || "auto") === modelData.value
+                    activeState: curHdr === modelData.value
                     onClicked: editor.settingChanged({ hdr: modelData.value })
                 }
             }
@@ -496,47 +519,7 @@ ColumnLayout {
         }
     }
 
-    // 8. Sound format
-    ColumnLayout {
-        Layout.fillWidth: true
-        spacing: Tokens.s2
-        KnobHeading { label: qsTr("Sound format"); fieldKey: "audioChannels" }
-        Flow {
-            Layout.fillWidth: true
-            spacing: Tokens.s2
-            Repeater {
-                model: editor.soundFormatOptions
-                delegate: PillChoice {
-                    required property var modelData
-                    text: modelData.label
-                    activeState: Number(editor.settings.audioChannels || 0) === modelData.ch
-                    onClicked: editor.settingChanged({ audioChannels: modelData.ch })
-                }
-            }
-        }
-    }
-
-    // 9. PC sound capture strategy (present in all 3 tiers)
-    ColumnLayout {
-        Layout.fillWidth: true
-        spacing: Tokens.s2
-        KnobHeading { label: qsTr("PC sound capture"); fieldKey: "soundStrategy" }
-        Flow {
-            Layout.fillWidth: true
-            spacing: Tokens.s2
-            Repeater {
-                model: editor.soundStrategyOptions
-                delegate: PillChoice {
-                    required property var modelData
-                    text: modelData.label
-                    activeState: String(editor.settings.soundStrategy || "auto") === modelData.value
-                    onClicked: editor.settingChanged({ soundStrategy: modelData.value })
-                }
-            }
-        }
-    }
-
-    // 10. Display strategy
+    // 8. Display strategy
     ColumnLayout {
         Layout.fillWidth: true
         spacing: Tokens.s2
@@ -556,8 +539,9 @@ ColumnLayout {
         }
     }
 
-    // 11. Session mode
+    // 9. Session mode (Satellite only)
     ColumnLayout {
+        visible: !editor.isMoonlight
         Layout.fillWidth: true
         spacing: Tokens.s2
         KnobHeading { label: qsTr("Session mode"); fieldKey: "sessionMode" }
@@ -571,6 +555,65 @@ ColumnLayout {
                     text: modelData.label
                     activeState: String(editor.settings.sessionMode || "auto") === modelData.value
                     onClicked: editor.settingChanged({ sessionMode: modelData.value })
+                }
+            }
+        }
+    }
+
+    // Audio section (persistent Global / PC / Game editors only; live sessions use PlayAudioStreamDrawer)
+    Rectangle {
+        visible: editor.showAudioSection
+        Layout.fillWidth: true
+        implicitHeight: 1
+        color: editor.borderColor
+    }
+
+    Text {
+        visible: editor.showAudioSection
+        text: qsTr("Audio")
+        font.pixelSize: Tokens.textCaption
+        font.weight: Font.DemiBold
+        color: editor.mutedColor
+        Layout.fillWidth: true
+    }
+
+    // 10. Sound format
+    ColumnLayout {
+        visible: editor.showAudioSection
+        Layout.fillWidth: true
+        spacing: Tokens.s2
+        KnobHeading { label: qsTr("Sound format"); fieldKey: "audioChannels" }
+        Flow {
+            Layout.fillWidth: true
+            spacing: Tokens.s2
+            Repeater {
+                model: editor.soundFormatOptions
+                delegate: PillChoice {
+                    required property var modelData
+                    text: modelData.label
+                    activeState: Number(editor.settings.audioChannels || 0) === modelData.ch
+                    onClicked: editor.settingChanged({ audioChannels: modelData.ch })
+                }
+            }
+        }
+    }
+
+    // 11. PC sound capture strategy (Satellite only)
+    ColumnLayout {
+        visible: editor.showAudioSection && !editor.isMoonlight
+        Layout.fillWidth: true
+        spacing: Tokens.s2
+        KnobHeading { label: qsTr("PC sound capture"); fieldKey: "soundStrategy" }
+        Flow {
+            Layout.fillWidth: true
+            spacing: Tokens.s2
+            Repeater {
+                model: editor.soundStrategyOptions
+                delegate: PillChoice {
+                    required property var modelData
+                    text: modelData.label
+                    activeState: String(editor.settings.soundStrategy || "auto") === modelData.value
+                    onClicked: editor.settingChanged({ soundStrategy: modelData.value })
                 }
             }
         }

@@ -23,6 +23,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <string>
 #include <thread>
 
 namespace dish::source::screen {
@@ -91,6 +92,22 @@ class ScreenAudioOutput {
         return shouldAttemptReopen(policy, failedAttempts);
     }
 
+    // DESK-EDGE-11 / DIV-LIN-06: set PipeWire node.dont-reconnect ONLY when
+    // RecoverOrStop is routed to a removable headphone/headset sink so HDMI and
+    // desktop speakers reconnect cleanly across mode/EDID switches.
+    static constexpr bool shouldSetDontReconnect(EndpointLossPolicy policy,
+                                                 bool isRemovableHeadphone) noexcept {
+        return policy == EndpointLossPolicy::RecoverOrStop && isRemovableHeadphone;
+    }
+
+    // DESK-EDGE-12: initializes SDL_INIT_AUDIO once on the GUI thread during
+    // startup so dish-sound-dec never races SDL_InitSubSystem/SDL_QuitSubSystem
+    // against SdlInput. Idempotent and safe to call multiple times on GUI.
+    static bool ensureSdlAudioInitializedOnGuiThread() noexcept;
+
+    // Bounded (<= 250 ms) PipeWire default.audio.sink probe (run off GUI thread).
+    static DishPipeWireSinkInfo probeDefaultOutputSink(std::uint32_t timeoutMs = 250U) noexcept;
+
     // Zero-allocation ITU-R BS.775 stereo fold-down used when SDL2 fallback
     // cannot open a 6- or 8-channel device.
     static void foldDownToStereo(const std::int16_t* src, std::size_t srcChannels,
@@ -133,11 +150,15 @@ class ScreenAudioOutput {
     std::size_t waitingFrames() const noexcept { return playback_.waitingFrames(); }
     std::uint32_t wantedFrames() const noexcept { return playback_.wantedFrames(); }
     std::uint32_t underruns() const noexcept { return playback_.timesDry(); }
-    std::size_t channels() const noexcept { return channels_; }
+    std::size_t channels() const noexcept { return channels_.load(std::memory_order_acquire); }
     double driftRatio() const noexcept { return playback_.currentDriftRatio(); }
+    std::uint32_t activeEndpointChannels() const noexcept {
+        return endpointChannels_.load(std::memory_order_acquire);
+    }
 
   private:
     void decodeLoop() noexcept;
+    void reconfigureChannelLayout(std::size_t targetChannels) noexcept;
     bool openBackend(bool headlessManual) noexcept;
     void closeBackend() noexcept;
     void handleDeviceLost(DishPipeWireLossCause cause = DISH_PW_LOSS_TRANSIENT) noexcept;
@@ -150,8 +171,10 @@ class ScreenAudioOutput {
     dish::screen::SoundLink& link_;
     DeviceLostCallback onDeviceLost_;
     PriorityRequester* priority_ = nullptr;
-    std::size_t channels_ = dish::screen::kSoundChannels;
+    std::atomic<std::size_t> channels_{dish::screen::kSoundChannels};
+    std::atomic<std::uint32_t> endpointChannels_{2U};
     EndpointLossPolicy lossPolicy_ = EndpointLossPolicy::RecoverOrStop;
+    bool headlessManual_ = false;
 
     dish::screen::PlaybackBuffer playback_;
     dish::screen::SoundDecoder decoder_;
@@ -169,7 +192,6 @@ class ScreenAudioOutput {
     DishPipeWireStream* pwStream_ = nullptr;
     std::atomic<std::uint32_t> sdlDeviceId_{0U};
     bool sdlWatchRegistered_ = false;
-    bool sdlAudioInited_ = false;
 };
 
 } // namespace dish::source::screen

@@ -6,6 +6,7 @@
 #include "core/input/HidTransport.h"
 #include "core/input/UsbOutputReports.h"
 #include "core/input/UsbReportParsers.h"
+#include "core/input/VirtualPadFilter.h"
 #include "core/reducer/BatteryRouting.h"
 #include "JoystickMapping.h"
 #include "PumpWaiter.h"
@@ -23,7 +24,9 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -39,12 +42,7 @@ Q_LOGGING_CATEGORY(lcDishInput, "dish.input")
 constexpr std::int16_t kDefaultStickFlat = 3277;
 constexpr std::uint8_t kDefaultTriggerFlat = 13;
 
-// The satellite's own ViGEm pad enumerates as "Dish ...". Skipping it as an input
-// stops a single-machine setup looping the emulated output back in. No real
-// controller carries this name.
-bool isDishVirtualDevice(const char* name) {
-    return name != nullptr && QString::fromUtf8(name).startsWith(QStringLiteral("Dish "));
-}
+// SDL_SetHint helpers + virtual/loopback exclusion live in core/input/VirtualPadFilter.h.
 
 // SDL exposes no continuous battery level here: pads report only
 // EMPTY/LOW/MEDIUM/FULL, and HID DualSense and some 8BitDo pads report UNKNOWN
@@ -211,6 +209,9 @@ void SDLGamepadBridge::publishDevices() {
 }
 
 void SDLGamepadBridge::applySdlHints() {
+    // Allow SDL to keep delivering gamepad events even when Dish's window loses
+    // focus (e.g., Wayland/X11 multi-monitor or background streaming, DESK-EDGE-03).
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     // Positional (Xbox-layout) buttons, not label-based, because the USB-direct
     // decoders map by physical position. Without this hint a Switch Pro would
     // disagree with itself across the SDL and Direct paths.
@@ -342,9 +343,77 @@ void SDLGamepadBridge::adoptInputs() {
     }
 }
 
+std::string readEvdevSysfsPhys(std::string_view devPath) {
+    constexpr std::string_view kPrefix = "/dev/input/event";
+    if (!devPath.starts_with(kPrefix) || devPath.size() <= kPrefix.size()) { return {}; }
+    const std::string_view node = devPath.substr(std::string_view("/dev/input/").size());
+    std::string sysfsPath = "/sys/class/input/";
+    sysfsPath.append(node);
+    sysfsPath.append("/device/phys");
+    std::FILE* f = std::fopen(sysfsPath.c_str(), "r");
+    if (f == nullptr) { return {}; }
+    std::array<char, 128> buf{};
+    const std::size_t n = std::fread(buf.data(), 1U, buf.size() - 1U, f);
+    static_cast<void>(std::fclose(f));
+    std::size_t len = n;
+    while (len > 0U && (buf[len - 1U] == '\n' || buf[len - 1U] == '\r' || buf[len - 1U] == ' ')) {
+        --len;
+    }
+    return {buf.data(), len};
+}
+
+bool SDLGamepadBridge::shouldRejectSdlDevice(int deviceIndex, int vid, int pid, const char* name,
+                                             const char* devPath) const {
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+    if (!allowSdlVirtualForTest_.load(std::memory_order_acquire) &&
+        SDL_JoystickIsVirtual(deviceIndex) == SDL_TRUE) {
+        return true;
+    }
+#else
+    static_cast<void>(deviceIndex);
+#endif
+    const std::string_view nameView = name != nullptr ? std::string_view(name) : std::string_view{};
+    const std::string_view pathView =
+        devPath != nullptr ? std::string_view(devPath) : std::string_view{};
+    if (isLoopbackOrVirtualPadName(nameView)) { return true; }
+    if (isVirtualLinuxPhys(pathView)) { return true; }
+    if (const std::string sysfsPhys = readEvdevSysfsPhys(pathView);
+        !sysfsPhys.empty() && isVirtualLinuxPhys(sysfsPhys)) {
+        return true;
+    }
+    if (isSteamVirtualGamepad(vid, pid, nameView)) {
+        bool neptuneOpen = false;
+        bool anyPhysicalOpen = false;
+        for (const Pad& p : pads_) {
+            if (p.kind == PadKind::Free) { continue; }
+            if (p.device.vendorId == kValveVendorId && p.device.productId == kSteamDeckNeptunePid) {
+                neptuneOpen = true;
+            }
+            const QByteArray pUtf8 = p.device.name.toUtf8();
+            if (!isSteamVirtualGamepad(
+                    p.device.vendorId, p.device.productId,
+                    std::string_view(pUtf8.constData(), static_cast<std::size_t>(pUtf8.size())))) {
+                anyPhysicalOpen = true;
+            }
+        }
+        return !shouldAllowSteamVirtualGamepad(insideGamescope_.load(std::memory_order_acquire),
+                                               neptuneOpen, anyPhysicalOpen);
+    }
+    return false;
+}
+
 void SDLGamepadBridge::onControllerAdded(const SDL_Event& ev) {
-    if (isDishVirtualDevice(SDL_GameControllerNameForIndex(ev.cdevice.which))) { return; }
-    SDL_GameController* gc = SDL_GameControllerOpen(ev.cdevice.which);
+    const int which = ev.cdevice.which;
+    const char* nameHint = SDL_GameControllerNameForIndex(which);
+    const int vidHint = static_cast<int>(SDL_JoystickGetDeviceVendor(which));
+    const int pidHint = static_cast<int>(SDL_JoystickGetDeviceProduct(which));
+#if SDL_VERSION_ATLEAST(2, 24, 0)
+    const char* pathHint = SDL_JoystickPathForIndex(which);
+#else
+    const char* pathHint = nullptr;
+#endif
+    if (shouldRejectSdlDevice(which, vidHint, pidHint, nameHint, pathHint)) { return; }
+    SDL_GameController* gc = SDL_GameControllerOpen(which);
     if (gc == nullptr) { return; }
     SDL_Joystick* js = SDL_GameControllerGetJoystick(gc);
     const int iid = SDL_JoystickInstanceID(js);
@@ -420,9 +489,27 @@ void SDLGamepadBridge::onJoystickAdded(const SDL_Event& ev) {
     // A game controller ALSO emits joystick events, and the controller
     // path owns recognised pads. Opening one here would double it.
     if (SDL_IsGameController(which) == SDL_TRUE) { return; }
-    if (isDishVirtualDevice(SDL_JoystickNameForIndex(which))) { return; }
+    const char* nameHint = SDL_JoystickNameForIndex(which);
+    const int vidHint = static_cast<int>(SDL_JoystickGetDeviceVendor(which));
+    const int pidHint = static_cast<int>(SDL_JoystickGetDeviceProduct(which));
+#if SDL_VERSION_ATLEAST(2, 24, 0)
+    const char* pathHint = SDL_JoystickPathForIndex(which);
+#else
+    const char* pathHint = nullptr;
+#endif
+    if (shouldRejectSdlDevice(which, vidHint, pidHint, nameHint, pathHint)) { return; }
     SDL_Joystick* js = SDL_JoystickOpen(which);
     if (js == nullptr) { return; }
+    const int numButtons = SDL_JoystickNumButtons(js);
+    const int numAxes = SDL_JoystickNumAxes(js);
+    const int numHats = SDL_JoystickNumHats(js);
+    const auto* openedName = SDL_JoystickName(js);
+    const std::string_view openedNameView =
+        openedName != nullptr ? std::string_view(openedName) : std::string_view{};
+    if (!meetsRawJoystickCapabilityFloor(numButtons, numAxes, numHats, false, openedNameView)) {
+        SDL_JoystickClose(js);
+        return;
+    }
     const int iid = SDL_JoystickInstanceID(js);
     Pad* const pad = claimPad(iid, PadKind::Joystick);
     if (pad == nullptr) {

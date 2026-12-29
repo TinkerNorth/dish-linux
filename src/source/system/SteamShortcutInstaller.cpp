@@ -118,8 +118,18 @@ SteamShortcutInstallResult installDishSteamShortcut(const QString& steamRootOver
     SteamShortcutInstallResult result;
     const QStringList configs = findSteamUserdataConfigDirs(steamRootOverride);
     if (configs.isEmpty()) {
-        result.detail = QCoreApplication::translate("dish::source::system::SteamShortcutInstaller",
-                                                    "No local Steam profile was found.");
+        const bool inFlatpak = steamRootOverride.isEmpty() && util::runningInFlatpak();
+        result.error = classifySteamShortcutMissingError(inFlatpak);
+        if (result.error == SteamShortcutError::SandboxPermissionRequired) {
+            result.detail = QCoreApplication::translate(
+                "dish::source::system::SteamShortcutInstaller",
+                "Flatpak sandbox blocked Steam access. Run: flatpak override --user "
+                "--filesystem=xdg-data/Steam:rw com.tinkernorth.Dish");
+        } else {
+            result.detail =
+                QCoreApplication::translate("dish::source::system::SteamShortcutInstaller",
+                                            "No local Steam profile was found.");
+        }
         return result;
     }
 
@@ -196,6 +206,7 @@ SteamShortcutInstallResult installDishSteamShortcut(const QString& steamRootOver
                       "dish::source::system::SteamShortcutInstaller",
                       "Dish added to Steam. Restart Steam to launch it from Gaming Mode.");
     } else {
+        result.error = SteamShortcutError::WriteFailed;
         result.detail = QCoreApplication::translate("dish::source::system::SteamShortcutInstaller",
                                                     "Couldn’t write to Steam’s shortcuts file.");
     }

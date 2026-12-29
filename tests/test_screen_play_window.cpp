@@ -22,7 +22,8 @@
 #include "qml/chrome/ThemeBridge.h"
 #include "qml/chrome/TokensBridge.h"
 #include "source/notification/DishNotifications.h"
-#include "source/screen/ScreenSessionManager.h"
+#include "composer/MultiStreamController.h"
+#include "qml/PlayUiController.h"
 #include "source/store/BackgroundPreferenceStore.h"
 #include "source/store/UiPreferenceStore.h"
 #include "source/system/BackgroundPortal.h"
@@ -289,18 +290,19 @@ TEST_CASE("D-94 ThemeBridge always-dark PlayPill palette and TokensBridge Play w
     const dish::test::ScopedThemeState restoreTheme;
 
     dish::chrome::ThemeBridge theme;
-    // Even in Light mode, Play overlay & telemetry HUD stay in Dish's dark palette.
+    // Even in Light mode, Play overlay & telemetry HUD stay in Dish's dark-cinema palette.
     setActiveAppearance(Appearance::Light, false);
-    CHECK(theme.playPillSurface() == QColor::fromRgba(DishTokens::kDark.surfaceFloating));
-    CHECK(theme.playPillText() == QColor::fromRgba(DishTokens::kDark.onSurface));
-    CHECK(theme.playPillMuted() == QColor::fromRgba(DishTokens::kDark.muted));
-    CHECK(theme.playPillBorder() == QColor::fromRgba(DishTokens::kDark.outlineStrong));
+    CHECK(theme.playPillSurface() == QColor::fromRgba(DishTokens::kDarkComponents.playPillSurface));
+    CHECK(theme.playPillText() == QColor::fromRgba(DishTokens::kDarkComponents.playPillText));
+    CHECK(theme.playPillMuted() == QColor::fromRgba(DishTokens::kDarkComponents.playPillMuted));
+    CHECK(theme.playPillBorder() == QColor::fromRgba(DishTokens::kDarkComponents.playPillBorder));
     CHECK(theme.playTelemetrySurface().alpha() > 0);
     CHECK(theme.playOverlayScrim().alpha() > 0);
 
-    // Under Linux High Contrast (D-47), PlayPill muted text steps to onSurface.
+    // Under Linux High Contrast (D-47), PlayPill muted text steps to dark High-Contrast token.
     setActiveAppearance(Appearance::Light, true);
-    CHECK(theme.playPillMuted() == QColor::fromRgba(DishTokens::kDark.onSurface));
+    CHECK(theme.playPillMuted() ==
+          QColor::fromRgba(DishTokens::kDarkHighContrastComponents.playPillMuted));
 
     dish::chrome::TokensBridge tokens;
     CHECK(tokens.playWindowDefaultWidth() == 1280);
@@ -565,10 +567,11 @@ TEST_CASE("D-94 ScreenSessionManager lifecycle: open, raise, minimize-wake, clos
         &notifications, &dish::source::DishNotifications::notificationPosted,
         [&](const dish::models::DishNotification& n) { postedToasts.push_back(n.message); });
 
-    ScreenSessionManager mgr(rig.wifi.get(), &notifications, nullptr);
+    dish::composer::MultiStreamController mgr(rig.wifi.get(), nullptr);
+    dish::qml::PlayUiController ui(&mgr, &notifications);
     mgr.setHeadlessAudioForTest(true);
     int raiseRequests = 0;
-    QObject::connect(&mgr, &ScreenSessionManager::raisePlayWindowRequested,
+    QObject::connect(&mgr, &dish::composer::MultiStreamController::raisePlayWindowRequested,
                      [&] { ++raiseRequests; });
 
     // Pair and connect the live Protocol 6 Satellite PC.
@@ -605,7 +608,7 @@ TEST_CASE("D-94 ScreenSessionManager lifecycle: open, raise, minimize-wake, clos
                             !screenWrites.back().contains(QStringLiteral("video"));
             }
             return wroteStop &&
-                   mgr.screenSectionFor(pcId).value(QStringLiteral("currentSound")).toString() ==
+                   ui.screenSectionFor(pcId).value(QStringLiteral("currentSound")).toString() ==
                        QStringLiteral("none");
         },
         5000));
@@ -649,7 +652,7 @@ TEST_CASE("D-94 ScreenSessionManager lifecycle: open, raise, minimize-wake, clos
         REQUIRE(dish::test::spinFor([&] { return mgr.playSurfaceOpen(); }, 5000));
         CHECK(mgr.soundAlonePcName().value().empty());
 
-        const QVariantMap ws = mgr.playWindowState();
+        const QVariantMap ws = ui.playWindowState();
         CHECK(ws.value(QStringLiteral("open")).toBool());
         CHECK(ws.value(QStringLiteral("pcLabel")).toString() == QStringLiteral("Den PC"));
         CHECK(ws.value(QStringLiteral("title")).toString() ==
@@ -658,7 +661,7 @@ TEST_CASE("D-94 ScreenSessionManager lifecycle: open, raise, minimize-wake, clos
         CHECK(ws.value(QStringLiteral("pillSoundAction")).toString() == QStringLiteral("mute"));
 
         // A34 card projection on Home while Play window is open.
-        const QVariantList cards = mgr.playCards();
+        const QVariantList cards = ui.playCards();
         REQUIRE(cards.size() == 1);
         const QVariantMap card = cards[0].toMap();
         CHECK(card.value(QStringLiteral("statusText")).toString() ==
@@ -701,11 +704,11 @@ TEST_CASE("D-94 ScreenSessionManager lifecycle: open, raise, minimize-wake, clos
                                 !screenWrites.back().contains(QStringLiteral("audio"));
                 }
                 return wroteStop &&
-                       mgr.screenSectionFor(pcId)
+                       ui.screenSectionFor(pcId)
                                .value(QStringLiteral("currentShowOn"))
                                .toString() == QStringLiteral("none") &&
-                       !mgr.playCards().isEmpty() &&
-                       !mgr.playCards()[0].toMap().value(QStringLiteral("showingHere")).toBool();
+                       !ui.playCards().isEmpty() &&
+                       !ui.playCards()[0].toMap().value(QStringLiteral("showingHere")).toBool();
             },
             5000));
 
@@ -717,6 +720,15 @@ TEST_CASE("D-94 ScreenSessionManager lifecycle: open, raise, minimize-wake, clos
         CHECK(dispatched);
         CHECK_FALSE(mgr.playSurfaceOpen());
         REQUIRE(dish::test::spinFor([&] { return quitDone; }, 5000));
+
+        // Regression: destroying MultiStreamController directly while a stream,
+        // picture wake hold, and sleep-resume wait are active (without calling
+        // shutdown() explicitly) must complete cleanly with zero UBSan/ASan UB.
+        mgr.showScreenHere(pcId);
+        REQUIRE(dish::test::spinFor([&] { return mgr.playSurfaceOpen(); }, 5000));
+        mgr.setPlaySurfaceVisible(true);
+        CHECK(mgr.screenPictureAwake().value());
+        mgr.enterSleepResumeWaitForTest(pcId, QStringLiteral("desktop"));
     }
 
     rig.wifi->disconnect(pcId);
@@ -727,20 +739,24 @@ TEST_CASE("D-96 static invariants: ScreenPlayWindow, PlayCommandOverlay, PlaySta
           "[screen][d94][d96][architecture]") {
     const QString playWin = readRepoFile(QStringLiteral("src/qml/ScreenPlayWindow.qml"));
     CHECK(playWin.contains(QStringLiteral("SPDX-License-Identifier: LGPL-3.0-or-later")));
-    CHECK(playWin.contains(QStringLiteral("Qt.Key_F11")));
-    CHECK(playWin.contains(QStringLiteral("Qt.Key_Escape")));
     CHECK(playWin.contains(QStringLiteral("Window.FullScreen")));
     CHECK(playWin.contains(QStringLiteral("Window.Minimized")));
     CHECK(playWin.contains(
         QStringLiteral("App.setPlaySurfaceVisible(playWindow.playSurfaceVisible)")));
     CHECK(playWin.contains(QStringLiteral("App.leavePlaySurface()")));
     CHECK(playWin.contains(QStringLiteral("App.savePlayWindowSize(")));
-    CHECK(playWin.contains(QStringLiteral("App.resolvePlayEscapeAction(")));
-    CHECK(playWin.contains(QStringLiteral("App.forceCloseScreenApp(")));
+    CHECK(playWin.contains(QStringLiteral("PlaySurfaceHost {")));
     CHECK(playWin.contains(QStringLiteral("sequence: \"Ctrl+W\"")));
     CHECK(playWin.contains(QStringLiteral("sequence: \"Ctrl+Q\"")));
     CHECK(playWin.contains(QStringLiteral("onQuitDishRequested")) == false);
     CHECK(playWin.contains(QStringLiteral("signal quitDishRequested()")));
+
+    const QString playHost = readRepoFile(QStringLiteral("src/qml/PlaySurfaceHost.qml"));
+    CHECK(playHost.contains(QStringLiteral("SPDX-License-Identifier: LGPL-3.0-or-later")));
+    CHECK(playHost.contains(QStringLiteral("Qt.Key_F11")));
+    CHECK(playHost.contains(QStringLiteral("Qt.Key_Escape")));
+    CHECK(playHost.contains(QStringLiteral("App.play.handleBack(")));
+    CHECK(playHost.contains(QStringLiteral("App.forceCloseScreenApp(")));
 
     // Legacy PlayPill.qml is superseded by D-96 PlayCommandOverlay / PlayStatusBanner /
     // PlayTelemetryHud.
@@ -750,6 +766,7 @@ TEST_CASE("D-96 static invariants: ScreenPlayWindow, PlayCommandOverlay, PlaySta
     CHECK(overlay.contains(QStringLiteral("SPDX-License-Identifier: LGPL-3.0-or-later")));
     CHECK(overlay.contains(QStringLiteral("autoHideIntervalMs: 4000")));
     CHECK(overlay.contains(QStringLiteral("qsTr(\"Resume\")")));
+    CHECK(overlay.contains(QStringLiteral("qsTr(\"Video stream\")")));
     CHECK(overlay.contains(QStringLiteral("qsTr(\"Leave stream\")")));
     CHECK(overlay.contains(QStringLiteral("qsTr(\"Close app\")")));
     CHECK(overlay.contains(QStringLiteral("qsTr(\"Force close\")")));
@@ -769,6 +786,7 @@ TEST_CASE("D-96 static invariants: ScreenPlayWindow, PlayCommandOverlay, PlaySta
 
     const QString mainQml = readRepoFile(QStringLiteral("src/qml/Main.qml"));
     CHECK(mainQml.contains(QStringLiteral("ScreenPlayWindow {")));
+    CHECK(mainQml.contains(QStringLiteral("PlaySurfaceHost {")));
     CHECK(mainQml.contains(QStringLiteral("App.prepareQuit()")));
     CHECK(mainQml.contains(QStringLiteral("App.singleWindowPlay")));
 
@@ -945,10 +963,12 @@ TEST_CASE("ScreenSessionManager: dynamic keep transitions, coalesced first-frame
     };
 
     dish::source::DishNotifications notifications;
-    ScreenSessionManager mgr(rig.wifi.get(), &notifications, nullptr);
+    dish::composer::MultiStreamController mgr(rig.wifi.get(), nullptr);
+    dish::qml::PlayUiController ui(&mgr, &notifications);
     mgr.setHeadlessAudioForTest(true);
     int stateChanges = 0;
-    QObject::connect(&mgr, &ScreenSessionManager::stateChanged, [&] { ++stateChanges; });
+    QObject::connect(&mgr, &dish::composer::MultiStreamController::stateChanged,
+                     [&] { ++stateChanges; });
 
     rig.wifi->pairWithPin(rig.server, QStringLiteral("1234"));
     REQUIRE(dish::test::spinFor(
@@ -983,7 +1003,7 @@ TEST_CASE("ScreenSessionManager: dynamic keep transitions, coalesced first-frame
 
         // 2. Coalesced eventfd first-frame latch: publishing 2 frames before
         //    the Qt event loop drains eventfd still emits stateChanged().
-        CHECK_FALSE(mgr.playWindowState().value(QStringLiteral("hasFirstFrame")).toBool());
+        CHECK_FALSE(ui.playWindowState().value(QStringLiteral("hasFirstFrame")).toBool());
         const int changesBeforeFrames = stateChanges;
         for (int f = 1; f <= 2; ++f) {
             VideoFrame& dst = mgr.frameExchange()->beginWrite();
@@ -997,7 +1017,7 @@ TEST_CASE("ScreenSessionManager: dynamic keep transitions, coalesced first-frame
             mgr.frameExchange()->publishWrite(600U, 2U);
         }
         REQUIRE(dish::test::spinFor([&] { return stateChanges > changesBeforeFrames; }, 2000));
-        CHECK(mgr.playWindowState().value(QStringLiteral("hasFirstFrame")).toBool());
+        CHECK(ui.playWindowState().value(QStringLiteral("hasFirstFrame")).toBool());
 
         // 3. Mute while keeping video stream: same streamId, audio stops cleanly.
         mgr.setSoundRoute(pcId, QStringLiteral("none"));
@@ -1024,9 +1044,9 @@ TEST_CASE("ScreenSessionManager: dynamic keep transitions, coalesced first-frame
                     std::lock_guard<std::mutex> lock(mu);
                     routedToDevice = audioRoute == QLatin1String("device");
                 }
-                return routedToDevice && mgr.screenSectionFor(pcId)
-                                                 .value(QStringLiteral("currentSound"))
-                                                 .toString() == QStringLiteral("self");
+                return routedToDevice &&
+                       ui.screenSectionFor(pcId).value(QStringLiteral("currentSound")).toString() ==
+                           QStringLiteral("self");
             },
             5000));
         mgr.showScreenOn(pcId, QStringLiteral("cast:tv1"));
@@ -1088,7 +1108,7 @@ TEST_CASE("ScreenSessionManager: dynamic keep transitions, coalesced first-frame
         REQUIRE(dish::test::spinFor(
             [&] {
                 return !mgr.playSurfaceOpen() && mgr.activeStreamIdForTest() == 0U &&
-                       mgr.playCards().isEmpty();
+                       ui.playCards().isEmpty();
             },
             5000));
     }

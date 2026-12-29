@@ -3,6 +3,7 @@
 
 #include "Models/ScreenModels.h"
 
+#include "core/screen/MediaCrypto.h"
 #include "core/screen/ScreenDecisions.h"
 
 namespace dish::models {
@@ -73,7 +74,7 @@ bool isKnownEndReason(const QString& value) {
            value == QLatin1String("captureFailed") || value == QLatin1String("encoderFailed") ||
            value == QLatin1String("viewerLost") || value == QLatin1String("sessionClosed") ||
            value == QLatin1String("shutdown") || value == QLatin1String("restarted") ||
-           value == QLatin1String("viewerFailed");
+           value == QLatin1String("viewerFailed") || value == QLatin1String("adminStopped");
 }
 
 } // namespace
@@ -289,11 +290,14 @@ StreamAudioDto StreamAudioDto::fromJson(const QJsonObject& obj) {
     StreamAudioDto a;
     a.codec = optString(obj, "codec");
     a.channels = intOr(obj, "channels", 2);
+    a.capturedChannels = intOr(obj, "capturedChannels", 0);
     a.channelLayout = optString(obj, "channelLayout");
     a.sampleRate = intOr(obj, "sampleRate", 48000);
     a.frameUs = intOr(obj, "frameUs", 5000);
     a.bitrateKbps = intOr(obj, "bitrateKbps", 0);
     a.soundStrategy = optString(obj, "soundStrategy");
+    a.recovering = boolOr(obj, "recovering", false);
+    a.soundStrategyLocked = boolOr(obj, "soundStrategyLocked", false);
     return a;
 }
 
@@ -482,9 +486,11 @@ QJsonObject ViewerDisplayOfferDto::toJson() const {
 QJsonObject ViewerAudioOfferDto::toJson() const {
     QJsonArray codecArr;
     for (const auto& c : codecs) { codecArr.append(c); }
+    const int prefCh = (preferredChannels == 8 || preferredChannels == 6) ? preferredChannels : 2;
     return QJsonObject{
         {"codecs", codecArr},
         {"maxChannels", maxChannels},
+        {"preferredChannels", prefCh},
     };
 }
 
@@ -502,6 +508,7 @@ QJsonObject ViewerOfferDto::toJson() const {
         {"aead", aeadArr},
         {"link", link},
         {"liveCodecSwitch", liveCodecSwitch},
+        {"liveAudioSwitch", liveAudioSwitch},
     };
     if (cursor) { obj.insert(QStringLiteral("cursor"), true); }
     return obj;
@@ -541,6 +548,19 @@ ScreenDisplayDto ScreenDisplayDto::fromJson(const QJsonObject& obj) {
     return d;
 }
 
+VirtualDisplayDriverDto VirtualDisplayDriverDto::fromJson(const QJsonObject& obj) {
+    VirtualDisplayDriverDto d;
+    d.id = optString(obj, "id");
+    d.installed = boolOr(obj, "installed", false);
+    d.version = optString(obj, "version");
+    d.bundledVersion = optString(obj, "bundledVersion");
+    d.versionState = optString(obj, "versionState");
+    d.inDriverEncode = boolOr(obj, "inDriverEncode", false);
+    d.maxRefreshHz = intOr(obj, "maxRefreshHz", 0);
+    d.maxDisplays = intOr(obj, "maxDisplays", 0);
+    return d;
+}
+
 ScreenDisplaysResponseDto ScreenDisplaysResponseDto::fromJson(const QJsonObject& obj) {
     ScreenDisplaysResponseDto r;
     setIfNonEmpty(r.error, obj, "error");
@@ -549,14 +569,41 @@ ScreenDisplaysResponseDto ScreenDisplaysResponseDto::fromJson(const QJsonObject&
         if (entry.isObject()) { r.displays.append(ScreenDisplayDto::fromJson(entry.toObject())); }
     }
     if (const auto drv = obj.value(QLatin1String("virtualDisplayDriver")); drv.isObject()) {
-        r.virtualDisplayAvailable = boolOr(drv.toObject(), "installed", false);
+        r.driver = VirtualDisplayDriverDto::fromJson(drv.toObject());
+        r.virtualDisplayAvailable = r.driver.isReady();
     } else {
         r.virtualDisplayAvailable = boolOr(obj, "virtualDisplayAvailable", false);
     }
-    r.maxVirtualDisplays = intOr(obj, "maxVirtualDisplays", 0);
+    r.maxVirtualDisplays = intOr(obj, "maxVirtualDisplays", r.driver.maxDisplays);
     r.activeVirtualDisplays = intOr(obj, "activeVirtualDisplays", 0);
+    r.separateScreenReason = optString(obj, "separateScreenReason");
+    r.virtualDisplayUnavailableReason = optString(obj, "virtualDisplayUnavailableReason");
     r.reachable = true;
     return r;
+}
+
+MultiStreamSessionSummaryDto MultiStreamSessionSummaryDto::fromJson(const QJsonObject& obj) {
+    MultiStreamSessionSummaryDto s;
+    s.displayId = optString(obj, "displayId");
+    if (s.displayId.isEmpty()) { s.displayId = optString(obj, "displaySourceId"); }
+    s.displayLabel = optString(obj, "displayLabel");
+    s.displayKind = optString(obj, "displayKind");
+    if (const auto appObj = obj.value(QLatin1String("activeApp")); appObj.isObject()) {
+        const QJsonObject a = appObj.toObject();
+        s.appId = optString(a, "id");
+        s.appName = optString(a, "name");
+        s.appState = optString(a, "state");
+    } else {
+        s.appId = optString(obj, "appId");
+        s.appName = optString(obj, "appName");
+    }
+    s.viewerCount = intOr(obj, "viewerCount", 0);
+    s.joinable = boolOr(obj, "joinable", true);
+    s.isOwn = boolOr(obj, "isOwn", false);
+    s.hasAudio = boolOr(obj, "hasAudio", false);
+    s.includesCast = boolOr(obj, "includesCast", false);
+    s.castTargetName = optString(obj, "castTargetName");
+    return s;
 }
 
 StreamRosterEntryDto StreamRosterEntryDto::fromJson(const QJsonObject& obj) {
@@ -641,12 +688,21 @@ MultiStreamListResponseDto MultiStreamListResponseDto::fromJson(const QJsonObjec
     MultiStreamListResponseDto r;
     setIfNonEmpty(r.error, obj, "error");
     setIfNonEmpty(r.code, obj, "code");
+    r.supported = boolOr(obj, "supported", true);
+    const QString role = optString(obj, "callerRole");
+    r.callerRole =
+        (role == QLatin1String("admin")) ? QStringLiteral("admin") : QStringLiteral("guest");
     bool sawAdminFields = false;
     for (const auto& entry : obj.value(QLatin1String("streams")).toArray()) {
         if (entry.isObject()) {
             const auto st = MultiStreamInfoDto::fromJson(entry.toObject());
             if (!st.ownerDeviceId.isEmpty()) { sawAdminFields = true; }
             r.streams.append(st);
+        }
+    }
+    for (const auto& entry : obj.value(QLatin1String("sessions")).toArray()) {
+        if (entry.isObject()) {
+            r.sessions.append(MultiStreamSessionSummaryDto::fromJson(entry.toObject()));
         }
     }
     for (const auto& entry : obj.value(QLatin1String("displays")).toArray()) {
@@ -656,19 +712,46 @@ MultiStreamListResponseDto MultiStreamListResponseDto::fromJson(const QJsonObjec
         if (entry.isObject()) { r.roster.append(StreamRosterEntryDto::fromJson(entry.toObject())); }
     }
     r.panicMuteGuests = boolOr(obj, "panicMutedGuests", boolOr(obj, "panicMuteGuests", false));
-    r.isAdmin = boolOr(obj, "isAdmin", sawAdminFields);
+    r.isAdmin = (r.callerRole == QLatin1String("admin")) || boolOr(obj, "isAdmin", sawAdminFields);
     r.maxStreams = std::max(1, intOr(obj, "maxStreams", 1));
     r.maxCastLanes = std::max(1, intOr(obj, "maxCastLanes", 1));
     r.maxVirtualDisplays = intOr(obj, "maxVirtualDisplays", 0);
     r.activeVirtualDisplays = intOr(obj, "activeVirtualDisplays", 0);
+    r.activeStreamCount = intOr(obj, "activeStreamCount", static_cast<int>(r.streams.size()));
+    r.activeViewerCount = intOr(obj, "activeViewerCount", 0);
+    r.activeVideoStreams = intOr(obj, "activeVideoStreams", 0);
+    r.otherActiveVideoStreams = intOr(obj, "otherActiveVideoStreams", 0);
+    r.canJoinActiveStream = boolOr(obj, "canJoinActiveStream", false);
+    r.canStartSeparateScreen = boolOr(obj, "canStartSeparateScreen", false);
+    r.canCreateVirtualDisplay = boolOr(obj, "canCreateVirtualDisplay", false);
+    r.hasUnusedPhysicalDisplay = boolOr(obj, "hasUnusedPhysicalDisplay", false);
+    r.separateScreenReason = optString(obj, "separateScreenReason");
+    r.virtualDisplayUnavailableReason = optString(obj, "virtualDisplayUnavailableReason");
     r.reachable = true;
     return r;
 }
 
-MultiStreamResponseDto MultiStreamResponseDto::fromJson(const QJsonObject& obj) {
+MultiStreamResponseDto MultiStreamResponseDto::fromJson(const QJsonObject& obj,
+                                                        const QString& defaultAead) {
     MultiStreamResponseDto r;
     setIfNonEmpty(r.error, obj, "error");
     setIfNonEmpty(r.code, obj, "code");
+    const auto fpVal = obj.value(QLatin1String("fastPath"));
+    if (fpVal.isDouble()) {
+        r.fastPath = fpVal.toInt(0);
+    } else if (fpVal.isBool()) {
+        r.fastPath = fpVal.toBool() ? 1 : 0;
+    }
+    r.audioChannels = intOr(obj, "audioChannels", 0);
+    r.capturedChannels = intOr(obj, "capturedChannels", 0);
+    r.displayId = optString(obj, "displayId");
+    if (r.displayId.isEmpty()) { r.displayId = optString(obj, "displaySourceId"); }
+    r.inputPolicy = optString(obj, "inputPolicy");
+    r.fallbackAttachDisplayId = optString(obj, "fallbackAttachDisplayId");
+    r.installedVersion = optString(obj, "installedVersion");
+    r.bundledVersion = optString(obj, "bundledVersion");
+    r.maxVirtualDisplays = intOr(obj, "maxVirtualDisplays", 0);
+
     if (const auto st = obj.value(QLatin1String("stream")); st.isObject()) {
         const QJsonObject stObj = st.toObject();
         if (stObj.contains(QLatin1String("streamId")) ||
@@ -683,8 +766,8 @@ MultiStreamResponseDto MultiStreamResponseDto::fromJson(const QJsonObject& obj) 
                obj.contains(QLatin1String("displayId"))) {
         r.stream = MultiStreamInfoDto::fromJson(obj);
     }
-    // Live Satellite POST /api/screen/streams (201) places media session
-    // parameters (port, salt, viewerTag) at the top level alongside `stream`.
+    // Live Satellite POST /api/screen/streams (201) and fastPath == 3 PATCH (200)
+    // place all 13 media session parameters at top level alongside `stream`.
     if (r.stream.has_value() && !r.stream->media.has_value() &&
         obj.contains(QLatin1String("salt")) && obj.contains(QLatin1String("viewerTag"))) {
         ScreenStreamDto media;
@@ -693,12 +776,22 @@ MultiStreamResponseDto MultiStreamResponseDto::fromJson(const QJsonObject& obj) 
         media.salt = optString(obj, "salt");
         media.viewerTag = optString(obj, "viewerTag");
         media.aead = optString(obj, "aead");
-        if (media.aead.isEmpty()) { media.aead = QStringLiteral("aes256gcm"); }
+        if (media.aead.isEmpty()) {
+            // MS-LIN-03: never hardcode aes256gcm when omitted; match negotiated client preference.
+            media.aead = !defaultAead.isEmpty() ? defaultAead
+                                                : (dish::screen::hasHardwareAes()
+                                                       ? QStringLiteral("aes256gcm")
+                                                       : QStringLiteral("chacha20poly1305"));
+        }
+        media.reportEveryFrames = intOr(obj, "reportEveryFrames", 1);
+        media.maxFrameBytes = u32Or(obj, "maxFrameBytes", 4U * 1024U * 1024U);
         if (r.stream->video.has_value()) { media.video = r.stream->video; }
-        if (r.stream->hasAudio || r.stream->audioChannels > 0) {
+        const int ch = r.audioChannels > 0 ? r.audioChannels : r.stream->audioChannels;
+        if (r.stream->hasAudio || ch > 0) {
             StreamAudioDto au;
             au.codec = QStringLiteral("opus");
-            au.channels = r.stream->audioChannels > 0 ? r.stream->audioChannels : 2;
+            au.channels = ch > 0 ? ch : 2;
+            au.capturedChannels = r.capturedChannels;
             au.sampleRate = 48000;
             au.frameUs = 5000;
             au.soundStrategy = r.stream->soundStrategy;
@@ -736,7 +829,11 @@ QJsonObject MultiStreamCreateRequest::toJson() const {
         if (!soundStrategy.isEmpty()) { au.insert(QStringLiteral("soundStrategy"), soundStrategy); }
         obj.insert(QStringLiteral("audio"), au);
     }
-    if (!app.isEmpty()) { obj.insert(QStringLiteral("app"), app); }
+    // ERR-WIRE-08: on mode == "attach" (Join), omit `app` so we never relaunch or hijack the
+    // session.
+    if (!app.isEmpty() && displayMode != QLatin1String("attach")) {
+        obj.insert(QStringLiteral("app"), app);
+    }
     if (!inputPolicy.isEmpty()) { obj.insert(QStringLiteral("inputPolicy"), inputPolicy); }
     if (takeOver) { obj.insert(QStringLiteral("takeOver"), true); }
     if (quickSettings.has_value()) { obj.insert(QStringLiteral("quickSettings"), *quickSettings); }
@@ -767,6 +864,9 @@ QJsonObject MultiStreamPatchRequest::toJson() const {
             au.insert(QStringLiteral("soundStrategy"), *soundStrategy);
         }
         if (!au.isEmpty()) { obj.insert(QStringLiteral("audio"), au); }
+    }
+    if (sessionMode.has_value() && !sessionMode->isEmpty()) {
+        obj.insert(QStringLiteral("sessionMode"), *sessionMode);
     }
     if (quickSettings.has_value()) { obj.insert(QStringLiteral("quickSettings"), *quickSettings); }
     return obj;

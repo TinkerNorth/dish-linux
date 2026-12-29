@@ -10,14 +10,31 @@
 
 #include <QString>
 
+#include <cstdint>
+
 namespace dish::source::system {
+
+enum class SteamShortcutError : std::uint8_t {
+    None = 0,
+    NoSteamProfile = 1,
+    SandboxPermissionRequired = 2,
+    WriteFailed = 3,
+};
 
 struct SteamShortcutInstallResult {
     bool ok = false;
     bool alreadyPresent = false;
     int profilesUpdated = 0;
+    SteamShortcutError error = SteamShortcutError::None;
     QString detail;
 };
+
+// Pure helper (DESK-EDGE-24): inside Flatpak, missing Steam userdata access
+// reports SandboxPermissionRequired rather than claiming Steam is absent.
+constexpr SteamShortcutError classifySteamShortcutMissingError(bool runningInFlatpak) noexcept {
+    return runningInFlatpak ? SteamShortcutError::SandboxPermissionRequired
+                            : SteamShortcutError::NoSteamProfile;
+}
 
 // Returns true when at least one local Steam userdata directory exists on disk.
 bool isSteamInstalledLocally();

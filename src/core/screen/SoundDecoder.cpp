@@ -31,24 +31,22 @@ constexpr std::size_t kJoinFrames = 48; // 1 ms crossfade at 48 kHz
 //       OS layout [FL, FR, FC, LFE, RL, RR] -> mapping {0, 1, 4, 5, 2, 3}
 //   7.1 (5 streams, 3 coupled): streams = (FL,FR), (SL,SR), (RL,RR), (FC), (LFE)
 //       OS layout [FL, FR, FC, LFE, RL, RR, SL, SR] -> mapping {0, 1, 6, 7, 4, 5, 2, 3}
-::OpusMSDecoder* makeOpusMsDecoder(std::size_t channels, int& streams, int& coupled) noexcept {
+::OpusMSDecoder* makeOpusMsDecoder(std::size_t channels) noexcept {
     int error = OPUS_OK;
     if (channels == 6U) {
-        streams = 4;
-        coupled = 2;
+        constexpr int kStreams51 = 4;
+        constexpr int kCoupled51 = 2;
         constexpr std::array<unsigned char, 6> kMap51 = {0U, 1U, 4U, 5U, 2U, 3U};
-        return opus_multistream_decoder_create(static_cast<opus_int32>(kSoundRateHz), 6, streams,
-                                               coupled, kMap51.data(), &error);
+        return opus_multistream_decoder_create(static_cast<opus_int32>(kSoundRateHz), 6, kStreams51,
+                                               kCoupled51, kMap51.data(), &error);
     }
     if (channels == 8U) {
-        streams = 5;
-        coupled = 3;
+        constexpr int kStreams71 = 5;
+        constexpr int kCoupled71 = 3;
         constexpr std::array<unsigned char, 8> kMap71 = {0U, 1U, 6U, 7U, 4U, 5U, 2U, 3U};
-        return opus_multistream_decoder_create(static_cast<opus_int32>(kSoundRateHz), 8, streams,
-                                               coupled, kMap71.data(), &error);
+        return opus_multistream_decoder_create(static_cast<opus_int32>(kSoundRateHz), 8, kStreams71,
+                                               kCoupled71, kMap71.data(), &error);
     }
-    streams = 1;
-    coupled = 1;
     return nullptr;
 }
 
@@ -108,38 +106,40 @@ void remapVorbisSurroundToOsOrder(std::int16_t* interleaved, std::size_t frames,
 
 SoundDecoder::SoundDecoder(PlaybackBuffer& buffer, std::size_t channels)
     : buffer_(buffer), channels_(clampSoundChannels(channels)) {
-    if (channels_ > 2U) {
-        msDecoder_.reset(makeOpusMsDecoder(channels_, msStreams_, msCoupledStreams_));
-    } else {
-        decoder_.reset(makeOpusDecoder());
-    }
+    // Pre-allocate all three decoder banks (2.0, 5.1, 7.1) at construction so
+    // live channel transitions perform zero heap allocations on ScreenAudio.
+    decoder_.reset(makeOpusDecoder());
+    msDecoder51_.reset(makeOpusMsDecoder(6U));
+    msDecoder71_.reset(makeOpusMsDecoder(8U));
 }
 
 SoundDecoder::~SoundDecoder() = default;
 
-bool SoundDecoder::reconfigureChannels(std::size_t newChannels) {
+bool SoundDecoder::reconfigureChannels(std::size_t newChannels) noexcept {
     const std::size_t clamped = clampSoundChannels(newChannels);
-    if (clamped == channels_ && isReady()) {
-        forget();
-        return true;
-    }
     channels_ = clamped;
-    decoder_.reset();
-    msDecoder_.reset();
-    msStreams_ = 1;
-    msCoupledStreams_ = 1;
-    if (channels_ > 2U) {
-        msDecoder_.reset(makeOpusMsDecoder(channels_, msStreams_, msCoupledStreams_));
-    } else {
-        decoder_.reset(makeOpusDecoder());
-    }
     next_ = 0U;
     hasSkipped_ = false;
     dryBefore_ = buffer_.timesDry();
+    if (isReady()) { startOver(); }
     return isReady();
 }
 
 void SoundDecoder::take(const SoundPacket& packet) noexcept {
+    bool switchedLayout = false;
+    if (packet.channels != 0U) {
+        const std::size_t targetCh = clampSoundChannels(packet.channels);
+        if (targetCh != channels_) {
+            // Standalone SoundDecoder callers (tests) may feed packets with a
+            // new channel layout directly; ScreenAudioOutput::decodeLoop()
+            // stops the backend and reconfigures both buffer_ and decoder_
+            // before calling take() so this branch never runs concurrently
+            // with an active audio callback (ERR-WIRE-17).
+            buffer_.setChannels(targetCh);
+            if (!reconfigureChannels(targetCh)) { return; }
+            switchedLayout = true;
+        }
+    }
     if (!isReady()) { return; }
     if (next_ != 0U && packet.seq != next_ && !isNewer32(packet.seq, next_)) { return; }
     const std::uint32_t asked =
@@ -156,7 +156,8 @@ void SoundDecoder::take(const SoundPacket& packet) noexcept {
     if (missing > kMostConcealed) {
         startOver();
     } else if (missing != 0U) {
-        const std::uint32_t copied = packet.previousBytes != 0U ? 1U : 0U;
+        // ERR-WIRE-20: never decode REDUNDANT payload across a channel switch.
+        const std::uint32_t copied = (!switchedLayout && packet.previousBytes != 0U) ? 1U : 0U;
         for (std::uint32_t i = copied; i < missing; ++i) {
             decode(nullptr, 0U);
             ++concealed_;
@@ -176,8 +177,8 @@ void SoundDecoder::forget() noexcept {
 
 void SoundDecoder::startOver() noexcept {
     if (channels_ > 2U) {
-        if (msDecoder_ != nullptr) {
-            static_cast<void>(opus_multistream_decoder_ctl(msDecoder_.get(), OPUS_RESET_STATE));
+        if (::OpusMSDecoder* ms = activeMsDecoder(); ms != nullptr) {
+            static_cast<void>(opus_multistream_decoder_ctl(ms, OPUS_RESET_STATE));
         }
     } else if (decoder_ != nullptr) {
         static_cast<void>(opus_decoder_ctl(decoder_.get(), OPUS_RESET_STATE));
@@ -187,11 +188,11 @@ void SoundDecoder::startOver() noexcept {
 void SoundDecoder::decode(const std::uint8_t* packet, std::size_t len) noexcept {
     const int frames =
         channels_ > 2U
-            ? opus_multistream_decode(msDecoder_.get(), packet, static_cast<opus_int32>(len),
-                                      samples_.data(), static_cast<int>(kSoundPacketFrames), 0)
+            ? opus_multistream_decode(activeMsDecoder(), packet, static_cast<opus_int32>(len),
+                                      samples_.data(), static_cast<int>(kMaxSoundPacketFrames), 0)
             : opus_decode(decoder_.get(), packet, static_cast<opus_int32>(len), samples_.data(),
-                          static_cast<int>(kSoundPacketFrames), 0);
-    if (frames > 0 && static_cast<std::size_t>(frames) <= kSoundPacketFrames) {
+                          static_cast<int>(kMaxSoundPacketFrames), 0);
+    if (frames > 0 && static_cast<std::size_t>(frames) <= kMaxSoundPacketFrames) {
         add(samples_, static_cast<std::size_t>(frames));
     }
 }
@@ -199,10 +200,15 @@ void SoundDecoder::decode(const std::uint8_t* packet, std::size_t len) noexcept 
 void SoundDecoder::decodePcm16(const std::uint8_t* data, std::size_t len) noexcept {
     const std::size_t frameBytes = channels_ * sizeof(std::int16_t);
     if (data == nullptr || len < frameBytes) { return; }
-    const std::size_t frames = std::min(len / frameBytes, kSoundPacketFrames);
+    const std::size_t frames = std::min(len / frameBytes, kMaxSoundPacketFrames);
     const std::size_t sampleCount = frames * channels_;
     for (std::size_t i = 0; i < sampleCount; ++i) {
         samples_[i] = bits::asInt16(bits::loadLe16(data + (i * sizeof(std::int16_t))));
+    }
+    // ERR-WIRE-02: PCM16 wire order is unconditionally RFC 7845 Vorbis;
+    // remap 5.1/7.1 to OS/PipeWire/ALSA channel order before playback.
+    if (channels_ == 6U || channels_ == 8U) {
+        remapVorbisSurroundToOsOrder(samples_.data(), frames, channels_);
     }
     add(samples_, frames);
 }
