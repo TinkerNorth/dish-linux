@@ -6,7 +6,7 @@
 #include "Util/LocalizedCopy.h"
 #include "core/moonlight/MoonlightHostIdentity.h"
 
-#include "core/moonlight/MoonlightXml.h"
+#include "source/moonlight/MoonlightXmlParser.h"
 #include "core/reducer/ForegroundDiscovery.h"
 #include "source/moonlight/MoonlightDiscovery.h"
 #include "source/http/HttpExchange.h"

@@ -4,7 +4,7 @@
 #include "source/moonlight/MoonlightPairingFlow.h"
 
 #include "core/moonlight/MoonlightPairingCrypto.h"
-#include "core/moonlight/MoonlightXml.h"
+#include "source/moonlight/MoonlightXmlParser.h"
 #include "source/moonlight/MoonlightLog.h"
 
 #include <sodium.h>

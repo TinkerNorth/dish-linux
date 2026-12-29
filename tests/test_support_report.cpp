@@ -11,7 +11,6 @@
 #include "composer/HostSnapshotCollector.h"
 #include "core/diagnostics/DeviceFacts.h"
 #include "core/diagnostics/HostSnapshot.h"
-#include "core/diagnostics/Json.h"
 #include "core/diagnostics/PadLanes.h"
 #include "core/diagnostics/ReportForm.h"
 #include "core/diagnostics/WireCounters.h"
@@ -42,7 +41,6 @@ using dish::composer::HostSnapshotCollector;
 using dish::composer::HostSnapshotGateway;
 using dish::composer::HostSnapshots;
 using dish::composer::SnapshotFetchReply;
-using dish::diagnostics::Json;
 using dish::diagnostics::OutputLane;
 using dish::diagnostics::PadOutputCounters;
 using dish::diagnostics::PowerSupplyReading;
@@ -88,11 +86,7 @@ struct CollectedSnapshots {
     }
 };
 
-Json connectionSnapshot() {
-    Json snapshot = Json::object();
-    snapshot.set("format", "satellite-connection-diagnostics.v1");
-    return snapshot;
-}
+std::string connectionSnapshot() { return R"({"format":"satellite-connection-diagnostics.v1"})"; }
 
 } // namespace
 
@@ -210,7 +204,7 @@ TEST_CASE("host snapshot collector: every live link is asked once, and the answe
     const auto& first = collected.last.at("sat-a");
     CHECK(first.error == SnapshotError::None);
     REQUIRE(first.snapshot.has_value());
-    CHECK(first.snapshot->find("format")->stringValue() == "satellite-connection-diagnostics.v1");
+    CHECK(first.snapshot->find("satellite-connection-diagnostics.v1") != std::string::npos);
     const auto& second = collected.last.at("sat-b");
     CHECK(second.error == SnapshotError::Unauthorized);
     CHECK_FALSE(second.snapshot.has_value());
@@ -594,25 +588,4 @@ TEST_CASE("bluetooth: a hidraw and an evdev node resolve through sysfs's links",
     CHECK(hidUniqOfHidPath("/dev/hidraw3", sysRoot) == "aa:bb:cc:dd:ee:ff");
     CHECK(hidUniqOfHidPath("/dev/input/event9", sysRoot).empty());
     CHECK(hidUniqOfHidPath("/dev/hidraw4", sysRoot).empty());
-}
-
-// ── The JSON writer's numbers ───────────────────────────────────────────────
-
-TEST_CASE("json: a fraction is written to three places, whatever the C locale says",
-          "[diagnostics][json]") {
-    CHECK(Json(2.1).dump() == "2.1\n");
-    CHECK(Json(4.8125).dump() == "4.813\n");
-    CHECK(Json(3.0).dump() == "3\n");
-    CHECK(Json(-0.25).dump() == "-0.25\n");
-    CHECK(Json(0.0004).dump() == "0\n");
-    CHECK(Json(std::numeric_limits<double>::quiet_NaN()).dump() == "null\n");
-    CHECK(Json(std::numeric_limits<double>::infinity()).dump() == "null\n");
-    CHECK(Json(2.5).doubleValue() == 2.5);
-}
-
-TEST_CASE("json: an object's keys read back in their order", "[diagnostics][json]") {
-    Json object = Json::object();
-    object.set("b", 1);
-    object.set("a", 2);
-    CHECK(object.keys() == std::vector<std::string>{"b", "a"});
 }

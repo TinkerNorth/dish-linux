@@ -3,7 +3,7 @@
 
 #include "core/net/Tofu.h"
 
-#include "core/Bits.h"
+#include "core/util/Hex.h"
 
 #include <sodium.h>
 
@@ -35,15 +35,7 @@ TofuVerdict tofuVerdict(const std::optional<std::string>& stored, const std::str
 std::string sha256FingerprintHex(const std::uint8_t* bytes, std::size_t len) {
     std::array<unsigned char, crypto_hash_sha256_BYTES> digest{};
     crypto_hash_sha256(digest.data(), bytes, static_cast<unsigned long long>(len));
-
-    static constexpr char kHex[] = "0123456789abcdef";
-    std::string out;
-    out.reserve(digest.size() * 2);
-    for (const unsigned char b : digest) {
-        out.push_back(kHex[bits::highNibble(b)]);
-        out.push_back(kHex[bits::lowNibble(b)]);
-    }
-    return out;
+    return util::toHex(digest.data(), digest.size());
 }
 
 } // namespace dish::net

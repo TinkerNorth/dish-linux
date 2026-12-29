@@ -221,3 +221,19 @@ TEST_CASE("a header line with no colon is not an answer", "[http][framing]") {
     CHECK(parseHttpResponse("HTTP/1.1 200 OK\r\nno colon here\r\nContent-Length: 0\r\n\r\n", false)
               .state == State::Malformed);
 }
+
+TEST_CASE("maxBodyBytes returns TooLarge for oversized Content-Length, chunks, and unsized bodies",
+          "[http][framing]") {
+    CHECK(parseHttpResponse("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n", false, 32U).state ==
+          State::TooLarge);
+    CHECK(parseHttpResponse("HTTP/1.1 200 OK\r\nContent-Length: 99999999999999999999999\r\n\r\n",
+                            false, 32U)
+              .state == State::TooLarge);
+    CHECK(
+        parseHttpResponse("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n40\r\n", false, 32U)
+            .state == State::TooLarge);
+    CHECK(parseHttpResponse("HTTP/1.1 200 OK\r\n\r\n0123456789", false, 5U).state ==
+          State::TooLarge);
+    CHECK(parseHttpResponse("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok", false, 32U).state ==
+          State::Complete);
+}

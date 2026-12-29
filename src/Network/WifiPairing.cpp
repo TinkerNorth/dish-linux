@@ -6,10 +6,10 @@
 #include "Network/WifiConnectionHelpers.h"
 
 #include "Network/PairingOutcome.h"
-#include "core/net/IpLiterals.h"
 #include "core/net/Tofu.h"
 #include "core/reducer/ReversePairing.h"
 #include "source/http/SatelliteTlsVerifier.h"
+#include "source/net/HostAddressParser.h"
 
 #include <QAbstractSocket>
 #include <QDateTime>

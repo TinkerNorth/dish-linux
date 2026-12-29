@@ -21,7 +21,7 @@
 #include "core/moonlight/MoonlightRtp.h"
 #include "core/moonlight/MoonlightRtsp.h"
 #include "core/moonlight/MoonlightWire.h"
-#include "core/moonlight/MoonlightXml.h"
+#include "source/moonlight/MoonlightXmlParser.h"
 #include "core/net/WakeOnLan.h"
 #include "core/reducer/HandheldEnvironment.h"
 #include "core/reducer/HostBuiltInPad.h"

@@ -23,7 +23,7 @@
 #include "TestEventLoop.h"
 #include "core/library/FallbackArt.h"
 #include "core/moonlight/MoonlightRtsp.h"
-#include "core/moonlight/MoonlightXml.h"
+#include "source/moonlight/MoonlightXmlParser.h"
 #include "core/screen/AppLibraryLogic.h"
 #include "core/screen/StreamClock.h"
 #include "core/screen/StreamQuickSettings.h"

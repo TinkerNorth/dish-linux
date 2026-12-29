@@ -278,8 +278,7 @@ set(DISH_PURE_CORE_SOURCES
     src/core/moonlight/MoonlightPairingCrypto.cpp
     src/core/moonlight/MoonlightPairing.h
     src/core/moonlight/MoonlightPairing.cpp
-    src/core/moonlight/MoonlightXml.h
-    src/core/moonlight/MoonlightXml.cpp
+    src/core/moonlight/MoonlightServerInfo.h
     src/core/moonlight/MoonlightRtsp.h
     src/core/moonlight/MoonlightRtsp.cpp
     src/core/moonlight/MoonlightSessionMachine.h
@@ -333,9 +332,6 @@ set(DISH_PURE_CORE_SOURCES
     src/core/model/WindowBounds.h
     src/core/net/Tofu.h
     src/core/net/Tofu.cpp
-    src/core/net/IpLiterals.h
-    src/core/net/IpLiterals.cpp
-    src/core/net/CustomConnectionParse.h
     src/core/update/UpdateVersion.h
     src/core/update/UpdateVersion.cpp
     src/core/update/UpdateManifest.h
@@ -360,8 +356,6 @@ set(DISH_PURE_CORE_SOURCES
     src/core/diagnostics/PadTestOutcomes.h
     src/core/diagnostics/MailHandoff.h
     src/core/diagnostics/HostIdentity.h
-    src/core/diagnostics/Json.h
-    src/core/diagnostics/Json.cpp
     src/core/diagnostics/ReportForm.h
     src/core/diagnostics/HostSnapshot.h
     src/core/diagnostics/HostSnapshotPort.h
@@ -370,7 +364,6 @@ set(DISH_PURE_CORE_SOURCES
     src/core/diagnostics/PadLanes.h
     src/core/diagnostics/DeviceFacts.h
     src/core/diagnostics/DiagnosticsBundle.h
-    src/core/diagnostics/DiagnosticsBundle.cpp
     src/core/input/BluetoothServices.h
     src/core/input/GamepadButtonLayouts.h
     src/core/input/DesktopInputMap.h
@@ -529,6 +522,8 @@ set(DISH_IO_SOURCES
     src/source/system/MachineIdentity.cpp
     src/source/system/DiagnosticsHandoff.h
     src/source/system/DiagnosticsHandoff.cpp
+    src/source/diagnostics/DiagnosticsBundleJson.h
+    src/source/diagnostics/DiagnosticsBundleJson.cpp
     src/source/http/ConnectionSnapshotGateway.h
     src/source/http/ConnectionSnapshotGateway.cpp
     src/source/system/PowerStatus.h
@@ -548,6 +543,8 @@ set(DISH_IO_SOURCES
     src/source/connection/LANDiscovery.cpp
     src/source/connection/MdnsDiscovery.h
     src/source/connection/MdnsDiscovery.cpp
+    src/source/connection/MdnsPacket.h
+    src/source/connection/MdnsPacket.cpp
     src/source/connection/MdnsScan.cpp
     src/source/connection/DiscoveryGateway.h
     src/source/connection/DiscoveryGateway.cpp
@@ -555,10 +552,16 @@ set(DISH_IO_SOURCES
     src/source/connection/ParallelHostProbe.cpp
     src/source/connection/WakeOnLanSender.h
     src/source/connection/WakeOnLanSender.cpp
+    src/source/net/DeepLinkCodec.h
+    src/source/net/DeepLinkCodec.cpp
+    src/source/net/HostAddressParser.h
+    src/source/net/HostAddressParser.cpp
     src/source/net/PeerLinkProbe.h
     src/source/net/PeerLinkProbe.cpp
     src/source/moonlight/MoonlightLog.h
     src/source/moonlight/MoonlightLog.cpp
+    src/source/moonlight/MoonlightXmlParser.h
+    src/source/moonlight/MoonlightXmlParser.cpp
     src/source/moonlight/MoonlightHttp.h
     src/source/moonlight/MoonlightHttp.cpp
     src/source/moonlight/MoonlightRtspClient.h

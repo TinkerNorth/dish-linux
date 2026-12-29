@@ -13,6 +13,7 @@
 #include "core/reducer/DeepLink.h"
 #include "core/screen/ScreenDecisions.h"
 #include "core/screen/ScreenTelemetry.h"
+#include "source/net/DeepLinkCodec.h"
 
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -229,6 +230,7 @@ TEST_CASE("ScreenDecisions OtherPcTookSoundOrPicture releases both video and aud
 }
 
 TEST_CASE("DeepLink parses dish://pair-relay and ?slot= query", "[deeplink][reducer]") {
+    using dish::net::parseDeepLink;
     using namespace dish::reducer;
 
     const auto relay = parseDeepLink("dish://pair-relay?address=10.0.0.5:9879&pin=1234&name=Desk");

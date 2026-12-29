@@ -5,6 +5,7 @@
 
 #include "core/diagnostics/MailHandoff.h"
 #include "core/diagnostics/ReportForm.h"
+#include "source/diagnostics/DiagnosticsBundleJson.h"
 #include "source/system/PowerStatus.h"
 
 #include <QDateTime>
@@ -55,10 +56,7 @@ void DiagnosticsSessionCoordinator::onHostSnapshots(int generation, HostSnapshot
 
 QString DiagnosticsSessionCoordinator::writeBundle(const BundleFacts& facts) const {
     const std::string bundle = buildDiagnosticsBundle(facts);
-    const QDateTime now = QDateTime::currentDateTime();
-    const diagnostics::CivilTime local{now.date().year(), now.date().month(),  now.date().day(),
-                                       now.time().hour(), now.time().minute(), now.time().second()};
-    const QString name = QString::fromStdString(diagnostics::bundleFileName(local));
+    const QString name = source::diagnosticsBundleFileName(QDateTime::currentDateTime());
     return probes_.saveBundleFile ? probes_.saveBundleFile(name, QByteArray::fromStdString(bundle))
                                   : QString();
 }

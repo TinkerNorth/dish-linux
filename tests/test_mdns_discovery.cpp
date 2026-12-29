@@ -217,3 +217,28 @@ TEST_CASE("parseResponse rejects an rdlen that overruns the packet", "[mdns]") {
     pkt.insert(pkt.end(), {10, 0, 0, 9});
     CHECK_FALSE(detail::parseResponse(pkt.data(), pkt.size()).has_value());
 }
+
+TEST_CASE("parseResponse walks Additional (AR) records and correlates PTR->SRV->A by owner",
+          "[mdns]") {
+    // PTR in AN, SRV + TXT + two A records in AR: must pick sat-b.local, not decoy.local.
+    std::vector<std::uint8_t> pkt;
+    put16(pkt, 0);
+    put16(pkt, 0x8400);
+    put16(pkt, 0); // qdcount
+    put16(pkt, 1); // ancount
+    put16(pkt, 0); // nscount
+    put16(pkt, 4); // arcount
+    appendRr(pkt, "_satellite._udp.local", 12, ptrRdata("sat-b._satellite._udp.local"));
+    appendRr(pkt, "decoy.local", 1, {10, 9, 9, 9});
+    appendRr(pkt, "sat-b._satellite._udp.local", 33, srvRdata(9880, "sat-b.local"));
+    appendRr(pkt, "sat-b._satellite._udp.local", 16, txtRdata({"mid=id-b", "pair=9444"}));
+    appendRr(pkt, "sat-b.local", 1, {192, 168, 2, 42});
+
+    const auto out = detail::parseResponse(pkt.data(), pkt.size());
+    REQUIRE(out.has_value());
+    CHECK(out->name == QStringLiteral("sat-b"));
+    CHECK(out->ip == QStringLiteral("192.168.2.42"));
+    CHECK(out->udpPort == 9880);
+    CHECK(out->pairPort == 9444);
+    CHECK(out->machineId == QStringLiteral("id-b"));
+}

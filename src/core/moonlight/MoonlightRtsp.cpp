@@ -5,6 +5,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
+#include <limits>
+#include <system_error>
 
 namespace dish::moonrtsp {
 namespace {
@@ -34,11 +37,11 @@ std::string_view trimmed(std::string_view s) {
 std::optional<int> parseInt(std::string_view text) {
     text = trimmed(text);
     if (text.empty()) { return std::nullopt; }
-    long value = 0;
-    for (const char c : text) {
-        if (c < '0' || c > '9') { return std::nullopt; }
-        value = value * 10 + (c - '0');
-        if (value > 2147483647L) { return std::nullopt; }
+    std::uint32_t value = 0U;
+    const auto [stop, ec] = std::from_chars(text.data(), text.data() + text.size(), value, 10);
+    if (ec != std::errc() || stop != text.data() + text.size() ||
+        value > static_cast<std::uint32_t>(std::numeric_limits<int>::max())) {
+        return std::nullopt;
     }
     return static_cast<int>(value);
 }
@@ -175,7 +178,9 @@ DescribeCaps parseDescribeCaps(std::string_view sdpPayload) {
             }
         };
         readAttrU32("a=x-ss-general.featureFlags:", caps.featureFlags);
+        readAttrU32("a=x-ss-general.encryptionSupported:", caps.encryptionSupported);
         readAttrU32("a=x-ml-general.encryptionSupported:", caps.encryptionSupported);
+        readAttrU32("a=x-ss-general.encryptionRequested:", caps.encryptionRequested);
         readAttrU32("a=x-ml-general.encryptionRequested:", caps.encryptionRequested);
     }
     return caps;
@@ -257,14 +262,9 @@ std::optional<std::uint32_t> connectData(const Response& response) {
     // routinely sits above INT32_MAX (4270471497 came off a live Sunshine
     // host), so a signed parse yields nothing and the control stream connects
     // with a token of 0.
-    unsigned long long parsed = 0;
-    for (const char c : text) {
-        if (c < '0' || c > '9') { return std::nullopt; }
-        if (parsed > (0xFFFFFFFFFFFFFFFFULL - static_cast<unsigned long long>(c - '0')) / 10ULL) {
-            return std::nullopt;
-        }
-        parsed = parsed * 10ULL + static_cast<unsigned long long>(c - '0');
-    }
+    std::uint64_t parsed = 0ULL;
+    const auto [stop, ec] = std::from_chars(text.data(), text.data() + text.size(), parsed, 10);
+    if (ec != std::errc() || stop != text.data() + text.size()) { return std::nullopt; }
     return static_cast<std::uint32_t>(parsed & 0xFFFFFFFFULL);
 }
 

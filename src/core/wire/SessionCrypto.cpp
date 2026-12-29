@@ -20,13 +20,6 @@ void hmacSha256(const std::uint8_t* key, std::size_t keyLen, const std::uint8_t*
     crypto_auth_hmacsha256_final(&st, out);
 }
 
-int hexNibbleAt(char c) {
-    if (c >= '0' && c <= '9') { return c - '0'; }
-    if (c >= 'a' && c <= 'f') { return c - 'a' + 10; }
-    if (c >= 'A' && c <= 'F') { return c - 'A' + 10; }
-    return -1;
-}
-
 void buildNonceAndAad(std::uint8_t direction, std::uint32_t counter, std::uint32_t token,
                       std::uint8_t nonce[kCryptoNonceSize], std::uint8_t aad[4]) {
     std::memset(nonce, 0, kCryptoNonceSize);
@@ -83,12 +76,12 @@ bool verifyHmacProof(const std::uint8_t pairingKey[kCryptoKeySize], const std::s
         return false;
     }
     std::uint8_t supplied[crypto_auth_hmacsha256_BYTES];
-    for (std::size_t i = 0; i < sizeof(supplied); ++i) {
-        const int hi = hexNibbleAt(proofHex[i * 2]);
-        const int lo = hexNibbleAt(proofHex[i * 2 + 1]);
-        if (hi < 0 || lo < 0) { return false; }
-        supplied[i] =
-            bits::fromNibbles(static_cast<std::uint8_t>(hi), static_cast<std::uint8_t>(lo));
+    std::size_t binLen = 0U;
+    const char* hexEnd = nullptr;
+    if (sodium_hex2bin(supplied, sizeof(supplied), proofHex.data(), proofHex.size(), nullptr,
+                       &binLen, &hexEnd) != 0 ||
+        hexEnd != proofHex.data() + proofHex.size() || binLen != sizeof(supplied)) {
+        return false;
     }
     const std::string msg = "satellite-proof:" + deviceId;
     std::uint8_t expected[crypto_auth_hmacsha256_BYTES];

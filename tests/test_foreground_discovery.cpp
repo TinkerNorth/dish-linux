@@ -5,11 +5,11 @@
 // no-churn equivalence, Home/Connections loader visibility rules, and unified
 // Custom connection parsing.
 
-#include "core/net/CustomConnectionParse.h"
-#include "core/net/IpLiterals.h"
 #include "core/reducer/ApplyBindingMachine.h"
 #include "core/reducer/ForegroundDiscovery.h"
 #include "core/reducer/LinuxPlatformPolicy.h"
+#include "source/connection/ParallelHostProbe.h"
+#include "source/net/HostAddressParser.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -421,6 +421,12 @@ TEST_CASE("Custom connection parser handles Auto, Satellite, Moonlight, ports, a
           CustomAddressError::MalformedBrackets);
     CHECK(parseCustomConnection("[gaming-pc.ts.net]").error ==
           CustomAddressError::MalformedBrackets);
+    CHECK(parseCustomConnection("[fd00:garbage]").error == CustomAddressError::InvalidAddress);
+
+    // ParallelHostProbe timeout budget treats Tailscale CGNAT and IPv6 ULA as local/fast.
+    CHECK(dish::source::connection::probeTimeoutMsForAddress(QStringLiteral("100.64.0.1")) == 800);
+    CHECK(dish::source::connection::probeTimeoutMsForAddress(QStringLiteral("fd00::1")) == 800);
+    CHECK(dish::source::connection::probeTimeoutMsForAddress(QStringLiteral("8.8.8.8")) == 2500);
 
     // Tailscale IP literals and MagicDNS hostnames parse cleanly for Satellite.
     {

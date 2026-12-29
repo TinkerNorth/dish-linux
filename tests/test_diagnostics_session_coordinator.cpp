@@ -62,14 +62,14 @@ TEST_CASE("DiagnosticsSessionCoordinator ignores stale generations, guards H2 te
     // Late reply for generation 1 MUST be ignored.
     dish::diagnostics::SnapshotFetchReply r1;
     r1.status = 200;
-    r1.snapshot = dish::diagnostics::Json::object();
+    r1.snapshot = "{}";
     gw.pending[0].cb(r1);
     CHECK_FALSE(coord->reportReady());
 
     // Reply for generation 2 marks report ready.
     dish::diagnostics::SnapshotFetchReply r2;
     r2.status = 200;
-    r2.snapshot = dish::diagnostics::Json::object();
+    r2.snapshot = "{}";
     gw.pending[1].cb(r2);
     CHECK(coord->reportReady());
     CHECK(readySignals == 1);

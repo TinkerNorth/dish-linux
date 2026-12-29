@@ -9,10 +9,10 @@
 
 #include "Models/Models.h"
 #include "composer/ConnectionsComposer.h"
-#include "core/net/CustomConnectionParse.h"
 #include "core/reducer/HostDedup.h"
 #include "core/reducer/RestOutcome.h"
 #include "source/moonlight/MoonlightManager.h"
+#include "source/net/HostAddressParser.h"
 
 #include <QList>
 #include <QSet>

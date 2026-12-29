@@ -4,7 +4,7 @@
 // Documents shaped exactly like the host response builders emit them (Wolf's
 // moonlight.cpp; Sunshine and Apollo produce the same fields).
 
-#include "core/moonlight/MoonlightXml.h"
+#include "source/moonlight/MoonlightXmlParser.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -289,4 +289,28 @@ TEST_CASE("pairedFlag and tag helpers", "[moonlight][xml]") {
 TEST_CASE("tagValue does not match tags sharing a prefix", "[moonlight][xml]") {
     const std::string xml = "<root><AppTitle>title</AppTitle><App>real</App></root>";
     CHECK(tagValue(xml, "App") == "real");
+}
+
+TEST_CASE("QXmlStreamReader handles CDATA, numeric entities, self-closing tags, and IPv6 URLs",
+          "[moonlight][xml]") {
+    const std::string xml =
+        "<root status_code='200'><!-- comment -->"
+        "<App><AppTitle><![CDATA[Baldur's Gate 3 & Friends]]></AppTitle><ID>7</ID></App>"
+        "<App><AppTitle>Assassin&#39;s Creed &#x27;Unity&#x27;</AppTitle><ID>8</ID></App>"
+        "</root>";
+    const auto apps = parseAppList(xml);
+    REQUIRE(apps.size() == 2U);
+    CHECK(apps[0].title == "Baldur's Gate 3 & Friends");
+    CHECK(apps[1].title == "Assassin's Creed 'Unity'");
+
+    CHECK(tagValue("<root><empty/><hostname>ok</hostname></root>", "empty") == "");
+    CHECK(tagValue("<root><empty/><hostname>ok</hostname></root>", "hostname") == "ok");
+
+    const auto ipv6Launch = parseLaunch("<root status_code=\"200\">"
+                                        "<sessionUrl0>rtsp://[fe80::1]:48010</sessionUrl0>"
+                                        "<gamesession>1</gamesession></root>");
+    REQUIRE(ipv6Launch.has_value());
+    CHECK(ipv6Launch->rtspHost == "fe80::1");
+    CHECK(ipv6Launch->rtspPort == 48010);
+    CHECK(ipv6Launch->launched);
 }

@@ -8,9 +8,9 @@
 #include "UI/Theme.h"
 #include "Util/Localization.h"
 #include "Util/UnixSignalWatcher.h"
-#include "core/reducer/DeepLink.h"
 #include "architecture/TrackedMutex.h"
 #include "qml/QmlEntryPoint.h"
+#include "source/net/DeepLinkCodec.h"
 #include "source/system/SingleInstance.h"
 
 #include <QFont>
@@ -25,8 +25,6 @@
 
 #include <csignal>
 #include <iostream>
-#include <string>
-#include <vector>
 
 namespace {
 
@@ -85,17 +83,15 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    // Parse CLI and read Wayland/X11 activation token before any threads exist.
-    std::vector<std::string> rawArgs;
-    rawArgs.reserve(argc > 0 ? static_cast<std::size_t>(argc) : 0u);
-    for (int i = 0; i < argc; ++i) { rawArgs.emplace_back(argv[i] != nullptr ? argv[i] : ""); }
-    const dish::reducer::LaunchOptions launch = dish::reducer::parseLaunchArgs(rawArgs);
+    // Read Wayland/X11 activation token before QGuiApplication may consume it.
     const QString activationToken = readActivationToken();
 
     // QGuiApplication, not QApplication: no QWidget is ever constructed, so the widgets module
     // stays out of the process.
     QGuiApplication app(argc, argv);
     applyApplicationIdentity();
+    const dish::reducer::LaunchOptions launch =
+        dish::net::parseLaunchArgs(QCoreApplication::arguments());
 
     // Single-instance check BEFORE AppModel construction/start so a secondary
     // launch forwards activation or dish:// URI and exits cleanly while still

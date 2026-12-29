@@ -42,6 +42,7 @@ struct HttpParse {
         Incomplete, // more bytes are needed, and the peer may still send them
         Complete,   // `response` is the whole final response
         Malformed,  // not HTTP/1.x, or the peer hung up before the response was whole
+        TooLarge,   // declared Content-Length or streamed body exceeded maxBodyBytes
     };
     State state = State::Incomplete;
     HttpResponse response;
@@ -50,6 +51,9 @@ struct HttpParse {
 // Reads the final response out of `received`, all the connection has delivered so far; interim
 // 1xx responses ahead of it are skipped. `peerClosed` says nothing more will arrive, which is what
 // ends a body that declares no length, and what makes a response that is still short a broken one.
-HttpParse parseHttpResponse(std::string_view received, bool peerClosed);
+// When `maxBodyBytes` > 0, any declared Content-Length, chunked body, or unsized body exceeding
+// `maxBodyBytes` returns State::TooLarge immediately.
+HttpParse parseHttpResponse(std::string_view received, bool peerClosed,
+                            std::size_t maxBodyBytes = 0);
 
 } // namespace dish::wire

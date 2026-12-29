@@ -12,7 +12,6 @@
 
 #include "core/diagnostics/HostSnapshot.h"
 #include "core/diagnostics/HostSnapshotPort.h"
-#include "core/diagnostics/Json.h"
 
 #include <cstddef>
 #include <functional>

@@ -26,29 +26,34 @@
 import argparse
 import re
 import sys
+import xml.etree.ElementTree as ET
 
 # One <message>…</message> block. Non-greedy, DOTALL: blocks never nest.
 MESSAGE = re.compile(r"<message\b[^>]*>.*?</message>", re.DOTALL)
 SOURCE = re.compile(r"<source>(.*?)</source>", re.DOTALL)
-UNFINISHED_EMPTY = '<translation type="unfinished"></translation>'
+UNFINISHED_EMPTY = re.compile(r'<translation\s+type="unfinished"(?:\s*/>|></translation>)')
 
 
 def seed_block(block: str) -> str:
     # numerus blocks carry <numerusform> slots and need a real decision.
     if 'numerus="yes"' in block:
         return block
-    if UNFINISHED_EMPTY not in block:
+    if not UNFINISHED_EMPTY.search(block):
         return block
     match = SOURCE.search(block)
     if match is None:
         return block
     # The source text is already XML-escaped in the file, so it drops straight
-    # into the translation element with no re-escaping.
-    return block.replace(UNFINISHED_EMPTY, f"<translation>{match.group(1)}</translation>")
+    # into the translation element with no re-escaping (preserves exact lupdate
+    # attribute order; never re-serializes through ET.write()).
+    return UNFINISHED_EMPTY.sub(lambda _: f"<translation>{match.group(1)}</translation>", block)
 
 
 def seed(text: str) -> str:
-    return MESSAGE.sub(lambda m: seed_block(m.group(0)), text)
+    after = MESSAGE.sub(lambda m: seed_block(m.group(0)), text)
+    # Read-only XML well-formedness check before any write.
+    ET.fromstring(after)
+    return after
 
 
 def main() -> int:
@@ -70,7 +75,7 @@ def main() -> int:
         return 1
     with open(args.catalogue, "w", encoding="utf-8") as handle:
         handle.write(after)
-    filled = before.count(UNFINISHED_EMPTY) - after.count(UNFINISHED_EMPTY)
+    filled = len(UNFINISHED_EMPTY.findall(before)) - len(UNFINISHED_EMPTY.findall(after))
     print(f"{args.catalogue}: seeded {filled} entries from their source strings")
     return 0
 

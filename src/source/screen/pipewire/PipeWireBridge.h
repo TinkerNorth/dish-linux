@@ -38,6 +38,7 @@ typedef struct DishPipeWireSinkInfo {
 typedef void (*DishPipeWirePullFn)(void* userdata, int16_t* dstInterleaved, size_t frames);
 typedef void (*DishPipeWireDeviceLostFn)(void* userdata);
 typedef void (*DishPipeWireDeviceLostExFn)(void* userdata, DishPipeWireLossCause cause);
+typedef bool (*DishPipeWireExtractSinkNameFn)(const char* jsonValue, char* outName, size_t outSize);
 // NOLINTEND(modernize-use-using,performance-enum-size)
 
 // Case-insensitive ASCII substring matcher implemented in PipeWireBridge.c
@@ -53,6 +54,10 @@ bool dish_pw_should_set_dont_reconnect(bool recoverOrStopPolicy, bool isRemovabl
 
 // Clamps PipeWire registry probe timeout into [10, 250] ms (default 250 ms).
 uint32_t dish_pw_clamp_probe_timeout_ms(uint32_t requestedMs);
+
+// Registers the C++ JSON parser callback (backed by QJsonDocument) used by
+// dish_pw_extract_metadata_sink_name() to parse default.audio.sink payloads.
+void dish_pw_set_metadata_sink_name_extractor(DishPipeWireExtractSinkNameFn fn);
 
 // Parses PipeWire default.audio.sink JSON payload {"name":"<sink>"} into outName.
 bool dish_pw_extract_metadata_sink_name(const char* jsonValue, char* outName, size_t outSize);

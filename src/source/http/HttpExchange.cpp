@@ -10,12 +10,9 @@
 #include <QTimer>
 
 #include <algorithm>
-#include <cctype>
-#include <charconv>
 #include <cstddef>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <utility>
 
 namespace dish::http {
@@ -33,84 +30,6 @@ std::string targetOf(const QUrl& url) {
 }
 
 quint16 portOf(const QUrl& url) { return static_cast<quint16>(url.port()); }
-
-// Scans complete HTTP/1.x response header blocks (skipping 1xx interim replies)
-// and returns true if Content-Length alone or headers + Content-Length exceeds
-// `maxBytes`. Sets `headersComplete` once the final response headers arrived.
-bool exceedsDeclaredContentLength(std::string_view received, std::size_t maxBytes,
-                                  bool& headersComplete) {
-    std::size_t pos = 0U;
-    while (pos < received.size()) {
-        std::size_t endPos = std::string_view::npos;
-        std::size_t delimLen = 0U;
-        const std::size_t crlfEnd = received.find("\r\n\r\n", pos);
-        const std::size_t lfEnd = received.find("\n\n", pos);
-        if (crlfEnd != std::string_view::npos &&
-            (lfEnd == std::string_view::npos || crlfEnd < lfEnd)) {
-            endPos = crlfEnd;
-            delimLen = 4U;
-        } else if (lfEnd != std::string_view::npos) {
-            endPos = lfEnd;
-            delimLen = 2U;
-        } else {
-            return false;
-        }
-
-        const std::string_view headerBlock = received.substr(pos, endPos - pos);
-        const std::size_t blockEnd = endPos + delimLen;
-
-        const std::size_t firstNl = headerBlock.find('\n');
-        std::string_view statusLine =
-            firstNl == std::string_view::npos ? headerBlock : headerBlock.substr(0U, firstNl);
-        if (statusLine.ends_with('\r')) { statusLine.remove_suffix(1U); }
-        if (statusLine.starts_with("HTTP/1.") && statusLine.size() >= 12U && statusLine[8] == ' ' &&
-            statusLine[9] == '1') {
-            pos = blockEnd;
-            continue;
-        }
-
-        headersComplete = true;
-        std::size_t linePos = firstNl == std::string_view::npos ? headerBlock.size() : firstNl + 1U;
-        while (linePos < headerBlock.size()) {
-            const std::size_t nl = headerBlock.find('\n', linePos);
-            std::string_view line = nl == std::string_view::npos
-                                        ? headerBlock.substr(linePos)
-                                        : headerBlock.substr(linePos, nl - linePos);
-            if (line.ends_with('\r')) { line.remove_suffix(1U); }
-            linePos = nl == std::string_view::npos ? headerBlock.size() : nl + 1U;
-
-            const std::size_t colon = line.find(':');
-            if (colon == std::string_view::npos) { continue; }
-            const std::string_view name = line.substr(0U, colon);
-            constexpr std::string_view kContentLength = "content-length";
-            if (name.size() != kContentLength.size()) { continue; }
-            bool match = true;
-            for (std::size_t i = 0U; i < kContentLength.size(); ++i) {
-                if (std::tolower(static_cast<unsigned char>(name[i])) != kContentLength[i]) {
-                    match = false;
-                    break;
-                }
-            }
-            if (!match) { continue; }
-
-            std::string_view val = line.substr(colon + 1U);
-            const std::size_t first = val.find_first_not_of(" \t");
-            if (first == std::string_view::npos) { continue; }
-            const std::size_t last = val.find_last_not_of(" \t");
-            val = val.substr(first, last - first + 1U);
-
-            std::size_t contentLen = 0U;
-            const auto [stop, ec] =
-                std::from_chars(val.data(), val.data() + val.size(), contentLen, 10);
-            if (ec == std::errc::result_out_of_range) { return true; }
-            if (ec == std::errc() && stop == val.data() + val.size()) {
-                if (contentLen > maxBytes || blockEnd > maxBytes - contentLen) { return true; }
-            }
-        }
-        return false;
-    }
-    return false;
-}
 
 class Exchange : public QObject {
   public:
@@ -135,7 +54,6 @@ class Exchange : public QObject {
 
     HttpRequest request_;
     std::size_t maxResponseBytes_ = kDefaultMaxResponseBytes;
-    bool headersChecked_ = false;
     PeerCheck peerCheck_;
     HttpDone done_;
     QSslSocket* socket_;
@@ -221,14 +139,6 @@ bool Exchange::drainSocketBounded() {
                  QStringLiteral("response exceeded %1-byte limit").arg(maxResponseBytes_));
             return false;
         }
-        if (!headersChecked_ &&
-            exceedsDeclaredContentLength(viewOf(received_), maxResponseBytes_, headersChecked_)) {
-            received_.clear();
-            received_.squeeze();
-            fail(reducer::TransportFailure::Aborted,
-                 QStringLiteral("Content-Length exceeded %1-byte limit").arg(maxResponseBytes_));
-            return false;
-        }
     }
     return true;
 }
@@ -256,9 +166,16 @@ void Exchange::onDeadline() {
 }
 
 void Exchange::readResponse(bool peerClosed) {
-    wire::HttpParse parse = wire::parseHttpResponse(viewOf(received_), peerClosed);
+    wire::HttpParse parse =
+        wire::parseHttpResponse(viewOf(received_), peerClosed, maxResponseBytes_);
     switch (parse.state) {
     case wire::HttpParse::State::Incomplete:
+        return;
+    case wire::HttpParse::State::TooLarge:
+        received_.clear();
+        received_.squeeze();
+        fail(reducer::TransportFailure::Aborted,
+             QStringLiteral("response exceeded %1-byte limit").arg(maxResponseBytes_));
         return;
     case wire::HttpParse::State::Malformed:
         fail(reducer::TransportFailure::Other,

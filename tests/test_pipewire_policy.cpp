@@ -12,6 +12,7 @@
 
 #include <array>
 #include <cstdint>
+#include <string_view>
 
 TEST_CASE("dish_pw_is_headphone_hint distinguishes headphones from speakers and HDMI",
           "[audio][pipewire][d91]") {
@@ -73,4 +74,17 @@ TEST_CASE("ScreenAudioOutput::foldDownToStereo mixes 5.1/7.1 cleanly with satura
     ScreenAudioOutput::foldDownToStereo(hot71.data(), 8U, out.data(), 1U);
     CHECK(out[0] == 32767);
     CHECK(out[1] == 32767);
+}
+
+TEST_CASE("dish_pw_extract_metadata_sink_name parses JSON via QJsonDocument callback",
+          "[audio][pipewire][json]") {
+    std::array<char, 128> out{};
+    REQUIRE(dish_pw_extract_metadata_sink_name(
+        R"({"nested":{"name":"wrong"},"name":"alsa_output\u002d1"})", out.data(), out.size()));
+    CHECK(std::string_view(out.data()) == "alsa_output-1");
+
+    CHECK_FALSE(dish_pw_extract_metadata_sink_name(R"({"other":"\"name\":\"fake\""})", out.data(),
+                                                   out.size()));
+    CHECK_FALSE(dish_pw_extract_metadata_sink_name("not json", out.data(), out.size()));
+    CHECK_FALSE(dish_pw_extract_metadata_sink_name(R"({"name":""})", out.data(), out.size()));
 }

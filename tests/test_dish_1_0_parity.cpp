@@ -568,7 +568,7 @@ TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA inv
     CHECK(cmake.contains(QStringLiteral("CustomConnectionDialog.qml")));
     CHECK(cmake.contains(QStringLiteral("MoonlightPairingDialog.qml")));
     CHECK(cmake.contains(QStringLiteral("ForegroundDiscovery.h")));
-    CHECK(cmake.contains(QStringLiteral("CustomConnectionParse.h")));
+    CHECK(cmake.contains(QStringLiteral("HostAddressParser.h")));
 
     // PcCard empty CTA uses "Add a connection" in the fixed 340 px box.
     const QString pcCard = readTextFile(root + QStringLiteral("/src/qml/kit/PcCard.qml"));

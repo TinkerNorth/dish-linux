@@ -4,6 +4,7 @@
 #include "core/diagnostics/UsbDescriptors.h"
 
 #include "core/Bits.h"
+#include "core/util/Hex.h"
 
 #include <sodium.h>
 
@@ -135,16 +136,7 @@ CaptureStrings captureStrings(const UsbDeviceDescriptor& device, const std::stri
                           stringAt(device, device.productIndex, product)};
 }
 
-std::string hexOf(const std::uint8_t* bytes, std::size_t len) {
-    constexpr std::string_view kDigits = "0123456789abcdef";
-    std::string out;
-    out.reserve(len * 2);
-    for (std::size_t i = 0; i < len; ++i) {
-        out.push_back(kDigits[bits::highNibble(bytes[i])]);
-        out.push_back(kDigits[bits::lowNibble(bytes[i])]);
-    }
-    return out;
-}
+std::string hexOf(const std::uint8_t* bytes, std::size_t len) { return util::toHex(bytes, len); }
 
 std::string hexOf(const DescriptorBytes& bytes) { return hexOf(bytes.data(), bytes.size()); }
 
@@ -187,39 +179,11 @@ std::string_view descriptorSourceToken(DescriptorSource source) {
     return "device";
 }
 
-Json interfacesJson(const std::vector<UsbInterface>& interfaces) {
-    Json out = Json::array();
-    for (const UsbInterface& intf : interfaces) {
-        Json endpoints = Json::array();
-        for (const UsbEndpoint& ep : intf.endpoints) {
-            Json endpoint = Json::object();
-            endpoint.set("address", hexOf(&ep.address, 1));
-            endpoint.set("type", endpointTypeToken(ep.type));
-            endpoint.set("maxPacketSize", static_cast<int>(ep.maxPacketSize));
-            endpoint.set("interval", static_cast<int>(ep.interval));
-            endpoints.push(std::move(endpoint));
-        }
-        Json entry = Json::object();
-        entry.set("number", static_cast<int>(intf.number));
-        entry.set("alternate", static_cast<int>(intf.alternate));
-        entry.set("class", hexOf(&intf.interfaceClass, 1));
-        entry.set("subclass", hexOf(&intf.subclass, 1));
-        entry.set("protocol", hexOf(&intf.protocol, 1));
-        entry.set("endpoints", std::move(endpoints));
-        out.push(std::move(entry));
-    }
-    return out;
-}
-
 std::optional<std::string> rawDescriptorsSha256(const UsbHardwareFacts& hardware) {
     DescriptorBytes raw = hardware.raw.device;
     raw.insert(raw.end(), hardware.raw.configuration.begin(), hardware.raw.configuration.end());
     if (raw.empty()) { return std::nullopt; }
     return sha256Hex(raw);
-}
-
-Json descriptorSha256Json(const UsbHardwareFacts& hardware) {
-    return Json::orNull(rawDescriptorsSha256(hardware));
 }
 
 } // namespace dish::diagnostics

@@ -11,6 +11,7 @@
 #include "composer/FeedbackBenchCoordinator.h"
 #include "core/controllerdb/Vocabulary.h"
 #include "core/diagnostics/DiagnosticsBundle.h"
+#include "source/diagnostics/DiagnosticsBundleJson.h"
 #include "core/input/InputReadout.h"
 #include "qml/DiagnosticsMaps.h"
 #include "qml/RenderTokens.h"

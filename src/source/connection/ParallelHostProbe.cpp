@@ -5,10 +5,10 @@
 
 #include "Models/Models.h"
 #include "Network/HTTPClient.h"
-#include "core/moonlight/MoonlightXml.h"
 #include "source/moonlight/MoonlightHttp.h"
+#include "source/moonlight/MoonlightXmlParser.h"
+#include "source/net/HostAddressParser.h"
 
-#include <QHostAddress>
 #include <QPointer>
 
 #include <algorithm>
@@ -17,27 +17,6 @@
 namespace dish::source::connection {
 
 namespace {
-
-bool isRfc1918OrLocal(const QString& host) {
-    if (host.endsWith(QLatin1String(".local"), Qt::CaseInsensitive)) { return true; }
-    // Bare single-label LAN hostnames (e.g. "gaming-pc", "livingroom") have no
-    // dot and no colons; classify as LAN so they get the fast 800 ms probe budget.
-    if (!host.isEmpty() && !host.contains(QLatin1Char('.')) && !host.contains(QLatin1Char(':'))) {
-        return true;
-    }
-    QHostAddress addr;
-    if (!addr.setAddress(host)) { return false; }
-    if (addr.isLoopback() || addr.isLinkLocal()) { return true; }
-    if (addr.protocol() == QAbstractSocket::IPv4Protocol) {
-        const quint32 ip = addr.toIPv4Address();
-        const auto a = static_cast<quint8>((ip >> 24U) & 0xFFU);
-        const auto b = static_cast<quint8>((ip >> 16U) & 0xFFU);
-        if (a == 10U) { return true; }
-        if (a == 172U && b >= 16U && b <= 31U) { return true; }
-        if (a == 192U && b == 168U) { return true; }
-    }
-    return false;
-}
 
 reducer::HostProtocol hostProtocolFromVendor(moonproto::HostVendor v) noexcept {
     switch (v) {
@@ -60,38 +39,16 @@ reducer::HostProtocol hostProtocolFromVendor(moonproto::HostVendor v) noexcept {
 } // namespace
 
 int probeTimeoutMsForAddress(const QString& host) {
-    return isRfc1918OrLocal(host.trimmed()) ? 800 : 2500;
+    return net::isPrivateOrLocalHost(host) ? 800 : 2500;
 }
 
 ParsedHostPort splitHostAndPort(const QString& raw) {
     const QString s = raw.trimmed();
-    ParsedHostPort out;
-    if (s.isEmpty()) { return out; }
-    if (s.startsWith(QLatin1Char('['))) {
-        const qsizetype close = s.indexOf(QLatin1Char(']'));
-        if (close > 1) {
-            out.host = s.mid(1, close - 1).trimmed();
-            if (close + 1 < s.size() && s[close + 1] == QLatin1Char(':')) {
-                bool ok = false;
-                const int p = s.mid(close + 2).toInt(&ok);
-                if (ok && p > 0 && p <= 65535) { out.port = p; }
-            }
-            return out;
-        }
+    if (s.isEmpty()) { return {}; }
+    if (const auto parsed = net::parseCustomConnection(s.toStdString()); parsed.ok) {
+        return {QString::fromStdString(parsed.host), parsed.port};
     }
-    const qsizetype firstColon = s.indexOf(QLatin1Char(':'));
-    const qsizetype lastColon = s.lastIndexOf(QLatin1Char(':'));
-    if (firstColon > 0 && firstColon == lastColon) {
-        bool ok = false;
-        const int p = s.mid(lastColon + 1).toInt(&ok);
-        if (ok && p > 0 && p <= 65535) {
-            out.host = s.left(lastColon).trimmed();
-            out.port = p;
-            return out;
-        }
-    }
-    out.host = s;
-    return out;
+    return {s, 0};
 }
 
 std::optional<ProbeMatch> ParallelProbeResult::bestMatch() const {

@@ -5,12 +5,15 @@
 
 #include "core/diagnostics/MailHandoff.h"
 
+#include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
+#include <QLocale>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QStringList>
+#include <QTimeZone>
 #include <QTimer>
 #include <QUrl>
 
@@ -46,6 +49,57 @@ QString diagnosticsFolder() {
     const QString base = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     if (base.isEmpty()) { return {}; }
     return base + QStringLiteral("/diagnostics");
+}
+
+QString isoUtc(std::int64_t epochMs) {
+    const std::int64_t secs = epochMs >= 0 ? (epochMs / 1000) : ((epochMs - 999) / 1000);
+    return QLocale::c().toString(QDateTime::fromSecsSinceEpoch(secs, QTimeZone::utc()),
+                                 QStringLiteral("yyyy-MM-dd'T'HH:mm:ss'Z'"));
+}
+
+QString diagnosticsBundleFileName(const QDateTime& local) {
+    return QStringLiteral("dish-diagnostics-") + qtText(diagnostics::kAppName) + QLatin1Char('-') +
+           QLocale::c().toString(local, QStringLiteral("yyyyMMdd-HHmmss")) +
+           QStringLiteral(".json");
+}
+
+QUrl buildMailtoUrl(const QString& to, const QString& subject, const QString& body,
+                    qsizetype maxLength) {
+    QUrl url;
+    url.setScheme(QStringLiteral("mailto"));
+    url.setPath(to);
+
+    const QByteArray encodedSubject = QUrl::toPercentEncoding(subject);
+    const auto withBody = [&](const QString& slice) {
+        QUrl candidate = url;
+        const QByteArray encodedBody = QUrl::toPercentEncoding(slice);
+        candidate.setQuery(
+            QString::fromLatin1("subject=" + encodedSubject + "&body=" + encodedBody),
+            QUrl::StrictMode);
+        return candidate;
+    };
+
+    const QUrl emptyBody = withBody(QString());
+    if (emptyBody.toEncoded(QUrl::FullyEncoded).size() >= maxLength) {
+        url.setQuery(QString::fromLatin1("subject=" + encodedSubject), QUrl::StrictMode);
+        return url;
+    }
+
+    qsizetype lo = 0;
+    qsizetype hi = body.size();
+    while (lo < hi) {
+        qsizetype mid = lo + ((hi - lo + 1) / 2);
+        if (mid < body.size() && body.at(mid).isLowSurrogate()) {
+            mid = (mid - 1 > lo) ? (mid - 1) : (mid + 1);
+            if (mid > hi) { break; }
+        }
+        if (withBody(body.left(mid)).toEncoded(QUrl::FullyEncoded).size() <= maxLength) {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    return withBody(body.left(lo));
 }
 
 QString saveDiagnosticsFile(const QString& folder, const QString& fileName,
@@ -149,9 +203,8 @@ void DiagnosticsHandoff::conclude(bool viaMailClient) {
 }
 
 void DiagnosticsHandoff::openMailtoAndReveal(const DiagnosticsMail& mail) {
-    const std::string url = diagnostics::mailtoUrl(
-        mail.to.toStdString(), mail.subject.toStdString(), mail.body.toStdString());
-    open_(QUrl::fromEncoded(QByteArray::fromStdString(url), QUrl::StrictMode));
+    open_(buildMailtoUrl(mail.to, mail.subject, mail.body,
+                         static_cast<qsizetype>(diagnostics::kMailtoMaxLength)));
     revealFolderOf(mail.attachmentPath, open_);
 }
 

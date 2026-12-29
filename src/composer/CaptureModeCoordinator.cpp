@@ -3,6 +3,8 @@
 
 #include "composer/CaptureModeCoordinator.h"
 
+#include "source/diagnostics/DiagnosticsBundleJson.h"
+
 #include <QDateTime>
 
 #include <utility>
@@ -58,12 +60,12 @@ bool CaptureModeCoordinator::startControllerCapture(const QString& slotId) {
     return true;
 }
 
-std::optional<diagnostics::Json>
+std::optional<std::string>
 CaptureModeCoordinator::captureJsonFor(const QString& slotId, const QString& reportSlotId) const {
     if (reportSlotId.isEmpty() || slotId != reportSlotId) { return std::nullopt; }
     const auto it = captures_.find(slotId);
     if (it == captures_.end()) { return std::nullopt; }
-    return diagnostics::captureJson(it->second.hardware, it->second.reports);
+    return diagnostics::captureJsonText(it->second.hardware, it->second.reports);
 }
 
 void CaptureModeCoordinator::onCaptureTick() {

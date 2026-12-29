@@ -21,16 +21,29 @@
 #include <QPointer>
 #include <QProcess>
 #include <QString>
+#include <QUrl>
 
+#include <cstdint>
 #include <functional>
 
+class QDateTime;
 class QTimer;
-class QUrl;
 
 namespace dish::source {
 
 // AppLocalDataLocation + /diagnostics, "" when it resolves to nothing.
 QString diagnosticsFolder();
+
+// "2026-11-19T21:04:11Z" from epoch milliseconds via QDateTime UTC.
+QString isoUtc(std::int64_t epochMs);
+
+// "dish-diagnostics-dish-linux-20261119-210411.json" from local QDateTime.
+QString diagnosticsBundleFileName(const QDateTime& local);
+
+// Length-capped mailto: URL built via QUrl + RFC 3986 percent encoding, cutting
+// the body strictly on Unicode codepoint boundaries.
+QUrl buildMailtoUrl(const QString& to, const QString& subject, const QString& body,
+                    qsizetype maxLength = 2000);
 
 // Writes the bundle into the folder; the file's full path, or "" when it could not be written.
 QString saveDiagnosticsFile(const QString& folder, const QString& fileName,
