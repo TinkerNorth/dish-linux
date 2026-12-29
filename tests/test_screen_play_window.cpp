@@ -1098,7 +1098,7 @@ TEST_CASE("ScreenSessionManager: dynamic keep transitions, coalesced first-frame
         REQUIRE(dish::test::spinFor(
             [&] {
                 return !mgr.playSurfaceOpen() && mgr.activeStreamIdForTest() == 0U &&
-                       mgr.playCards().isEmpty();
+                       ui.playCards().isEmpty();
             },
             5000));
     }
