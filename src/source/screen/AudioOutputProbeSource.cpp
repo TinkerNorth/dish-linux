@@ -7,7 +7,6 @@
 #include "source/screen/pipewire/PipeWireBridge.h"
 
 #include <QMetaObject>
-#include <QPointer>
 
 #include <utility>
 
@@ -42,6 +41,16 @@ void AudioOutputProbeSource::cancelAndJoin() noexcept {
         dish_pw_probe_cancel_destroy(cancelToken_);
         cancelToken_ = nullptr;
     }
+    pendingReady_.store(false, std::memory_order_relaxed);
+}
+
+void AudioOutputProbeSource::drainPendingProbe() {
+    if (!pendingReady_.exchange(false, std::memory_order_acquire)) { return; }
+    const AudioOutputProbeSnapshot next = pendingSnapshot_;
+    if (snapshot_ != next) {
+        snapshot_ = next;
+        Q_EMIT probeChanged();
+    }
 }
 
 void AudioOutputProbeSource::refreshAsync(std::uint32_t timeoutMs) {
@@ -50,24 +59,13 @@ void AudioOutputProbeSource::refreshAsync(std::uint32_t timeoutMs) {
     cancelToken_ = dish_pw_probe_cancel_create();
     DishPipeWireProbeCancel* const cancel = cancelToken_;
     const ProbeFn fn = probeFn_;
-    QPointer<AudioOutputProbeSource> selfPtr(this);
-    thread_ = std::thread([this, selfPtr, cancel, fn, timeoutMs]() {
+    thread_ = std::thread([this, cancel, fn, timeoutMs]() {
         const AudioOutputProbeResult res = fn(timeoutMs, cancel);
         if (cancelled_.load(std::memory_order_acquire) || !res.valid) { return; }
         const int ch = (res.channels == 8 || res.channels == 6) ? res.channels : 2;
-        const QString desc = res.name;
-        QMetaObject::invokeMethod(
-            this,
-            [selfPtr, ch, desc]() {
-                auto* const self = selfPtr.data();
-                if (self == nullptr) { return; }
-                const AudioOutputProbeSnapshot next{desc, ch};
-                if (self->snapshot_ != next) {
-                    self->snapshot_ = next;
-                    Q_EMIT self->probeChanged();
-                }
-            },
-            Qt::QueuedConnection);
+        pendingSnapshot_ = AudioOutputProbeSnapshot{res.name, ch};
+        pendingReady_.store(true, std::memory_order_release);
+        QMetaObject::invokeMethod(this, "drainPendingProbe", Qt::QueuedConnection);
     });
 }
 

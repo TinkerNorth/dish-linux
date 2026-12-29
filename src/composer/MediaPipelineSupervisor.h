@@ -208,6 +208,11 @@ class MediaPipelineSupervisor : public QObject {
     void stopAudioOutputOn(ActiveStream& active);
     void onFrameEventReadable();
 
+  private Q_SLOTS:
+    void onFatalVideoDecoderFailure();
+    void onAudioDeviceLostCallback();
+
+  private:
     net::WifiConnectionManager* wifi_ = nullptr;
     source::PriorityRequester* priority_ = nullptr;
     Callbacks callbacks_;

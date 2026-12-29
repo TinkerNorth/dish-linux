@@ -55,10 +55,14 @@ class AudioOutputProbeSource : public QObject {
     void probeChanged();
 
   private:
+    Q_INVOKABLE void drainPendingProbe();
+
     ProbeFn probeFn_;
     AudioOutputProbeSnapshot snapshot_;
     std::atomic<bool> cancelled_{false};
     DishPipeWireProbeCancel* cancelToken_ = nullptr;
+    AudioOutputProbeSnapshot pendingSnapshot_;
+    std::atomic<bool> pendingReady_{false};
     std::thread thread_;
 };
 

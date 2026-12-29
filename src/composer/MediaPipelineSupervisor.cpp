@@ -144,15 +144,8 @@ bool MediaPipelineSupervisor::startVideoDecoderOn(ActiveStream& active,
     decCbs.onFatalDecoderFailure = [](void* ctx) {
         const auto* cbCtx = static_cast<const ActiveStream::DecoderCallbackContext*>(ctx);
         if (cbCtx == nullptr || cbCtx->supervisor == nullptr) { return; }
-        MediaPipelineSupervisor* sup = cbCtx->supervisor;
-        QMetaObject::invokeMethod(
-            sup,
-            [sup] {
-                if (sup->activeStream_ != nullptr && sup->activeStream_->hasVideo) {
-                    Q_EMIT sup->fatalVideoDecoderFailure(sup->activeStream_->connectionId);
-                }
-            },
-            Qt::QueuedConnection);
+        QMetaObject::invokeMethod(cbCtx->supervisor, "onFatalVideoDecoderFailure",
+                                  Qt::QueuedConnection);
     };
 
     active.decoder = std::make_unique<source::screen::ScreenVideoDecoder>(
@@ -208,6 +201,24 @@ void MediaPipelineSupervisor::stopVideoDecoderOnly() {
     }
 }
 
+void MediaPipelineSupervisor::onFatalVideoDecoderFailure() {
+    if (activeStream_ != nullptr && activeStream_->hasVideo) {
+        Q_EMIT fatalVideoDecoderFailure(activeStream_->connectionId);
+    }
+}
+
+void MediaPipelineSupervisor::onAudioDeviceLostCallback() {
+    if (activeStream_ != nullptr && activeStream_->hasAudio) {
+        const QString connId = activeStream_->connectionId;
+        const bool soundAlone = !activeStream_->hasVideo;
+        if (soundAlone) {
+            soundBridge_.setPausedSoundConnectionId(connId);
+            soundBridge_.setMprisState(source::screen::MprisSoundState::Paused);
+        }
+        Q_EMIT audioDeviceLost(connId, soundAlone);
+    }
+}
+
 bool MediaPipelineSupervisor::startAudioOutputOn(ActiveStream& active, std::size_t audioChannels) {
     if (active.soundLink != nullptr) {
         dish::screen::SoundPacket stale;
@@ -217,20 +228,7 @@ bool MediaPipelineSupervisor::startAudioOutputOn(ActiveStream& active, std::size
     active.audio = std::make_unique<source::screen::ScreenAudioOutput>(
         *active.soundLink,
         [this] {
-            QMetaObject::invokeMethod(
-                this,
-                [this] {
-                    if (activeStream_ != nullptr && activeStream_->hasAudio) {
-                        const QString connId = activeStream_->connectionId;
-                        const bool soundAlone = !activeStream_->hasVideo;
-                        if (soundAlone) {
-                            soundBridge_.setPausedSoundConnectionId(connId);
-                            soundBridge_.setMprisState(source::screen::MprisSoundState::Paused);
-                        }
-                        Q_EMIT audioDeviceLost(connId, soundAlone);
-                    }
-                },
-                Qt::QueuedConnection);
+            QMetaObject::invokeMethod(this, "onAudioDeviceLostCallback", Qt::QueuedConnection);
         },
         priority_, active.audioWakeFd, clampedCh,
         source::screen::ScreenAudioOutput::EndpointLossPolicy::RecoverOrStop);
