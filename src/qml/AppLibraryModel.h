@@ -68,7 +68,7 @@ class AppLibraryModel : public QAbstractListModel {
     Q_PROPERTY(QString sectionKind READ sectionKind WRITE setSectionKind NOTIFY filterChanged)
 
   public:
-    enum Role : int {
+    enum Role : std::uint16_t {
         AppIdRole = Qt::UserRole + 1,
         NameRole,
         SortTitleRole,

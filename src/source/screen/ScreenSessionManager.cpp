@@ -1414,13 +1414,14 @@ void ScreenSessionManager::applyScreenResponse(const QString& connectionId,
     rec.lastRequestedEpoch = state.epoch;
     if (!state.apps.isEmpty()) { rec.rememberedApps = state.apps; }
     if (state.multiStream.has_value()) {
-        rec.multiStreams = state.multiStream->streams;
-        if (!state.multiStream->displays.isEmpty()) { rec.displays = state.multiStream->displays; }
-        rec.roster = state.multiStream->roster;
-        rec.isAdmin = state.multiStream->isAdmin;
-        rec.panicMuteGuests = state.multiStream->panicMuteGuests;
-        rec.maxVirtualDisplays = state.multiStream->maxVirtualDisplays;
-        rec.activeVirtualDisplays = state.multiStream->activeVirtualDisplays;
+        const auto& ms = *state.multiStream;
+        rec.multiStreams = ms.streams;
+        if (!ms.displays.isEmpty()) { rec.displays = ms.displays; }
+        rec.roster = ms.roster;
+        rec.isAdmin = ms.isAdmin;
+        rec.panicMuteGuests = ms.panicMuteGuests;
+        rec.maxVirtualDisplays = ms.maxVirtualDisplays;
+        rec.activeVirtualDisplays = ms.activeVirtualDisplays;
     }
     if (wifi_ != nullptr) { wifi_->updateClientScreenEpoch(connectionId, state.epoch); }
 
@@ -4819,8 +4820,9 @@ void ScreenSessionManager::applyMultiStreamResponse(const QString& connectionId,
     }
     PcRecord& rec = records_[connectionId];
     if (resp.stream.has_value()) {
-        rec.activeMultiStreamId = resp.stream->streamId;
-        if (resp.stream->media.has_value()) { startStream(connectionId, *resp.stream->media); }
+        const auto& st = *resp.stream;
+        rec.activeMultiStreamId = st.streamId;
+        if (st.media.has_value()) { startStream(connectionId, *st.media); }
     }
     if (resp.legacyState.has_value()) {
         models::ScreenResponse synthetic;

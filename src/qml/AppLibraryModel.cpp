@@ -314,23 +314,21 @@ void AppLibraryModel::rebuildFiltered() {
     }
 
     const std::string sortStd = sortMode_.toStdString();
+    const dish::screen::LibrarySortMode sortModeEnum =
+        (sortStd == "az") ? dish::screen::LibrarySortMode::NameAsc
+                          : dish::screen::parseLibrarySortMode(sortStd);
     std::sort(next.begin(), next.end(), [&](const AppLibraryRow& a, const AppLibraryRow& b) {
         const auto ka = itemKeyOf(a);
         const auto kb = itemKeyOf(b);
         if (onlyLaunchers) { return dish::screen::compareLauncherItems(ka, kb); }
-        if (sortStd == "name" || sortStd == "az") {
-            return dish::screen::compareLibraryItemsBySort(ka, kb,
-                                                           dish::screen::LibrarySortMode::NameAsc);
-        }
-        if (sortStd == "playtime") {
-            return dish::screen::compareLibraryItemsBySort(ka, kb,
-                                                           dish::screen::LibrarySortMode::Playtime);
-        }
         if (sortStd == "size") {
-            return dish::screen::compareLibraryItemsBySort(ka, kb,
-                                                           dish::screen::LibrarySortMode::Size);
+            if (a.sizeOnDiskBytes != b.sizeOnDiskBytes) {
+                return a.sizeOnDiskBytes > b.sizeOnDiskBytes;
+            }
+            return dish::screen::compareLibraryItems(ka, kb,
+                                                     dish::screen::LibrarySortMode::NameAsc);
         }
-        return dish::screen::compareLibraryItems(ka, kb);
+        return dish::screen::compareLibraryItems(ka, kb, sortModeEnum);
     });
 
     beginResetModel();

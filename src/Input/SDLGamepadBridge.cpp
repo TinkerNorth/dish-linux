@@ -971,9 +971,9 @@ void SDLGamepadBridge::applyFeedbackControllerOutput(FeedbackSlot& slot,
                                                      const OutputMailbox::Taken& taken) {
     if (slot.gc == nullptr) { return; }
     constexpr std::int64_t kFeedbackCadenceUs = 12'000;
-    const std::int64_t nowUs =
-        std::chrono::duration_cast<std::chrono::microseconds>(Clock::now().time_since_epoch())
-            .count();
+    const std::int64_t nowUs = std::chrono::duration_cast<std::chrono::microseconds>(
+                                   std::chrono::steady_clock::now().time_since_epoch())
+                                   .count();
     const OutputState& s = taken.state;
     if ((taken.kinds & output::kRumble) != 0) {
         const bool isStop = s.strong == 0U && s.weak == 0U;
