@@ -75,7 +75,7 @@ FocusScope {
     readonly property var shellApi: page.shellView ? page.shellView.shellApi : null
 
     readonly property var sortOptions: [
-        { token: "recent",   label: qsTr("Default") },
+        { token: "default",  label: qsTr("Default") },
         { token: "playtime", label: qsTr("Most played") },
         { token: "name",     label: qsTr("Name (A to Z)") }
     ]
@@ -188,7 +188,7 @@ FocusScope {
             if (page.sortOptions[i].label === label)
                 return page.sortOptions[i].token;
         }
-        return "recent";
+        return "default";
     }
 
     function applyFilterMode(mode) {
@@ -315,7 +315,7 @@ FocusScope {
     Component.onCompleted: {
         page.applySearchQuery("");
         page.applyFilterMode("all");
-        page.applySortMode("recent");
+        page.applySortMode("default");
         page.bindPc();
         if (page.connectionId.length > 0)
             App.refreshAppLibrary(page.connectionId);

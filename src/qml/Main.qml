@@ -338,7 +338,9 @@ ApplicationWindow {
             readonly property bool desktopInputActive: inlinePlay.inputMode === "desktop"
                                                        && !inlinePlay.playChromeInteractive
 
-            onDesktopInputActiveChanged: root.inlineDesktopInputActive = inlinePlay.desktopInputActive
+            signal desktopInputActiveUpdated(bool active)
+
+            onDesktopInputActiveChanged: inlinePlay.desktopInputActiveUpdated(inlinePlay.desktopInputActive)
 
             onPlayChromeInteractiveChanged: {
                 App.setPlayChromeInteractive(inlinePlay.playChromeInteractive);
@@ -377,11 +379,14 @@ ApplicationWindow {
             }
 
             Component.onCompleted: {
-                root.inlineDesktopInputActive = inlinePlay.desktopInputActive;
+                Qt.callLater(function () {
+                    inlinePlay.desktopInputActiveUpdated(inlinePlay.desktopInputActive);
+                });
                 App.preparePlayWindowFormat(inlinePlay.Window.window, Boolean(inlinePlay.stateMap.hdrActive));
             }
             Component.onDestruction: {
-                App.preparePlayWindowFormat(root, false);
+                if (inlinePlay.Window.window)
+                    App.preparePlayWindowFormat(inlinePlay.Window.window, false);
             }
 
             Connections {
@@ -633,7 +638,7 @@ ApplicationWindow {
                 }
                 onTogglePointerLockRequested: {
                     inlineOverlay.dismiss();
-                    App.togglePlayPointerLock(root);
+                    App.togglePlayPointerLock(inlinePlay.Window.window);
                 }
                 onSendClipboardRequested: App.sendPlayClipboard()
                 onOpenRosterRequested: {
@@ -707,6 +712,14 @@ ApplicationWindow {
                         App.forceCloseScreenApp(inlinePlay.pcId, inlinePlay.stillRunningAppId);
                 }
             }
+        }
+    }
+
+    Connections {
+        target: inlinePlayLoader.item
+        ignoreUnknownSignals: true
+        function onDesktopInputActiveUpdated(active) {
+            root.inlineDesktopInputActive = active;
         }
     }
 

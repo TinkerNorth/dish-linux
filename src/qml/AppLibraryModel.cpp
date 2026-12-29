@@ -228,7 +228,7 @@ void AppLibraryModel::setSourceFilter(const QString& source) {
 }
 
 void AppLibraryModel::setSortMode(const QString& mode) {
-    const QString norm = mode.trimmed().isEmpty() ? QStringLiteral("recent") : mode.trimmed();
+    const QString norm = mode.trimmed().isEmpty() ? QStringLiteral("default") : mode.trimmed();
     if (sortMode_ == norm) { return; }
     sortMode_ = norm;
     rebuildFiltered();
