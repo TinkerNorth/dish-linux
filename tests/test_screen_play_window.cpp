@@ -290,18 +290,19 @@ TEST_CASE("D-94 ThemeBridge always-dark PlayPill palette and TokensBridge Play w
     const dish::test::ScopedThemeState restoreTheme;
 
     dish::chrome::ThemeBridge theme;
-    // Even in Light mode, Play overlay & telemetry HUD stay in Dish's dark palette.
+    // Even in Light mode, Play overlay & telemetry HUD stay in Dish's dark-cinema palette.
     setActiveAppearance(Appearance::Light, false);
-    CHECK(theme.playPillSurface() == QColor::fromRgba(DishTokens::kDark.surfaceFloating));
-    CHECK(theme.playPillText() == QColor::fromRgba(DishTokens::kDark.onSurface));
-    CHECK(theme.playPillMuted() == QColor::fromRgba(DishTokens::kDark.muted));
-    CHECK(theme.playPillBorder() == QColor::fromRgba(DishTokens::kDark.outlineStrong));
+    CHECK(theme.playPillSurface() == QColor::fromRgba(DishTokens::kDarkComponents.playPillSurface));
+    CHECK(theme.playPillText() == QColor::fromRgba(DishTokens::kDarkComponents.playPillText));
+    CHECK(theme.playPillMuted() == QColor::fromRgba(DishTokens::kDarkComponents.playPillMuted));
+    CHECK(theme.playPillBorder() == QColor::fromRgba(DishTokens::kDarkComponents.playPillBorder));
     CHECK(theme.playTelemetrySurface().alpha() > 0);
     CHECK(theme.playOverlayScrim().alpha() > 0);
 
-    // Under Linux High Contrast (D-47), PlayPill muted text steps to onSurface.
+    // Under Linux High Contrast (D-47), PlayPill muted text steps to dark High-Contrast token.
     setActiveAppearance(Appearance::Light, true);
-    CHECK(theme.playPillMuted() == QColor::fromRgba(DishTokens::kDark.onSurface));
+    CHECK(theme.playPillMuted() ==
+          QColor::fromRgba(DishTokens::kDarkHighContrastComponents.playPillMuted));
 
     dish::chrome::TokensBridge tokens;
     CHECK(tokens.playWindowDefaultWidth() == 1280);
