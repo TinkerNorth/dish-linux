@@ -113,17 +113,6 @@ bool isPrivateIpv6(const std::array<std::uint8_t, 16>& b) noexcept {
     return false;
 }
 
-bool parseTcpPort(std::string_view text, int& outPort) noexcept {
-    if (text.empty() || text.size() > 5U) { return false; }
-    int value = 0;
-    const auto [ptr, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
-    if (ec != std::errc{} || ptr != text.data() + text.size() || value < 1 || value > 65535) {
-        return false;
-    }
-    outPort = value;
-    return true;
-}
-
 ParsedCustomConnection failCustom(CustomTransport requested, CustomAddressError error) {
     return {false, requested, {}, 0, error};
 }
@@ -180,6 +169,16 @@ selectResolvedSatelliteIpv4(const std::vector<std::string>& resolvedAddresses) {
     return {ResolvedAddressVerdict::Unresolved, {}};
 }
 
+std::optional<int> parseStrictPort(std::string_view sv) noexcept {
+    if (sv.empty() || sv.size() > 5U) { return std::nullopt; }
+    int value = 0;
+    const auto [end, ec] = std::from_chars(sv.data(), sv.data() + sv.size(), value);
+    if (ec != std::errc{} || end != sv.data() + sv.size() || value < 1 || value > 65535) {
+        return std::nullopt;
+    }
+    return value;
+}
+
 bool parseOptionalPort(const std::string& rawText, int defaultPort, int& outPort) {
     const std::string_view trimmed = trimAscii(rawText);
     if (trimmed.empty()) {
@@ -187,7 +186,10 @@ bool parseOptionalPort(const std::string& rawText, int defaultPort, int& outPort
         outPort = defaultPort;
         return true;
     }
-    return parseTcpPort(trimmed, outPort);
+    const auto port = parseStrictPort(trimmed);
+    if (!port.has_value()) { return false; }
+    outPort = *port;
+    return true;
 }
 
 ParsedCustomConnection parseCustomConnection(const std::string& rawAddress,
@@ -218,8 +220,7 @@ ParsedCustomConnection parseCustomConnection(const std::string& rawAddress,
             if (trimmed[close + 1U] != ':') {
                 return failCustom(requested, CustomAddressError::MalformedBrackets);
             }
-            int portCheck = 0;
-            if (!parseTcpPort(trimmed.substr(close + 2U), portCheck)) {
+            if (!parseStrictPort(trimmed.substr(close + 2U)).has_value()) {
                 return failCustom(requested, CustomAddressError::InvalidPort);
             }
         }
@@ -234,8 +235,7 @@ ParsedCustomConnection parseCustomConnection(const std::string& rawAddress,
             if (colon == 0U) {
                 return failCustom(requested, CustomAddressError::MalformedBrackets);
             }
-            int portCheck = 0;
-            if (!parseTcpPort(trimmed.substr(colon + 1U), portCheck)) {
+            if (!parseStrictPort(trimmed.substr(colon + 1U)).has_value()) {
                 return failCustom(requested, CustomAddressError::InvalidPort);
             }
         }

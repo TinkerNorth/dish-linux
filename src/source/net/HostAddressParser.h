@@ -9,7 +9,9 @@
 #include <QString>
 
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace dish::net {
@@ -67,6 +69,9 @@ bool isIpv6Address(const std::string& host);
 // Post-resolution LAN validation for Satellite hostnames (e.g. `den-pc.local`).
 ResolvedHostPolicyResult
 selectResolvedSatelliteIpv4(const std::vector<std::string>& resolvedAddresses);
+
+// Strict port parser: accepts decimal integers in [1, 65535] with no extra characters.
+std::optional<int> parseStrictPort(std::string_view sv) noexcept;
 
 // Validates an optional port field (empty/whitespace -> defaultPort; else 1..65535).
 bool parseOptionalPort(const std::string& rawText, int defaultPort, int& outPort);

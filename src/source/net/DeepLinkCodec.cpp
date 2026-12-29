@@ -3,6 +3,8 @@
 
 #include "source/net/DeepLinkCodec.h"
 
+#include "source/net/HostAddressParser.h"
+
 #include <QByteArray>
 #include <QCommandLineOption>
 #include <QCommandLineParser>
@@ -10,12 +12,11 @@
 #include <QUrl>
 #include <QUrlQuery>
 
-#include <charconv>
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <system_error>
 
 namespace dish::net {
 
@@ -47,16 +48,12 @@ std::optional<std::string> decodeStrict(const QString& encoded, bool plusAsSpace
     if (hasControlChar(std::string_view(raw.constData(), static_cast<std::size_t>(raw.size())))) {
         return std::nullopt;
     }
-    for (qsizetype i = 0; i < raw.size(); ++i) {
-        if (raw[i] == '%') {
-            if (i + 2 >= raw.size() || !isHexDigit(raw[i + 1]) || !isHexDigit(raw[i + 2])) {
-                return std::nullopt;
-            }
-            i += 2;
-        } else if (plusAsSpace && raw[i] == '+') {
-            raw[i] = ' ';
+    for (qsizetype at = raw.indexOf('%'); at >= 0; at = raw.indexOf('%', at + 3)) {
+        if (at + 2 >= raw.size() || !isHexDigit(raw[at + 1]) || !isHexDigit(raw[at + 2])) {
+            return std::nullopt;
         }
     }
+    if (plusAsSpace) { raw.replace('+', ' '); }
     const QByteArray decoded = QByteArray::fromPercentEncoding(raw);
     std::string out(decoded.constData(), static_cast<std::size_t>(decoded.size()));
     if (hasControlChar(out)) { return std::nullopt; }
@@ -69,24 +66,6 @@ bool isSafeObjectId(std::string_view id) noexcept {
         if (c == '/' || c == '\\') { return false; }
     }
     return !hasControlChar(id);
-}
-
-std::optional<int> parseStrictPort(std::string_view sv) noexcept {
-    if (sv.empty() || sv.size() > 5U) { return std::nullopt; }
-    int value = 0;
-    const auto [ptr, ec] = std::from_chars(sv.data(), sv.data() + sv.size(), value);
-    if (ec != std::errc{} || ptr != sv.data() + sv.size() || value < 1 || value > 65535) {
-        return std::nullopt;
-    }
-    return value;
-}
-
-bool isStrictPinDigits(std::string_view sv) noexcept {
-    if (sv.size() < 4U || sv.size() > 8U) { return false; }
-    for (const char c : sv) {
-        if (c < '0' || c > '9') { return false; }
-    }
-    return true;
 }
 
 std::optional<std::string> extractQuerySlotId(const QUrlQuery& query) {
@@ -114,7 +93,10 @@ std::optional<DeepLink> parsePairRelay(const QUrlQuery& query) {
         } else if (key == QLatin1String("name") || key == QLatin1String("pc")) {
             if (val->size() <= kMaxDeepLinkNameLength) { link.name = *val; }
         } else if (key == QLatin1String("pin") || key == QLatin1String("code")) {
-            if (!isStrictPinDigits(*val)) { return std::nullopt; }
+            const bool fourToEightDigits =
+                val->size() >= 4U && val->size() <= 8U &&
+                std::all_of(val->begin(), val->end(), [](char c) { return c >= '0' && c <= '9'; });
+            if (!fourToEightDigits) { return std::nullopt; }
             link.pin = *val;
         } else if (key == QLatin1String("protocol") || key == QLatin1String("transport")) {
             const std::string p = QString::fromStdString(*val).toLower().toStdString();
