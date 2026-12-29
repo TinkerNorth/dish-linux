@@ -470,7 +470,7 @@ void ConnectionsViewModel::requestReversePairing(const QString& serverId) {
 
 void ConnectionsViewModel::cancelReversePairing() {
     if (testMode_) {
-        testReversePairing_[QStringLiteral("phase")] = QStringLiteral("idle");
+        testReversePairing_ = projectReversePairing(nullptr);
         Q_EMIT reversePairingChanged();
     } else if (deps_.wifi != nullptr) {
         deps_.wifi->cancelReversePairing();
@@ -479,7 +479,7 @@ void ConnectionsViewModel::cancelReversePairing() {
 
 void ConnectionsViewModel::abandonPairing(const QString& serverId) {
     if (testMode_) {
-        testReversePairing_[QStringLiteral("phase")] = QStringLiteral("idle");
+        testReversePairing_ = projectReversePairing(nullptr);
         Q_EMIT reversePairingChanged();
     } else if (deps_.wifi != nullptr) {
         deps_.wifi->abandonPairing(serverId);

@@ -6,6 +6,7 @@
 // backed by temp-directory stores (retiring the 1,924-line hand-rolled fake
 // QmlFlowApp). Runs under QT_QPA_PLATFORM=offscreen + QT_QUICK_BACKEND=software.
 
+#include "Models/Models.h"
 #include "UI/Theme.h"
 #include "core/model/Protocol.h"
 #include "core/screen/StreamQuickSettings.h"
@@ -265,6 +266,15 @@ class QmlTestAppRoot final : public QObject {
         play_.clearTestOverrides();
         library_.clearTestOverrides();
         streamSettings_.clearTestOverrides();
+
+        dish::models::ControllerSlot defaultPad;
+        defaultPad.id = QStringLiteral("pad-1");
+        defaultPad.name = QStringLiteral("DualSense");
+        defaultPad.vendorId = 0x054c;
+        defaultPad.productId = 0x0ce6;
+        defaultPad.bindable = true;
+        defaultPad.pathSupported = true;
+        controllers_.applySlotsState(QList<dish::models::ControllerSlot>{defaultPad});
 
         dish::screen::DisplayProbeSnapshot probe;
         probe.width = 2560;

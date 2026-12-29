@@ -282,8 +282,11 @@ Kit.ContentDialog {
 
                     Label {
                         anchors.centerIn: parent
-                        text: reverseCell.index < App.connections.reversePairing.pin.length
-                              ? App.connections.reversePairing.pin.charAt(reverseCell.index) : ""
+                        text: {
+                            const pin = App.connections.reversePairing.pin || "";
+                            return reverseCell.index < pin.length ? pin.charAt(reverseCell.index)
+                                                                  : "";
+                        }
                         color: Theme.primary
                         font.family: Tokens.monoFamily
                         font.pixelSize: Tokens.textHero

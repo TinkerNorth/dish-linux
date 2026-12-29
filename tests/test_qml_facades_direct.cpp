@@ -67,7 +67,7 @@ TEST_CASE("PlayOverlayController and PlayInputViewModel operate cleanly without 
     CHECK_FALSE(overlay.commandOverlayOpen());
 
     CHECK(overlay.handleBack(QStringLiteral("gamepadBack"), true) ==
-          QStringLiteral("returnedToOverlay"));
+          QStringLiteral("poppedToOverlay"));
     CHECK(overlay.commandOverlayOpen());
 
     overlay.toggleChromeChord();
