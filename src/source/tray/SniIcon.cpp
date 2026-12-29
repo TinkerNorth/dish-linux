@@ -3,7 +3,7 @@
 
 #include "source/tray/SniIcon.h"
 
-#include "core/util/Endian.h"
+#include "core/Bits.h"
 
 #include <QLatin1String>
 #include <QStringLiteral>
@@ -61,7 +61,7 @@ SniIconPixmap toSniPixmap(const QImage& source) {
     qsizetype offset = 0;
     for (int y = 0; y < pixmap.height; ++y) {
         for (int x = 0; x < pixmap.width; ++x) {
-            util::putU32Be(out + offset, static_cast<std::uint32_t>(image.pixel(x, y)));
+            bits::storeBe32(out + offset, static_cast<std::uint32_t>(image.pixel(x, y)));
             offset += 4;
         }
     }

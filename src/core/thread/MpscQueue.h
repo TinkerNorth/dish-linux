@@ -84,6 +84,13 @@ template <typename T, std::size_t Capacity> class MpscQueue {
         return cell.sequence.load(std::memory_order_seq_cst) != pos + 1;
     }
 
+    // True when at least one producer has claimed a slot (possibly mid-fill)
+    // that the consumer has not yet dequeued.
+    bool hasPending() const noexcept {
+        return enqueuePos_.value.load(std::memory_order_acquire) !=
+               dequeuePos_.value.load(std::memory_order_relaxed);
+    }
+
     std::uint64_t dropped() const noexcept {
         return dropped_.value.load(std::memory_order_relaxed);
     }

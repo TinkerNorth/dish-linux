@@ -38,6 +38,10 @@ TEST_CASE("bits: stores split a word into its bytes, top bit included", "[bits]"
     CHECK(half == std::array<std::uint8_t, 2>{0xFF, 0x80});
     bits::storeBe16(half.data(), 0x80FFU);
     CHECK(half == std::array<std::uint8_t, 2>{0x80, 0xFF});
+    std::array<std::uint8_t, 8> wide{};
+    bits::storeBe64(wide.data(), 0x0123456789ABCDEFULL);
+    CHECK(wide == std::array<std::uint8_t, 8>{0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF});
+    CHECK(bits::loadBe64(wide.data()) == 0x0123456789ABCDEFULL);
 }
 
 TEST_CASE("bits: the signed view is the two's-complement reading", "[bits]") {

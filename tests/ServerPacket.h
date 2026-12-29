@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include "core/util/Endian.h"
+#include "core/Bits.h"
 #include "core/wire/SessionCrypto.h"
 
 #include <array>
@@ -29,16 +29,16 @@ inline std::vector<std::uint8_t> sealServerPacket(const std::array<std::uint8_t,
                                                   const std::vector<std::uint8_t>& body,
                                                   std::uint32_t counter) {
     std::vector<std::uint8_t> inner(kServerPacketInnerHeaderBytes + body.size());
-    util::putU16Be(inner.data(), msgType);
-    util::putU16Be(inner.data() + 2, static_cast<std::uint16_t>(body.size()));
+    bits::storeBe16(inner.data(), msgType);
+    bits::storeBe16(inner.data() + 2, static_cast<std::uint16_t>(body.size()));
     if (!body.empty()) {
         std::memcpy(inner.data() + kServerPacketInnerHeaderBytes, body.data(), body.size());
     }
 
     std::vector<std::uint8_t> pkt(kServerPacketHeaderBytes + inner.size() + kServerPacketTagBytes);
     std::memcpy(pkt.data(), token.data(), token.size());
-    util::putU32Be(pkt.data() + token.size(), counter);
-    const std::uint32_t tokenBe = util::readU32Be(token.data());
+    bits::storeBe32(pkt.data() + token.size(), counter);
+    const std::uint32_t tokenBe = bits::loadBe32(token.data());
     unsigned long long sealedLen = 0;
     const bool sealed =
         wire::encryptPacket(key.data(), wire::kDirServerToClient, counter, tokenBe, inner.data(),

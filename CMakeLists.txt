@@ -262,10 +262,8 @@ set(DISH_PURE_CORE_SOURCES
     src/architecture/Repository.h
     src/architecture/TrackedMutex.h
     src/core/AsyncState.h
-    src/core/util/AtomicCounter.h
     src/core/util/Hex.h
     src/core/util/Hex.cpp
-    src/core/util/Endian.h
     src/core/wire/SessionCrypto.h
     src/core/wire/SessionCrypto.cpp
     src/core/wire/HttpFraming.h
