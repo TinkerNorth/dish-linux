@@ -1136,6 +1136,8 @@ void MoonlightSession::teardown() {
         control_->setDiscardSockets(-1, -1);
     }
     stopMediaPipeline();
+    frameExchange_ = nullptr;
+    playMode_ = false;
     if (rtsp_) { rtsp_->close(); }
     if (rtpPingTimer_ != nullptr) { rtpPingTimer_->stop(); }
     if (rtpVideoFd_ >= 0) {

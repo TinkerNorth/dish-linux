@@ -461,7 +461,7 @@ bool ScreenSessionRegistry::tickTransientTimeouts(const QString& activeVideoConn
         };
         const auto outcome = dish::screen::evaluateScreenTransientTimers(timers, now);
         if (!outcome.anyChanged()) { continue; }
-        if (outcome.closingTimedOut) {
+        if (outcome.closingTimedOut && record.closingAppId.has_value()) {
             const QString timedOutId = *record.closingAppId;
             record.closingAppId.reset();
             if (!activeVideoConnId.isEmpty() && activeVideoConnId == it.key()) {

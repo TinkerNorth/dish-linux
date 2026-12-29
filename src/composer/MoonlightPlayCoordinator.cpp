@@ -76,7 +76,7 @@ bool MoonlightPlayCoordinator::startPlay(const QString& hostUuid, const QString&
     if (ok) {
         activeHostUuid_ = hostUuid;
         activeAppId_ = appId;
-        activeAppName_ = resolvedName;
+        activeAppName_ = std::move(resolvedName);
     } else {
         activeHostUuid_.clear();
         activeAppId_.clear();

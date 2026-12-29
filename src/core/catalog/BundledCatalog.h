@@ -99,7 +99,7 @@ inline std::optional<std::vector<std::string_view>> typeFeatureSlugs(std::string
 
 // An id outside the bundled range degrades to the xbox360 set, the least-capable baseline.
 inline std::vector<std::string_view> typeFeatureSlugsById(int typeId) {
-    const std::vector<std::string_view> floor =
+    std::vector<std::string_view> floor =
         typeFeatureSlugs(kSlugXbox360).value_or(std::vector<std::string_view>{});
     switch (typeId) {
     case proto::kControllerTypePlayStation:

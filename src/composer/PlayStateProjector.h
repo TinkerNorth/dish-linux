@@ -72,7 +72,7 @@ dish::screen::HostPipelineDecision
 buildHostPipelineDecision(const net::WifiConnectionManager* wifi, const QString& connectionId,
                           const ScreenPcRecord* rec, const dish::screen::ScreenSnapshot& snap);
 
-void fillSatellitePcRecordView(PcRecordView& out, const net::WifiConnectionManager* wifi,
+void fillSatellitePcRecordView(PcRecordView& v, const net::WifiConnectionManager* wifi,
                                const QString& id, const QString& name, const QString& address,
                                bool live, const ScreenPcRecord* rec,
                                const std::string& viewerTagHex,

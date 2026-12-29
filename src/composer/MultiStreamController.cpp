@@ -89,6 +89,7 @@ MultiStreamController::MultiStreamController(net::WifiConnectionManager* wifi,
 MultiStreamController::~MultiStreamController() {
     housekeepingTimer_.stop();
     shutdown();
+    if (moonlightPlay_ != nullptr) { moonlightPlay_->stopPlay(/*clearExchange=*/false); }
     if (executor_ != nullptr) { executor_->clearCallbacks(); }
     if (reconciler_ != nullptr) { reconciler_->clearCallbacks(); }
     if (media_ != nullptr) {
@@ -425,35 +426,39 @@ void MultiStreamController::applyScreenResponseForTest(const QString& connection
                                    act != nullptr && act->hasVideo);
 }
 
-void MultiStreamController::refreshMultiStreamState(const QString& id) {
-    registry_->refreshMultiStreamState(id, uiAcceptLanguage());
+void MultiStreamController::refreshMultiStreamState(const QString& connectionId) {
+    registry_->refreshMultiStreamState(connectionId, uiAcceptLanguage());
 }
-void MultiStreamController::joinExistingStream(const QString& id, const QString& target) {
-    executor_->joinExistingStream(id, target);
+void MultiStreamController::joinExistingStream(const QString& connectionId,
+                                               const QString& streamOrDisplayId) {
+    executor_->joinExistingStream(connectionId, streamOrDisplayId);
 }
-void MultiStreamController::createVirtualStream(const QString& id, const QString& appId) {
-    executor_->createVirtualStream(id, appId);
+void MultiStreamController::createVirtualStream(const QString& connectionId, const QString& appId) {
+    executor_->createVirtualStream(connectionId, appId);
 }
-void MultiStreamController::createStreamOnPhysicalDisplay(const QString& id, const QString& disp,
+void MultiStreamController::createStreamOnPhysicalDisplay(const QString& connectionId,
+                                                          const QString& displayId,
                                                           const QString& appId) {
-    executor_->createStreamOnPhysicalDisplay(id, disp, appId);
+    executor_->createStreamOnPhysicalDisplay(connectionId, displayId, appId);
 }
-void MultiStreamController::takeOverStream(const QString& id, const QString& sid,
+void MultiStreamController::takeOverStream(const QString& connectionId, const QString& streamId,
                                            const QString& appId) {
-    executor_->takeOverStream(id, sid, appId);
+    executor_->takeOverStream(connectionId, streamId, appId);
 }
-void MultiStreamController::leaveMultiStream(const QString& id, bool stopApp) {
-    executor_->leaveMultiStream(id, stopApp);
+void MultiStreamController::leaveMultiStream(const QString& connectionId, bool stopApp) {
+    executor_->leaveMultiStream(connectionId, stopApp);
 }
-void MultiStreamController::setStreamInputPolicy(const QString& id, const QString& sid,
-                                                 const QString& devId, const QString& policy) {
-    executor_->setStreamInputPolicy(id, sid, devId, policy);
+void MultiStreamController::setStreamInputPolicy(const QString& connectionId,
+                                                 const QString& streamId,
+                                                 const QString& targetDeviceId,
+                                                 const QString& policy) {
+    executor_->setStreamInputPolicy(connectionId, streamId, targetDeviceId, policy);
 }
-void MultiStreamController::setRosterPanicMute(const QString& id, bool muted) {
-    executor_->setRosterPanicMute(id, muted);
+void MultiStreamController::setRosterPanicMute(const QString& connectionId, bool muted) {
+    executor_->setRosterPanicMute(connectionId, muted);
 }
-void MultiStreamController::setCastOverlay(const QString& id, const QString& mode) {
-    cast_->setCastOverlay(id, mode);
+void MultiStreamController::setCastOverlay(const QString& connectionId, const QString& mode) {
+    cast_->setCastOverlay(connectionId, mode);
 }
 void MultiStreamController::playApp(const QString& id, const QString& appId) {
     executor_->playApp(id, appId);

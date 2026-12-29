@@ -13,7 +13,7 @@ namespace dish::source::system {
 namespace {
 
 QVariant unwrapPortalVariant(const QDBusVariant& raw) {
-    const QVariant outer = raw.variant();
+    QVariant outer = raw.variant();
     if (outer.canConvert<QDBusVariant>()) { return outer.value<QDBusVariant>().variant(); }
     return outer;
 }

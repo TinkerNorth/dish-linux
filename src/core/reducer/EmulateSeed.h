@@ -36,7 +36,7 @@ inline std::string vidPidKey(int vendorId, int productId) {
     buf[6] = kHex[(pid >> 8U) & 0xFU];
     buf[7] = kHex[(pid >> 4U) & 0xFU];
     buf[8] = kHex[pid & 0xFU];
-    return std::string(buf.data(), buf.size());
+    return {buf.data(), buf.size()};
 }
 
 inline bool emulatesMatches(const catalog::CatalogEmulatesFact& hint, std::string_view sdlTypeSlug,
