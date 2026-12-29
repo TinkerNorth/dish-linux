@@ -8,21 +8,7 @@
 #include "core/model/Protocol.h"
 #include "core/screen/MediaCrypto.h"
 #include "core/screen/ScreenDecisions.h"
-#include "source/screen/ScreenAudioOutput.h"
-#include "source/screen/ScreenMediaSocket.h"
-#include "source/screen/WaylandVideoHints.h"
 #include "source/store/StreamQuickSettingsStore.h"
-
-#include <QCoreApplication>
-#include <QDir>
-#include <QGuiApplication>
-#include <QHostAddress>
-#include <QMetaObject>
-#include <QNetworkInterface>
-
-#include <arpa/inet.h>
-#include <sys/socket.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <chrono>
@@ -39,39 +25,6 @@ std::int64_t steadyNowMs() noexcept {
     return std::chrono::duration_cast<std::chrono::milliseconds>(
                std::chrono::steady_clock::now().time_since_epoch())
         .count();
-}
-
-QString detectLinkTypeForPeer(const QString& peerIp) {
-    const auto peer = source::screen::makeIpv4Peer(peerIp.toStdString(), proto::kDefaultScreenPort);
-    if (!peer.has_value()) { return QStringLiteral("wifi"); }
-
-    const int probeSock = ::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, IPPROTO_UDP);
-    if (probeSock < 0) { return QStringLiteral("wifi"); }
-    QHostAddress localAddr;
-    if (::connect(probeSock, reinterpret_cast<const sockaddr*>(&*peer), sizeof(*peer)) == 0) {
-        sockaddr_in local{};
-        socklen_t len = sizeof(local);
-        if (::getsockname(probeSock, reinterpret_cast<sockaddr*>(&local), &len) == 0) {
-            localAddr = QHostAddress(ntohl(local.sin_addr.s_addr));
-        }
-    }
-    ::close(probeSock);
-    if (localAddr.isNull()) { return QStringLiteral("wifi"); }
-
-    const QList<QNetworkInterface> ifaces = QNetworkInterface::allInterfaces();
-    for (const QNetworkInterface& iface : ifaces) {
-        for (const QNetworkAddressEntry& entry : iface.addressEntries()) {
-            if (entry.ip() != localAddr) { continue; }
-            const bool hasWirelessDir =
-                QDir(QStringLiteral("/sys/class/net/%1/wireless").arg(iface.name())).exists();
-            if (hasWirelessDir || iface.type() == QNetworkInterface::Wifi) {
-                return QStringLiteral("wifi");
-            }
-            if (iface.type() == QNetworkInterface::Ethernet) { return QStringLiteral("ethernet"); }
-            return QStringLiteral("wifi");
-        }
-    }
-    return QStringLiteral("wifi");
 }
 
 void clearVideoFields(dish::screen::StreamSettingsOverride& ov) noexcept {
@@ -122,100 +75,52 @@ void mergeAudioFields(dish::screen::StreamSettingsOverride& dst,
 
 AudioVideoSettingsController::AudioVideoSettingsController(
     net::WifiConnectionManager* wifi, source::StreamQuickSettingsStore* store,
-    const source::screen::VideoCapabilities* videoCaps, QObject* parent)
-    : QObject(parent), wifi_(wifi), store_(store), videoCaps_(videoCaps) {
-    if (auto* guiApp = qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
-        QObject::connect(guiApp, &QGuiApplication::screenAdded, this, [this](QScreen* scr) {
-            hookScreenSignals(scr);
-            onDisplayTopologyChanged();
-        });
-        QObject::connect(guiApp, &QGuiApplication::screenRemoved, this, [this](QScreen* scr) {
-            if (activePlayScreen_.data() == scr) { activePlayScreen_.clear(); }
-            onDisplayTopologyChanged();
-        });
-        QObject::connect(guiApp, &QGuiApplication::primaryScreenChanged, this,
-                         [this](QScreen* scr) {
-                             hookScreenSignals(scr);
-                             onDisplayTopologyChanged();
-                         });
-        for (QScreen* scr : QGuiApplication::screens()) { hookScreenSignals(scr); }
+    const source::screen::VideoCapabilities* videoCaps, QObject* parent,
+    source::system::IDisplayTopologyPort* displayTopology,
+    source::network::LinkTypeProbeFn linkProbe,
+    source::screen::AudioOutputProbeSource::ProbeFn audioProbeFn)
+    : QObject(parent), wifi_(wifi), store_(store), videoCaps_(videoCaps),
+      ownedDisplayTopology_(displayTopology == nullptr
+                                ? std::make_unique<source::system::DisplayTopologySource>()
+                                : nullptr),
+      displayTopology_(displayTopology != nullptr ? displayTopology : ownedDisplayTopology_.get()),
+      linkProbe_(linkProbe
+                     ? std::move(linkProbe)
+                     : source::network::LinkTypeProbeFn(&source::network::detectLinkTypeForPeer)),
+      audioProbe_(nullptr, std::move(audioProbeFn)) {
+    if (displayTopology_ != nullptr) {
+        QObject::connect(displayTopology_, &source::system::IDisplayTopologyPort::topologyChanged,
+                         this, &AudioVideoSettingsController::onDisplayTopologyChanged);
     }
 
-    // DESK-EDGE-17: wire Wayland persistent wp_color_management_output_v1
-    // `image_description_changed` callback to refresh display capabilities.
-    QPointer<AudioVideoSettingsController> selfPtr(this);
-    source::screen::setDisplayCapabilitiesChangedCallback([selfPtr]() {
-        if (selfPtr != nullptr) { selfPtr->onDisplayTopologyChanged(); }
-    });
-
     // DESK-EDGE-09: run bounded (<= 250 ms) PipeWire default-sink probe off
-    // the GUI thread so startup and viewer offers know the endpoint's default
-    // channel layout without ever blocking the UI event loop.
+    // the GUI thread with instant (< 1 ms) teardown cancellation (H7).
+    QObject::connect(&audioProbe_, &source::screen::AudioOutputProbeSource::probeChanged, this,
+                     &AudioVideoSettingsController::streamSettingsChanged);
     refreshAudioOutputProbeAsync();
 }
 
-AudioVideoSettingsController::~AudioVideoSettingsController() {
-    probeCancelled_.store(true, std::memory_order_release);
-    source::screen::setDisplayCapabilitiesChangedCallback({});
-    if (audioProbeThread_.joinable()) { audioProbeThread_.join(); }
-}
+AudioVideoSettingsController::~AudioVideoSettingsController() { audioProbe_.cancelAndJoin(); }
 
-void AudioVideoSettingsController::refreshAudioOutputProbeAsync() {
-    if (audioProbeThread_.joinable()) { audioProbeThread_.join(); }
-    probeCancelled_.store(false, std::memory_order_release);
-    QPointer<AudioVideoSettingsController> selfPtr(this);
-    audioProbeThread_ = std::thread([this, selfPtr]() {
-        const DishPipeWireSinkInfo info =
-            source::screen::ScreenAudioOutput::probeDefaultOutputSink(250U);
-        if (probeCancelled_.load(std::memory_order_acquire) || !info.valid) { return; }
-        const int ch =
-            (info.channels == 8U || info.channels == 6U) ? static_cast<int>(info.channels) : 2;
-        const QString desc = QString::fromUtf8(info.description);
-        QMetaObject::invokeMethod(
-            this,
-            [selfPtr, ch, desc]() {
-                auto* const self = selfPtr.data();
-                if (self == nullptr) { return; }
-                const bool changed =
-                    self->probedAudioChannels_ != ch || self->probedAudioOutputName_ != desc;
-                self->probedAudioChannels_ = ch;
-                self->probedAudioOutputName_ = desc;
-                if (changed) { Q_EMIT self->streamSettingsChanged(); }
-            },
-            Qt::QueuedConnection);
-    });
-}
-
-void AudioVideoSettingsController::hookScreenSignals(QScreen* screen) {
-    if (screen == nullptr) { return; }
-    QObject::connect(screen, &QScreen::refreshRateChanged, this,
-                     &AudioVideoSettingsController::onDisplayTopologyChanged, Qt::UniqueConnection);
-    QObject::connect(screen, &QScreen::geometryChanged, this,
-                     &AudioVideoSettingsController::onDisplayTopologyChanged, Qt::UniqueConnection);
-}
+void AudioVideoSettingsController::refreshAudioOutputProbeAsync() { audioProbe_.refreshAsync(); }
 
 void AudioVideoSettingsController::onDisplayTopologyChanged() {
-    source::screen::invalidateDisplayColorProbeCache();
     Q_EMIT displayCapabilitiesChanged();
     Q_EMIT streamSettingsChanged();
 }
 
-void AudioVideoSettingsController::setActivePlayScreen(QScreen* screen) {
-    if (activePlayScreen_.data() == screen) { return; }
-    activePlayScreen_ = screen;
-    hookScreenSignals(screen);
-    onDisplayTopologyChanged();
+void AudioVideoSettingsController::setActivePlayScreen(QObject* screenObj) {
+    if (displayTopology_ != nullptr) { displayTopology_->setActiveScreenObject(screenObj); }
+}
+
+QObject* AudioVideoSettingsController::activePlayScreen() const noexcept {
+    return displayTopology_ != nullptr ? displayTopology_->activeScreenObject() : nullptr;
 }
 
 dish::screen::DisplayProbeSnapshot AudioVideoSettingsController::currentDisplayProbe() const {
-    const source::screen::DisplayColorProbeInfo probe =
-        source::screen::probeDisplayColorForScreen(activePlayScreen_.data());
-    dish::screen::DisplayProbeSnapshot snap;
-    snap.width = probe.width;
-    snap.height = probe.height;
-    snap.refreshHz = probe.refreshHz;
-    snap.hdr10 = probe.hdr10;
-    snap.maxLuminanceNits = probe.maxLuminanceNits;
+    dish::screen::DisplayProbeSnapshot snap = displayTopology_ != nullptr
+                                                  ? displayTopology_->probeCurrentDisplay()
+                                                  : dish::screen::DisplayProbeSnapshot{};
     if (videoCaps_ != nullptr) {
         snap.av1Supported = videoCaps_->supports(source::screen::VideoCodecId::Av1);
         snap.hevcSupported = videoCaps_->supports(source::screen::VideoCodecId::Hevc);
@@ -229,8 +134,8 @@ dish::screen::DisplayProbeSnapshot AudioVideoSettingsController::currentDisplayP
             }
         }
     }
-    snap.maxAudioChannels =
-        (probedAudioChannels_ == 8 || probedAudioChannels_ == 6) ? probedAudioChannels_ : 2;
+    const int probedCh = audioProbe_.channels();
+    snap.maxAudioChannels = (probedCh == 8 || probedCh == 6) ? probedCh : 2;
     return snap;
 }
 
@@ -567,7 +472,7 @@ AudioVideoSettingsController::buildViewerOffer(const QString& connectionId, int 
     }
     // ERR-WIRE-01 / AUD-6: always advertise maxChannels=8 + probed endpoint
     // preferredChannels + top-level liveAudioSwitch=true.
-    const auto audioOffer = reducer::buildViewerAudioOffer(probedAudioChannels_);
+    const auto audioOffer = reducer::buildViewerAudioOffer(audioProbe_.channels());
     offer.audio.codecs = QStringList{QStringLiteral("opus")};
     offer.audio.maxChannels = audioOffer.maxChannels;
     offer.audio.preferredChannels = audioOffer.preferredChannels;
@@ -582,10 +487,12 @@ AudioVideoSettingsController::buildViewerOffer(const QString& connectionId, int 
     offer.display.maxLuminanceNits = display.maxLuminanceNits;
 
     offer.link = QStringLiteral("wifi");
-    if (wifi_ != nullptr) {
-        if (const auto* conn = wifi_->get(connectionId)) {
-            offer.link = detectLinkTypeForPeer(conn->server().ip);
+    if (linkProbe_) {
+        QString peerIp;
+        if (wifi_ != nullptr) {
+            if (const auto* conn = wifi_->get(connectionId)) { peerIp = conn->server().ip; }
         }
+        offer.link = linkProbe_(peerIp);
     }
     return offer;
 }

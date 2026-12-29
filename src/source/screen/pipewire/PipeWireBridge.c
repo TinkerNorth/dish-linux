@@ -413,6 +413,40 @@ static void on_probe_core_error(void* data, uint32_t id, int seq, int res, const
     if (probe != NULL) { probe->api->mainLoopQuit(probe->loop); }
 }
 
+struct DishPipeWireProbeCancel {
+    pthread_mutex_t mtx;
+    bool cancelled;
+    struct pw_loop* loop;
+    struct spa_source* wakeEvent;
+};
+
+DishPipeWireProbeCancel* dish_pw_probe_cancel_create(void) {
+    DishPipeWireProbeCancel* c =
+        (DishPipeWireProbeCancel*)calloc(1U, sizeof(DishPipeWireProbeCancel));
+    if (c == NULL) { return NULL; }
+    if (pthread_mutex_init(&c->mtx, NULL) != 0) {
+        free(c);
+        return NULL;
+    }
+    return c;
+}
+
+void dish_pw_probe_cancel_signal(DishPipeWireProbeCancel* cancel) {
+    if (cancel == NULL) { return; }
+    pthread_mutex_lock(&cancel->mtx);
+    cancel->cancelled = true;
+    if (cancel->loop != NULL && cancel->wakeEvent != NULL) {
+        pw_loop_signal_event(cancel->loop, cancel->wakeEvent);
+    }
+    pthread_mutex_unlock(&cancel->mtx);
+}
+
+void dish_pw_probe_cancel_destroy(DishPipeWireProbeCancel* cancel) {
+    if (cancel == NULL) { return; }
+    pthread_mutex_destroy(&cancel->mtx);
+    free(cancel);
+}
+
 static void on_probe_timeout(void* data, uint64_t expirations) {
     (void)expirations;
     DishPwSinkProbe* probe = (DishPwSinkProbe*)data;
@@ -422,17 +456,29 @@ static void on_probe_timeout(void* data, uint64_t expirations) {
     }
 }
 
+static void on_probe_cancel(void* data, uint64_t count) {
+    (void)count;
+    DishPwSinkProbe* probe = (DishPwSinkProbe*)data;
+    if (probe != NULL) { probe->api->mainLoopQuit(probe->loop); }
+}
+
 // Cold-open bounded (<= 250 ms) sink probe (runs strictly off GUI and RT
 // threads): queries PipeWire's default.audio.sink metadata global (falling back
 // to highest priority.session only if metadata is unavailable) to resolve the
 // active output device name, channel count, and removable-headphone flag.
 static bool probe_default_sink_impl(const PipeWireApi* api, DishPipeWireSinkInfo* outInfo,
-                                    uint32_t timeoutMs) {
+                                    uint32_t timeoutMs, DishPipeWireProbeCancel* cancel) {
     if (outInfo != NULL) {
         memset(outInfo, 0, sizeof(*outInfo));
         outInfo->channels = 2U;
     }
     if (api == NULL || !api->hasRegistryProbe) { return false; }
+    if (cancel != NULL) {
+        pthread_mutex_lock(&cancel->mtx);
+        const bool alreadyCancelled = cancel->cancelled;
+        pthread_mutex_unlock(&cancel->mtx);
+        if (alreadyCancelled) { return false; }
+    }
 
     struct pw_main_loop* loop = api->mainLoopNew(NULL);
     if (loop == NULL) { return false; }
@@ -493,8 +539,30 @@ static bool probe_default_sink_impl(const PipeWireApi* api, DishPipeWireSinkInfo
     }
 
     probe.syncSeq = pw_core_sync(core, PW_ID_CORE, 0);
-    if (probe.syncSeq >= 0) { api->mainLoopRun(loop); }
-
+    struct spa_source* cancelEvent = NULL;
+    bool runLoop = (probe.syncSeq >= 0);
+    bool wasCancelled = false;
+    if (runLoop && cancel != NULL) {
+        cancelEvent = pw_loop_add_event(pwLoop, on_probe_cancel, &probe);
+        pthread_mutex_lock(&cancel->mtx);
+        if (cancel->cancelled) {
+            runLoop = false;
+            wasCancelled = true;
+        } else {
+            cancel->loop = pwLoop;
+            cancel->wakeEvent = cancelEvent;
+        }
+        pthread_mutex_unlock(&cancel->mtx);
+    }
+    if (runLoop) { api->mainLoopRun(loop); }
+    if (cancel != NULL) {
+        pthread_mutex_lock(&cancel->mtx);
+        wasCancelled = wasCancelled || cancel->cancelled;
+        cancel->loop = NULL;
+        cancel->wakeEvent = NULL;
+        pthread_mutex_unlock(&cancel->mtx);
+    }
+    if (cancelEvent != NULL) { pw_loop_destroy_source(pwLoop, cancelEvent); }
     if (timer != NULL) { pw_loop_destroy_source(pwLoop, timer); }
 #if defined(DISH_PW_HAS_METADATA_H)
     if (probe.hasMetadataListener) { spa_hook_remove(&probe.metadataListener); }
@@ -506,6 +574,8 @@ static bool probe_default_sink_impl(const PipeWireApi* api, DishPipeWireSinkInfo
     api->coreDisconnect(core);
     api->contextDestroy(ctx);
     api->mainLoopDestroy(loop);
+
+    if (wasCancelled) { return false; }
 
     const DishPwSinkRecord* chosen = NULL;
     if (probe.defaultSinkName[0] != '\0') {
@@ -537,7 +607,8 @@ static bool probe_default_sink_impl(const PipeWireApi* api, DishPipeWireSinkInfo
     return chosen != NULL;
 }
 
-bool dish_pw_probe_default_sink(DishPipeWireSinkInfo* outInfo, uint32_t timeoutMs) {
+bool dish_pw_probe_default_sink_cancellable(DishPipeWireSinkInfo* outInfo, uint32_t timeoutMs,
+                                            DishPipeWireProbeCancel* cancel) {
     pthread_once(&g_pw_once, init_pipewire_once);
     if (!g_pw_loaded) {
         if (outInfo != NULL) {
@@ -546,7 +617,11 @@ bool dish_pw_probe_default_sink(DishPipeWireSinkInfo* outInfo, uint32_t timeoutM
         }
         return false;
     }
-    return probe_default_sink_impl(&g_pw_api, outInfo, timeoutMs);
+    return probe_default_sink_impl(&g_pw_api, outInfo, timeoutMs, cancel);
+}
+
+bool dish_pw_probe_default_sink(DishPipeWireSinkInfo* outInfo, uint32_t timeoutMs) {
+    return dish_pw_probe_default_sink_cancellable(outInfo, timeoutMs, NULL);
 }
 
 static void on_pw_process(void* userdata) {
@@ -653,7 +728,7 @@ open_stream_impl(DishPipeWirePullFn pullFn, DishPipeWireDeviceLostFn deviceLostF
     self->channels = ch;
 
     DishPipeWireSinkInfo probed;
-    probe_default_sink_impl(&self->api, &probed, 250U);
+    probe_default_sink_impl(&self->api, &probed, 250U, NULL);
     self->routedToHeadphones = probed.isRemovableHeadphone;
     if (outSinkInfo != NULL) { *outSinkInfo = probed; }
     atomic_init(&self->closing, false);
@@ -770,5 +845,21 @@ void dish_pw_stream_close(DishPipeWireStream* stream) {
     stream->api.loopDestroy(stream->loop);
     free(stream);
 }
+
+#else
+
+struct DishPipeWireProbeCancel {
+    bool cancelled;
+};
+
+DishPipeWireProbeCancel* dish_pw_probe_cancel_create(void) {
+    return (DishPipeWireProbeCancel*)calloc(1U, sizeof(DishPipeWireProbeCancel));
+}
+
+void dish_pw_probe_cancel_signal(DishPipeWireProbeCancel* cancel) {
+    if (cancel != NULL) { cancel->cancelled = true; }
+}
+
+void dish_pw_probe_cancel_destroy(DishPipeWireProbeCancel* cancel) { free(cancel); }
 
 #endif

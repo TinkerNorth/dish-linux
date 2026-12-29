@@ -5,7 +5,7 @@
 // accel +/-4 g both map onto +/-32767. The conversions run in float, but every
 // anchor below lands on an exact integer after std::lround.
 
-#include "Input/SdlMotionConvert.h"
+#include "core/input/SdlMotionConvert.h"
 
 #include <catch2/catch_test_macros.hpp>
 

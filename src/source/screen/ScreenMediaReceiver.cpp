@@ -3,7 +3,7 @@
 
 #include "source/screen/ScreenMediaReceiver.h"
 
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 
 #include <pthread.h>
 #include <sys/socket.h>

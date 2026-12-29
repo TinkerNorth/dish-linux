@@ -8927,43 +8927,6 @@
     </message>
 </context>
 <context>
-    <name>dish::composer::BackgroundCoordinator</name>
-    <message>
-        <source>Dish is still running</source>
-        <translation>Dish läuft noch</translation>
-    </message>
-    <message>
-        <source>Controllers keep streaming. Quit from the tray icon.</source>
-        <translation>Controller streamen weiter. Beenden geht über das Taskleistensymbol.</translation>
-    </message>
-    <message>
-        <source>Start Dish in the background when you sign in so controllers can stream without opening the window.</source>
-        <translation>Dish beim Anmelden im Hintergrund starten, damit Controller streamen können, ohne das Fenster zu öffnen.</translation>
-    </message>
-    <message numerus="yes">
-        <source>Streaming · %n controller(s)</source>
-        <translation>
-            <numerusform>Streaming · %n Controller</numerusform>
-            <numerusform>Streaming · %n Controller</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Sound on %1</source>
-        <translation>Ton auf %1</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n PC(s) online</source>
-        <translation>
-            <numerusform>%n PC online</numerusform>
-            <numerusform>%n PCs online</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Running in background</source>
-        <translation>Läuft im Hintergrund</translation>
-    </message>
-</context>
-<context>
     <name>dish::net::PairingOutcome</name>
     <message>
         <source>Server unreachable</source>
@@ -9648,6 +9611,43 @@
     <message>
         <source>Flatpak sandbox blocked Steam access. Run: flatpak override --user --filesystem=xdg-data/Steam:rw com.tinkernorth.Dish</source>
         <translation>Die Flatpak-Sandbox hat den Zugriff auf Steam blockiert. Ausführen: flatpak override --user --filesystem=xdg-data/Steam:rw com.tinkernorth.Dish</translation>
+    </message>
+</context>
+<context>
+    <name>dish::ui::DesktopShellCopy</name>
+    <message>
+        <source>Dish is still running</source>
+        <translation>Dish läuft noch</translation>
+    </message>
+    <message>
+        <source>Controllers keep streaming. Quit from the tray icon.</source>
+        <translation>Controller streamen weiter. Beenden geht über das Taskleistensymbol.</translation>
+    </message>
+    <message>
+        <source>Start Dish in the background when you sign in so controllers can stream without opening the window.</source>
+        <translation>Dish beim Anmelden im Hintergrund starten, damit Controller streamen können, ohne das Fenster zu öffnen.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Streaming · %n controller(s)</source>
+        <translation>
+            <numerusform>Streaming · %n Controller</numerusform>
+            <numerusform>Streaming · %n Controller</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Sound on %1</source>
+        <translation>Ton auf %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n PC(s) online</source>
+        <translation>
+            <numerusform>%n PC online</numerusform>
+            <numerusform>%n PCs online</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Running in background</source>
+        <translation>Läuft im Hintergrund</translation>
     </message>
 </context>
 </TS>

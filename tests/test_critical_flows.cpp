@@ -19,7 +19,7 @@
 #include "ManagerRig.h"
 
 #include "Network/WifiConnectionManager.h"
-#include "Util/Hex.h"
+#include "core/util/Hex.h"
 #include "core/screen/ScreenDecisions.h"
 #include "core/screen/ViewerIdentity.h"
 #include "source/notification/DishNotifications.h"

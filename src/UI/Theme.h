@@ -6,6 +6,8 @@
 #pragma once
 
 #include "UI/DishTokens.h"
+#include "core/model/Appearance.h"
+#include "core/model/WindowBounds.h"
 
 #include <QColor>
 #include <QMetaType>
@@ -89,7 +91,10 @@ struct ThemePalette {
     DishTokens::Shadows shadows;
 };
 
-enum class Appearance : std::uint8_t { Dark, Light };
+static_assert(kWindowMinWidth == DishTokens::Layout::windowMinWidth,
+              "WindowBounds.h must match DishTokens::Layout::windowMinWidth");
+static_assert(kWindowMinHeight == DishTokens::Layout::windowMinHeight,
+              "WindowBounds.h must match DishTokens::Layout::windowMinHeight");
 
 struct BoxMetrics {
     double scale;
@@ -155,12 +160,9 @@ inline WindowSize clampedLaunchWindowSize(int availableWidth, int availableHeigh
     return clampedRestoredWindowSize(0, 0, availableWidth, availableHeight, margin);
 }
 
-// D-94 dedicated Play window content-area constants (16:9).
-inline constexpr int kPlayWindowDefaultWidth = 1280;
-inline constexpr int kPlayWindowDefaultHeight = 720;
-inline constexpr int kPlayWindowMinWidth = 480;
-inline constexpr int kPlayWindowMinHeight = 270;
-inline constexpr double kPlayWindowMaxWorkFraction = 0.85;
+// D-94 dedicated Play window content-area constants (16:9) live in
+// core/model/WindowBounds.h so source/store/UiPreferenceStore does not depend
+// upward on UI/Theme.h.
 
 // D-94 / D-85 Wayland-safe Play window size clamping (size only, never (x, y)):
 // - First open (saved <= 0): 1280x720 scaled down to fit within 85% of the

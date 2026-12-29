@@ -119,13 +119,45 @@ DisplayColorProbeInfo probeDisplayColorForScreen(const QScreen* screen = nullptr
 // topology changes (QGuiApplication::screenAdded/screenRemoved/primaryScreenChanged).
 void invalidateDisplayColorProbeCache() noexcept;
 
-// Registers a GUI-thread callback fired whenever a persistent Wayland
+// RAII subscription token for GUI-thread Wayland output color change events.
+// Multiple independent owners (including parallel unit-test instances) can
+// subscribe simultaneously without clobbering one another's callbacks.
+class DisplayCapsSubscription {
+  public:
+    DisplayCapsSubscription() = default;
+    explicit DisplayCapsSubscription(std::uint64_t id) noexcept : id_(id) {}
+    ~DisplayCapsSubscription();
+
+    DisplayCapsSubscription(const DisplayCapsSubscription&) = delete;
+    DisplayCapsSubscription& operator=(const DisplayCapsSubscription&) = delete;
+    DisplayCapsSubscription(DisplayCapsSubscription&& other) noexcept : id_(other.id_) {
+        other.id_ = 0ULL;
+    }
+    DisplayCapsSubscription& operator=(DisplayCapsSubscription&& other) noexcept {
+        if (this != &other) {
+            reset();
+            id_ = other.id_;
+            other.id_ = 0ULL;
+        }
+        return *this;
+    }
+
+    void reset() noexcept;
+    explicit operator bool() const noexcept { return id_ != 0ULL; }
+
+  private:
+    std::uint64_t id_ = 0ULL;
+};
+
+// Registers a GUI-thread observer fired whenever a persistent Wayland
 // wp_color_management_output_v1 emits `image_description_changed`.
-void setDisplayCapabilitiesChangedCallback(std::function<void()> cb);
+// Destroying the returned subscription unregisters only that observer.
+[[nodiscard]] DisplayCapsSubscription
+addDisplayCapabilitiesChangedObserver(std::function<void()> cb);
 
 // Handles a Wayland wp_color_management_output_v1 `image_description_changed`
-// event: invalidates cached output color probes and invokes the registered
-// display-capabilities callback (also callable directly by unit tests).
+// event: invalidates cached output color probes and notifies all active
+// observers (also callable directly by unit tests).
 void notifyWaylandOutputColorChanged() noexcept;
 
 // Policy helper (DESK-EDGE-17 / DIV-LIN-05): live HDR10 <-> SDR toggles MUST

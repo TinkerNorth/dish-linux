@@ -9,7 +9,7 @@
 
 #include "core/moonlight/MoonlightControlCipher.h"
 
-#include "Util/Hex.h"
+#include "core/util/Hex.h"
 
 #include <catch2/catch_test_macros.hpp>
 

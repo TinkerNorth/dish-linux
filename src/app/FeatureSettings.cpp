@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
-#include "FeatureSettings.h"
+#include "app/FeatureSettings.h"
 #include "repository/AppSettings.h"
 
 #include <QCoreApplication>

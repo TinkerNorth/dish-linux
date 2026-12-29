@@ -7,9 +7,10 @@
 // lifecycle, and static QML/Flatpak invariants.
 
 #include "ScopedThemeState.h"
+#include "UI/DesktopShellCopy.h"
 #include "UI/DishTokens.h"
 #include "UI/Theme.h"
-#include "Util/Hex.h"
+#include "core/util/Hex.h"
 #include "architecture/Observable.h"
 #include "composer/BackgroundCoordinator.h"
 #include "composer/TrayComposer.h"
@@ -388,7 +389,11 @@ TEST_CASE("D-94 Linux SNI tray exposes Sound on <PC> and Stop playing the sound 
     dish::source::BackgroundPreferenceStore prefs(
         std::make_unique<QSettings>(dir.filePath(QStringLiteral("bg.ini")), QSettings::IniFormat));
     FakePortal portal;
-    dish::composer::BackgroundCoordinator coord(&prefs, &tray, nullptr, nullptr, &portal);
+    const dish::composer::BackgroundCopy bgCopy{
+        &dish::ui::DesktopShellCopy::backgroundAutostartReason,
+        &dish::ui::DesktopShellCopy::backgroundPortalStatus,
+        &dish::ui::DesktopShellCopy::backgroundStillRunningNotice};
+    dish::composer::BackgroundCoordinator coord(&prefs, &tray, nullptr, nullptr, &portal, bgCopy);
     int coordStops = 0;
     QObject::connect(&coord, &dish::composer::BackgroundCoordinator::stopScreenSoundRequested,
                      [&] { ++coordStops; });

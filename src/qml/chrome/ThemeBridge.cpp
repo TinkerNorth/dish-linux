@@ -9,7 +9,6 @@
 #include <QAccessibilityHints>
 #endif
 #include <QCoreApplication>
-#include <QDBusConnection>
 #include <QGuiApplication>
 #include <QStyleHints>
 
@@ -30,27 +29,14 @@ const DishTokens::ComponentPalette& darkCinemaComponents() noexcept {
                                           : DishTokens::kDarkComponents;
 }
 
-QVariant unwrapVariant(const QDBusVariant& raw) {
-    const QVariant outer = raw.variant();
-    if (outer.canConvert<QDBusVariant>()) { return outer.value<QDBusVariant>().variant(); }
-    return outer;
-}
-
 } // namespace
 
 ThemeBridge::ThemeBridge(QObject* parent)
-    : QObject(parent), desktopAccent_(dish::ui::detectSystemAccentColor()) {
+    : QObject(parent), portalWatcher_(dish::ui::portalDesktopAvailable(), this),
+      desktopAccent_(dish::ui::detectSystemAccentColor()) {
     dish::ui::setActiveHighContrast(dish::ui::detectSystemHighContrast());
-
-    QDBusConnection bus = QDBusConnection::sessionBus();
-    if (bus.isConnected() && dish::ui::portalDesktopAvailable()) {
-        const bool connected = bus.connect(
-            QStringLiteral("org.freedesktop.portal.Desktop"),
-            QStringLiteral("/org/freedesktop/portal/desktop"),
-            QStringLiteral("org.freedesktop.portal.Settings"), QStringLiteral("SettingChanged"),
-            this, SLOT(onPortalSettingChanged(QString, QString, QDBusVariant)));
-        portalSubscribed_ = connected;
-    }
+    connect(&portalWatcher_, &source::system::DesktopPortalWatcher::settingChanged, this,
+            &ThemeBridge::onPortalSettingChanged);
 
     if (auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
         app->installEventFilter(this);
@@ -259,7 +245,7 @@ void ThemeBridge::applyCachedDesktopPreferences() {
 
 void ThemeBridge::refreshDesktopPreferences() {
     applyCachedDesktopPreferences();
-    if (!portalSubscribed_ && dish::ui::portalDesktopAvailable()) {
+    if (!portalWatcher_.subscribed() && dish::ui::portalDesktopAvailable()) {
         dish::ui::refreshPortalSettingsAsync(this, [this]() { applyCachedDesktopPreferences(); });
     }
 }
@@ -332,10 +318,9 @@ void ThemeBridge::applyPortalSetting(const QString& ns, const QString& key, cons
 }
 
 void ThemeBridge::onPortalSettingChanged(const QString& ns, const QString& key,
-                                         const QDBusVariant& value) {
-    const QVariant unwrapped = unwrapVariant(value);
-    dish::ui::updateCachedPortalSetting(ns, key, unwrapped);
-    applyPortalSetting(ns, key, unwrapped);
+                                         const QVariant& value) {
+    dish::ui::updateCachedPortalSetting(ns, key, value);
+    applyPortalSetting(ns, key, value);
 }
 
 void ThemeBridge::updateEffectiveHighContrast() {

@@ -9,9 +9,8 @@
 
 #include <QHash>
 
-#include <QtConcurrent/QtConcurrent>
-
 #include <algorithm>
+#include <thread>
 
 namespace dish::net {
 
@@ -68,11 +67,13 @@ QString DiscoveryGateway::pinId(const QString& satelliteId, const QString& ip) {
 }
 
 QList<models::DiscoveredServer> DiscoveryGateway::discover(const std::atomic<bool>* cancel) {
-    auto mdnsFuture = QtConcurrent::run(
-        [cancel] { return MdnsDiscovery::discover(MdnsDiscovery::kDefaultTimeoutMs, cancel); });
+    QList<models::DiscoveredServer> mdns;
+    std::thread mdnsThread([&mdns, cancel] {
+        mdns = MdnsDiscovery::discover(MdnsDiscovery::kDefaultTimeoutMs, cancel);
+    });
     const QList<models::DiscoveredServer> beacon =
         LANDiscovery::discover(LANDiscovery::kDefaultPort, LANDiscovery::kDefaultTimeoutMs, cancel);
-    const QList<models::DiscoveredServer> mdns = mdnsFuture.result();
+    mdnsThread.join();
     return mergeDiscovered(beacon, mdns);
 }
 

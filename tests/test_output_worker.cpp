@@ -10,7 +10,7 @@
 
 #include "core/diagnostics/WriteVerdict.h"
 #include "core/input/UsbReportParsers.h"
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 
 #include <catch2/catch_test_macros.hpp>
 

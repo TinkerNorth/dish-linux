@@ -4,7 +4,7 @@
 #include "SatelliteClient.h"
 
 #include "core/Bits.h"
-#include "Util/Endian.h"
+#include "core/util/Endian.h"
 #include "core/wire/SessionCrypto.h"
 #include "source/system/ThreadPriority.h"
 

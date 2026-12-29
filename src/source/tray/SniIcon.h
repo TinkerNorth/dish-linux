@@ -4,7 +4,7 @@
 #pragma once
 
 #include "core/reducer/TrayPresentation.h"
-#include "source/tray/StatusNotifierTrayIcon.h"
+#include "source/tray/SniPixmap.h"
 
 #include <QImage>
 #include <QString>

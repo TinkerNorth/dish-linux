@@ -4,7 +4,7 @@
 // QSettings is injected as a throwaway temp-file store so the test never touches
 // the real user configuration.
 
-#include "FeatureSettings.h"
+#include "app/FeatureSettings.h"
 
 #include <catch2/catch_test_macros.hpp>
 

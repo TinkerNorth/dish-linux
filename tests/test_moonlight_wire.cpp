@@ -9,7 +9,7 @@
 #include "core/moonlight/MoonlightProtocol.h"
 #include "core/moonlight/MoonlightWire.h"
 
-#include "Util/Hex.h"
+#include "core/util/Hex.h"
 
 #include <catch2/catch_test_macros.hpp>
 

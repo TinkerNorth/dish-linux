@@ -6,8 +6,8 @@
 #include "qml/HomeCards.h"
 #include "qml/RenderTokens.h"
 
-#include "AppModel.h"
-#include "FeatureSettings.h"
+#include "app/AppModel.h"
+#include "app/FeatureSettings.h"
 #include "Util/Sandbox.h"
 #include "Input/GamepadInputProcessor.h"
 #include "Input/JoystickMapping.h"
@@ -28,6 +28,7 @@
 #include "core/reducer/FeedbackRouting.h"
 #include "core/reducer/SessionDiagnostics.h"
 #include "UI/CrashReport.h"
+#include "Models/CatalogAdapters.h"
 #include "core/catalog/BundledCatalog.h"
 #include "core/input/Deadzones.h"
 #include "core/input/InputReadout.h"
@@ -68,11 +69,13 @@
 #include "core/diagnostics/UsbHost.h"
 #include "core/input/BluetoothServices.h"
 #include "source/system/BluetoothLinkReader.h"
+#include "source/system/DesktopSettingsLauncher.h"
 #include "source/system/DiagnosticsHandoff.h"
 #include "source/system/PowerStatus.h"
+#include "source/system/UdevRuleProbe.h"
 #include "source/usb/UsbSysfs.h"
 #include "source/audio/SpeakerPlayoutEngine.h"
-#include "SlotRouter.h"
+#include "app/SlotRouter.h"
 #include "UI/Theme.h"
 #include "UI/licenses/LicenseManifest.h"
 
@@ -80,15 +83,11 @@
 #include <QDateTime>
 #include <QClipboard>
 #include <QDesktopServices>
-#include <QFile>
 #include <QGuiApplication>
-#include <QHostInfo>
 #include <QLocale>
 #include <QPointer>
-#include <QProcess>
 #include <QScreen>
 #include <QSet>
-#include <QSettings>
 #include <QStandardPaths>
 #include <QStyleHints>
 #include <QSurfaceFormat>
@@ -111,13 +110,10 @@
 #include <vector>
 
 #include "core/reducer/LinuxPlatformPolicy.h"
-#include "source/system/BluetoothRadioProbe.h"
 #include "core/reducer/HandheldEnvironment.h"
 #include "source/screen/WaylandVideoHints.h"
 #include "source/system/SteamShortcutInstaller.h"
 #include "source/system/WindowActivator.h"
-
-#include <QDBusConnection>
 
 #ifndef DISH_VERSION
 #define DISH_VERSION "0.0.0"
@@ -382,18 +378,10 @@ constexpr const char* kReleasesPageUrl =
 // Satellite supports up to 16 virtual slots dynamically (D-66); Moonlight caps at 4.
 constexpr int kDefaultSatelliteSlotCapacity = 16;
 constexpr int kMoonlightSlotCapacity = 4;
-// A raw-HID claim can hold the device while the kernel releases it; a REST
-// round-trip that has not answered in 8 s means an unreachable host.
-constexpr int kPathBudgetMs = 20'000;
-constexpr int kBindBudgetMs = 8'000;
-constexpr int kApplyTickMs = 250;
 
 // The input inspector's poll: about thirty readings a second, the rate
 // dish-android's inspector draws at.
 constexpr int kInspectionPollMs = 33;
-// "Capture this controller" asks the claim for what it kept this often, this many times.
-constexpr int kCapturePollMs = 100;
-constexpr int kCapturePolls = 20;
 
 // The stick tests' clock. Monotonic, so a wall-clock step cannot end a capture.
 std::int64_t steadyNowMs() {
@@ -585,14 +573,9 @@ AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
 
     // The satellite refusing a controller descriptor is the authoritative
     // negative edge for the apply sequencer's Destination step.
-    QObject::connect(model_->wifi(), &net::WifiConnectionManager::slotRegistrationFailed, this,
-                     [this](const QString& slotId) {
-                         if (apply_.phase != reducer::ApplyPhase::Binding ||
-                             slotId != applySlotId_) {
-                             return;
-                         }
-                         dispatchApply(reducer::apply_event::BindRejected{/*unreachable=*/false});
-                     });
+    QObject::connect(
+        model_->wifi(), &net::WifiConnectionManager::slotRegistrationFailed, this,
+        [this](const QString& slotId) { applyCoordinator_.onSlotRegistrationFailed(slotId); });
 
     // Only System follows the OS scheme; an explicit Light/Dark pick ignores it.
     if (auto* hints = QGuiApplication::styleHints()) {
@@ -606,39 +589,53 @@ AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
         });
     }
 
-    // ── Apply budgets ────────────────────────────────────────────────────────
-    applyPathTimer_ = new QTimer(this);
-    applyPathTimer_->setSingleShot(true);
-    applyPathTimer_->setInterval(kPathBudgetMs);
-    QObject::connect(applyPathTimer_, &QTimer::timeout, this,
-                     [this] { dispatchApply(reducer::apply_event::PathTimedOut{}); });
-    applyBindTimer_ = new QTimer(this);
-    applyBindTimer_->setSingleShot(true);
-    applyBindTimer_->setInterval(kBindBudgetMs);
-    QObject::connect(applyBindTimer_, &QTimer::timeout, this,
-                     [this] { dispatchApply(reducer::apply_event::BindTimedOut{}); });
-    applyTickTimer_ = new QTimer(this);
-    applyTickTimer_->setInterval(kApplyTickMs);
-    QObject::connect(applyTickTimer_, &QTimer::timeout, this, &AppViewModel::onApplyTick);
+    // ── Apply & Capture coordinators ─────────────────────────────────────────
+    applyCoordinator_.setCallbacks(composer::ApplyBindingCoordinator::Callbacks{
+        [this](const QString& slotId) { return resolveSlotIdForBind(slotId); },
+        [this](const QString& slotId) { return effectiveSlotId(slotId); },
+        [this](const QString& slotId) { return slotById(slotId); },
+        [this](const QString& connId) { return model_->moonlight()->knows(connId); },
+        [this](const QString& slotId, const QString& path) { setSlotPath(slotId, path); },
+        [this](const QString& slotId, const QString& connId) {
+            return captureApplyRollbackSnapshot(slotId, connId);
+        },
+        [this](const composer::ApplyBindSnapshot& snap) { restoreApplyRollbackSnapshot(snap); },
+        [this](const composer::ApplyBindingDraft& draft, bool isMl) {
+            writeApplyDraftSettings(draft, isMl);
+        },
+        [this](const QString& slotId, const QString& connId) { bindSlot(slotId, connId); },
+        [this](const QString& slotId, const QString& connId, int type) {
+            setMoonlightControllerType(connId, type);
+            bindMoonlight(slotId, connId);
+        },
+        [this](const QString& connId, int type) { setMoonlightControllerType(connId, type); },
+    });
+    QObject::connect(&applyCoordinator_, &composer::ApplyBindingCoordinator::applyChanged, this,
+                     &AppViewModel::applyChanged);
+    QObject::connect(&applyCoordinator_, &composer::ApplyBindingCoordinator::applyFinished, this,
+                     &AppViewModel::applyFinished);
 
-    bluetoothPresent_ = source::bluetoothSysfsPresent();
-    refreshBluetoothState();
-    udevRuleInstalled_ = probeUdevRuleInstalled();
+    captureCoordinator_.setCallbacks(composer::CaptureModeCoordinator::Callbacks{
+        [this](bool enabled) { model_->setInputCaptureEnabled(enabled); },
+        [this](const QString& slotId) { return model_->armDirectCapture(slotId); },
+        [this](const QString& slotId) { return model_->directCapturedReports(slotId); },
+        [this](const QString& slotId) { return model_->directDeviceFor(slotId); },
+        []() { return QDateTime::currentMSecsSinceEpoch(); },
+    });
+    QObject::connect(&captureCoordinator_, &composer::CaptureModeCoordinator::rawInputCaptured,
+                     this, &AppViewModel::rawInputCaptured);
+    QObject::connect(&captureCoordinator_,
+                     &composer::CaptureModeCoordinator::inputCaptureStateChanged, this,
+                     [this] { syncGamepadOwnership(); });
+    QObject::connect(&captureCoordinator_,
+                     &composer::CaptureModeCoordinator::controllerCaptureChanged, this,
+                     &AppViewModel::controllerCaptureChanged);
 
-    QDBusConnection systemBus = QDBusConnection::systemBus();
-    if (systemBus.isConnected()) {
-        systemBus.connect(QStringLiteral("org.bluez"), QString(),
-                          QStringLiteral("org.freedesktop.DBus.Properties"),
-                          QStringLiteral("PropertiesChanged"),
-                          QStringList{QStringLiteral("org.bluez.Adapter1")}, QString(), this,
-                          SLOT(onBluezRadioEvent()));
-        systemBus.connect(QStringLiteral("org.bluez"), QStringLiteral("/"),
-                          QStringLiteral("org.freedesktop.DBus.ObjectManager"),
-                          QStringLiteral("InterfacesAdded"), this, SLOT(onBluezRadioEvent()));
-        systemBus.connect(QStringLiteral("org.bluez"), QStringLiteral("/"),
-                          QStringLiteral("org.freedesktop.DBus.ObjectManager"),
-                          QStringLiteral("InterfacesRemoved"), this, SLOT(onBluezRadioEvent()));
+    if (auto* bt = model_->bluetoothRadio()) {
+        QObject::connect(bt, &source::system::IBluetoothRadioSource::stateChanged, this,
+                         &AppViewModel::bluetoothChanged);
     }
+    udevRuleInstalled_ = probeUdevRuleInstalled();
 
     telemetryTimer_ = new QTimer(this);
     telemetryTimer_->setInterval(1'000);
@@ -742,15 +739,15 @@ AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
                          const source::ConnectionSnapshotGateway::RawReply& reply) {
             fetchSnapshotThrough(model, key, timeoutMs, reply);
         });
-    snapshotCollector_ = std::make_unique<composer::HostSnapshotCollector>(*snapshotGateway_);
+    diagnosticsSession_ = std::make_unique<composer::DiagnosticsSessionCoordinator>(
+        *snapshotGateway_, model_->diagnosticsHandoff());
+    QObject::connect(diagnosticsSession_.get(),
+                     &composer::DiagnosticsSessionCoordinator::reportReadyChanged, this,
+                     &AppViewModel::reportReadyChanged);
     // Idle until a page arms an inspection.
     inspectionTimer_ = new QTimer(this);
     inspectionTimer_->setInterval(kInspectionPollMs);
     QObject::connect(inspectionTimer_, &QTimer::timeout, this, &AppViewModel::onInspectionTick);
-    // Idle until the report page asks for a capture.
-    captureTimer_ = new QTimer(this);
-    captureTimer_->setInterval(kCapturePollMs);
-    QObject::connect(captureTimer_, &QTimer::timeout, this, &AppViewModel::onCaptureTick);
 
     onStateChanged();
     onConnectionsChanged();
@@ -901,52 +898,23 @@ void AppViewModel::onStateChanged() {
     publishSlotCounts(st);
     publishPairingTarget(st);
 
-    const std::vector<reducer::SlotIdentityInfo> currentIdentities = currentSlotIdentities();
-    for (const auto& info : currentIdentities) {
-        if (!info.id.empty()) { knownSlotIdentities_[info.id] = info; }
-    }
-
-    QSet<QString> currentIdSet;
-    currentIdSet.reserve(st.slotList.size());
-    QHash<QString, bool> nextBound;
-    for (const auto& s : st.slotList) {
-        currentIdSet.insert(s.id);
-        nextBound.insert(s.id, s.boundConnectionId.has_value());
-    }
-
-    for (const auto& prev : lastSlotIdentities_) {
-        const QString prevId = QString::fromStdString(prev.id);
-        if (currentIdSet.contains(prevId)) { continue; }
-        const std::string migrated = reducer::resolveSlotIdentity(prev.id, knownSlotIdentities_,
-                                                                  currentIdentities, false, false);
-        if (migrated.empty() || migrated == prev.id) { continue; }
-        const QString toId = QString::fromStdString(migrated);
-        bool wasAlreadyPresent = false;
-        for (const auto& oldS : lastSlotIdentities_) {
-            if (oldS.id == migrated) {
-                wasAlreadyPresent = true;
-                break;
-            }
-        }
-        if (wasAlreadyPresent) { continue; }
-
-        if (!lastSlotBound_.value(prevId, false) && !nextBound.value(toId, false)) {
+    for (const auto& mig : slotTracker_.updateFromSlots(st.slotList)) {
+        if (mig.bothUnbound) {
             source::SlotSwitchStores stores{
                 *model_->motionEnabledStore(), *model_->rumbleEnabledStore(),
                 *model_->micEnabledStore(), *model_->speakerEnabledStore()};
-            source::carrySlotSwitches(stores, prev.id, migrated);
-            model_->featureSettings()->carrySlotLightbar(prevId, toId);
+            source::carrySlotSwitches(stores, mig.fromId.toStdString(), mig.toId.toStdString());
+            model_->featureSettings()->carrySlotLightbar(mig.fromId, mig.toId);
         }
-        const std::optional<std::string> prevPick = model_->trackpadPickStore()->pickFor(prev.id);
+        const std::optional<std::string> prevPick =
+            model_->trackpadPickStore()->pickFor(mig.fromId.toStdString());
         const std::optional<std::string> migratedPick =
-            model_->trackpadPickStore()->pickFor(migrated);
+            model_->trackpadPickStore()->pickFor(mig.toId.toStdString());
         if (prevPick.has_value() && !prevPick->empty() &&
             (!migratedPick.has_value() || migratedPick->empty())) {
-            model_->setSlotTrackpadPick(toId, *prevPick);
+            model_->setSlotTrackpadPick(mig.toId, *prevPick);
         }
     }
-    lastSlotIdentities_ = currentIdentities;
-    lastSlotBound_ = std::move(nextBound);
 
     slotModel_.setState(st.slotList);
     QList<models::ControllerSlot> boundOnly;
@@ -1071,9 +1039,7 @@ void AppViewModel::setGlobalTouchpadEnabled(bool enabled) {
 bool AppViewModel::probeUdevRuleInstalled() const {
     if (!reducer::shouldProbeHostUdevPaths(runningInFlatpak())) { return false; }
     if (udevRuleProbeForTest_) { return udevRuleProbeForTest_(); }
-    return QFile::exists(QStringLiteral("/etc/udev/rules.d/70-dish-hidraw.rules")) ||
-           QFile::exists(QStringLiteral("/usr/lib/udev/rules.d/70-dish-hidraw.rules")) ||
-           QFile::exists(QStringLiteral("/lib/udev/rules.d/70-dish-hidraw.rules"));
+    return source::system::isHidrawUdevRuleInstalled();
 }
 
 bool AppViewModel::hasUdevRuleInstalled() const { return udevRuleInstalled_; }
@@ -1085,10 +1051,7 @@ void AppViewModel::refreshUdevRuleState() {
     emit udevRuleInstalledChanged();
 }
 
-QString AppViewModel::defaultDeviceName() const {
-    const QString host = QHostInfo::localHostName();
-    return host.isEmpty() ? QStringLiteral("Linux") : host;
-}
+QString AppViewModel::defaultDeviceName() const { return source::system::localMachineHostName(); }
 
 QString AppViewModel::deviceName() const {
     const QString saved = uiPrefs_.deviceName();
@@ -1719,19 +1682,15 @@ bool AppViewModel::addCustomConnection(const QString& rawAddress, const QString&
         const int httpPort = (parsed.port > 0 && parsed.port != 47984) ? parsed.port : 47989;
         model_->moonlight()->probeAndAddManualHost(
             host, name.trimmed(), httpPort, 47984,
-            [this, gen, host, httpPort](bool ok, reducer::TransportFailure failure,
-                                        int httpStatus) {
-                if (gen != customConnectionGen_) { return; }
-                customConnectionBusy_ = false;
-                if (ok) {
-                    customConnectionError_.clear();
-                    emit customConnectionStateChanged();
-                    emit customConnectionSucceeded(QStringLiteral("moonlight"), false);
-                } else {
-                    customConnectionError_ =
-                        moonlightCustomError(host, httpPort, failure, httpStatus);
-                    emit customConnectionStateChanged();
-                }
+            [self = QPointer<AppViewModel>(this), gen, host,
+             httpPort](bool ok, reducer::TransportFailure failure, int httpStatus) {
+                auto* const s = self.data();
+                if (s == nullptr || gen != s->customConnectionGen_) { return; }
+                s->customConnectionBusy_ = false;
+                s->customConnectionError_ =
+                    ok ? QString() : s->moonlightCustomError(host, httpPort, failure, httpStatus);
+                emit s->customConnectionStateChanged();
+                if (ok) { emit s->customConnectionSucceeded(QStringLiteral("moonlight"), false); }
             });
         return true;
     }
@@ -1740,16 +1699,15 @@ bool AppViewModel::addCustomConnection(const QString& rawAddress, const QString&
     const int effectiveUdpPort = udpPort > 0 ? udpPort : models::kDefaultUdpPort;
     model_->wifi()->connectCustomAddress(
         host, httpPort, effectiveUdpPort,
-        [this, gen](const net::WifiConnectionManager::CustomConnectResult& res) {
-            if (gen != customConnectionGen_) { return; }
-            customConnectionBusy_ = false;
+        [self = QPointer<AppViewModel>(this),
+         gen](const net::WifiConnectionManager::CustomConnectResult& res) {
+            auto* const s = self.data();
+            if (s == nullptr || gen != s->customConnectionGen_) { return; }
+            s->customConnectionBusy_ = false;
+            s->customConnectionError_ = res.ok ? QString() : res.errorMessage;
+            emit s->customConnectionStateChanged();
             if (res.ok) {
-                customConnectionError_.clear();
-                emit customConnectionStateChanged();
-                emit customConnectionSucceeded(QStringLiteral("satellite"), res.pairingStarted);
-            } else {
-                customConnectionError_ = res.errorMessage;
-                emit customConnectionStateChanged();
+                emit s->customConnectionSucceeded(QStringLiteral("satellite"), res.pairingStarted);
             }
         },
         name.trimmed());
@@ -1842,17 +1800,14 @@ bool AppViewModel::editConnectionAddress(const QString& connectionId, const QStr
     const int effectiveUdpPort = udpPort > 0 ? udpPort : models::kDefaultUdpPort;
     model_->wifi()->updateConnectionAddress(
         connectionId, host, httpPort, effectiveUdpPort, name.trimmed(),
-        [this, gen, connectionId](const net::WifiConnectionManager::EditAddressResult& res) {
-            if (gen != editAddressGen_) { return; }
-            editAddressBusy_ = false;
-            if (res.ok) {
-                editAddressError_.clear();
-                emit editAddressStateChanged();
-                emit editAddressSucceeded(connectionId, res.newId);
-            } else {
-                editAddressError_ = res.errorMessage;
-                emit editAddressStateChanged();
-            }
+        [self = QPointer<AppViewModel>(this), gen,
+         connectionId](const net::WifiConnectionManager::EditAddressResult& res) {
+            auto* const s = self.data();
+            if (s == nullptr || gen != s->editAddressGen_) { return; }
+            s->editAddressBusy_ = false;
+            s->editAddressError_ = res.ok ? QString() : res.errorMessage;
+            emit s->editAddressStateChanged();
+            if (res.ok) { emit s->editAddressSucceeded(connectionId, res.newId); }
         });
     return true;
 }
@@ -2566,52 +2521,27 @@ void AppViewModel::resetSlotRemap(const QString& slotId) {
 }
 
 void AppViewModel::startInputCapture(const QString& slotId) {
-    // Capture is global in the bridge; the per-slot filter lives here, so a
-    // second start for another slot just re-points it.
-    capturingSlotId_ = slotId;
-    model_->setInputCaptureEnabled(true);
-    syncGamepadOwnership();
+    captureCoordinator_.startInputCapture(slotId);
 }
 
-void AppViewModel::stopInputCapture() {
-    capturingSlotId_.clear();
-    model_->setInputCaptureEnabled(false);
-    syncGamepadOwnership();
-}
+void AppViewModel::stopInputCapture() { captureCoordinator_.stopInputCapture(); }
 
 void AppViewModel::onRawJoystickInput(const QString& deviceId, int kind, int index, int value) {
-    // An SDL slot's id IS the device id, and a synthetic USB-direct slot is never
-    // a raw joystick, so matching the deviceId is the whole mapping.
-    if (capturingSlotId_.isEmpty() || deviceId != capturingSlotId_) { return; }
-    emit rawInputCaptured(capturingSlotId_, kind, index, value);
+    captureCoordinator_.onRawJoystickInput(deviceId, kind, index, value);
 }
 
 // ── Bluetooth radio ─────────────────────────────────────────────────────────
 
-void AppViewModel::onBluezRadioEvent() { refreshBluetoothState(); }
+bool AppViewModel::bluetoothPresent() const {
+    return model_->bluetoothRadio() != nullptr && model_->bluetoothRadio()->present();
+}
+
+bool AppViewModel::bluetoothEnabled() const {
+    return model_->bluetoothRadio() != nullptr && model_->bluetoothRadio()->enabled();
+}
 
 void AppViewModel::refreshBluetoothState() {
-    if (bluetoothProbeInFlight_) {
-        bluetoothProbePending_ = true;
-        return;
-    }
-    bluetoothProbeInFlight_ = true;
-    const QPointer<AppViewModel> self(this);
-    source::probeBluetoothRadioAsync(this, [self](const source::BluetoothRadioState radio) {
-        AppViewModel* const vm = self.data();
-        if (vm == nullptr) { return; }
-        vm->bluetoothProbeInFlight_ = false;
-        if (radio.present != vm->bluetoothPresent_ || radio.enabled != vm->bluetoothEnabled_) {
-            vm->bluetoothPresent_ = radio.present;
-            vm->bluetoothEnabled_ = radio.enabled;
-            emit vm->bluetoothChanged();
-        }
-        AppViewModel* const current = self.data();
-        if (current != nullptr && current->bluetoothProbePending_) {
-            current->bluetoothProbePending_ = false;
-            current->refreshBluetoothState();
-        }
-    });
+    if (auto* bt = model_->bluetoothRadio()) { bt->refresh(); }
 }
 
 void AppViewModel::openBluetoothSettings() {
@@ -2621,40 +2551,9 @@ void AppViewModel::openBluetoothSettings() {
                              "Open your desktop Bluetooth settings to turn Bluetooth on."));
         return;
     }
-    // Try desktop-appropriate Bluetooth control panels first rather than a
-    // Windows settings URI; fall back to an inline instruction toast when none is
-    // installed (or blocked inside a strict sandbox).
-    struct Candidate {
-        const char* program;
-        const char* arg;
-    };
-    const bool isKde =
-        qEnvironmentVariable("XDG_CURRENT_DESKTOP").toLower().contains(QLatin1String("kde"));
-    const std::array<Candidate, 6> kdeOrder{{
-        {"kcmshell6", "kcm_bluetooth"},
-        {"kcmshell5", "kcm_bluetooth"},
-        {"systemsettings", "kcm_bluetooth"},
-        {"gnome-control-center", "bluetooth"},
-        {"blueman-manager", nullptr},
-        {"blueberry", nullptr},
-    }};
-    const std::array<Candidate, 6> defaultOrder{{
-        {"gnome-control-center", "bluetooth"},
-        {"kcmshell6", "kcm_bluetooth"},
-        {"kcmshell5", "kcm_bluetooth"},
-        {"systemsettings", "kcm_bluetooth"},
-        {"blueman-manager", nullptr},
-        {"blueberry", nullptr},
-    }};
-    const auto& candidates = isKde ? kdeOrder : defaultOrder;
-    for (const Candidate& c : candidates) {
-        const QString exe = QStandardPaths::findExecutable(QLatin1String(c.program));
-        if (exe.isEmpty()) { continue; }
-        const QStringList args =
-            c.arg != nullptr ? QStringList{QLatin1String(c.arg)} : QStringList{};
-        if (QProcess::startDetached(exe, args)) { return; }
+    if (!source::system::openSystemBluetoothSettings()) {
+        emit errorMessage(tr("Open your desktop Bluetooth settings to turn Bluetooth on."));
     }
-    emit errorMessage(tr("Open your desktop Bluetooth settings to turn Bluetooth on."));
 }
 
 // ── Capabilities ────────────────────────────────────────────────────────────
@@ -2754,7 +2653,7 @@ QVariantList AppViewModel::capabilityForCandidate(const QString& slotId, int typ
     if (!hostIsBluetooth && in.hostResolved) {
         const auto hostFeatures = model_->catalogHostFeatures(hostId);
         in.hostMouseControl = reducer::hostAdvertisesMouseControl(hostFeatures);
-        const auto rumble = hostFeatures.constFind(catalog::kFeatureRumble);
+        const auto rumble = hostFeatures.constFind(catalog::toQString(catalog::kFeatureRumble));
         // The rumble return path predates the host block, so a satellite that
         // advertises no block at all still carries it.
         in.hostRumble = rumble == hostFeatures.constEnd() ? true : rumble->supported;
@@ -2870,7 +2769,7 @@ QVariantList AppViewModel::canonicalCapabilitiesForCandidate(
         if (!hostIsBluetooth && in.hostResolved) {
             const auto hostFeatures = model_->catalogHostFeatures(hostId);
             in.hostMouseControl = reducer::hostAdvertisesMouseControl(hostFeatures);
-            const auto rumble = hostFeatures.constFind(catalog::kFeatureRumble);
+            const auto rumble = hostFeatures.constFind(catalog::toQString(catalog::kFeatureRumble));
             in.hostRumble = rumble == hostFeatures.constEnd() ? true : rumble->supported;
         }
         if (!hostIsBluetooth) {
@@ -2987,47 +2886,22 @@ QString AppViewModel::displacedSlotName(const QString& connectionId) const {
 
 // ── Binding-draft helpers ───────────────────────────────────────────────────
 
-std::vector<reducer::SlotIdentityInfo> AppViewModel::currentSlotIdentities() const {
-    std::vector<reducer::SlotIdentityInput> raw;
-    const auto& slotsRef = model_->state().slotList;
-    raw.reserve(static_cast<std::size_t>(slotsRef.size()));
-    for (const auto& s : slotsRef) {
-        raw.push_back(reducer::SlotIdentityInput{
-            s.id.toStdString(),
-            s.vendorId,
-            s.productId,
-            s.usbDirect,
-            s.bluetooth,
-            s.bindable,
-            s.padIdentity.toStdString(),
-        });
-    }
-    return reducer::buildSlotIdentities(raw, knownSlotIdentities_);
-}
-
 QString AppViewModel::effectiveSlotId(const QString& slotId) const {
-    const QString resolved = resolveCurrentSlotId(slotId);
-    return resolved.isEmpty() ? slotId : resolved;
+    return slotTracker_.effectiveSlotId(slotId, model_->state().slotList);
 }
 
 std::optional<std::pair<int, int>> AppViewModel::resolveSlotVidPidFor(const QString& slotId) const {
     const QString eff = effectiveSlotId(slotId);
     if (const auto vidPid = resolveSlotVidPid(model_, eff)) { return vidPid; }
-    if (const auto it = knownSlotIdentities_.find(slotId.toStdString());
-        it != knownSlotIdentities_.end() && it->second.hasUsbIdentity()) {
-        return std::make_pair(it->second.vendorId, it->second.productId);
-    }
-    return std::nullopt;
+    return slotTracker_.knownUsbIdentity(slotId);
 }
 
 QString AppViewModel::resolveCurrentSlotId(const QString& slotId) const {
-    return QString::fromStdString(reducer::resolveSlotIdentity(
-        slotId.toStdString(), knownSlotIdentities_, currentSlotIdentities(), false, false));
+    return slotTracker_.resolveCurrentSlotId(slotId, model_->state().slotList);
 }
 
 QString AppViewModel::resolveSlotIdForBind(const QString& slotId) const {
-    return QString::fromStdString(reducer::resolveSlotIdentity(
-        slotId.toStdString(), knownSlotIdentities_, currentSlotIdentities(), true, true));
+    return slotTracker_.resolveSlotIdForBind(slotId, model_->state().slotList);
 }
 
 QVariantMap AppViewModel::smartBindingDefault(const QString& slotId) const {
@@ -3268,129 +3142,69 @@ QString AppViewModel::discoverySourceFor(const QString& serverId) const {
 
 // ── Apply ───────────────────────────────────────────────────────────────────
 
-bool AppViewModel::applyInFlight() const { return reducer::applyInFlight(apply_); }
-bool AppViewModel::applyCancellable() const { return reducer::applyCancellable(apply_); }
-QString AppViewModel::applyConnectionState() const { return applyStepToken(apply_.connection); }
-QString AppViewModel::applyDestinationState() const { return applyStepToken(apply_.destination); }
+bool AppViewModel::applyInFlight() const { return applyCoordinator_.inFlight(); }
+bool AppViewModel::applyCancellable() const { return applyCoordinator_.cancellable(); }
+QString AppViewModel::applyConnectionState() const {
+    return applyStepToken(applyCoordinator_.state().connection);
+}
+QString AppViewModel::applyDestinationState() const {
+    return applyStepToken(applyCoordinator_.state().destination);
+}
 
 void AppViewModel::applyBinding(const QString& slotId, const QString& connectionId, int type,
                                 const QString& desiredPath, bool motionOn, bool rumbleOn,
                                 int touchpadMode, bool micOn, bool speakerOn) {
-    if (applyInFlight()) { return; } // one run at a time; the overlay is modal
-
-    // Re-resolve before anything is written: an earlier path switch can have
-    // retired the id the page opened with, and binding a dead id silently does
-    // nothing.
-    const QString resolved = resolveSlotIdForBind(slotId);
-    if (resolved.isEmpty()) {
-        apply_ = reducer::ApplyState{};
-        emit applyChanged();
-        emit applyFinished(false, QStringLiteral("slotGone"), false);
-        return;
-    }
-
-    applySlotId_ = resolved;
-    applyConnectionId_ = connectionId;
-    applyType_ = type;
-    applyIsMoonlight_ = model_->moonlight()->knows(connectionId);
-    applyMotionOn_ = motionOn;
-    applyRumbleOn_ = rumbleOn;
-    applyTouchpadMode_ = touchpadMode;
-    applyMicOn_ = micOn;
-    applySpeakerOn_ = speakerOn;
-    applyBindSnapshot_ = ApplyBindSnapshot{};
-
-    // Only a claimable wired pad has a path at all, and only a genuine change is
-    // worth a 20 s budget.
-    const auto* slot = slotById(resolved);
-    const bool wantsDirect = desiredPath == QLatin1String("direct");
-    bool needsPathSwitch = false;
-    if (slot != nullptr && slot->pathSupported && !slot->bluetooth &&
-        (desiredPath == QLatin1String("direct") || desiredPath == QLatin1String("standard"))) {
-        const bool currentlyDirect = slot->desiredPath == reducer::PathChoice::Direct;
-        needsPathSwitch = currentlyDirect != wantsDirect;
-    }
-
-    dispatchApply(reducer::apply_event::Start{needsPathSwitch, wantsDirect});
-    applyTickTimer_->start();
-    if (needsPathSwitch) {
-        applyPathTimer_->start();
-        setSlotPath(resolved, desiredPath);
-        return; // the tick sees the FSM settle and hands off to the bind
-    }
-    beginApplyBind();
+    applyCoordinator_.start(composer::ApplyBindingDraft{slotId, connectionId, type, desiredPath,
+                                                        motionOn, rumbleOn, touchpadMode, micOn,
+                                                        speakerOn});
 }
 
-void AppViewModel::beginApplyBind() {
-    if (!applyIsMoonlight_) {
-        applyBindSnapshot_ = ApplyBindSnapshot{};
-        const QString eff = effectiveSlotId(applySlotId_);
-        applyBindSnapshot_.active = true;
-        applyBindSnapshot_.slotId = applySlotId_;
-        applyBindSnapshot_.effSlotId = eff;
-        applyBindSnapshot_.targetConnectionId = applyConnectionId_;
-        if (const auto priorType =
-                model_->rememberedTypeForConnection(applyConnectionId_, applySlotId_)) {
-            applyBindSnapshot_.hadPriorRememberedType = true;
-            applyBindSnapshot_.priorRememberedType = *priorType;
+composer::ApplyBindSnapshot
+AppViewModel::captureApplyRollbackSnapshot(const QString& slotId,
+                                           const QString& connectionId) const {
+    composer::ApplyBindSnapshot snap;
+    const QString eff = effectiveSlotId(slotId);
+    snap.active = true;
+    snap.slotId = slotId;
+    snap.effSlotId = eff;
+    snap.targetConnectionId = connectionId;
+    if (const auto priorType = model_->rememberedTypeForConnection(connectionId, slotId)) {
+        snap.hadPriorRememberedType = true;
+        snap.priorRememberedType = *priorType;
+    }
+    snap.priorTouchpadMode = model_->touchpadModeStore()->modeFor(connectionId.toStdString());
+    snap.priorMotionOn = motionEnabledFor(slotId);
+    snap.priorRumbleOn = rumbleEnabledFor(slotId);
+    snap.priorMicOn = micEnabledFor(slotId);
+    snap.priorSpeakerOn = speakerEnabledFor(slotId);
+    const auto currentBindings = model_->hub()->bindings();
+    snap.priorHubHostId = currentBindings.value(eff);
+    for (auto it = currentBindings.begin(); it != currentBindings.end(); ++it) {
+        if (it.value() == connectionId && it.key() != eff) {
+            snap.priorDisplacedSlotId = it.key();
+            break;
         }
-        applyBindSnapshot_.priorTouchpadMode =
-            model_->touchpadModeStore()->modeFor(applyConnectionId_.toStdString());
-        applyBindSnapshot_.priorMotionOn = motionEnabledFor(applySlotId_);
-        applyBindSnapshot_.priorRumbleOn = rumbleEnabledFor(applySlotId_);
-        applyBindSnapshot_.priorMicOn = micEnabledFor(applySlotId_);
-        applyBindSnapshot_.priorSpeakerOn = speakerEnabledFor(applySlotId_);
-        const auto currentBindings = model_->hub()->bindings();
-        applyBindSnapshot_.priorHubHostId = currentBindings.value(eff);
-        for (auto it = currentBindings.begin(); it != currentBindings.end(); ++it) {
-            if (it.value() == applyConnectionId_ && it.key() != eff) {
-                applyBindSnapshot_.priorDisplacedSlotId = it.key();
-                break;
-            }
-        }
-        applyBindSnapshot_.priorMoonlightBinding = model_->moonlight()->standingBinding(eff);
     }
-
-    // Every setting is written BEFORE the binding, because ConnectionHub::bind
-    // resolves the type, the motion grant and the touchpad mode while it builds
-    // the descriptor. One PUT then carries the whole draft; writing them after
-    // would re-attach the slot once per setting. The type goes straight into the
-    // store because AppModel::setSlotControllerType needs an existing binding
-    // and would bind a second time.
-    if (const auto selected = reducer::selectedBindingType(applyType_)) {
-        model_->rememberControllerType(applyConnectionId_, applySlotId_, *selected);
-    }
-    setMotionEnabled(applySlotId_, applyMotionOn_);
-    if (const auto choice = touchpadChoiceForDraftMode(applyTouchpadMode_)) {
-        setTouchpadMode(applyConnectionId_, *choice);
-    }
-    setRumbleEnabled(applySlotId_, applyRumbleOn_);
-    setMicEnabled(applySlotId_, applyMicOn_);
-    setSpeakerEnabled(applySlotId_, applySpeakerOn_);
-    if (applyIsMoonlight_) {
-        // The host remembers the last pick so the NEXT binding on it starts
-        // where this one did. The binding still owns the type it sends; this is
-        // a seed, not the authority.
-        setMoonlightControllerType(applyConnectionId_, applyType_);
-        // A binding to a Moonlight host is a durable INTENT, not a handshake:
-        // there is no descriptor to PUT and nothing to be refused by. The
-        // session is started or joined here if the host is already trusted and
-        // reachable, and its state is reported by the session section rather
-        // than by failing the apply. Nothing about the host may block saving
-        // what the user asked for.
-        bindMoonlight(applySlotId_, applyConnectionId_);
-        dispatchApply(reducer::apply_event::BindAccepted{});
-        return;
-    }
-    bindSlot(applySlotId_, applyConnectionId_);
-    applyBindTimer_->start();
+    snap.priorMoonlightBinding = model_->moonlight()->standingBinding(eff);
+    return snap;
 }
 
-void AppViewModel::restoreApplyBindSnapshot() {
-    if (!applyBindSnapshot_.active) { return; }
-    const ApplyBindSnapshot snap = std::move(applyBindSnapshot_);
-    applyBindSnapshot_ = ApplyBindSnapshot{};
+void AppViewModel::writeApplyDraftSettings(const composer::ApplyBindingDraft& draft,
+                                           bool /*isMoonlight*/) {
+    if (const auto selected = reducer::selectedBindingType(draft.type)) {
+        model_->rememberControllerType(draft.connectionId, draft.slotId, *selected);
+    }
+    setMotionEnabled(draft.slotId, draft.motionOn);
+    if (const auto choice = touchpadChoiceForDraftMode(draft.touchpadMode)) {
+        setTouchpadMode(draft.connectionId, *choice);
+    }
+    setRumbleEnabled(draft.slotId, draft.rumbleOn);
+    setMicEnabled(draft.slotId, draft.micOn);
+    setSpeakerEnabled(draft.slotId, draft.speakerOn);
+}
 
+void AppViewModel::restoreApplyRollbackSnapshot(const composer::ApplyBindSnapshot& snap) {
+    if (!snap.active) { return; }
     const QString resolvedEff = effectiveSlotId(snap.slotId);
     const auto bindings = model_->hub()->bindings();
     if (bindings.value(resolvedEff) == snap.targetConnectionId) {
@@ -3435,125 +3249,7 @@ void AppViewModel::restoreApplyBindSnapshot() {
     }
 }
 
-void AppViewModel::cancelApply() {
-    const reducer::ApplyState before = apply_;
-    const auto plan = reducer::planApplyCancel(before, applyBindSnapshot_.active);
-    if (!plan.acceptCancel) { return; }
-
-    const QString slotId = applySlotId_;
-    apply_ = reducer::reduceApply(before, reducer::apply_event::Cancel{});
-    applyPathTimer_->stop();
-    applyBindTimer_->stop();
-    applyTickTimer_->stop();
-
-    if (plan.undoBinding) { restoreApplyBindSnapshot(); }
-    if (plan.revertDirectToStandard && !slotId.isEmpty()) {
-        const QString resolvedId = resolveSlotIdForBind(slotId);
-        setSlotPath(resolvedId.isEmpty() ? slotId : resolvedId, QStringLiteral("standard"));
-    }
-
-    emit applyChanged();
-    emit applyFinished(false,
-                       apply_.failure.has_value() ? tokens::applyFailureToken(*apply_.failure)
-                                                  : QStringLiteral("cancelled"),
-                       apply_.directFellBack);
-}
-
-void AppViewModel::dispatchApply(const reducer::ApplyEvent& event) {
-    const reducer::ApplyState before = apply_;
-    apply_ = reducer::reduceApply(before, event);
-    if (apply_.phase == before.phase && apply_.connection == before.connection &&
-        apply_.destination == before.destination &&
-        apply_.elapsedMsOnStep == before.elapsedMsOnStep &&
-        apply_.directFellBack == before.directFellBack) {
-        return; // the machine refused the event, so nothing moved
-    }
-
-    const bool enteredBinding = before.phase == reducer::ApplyPhase::SwitchingPath &&
-                                apply_.phase == reducer::ApplyPhase::Binding;
-    if (before.phase == reducer::ApplyPhase::SwitchingPath &&
-        apply_.phase != reducer::ApplyPhase::SwitchingPath) {
-        applyPathTimer_->stop();
-    }
-    if (!reducer::applyInFlight(apply_)) {
-        applyPathTimer_->stop();
-        applyBindTimer_->stop();
-        applyTickTimer_->stop();
-        applyBindSnapshot_ = ApplyBindSnapshot{};
-    }
-
-    emit applyChanged();
-    if (enteredBinding) { beginApplyBind(); }
-
-    switch (apply_.phase) {
-    case reducer::ApplyPhase::Succeeded:
-        emit applyFinished(true, QString(), apply_.directFellBack);
-        break;
-    case reducer::ApplyPhase::Failed:
-    case reducer::ApplyPhase::Cancelled:
-        emit applyFinished(false,
-                           apply_.failure.has_value() ? tokens::applyFailureToken(*apply_.failure)
-                                                      : QStringLiteral("bindRejected"),
-                           apply_.directFellBack);
-        break;
-    default:
-        break;
-    }
-}
-
-// The same derived predicate the slot card's spinner reads, so the overlay and the card cannot
-// disagree about when a claim has settled. The slot id is re-resolved first, because a claim can
-// replace the SDL slot with the Direct one mid-switch.
-void AppViewModel::checkPathSettled() {
-    const QString liveId = resolveSlotIdForBind(applySlotId_);
-    if (liveId != applySlotId_ && !liveId.isEmpty()) { applySlotId_ = liveId; }
-    const auto* live = slotById(applySlotId_);
-    if (live == nullptr) { return; }
-    const bool switching = reducer::slotPathSwitching(
-        live->pathPhase, live->desiredPath, live->usbDirect, live->liveRates.directPollHz,
-        live->directFailure.has_value(), live->waitingForController);
-    if (switching) { return; }
-    dispatchApply(reducer::apply_event::PathSettled{live->pathPhase == reducer::UsbPhase::Direct});
-}
-
-// The hub binds locally and the satellite answers asynchronously, so the outcome must never be read
-// on the tick that ENTERED this step: the local bind is synchronous and a same-tick read reports
-// success before the satellite has had a chance to refuse.
-void AppViewModel::checkBindReadback(const models::ControllerSlot& slot) {
-    if (apply_.elapsedMsOnStep <= 0) { return; }
-    const bool stillBound =
-        slot.boundConnectionId.has_value() && *slot.boundConnectionId == applyConnectionId_;
-    if (!stillBound) {
-        dispatchApply(reducer::apply_event::BindRejected{/*unreachable=*/false});
-        return;
-    }
-    if (slot.connected()) { dispatchApply(reducer::apply_event::BindReadback{slot.bindingResult}); }
-}
-
-void AppViewModel::onApplyTick() {
-    dispatchApply(reducer::apply_event::Tick{kApplyTickMs});
-    if (!applyInFlight()) { return; }
-
-    // The pad going away mid-apply is terminal from either step.
-    const auto* slot = slotById(applySlotId_);
-    if (slot == nullptr && resolveSlotIdForBind(applySlotId_).isEmpty()) {
-        dispatchApply(reducer::apply_event::SlotVanished{});
-        return;
-    }
-    if (apply_.phase == reducer::ApplyPhase::SwitchingPath) {
-        checkPathSettled();
-        return;
-    }
-    // A Moonlight bind settles the instant it is written, so there is no readback to wait on and
-    // no host state that could turn it into a failure. The host remembers the last pick so the NEXT
-    // binding on it starts where this one did; the binding still owns the type it sends, and this
-    // is a seed, not the authority.
-    if (applyIsMoonlight_) {
-        setMoonlightControllerType(applyConnectionId_, applyType_);
-        return;
-    }
-    if (slot != nullptr) { checkBindReadback(*slot); }
-}
+void AppViewModel::cancelApply() { applyCoordinator_.cancel(); }
 
 // ── Licenses ────────────────────────────────────────────────────────────────
 
@@ -3589,14 +3285,16 @@ bool AppViewModel::updateChecksEnabled() const {
     return update_.checksEnabled;
 }
 
-QString AppViewModel::updateVersion() const { return update_.availableVersion; }
+QString AppViewModel::updateVersion() const {
+    return QString::fromStdString(update_.availableVersion);
+}
 
 QString AppViewModel::updateErrorToken() const {
     if (update_.phase != reducer::UpdatePhase::Failed) { return {}; }
     return updateErrorTokenFor(update_.error);
 }
 
-QString AppViewModel::updateNotesUrl() const { return update_.notesUrl; }
+QString AppViewModel::updateNotesUrl() const { return QString::fromStdString(update_.notesUrl); }
 
 QDateTime AppViewModel::updateLastCheck() const { return model_->updates()->lastCheck(); }
 
@@ -3613,8 +3311,8 @@ void AppViewModel::checkForUpdatesNow() {
 void AppViewModel::skipUpdate() { model_->updates()->skipAvailableVersion(); }
 
 void AppViewModel::openReleaseNotes() {
-    const QString url =
-        update_.notesUrl.isEmpty() ? QString::fromLatin1(kReleasesPageUrl) : update_.notesUrl;
+    const QString url = update_.notesUrl.empty() ? QString::fromLatin1(kReleasesPageUrl)
+                                                 : QString::fromStdString(update_.notesUrl);
     openExternalUrl(url);
 }
 
@@ -4170,10 +3868,13 @@ composer::BundleHost AppViewModel::bundleSatelliteOf(const composer::ConnectionR
         return host;
     }
     host.snapshotError = diagnostics::SnapshotError::Offline;
-    const auto answered = hostSnapshots_.find(link.id);
-    if (answered != hostSnapshots_.end()) {
-        host.snapshotError = answered->second.error;
-        host.hostSnapshot = answered->second.snapshot;
+    if (diagnosticsSession_ != nullptr) {
+        const auto& snaps = diagnosticsSession_->hostSnapshots();
+        const auto answered = snaps.find(link.id);
+        if (answered != snaps.end()) {
+            host.snapshotError = answered->second.error;
+            host.hostSnapshot = answered->second.snapshot;
+        }
     }
     return host;
 }
@@ -4208,10 +3909,7 @@ composer::BundleHost AppViewModel::bundleMoonlightOf(const source::moon::Moonlig
 // Only the capture of the controller the report names enters the file.
 std::optional<diagnostics::Json> AppViewModel::captureFor(const QString& slotId,
                                                           const QString& reportSlotId) const {
-    if (reportSlotId.isEmpty() || slotId != reportSlotId) { return std::nullopt; }
-    const auto kept = captures_.find(slotId);
-    if (kept == captures_.end()) { return std::nullopt; }
-    return diagnostics::captureJson(kept->second.hardware, kept->second.reports);
+    return captureCoordinator_.captureJsonFor(slotId, reportSlotId);
 }
 
 composer::BundleFacts
@@ -4226,8 +3924,10 @@ AppViewModel::diagnosticsBundleFacts(std::optional<composer::BundleReport> repor
     facts.model = machine.model.toStdString();
     facts.os = machine.os.toStdString();
     facts.arch = machine.arch.toStdString();
-    facts.power = power_;
-    facts.thermal = thermal_;
+    if (diagnosticsSession_ != nullptr) {
+        facts.power = diagnosticsSession_->powerFacts();
+        facts.thermal = diagnosticsSession_->thermalState();
+    }
     facts.usbHost = diagnostics::usbHostOf(source::usb::countRootHubs());
     facts.controllerDb = bundleDbOf(model_->controllerDbStatus().value());
 
@@ -4253,21 +3953,10 @@ AppViewModel::diagnosticsBundleFacts(std::optional<composer::BundleReport> repor
     return facts;
 }
 
-// Named for the person's local time, the way they will look for it in the folder.
-QString AppViewModel::writeDiagnosticsBundle(const composer::BundleFacts& facts) {
-    const std::string bundle = composer::buildDiagnosticsBundle(facts);
-    const QDateTime now = QDateTime::currentDateTime();
-    const diagnostics::CivilTime local{now.date().year(), now.date().month(),  now.date().day(),
-                                       now.time().hour(), now.time().minute(), now.time().second()};
-    const QString name = QString::fromStdString(diagnostics::bundleFileName(local));
-    return source::saveDiagnosticsFile(source::diagnosticsFolder(), name,
-                                       QByteArray::fromStdString(bundle));
-}
-
 QString AppViewModel::saveDiagnostics() {
-    const QString path = writeDiagnosticsBundle(diagnosticsBundleFacts(std::nullopt));
-    if (!path.isEmpty()) { model_->diagnosticsHandoff()->reveal(path); }
-    return path;
+    return diagnosticsSession_ != nullptr
+               ? diagnosticsSession_->saveDiagnostics(diagnosticsBundleFacts(std::nullopt))
+               : QString();
 }
 
 // ── Capture this controller ─────────────────────────────────────────────────
@@ -4290,82 +3979,30 @@ std::string_view captureStateToken(const std::optional<diagnostics::CaptureProgr
 } // namespace
 
 bool AppViewModel::captureController(const QString& slotId) {
-    const bool running = captureProgress_ == diagnostics::CaptureProgress::Capturing;
-    if (running || !model_->armDirectCapture(slotId)) { return false; }
-    captureSlotId_ = slotId;
-    capturePolls_ = 0;
-    captureProgress_ = diagnostics::CaptureProgress::Capturing;
-    captureTimer_->start();
-    emit controllerCaptureChanged();
-    return true;
+    return captureCoordinator_.startControllerCapture(slotId);
 }
 
 QVariantMap AppViewModel::controllerCapture() const {
-    const std::string_view state = captureStateToken(captureProgress_);
+    const std::string_view state =
+        captureStateToken(captureCoordinator_.controllerCaptureProgress());
     QVariantMap row;
-    row[QStringLiteral("slotId")] = captureSlotId_;
+    row[QStringLiteral("slotId")] = captureCoordinator_.controllerCaptureSlotId();
     row[QStringLiteral("state")] =
         QString::fromLatin1(state.data(), static_cast<qsizetype>(state.size()));
     return row;
 }
 
-// Twenty polls a tenth of a second apart, as dish-android's capturer waits: a pad that streams
-// fills its twenty slots well inside that, and one that reports only on change has sent what it
-// will at rest.
-void AppViewModel::onCaptureTick() {
-    ++capturePolls_;
-    const std::size_t kept = model_->directCapturedReports(captureSlotId_).size();
-    const bool live = model_->directDeviceFor(captureSlotId_).has_value();
-    const diagnostics::CaptureProgress progress =
-        diagnostics::captureProgress(kept, capturePolls_, kCapturePolls, live);
-    if (progress == diagnostics::CaptureProgress::Capturing) { return; }
-    finishCapture(progress);
-}
-
-void AppViewModel::finishCapture(diagnostics::CaptureProgress progress) {
-    captureTimer_->stop();
-    captureProgress_ = progress;
-    const std::optional<source::usb::UsbDeviceInfo> device =
-        model_->directDeviceFor(captureSlotId_);
-    if (progress == diagnostics::CaptureProgress::Captured && device.has_value()) {
-        captures_[captureSlotId_] =
-            StoredCapture{device->hardware,
-                          diagnostics::restReportsOf(model_->directCapturedReports(captureSlotId_),
-                                                     diagnostics::captureClockMs(),
-                                                     QDateTime::currentMSecsSinceEpoch())};
-    } else {
-        captures_.erase(captureSlotId_);
-        captureProgress_ = diagnostics::CaptureProgress::Failed;
-    }
-    emit controllerCaptureChanged();
-}
-
 // ── Report a problem ────────────────────────────────────────────────────────
 
 void AppViewModel::prepareReport() {
-    const int generation = ++reportGeneration_;
-    power_ = source::readPowerFacts();
-    thermal_ = source::readThermalState();
-    if (reportReady_) {
-        reportReady_ = false;
-        emit reportReadyChanged();
-    }
+    if (diagnosticsSession_ == nullptr) { return; }
     std::vector<std::string> live;
     for (const auto& link : model_->connections()->connections().value()) {
         const auto* conn = model_->wifi()->get(QString::fromStdString(link.id));
         const bool askable = conn != nullptr && conn->client() && !satelliteIsOlder(*conn);
         if (askable) { live.push_back(link.id); }
     }
-    snapshotCollector_->collect(live, [this, generation](composer::HostSnapshots snapshots) {
-        onHostSnapshots(generation, std::move(snapshots));
-    });
-}
-
-void AppViewModel::onHostSnapshots(int generation, composer::HostSnapshots snapshots) {
-    if (generation != reportGeneration_) { return; }
-    hostSnapshots_ = std::move(snapshots);
-    reportReady_ = true;
-    emit reportReadyChanged();
+    diagnosticsSession_->prepareReport(live);
 }
 
 std::optional<composer::BundleReport>
@@ -4397,18 +4034,10 @@ QString AppViewModel::reportPreview(const QString& category, const QString& text
 
 bool AppViewModel::sendReport(const QString& category, const QString& categoryWords,
                               const QString& text, const QString& slotId, const QString& summary) {
-    const QString path =
-        writeDiagnosticsBundle(diagnosticsBundleFacts(reportOf(category, text, slotId), slotId));
-    if (path.isEmpty()) { return false; }
-    source::DiagnosticsMail mail;
-    mail.to = QString::fromLatin1(diagnostics::kSupportAddress.data(),
-                                  static_cast<qsizetype>(diagnostics::kSupportAddress.size()));
-    mail.subject = QString::fromStdString(diagnostics::reportSubject(
-        categoryWords.toStdString(), DISH_VERSION, model_->machine().model.toStdString()));
-    mail.body = QString::fromStdString(
-        diagnostics::reportMailBody(text.toStdString(), summary.toStdString()));
-    mail.attachmentPath = path;
-    return model_->diagnosticsHandoff()->send(mail);
+    if (diagnosticsSession_ == nullptr) { return false; }
+    return diagnosticsSession_->sendReport(
+        diagnosticsBundleFacts(reportOf(category, text, slotId), slotId), categoryWords, text,
+        summary, model_->machine().model);
 }
 
 QVariantList AppViewModel::playCards() const { return playUiController_.playCards(); }
@@ -4652,7 +4281,8 @@ void AppViewModel::syncGamepadOwnership() {
     in.playDesktopInputMode =
         model_->multiStream()->input().playInputMode() == QLatin1String("desktop");
     in.hasLiveSatelliteBinding = streamingSlotCount_ > 0;
-    in.onInputDiagnosticsOrRemap = !inspectedSlotId_.isEmpty() || !capturingSlotId_.isEmpty();
+    in.onInputDiagnosticsOrRemap =
+        !inspectedSlotId_.isEmpty() || captureCoordinator_.isInputCapturing();
     model_->multiStream()->input().applyOwnership(in);
 }
 
@@ -5515,24 +5145,16 @@ void AppViewModel::syncAppLibraryModels() {
 }
 
 QSet<QString> AppViewModel::loadFavoritesForPc(const QString& connectionId) const {
-    QSet<QString> out;
-    if (connectionId.isEmpty()) { return out; }
-    QSettings s(QStringLiteral("TinkerNorth"), QStringLiteral("Dish"));
-    const QStringList list =
-        s.value(QStringLiteral("libraryFavorites/%1").arg(connectionId)).toStringList();
-    for (const QString& id : list) {
-        if (!id.isEmpty()) { out.insert(id); }
-    }
-    return out;
+    return model_->appFavoritesRepository() != nullptr
+               ? model_->appFavoritesRepository()->loadForPc(connectionId)
+               : QSet<QString>{};
 }
 
 void AppViewModel::saveFavoritesForPc(const QString& connectionId,
                                       const QSet<QString>& favs) const {
-    if (connectionId.isEmpty()) { return; }
-    QSettings s(QStringLiteral("TinkerNorth"), QStringLiteral("Dish"));
-    QStringList list(favs.cbegin(), favs.cend());
-    list.sort();
-    s.setValue(QStringLiteral("libraryFavorites/%1").arg(connectionId), list);
+    if (model_->appFavoritesRepository() != nullptr) {
+        model_->appFavoritesRepository()->saveForPc(connectionId, favs);
+    }
 }
 
 void AppViewModel::refreshAppLibrary(const QString& connectionId) {
@@ -5612,34 +5234,36 @@ void AppViewModel::probeAndConnectAddress(const QString& rawAddress, const QStri
     customConnectionError_.clear();
     emit customConnectionStateChanged();
 
-    prober->start(trimmed, protocolHint, customPort,
-                  [this, trimmed, name](const source::connection::ParallelProbeResult& res) {
-                      customConnectionBusy_ = false;
-                      const auto best = res.bestMatch();
-                      if (!best.has_value()) {
-                          customConnectionError_ = tr("No PC answered at %1. Check that Satellite, "
-                                                      "Sunshine, or Apollo is running.")
-                                                       .arg(trimmed);
-                          emit customConnectionStateChanged();
-                          return;
-                      }
-                      emit customConnectionStateChanged();
-                      const QString label = !name.trimmed().isEmpty() ? name.trimmed() : best->name;
-                      if (best->protocol == reducer::HostProtocol::Satellite) {
-                          const QString addr =
-                              best->port != models::kDefaultHttpPort
-                                  ? QStringLiteral("%1:%2").arg(best->host).arg(best->port)
-                                  : best->host;
-                          addCustomConnection(addr, QStringLiteral("satellite"), label,
-                                              models::kDefaultUdpPort);
-                      } else {
-                          const QString addr =
-                              best->port != moonproto::kDefaultHttpPort
-                                  ? QStringLiteral("%1:%2").arg(best->host).arg(best->port)
-                                  : best->host;
-                          addCustomConnection(addr, QStringLiteral("moonlight"), label, 0);
-                      }
-                  });
+    prober->start(
+        trimmed, protocolHint, customPort,
+        [self = QPointer<AppViewModel>(this), trimmed,
+         name](const source::connection::ParallelProbeResult& res) {
+            auto* const s = self.data();
+            if (s == nullptr) { return; }
+            s->customConnectionBusy_ = false;
+            const auto best = res.bestMatch();
+            if (!best.has_value()) {
+                s->customConnectionError_ = tr("No PC answered at %1. Check that Satellite, "
+                                               "Sunshine, or Apollo is running.")
+                                                .arg(trimmed);
+                emit s->customConnectionStateChanged();
+                return;
+            }
+            emit s->customConnectionStateChanged();
+            const QString label = !name.trimmed().isEmpty() ? name.trimmed() : best->name;
+            if (best->protocol == reducer::HostProtocol::Satellite) {
+                const QString addr = best->port != models::kDefaultHttpPort
+                                         ? QStringLiteral("%1:%2").arg(best->host).arg(best->port)
+                                         : best->host;
+                s->addCustomConnection(addr, QStringLiteral("satellite"), label,
+                                       models::kDefaultUdpPort);
+            } else {
+                const QString addr = best->port != moonproto::kDefaultHttpPort
+                                         ? QStringLiteral("%1:%2").arg(best->host).arg(best->port)
+                                         : best->host;
+                s->addCustomConnection(addr, QStringLiteral("moonlight"), label, 0);
+            }
+        });
 }
 
 QString AppViewModel::resolvePlayEscapeAction(bool confirmOpen, bool overlayOpen,
@@ -5680,10 +5304,10 @@ void AppViewModel::prepareQuit() {
         return;
     }
     auto fired = std::make_shared<bool>(false);
-    auto finish = [this, fired]() {
-        if (*fired) { return; }
+    auto finish = [self = QPointer<AppViewModel>(this), fired]() {
+        if (*fired || !self) { return; }
         *fired = true;
-        emit quitReady();
+        emit self->quitReady();
     };
     const bool dispatched = model_->multiStream()->shutdown(finish);
     if (dispatched) {

@@ -13,6 +13,8 @@
 
 #include "Models/ScreenModels.h"
 #include "architecture/Observable.h"
+#include "composer/SoundAloneMediaBridge.h"
+#include "composer/StreamTelemetryCollector.h"
 #include "core/screen/ScreenDecisions.h"
 #include "core/screen/ScreenTelemetry.h"
 #include "core/screen/StreamClock.h"
@@ -29,7 +31,6 @@
 #include <QString>
 #include <QTimer>
 
-#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -49,21 +50,6 @@ class MediaPipelineSupervisor : public QObject {
     Q_OBJECT
 
   public:
-    struct StreamDescriptorMetadata {
-        dish::screen::ScreenCodec codec = dish::screen::ScreenCodec::Unknown;
-        dish::screen::ScreenHdrProfile hdr = dish::screen::ScreenHdrProfile::Unknown;
-        dish::screen::HostDisplayStrategy displayMode = dish::screen::HostDisplayStrategy::Unknown;
-        dish::screen::HostDisplayStrategy strategyActive =
-            dish::screen::HostDisplayStrategy::Unknown;
-        dish::screen::HostSoundStrategy soundStrategyActive =
-            dish::screen::HostSoundStrategy::Unknown;
-        std::uint32_t virtualRefreshHz = 0U;
-        std::uint32_t videoWidth = 0U;
-        std::uint32_t videoHeight = 0U;
-        bool softwareEncoder = false;
-        std::string encoderBackend;
-    };
-
     struct ActiveStream {
         QString connectionId;
         std::uint32_t streamId = 0U;
@@ -79,16 +65,6 @@ class MediaPipelineSupervisor : public QObject {
         int videoFps = 0;
         bool videoHdr10 = false;
         int audioChannels = 0;
-        StreamDescriptorMetadata metadata;
-        struct LossSample {
-            std::uint64_t shown = 0ULL;
-            std::uint64_t lost = 0ULL;
-        };
-        std::array<LossSample, 5> lossHistory{};
-        std::size_t lossHistoryCount = 0U;
-        std::size_t lossHistoryHead = 0U;
-        bool hasLossSample = false;
-        double rollingLossPercent = 0.0;
         std::uint64_t startedUs = 0ULL;
         std::uint64_t lastStallFetchUs = 0ULL;
         int decoderWakeFd = -1;
@@ -122,6 +98,7 @@ class MediaPipelineSupervisor : public QObject {
     MediaPipelineSupervisor(const MediaPipelineSupervisor&) = delete;
     MediaPipelineSupervisor& operator=(const MediaPipelineSupervisor&) = delete;
 
+    void setCallbacks(Callbacks callbacks) noexcept { callbacks_ = std::move(callbacks); }
     // Detaches parent-owned callbacks during owner teardown so destructor paths
     // can never invoke callbacks into partially-destroyed sibling members.
     void clearCallbacks() noexcept { callbacks_ = {}; }
@@ -131,16 +108,18 @@ class MediaPipelineSupervisor : public QObject {
         return &frameExchange_;
     }
     const dish::screen::ScreenTelemetryMailbox& telemetryMailbox() const noexcept {
-        return telemetryMailbox_;
+        return telemetry_.mailbox();
     }
     dish::screen::ScreenTelemetrySnapshot telemetrySnapshot() const {
-        return telemetryMailbox_.read();
+        return telemetry_.snapshot();
     }
+    bool hasLossSample() const noexcept { return telemetry_.hasLossSample(); }
+    double rollingLossPercent() const noexcept { return telemetry_.rollingLossPercent(); }
     const arch::Observable<bool>& screenPictureAwake() const noexcept {
-        return screenPictureAwake_;
+        return soundBridge_.screenPictureAwake();
     }
     const arch::Observable<std::string>& soundAlonePcName() const noexcept {
-        return soundAlonePcName_;
+        return soundBridge_.soundAlonePcName();
     }
     const source::screen::VideoCapabilities& videoCapabilities() const noexcept {
         return videoCaps_;
@@ -159,9 +138,11 @@ class MediaPipelineSupervisor : public QObject {
         return activeStream_ != nullptr && activeStream_->hasAudio;
     }
 
-    QString pausedSoundConnectionId() const { return pausedSoundConnectionId_; }
-    void setPausedSoundConnectionId(const QString& connId) { pausedSoundConnectionId_ = connId; }
-    void clearPausedSoundConnectionId() { pausedSoundConnectionId_.clear(); }
+    QString pausedSoundConnectionId() const { return soundBridge_.pausedSoundConnectionId(); }
+    void setPausedSoundConnectionId(const QString& connId) {
+        soundBridge_.setPausedSoundConnectionId(connId);
+    }
+    void clearPausedSoundConnectionId() { soundBridge_.clearPausedSoundConnectionId(); }
 
     bool hadFirstFrame() const noexcept { return hadFirstFrame_; }
     bool viewerStalled() const noexcept { return viewerStalled_; }
@@ -171,9 +152,11 @@ class MediaPipelineSupervisor : public QObject {
     void setPlaySurfaceVisible(bool visible);
     void setHeadlessAudioForTest(bool headless) noexcept { headlessAudioForTest_ = headless; }
 
-    source::screen::MprisSoundState mprisState() const noexcept { return mpris_.state(); }
-    void setMprisState(source::screen::MprisSoundState st) { mpris_.setState(st); }
-    void pauseMprisForTest() { mpris_.handlePause(); }
+    source::screen::MprisSoundState mprisState() const noexcept {
+        return soundBridge_.mprisState();
+    }
+    void setMprisState(source::screen::MprisSoundState st) { soundBridge_.setMprisState(st); }
+    void pauseMprisForTest() { soundBridge_.triggerPause(); }
 
     // Stream lifecycle operations (returns false if decoder/keys/audio failed to open).
     enum class StartFailureKind : std::uint8_t {
@@ -218,12 +201,18 @@ class MediaPipelineSupervisor : public QObject {
     void mprisPauseRequested(const QString& connectionId);
 
   private:
+    SoundAloneMediaBridge::ActiveMediaInfo activeMediaInfo() const;
     bool startVideoDecoderOn(ActiveStream& active, const models::StreamVideoDto& video);
     void stopVideoDecoderOn(ActiveStream& active);
     bool startAudioOutputOn(ActiveStream& active, std::size_t audioChannels);
     void stopAudioOutputOn(ActiveStream& active);
     void onFrameEventReadable();
 
+  private Q_SLOTS:
+    void onFatalVideoDecoderFailure();
+    void onAudioDeviceLostCallback();
+
+  private:
     net::WifiConnectionManager* wifi_ = nullptr;
     source::PriorityRequester* priority_ = nullptr;
     Callbacks callbacks_;
@@ -232,16 +221,14 @@ class MediaPipelineSupervisor : public QObject {
     source::screen::VideoCapabilities videoCaps_;
     int mediaSockFd_ = -1;
     source::screen::VideoFrameExchange frameExchange_;
-    dish::screen::ScreenTelemetryMailbox telemetryMailbox_;
+    StreamTelemetryCollector telemetry_;
     int frameNotifyFd_ = -1;
     std::unique_ptr<QSocketNotifier> frameNotifier_;
     std::function<void()> frameWakeCallback_;
-    source::screen::ScreenMpris mpris_;
+    SoundAloneMediaBridge soundBridge_;
 
     std::unique_ptr<ActiveStream> activeStream_;
-    QString pausedSoundConnectionId_;
 
-    bool playSurfaceVisible_ = false;
     bool userLocalSoundMuted_ = false;
     bool headlessAudioForTest_ = false;
     bool hadFirstFrame_ = false;
@@ -249,10 +236,6 @@ class MediaPipelineSupervisor : public QObject {
     bool cannotCapture_ = false;
     bool endFetchDispatched_ = false;
     std::uint32_t lastSyncedCursorVer_ = 0U;
-    std::int64_t lastFrameMs_ = 0;
-    bool lastPictureAwake_ = false;
-    arch::Observable<bool> screenPictureAwake_{false};
-    arch::Observable<std::string> soundAlonePcName_{std::string{}};
     QTimer statsTimer_;
 };
 

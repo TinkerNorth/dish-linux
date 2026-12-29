@@ -8959,45 +8959,6 @@
     </message>
 </context>
 <context>
-    <name>dish::composer::BackgroundCoordinator</name>
-    <message>
-        <source>Dish is still running</source>
-        <translation>Dish i dalje radi</translation>
-    </message>
-    <message>
-        <source>Controllers keep streaming. Quit from the tray icon.</source>
-        <translation>Kontroleri nastavljaju strimati. Izađite preko ikone u traci.</translation>
-    </message>
-    <message>
-        <source>Start Dish in the background when you sign in so controllers can stream without opening the window.</source>
-        <translation>Pokreni Dish u pozadini pri prijavi kako bi kontroleri mogli strimati bez otvaranja prozora.</translation>
-    </message>
-    <message numerus="yes">
-        <source>Streaming · %n controller(s)</source>
-        <translation>
-            <numerusform>Striming · %n kontroler</numerusform>
-            <numerusform>Striming · %n kontrolera</numerusform>
-            <numerusform>Striming · %n kontrolera</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Sound on %1</source>
-        <translation>Zvuk na %1</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n PC(s) online</source>
-        <translation>
-            <numerusform>%n računar na mreži</numerusform>
-            <numerusform>%n računara na mreži</numerusform>
-            <numerusform>%n računara na mreži</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Running in background</source>
-        <translation>Radi u pozadini</translation>
-    </message>
-</context>
-<context>
     <name>dish::net::PairingOutcome</name>
     <message>
         <source>Server unreachable</source>
@@ -9690,6 +9651,45 @@
     <message>
         <source>Flatpak sandbox blocked Steam access. Run: flatpak override --user --filesystem=xdg-data/Steam:rw com.tinkernorth.Dish</source>
         <translation>Flatpak izolacija je blokirala pristup Steamu. Pokrenite: flatpak override --user --filesystem=xdg-data/Steam:rw com.tinkernorth.Dish</translation>
+    </message>
+</context>
+<context>
+    <name>dish::ui::DesktopShellCopy</name>
+    <message>
+        <source>Dish is still running</source>
+        <translation>Dish i dalje radi</translation>
+    </message>
+    <message>
+        <source>Controllers keep streaming. Quit from the tray icon.</source>
+        <translation>Kontroleri nastavljaju strimati. Izađite preko ikone u traci.</translation>
+    </message>
+    <message>
+        <source>Start Dish in the background when you sign in so controllers can stream without opening the window.</source>
+        <translation>Pokreni Dish u pozadini pri prijavi kako bi kontroleri mogli strimati bez otvaranja prozora.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Streaming · %n controller(s)</source>
+        <translation>
+            <numerusform>Striming · %n kontroler</numerusform>
+            <numerusform>Striming · %n kontrolera</numerusform>
+            <numerusform>Striming · %n kontrolera</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Sound on %1</source>
+        <translation>Zvuk na %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n PC(s) online</source>
+        <translation>
+            <numerusform>%n računar na mreži</numerusform>
+            <numerusform>%n računara na mreži</numerusform>
+            <numerusform>%n računara na mreži</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Running in background</source>
+        <translation>Radi u pozadini</translation>
     </message>
 </context>
 </TS>

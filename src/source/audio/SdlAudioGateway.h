@@ -20,7 +20,7 @@
 
 #pragma once
 
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 #include "source/audio/AudioDeviceGateway.h"
 
 #include <array>

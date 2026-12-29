@@ -4,6 +4,7 @@
 // A slot's picker offers the live unbound connections plus its own bound one,
 // which is held over even while offline.
 
+#include "Models/CatalogAdapters.h"
 #include "Models/Models.h"
 #include "core/reducer/PickerVisibility.h"
 

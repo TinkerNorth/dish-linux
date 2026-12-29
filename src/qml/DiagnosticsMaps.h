@@ -11,7 +11,7 @@
 #include "Input/GamepadInputProcessor.h"
 #include "composer/CatalogComposer.h"
 #include "composer/ConnectionsComposer.h"
-#include "composer/DiagnosticsBundle.h"
+#include "core/diagnostics/DiagnosticsBundle.h"
 #include "core/controllerdb/AttachedRecords.h"
 #include "core/controllerdb/ControllerCatalog.h"
 #include "core/controllerdb/IssueMatch.h"

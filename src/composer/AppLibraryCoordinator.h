@@ -8,7 +8,9 @@
 #pragma once
 
 #include "Models/ScreenModels.h"
+#include "repository/OfflineAppLibraryRepository.h"
 #include "source/screen/AppArtCache.h"
+#include "source/screen/IScreenControlTransport.h"
 
 #include <QByteArray>
 #include <QHash>
@@ -77,7 +79,14 @@ class AppLibraryCoordinator : public QObject {
 
   public:
     AppLibraryCoordinator(net::WifiConnectionManager* wifi,
-                          source::moon::MoonlightManager* moonlight, QObject* parent = nullptr);
+                          source::moon::MoonlightManager* moonlight, QObject* parent = nullptr,
+                          repository::IOfflineAppLibraryRepository* offlineRepo = nullptr,
+                          std::shared_ptr<source::screen::AppArtCache> artCache = nullptr);
+    AppLibraryCoordinator(source::screen::IScreenControlTransport* transport,
+                          source::moon::MoonlightManager* moonlight,
+                          repository::IOfflineAppLibraryRepository* offlineRepo = nullptr,
+                          std::shared_ptr<source::screen::AppArtCache> artCache = nullptr,
+                          QObject* parent = nullptr);
     ~AppLibraryCoordinator() override = default;
 
     AppLibraryCoordinator(const AppLibraryCoordinator&) = delete;
@@ -119,14 +128,13 @@ class AppLibraryCoordinator : public QObject {
 
     void queueArtReadyNotification(const QString& connectionId, const QString& appId);
     void flushPendingArtReady();
-    static QString offlineLibraryPathFor(const QString& connectionId);
     void ensureOfflineLibraryLoaded(const QString& connectionId, PcLibraryRecord& rec) const;
-    void saveOfflineLibraryCache(const QString& connectionId,
-                                 const QList<models::ScreenAppDto>& apps) const;
-    void purgeOfflineLibraryCache(const QString& connectionId) const;
 
-    net::WifiConnectionManager* wifi_ = nullptr;
+    std::unique_ptr<source::screen::IScreenControlTransport> ownedTransport_;
+    source::screen::IScreenControlTransport* transport_ = nullptr;
     source::moon::MoonlightManager* moonlight_ = nullptr;
+    std::unique_ptr<repository::IOfflineAppLibraryRepository> ownedOfflineRepo_;
+    repository::IOfflineAppLibraryRepository* offlineRepo_ = nullptr;
     std::shared_ptr<source::screen::AppArtCache> artCache_;
     mutable QHash<QString, PcLibraryRecord> records_;
     QSet<QString> artInFlight_;

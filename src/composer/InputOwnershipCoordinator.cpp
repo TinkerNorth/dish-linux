@@ -35,11 +35,13 @@ std::int64_t steadyNowMs() noexcept {
 InputOwnershipCoordinator::InputOwnershipCoordinator(
     net::WifiConnectionManager* wifi, source::moon::MoonlightManager* moonlight,
     source::screen::VideoFrameExchange* frameExchange, input::GamepadInputProcessor* processor,
-    source::nav::GamepadNavBridge* gamepadNav, QObject* parent)
+    source::nav::GamepadNavBridge* gamepadNav, QObject* parent,
+    const arch::Observable<ActivePlayTarget>* targetObs)
     : QObject(parent), wifi_(wifi), moonlight_(moonlight), frameExchange_(frameExchange),
-      processor_(processor), gamepadNav_(gamepadNav) {}
+      processor_(processor), gamepadNav_(gamepadNav), targetObs_(targetObs) {}
 
 InputOwnershipCoordinator::ActiveTarget InputOwnershipCoordinator::currentTarget() const {
+    if (targetObs_ != nullptr) { return targetObs_->value(); }
     return resolveTarget_ ? resolveTarget_() : ActiveTarget{};
 }
 

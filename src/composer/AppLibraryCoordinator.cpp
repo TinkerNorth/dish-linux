@@ -3,20 +3,12 @@
 
 #include "composer/AppLibraryCoordinator.h"
 
-#include "Network/WifiConnectionManager.h"
 #include "core/library/FallbackArt.h"
 #include "core/screen/AppLibraryLogic.h"
 #include "source/moonlight/MoonlightManager.h"
+#include "source/screen/ScreenControlGateway.h"
 
-#include <QCryptographicHash>
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QSaveFile>
-#include <QStandardPaths>
+#include <QPointer>
 
 #include <algorithm>
 #include <utility>
@@ -56,9 +48,36 @@ dish::screen::LibraryItemKey libraryKeyForSatellite(const models::ScreenAppDto& 
 
 AppLibraryCoordinator::AppLibraryCoordinator(net::WifiConnectionManager* wifi,
                                              source::moon::MoonlightManager* moonlight,
+                                             QObject* parent,
+                                             repository::IOfflineAppLibraryRepository* offlineRepo,
+                                             std::shared_ptr<source::screen::AppArtCache> artCache)
+    : QObject(parent),
+      ownedTransport_(wifi != nullptr
+                          ? std::make_unique<source::screen::ScreenControlGateway>(wifi, nullptr)
+                          : nullptr),
+      transport_(ownedTransport_.get()), moonlight_(moonlight),
+      ownedOfflineRepo_(offlineRepo == nullptr
+                            ? std::make_unique<repository::OfflineAppLibraryRepository>()
+                            : nullptr),
+      offlineRepo_(offlineRepo != nullptr ? offlineRepo : ownedOfflineRepo_.get()),
+      artCache_(artCache ? std::move(artCache) : std::make_shared<source::screen::AppArtCache>()) {
+    artNotifyTimer_.setSingleShot(true);
+    artNotifyTimer_.setInterval(32);
+    QObject::connect(&artNotifyTimer_, &QTimer::timeout, this,
+                     &AppLibraryCoordinator::flushPendingArtReady);
+}
+
+AppLibraryCoordinator::AppLibraryCoordinator(source::screen::IScreenControlTransport* transport,
+                                             source::moon::MoonlightManager* moonlight,
+                                             repository::IOfflineAppLibraryRepository* offlineRepo,
+                                             std::shared_ptr<source::screen::AppArtCache> artCache,
                                              QObject* parent)
-    : QObject(parent), wifi_(wifi), moonlight_(moonlight),
-      artCache_(std::make_shared<source::screen::AppArtCache>()) {
+    : QObject(parent), transport_(transport), moonlight_(moonlight),
+      ownedOfflineRepo_(offlineRepo == nullptr
+                            ? std::make_unique<repository::OfflineAppLibraryRepository>()
+                            : nullptr),
+      offlineRepo_(offlineRepo != nullptr ? offlineRepo : ownedOfflineRepo_.get()),
+      artCache_(artCache ? std::move(artCache) : std::make_shared<source::screen::AppArtCache>()) {
     artNotifyTimer_.setSingleShot(true);
     artNotifyTimer_.setInterval(32);
     QObject::connect(&artNotifyTimer_, &QTimer::timeout, this,
@@ -72,33 +91,38 @@ void AppLibraryCoordinator::refreshAppLibrary(const QString& connectionId,
         moonlight_->refreshApps(connectionId);
         return;
     }
-    if (wifi_ == nullptr) { return; }
+    if (transport_ == nullptr) { return; }
     PcLibraryRecord& rec = records_[connectionId];
     rec.libraryScanning = true;
     Q_EMIT libraryChanged();
-    wifi_->fetchScreenLibrary(connectionId, acceptLanguage, rec.libraryEtag,
-                              [this, connectionId](const models::ScreenLibraryResponse& resp) {
-                                  PcLibraryRecord& entry = records_[connectionId];
-                                  entry.libraryScanning = false;
-                                  if (!resp.ok() || resp.notModified) {
-                                      Q_EMIT libraryChanged();
-                                      return;
-                                  }
-                                  entry.libraryApps = resp.apps;
-                                  entry.offlineLibraryLoaded = true;
-                                  entry.libraryEtag = resp.etag;
-                                  saveOfflineLibraryCache(connectionId, resp.apps);
-                                  int queued = 0;
-                                  for (const auto& app : resp.apps) {
-                                      if (queued >= kMaxEagerArtPrefetch) { break; }
-                                      if (app.art.cover.available || app.hasArt) {
-                                          requestAppArt(connectionId, app.id,
-                                                        QStringLiteral("cover"));
-                                          ++queued;
-                                      }
-                                  }
-                                  Q_EMIT libraryChanged();
-                              });
+    QPointer<AppLibraryCoordinator> self(this);
+    transport_->fetchScreenLibrary(connectionId, acceptLanguage, rec.libraryEtag, this,
+                                   [self, connectionId](const models::ScreenLibraryResponse& resp) {
+                                       auto* const s = self.data();
+                                       if (s == nullptr) { return; }
+                                       PcLibraryRecord& entry = s->records_[connectionId];
+                                       entry.libraryScanning = false;
+                                       if (!resp.ok() || resp.notModified) {
+                                           Q_EMIT s->libraryChanged();
+                                           return;
+                                       }
+                                       entry.libraryApps = resp.apps;
+                                       entry.offlineLibraryLoaded = true;
+                                       entry.libraryEtag = resp.etag;
+                                       if (s->offlineRepo_ != nullptr) {
+                                           s->offlineRepo_->save(connectionId, resp.apps);
+                                       }
+                                       int queued = 0;
+                                       for (const auto& app : resp.apps) {
+                                           if (queued >= kMaxEagerArtPrefetch) { break; }
+                                           if (app.art.cover.available || app.hasArt) {
+                                               s->requestAppArt(connectionId, app.id,
+                                                                QStringLiteral("cover"));
+                                               ++queued;
+                                           }
+                                       }
+                                       Q_EMIT s->libraryChanged();
+                                   });
 }
 
 bool AppLibraryCoordinator::isAppLibraryScanning(const QString& connectionId) const {
@@ -133,19 +157,22 @@ void AppLibraryCoordinator::requestAppArt(const QString& connectionId, const QSt
         if (normVariant != QLatin1String("cover")) { return; }
         if (artCache_->hasCachedArt(connectionId, appId, normVariant)) { return; }
         artInFlight_.insert(flightKey);
+        QPointer<AppLibraryCoordinator> self(this);
         moonlight_->fetchAppAsset(
             connectionId, appId,
-            [this, flightKey, connectionId, appId, normVariant](int status, const QByteArray& b) {
-                artInFlight_.remove(flightKey);
+            [self, flightKey, connectionId, appId, normVariant](int status, const QByteArray& b) {
+                auto* const s = self.data();
+                if (s == nullptr) { return; }
+                s->artInFlight_.remove(flightKey);
                 if (status == 200 && !b.isEmpty() &&
-                    artCache_->put(connectionId, appId, normVariant, b)) {
-                    queueArtReadyNotification(connectionId, appId);
+                    s->artCache_->put(connectionId, appId, normVariant, b)) {
+                    s->queueArtReadyNotification(connectionId, appId);
                 }
             });
         return;
     }
 
-    if (wifi_ != nullptr) {
+    if (transport_ != nullptr) {
         const QString cachedEtag = artCache_->etagFor(connectionId, appId, normVariant);
         if (artCache_->hasCachedArt(connectionId, appId, normVariant) && !cachedEtag.isEmpty()) {
             if (const auto recIt = records_.constFind(connectionId); recIt != records_.constEnd()) {
@@ -163,15 +190,18 @@ void AppLibraryCoordinator::requestAppArt(const QString& connectionId, const QSt
             }
         }
         artInFlight_.insert(flightKey);
-        wifi_->fetchScreenAppArtWithMeta(
-            connectionId, appId, normVariant, cachedEtag,
-            [this, flightKey, connectionId, appId,
+        QPointer<AppLibraryCoordinator> self(this);
+        transport_->fetchScreenAppArtWithMeta(
+            connectionId, appId, normVariant, cachedEtag, this,
+            [self, flightKey, connectionId, appId,
              normVariant](int status, const QByteArray& b, const QString& respEtag, const QString&,
                           const QString& respAspect) {
-                artInFlight_.remove(flightKey);
+                auto* const s = self.data();
+                if (s == nullptr) { return; }
+                s->artInFlight_.remove(flightKey);
                 if (status == 200 && !b.isEmpty() &&
-                    artCache_->put(connectionId, appId, normVariant, b, respEtag, respAspect)) {
-                    queueArtReadyNotification(connectionId, appId);
+                    s->artCache_->put(connectionId, appId, normVariant, b, respEtag, respAspect)) {
+                    s->queueArtReadyNotification(connectionId, appId);
                 }
             });
     }
@@ -366,7 +396,7 @@ std::vector<LibraryAppItem> AppLibraryCoordinator::sortedAppsFor(
 
 void AppLibraryCoordinator::purgeConnection(const QString& connectionId) {
     if (artCache_ != nullptr) { artCache_->purgeConnection(connectionId); }
-    purgeOfflineLibraryCache(connectionId);
+    if (offlineRepo_ != nullptr) { offlineRepo_->purge(connectionId); }
     records_.remove(connectionId);
 }
 
@@ -392,51 +422,11 @@ void AppLibraryCoordinator::flushPendingArtReady() {
     }
 }
 
-QString AppLibraryCoordinator::offlineLibraryPathFor(const QString& connectionId) {
-    const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation);
-    const QString root = !base.isEmpty()
-                             ? (base + QStringLiteral("/com.tinkernorth.Dish/library"))
-                             : (QStandardPaths::writableLocation(QStandardPaths::CacheLocation) +
-                                QStringLiteral("/library"));
-    const QString hash = QString::fromLatin1(
-        QCryptographicHash::hash(connectionId.toUtf8(), QCryptographicHash::Sha256)
-            .toHex()
-            .left(32));
-    return root + QLatin1Char('/') + hash + QStringLiteral(".json");
-}
-
 void AppLibraryCoordinator::ensureOfflineLibraryLoaded(const QString& connectionId,
                                                        PcLibraryRecord& rec) const {
     if (rec.offlineLibraryLoaded || !rec.libraryApps.isEmpty()) { return; }
     rec.offlineLibraryLoaded = true;
-    QFile f(offlineLibraryPathFor(connectionId));
-    if (!f.open(QIODevice::ReadOnly)) { return; }
-    const QByteArray raw = f.read(qint64{8} * 1024 * 1024);
-    f.close();
-    QJsonParseError err{};
-    const QJsonDocument doc = QJsonDocument::fromJson(raw, &err);
-    if (err.error != QJsonParseError::NoError || !doc.isArray()) { return; }
-    for (const auto& entry : doc.array()) {
-        if (entry.isObject()) {
-            rec.libraryApps.append(models::ScreenAppDto::fromJson(entry.toObject()));
-        }
-    }
-}
-
-void AppLibraryCoordinator::saveOfflineLibraryCache(const QString& connectionId,
-                                                    const QList<models::ScreenAppDto>& apps) const {
-    const QString path = offlineLibraryPathFor(connectionId);
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QJsonArray arr;
-    for (const auto& app : apps) { arr.append(app.toJson()); }
-    QSaveFile out(path);
-    if (!out.open(QIODevice::WriteOnly)) { return; }
-    const QByteArray bytes = QJsonDocument(arr).toJson(QJsonDocument::Compact);
-    if (out.write(bytes) == bytes.size()) { out.commit(); }
-}
-
-void AppLibraryCoordinator::purgeOfflineLibraryCache(const QString& connectionId) const {
-    QFile::remove(offlineLibraryPathFor(connectionId));
+    if (offlineRepo_ != nullptr) { rec.libraryApps = offlineRepo_->load(connectionId); }
 }
 
 } // namespace dish::composer

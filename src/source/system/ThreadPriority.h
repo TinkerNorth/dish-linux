@@ -3,14 +3,15 @@
 
 #pragma once
 
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 
-#include <QDBusMessage>
 #include <QString>
 
 #include <atomic>
 #include <cstdint>
 #include <optional>
+
+class QDBusMessage;
 
 namespace dish::source {
 

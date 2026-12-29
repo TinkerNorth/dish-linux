@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
-//
-// One reducer arm per event, with the phase guards inside it: the checker's
-// interesting rules are about WHAT arrived, not where it arrived. The tests pin
-// the effect lists in order, so a reordering is a behaviour change, not a
-// cleanup.
 
 #include "core/reducer/UpdateMachine.h"
 
 #include "core/update/UpdateVersion.h"
+
+#include <utility>
 
 namespace dish::reducer {
 
@@ -23,8 +20,6 @@ UpdateReduction settleFailure(const UpdateStatus& s, UpdateError error) {
     n.consecutiveFailures = s.consecutiveFailures + 1;
     n.phase = UpdatePhase::Failed;
     n.error = error;
-    // Read the ladder BEFORE the move: `n` is moved-from by the time the second
-    // member of the braced list is evaluated.
     const int delayMs = update_schedule::backoffDelayMs(n.consecutiveFailures);
     return UpdateReduction{std::move(n), {update_effect::ScheduleNextCheck{delayMs}}};
 }
@@ -35,14 +30,11 @@ UpdateReduction onPrefsChanged(const UpdateStatus& s, const update_event::PrefsC
     n.skippedVersion = e.skippedVersion;
 
     if (!e.checksEnabled) {
-        // Off means off from EVERY phase: no timer is re-armed and the
-        // checker constructs no QNAM while Disabled.
         n.phase = UpdatePhase::Disabled;
         n.error = UpdateError::None;
         return stay(std::move(n));
     }
     if (s.phase == UpdatePhase::Disabled) {
-        // Re-enabling behaves exactly like a cold start.
         n.phase = UpdatePhase::Idle;
         return UpdateReduction{
             std::move(n), {update_effect::ScheduleNextCheck{update_schedule::kStartupDelayMs}}};
@@ -52,11 +44,7 @@ UpdateReduction onPrefsChanged(const UpdateStatus& s, const update_event::PrefsC
 
 UpdateReduction onCheckRequested(const UpdateStatus& s, const update_event::CheckRequested& e) {
     if (s.phase == UpdatePhase::Disabled || s.phase == UpdatePhase::Checking) { return stay(s); }
-    if (!s.online) {
-        // The reachability gate answers WITHOUT touching the network, which
-        // is the whole point: a captive portal never gets a request.
-        return settleFailure(s, UpdateError::Offline);
-    }
+    if (!s.online) { return settleFailure(s, UpdateError::Offline); }
     UpdateStatus n = s;
     n.phase = UpdatePhase::Checking;
     return UpdateReduction{std::move(n),
@@ -76,11 +64,9 @@ UpdateReduction onManifestArrived(const UpdateStatus& s, const update_event::Man
     std::vector<UpdateEffect> fx{update_effect::PersistLastCheck{}};
 
     const bool newer = dish::update::isStrictlyNewer(m.version, s.currentVersion);
-    const bool skipped = !s.skippedVersion.isEmpty() && s.skippedVersion == m.version;
+    const bool skipped = !s.skippedVersion.empty() && s.skippedVersion == m.version;
 
     if (!newer || (skipped && !n.required)) {
-        // Nothing to offer, or the user muted this exact version. A skip is
-        // ignored while the running build is below the supported minimum.
         n.phase = UpdatePhase::UpToDate;
         n.availableVersion.clear();
         n.notesUrl.clear();
@@ -103,8 +89,7 @@ UpdateReduction onCheckFailed(const UpdateStatus& s, const update_event::CheckFa
 }
 
 UpdateReduction onSkipRequested(const UpdateStatus& s, const update_event::SkipRequested& e) {
-    // A required update cannot be skipped: the build is already unsupported.
-    if (s.required || e.version.isEmpty()) { return stay(s); }
+    if (s.required || e.version.empty()) { return stay(s); }
     UpdateStatus n = s;
     n.skippedVersion = e.version;
     if (s.availableVersion == e.version) {
@@ -142,7 +127,6 @@ UpdateReduction reduceUpdate(const UpdateStatus& s, const UpdateEvent& event) {
     if (const auto* e = as<update_event::ReachabilityChanged>(event)) {
         return onReachabilityChanged(s, *e);
     }
-
     return stay(s);
 }
 

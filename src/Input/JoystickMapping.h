@@ -4,6 +4,7 @@
 #pragma once
 
 #include "GamepadInputProcessor.h"
+#include "core/input/CaptureThresholds.h"
 
 #include <array>
 #include <cstdint>
@@ -156,9 +157,8 @@ struct JoystickRemap {
 // user just pressed and withAssignment folds it into a JoystickRemap. Kept
 // SDL-free so the whole capture→remap step is testable without a live device.
 
-// Mirrors the bridge's rawJoystickInput `kind` argument so the UI never
-// hard-codes the integers.
-enum class CaptureKind : std::uint8_t { Axis = 0, Button = 1, Hat = 2 };
+// Mirrors the bridge's rawJoystickInput `kind` argument (defined in
+// core/input/CaptureThresholds.h).
 
 // The invert toggles are absent by design: they are booleans, not a captured
 // source, so they go through withInvert instead.
@@ -199,18 +199,6 @@ enum class InvertTarget : std::uint8_t { LeftY = 0, RightY };
 JoystickRemap withAssignment(JoystickRemap base, RemapTarget target, int kind, int index);
 
 JoystickRemap withInvert(JoystickRemap base, InvertTarget which, bool on);
-
-// Deliberate-press gate so resting-axis jitter never self-assigns. Button and
-// hat captures do not need it — see the two predicates below.
-bool captureAxisPasses(int value);
-
-// Always true: SDL only raises SDL_JOYBUTTONDOWN on a real press. A named
-// predicate so the bridge and the tests share one definition.
-bool captureButtonPasses();
-
-// A release back to center is not an assignment. `hatValue` is an SDL_HAT_*
-// bitmask.
-bool captureHatPasses(int hatValue);
 
 GamepadInputProcessor::DeviceState mapGamepad(const GamepadSnapshot& snap);
 

@@ -4,7 +4,7 @@
 #include "source/moonlight/MoonlightMediaReceiver.h"
 
 #include "core/moonlight/MoonlightWire.h"
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 #include "source/screen/ScreenMediaSocket.h"
 
 #include <poll.h>

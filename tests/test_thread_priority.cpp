@@ -8,7 +8,7 @@
 
 #include "source/system/ThreadPriority.h"
 
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 
 #include <catch2/catch_test_macros.hpp>
 

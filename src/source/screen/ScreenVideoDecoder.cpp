@@ -5,7 +5,7 @@
 
 #include "core/screen/HdrColorMath.h"
 #include "core/thread/MpscQueue.h"
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 #include "source/screen/GStreamerHwDecoder.h"
 
 #include <dlfcn.h>

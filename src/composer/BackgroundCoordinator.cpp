@@ -13,8 +13,9 @@ namespace dish::composer {
 BackgroundCoordinator::BackgroundCoordinator(source::BackgroundPreferenceStore* prefs,
                                              source::TrayIcon* tray,
                                              source::DesktopNotifier* notifier, QObject* parent,
-                                             source::BackgroundPortal* portal)
-    : QObject(parent), prefs_(prefs), tray_(tray), notifier_(notifier), portal_(portal) {
+                                             source::BackgroundPortal* portal, BackgroundCopy copy)
+    : QObject(parent), prefs_(prefs), tray_(tray), notifier_(notifier), portal_(portal),
+      copy_(std::move(copy)) {
     if (tray_ != nullptr) {
         QObject::connect(tray_, &source::TrayIcon::showWindowRequested, this,
                          &BackgroundCoordinator::showWindowRequested);
@@ -64,9 +65,9 @@ bool BackgroundCoordinator::startAtLogin() const {
 void BackgroundCoordinator::setStartAtLogin(bool enabled) {
     if (prefs_ != nullptr) { prefs_->setStartAtLogin(enabled); }
     if (portal_ != nullptr) {
-        portal_->requestAutostart(
-            enabled, tr("Start Dish in the background when you sign in so controllers can stream "
-                        "without opening the window."));
+        const QString reason = copy_.autostartReason ? copy_.autostartReason()
+                                                     : QStringLiteral("background_autostart");
+        portal_->requestAutostart(enabled, reason);
     }
 }
 
@@ -89,20 +90,24 @@ void BackgroundCoordinator::updateBackgroundStatus(const reducer::TrayPresentati
         portal_->clearStatus();
         return;
     }
+    if (copy_.portalStatus) {
+        portal_->setStatus(copy_.portalStatus(presentation));
+        return;
+    }
     if (presentation.activity == reducer::TrayActivity::Streaming) {
-        portal_->setStatus(tr("Streaming · %n controller(s)", "", presentation.streamingSlots));
+        portal_->setStatus(QStringLiteral("streaming:%1").arg(presentation.streamingSlots));
         return;
     }
     if (!presentation.soundAlonePcName.empty()) {
         portal_->setStatus(
-            tr("Sound on %1").arg(QString::fromStdString(presentation.soundAlonePcName)));
+            QStringLiteral("sound:%1").arg(QString::fromStdString(presentation.soundAlonePcName)));
         return;
     }
     if (presentation.onlinePcs > 0) {
-        portal_->setStatus(tr("%n PC(s) online", "", presentation.onlinePcs));
+        portal_->setStatus(QStringLiteral("online:%1").arg(presentation.onlinePcs));
         return;
     }
-    portal_->setStatus(tr("Running in background"));
+    portal_->setStatus(QStringLiteral("background"));
 }
 
 // A panel that dies while the window is hidden would otherwise leave a running
@@ -122,8 +127,12 @@ void BackgroundCoordinator::onRegistrationCompleted(bool available) {
 // read it in.
 void BackgroundCoordinator::announce() {
     if (notifier_ == nullptr) { return; }
-    notifier_->notify(tr("Dish is still running"),
-                      tr("Controllers keep streaming. Quit from the tray icon."));
+    if (copy_.stillRunningNotice) {
+        const auto [summary, body] = copy_.stillRunningNotice();
+        notifier_->notify(summary, body);
+        return;
+    }
+    notifier_->notify(QStringLiteral("background"), QStringLiteral("tray"));
 }
 
 } // namespace dish::composer

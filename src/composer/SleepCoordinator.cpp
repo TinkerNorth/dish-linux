@@ -5,7 +5,7 @@
 
 #include "composer/ConnectionCoordinator.h"
 #include "composer/PowerLifecycleBridge.h"
-#include "source/system/SleepMonitor.h"
+#include "source/system/SleepMonitorPort.h"
 
 #include <utility>
 

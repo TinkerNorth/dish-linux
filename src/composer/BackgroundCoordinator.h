@@ -18,6 +18,9 @@
 #include <QObject>
 #include <QString>
 
+#include <functional>
+#include <utility>
+
 namespace dish::source {
 class BackgroundPortal;
 class BackgroundPreferenceStore;
@@ -27,12 +30,20 @@ class TrayIcon;
 
 namespace dish::composer {
 
+// Localized copy callbacks injected from UI/DesktopShellCopy so composer/ stays
+// 100% free of tr().
+struct BackgroundCopy {
+    std::function<QString()> autostartReason;
+    std::function<QString(const reducer::TrayPresentation&)> portalStatus;
+    std::function<std::pair<QString, QString>()> stillRunningNotice;
+};
+
 class BackgroundCoordinator : public QObject {
     Q_OBJECT
   public:
     BackgroundCoordinator(source::BackgroundPreferenceStore* prefs, source::TrayIcon* tray,
                           source::DesktopNotifier* notifier, QObject* parent = nullptr,
-                          source::BackgroundPortal* portal = nullptr);
+                          source::BackgroundPortal* portal = nullptr, BackgroundCopy copy = {});
     ~BackgroundCoordinator() override = default;
 
     // Decides, and announces the first hide. Not const: the notice is one-shot
@@ -69,6 +80,7 @@ class BackgroundCoordinator : public QObject {
     source::TrayIcon* tray_;
     source::DesktopNotifier* notifier_;
     source::BackgroundPortal* portal_;
+    BackgroundCopy copy_;
     arch::Observable<bool> windowVisible_{true};
 };
 

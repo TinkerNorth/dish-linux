@@ -15,21 +15,15 @@
 
 #pragma once
 
-#include "core/thread/WorkerWake.h"
-
 #include <QByteArray>
-#include <QCache>
-#include <QHash>
-#include <QImage>
-#include <QSize>
 #include <QString>
 
-#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <mutex>
-#include <thread>
+
+class QImage;
+class QSize;
 
 namespace dish::source::screen {
 
@@ -98,37 +92,10 @@ class AppArtCache {
     // Blocks until any asynchronous QThreadPool disk-eviction pass completes.
     void waitForPendingEviction() const;
 
-    QString cacheDir() const { return state_->cacheDir; }
+    QString cacheDir() const;
 
   private:
-    struct EntryMeta {
-        QString hashKey;
-        QString etag;
-        QString aspect;
-        std::uint64_t revision = 0ULL;
-        bool presentOnDisk = false;
-    };
-
-    struct SharedState {
-        QString cacheDir;
-        std::size_t maxDiskBytes = kDefaultMaxDiskBytes;
-
-        mutable std::mutex mutex;
-        QCache<QString, QImage> imageCache;
-        QHash<QString, EntryMeta> entries;
-        std::uint64_t purgeGeneration = 0ULL;
-        std::size_t writesSinceEviction = 0U;
-        std::size_t bytesWrittenSinceEviction = 0U;
-
-        std::mutex workerLifecycleMutex;
-        std::thread evictWorker;
-        std::atomic<bool> workerStarted{false};
-        std::atomic<bool> evictionPending{false};
-        std::atomic<bool> evictionRunning{false};
-        std::atomic<bool> shuttingDown{false};
-        dish::thread::WorkerWake evictWake;
-        mutable dish::thread::WorkerWake idleWake;
-    };
+    struct SharedState;
 
     static QString logicalKey(const QString& connectionId, const QString& appId,
                               const QString& normVariant);

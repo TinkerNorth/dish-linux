@@ -5,7 +5,7 @@
 
 #include "core/audio/AudioEnginePolicy.h"
 #include "core/model/Protocol.h"
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 #include "source/audio/OpusAudioCodec.h"
 #include "source/system/ThreadPriority.h"
 

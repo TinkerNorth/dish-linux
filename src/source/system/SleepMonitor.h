@@ -11,26 +11,14 @@
 
 #pragma once
 
+#include "source/system/SleepMonitorPort.h"
+
 #include <QDBusUnixFileDescriptor>
-#include <QObject>
 
 #include <cstdint>
 #include <optional>
 
 namespace dish::source {
-
-class SleepMonitor : public QObject {
-    Q_OBJECT
-  public:
-    explicit SleepMonitor(QObject* parent = nullptr) : QObject(parent) {}
-    ~SleepMonitor() override = default;
-
-    virtual void start() = 0;
-    virtual void stop() = 0;
-
-  signals:
-    void preparingForSleep(bool starting);
-};
 
 class LogindSleepMonitor : public SleepMonitor {
     Q_OBJECT

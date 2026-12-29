@@ -26,7 +26,7 @@
 #include "core/input/UsbOutputReports.h"
 #include "core/reducer/DirectPadKey.h"
 #include "core/reducer/UsbPathMachine.h"
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 
 #include <array>
 #include <cstdint>
@@ -109,6 +109,11 @@ class UsbGamepadManager {
                       UsbPathPreferenceStore* prefs, UsbDirectObserver* observer);
     // Stops every claim's output worker; the gateway, which closes the handles, outlives this.
     ~UsbGamepadManager();
+
+    // Stops all active output workers and releases every claimed hidraw reader
+    // synchronously so teardown can join all UsbReader threads before SlotRouter
+    // detaches from GamepadInputProcessor (H5). Idempotent.
+    void stopAllClaims();
 
     UsbGamepadManager(const UsbGamepadManager&) = delete;
     UsbGamepadManager& operator=(const UsbGamepadManager&) = delete;

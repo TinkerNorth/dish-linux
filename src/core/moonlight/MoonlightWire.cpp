@@ -3,7 +3,7 @@
 
 #include "core/moonlight/MoonlightWire.h"
 
-#include "Util/Endian.h"
+#include "core/util/Endian.h"
 #include "core/Bits.h"
 #include "core/moonlight/MoonlightProtocol.h"
 

@@ -3,7 +3,7 @@
 //
 // Dish 1.0 parity, architecture, token, protocol v5, no-suppression, and SPDX checks.
 
-#include "FeatureSettings.h"
+#include "app/FeatureSettings.h"
 #include "Network/SatelliteClient.h"
 #include "Network/WifiConnection.h"
 #include "Network/WifiConnectionManager.h"
@@ -424,9 +424,9 @@ TEST_CASE("Architecture invariants: zero Basic imports, retired tokens, suppress
         QStringLiteral("src/qml/chrome/ThemeBridge.cpp"),
         QStringLiteral("src/qml/chrome/TokensBridge.h"),
         QStringLiteral("src/qml/chrome/TokensBridge.cpp"),
-        QStringLiteral("src/FeatureSettings.h"),
-        QStringLiteral("src/FeatureSettings.cpp"),
-        QStringLiteral("src/SlotRouter.cpp"),
+        QStringLiteral("src/app/FeatureSettings.h"),
+        QStringLiteral("src/app/FeatureSettings.cpp"),
+        QStringLiteral("src/app/SlotRouter.cpp"),
         QStringLiteral("src/update/UpdateChecker.cpp"),
     };
     for (const QString& rel : auditedCpp) {
@@ -676,7 +676,7 @@ TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA inv
     CHECK(appVmCpp.contains(QStringLiteral("resolveKnownServer(serverId)")));
     CHECK_FALSE(appVmCpp.contains(QStringLiteral("host, httpPort, models::kDefaultUdpPort,")));
     CHECK(shellQml.contains(QStringLiteral("Number(route.udpPort || 0)")));
-    const QString appModelCpp = readTextFile(root + QStringLiteral("/src/AppModel.cpp"));
+    const QString appModelCpp = readTextFile(root + QStringLiteral("/src/app/AppModel.cpp"));
     CHECK(appModelCpp.contains(QStringLiteral("kForegroundDiscoveryIntervalMs")));
     CHECK(appModelCpp.contains(QStringLiteral("stopDiscovery()")));
     const QString fgHeader =
@@ -722,17 +722,23 @@ TEST_CASE("D-84: Bluetooth, honest Flatpak, Cancel, Home and Connections IA inva
     CHECK_FALSE(appVmH.contains(
         QStringLiteral("bool udevRuleInstalled READ hasUdevRuleInstalled CONSTANT)")));
     CHECK(appVmH.contains(QStringLiteral("refreshUdevRuleState")));
-    CHECK(appVmH.contains(QStringLiteral("onBluezRadioEvent")));
     CHECK(appVmH.contains(QStringLiteral("setUdevRuleProbeForTest")));
 
+    const QString btSrcH =
+        readTextFile(root + QStringLiteral("/src/source/system/BluetoothRadioSource.h"));
+    const QString btSrcCpp =
+        readTextFile(root + QStringLiteral("/src/source/system/BluetoothRadioSource.cpp"));
+    const QString applyCoordCpp =
+        readTextFile(root + QStringLiteral("/src/composer/ApplyBindingCoordinator.cpp"));
     const QString appVmCpp = readTextFile(root + QStringLiteral("/src/qml/AppViewModel.cpp"));
-    CHECK(appVmCpp.contains(QStringLiteral("org.bluez.Adapter1")));
-    CHECK(appVmCpp.contains(QStringLiteral("InterfacesAdded")));
+    CHECK(btSrcH.contains(QStringLiteral("onBluezRadioEvent")));
+    CHECK(btSrcCpp.contains(QStringLiteral("org.bluez.Adapter1")));
+    CHECK(btSrcCpp.contains(QStringLiteral("InterfacesAdded")));
+    CHECK(btSrcCpp.contains(QStringLiteral("probeBluetoothRadioAsync")));
     CHECK(appVmCpp.contains(QStringLiteral("shouldProbeHostUdevPaths")));
     CHECK(appVmCpp.contains(QStringLiteral("resolveBluetoothSettingsRoute")));
-    CHECK(appVmCpp.contains(QStringLiteral("planApplyCancel")));
-    CHECK(appVmCpp.contains(QStringLiteral("restoreApplyBindSnapshot")));
-    CHECK(appVmCpp.contains(QStringLiteral("probeBluetoothRadioAsync")));
+    CHECK(applyCoordCpp.contains(QStringLiteral("planApplyCancel")));
+    CHECK(appVmCpp.contains(QStringLiteral("restoreApplyRollbackSnapshot")));
     CHECK(appVmCpp.contains(QStringLiteral("disconnectHost")));
 
     const QString applyH =
@@ -822,7 +828,7 @@ TEST_CASE("D-84: Bluetooth, honest Flatpak, Cancel, Home and Connections IA inva
 
     // AppViewModel routes Moonlight address edits through AppModel::updateMoonlightHostAddress.
     CHECK(appVmCpp.contains(QStringLiteral("model_->updateMoonlightHostAddress(")));
-    const QString appModelCpp = readTextFile(root + QStringLiteral("/src/AppModel.cpp"));
+    const QString appModelCpp = readTextFile(root + QStringLiteral("/src/app/AppModel.cpp"));
     CHECK(appModelCpp.contains(QStringLiteral("QString AppModel::updateMoonlightHostAddress(")));
 
     // 4. D-84.2 Action button vs CapabilityChip separation + D-88 BindingCard / ControllerCard IA.
@@ -934,7 +940,7 @@ TEST_CASE("Performance and architecture guardrails stay intact", "[dish10][perf]
     }
 
     // Zero hot-path Moonlight locks in SlotRouter and MoonlightControlStream.
-    for (const char* rel : {"/src/SlotRouter.h", "/src/SlotRouter.cpp"}) {
+    for (const char* rel : {"/src/app/SlotRouter.h", "/src/app/SlotRouter.cpp"}) {
         const QString text = readTextFile(root + QString::fromLatin1(rel));
         INFO(rel);
         CHECK_FALSE(containsNonCommentToken(text, QStringLiteral("moonlightMtx_")));

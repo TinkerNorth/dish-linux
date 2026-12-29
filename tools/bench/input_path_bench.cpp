@@ -6,7 +6,7 @@
 
 #include "bench_support.h"
 #include "core/model/Protocol.h"
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 
 #include <QCoreApplication>
 #include <QFile>

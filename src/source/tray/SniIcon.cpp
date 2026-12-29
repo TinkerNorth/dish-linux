@@ -3,7 +3,7 @@
 
 #include "source/tray/SniIcon.h"
 
-#include "Util/Endian.h"
+#include "core/util/Endian.h"
 
 #include <QLatin1String>
 #include <QStringLiteral>

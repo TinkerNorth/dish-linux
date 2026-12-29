@@ -11,6 +11,7 @@
 #pragma once
 
 #include "core/diagnostics/HostSnapshot.h"
+#include "core/diagnostics/HostSnapshotPort.h"
 #include "core/diagnostics/Json.h"
 
 #include <cstddef>
@@ -23,37 +24,11 @@
 
 namespace dish::composer {
 
-// The route's answer as the gateway read it: `snapshot` only when the body was a JSON object of
-// the connection-diagnostics format, already converted.
-struct SnapshotFetchReply {
-    int status = 0;
-    bool timedOut = false;
-    std::optional<diagnostics::Json> snapshot;
-};
-
-struct HostSnapshotOutcome {
-    diagnostics::SnapshotError error = diagnostics::SnapshotError::Offline;
-    // The host's own document, present only when `error` is None.
-    std::optional<diagnostics::Json> snapshot;
-};
-
-// By the link's key (the connection's id in the app, never anything the bundle writes).
-using HostSnapshots = std::map<std::string, HostSnapshotOutcome>;
-
-class HostSnapshotGateway {
-  public:
-    using Reply = std::function<void(SnapshotFetchReply)>;
-    virtual ~HostSnapshotGateway() = default;
-    // Answers exactly once, from the event loop; within kSnapshotTimeoutMs or as a timeout.
-    virtual void fetch(const std::string& connectionKey, Reply reply) = 0;
-
-  protected:
-    HostSnapshotGateway() = default;
-    HostSnapshotGateway(const HostSnapshotGateway&) = default;
-    HostSnapshotGateway& operator=(const HostSnapshotGateway&) = default;
-};
-
-HostSnapshotOutcome snapshotOutcomeOf(SnapshotFetchReply reply);
+using diagnostics::HostSnapshotGateway;
+using diagnostics::HostSnapshotOutcome;
+using diagnostics::HostSnapshots;
+using diagnostics::SnapshotFetchReply;
+using diagnostics::snapshotOutcomeOf;
 
 class HostSnapshotCollector {
   public:

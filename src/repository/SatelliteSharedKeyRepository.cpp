@@ -12,8 +12,8 @@
 
 namespace dish::repository {
 
-SatelliteSharedKeyRepository::SatelliteSharedKeyRepository(
-    std::shared_ptr<QSettings> settings, std::shared_ptr<source::SecretServiceStore> secrets)
+SatelliteSharedKeyRepository::SatelliteSharedKeyRepository(std::shared_ptr<QSettings> settings,
+                                                           std::shared_ptr<SecretStorePort> secrets)
     : settings_(settings ? std::move(settings) : repository::makeSettings()),
       secrets_(std::move(secrets)) {}
 

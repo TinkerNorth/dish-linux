@@ -11,30 +11,15 @@
 
 #pragma once
 
-#include "core/reducer/KeepAwake.h"
+#include "source/system/WakeInhibitorPort.h"
 
 #include <QDBusUnixFileDescriptor>
-#include <QObject>
-#include <QString>
 
 #include <cstdint>
 #include <functional>
 #include <optional>
 
 namespace dish::source {
-
-// Abstract so tests can pin the lifecycle without a live session bus.
-class WakeInhibitor : public QObject {
-    Q_OBJECT
-  public:
-    explicit WakeInhibitor(QObject* parent = nullptr) : QObject(parent) {}
-    ~WakeInhibitor() override = default;
-
-    // Idempotent and absolute: callers pass the hold they want, not a delta.
-    virtual void apply(const reducer::KeepAwakeHold& hold, const QString& reason) = 0;
-    // What was actually achieved, which a refused lock makes less than asked.
-    virtual reducer::KeepAwakeHold held() const = 0;
-};
 
 // One logind Manager.Inhibit(what, "Dish", reason, "block") call: the lock's
 // fd, or an invalid one when logind is absent or refuses. Used by tests to

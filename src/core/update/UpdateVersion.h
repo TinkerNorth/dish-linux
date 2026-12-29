@@ -2,17 +2,12 @@
 // Copyright (C) 2026 Dish contributors.
 //
 // The updater's ONE version grammar and ordering: strict MAJOR.MINOR.PATCH
-// parsed to an int triple, compared as a tuple. No 'v' prefix, no prerelease
-// tags, no build metadata — the release permalink never points at those, and a
-// looser grammar is how "0.10.0-rc1" ends up ordered before "0.9.0". Kept apart
-// from the installer's VersionCompare on purpose (section 16.1): the app must
-// not link installer code to decide whether to stage.
+// parsed to an int triple, compared as a tuple. Pure Qt-free C++20.
 
 #pragma once
 
-#include <QString>
-
 #include <optional>
+#include <string_view>
 #include <tuple>
 
 namespace dish::update {
@@ -24,7 +19,7 @@ struct UpdateVersion {
 
     // Strict `^\d+\.\d+\.\d+$`. Rejects anything else: empty parts, signs,
     // spaces, prefixes, suffixes, or a component that overflows int.
-    static std::optional<UpdateVersion> parse(const QString& text);
+    static std::optional<UpdateVersion> parse(std::string_view text);
 
     bool operator==(const UpdateVersion& o) const {
         return std::tie(major, minor, patch) == std::tie(o.major, o.minor, o.patch);
@@ -38,16 +33,12 @@ struct UpdateVersion {
     bool operator>=(const UpdateVersion& o) const { return !(*this < o); }
 };
 
-bool isValidVersion(const QString& text);
+bool isValidVersion(std::string_view text);
 
-// -1 / 0 / +1 when both sides parse; nullopt when either is malformed, so a
-// call site must decide what an unparsable version means for it (the reducer
-// treats it as "not newer").
-std::optional<int> compareVersions(const QString& a, const QString& b);
+// -1 / 0 / +1 when both sides parse; nullopt when either is malformed.
+std::optional<int> compareVersions(std::string_view a, std::string_view b);
 
-// True iff BOTH parse and candidate > baseline. The single predicate behind
-// "stage only if strictly greater" and "apply only if staged > current":
-// malformed input can never rank above a real version.
-bool isStrictlyNewer(const QString& candidate, const QString& baseline);
+// True iff BOTH parse and candidate > baseline.
+bool isStrictlyNewer(std::string_view candidate, std::string_view baseline);
 
 } // namespace dish::update

@@ -8927,43 +8927,6 @@
     </message>
 </context>
 <context>
-    <name>dish::composer::BackgroundCoordinator</name>
-    <message>
-        <source>Dish is still running</source>
-        <translation>O Dish continua em execução</translation>
-    </message>
-    <message>
-        <source>Controllers keep streaming. Quit from the tray icon.</source>
-        <translation>Os controles continuam transmitindo. Saia pelo ícone da bandeja.</translation>
-    </message>
-    <message>
-        <source>Start Dish in the background when you sign in so controllers can stream without opening the window.</source>
-        <translation>Iniciar o Dish em segundo plano ao entrar para que os controles transmitam sem abrir a janela.</translation>
-    </message>
-    <message numerus="yes">
-        <source>Streaming · %n controller(s)</source>
-        <translation>
-            <numerusform>Transmitindo · %n controle</numerusform>
-            <numerusform>Transmitindo · %n controles</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Sound on %1</source>
-        <translation>Som em %1</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n PC(s) online</source>
-        <translation>
-            <numerusform>%n PC online</numerusform>
-            <numerusform>%n PCs online</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Running in background</source>
-        <translation>Em execução em segundo plano</translation>
-    </message>
-</context>
-<context>
     <name>dish::net::PairingOutcome</name>
     <message>
         <source>Server unreachable</source>
@@ -9648,6 +9611,43 @@
     <message>
         <source>Flatpak sandbox blocked Steam access. Run: flatpak override --user --filesystem=xdg-data/Steam:rw com.tinkernorth.Dish</source>
         <translation>A sandbox do Flatpak bloqueou o acesso ao Steam. Execute: flatpak override --user --filesystem=xdg-data/Steam:rw com.tinkernorth.Dish</translation>
+    </message>
+</context>
+<context>
+    <name>dish::ui::DesktopShellCopy</name>
+    <message>
+        <source>Dish is still running</source>
+        <translation>O Dish continua em execução</translation>
+    </message>
+    <message>
+        <source>Controllers keep streaming. Quit from the tray icon.</source>
+        <translation>Os controles continuam transmitindo. Saia pelo ícone da bandeja.</translation>
+    </message>
+    <message>
+        <source>Start Dish in the background when you sign in so controllers can stream without opening the window.</source>
+        <translation>Iniciar o Dish em segundo plano ao entrar para que os controles transmitam sem abrir a janela.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Streaming · %n controller(s)</source>
+        <translation>
+            <numerusform>Transmitindo · %n controle</numerusform>
+            <numerusform>Transmitindo · %n controles</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Sound on %1</source>
+        <translation>Som em %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n PC(s) online</source>
+        <translation>
+            <numerusform>%n PC online</numerusform>
+            <numerusform>%n PCs online</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Running in background</source>
+        <translation>Em execução em segundo plano</translation>
     </message>
 </context>
 </TS>

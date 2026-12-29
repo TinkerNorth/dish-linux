@@ -6,7 +6,7 @@
 #include "core/Bits.h"
 #include "core/moonlight/MoonlightHostIdentity.h"
 
-#include "Util/Hex.h"
+#include "core/util/Hex.h"
 #include "core/moonlight/MoonlightButtonMap.h"
 #include "core/moonlight/MoonlightPairingCrypto.h"
 #include "core/moonlight/MoonlightProtocol.h"
@@ -1136,6 +1136,8 @@ void MoonlightSession::teardown() {
         control_->setDiscardSockets(-1, -1);
     }
     stopMediaPipeline();
+    frameExchange_ = nullptr;
+    playMode_ = false;
     if (rtsp_) { rtsp_->close(); }
     if (rtpPingTimer_ != nullptr) { rtpPingTimer_->stop(); }
     if (rtpVideoFd_ >= 0) {

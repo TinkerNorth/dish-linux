@@ -8,21 +8,22 @@
 #pragma once
 
 #include "Models/ScreenModels.h"
+#include "composer/MultiStreamTypes.h"
 #include "core/moonlight/MoonlightRtsp.h"
 #include "core/reducer/AudioVideoSettingsReducer.h"
 #include "core/screen/StreamQuickSettings.h"
+#include "source/net/PeerLinkProbe.h"
+#include "source/screen/AudioOutputProbeSource.h"
 #include "source/screen/ScreenVideoDecoder.h"
+#include "source/system/DisplayTopologySource.h"
 
 #include <QJsonObject>
 #include <QObject>
-#include <QPointer>
-#include <QScreen>
 #include <QString>
 
-#include <atomic>
 #include <cstdint>
+#include <memory>
 #include <optional>
-#include <thread>
 
 namespace dish::net {
 class WifiConnectionManager;
@@ -33,12 +34,6 @@ class StreamQuickSettingsStore;
 } // namespace dish::source
 
 namespace dish::composer {
-
-enum class ReconfigureNoticeKind : std::uint8_t {
-    None = 0,
-    AppliesOnNextLaunch,
-    RestartStreamToApply,
-};
 
 struct HostStreamCapabilitiesView {
     bool known = false;
@@ -63,21 +58,24 @@ class AudioVideoSettingsController : public QObject {
     AudioVideoSettingsController(net::WifiConnectionManager* wifi,
                                  source::StreamQuickSettingsStore* store,
                                  const source::screen::VideoCapabilities* videoCaps,
-                                 QObject* parent = nullptr);
+                                 QObject* parent = nullptr,
+                                 source::system::IDisplayTopologyPort* displayTopology = nullptr,
+                                 source::network::LinkTypeProbeFn linkProbe = {},
+                                 source::screen::AudioOutputProbeSource::ProbeFn audioProbeFn = {});
     ~AudioVideoSettingsController() override;
 
     AudioVideoSettingsController(const AudioVideoSettingsController&) = delete;
     AudioVideoSettingsController& operator=(const AudioVideoSettingsController&) = delete;
 
-    // Tracks the Play window's active QScreen* and Wayland output color changes.
-    void setActivePlayScreen(QScreen* screen);
-    QScreen* activePlayScreen() const noexcept { return activePlayScreen_.data(); }
+    // Tracks the Play window's active display object (QScreen* from GUI callers).
+    void setActivePlayScreen(QObject* screenObj);
+    QObject* activePlayScreen() const noexcept;
     dish::screen::DisplayProbeSnapshot currentDisplayProbe() const;
 
     // Async bounded (<= 250 ms) off-GUI PipeWire default-sink probe results.
     void refreshAudioOutputProbeAsync();
-    QString probedAudioOutputName() const { return probedAudioOutputName_; }
-    int probedAudioOutputChannels() const noexcept { return probedAudioChannels_; }
+    QString probedAudioOutputName() const { return audioProbe_.name(); }
+    int probedAudioOutputChannels() const noexcept { return audioProbe_.channels(); }
 
     std::optional<models::HostScreenCapabilitiesDto> hostScreenCapsFor(const QString& pcId) const;
     HostStreamCapabilitiesView hostStreamCapabilitiesFor(const QString& pcId) const;
@@ -157,12 +155,13 @@ class AudioVideoSettingsController : public QObject {
 
   private:
     void onDisplayTopologyChanged();
-    void hookScreenSignals(QScreen* screen);
 
     net::WifiConnectionManager* wifi_ = nullptr;
     source::StreamQuickSettingsStore* store_ = nullptr;
     const source::screen::VideoCapabilities* videoCaps_ = nullptr;
-    QPointer<QScreen> activePlayScreen_;
+    std::unique_ptr<source::system::IDisplayTopologyPort> ownedDisplayTopology_;
+    source::system::IDisplayTopologyPort* displayTopology_ = nullptr;
+    source::network::LinkTypeProbeFn linkProbe_;
 
     std::optional<dish::screen::StreamSettingsOverride> liveSessionOverride_;
     QString reconfigureStatus_;
@@ -170,10 +169,7 @@ class AudioVideoSettingsController : public QObject {
     std::int64_t reconfigureStartedMs_ = 0;
     std::int64_t reconfigureNoticeUntilMs_ = 0;
 
-    QString probedAudioOutputName_;
-    int probedAudioChannels_ = 2;
-    std::atomic<bool> probeCancelled_{false};
-    std::thread audioProbeThread_;
+    source::screen::AudioOutputProbeSource audioProbe_;
 };
 
 } // namespace dish::composer

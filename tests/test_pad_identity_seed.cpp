@@ -7,6 +7,7 @@
 // DualShock 4, so these pin the full ladder the call site must run: resolve the
 // pad identity, format it as a vid:pid key, then seed with it.
 
+#include "Models/CatalogAdapters.h"
 #include "Models/Models.h"
 #include "core/model/Protocol.h"
 #include "core/reducer/BindingPresence.h"
@@ -106,7 +107,8 @@ int seedForSlot(const std::string& slotId, const std::vector<PresentSlot>& shown
                 std::optional<int> userOverride = std::nullopt) {
     const auto identity = reducer::padIdentityFor(slotId, shown);
     const QString vidPid =
-        identity ? reducer::vidPidKey(identity->first, identity->second) : QString();
+        identity ? QString::fromStdString(reducer::vidPidKey(identity->first, identity->second))
+                 : QString();
     return reducer::seedControllerType(userOverride, catalog, /*sdlTypeSlug=*/QString(), vidPid);
 }
 

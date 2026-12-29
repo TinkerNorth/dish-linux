@@ -1,24 +1,16 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// latest.json (schema 1) parsing and validation — the ONLY reader of update
-// metadata, so the reducer and checker downstream may trust a parsed manifest
-// completely. Any violation of a required field is a typed ManifestError and
-// the caller treats every error as a failed check.
-//
-// The release assets are deliberately not modelled: Dish never downloads its
-// own update on Linux, so the manifest is read for the version and the notes
-// link and nothing else.
+// latest.json (schema 1) pure C++20 model and semantic validation. Qt JSON /
+// URL parsing lives in src/update/UpdateManifestJson.{h,cpp} (dish_io).
 
 #pragma once
 
 #include "core/update/UpdateVersion.h"
 
-#include <QByteArray>
-#include <QString>
-
-#include <variant>
 #include <cstdint>
+#include <string>
+#include <variant>
 
 namespace dish::update {
 
@@ -28,7 +20,7 @@ inline constexpr const char* kLatestManifestUrl =
 
 // The body is size-checked BEFORE the JSON parse, because a captive portal's
 // HTML splash can be arbitrarily large.
-inline constexpr qint64 kManifestMaxBytes = qint64{64} * 1024;
+inline constexpr std::int64_t kManifestMaxBytes = std::int64_t{64} * 1024;
 
 enum class ManifestError : std::uint8_t {
     Oversize,          // body > 64 KiB before parsing
@@ -42,12 +34,12 @@ enum class ManifestError : std::uint8_t {
 
 struct UpdateManifest {
     int schema = 1;
-    QString product;
-    QString version;
-    QString channel;
-    QString publishedAt; // display only, NEVER ordering
-    QString minimumSupportedVersion;
-    QString releaseNotesUrl; // "" when absent or dropped (non-https / non-github.com)
+    std::string product;
+    std::string version;
+    std::string channel;
+    std::string publishedAt; // display only, NEVER ordering
+    std::string minimumSupportedVersion;
+    std::string releaseNotesUrl; // "" when absent or dropped (non-https / non-github.com)
 
     bool operator==(const UpdateManifest& o) const {
         return schema == o.schema && product == o.product && version == o.version &&
@@ -56,9 +48,10 @@ struct UpdateManifest {
                releaseNotesUrl == o.releaseNotesUrl;
     }
     bool operator!=(const UpdateManifest& o) const { return !(*this == o); }
-
-    // Unknown extra fields are ignored (additive-only policy for schema 1).
-    static std::variant<UpdateManifest, ManifestError> parse(const QByteArray& body);
 };
+
+// Validates semantic invariants on a parsed manifest candidate (schema, product,
+// channel, version grammar, minimumSupportedVersion <= version).
+std::variant<UpdateManifest, ManifestError> validateManifest(UpdateManifest candidate);
 
 } // namespace dish::update

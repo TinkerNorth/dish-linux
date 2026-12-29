@@ -18,6 +18,7 @@ extern "C" {
 
 // NOLINTBEGIN(modernize-use-using,performance-enum-size)
 typedef struct DishPipeWireStream DishPipeWireStream;
+typedef struct DishPipeWireProbeCancel DishPipeWireProbeCancel;
 
 typedef enum DishPipeWireLossCause {
     DISH_PW_LOSS_TRANSIENT = 0,
@@ -60,10 +61,20 @@ bool dish_pw_extract_metadata_sink_name(const char* jsonValue, char* outName, si
 // into the normalized Dish channel ladder {2, 6, 8}.
 uint32_t dish_pw_parse_sink_channels(const char* audioChannelsProp, const char* audioPositionProp);
 
+// Thread-safe cancellation token for dish_pw_probe_default_sink_cancellable().
+// Signalling wakes an active pw_main_loop_run() via pw_loop_signal_event() in
+// < 1 ms so owner destructors never stall for the 250 ms probe timeout.
+// Destroy strictly after the probe thread has joined.
+DishPipeWireProbeCancel* dish_pw_probe_cancel_create(void);
+void dish_pw_probe_cancel_signal(DishPipeWireProbeCancel* cancel);
+void dish_pw_probe_cancel_destroy(DishPipeWireProbeCancel* cancel);
+
 #ifdef DISH_HAS_PIPEWIRE_HEADERS
 // Bounded (<= 250 ms) cold PipeWire default.audio.sink probe. Call strictly off
 // the GUI thread and outside real-time audio callbacks.
 bool dish_pw_probe_default_sink(DishPipeWireSinkInfo* outInfo, uint32_t timeoutMs);
+bool dish_pw_probe_default_sink_cancellable(DishPipeWireSinkInfo* outInfo, uint32_t timeoutMs,
+                                            DishPipeWireProbeCancel* cancel);
 
 // Opens a 48 kHz S16LE PipeWire stream with PW_KEY_NODE_LATENCY = "240/48000"
 // (5 ms) supporting 2, 6 (5.1), or 8 (7.1) channels. Sets
@@ -89,6 +100,12 @@ DishPipeWireStream* dish_pw_stream_open(DishPipeWirePullFn pullFn,
 void dish_pw_stream_close(DishPipeWireStream* stream);
 #elif defined(__cplusplus)
 inline bool dish_pw_probe_default_sink(DishPipeWireSinkInfo* outInfo, uint32_t) noexcept {
+    if (outInfo != nullptr) { *outInfo = DishPipeWireSinkInfo{}; }
+    return false;
+}
+
+inline bool dish_pw_probe_default_sink_cancellable(DishPipeWireSinkInfo* outInfo, uint32_t,
+                                                   DishPipeWireProbeCancel*) noexcept {
     if (outInfo != nullptr) { *outInfo = DishPipeWireSinkInfo{}; }
     return false;
 }

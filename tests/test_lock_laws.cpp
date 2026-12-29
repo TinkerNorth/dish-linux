@@ -21,7 +21,7 @@
 #include "core/screen/ScreenWire.h"
 #include "core/screen/StreamClock.h"
 #include "core/screen/ViewerLink.h"
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 #include "repository/MoonlightHostRepository.h"
 #include "source/audio/AudioDeviceGateway.h"
 #include "source/audio/SpeakerPlayoutEngine.h"

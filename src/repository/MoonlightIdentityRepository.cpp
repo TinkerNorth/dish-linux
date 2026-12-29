@@ -3,7 +3,7 @@
 
 #include "repository/MoonlightIdentityRepository.h"
 
-#include "Util/Hex.h"
+#include "core/util/Hex.h"
 #include "repository/AppSettings.h"
 #include "repository/SettingsKeys.h"
 

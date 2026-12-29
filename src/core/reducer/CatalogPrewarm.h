@@ -3,30 +3,25 @@
 //
 // The once-per-Live-stretch edge detector behind catalog prewarming (the
 // android CatalogPrewarmer rule): fetch a satellite's catalog when its link
-// enters Live, and again only after the link has dropped and come back. It
-// observes the raw link states, not the composed picker flow, so warming never
-// perturbs any UI state.
+// enters Live, and again only after the link has dropped and come back.
+// Pure Qt-free C++20.
 
 #pragma once
 
-#include <QString>
-
 #include <set>
+#include <string>
 #include <utility>
 #include <vector>
 
 namespace dish::reducer {
 
 // One row per known satellite link: (satellite id, link is Live right now).
-using CatalogLink = std::pair<QString, bool>;
+using CatalogLink = std::pair<std::string, bool>;
 
-// Returns the ids to warm NOW, updating `warmed` in place: an id is armed on
-// its Idle->Live edge and re-armed the first pass its link is no longer Live
-// (or the link is gone entirely), so a reconnect warms again while a stable
-// Live session never re-fetches.
-inline std::vector<QString> catalogPrewarmTargets(const std::vector<CatalogLink>& links,
-                                                  std::set<QString>& warmed) {
-    std::set<QString> liveNow;
+// Returns the ids to warm NOW, updating `warmed` in place.
+inline std::vector<std::string> catalogPrewarmTargets(const std::vector<CatalogLink>& links,
+                                                      std::set<std::string>& warmed) {
+    std::set<std::string> liveNow;
     for (const auto& [id, live] : links) {
         if (live) { liveNow.insert(id); }
     }
@@ -37,7 +32,7 @@ inline std::vector<QString> catalogPrewarmTargets(const std::vector<CatalogLink>
             ++it;
         }
     }
-    std::vector<QString> out;
+    std::vector<std::string> out;
     for (const auto& id : liveNow) {
         if (warmed.insert(id).second) { out.push_back(id); }
     }

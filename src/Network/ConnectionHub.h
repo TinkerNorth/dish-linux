@@ -6,7 +6,7 @@
 #include "ConnectionStore.h"
 #include "Models/Models.h"
 #include "WifiConnectionManager.h"
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 
 #include <QHash>
 #include <QList>

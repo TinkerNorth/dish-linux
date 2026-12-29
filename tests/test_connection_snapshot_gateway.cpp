@@ -17,8 +17,8 @@
 #include <utility>
 #include <vector>
 
-using dish::composer::SnapshotFetchReply;
 using dish::diagnostics::Json;
+using dish::diagnostics::SnapshotFetchReply;
 using dish::source::connectionSnapshotFromBody;
 using dish::source::ConnectionSnapshotGateway;
 

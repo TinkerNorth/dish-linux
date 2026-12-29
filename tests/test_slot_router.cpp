@@ -7,13 +7,13 @@
 
 #include "HotPathRig.h"
 
-#include "FeatureSettings.h"
+#include "app/FeatureSettings.h"
 #include "core/model/Protocol.h"
 #include "core/diagnostics/PadLanes.h"
 #include "core/reducer/BenchItems.h"
 #include "core/reducer/DirectPadKey.h"
 #include "core/reducer/FeedbackRouting.h"
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 
 #include <catch2/catch_test_macros.hpp>
 

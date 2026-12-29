@@ -13,7 +13,7 @@
 #include "core/reducer/FeedbackBench.h"
 #include "core/reducer/FeedbackRouting.h"
 #include "core/thread/GraceEpoch.h"
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 #include "source/usb/UsbGamepadManager.h"
 
 #include <QHash>

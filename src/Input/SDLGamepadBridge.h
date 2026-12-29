@@ -14,7 +14,7 @@
 #include "core/input/PumpPacing.h"
 #include "core/thread/LatestValue.h"
 #include "core/thread/SpscRing.h"
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 #include "core/thread/WorkerWake.h"
 
 #include <QList>

@@ -17,12 +17,17 @@
 #include <catch2/catch_session.hpp>
 
 #include <QCoreApplication>
+#include <QtEnvironmentVariables>
 
 #include <sodium.h>
 
 #include <iostream>
 
 int main(int argc, char** argv) {
+    // Default SDL to its dummy audio driver in unit tests when unset so
+    // constructing AppModel / SdlAudioGateway on headless runners never spawns
+    // an uninstrumented system libpulsecommon PulseMainloop thread under TSan.
+    if (qEnvironmentVariableIsEmpty("SDL_AUDIODRIVER")) { qputenv("SDL_AUDIODRIVER", "dummy"); }
     // As the app's main does, before anything else: no libsodium function may run before it.
     if (sodium_init() < 0) {
         std::cerr << "DishTests: libsodium initialisation failed\n";

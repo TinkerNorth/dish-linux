@@ -4,7 +4,7 @@
 #include "source/usb/OutputWorker.h"
 
 #include "core/Bits.h"
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 
 #include <chrono>
 #include <optional>

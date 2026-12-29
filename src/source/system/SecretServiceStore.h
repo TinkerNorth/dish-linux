@@ -25,6 +25,8 @@
 
 #pragma once
 
+#include "repository/SecretStorePort.h"
+
 #include <QDBusVariant>
 #include <QObject>
 #include <QString>
@@ -73,29 +75,29 @@ class PromptCompletionReceiver final : public QObject {
 
 } // namespace detail
 
-class SecretServiceStore {
+class SecretServiceStore : public repository::SecretStorePort {
   public:
     SecretServiceStore();
 
     // Whether a Secret Service answered on the session bus AND a session opened.
     // Probed once at construction; a keyring that dies later surfaces as failed
     // reads and writes, which the caller already treats as "fall back".
-    bool available() const { return available_; }
+    bool available() const override { return available_; }
 
     // The stored hex key for a satellite id, or nullopt when absent, locked with
     // no way to unlock, or the service is gone.
-    std::optional<QString> read(const QString& id) const;
+    std::optional<QString> read(const QString& id) const override;
 
     // Creates or replaces the item. False on any failure, so the caller can fall
     // back rather than silently dropping a key it will need to reconnect.
-    bool write(const QString& id, const QString& secretHex);
+    bool write(const QString& id, const QString& secretHex) override;
 
     // Removes the item. True when it is gone afterwards, including when it was
     // never there.
-    bool erase(const QString& id);
+    bool erase(const QString& id) override;
 
     // Satellite ids this store holds keys for.
-    std::vector<QString> ids() const;
+    std::vector<QString> ids() const override;
 
   private:
     // read()'s last step, once the search has an unlocked item to read.

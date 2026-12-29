@@ -3,7 +3,7 @@
 
 #include "source/screen/ScreenAudioOutput.h"
 
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 
 #include <SDL.h>
 #include <poll.h>
@@ -102,6 +102,15 @@ DishPipeWireSinkInfo ScreenAudioOutput::probeDefaultOutputSink(std::uint32_t tim
     DishPipeWireSinkInfo info{};
     info.channels = 2U;
     dish_pw_probe_default_sink(&info, timeoutMs);
+    return info;
+}
+
+DishPipeWireSinkInfo
+ScreenAudioOutput::probeDefaultOutputSinkCancellable(std::uint32_t timeoutMs,
+                                                     DishPipeWireProbeCancel* cancel) noexcept {
+    DishPipeWireSinkInfo info{};
+    info.channels = 2U;
+    dish_pw_probe_default_sink_cancellable(&info, timeoutMs, cancel);
     return info;
 }
 

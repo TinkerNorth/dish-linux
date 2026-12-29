@@ -13,6 +13,7 @@
 // Run at the repository boundary on both a 200-fill and a stale-serve, so it is
 // applied to the same body more than once and must be idempotent.
 
+#include "Models/CatalogAdapters.h"
 #include "core/catalog/LegacyCatalogTranslator.h"
 
 #include "composer/CatalogComposer.h"
@@ -91,8 +92,8 @@ TEST_CASE("legacy catalog: a legacy body's controller types are replaced, not me
     CHECK(out.catalogVersion == kCatalogVersionLegacyV1);
     REQUIRE(out.controllerTypes.size() == 2);
     CHECK(typeWithSlug(out, QStringLiteral("not-a-real-pad")) == nullptr);
-    CHECK(typeWithSlug(out, kSlugXbox360) != nullptr);
-    CHECK(typeWithSlug(out, kSlugDs4) != nullptr);
+    CHECK(typeWithSlug(out, dish::catalog::toQString(kSlugXbox360)) != nullptr);
+    CHECK(typeWithSlug(out, dish::catalog::toQString(kSlugDs4)) != nullptr);
 }
 
 TEST_CASE("legacy catalog: everything that is not a controller type passes through",
@@ -140,9 +141,9 @@ TEST_CASE("legacy catalog: the substituted ds4 advertises the ds4 touchpad mode"
     // alone, so a substitution that declared the feature and no modes would give
     // a DualShock 4 whose touchpad silently never works.
     const auto out = normalizeCatalog(fetchedAt(kCatalogVersionLegacyV1));
-    const auto* ds4 = typeWithSlug(out, kSlugDs4);
+    const auto* ds4 = typeWithSlug(out, dish::catalog::toQString(kSlugDs4));
     REQUIRE(ds4 != nullptr);
-    const auto touchpad = ds4->features.value(kFeatureTouchpad);
+    const auto touchpad = ds4->features.value(dish::catalog::toQString(kFeatureTouchpad));
     CHECK(touchpad.supported);
     const auto expected = dish::proto::touchpadModeName(dish::proto::kTouchpadModeDs4);
     REQUIRE(touchpad.modes.size() == 1);
@@ -150,9 +151,9 @@ TEST_CASE("legacy catalog: the substituted ds4 advertises the ds4 touchpad mode"
           QString::fromUtf8(expected.data(), static_cast<qsizetype>(expected.size())));
 
     // And the Xbox pad has no touchpad at all, or the picker would offer one.
-    const auto* xbox = typeWithSlug(out, kSlugXbox360);
+    const auto* xbox = typeWithSlug(out, dish::catalog::toQString(kSlugXbox360));
     REQUIRE(xbox != nullptr);
-    CHECK_FALSE(xbox->features.contains(kFeatureTouchpad));
+    CHECK_FALSE(xbox->features.contains(dish::catalog::toQString(kFeatureTouchpad)));
 }
 
 TEST_CASE("legacy catalog: the substituted types carry the protocol's own ids",
@@ -160,8 +161,10 @@ TEST_CASE("legacy catalog: the substituted types carry the protocol's own ids",
     // The id is what goes on the wire in a controller descriptor. A substitution
     // with the wrong one asks the satellite to build the other pad.
     const auto out = normalizeCatalog(fetchedAt(kCatalogVersionLegacyV1));
-    CHECK(typeWithSlug(out, kSlugXbox360)->id == dish::proto::kControllerTypeXbox);
-    CHECK(typeWithSlug(out, kSlugDs4)->id == dish::proto::kControllerTypePlayStation);
+    CHECK(typeWithSlug(out, dish::catalog::toQString(kSlugXbox360))->id ==
+          dish::proto::kControllerTypeXbox);
+    CHECK(typeWithSlug(out, dish::catalog::toQString(kSlugDs4))->id ==
+          dish::proto::kControllerTypePlayStation);
 }
 
 TEST_CASE("legacy catalog: normalizing twice is normalizing once", "[catalog][legacy]") {

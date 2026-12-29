@@ -83,8 +83,10 @@ if os.path.isfile(cc_path):
                 continue
             if rel not in cpp_set:
                 continue
-            # Prefer dish_core / non-test entry if a file appears more than once.
-            if rel not in entries_by_rel or "DishTests" not in entry.get("output", ""):
+            # Prefer first-party library entry over any test target if a file appears more than once.
+            out_path = entry.get("output", "")
+            is_test_out = ("DishTests" in out_path) or ("/tests/" in out_path.replace("\\", "/"))
+            if rel not in entries_by_rel or not is_test_out:
                 entries_by_rel[rel] = entry
             out = entry.get("output", "")
             if not out:

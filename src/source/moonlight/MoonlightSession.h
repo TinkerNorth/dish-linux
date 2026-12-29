@@ -24,7 +24,7 @@
 #include "core/screen/StreamClock.h"
 #include "core/screen/ViewerLink.h"
 #include "core/thread/LatestValue.h"
-#include "core/thread/TrackedMutex.h"
+#include "architecture/TrackedMutex.h"
 #include "repository/MoonlightHostRepository.h"
 #include "source/moonlight/MoonlightControlStream.h"
 #include "source/moonlight/MoonlightHttp.h"
