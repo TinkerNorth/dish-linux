@@ -72,7 +72,7 @@ TEST_CASE("Live Satellite E2E: unauthenticated host probe & capabilities",
     });
     REQUIRE(waitForDone(hostDone));
     CHECK(probe.reachable);
-    CHECK_FALSE(probe.name.isEmpty());
+    CHECK_FALSE(probe.hostName.isEmpty());
 
     bool capsDone = false;
     dish::models::CapabilitiesDto caps{};
