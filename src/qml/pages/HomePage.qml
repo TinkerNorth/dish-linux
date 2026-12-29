@@ -411,7 +411,8 @@ Kit.Page {
                     && Boolean(playContextMenu.cardData.hasOtherViewer)
                     && page.shellApi
                     && typeof page.shellApi.openMultiStreamJoin === "function") {
-                    page.shellApi.openMultiStreamJoin(cid, "");
+                    page.shellApi.openMultiStreamJoin(
+                        cid, String(playContextMenu.cardData.name || ""), "");
                 } else {
                     App.showScreenHere(cid);
                 }

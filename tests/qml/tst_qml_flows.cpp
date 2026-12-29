@@ -1365,7 +1365,8 @@ class QmlFlowApp final : public QObject {
     Q_INVOKABLE void stopScreen(const QString&) {}
     Q_INVOKABLE void toggleSoundHere(const QString&) {}
     Q_INVOKABLE void setScreenSoundRoute(const QString&, const QString& route) {
-        playMutedLocally_ = (route == QLatin1String("none"));
+        playMutedLocally_ = (route == QLatin1String("none") || route == QLatin1String("off") ||
+                             route == QLatin1String("pc_only"));
         emit screenStateChanged();
         emit screenStatsChanged();
     }

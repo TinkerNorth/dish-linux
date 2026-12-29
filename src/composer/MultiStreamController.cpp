@@ -2544,7 +2544,7 @@ ActivePlayView MultiStreamController::activePlayView() const {
     out.soundWaitingFrames = out.audioReceiving ? static_cast<int>(act->audio->waitingFrames()) : 0;
     out.soundWantedFrames = out.audioReceiving ? static_cast<int>(act->audio->wantedFrames()) : 0;
     out.soundUnderruns = out.audioReceiving ? static_cast<int>(act->audio->underruns()) : 0;
-    out.audioRoute = QStringLiteral("picture");
+    out.audioRoute = QStringLiteral("with_stream");
 
     if (wifi_ != nullptr) {
         if (const auto* conn = wifi_->get(act->connectionId); conn != nullptr) {
@@ -2571,9 +2571,6 @@ ActivePlayView MultiStreamController::activePlayView() const {
                                                ? QStringLiteral("device_only")
                                                : st.audio.route));
         }
-        if (rec->supportsMultiStream && !rec->activeMultiStreamAudioRoute.isEmpty()) {
-            out.audioRoute = rec->activeMultiStreamAudioRoute;
-        }
         if (st.stream.has_value()) {
             if (st.stream->audio.has_value()) {
                 const auto& aud = *st.stream->audio;
@@ -2591,6 +2588,10 @@ ActivePlayView MultiStreamController::activePlayView() const {
                 out.soundStrategyActive = st.stream->telemetry->soundStrategyActive;
             }
         }
+    }
+    if (rec != nullptr && supportsMultiStream(act->connectionId) &&
+        !rec->activeMultiStreamAudioRoute.isEmpty()) {
+        out.audioRoute = rec->activeMultiStreamAudioRoute;
     }
     const int effCh = out.soundChannels > 0 ? out.soundChannels : 2;
     if (out.soundBitrateKbps <= 0) {

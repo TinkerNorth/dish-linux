@@ -1004,7 +1004,9 @@ Kit.Page {
                                             && Boolean(ms.hasOtherViewer)
                                             && page.shellApi
                                             && typeof page.shellApi.openMultiStreamJoin === "function") {
-                                            page.shellApi.openMultiStreamJoin(page.connectionId, "");
+                                            page.shellApi.openMultiStreamJoin(
+                                                page.connectionId,
+                                                String(page.detail.label || ""), "");
                                         } else {
                                             App.showScreenHere(page.connectionId);
                                         }
