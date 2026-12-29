@@ -22,16 +22,16 @@ TEST_CASE("GamepadOwnershipReducer: exhaustive 128-state truth-table mutual-excl
         const GamepadOwnershipDecision dec = resolveGamepadOwnership(in);
 
         // Invariant 1: Gamepad UI nav NEVER runs concurrently with active remote gamepad output!
-        CHECK_FALSE(dec.enableGamepadUiNav && !dec.pauseRemoteGamepad);
+        CHECK_FALSE((dec.enableGamepadUiNav && !dec.pauseRemoteGamepad));
 
         // Invariant 2: Virtual Mouse NEVER runs concurrently with active remote gamepad output!
-        CHECK_FALSE(dec.enableVirtualMouse && !dec.pauseRemoteGamepad);
+        CHECK_FALSE((dec.enableVirtualMouse && !dec.pauseRemoteGamepad));
 
         // Invariant 3 (LH-XPLAT-02 Desktop Tier-1 purity): Desktop Linux NEVER enables UI nav!
-        CHECK_FALSE(!in.handheldMode && dec.enableGamepadUiNav);
+        CHECK_FALSE((!in.handheldMode && dec.enableGamepadUiNav));
 
         // Invariant 4: Unfocused shell with no Play surface NEVER enables UI nav!
-        CHECK_FALSE(!in.mainWindowFocused && !in.playSurfaceOpen && dec.enableGamepadUiNav);
+        CHECK_FALSE((!in.mainWindowFocused && !in.playSurfaceOpen && dec.enableGamepadUiNav));
     }
 
     // Key concrete scenarios:
