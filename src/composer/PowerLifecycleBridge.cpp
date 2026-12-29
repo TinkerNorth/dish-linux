@@ -205,10 +205,10 @@ bool PowerLifecycleBridge::onPcBecameLive(const QString& connectionId) {
 bool PowerLifecycleBridge::tickTimeouts() {
     const std::int64_t now = steadyNowMs();
     bool changed = false;
-    for (auto it = wakeRecords_.begin(); it != wakeRecords_.end(); ++it) {
-        if (it->wakingUntilMs > 0 && now >= it->wakingUntilMs) {
-            it->wakingUntilMs = 0;
-            it->wakePlayAppId.reset();
+    for (auto& rec : wakeRecords_) {
+        if (rec.wakingUntilMs > 0 && now >= rec.wakingUntilMs) {
+            rec.wakingUntilMs = 0;
+            rec.wakePlayAppId.reset();
             changed = true;
         }
     }

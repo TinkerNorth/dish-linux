@@ -93,6 +93,9 @@ class FrameStore {
     static constexpr std::size_t kRaises = 16;
     static constexpr std::uint32_t kDecodedSpan = 64U;
 
+    static constexpr std::uint8_t kNoParityPool = 0xFFU;
+    static_assert(kMaxBlocks <= 32U);
+
     enum class State : std::uint8_t { Free, Filling, Complete, WithDecoder };
 
     struct Slot {
@@ -108,6 +111,7 @@ class FrameStore {
         std::uint16_t encode10us = 0U;
         std::uint32_t captureAgeUs = 0U;
         std::uint32_t blocksDone = 0U;
+        std::uint32_t blockDoneMask = 0U;
         std::uint64_t firstArrivalUs = 0U;
         ShardPlan plan{};
         std::array<std::uint8_t, kMaxBlocks> dataHeld{};
@@ -115,7 +119,7 @@ class FrameStore {
         std::array<std::uint64_t, kSeenWords> seen{};
         std::array<std::array<std::uint8_t, kBlockMaxDataShards>, kMaxBlocks> rows{};
         std::size_t dataCapacity = 0U;
-        std::int8_t parityIdx = -1;
+        std::uint8_t parityIdx = kNoParityPool;
         std::unique_ptr<std::uint8_t[]> data;
 
         bool isPending() const noexcept {
@@ -124,7 +128,11 @@ class FrameStore {
         bool hasSeen(std::uint32_t shard) const noexcept {
             return ((seen[shard / kSeenWordBits] >> (shard % kSeenWordBits)) & 1U) != 0U;
         }
+        bool isBlockDone(std::uint32_t block) const noexcept {
+            return (blockDoneMask & (std::uint32_t{1U} << block)) != 0U;
+        }
         std::uint32_t stillNeeded(std::uint32_t block) const noexcept {
+            if (isBlockDone(block)) { return 0U; }
             return plan.blockDataShards(block) - dataHeld[block] - parityHeld[block];
         }
     };

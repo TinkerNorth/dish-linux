@@ -363,8 +363,8 @@ void* qtX11Display() noexcept {
 }
 
 std::uint16_t readLe16(const std::uint8_t* p) noexcept {
-    return static_cast<std::uint16_t>(static_cast<std::uint16_t>(p[0]) |
-                                      (static_cast<std::uint16_t>(p[1]) << 8U));
+    return static_cast<std::uint16_t>(static_cast<unsigned int>(p[0]) |
+                                      (static_cast<unsigned int>(p[1]) << 8U));
 }
 
 std::uint32_t readLe32(const std::uint8_t* p) noexcept {

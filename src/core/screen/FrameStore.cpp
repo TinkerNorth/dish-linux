@@ -54,13 +54,11 @@ FrameStore::FrameStore(std::uint32_t maxFrameBytes)
 }
 
 std::uint8_t* FrameStore::acquireParity(Slot& slot) noexcept {
-    if (slot.parityIdx >= 0 && static_cast<std::size_t>(slot.parityIdx) < kParitySlots) {
-        return parityPool_[static_cast<std::size_t>(slot.parityIdx)].bytes.get();
-    }
+    if (slot.parityIdx < kParitySlots) { return parityPool_[slot.parityIdx].bytes.get(); }
     for (std::size_t i = 0U; i < kParitySlots; ++i) {
         if (!parityPool_[i].inUse && parityPool_[i].bytes != nullptr) {
             parityPool_[i].inUse = true;
-            slot.parityIdx = static_cast<std::int8_t>(i);
+            slot.parityIdx = static_cast<std::uint8_t>(i);
             return parityPool_[i].bytes.get();
         }
     }
@@ -68,10 +66,8 @@ std::uint8_t* FrameStore::acquireParity(Slot& slot) noexcept {
 }
 
 void FrameStore::releaseParity(Slot& slot) noexcept {
-    if (slot.parityIdx >= 0 && static_cast<std::size_t>(slot.parityIdx) < kParitySlots) {
-        parityPool_[static_cast<std::size_t>(slot.parityIdx)].inUse = false;
-    }
-    slot.parityIdx = -1;
+    if (slot.parityIdx < kParitySlots) { parityPool_[slot.parityIdx].inUse = false; }
+    slot.parityIdx = kNoParityPool;
 }
 
 FrameStore::Slot* FrameStore::slotOf(std::uint32_t frame) noexcept {
@@ -152,6 +148,7 @@ FrameStore::Slot* FrameStore::slotFor(const VideoHeader& header, const ShardPlan
     slot->encode10us = header.encode10us;
     slot->captureAgeUs = header.captureAgeUs;
     slot->blocksDone = 0U;
+    slot->blockDoneMask = 0U;
     slot->firstArrivalUs = nowUs;
     slot->plan = plan;
     slot->dataHeld.fill(0U);
@@ -229,12 +226,12 @@ bool FrameStore::placeParity(Slot& slot, std::uint32_t index, const std::uint8_t
 }
 
 void FrameStore::finishBlock(Slot& slot, std::uint32_t block) noexcept {
+    if (slot.isBlockDone(block)) { return; }
+    slot.blockDoneMask |= (std::uint32_t{1U} << block);
     ++slot.blocksDone;
     if (slot.parityHeld[block] == 0U) { return; }
     std::uint8_t* parityBytes =
-        (slot.parityIdx >= 0 && static_cast<std::size_t>(slot.parityIdx) < kParitySlots)
-            ? parityPool_[static_cast<std::size_t>(slot.parityIdx)].bytes.get()
-            : nullptr;
+        (slot.parityIdx < kParitySlots) ? parityPool_[slot.parityIdx].bytes.get() : nullptr;
     if (parityBytes == nullptr) { return; }
     const ShardPlan& plan = slot.plan;
     MissingShards missing;

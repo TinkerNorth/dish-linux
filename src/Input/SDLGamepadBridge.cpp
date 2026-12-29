@@ -354,12 +354,12 @@ std::string readEvdevSysfsPhys(std::string_view devPath) {
     if (f == nullptr) { return {}; }
     std::array<char, 128> buf{};
     const std::size_t n = std::fread(buf.data(), 1U, buf.size() - 1U, f);
-    std::fclose(f);
+    static_cast<void>(std::fclose(f));
     std::size_t len = n;
     while (len > 0U && (buf[len - 1U] == '\n' || buf[len - 1U] == '\r' || buf[len - 1U] == ' ')) {
         --len;
     }
-    return std::string(buf.data(), len);
+    return {buf.data(), len};
 }
 
 bool SDLGamepadBridge::shouldRejectSdlDevice(int deviceIndex, int vid, int pid, const char* name,
