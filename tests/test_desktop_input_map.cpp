@@ -62,7 +62,7 @@ TEST_CASE("DesktopInputMap translates Linux evdev scancodes independently of lay
 
 TEST_CASE("LinuxPointerLock wlFixedToDouble and sub-pixel accumulator preserve slow motion",
           "[input][pointerlock]") {
-    using namespace dish::source::input;
+    using namespace dish::source;
 
     CHECK(wlFixedToDouble(256) == 1.0);
     CHECK(wlFixedToDouble(-128) == -0.5);

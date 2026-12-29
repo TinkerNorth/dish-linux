@@ -20,7 +20,7 @@
 
 class QWindow;
 
-namespace dish::source::input {
+namespace dish::source {
 
 // Converts Wayland 24.8 signed fixed-point (wl_fixed_t) to double pixels.
 constexpr double wlFixedToDouble(std::int32_t fixed) noexcept {
@@ -108,4 +108,4 @@ class LinuxPointerLock final : public QObject {
     void* x11Display_ = nullptr;
 };
 
-} // namespace dish::source::input
+} // namespace dish::source

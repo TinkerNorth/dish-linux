@@ -431,7 +431,7 @@ AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
                                                         /*includeButtons=*/false);
         }
     });
-    QObject::connect(&pointerLock_, &source::input::LinuxPointerLock::lockedChanged, this,
+    QObject::connect(&pointerLock_, &source::LinuxPointerLock::lockedChanged, this,
                      [this](bool) { emit pointerLockedChanged(); });
     model_->wifi()->setHandheldFormFactor(handheldMode());
     QObject::connect(model_, &dish::AppModel::stateChanged, this, &AppViewModel::onStateChanged);

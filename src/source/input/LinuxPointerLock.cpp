@@ -25,7 +25,7 @@
 #include <cstring>
 #include <mutex>
 
-namespace dish::source::input {
+namespace dish::source {
 
 namespace {
 
@@ -486,4 +486,4 @@ void LinuxPointerLock::onWlRelativeMotion(void* data, void*, std::uint32_t, std:
     }
 }
 
-} // namespace dish::source::input
+} // namespace dish::source

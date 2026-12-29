@@ -1219,7 +1219,7 @@ class AppViewModel : public QObject {
     AppLibraryModel appLibraryModel_;
     AppLibraryModel appLaunchersModel_;
     QString boundAppLibraryPcId_;
-    source::input::LinuxPointerLock pointerLock_;
+    source::LinuxPointerLock pointerLock_;
     QTimer* telemetryTimer_;
 
     QString statusText_;
