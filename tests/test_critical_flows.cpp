@@ -24,7 +24,7 @@
 #include "core/screen/ViewerIdentity.h"
 #include "source/notification/DishNotifications.h"
 #include "composer/MultiStreamController.h"
-#include "qml/PlayUiController.h"
+#include "qml/PlayViewModel.h"
 #include "source/store/UiPreferenceStore.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -458,7 +458,7 @@ TEST_CASE("D-96 ScreenSessionManager: Close app -> stillRunning -> dismiss / For
 
     dish::source::DishNotifications notifications;
     dish::composer::MultiStreamController mgr(rig.wifi.get(), nullptr);
-    dish::qml::PlayUiController ui(&mgr, &notifications);
+    dish::qml::PlayViewModel ui(&mgr, &notifications);
     mgr.setHeadlessAudioForTest(true);
 
     rig.wifi->pairWithPin(rig.server, QStringLiteral("1234"));

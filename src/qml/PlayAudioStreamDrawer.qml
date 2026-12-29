@@ -27,10 +27,10 @@ FocusScope {
 
     readonly property var settings: {
         void drawer.settingsRevision;
-        return App.liveStreamSettings;
+        return App.streamSettings.liveStreamSettings;
     }
 
-    readonly property var telemetry: App.playTelemetryState || ({})
+    readonly property var telemetry: App.play.telemetry.state || ({})
     readonly property bool isMoonlight: Boolean(drawer.stateMap.isMoonlight)
     readonly property bool hostSoundSupported: drawer.stateMap.hostSoundSupported === undefined
                                                ? true : Boolean(drawer.stateMap.hostSoundSupported)
@@ -191,13 +191,13 @@ FocusScope {
 
     function updateSetting(patch) {
         drawer.promotedNotice = "";
-        App.setLiveAudioSettings(patch);
+        App.streamSettings.setLiveAudioSettings(patch);
         ++drawer.settingsRevision;
     }
 
     Connections {
-        target: App
-        function onStreamQuickSettingsChanged() { ++drawer.settingsRevision; }
+        target: App.streamSettings
+        function onStreamSettingsChanged() { ++drawer.settingsRevision; }
     }
 
     opacity: drawer.drawerOpen ? 1.0 : 0.0
@@ -498,7 +498,7 @@ FocusScope {
                             activeState: true
                             onClicked: {
                                 if (drawer.pcId.length > 0)
-                                    App.setScreenSoundRoute(drawer.pcId, "with_stream");
+                                    App.play.setScreenSoundRoute(drawer.pcId, "with_stream");
                             }
                         }
                         Flow {
@@ -514,7 +514,7 @@ FocusScope {
                                              && drawer.selectedSoundStrategy !== "loopback_shared"
                                 onClicked: {
                                     if (drawer.pcId.length > 0)
-                                        App.setScreenSoundRoute(drawer.pcId, "with_stream");
+                                        App.play.setScreenSoundRoute(drawer.pcId, "with_stream");
                                     if (!drawer.soundStrategyLockedByHost
                                         && drawer.selectedSoundStrategy === "loopback_shared")
                                         drawer.updateSetting({ soundStrategy: "virtual_sink" });
@@ -530,7 +530,7 @@ FocusScope {
                                                  && drawer.selectedSoundStrategy === "loopback_shared")
                                 onClicked: {
                                     if (drawer.pcId.length > 0)
-                                        App.setScreenSoundRoute(drawer.pcId, "both");
+                                        App.play.setScreenSoundRoute(drawer.pcId, "both");
                                     if (!drawer.soundStrategyLockedByHost)
                                         drawer.updateSetting({ soundStrategy: "loopback_shared" });
                                 }
@@ -542,7 +542,7 @@ FocusScope {
                                 activeState: drawer.audioRoute === "pc_only"
                                 onClicked: {
                                     if (drawer.pcId.length > 0)
-                                        App.setScreenSoundRoute(drawer.pcId, "pc_only");
+                                        App.play.setScreenSoundRoute(drawer.pcId, "pc_only");
                                 }
                             }
                             PillChoice {
@@ -552,7 +552,7 @@ FocusScope {
                                 activeState: drawer.audioRoute === "off" || drawer.audioRoute === "none"
                                 onClicked: {
                                     if (drawer.pcId.length > 0)
-                                        App.setScreenSoundRoute(drawer.pcId, "off");
+                                        App.play.setScreenSoundRoute(drawer.pcId, "off");
                                 }
                             }
                         }
@@ -578,7 +578,7 @@ FocusScope {
                                 activeState: !drawer.userLocalSoundMuted
                                 onClicked: {
                                     if (drawer.pcId.length > 0)
-                                        App.setScreenSoundLocalMuted(drawer.pcId, false);
+                                        App.play.setScreenSoundLocalMuted(drawer.pcId, false);
                                 }
                             }
                             PillChoice {
@@ -588,7 +588,7 @@ FocusScope {
                                 activeState: drawer.userLocalSoundMuted
                                 onClicked: {
                                     if (drawer.pcId.length > 0)
-                                        App.setScreenSoundLocalMuted(drawer.pcId, true);
+                                        App.play.setScreenSoundLocalMuted(drawer.pcId, true);
                                 }
                             }
                         }
@@ -741,7 +741,7 @@ FocusScope {
                         visible: drawer.canSaveForGame
                         text: qsTr("Save audio for this game")
                         onClicked: {
-                            if (App.saveLiveAudioForGame())
+                            if (App.streamSettings.saveLiveAudioForGame())
                                 drawer.promotedNotice = qsTr("Saved audio settings for this game.");
                             ++drawer.settingsRevision;
                         }
@@ -752,7 +752,7 @@ FocusScope {
                         visible: drawer.canSaveForPc
                         text: qsTr("Save audio for this PC")
                         onClicked: {
-                            if (App.saveLiveAudioForPc())
+                            if (App.streamSettings.saveLiveAudioForPc())
                                 drawer.promotedNotice = qsTr("Saved audio settings for this PC.");
                             ++drawer.settingsRevision;
                         }
@@ -769,7 +769,7 @@ FocusScope {
                     text: qsTr("Reset audio to default")
                     enabled: drawer.hasLiveAudioOverrides
                     onClicked: {
-                        App.resetLiveAudioSettings();
+                        App.streamSettings.resetLiveAudioSettings();
                         ++drawer.settingsRevision;
                     }
                 }

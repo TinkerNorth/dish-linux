@@ -41,18 +41,18 @@ ColumnLayout {
             const id = String(page.shellApi.activePairingServerId || "");
             if (id.length > 0) {
                 page.waitingForCustomPair = false;
-                const det = App.connectionDetail(id);
+                const det = App.connections.connectionDetail(id);
                 const label = (det.label && String(det.label).length > 0)
                               ? String(det.label)
-                              : (App.reversePairingServerName.length > 0
-                                 ? App.reversePairingServerName : id);
+                              : (App.connections.reversePairing.serverName.length > 0
+                                 ? App.connections.reversePairing.serverName : id);
                 page.pendingHostId = id;
                 page.draft.chooseDestination(id, label, "satellite");
                 page.selectedNeedsPairing = true;
             }
         } else if (!page.shellPairingOpen) {
             page.waitingForCustomPair = false;
-            if (page.pendingHostId.length > 0 && App.reversePairingPhase !== "approved")
+            if (page.pendingHostId.length > 0 && App.connections.reversePairing.phase !== "approved")
                 page.pendingHostId = "";
         }
     }
@@ -68,16 +68,16 @@ ColumnLayout {
     }
 
     function activated() {
-        App.rescanAll();
+        App.connections.rescanAll();
         for (let i = 0; i < page.moonlightRows.length; ++i)
-            App.probeMoonlightHost(page.moonlightRows[i].uuid);
+            App.connections.probeMoonlightHost(page.moonlightRows[i].uuid);
     }
 
     // ── Page state ──────────────────────────────────────────────────────────
-    readonly property var moonlightRows: App.moonlightHosts
-    readonly property bool discoveryLive: App.discoveryActive || App.scanning || App.moonlightScanning
+    readonly property var moonlightRows: App.connections.moonlightHosts
+    readonly property bool discoveryLive: App.connections.discoveryActive || App.connections.scanning || App.connections.moonlightScanning
     readonly property string discoveryLabel: qsTr("Looking for PCs on your network…")
-    readonly property int hostCount: App.connectionModel.count + App.discoveredServers.length
+    readonly property int hostCount: App.connections.connectionModel.count + App.connections.discoveredServers.length
                                      + page.moonlightRows.length
     property bool selectedNeedsPairing: false
     property bool waitingForCustomPair: false
@@ -97,7 +97,7 @@ ColumnLayout {
     // its own message: it states a consequence rather than counting anything.
     function slotsFreeText(connectionId) {
         const free = page.accounting >= 0
-                   ? App.hostSlotCapacityFor(connectionId) - App.hostBoundSlotCount(connectionId) : 0;
+                   ? App.setup.hostSlotCapacityFor(connectionId) - App.setup.hostBoundSlotCount(connectionId) : 0;
         if (free <= 0)
             return qsTr("0 slots free. One pad will be unbound.");
         return qsTr("%n slots free", "", free);
@@ -133,7 +133,7 @@ ColumnLayout {
             parts.push(row.address);
         // A Moonlight session refuses a fifth pad rather than pushing one off,
         // so the zero case says what actually happens.
-        const free = App.hostSlotCapacityFor(row.uuid) - App.hostBoundSlotCount(row.uuid);
+        const free = App.setup.hostSlotCapacityFor(row.uuid) - App.setup.hostBoundSlotCount(row.uuid);
         parts.push(free > 0 ? qsTr("%n slots free", "", free) : qsTr("full"));
         return parts.join(" · ");
     }
@@ -159,11 +159,12 @@ ColumnLayout {
 
     Connections {
         target: App
-
         function onStateChanged() {
             page.accounting += 1;
         }
-
+    }
+    Connections {
+        target: App.connections
         // Gate on THIS page's pending host: a background reconnect raises the
         // same signal, and following it would bind a host the user never saw.
         function onPairingSucceeded() {
@@ -207,7 +208,7 @@ ColumnLayout {
             text: qsTr("Found on network")
             Layout.fillWidth: true
         }
-        // Counts the rows the picker OFFERS (remembered ∪ found) — App.foundCount
+        // Counts the rows the picker OFFERS (remembered ∪ found) — App.connections.foundCount
         // is the un-remembered subset and would read 0 beside a listed host.
         Label {
             text: qsTr("%n found", "", page.hostCount)
@@ -224,10 +225,10 @@ ColumnLayout {
     // instead of resetting the picker.
     ListView {
         id: rememberedList
-        visible: App.connectionModel.count > 0
+        visible: App.connections.connectionModel.count > 0
         interactive: false
         spacing: Tokens.s3
-        model: App.connectionModel
+        model: App.connections.connectionModel
         Layout.fillWidth: true
         // The layout owns the height: a content-sized, non-interactive list so
         // the page's own scroller is the only scroll region.
@@ -277,7 +278,7 @@ ColumnLayout {
 
     // The un-remembered rest of the scan. Every one of these owes a PIN.
     Repeater {
-        model: App.discoveredServers
+        model: App.connections.discoveredServers
 
         delegate: Kit.SelectRow {
             id: foundRow
@@ -411,11 +412,11 @@ ColumnLayout {
             onClicked: App.openExternalUrl(page.satelliteUrl)
         }
         Kit.DishButton {
-            text: (App.scanning || App.moonlightScanning) ? qsTr("Scanning…") : qsTr("Rescan")
+            text: (App.connections.scanning || App.connections.moonlightScanning) ? qsTr("Scanning…") : qsTr("Rescan")
             variant: Kit.DishButton.Outline
             size: Kit.DishButton.Small
-            enabled: !(App.scanning || App.moonlightScanning)
-            onClicked: App.rescanAll()
+            enabled: !(App.connections.scanning || App.connections.moonlightScanning)
+            onClicked: App.connections.rescanAll()
         }
     }
 

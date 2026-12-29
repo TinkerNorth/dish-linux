@@ -41,7 +41,7 @@ Kit.Page {
                                           qsTr("A question")]
     readonly property string categoryText: page.categoryWords[Math.max(0, page.categoryTokens.indexOf(page.category))]
 
-    readonly property var pads: App.diagnosticsControllers()
+    readonly property var pads: App.diagnostics.diagnosticsControllers()
     // An attached pad is named from the start; "" is no particular controller.
     property string slotId: page.pads.length > 0 ? page.pads[0].slotId : ""
 
@@ -53,8 +53,8 @@ Kit.Page {
     // "Capture this controller", offered for a pad Dish reads directly: its descriptors and the
     // reports it sends at rest ride the file, for the controller the report names only.
     readonly property bool pickedDirect: page.padIsDirect(page.slotId)
-    readonly property string captureState: App.controllerCapture.slotId === page.slotId
-                                           ? App.controllerCapture.state : "idle"
+    readonly property string captureState: App.diagnostics.controllerCapture.slotId === page.slotId
+                                           ? App.diagnostics.controllerCapture.state : "idle"
     readonly property string captureWords: page.captureState === "capturing"
         ? qsTr("Recording its reports. Leave the controller untouched…")
         : page.captureState === "captured"
@@ -63,10 +63,10 @@ Kit.Page {
             ? qsTr("The capture did not finish: Dish no longer reads this controller directly.")
             : qsTr("Dish can add this controller's USB descriptors and twenty reports taken while it lies still. Put it down, leave it untouched, then capture.")
 
-    Component.onCompleted: App.prepareReport()
+    Component.onCompleted: App.diagnostics.prepareReport()
 
     Connections {
-        target: App
+        target: App.diagnostics
         function onDiagnosticsMailHandedOff(viaMailClient, fileName) {
             page.handedFileName = fileName;
             if (!page.shellApi)
@@ -77,7 +77,7 @@ Kit.Page {
                                 viaMailClient ? "success" : "warning");
         }
         function onReportReadyChanged() {
-            if (page.previewing && App.reportReady)
+            if (page.previewing && App.diagnostics.reportReady)
                 page.refreshPreview();
         }
     }
@@ -101,7 +101,7 @@ Kit.Page {
     }
 
     function refreshPreview() {
-        page.previewText = App.reportPreview(page.category, reportText.text, page.slotId);
+        page.previewText = App.diagnostics.reportPreview(page.category, reportText.text, page.slotId);
     }
 
     function togglePreview() {
@@ -111,7 +111,7 @@ Kit.Page {
     }
 
     function sendReport() {
-        if (App.sendReport(page.category, page.categoryText, reportText.text, page.slotId, page.summary))
+        if (App.diagnostics.sendReport(page.category, page.categoryText, reportText.text, page.slotId, page.summary))
             return;
         if (page.shellApi)
             page.shellApi.toast(qsTr("The diagnostics file could not be written, or a mail from the last one is still open."), "error");
@@ -201,7 +201,7 @@ Kit.Page {
                     size: Kit.DishButton.Small
                     text: qsTr("Capture this controller")
                     enabled: page.captureState !== "capturing"
-                    onClicked: App.captureController(page.slotId)
+                    onClicked: App.diagnostics.captureController(page.slotId)
                 }
             }
         }
@@ -258,7 +258,7 @@ Kit.Page {
 
             Label {
                 Layout.fillWidth: true
-                visible: !App.reportReady
+                visible: !App.diagnostics.reportReady
                 text: qsTr("Asking each Satellite for its side of the session…")
                 color: Theme.muted
                 font.pixelSize: Tokens.textDetail
@@ -272,13 +272,13 @@ Kit.Page {
                 Kit.KitButton {
                     size: Kit.DishButton.Small
                     text: qsTr("Continue in your mail app")
-                    enabled: App.reportReady
+                    enabled: App.diagnostics.reportReady
                     onClicked: page.sendReport()
                 }
                 Kit.OutlineButton {
                     size: Kit.DishButton.Small
                     text: page.previewing ? qsTr("Hide file") : qsTr("Preview file")
-                    enabled: App.reportReady
+                    enabled: App.diagnostics.reportReady
                     onClicked: page.togglePreview()
                 }
             }

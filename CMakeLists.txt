@@ -834,8 +834,48 @@ set(DISH_APP_QML_SOURCES
     src/qml/ConnectionListModel.cpp
     src/qml/AppLibraryModel.h
     src/qml/AppLibraryModel.cpp
-    src/qml/PlayUiController.h
-    src/qml/PlayUiController.cpp
+    src/qml/StreamSettingsMaps.h
+    src/qml/StreamSettingsMaps.cpp
+    src/qml/MultiStreamMaps.h
+    src/qml/MultiStreamMaps.cpp
+    src/qml/PlayViewMaps.h
+    src/qml/PlayViewMaps.cpp
+    src/qml/ConnectionMaps.h
+    src/qml/ConnectionMaps.cpp
+    src/qml/ControllerCardMaps.h
+    src/qml/ControllerCardMaps.cpp
+    src/qml/CapabilityMaps.h
+    src/qml/CapabilityMaps.cpp
+    src/qml/DiagnosticsBundleMapper.h
+    src/qml/DiagnosticsBundleMapper.cpp
+    src/qml/PlayTelemetryModel.h
+    src/qml/PlayTelemetryModel.cpp
+    src/qml/PlayOverlayController.h
+    src/qml/PlayOverlayController.cpp
+    src/qml/PlayInputViewModel.h
+    src/qml/PlayInputViewModel.cpp
+    src/qml/PlayViewModel.h
+    src/qml/PlayViewModel.cpp
+    src/qml/StreamSettingsViewModel.h
+    src/qml/StreamSettingsViewModel.cpp
+    src/qml/AppLibraryViewModel.h
+    src/qml/AppLibraryViewModel.cpp
+    src/qml/UpdateViewModel.h
+    src/qml/UpdateViewModel.cpp
+    src/qml/ApplyBindingViewModel.h
+    src/qml/ApplyBindingViewModel.cpp
+    src/qml/SettingsViewModel.h
+    src/qml/SettingsViewModel.cpp
+    src/qml/BindingSetupViewModel.h
+    src/qml/BindingSetupViewModel.cpp
+    src/qml/ControllersViewModel.h
+    src/qml/ControllersViewModel.cpp
+    src/qml/ConnectionsViewModel.h
+    src/qml/ConnectionsViewModel.cpp
+    src/qml/DiagnosticsViewModel.h
+    src/qml/DiagnosticsViewModel.cpp
+    src/qml/AppViewModelWiring.h
+    src/qml/AppViewModelWiring.cpp
     src/qml/AppViewModel.h
     src/qml/AppViewModel.cpp
     src/qml/AppSettingsMaps.h
@@ -1019,6 +1059,8 @@ endif()
 # Qt Quick UI: the Dish.Chrome QML module
 # --------------------------------------------------------------------------
 target_sources(Dish PRIVATE
+    src/qml/ImageProviders.h
+    src/qml/ImageProviders.cpp
     src/qml/QmlEntryPoint.h
     src/qml/QmlEntryPoint.cpp
     src/qml/ScreenVideoItem.h
@@ -1027,7 +1069,7 @@ target_sources(Dish PRIVATE
     src/qml/chrome/ThemeBridge.cpp
     src/qml/chrome/TokensBridge.h
     src/qml/chrome/TokensBridge.cpp
-    # QML_FOREIGN declarations for dish_core's view-model types; see the header.
+    # Explicit QML_FOREIGN declarations for dish_app_qml's view-model types (ERR-R4-08).
     src/qml/chrome/ForeignTypes.h)
 
 # DISH_KIT_QML_FILES: the canonical design-kit file list, kept in its own file

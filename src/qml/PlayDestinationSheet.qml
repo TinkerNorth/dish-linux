@@ -30,7 +30,7 @@ Kit.ContentDialog {
 
     readonly property var section: {
         void sheet.stateRevision;
-        return sheet.pcId.length > 0 ? App.screenSectionFor(sheet.pcId) : ({});
+        return sheet.pcId.length > 0 ? App.play.screenSectionFor(sheet.pcId) : ({});
     }
     readonly property var targets: sheet.section && sheet.section.targets
                                    ? sheet.section.targets : []
@@ -52,14 +52,14 @@ Kit.ContentDialog {
         sheet.moveMode = Boolean(isMove);
         ++sheet.stateRevision;
         if (sheet.pcId.length > 0)
-            App.refreshScreenTargets(sheet.pcId);
+            App.play.refreshScreenTargets(sheet.pcId);
         sheet.open();
     }
 
     onOpened: thisDeviceRow.forceActiveFocus(Qt.TabFocusReason)
 
     Connections {
-        target: App
+        target: App.play
         function onScreenStateChanged() { ++sheet.stateRevision; }
     }
 
@@ -69,7 +69,7 @@ Kit.ContentDialog {
         interval: 2000
         repeat: true
         running: sheet.opened && sheet.pcId.length > 0
-        onTriggered: App.refreshScreenTargets(sheet.pcId)
+        onTriggered: App.play.refreshScreenTargets(sheet.pcId)
     }
 
     component TargetRow: AbstractButton {
@@ -169,7 +169,7 @@ Kit.ContentDialog {
             activeState: sheet.selectedTarget === "this_device" && sheet.activeCastTarget.length === 0
             onClicked: {
                 if (sheet.moveMode && sheet.pcId.length > 0)
-                    App.showScreenHere(sheet.pcId);
+                    App.play.showScreenHere(sheet.pcId);
                 sheet.destinationChosen(sheet.pcId, "this_device", qsTr("This device"));
                 sheet.close();
             }
@@ -227,7 +227,7 @@ Kit.ContentDialog {
                                  || sheet.selectedTarget === targetRow.targetId
                     onClicked: {
                         if (sheet.pcId.length > 0 && targetRow.targetId.length > 0)
-                            App.showScreenOn(sheet.pcId, targetRow.targetId);
+                            App.play.showScreenOn(sheet.pcId, targetRow.targetId);
                         sheet.destinationChosen(sheet.pcId, targetRow.targetId, targetRow.titleText);
                         sheet.close();
                     }

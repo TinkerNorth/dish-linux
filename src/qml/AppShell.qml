@@ -61,7 +61,7 @@ Item {
     property var preferredPlayTargets: ({})
     property var _focusStack: []
 
-    readonly property bool shellShortcutsEnabled: !App.playSurfaceOpen && !shell.modalDialogOpen
+    readonly property bool shellShortcutsEnabled: !App.play.playSurfaceOpen && !shell.modalDialogOpen
 
     signal pairingDialogClosed(string serverId, bool approved)
 
@@ -146,7 +146,7 @@ Item {
     }
 
     function refreshSessions() {
-        const next = App.liveSessionEntries();
+        const next = App.connections.liveSessionEntries();
         if (!shell.sessionEntriesEqual(shell.sessionEntries, next))
             shell.sessionEntries = next;
     }
@@ -273,7 +273,7 @@ Item {
                 shell.selectDestination(0);
             } else if (target === "binding") {
                 const bindId = String(route.id || "");
-                const det = bindId.length > 0 ? App.slotDetail(bindId) : ({ exists: false });
+                const det = bindId.length > 0 ? App.controllers.slotDetail(bindId) : ({ exists: false });
                 shell.selectDestination(0);
                 if (det.exists === true && det.slotId) {
                     const label = det.bound === true ? qsTr("Edit binding") : qsTr("Add a binding");
@@ -287,7 +287,7 @@ Item {
                 shell.selectDestination(1);
             } else if (target === "controller") {
                 const rawId = String(route.id || "");
-                const det = rawId.length > 0 ? App.slotDetail(rawId) : ({ exists: false });
+                const det = rawId.length > 0 ? App.controllers.slotDetail(rawId) : ({ exists: false });
                 shell.selectDestination(1);
                 if (det.exists === true && det.slotId) {
                     const label = det.name && String(det.name).length > 0
@@ -301,7 +301,7 @@ Item {
                 shell.selectDestination(2);
             } else if (target === "pc") {
                 const pcId = String(route.id || "");
-                const det = pcId.length > 0 ? App.connectionDetail(pcId) : ({ exists: false });
+                const det = pcId.length > 0 ? App.connections.connectionDetail(pcId) : ({ exists: false });
                 shell.selectDestination(2);
                 if (det.exists === true && det.connectionId) {
                     const label = det.label && String(det.label).length > 0
@@ -320,7 +320,7 @@ Item {
                 shell.openSetupWizard(String(route.id || ""));
             } else if (target === "scan") {
                 shell.selectDestination(2);
-                App.rescanAll();
+                App.connections.rescanAll();
             } else if (target === "customConnection" || target === "pairRelay") {
                 shell.selectDestination(2);
                 deepLinkCustomDialog.openPrefilled(String(route.address || ""),
@@ -349,12 +349,12 @@ Item {
                                 : shell.currentTabItem
     readonly property bool currentPageBlocksLeave: Boolean(shell._cur && shell._cur.blocksLeave === true)
     readonly property bool pageWantsTelemetry: Boolean(shell._cur && shell._cur.wantsTelemetry === true)
-    onPageWantsTelemetryChanged: App.setTelemetryActive(shell.pageWantsTelemetry)
+    onPageWantsTelemetryChanged: App.diagnostics.setTelemetryActive(shell.pageWantsTelemetry)
     readonly property bool pageWantsDiscovery: Boolean(shell._cur && shell._cur.wantsDiscovery === true)
-    onPageWantsDiscoveryChanged: App.setDiscoverySurfaceActive(shell.pageWantsDiscovery)
+    onPageWantsDiscoveryChanged: App.connections.setDiscoverySurfaceActive(shell.pageWantsDiscovery)
     Component.onCompleted: {
-        App.setTelemetryActive(shell.pageWantsTelemetry);
-        App.setDiscoverySurfaceActive(shell.pageWantsDiscovery);
+        App.diagnostics.setTelemetryActive(shell.pageWantsTelemetry);
+        App.connections.setDiscoverySurfaceActive(shell.pageWantsDiscovery);
         shell.refreshSessions();
     }
     readonly property string headerTitle: _cur && _cur.headerTitle !== undefined
@@ -391,7 +391,7 @@ Item {
         if (!shell.hasSessions)
             return "";
         const n = shell.sessionEntries.length;
-        const streaming = App.streamingSlotCount > 0;
+        const streaming = App.controllers.streamingSlotCount > 0;
         let base = "";
         if (n === 1) {
             const only = shell.sessionEntries[0];
@@ -412,11 +412,11 @@ Item {
         } else {
             base = qsTr("Streaming");
         }
-        if (App.keepAwakeLid)
+        if (App.settings.keepAwakeLid)
             return qsTr("%1 · Awake (lid closed)").arg(base);
-        if (App.keepAwakeReach === "display")
+        if (App.settings.keepAwakeReach === "display")
             return qsTr("%1 · Display awake").arg(base);
-        if (App.keepAwakeReach === "system")
+        if (App.settings.keepAwakeReach === "system")
             return qsTr("%1 · Awake").arg(base);
         return base;
     }
@@ -425,8 +425,8 @@ Item {
                                         && !(_cur && _cur.suppressBack === true)
 
     // Flatpak hides all update badges and popovers (D-79).
-    readonly property bool updateBadgeVisible: !App.runningInFlatpak
-                                               && App.updatePhase === "available"
+    readonly property bool updateBadgeVisible: !App.settings.runningInFlatpak
+                                               && App.updates.updatePhase === "available"
 
     readonly property bool railFocused: railToggle.activeFocus || railHome.activeFocus
                                         || railControllers.activeFocus
@@ -507,36 +507,33 @@ Item {
         target: App
         function onStateChanged() {
             shell.refreshSessions();
-            if (App.pairingActive) {
-                const name = App.pairingServerName;
-                const id = App.pairingServerId;
-                App.clearPairingTarget();
+            if (App.connections.pairingActive) {
+                const name = App.connections.pairingServerName;
+                const id = App.connections.pairingServerId;
+                App.connections.clearPairingTarget();
                 shell.openSatellitePairing(id, name);
             }
         }
-        function onMoonlightChanged() { shell.refreshSessions(); }
         function onGamepadPrevTab() {
-            if (!shell.handheldMode || App.playSurfaceOpen || shell.modalDialogOpen)
+            if (!shell.handheldMode || App.play.playSurfaceOpen || shell.modalDialogOpen)
                 return;
             const prev = (shell.currentIndex - 1 + shell.destinations.length) % shell.destinations.length;
             shell.requestNavigation(function () { shell.selectDestination(prev); });
         }
         function onGamepadNextTab() {
-            if (!shell.handheldMode || App.playSurfaceOpen || shell.modalDialogOpen)
+            if (!shell.handheldMode || App.play.playSurfaceOpen || shell.modalDialogOpen)
                 return;
             const next = (shell.currentIndex + 1) % shell.destinations.length;
             shell.requestNavigation(function () { shell.selectDestination(next); });
         }
         function onGamepadBack() {
-            if (!shell.handheldMode || App.playSurfaceOpen)
+            if (!shell.handheldMode || App.play.playSurfaceOpen)
                 return;
             shell.handleBack();
         }
     }
-    Connections {
-        target: App.connectionModel
-        function onNonLatencyChanged() { shell.refreshSessions(); }
-    }
+    Connections { target: App.connections; function onMoonlightChanged() { shell.refreshSessions(); } }
+    Connections { target: App.connections.connectionModel; function onNonLatencyChanged() { shell.refreshSessions(); } }
 
     Shortcut {
         sequence: "F6"
@@ -581,22 +578,22 @@ Item {
     Shortcut {
         sequence: "F5"
         enabled: shell.shellShortcutsEnabled && shell.focusInShell
-        onActivated: App.rescanAll()
+        onActivated: App.connections.rescanAll()
     }
     Shortcut {
         sequence: "Ctrl+R"
         enabled: shell.shellShortcutsEnabled && shell.focusInShell
-        onActivated: App.rescanAll()
+        onActivated: App.connections.rescanAll()
     }
     Shortcut {
         sequence: "Alt+Left"
-        enabled: !App.playSurfaceOpen && shell.focusInShell
+        enabled: !App.play.playSurfaceOpen && shell.focusInShell
                  && (shell.backVisible || shell.modalDialogOpen)
         onActivated: shell.handleBack()
     }
     Shortcut {
         sequence: "Backspace"
-        enabled: !App.playSurfaceOpen && !shell.textInputFocused && shell.focusInShell
+        enabled: !App.play.playSurfaceOpen && !shell.textInputFocused && shell.focusInShell
                  && (shell.backVisible || shell.modalDialogOpen)
         onActivated: shell.handleBack()
     }
@@ -715,7 +712,7 @@ Item {
                         width: Tokens.s3
                         height: Tokens.s3
                         radius: width / 2
-                        color: App.updateRequired ? Theme.warning : Theme.primary
+                        color: App.updates.updateRequired ? Theme.warning : Theme.primary
                         Accessible.ignored: true
                         x: (Tokens.railCompact - Tokens.s4) / 2 + Tokens.glyphSm / 2 - width / 2
                         y: (parent.height - Tokens.glyphSm) / 2 - height / 2
@@ -964,8 +961,8 @@ Item {
                         Text {
                             id: lbBadge
                             anchors.centerIn: parent
-                            text: App.activeGamepadFamily === "playstation" || App.activeGamepadFamily === "steamDeck"
-                                  ? "L1" : (App.activeGamepadFamily === "nintendo" ? "L" : "LB")
+                            text: App.controllers.activeGamepadFamily === "playstation" || App.controllers.activeGamepadFamily === "steamDeck"
+                                  ? "L1" : (App.controllers.activeGamepadFamily === "nintendo" ? "L" : "LB")
                             font.family: Tokens.monoFamily
                             font.pixelSize: Tokens.textCaption
                             font.weight: Font.DemiBold
@@ -1023,8 +1020,8 @@ Item {
                         Text {
                             id: rbBadge
                             anchors.centerIn: parent
-                            text: App.activeGamepadFamily === "playstation" || App.activeGamepadFamily === "steamDeck"
-                                  ? "R1" : (App.activeGamepadFamily === "nintendo" ? "R" : "RB")
+                            text: App.controllers.activeGamepadFamily === "playstation" || App.controllers.activeGamepadFamily === "steamDeck"
+                                  ? "R1" : (App.controllers.activeGamepadFamily === "nintendo" ? "R" : "RB")
                             font.family: Tokens.monoFamily
                             font.pixelSize: Tokens.textCaption
                             font.weight: Font.DemiBold
@@ -1252,8 +1249,8 @@ Item {
                             // App-wide microphone chip (uses DishTokens.h micChipLive token).
                             AbstractButton {
                                 id: micChip
-                                readonly property bool live: App.micIndicator === "live"
-                                visible: shell.hasSessions && App.micIndicator !== "hidden"
+                                readonly property bool live: App.controllers.micIndicator === "live"
+                                visible: shell.hasSessions && App.controllers.micIndicator !== "hidden"
                                 leftPadding: Tokens.s4
                                 rightPadding: Tokens.s4
                                 implicitWidth: shell.sessionCompact ? Tokens.minTouch : micChipText.implicitWidth + micChip.leftPadding
@@ -1271,7 +1268,7 @@ Item {
                                                  ? qsTr("Microphone is live. Click to mute it.")
                                                  : qsTr("Microphone muted. Click to unmute it.")
 
-                                onClicked: App.toggleAllMics()
+                                onClicked: App.controllers.toggleAllMics()
 
                                 background: Rectangle {
                                     radius: Tokens.radiusPill
@@ -1502,7 +1499,7 @@ Item {
         objectName: "shellPairingDialog"
         onClosed: shell.pairingDialogClosed(
             shellPairDialog.serverId,
-            shellPairDialog.pairedApproved || App.reversePairingPhase === "approved")
+            shellPairDialog.pairedApproved || App.connections.reversePairing.phase === "approved")
     }
     MoonlightPairingDialog {
         id: shellMoonlightPairDialog
@@ -1550,9 +1547,9 @@ Item {
     }
 
     Connections {
-        target: App
+        target: App.updates
         function onUpdateNotice(token, version) {
-            if (App.runningInFlatpak)
+            if (App.settings.runningInFlatpak)
                 return;
             if (token === "available")
                 toastHost.show(qsTr("Update available: Dish %1. See Settings for the release.")

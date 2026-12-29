@@ -40,7 +40,7 @@
 #include "source/screen/GStreamerHwDecoder.h"
 #include "source/screen/ScreenMediaSocket.h"
 #include "composer/MultiStreamController.h"
-#include "qml/PlayUiController.h"
+#include "qml/PlayViewModel.h"
 #include "source/screen/VideoFrameSurface.h"
 
 #include <QSettings>
@@ -677,7 +677,7 @@ TEST_CASE("P0-2 MultiStreamController stays crash-free during Moonlight Play & s
     dish::net::WifiConnectionManager wifi(&store);
     dish::source::moon::MoonlightManager moonlight(settings);
     dish::composer::MultiStreamController mgr(&wifi, nullptr, {}, nullptr, &moonlight, nullptr);
-    dish::qml::PlayUiController ui(&mgr);
+    dish::qml::PlayViewModel ui(&mgr);
 
     mgr.playMoonlightApp(host.uuid, QStringLiteral("1"), QStringLiteral("Desktop"));
     CHECK_FALSE(mgr.isSatellitePlayOpen());

@@ -53,7 +53,7 @@ ColumnLayout {
         // Keyed on the DESTINATION, never on the pad: the pad has no binding
         // yet, and the slot-keyed read resolves through hub_->bindings().
         if (page.draft.hasDestination)
-            App.refreshEmulateForHost(page.draft.hostId);
+            App.setup.refreshEmulateForHost(page.draft.hostId);
         page.reload();
     }
 
@@ -63,7 +63,7 @@ ColumnLayout {
     property int bestFitType: -1
 
     readonly property bool moonlight: page.draft.hostIsMoonlight
-    readonly property int autoType: App.moonlightAutoType
+    readonly property int autoType: App.setup.moonlightAutoType
 
     // The four CONTROLLER_ARRIVAL types, in the order the picker offers them.
     LinkVocabulary { id: linkWords }
@@ -71,16 +71,16 @@ ColumnLayout {
 
     // What Auto would send for THIS pad, named so the Auto card can say it.
     readonly property int autoResolved: page.draft.hasInput
-        ? App.moonlightResolvedType(page.draft.slotId, page.autoType) : 1
+        ? App.setup.moonlightResolvedType(page.draft.slotId, page.autoType) : 1
     readonly property string autoResolvedName:
         linkWords.moonlightTypeName(page.autoResolved, page.autoType)
 
-    readonly property bool loadingOnly: !page.moonlight && App.emulateLoading
+    readonly property bool loadingOnly: !page.moonlight && App.setup.emulateLoading
                                         && page.types.length === 0
     // A failure with a cache behind it is silent: the cached types resolve the
     // draft and the user has nothing to act on.
-    readonly property bool failedOnly: !page.moonlight && !App.emulateLoading
-                                       && App.emulateError.length > 0 && page.types.length === 0
+    readonly property bool failedOnly: !page.moonlight && !App.setup.emulateLoading
+                                       && App.setup.emulateError.length > 0 && page.types.length === 0
 
     function reload() {
         if (!page.draft.hasDestination) {
@@ -94,8 +94,8 @@ ColumnLayout {
                 page.draft.chooseType(page.autoType, page.moonlightTypes[0].name);
             return;
         }
-        page.types = App.emulateTypesForHost(page.draft.hostId);
-        page.bestFitType = App.emulateCurrentTypeForHost(page.draft.hostId, page.draft.slotId);
+        page.types = App.setup.emulateTypesForHost(page.draft.hostId);
+        page.bestFitType = App.setup.emulateCurrentTypeForHost(page.draft.hostId, page.draft.slotId);
         if (page.draft.type >= 0 || page.types.length === 0)
             return;
         // Pre-select the host's own answer. This is not a guess: an unresolved
@@ -154,7 +154,7 @@ ColumnLayout {
     spacing: Tokens.s6
 
     Connections {
-        target: App
+        target: App.setup
         function onEmulateStateChanged() { page.reload(); }
     }
 
@@ -197,7 +197,7 @@ ColumnLayout {
     // ── Catalog failed with nothing cached — tap to retry ───────────────────
     Kit.ErrorBanner {
         visible: page.failedOnly
-        text: App.emulateError
+        text: App.setup.emulateError
         detail: qsTr("Dish cannot offer a type it has not read. Retry once the host is reachable.")
         showRetry: true
         Layout.fillWidth: true

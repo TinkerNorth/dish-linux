@@ -9050,22 +9050,6 @@
         <source>No connections yet</source>
         <translation>Nenhuma conexão ainda</translation>
     </message>
-    <message>
-        <source>The satellite sent an unreadable controller-type list.</source>
-        <translation>O satélite enviou uma lista de tipos de controle ilegível.</translation>
-    </message>
-    <message>
-        <source>https://github.com/sponsors/TinkerNorth</source>
-        <translation>https://github.com/sponsors/TinkerNorth</translation>
-    </message>
-    <message>
-        <source>https://ko-fi.com/tinkernorth</source>
-        <translation>https://ko-fi.com/tinkernorth</translation>
-    </message>
-    <message>
-        <source>https://buymeacoffee.com/tinkernorth</source>
-        <translation>https://buymeacoffee.com/tinkernorth</translation>
-    </message>
     <message numerus="yes">
         <source>%n paired</source>
         <translation>
@@ -9092,6 +9076,21 @@
         </translation>
     </message>
     <message>
+        <source>Couldn’t open browser</source>
+        <translation>Não foi possível abrir o navegador</translation>
+    </message>
+    <message>
+        <source>No PCs yet</source>
+        <translation>Nenhum PC ainda</translation>
+    </message>
+</context>
+<context>
+    <name>dish::qml::BindingSetupViewModel</name>
+    <message>
+        <source>The satellite sent an unreadable controller-type list.</source>
+        <translation>O satélite enviou uma lista de tipos de controle ilegível.</translation>
+    </message>
+    <message>
         <source>Couldn’t reach the satellite to load controller types.</source>
         <translation>Não foi possível alcançar o satélite para carregar os tipos de controle.</translation>
     </message>
@@ -9099,6 +9098,17 @@
         <source>The satellite couldn’t provide controller types right now.</source>
         <translation>O satélite não conseguiu fornecer os tipos de controle agora.</translation>
     </message>
+    <message>
+        <source>Open your desktop Bluetooth settings to turn Bluetooth on.</source>
+        <translation>Abra as configurações de Bluetooth do seu ambiente para ativar o Bluetooth.</translation>
+    </message>
+    <message>
+        <source>Flatpak apps cannot open system Bluetooth settings directly. Open your desktop Bluetooth settings to turn Bluetooth on.</source>
+        <translation>Aplicativos Flatpak não podem abrir diretamente as configurações de Bluetooth do sistema. Abra as configurações de Bluetooth da sua área de trabalho para ativar o Bluetooth.</translation>
+    </message>
+</context>
+<context>
+    <name>dish::qml::ConnectionsViewModel</name>
     <message>
         <source>Enter an address or hostname without http:// or https://.</source>
         <translation>Digite um endereço ou hostname sem http:// ou https://.</translation>
@@ -9110,10 +9120,6 @@
     <message>
         <source>Enter an address or hostname.</source>
         <translation>Digite um endereço ou nome de host.</translation>
-    </message>
-    <message>
-        <source>Couldn’t open browser</source>
-        <translation>Não foi possível abrir o navegador</translation>
     </message>
     <message>
         <source>Moonlight host</source>
@@ -9140,16 +9146,8 @@
         <translation>O Satellite aceita apenas endereços IPv4. Coloque hosts IPv6 entre colchetes para o Moonlight.</translation>
     </message>
     <message>
-        <source>Open your desktop Bluetooth settings to turn Bluetooth on.</source>
-        <translation>Abra as configurações de Bluetooth do seu ambiente para ativar o Bluetooth.</translation>
-    </message>
-    <message>
         <source>Satellite only accepts IPv4 addresses or hostnames.</source>
         <translation>O Satellite aceita apenas endereços IPv4 ou nomes de host.</translation>
-    </message>
-    <message>
-        <source>No PCs yet</source>
-        <translation>Nenhum PC ainda</translation>
     </message>
     <message>
         <source>That machine is reachable, but no Moonlight host is listening on port %1.</source>
@@ -9167,13 +9165,9 @@
         <source>Could not reach %1:%2. Check the address and make sure Sunshine, Apollo, or Wolf is running.</source>
         <translation>Não foi possível alcançar %1:%2. Verifique o endereço e certifique-se de que Sunshine, Apollo ou Wolf esteja em execução.</translation>
     </message>
-    <message>
-        <source>Flatpak apps cannot open system Bluetooth settings directly. Open your desktop Bluetooth settings to turn Bluetooth on.</source>
-        <translation>Aplicativos Flatpak não podem abrir diretamente as configurações de Bluetooth do sistema. Abra as configurações de Bluetooth da sua área de trabalho para ativar o Bluetooth.</translation>
-    </message>
 </context>
 <context>
-    <name>dish::qml::PlayUiController</name>
+    <name>dish::qml::PlayViewModel</name>
     <message>
         <source>Desktop</source>
         <translation>Área de trabalho</translation>

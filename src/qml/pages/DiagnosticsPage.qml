@@ -90,19 +90,18 @@ Kit.Page {
     }
 
     function syncDatabaseLines() {
-        page.syncFactModel(databaseLinesModel, page.databaseLines(App.controllerDb));
+        page.syncFactModel(databaseLinesModel, page.databaseLines(App.diagnostics.controllerDb));
     }
 
     // The adapter can have been switched since the probe last ran.
     Component.onCompleted: {
-        App.refreshBluetoothState();
+        App.setup.refreshBluetoothState();
         page.syncDatabaseLines();
     }
 
     Connections {
-        target: App
+        target: App.diagnostics
         function onTelemetryChanged() { page.recordRevision += 1; }
-        function onStateChanged() { page.stateRevision += 1; }
         function onDiagnosticsHostsChanged() { page.hostRevision += 1; }
         function onDiagnosticsLogChanged() { page.logRevision += 1; }
         function onTestOutcomesChanged() { page.stateRevision += 1; }
@@ -111,8 +110,9 @@ Kit.Page {
             page.syncDatabaseLines();
         }
     }
+    Connections { target: App; function onStateChanged() { page.stateRevision += 1; } }
 
-    readonly property var events: page.logRevision >= 0 ? App.diagnosticsLog() : []
+    readonly property var events: page.logRevision >= 0 ? App.diagnostics.diagnosticsLog() : []
     readonly property var recentEvents: page.events.slice(-page.shownEvents).reverse()
 
     LinkVocabulary { id: linkWords }
@@ -216,7 +216,7 @@ Kit.Page {
     function typeNameOf(binding) {
         if (binding.hostKind !== "moonlight")
             return binding.typeName;
-        return linkWords.moonlightTypeName(binding.solvedType, App.moonlightAutoType);
+        return linkWords.moonlightTypeName(binding.solvedType, App.setup.moonlightAutoType);
     }
 
     function transportText(pad) {
@@ -478,11 +478,11 @@ Kit.Page {
 
     // The mail's body: what this page shows, in the person's language, then what the file holds.
     function summaryText() {
-        const db = App.controllerDb;
-        const lines = [qsTr("Dish %1 on %2").arg(App.appVersion).arg(App.machineModel),
-                       App.osVersion,
+        const db = App.diagnostics.controllerDb;
+        const lines = [qsTr("Dish %1 on %2").arg(App.appVersion).arg(App.diagnostics.machineModel),
+                       App.diagnostics.osVersion,
                        qsTr("Controller database: %1").arg(page.databaseLines(db)[0].value)];
-        const pads = App.diagnosticsControllers();
+        const pads = App.diagnostics.diagnosticsControllers();
         for (let i = 0; i < pads.length; ++i) {
             const recordWord = pads[i].recordId.length > 0
                 ? pads[i].recordId + " · " + page.chipText(pads[i].chip)
@@ -490,7 +490,7 @@ Kit.Page {
             lines.push(qsTr("%1: %2 · %3").arg(pads[i].name).arg(recordWord)
                                           .arg(page.transportText(pads[i])));
         }
-        const hosts = App.diagnosticsHosts();
+        const hosts = App.diagnostics.diagnosticsHosts();
         for (let h = 0; h < hosts.length; ++h) {
             lines.push(qsTr("Host %1: %2").arg(h + 1).arg(linkWords.chipText(hosts[h].chip)));
         }
@@ -510,7 +510,7 @@ Kit.Page {
     }
 
     function saveDiagnostics() {
-        const path = App.saveDiagnostics();
+        const path = App.diagnostics.saveDiagnostics();
         if (!page.shellApi)
             return;
         if (path.length > 0)
@@ -522,9 +522,9 @@ Kit.Page {
     // ── Radios ───────────────────────────────────────────────────────────────
 
     function adapterText() {
-        if (!App.bluetoothPresent)
+        if (!App.setup.bluetoothPresent)
             return qsTr("Not available");
-        return App.bluetoothEnabled ? qsTr("On") : qsTr("Off");
+        return App.setup.bluetoothEnabled ? qsTr("On") : qsTr("Off");
     }
 
     // ── Events ───────────────────────────────────────────────────────────────
@@ -624,7 +624,7 @@ Kit.Page {
 
             Kit.Card {
                 Layout.fillWidth: true
-                visible: App.connectionCount === 0
+                visible: App.connections.connectionCount === 0
                 contentItem: Label {
                     text: qsTr("No satellites yet. Pair one on the Connections page and its session shows here.")
                     color: Theme.muted
@@ -634,7 +634,7 @@ Kit.Page {
             }
 
             Repeater {
-                model: App.connectionModel
+                model: App.connections.connectionModel
 
                 delegate: Kit.Card {
                     id: hostCard
@@ -642,7 +642,7 @@ Kit.Page {
                     Layout.fillWidth: true
 
                     readonly property var host: (page.hostRevision + page.stateRevision) >= 0
-                                                ? App.diagnosticsHost(hostCard.connectionId) : ({})
+                                                ? App.diagnostics.diagnosticsHost(hostCard.connectionId) : ({})
                     readonly property var hostLinesList: hostCard.host.id !== undefined
                                                          ? page.hostLines(hostCard.host) : []
                     ListModel { id: hostLinesModel }
@@ -727,7 +727,7 @@ Kit.Page {
 
             Kit.Card {
                 Layout.fillWidth: true
-                visible: App.slotCount === 0
+                visible: App.controllers.slotCount === 0
                 contentItem: Label {
                     text: qsTr("No controllers connected.")
                     color: Theme.muted
@@ -737,7 +737,7 @@ Kit.Page {
             }
 
             Repeater {
-                model: App.slotModel
+                model: App.controllers.slotModel
 
                 delegate: Kit.Card {
                     id: pad
@@ -763,9 +763,9 @@ Kit.Page {
                     required property string directFailure
 
                     readonly property var binding: page.stateRevision >= 0
-                                                   ? App.bindingDiagnostics(pad.slotId) : ({})
+                                                   ? App.diagnostics.bindingDiagnostics(pad.slotId) : ({})
                     readonly property var record: (page.stateRevision + page.recordRevision) >= 0
-                                                  ? App.controllerRecordFacts(pad.slotId) : ({})
+                                                  ? App.diagnostics.controllerRecordFacts(pad.slotId) : ({})
                     readonly property bool bound: pad.binding.bound === true
                     readonly property var padFactsList: page.padLines(pad)
                     readonly property var recordFactsList: page.recordLines(pad, pad.record)
@@ -902,12 +902,12 @@ Kit.Page {
                         Kit.OutlineButton {
                             size: Kit.DishButton.Small
                             text: qsTr("Check now")
-                            enabled: App.controllerDbChecksEnabled && !App.controllerDb.checking
-                            onClicked: App.checkControllerDbNow()
+                            enabled: App.diagnostics.controllerDbChecksEnabled && !App.diagnostics.controllerDb.checking
+                            onClicked: App.diagnostics.checkControllerDbNow()
                         }
                         Label {
                             Layout.fillWidth: true
-                            visible: !App.controllerDbChecksEnabled
+                            visible: !App.diagnostics.controllerDbChecksEnabled
                             text: qsTr("Automatic controller checks are off in Settings, so Dish sends no request for the list.")
                             color: Theme.muted
                             font.pixelSize: Tokens.textDetail

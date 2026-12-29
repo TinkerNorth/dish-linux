@@ -40,7 +40,7 @@ Kit.CardGrid {
     }
 
     function refresh() {
-        const rows = App.savedConnectionCards(page.availableOnly).map(page.cardFields);
+        const rows = App.connections.savedConnectionCards(page.availableOnly).map(page.cardFields);
         const keep = new Set(rows.map(row => row.pcKey));
         for (let i = cards.count - 1; i >= 0; --i) {
             if (!keep.has(cards.get(i).pcKey))
@@ -64,16 +64,19 @@ Kit.CardGrid {
     Connections {
         target: App
         function onStateChanged() { page.refresh(); }
+    }
+    Connections {
+        target: App.connections
         function onMoonlightChanged() { page.refresh(); }
     }
     Connections {
-        target: App.connectionModel
+        target: App.connections.connectionModel
         function onNonLatencyChanged() { page.refresh(); }
         function onLatencyChanged() {
             for (let i = 0; i < cards.count; ++i) {
                 const pc = cards.get(i);
                 if (pc.kind === "satellite")
-                    cards.setProperty(i, "latencyText", App.connectionModel.latencyTextFor(pc.connectionId));
+                    cards.setProperty(i, "latencyText", App.connections.connectionModel.latencyTextFor(pc.connectionId));
             }
         }
     }
@@ -121,10 +124,10 @@ Kit.CardGrid {
             return;
         }
         if (row.liveLink || row.linkState === "connecting") {
-            App.disconnectConnection(row.connectionId);
+            App.connections.disconnectConnection(row.connectionId);
             return;
         }
-        App.reconnectConnection(row.connectionId);
+        App.connections.reconnectConnection(row.connectionId);
     }
 
     function satelliteSessionText(maxSlots, yourSlots, otherSlots, live) {
@@ -217,7 +220,7 @@ Kit.CardGrid {
                     if (!cell.moon)
                         page.runSatelliteAction(cell.model);
                     else if (cell.linking || cell.model.liveLink)
-                        App.disconnectConnection(cell.model.connectionId);
+                        App.connections.disconnectConnection(cell.model.connectionId);
                     else
                         page.openPc(cell.model.connectionId, cell.model.label);
                 }

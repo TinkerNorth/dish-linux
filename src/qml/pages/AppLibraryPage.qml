@@ -41,7 +41,7 @@ FocusScope {
 
     readonly property var connDetail: {
         void page.stateRevision;
-        return page.connectionId.length > 0 ? App.connectionDetail(page.connectionId) : ({});
+        return page.connectionId.length > 0 ? App.connections.connectionDetail(page.connectionId) : ({});
     }
     readonly property bool pcOffline: page.connectionId.length > 0
                                       && !Boolean(page.connDetail.live)
@@ -49,16 +49,16 @@ FocusScope {
                                       && String(page.connDetail.linkState || "") !== "connecting"
     readonly property bool canWakeThisPc: {
         void page.stateRevision;
-        return page.pcOffline && App.canWakePc(page.connectionId);
+        return page.pcOffline && App.connections.canWakePc(page.connectionId);
     }
 
-    readonly property int totalAppCount: App.appLibraryModel.totalCount
+    readonly property int totalAppCount: App.library.appLibraryModel.totalCount
     readonly property string headerTitle: qsTr("All apps")
     readonly property string headerSub: {
         void page.stateRevision;
         const total = page.totalAppCount;
         const pc = page.pcName.length > 0 ? page.pcName : qsTr("PC");
-        if (App.isAppLibraryScanning(page.connectionId))
+        if (App.library.isAppLibraryScanning(page.connectionId))
             return qsTr("%1 · Scanning library…").arg(pc);
         if (page.pcOffline)
             return total > 0 ? qsTr("%1 · Offline · %n app(s)", "", total).arg(pc) : qsTr("%1 · Offline").arg(pc);
@@ -94,7 +94,7 @@ FocusScope {
         const target = page.selectedAppId;
         if (target.length === 0 || page.connectionId.length === 0)
             return null;
-        const src = App.allAppsFor(page.connectionId);
+        const src = App.library.allAppsFor(page.connectionId);
         for (let i = 0; i < src.length; ++i) {
             if (String(src[i].appId || "") === target)
                 return src[i];
@@ -106,20 +106,20 @@ FocusScope {
         void page.settingsRevision;
         if (!page.selectedApp || page.connectionId.length === 0)
             return ({});
-        return App.gameStreamSettings(page.connectionId, String(page.selectedApp.appId || ""));
+        return App.streamSettings.gameStreamSettings(page.connectionId, String(page.selectedApp.appId || ""));
     }
     readonly property bool selectedHasOverrides: Boolean(page.selectedGameSettings.hasOverrides)
     readonly property var msState: {
         void page.stateRevision;
         return !page.isMoonlight && page.connectionId.length > 0
-               ? App.multiStreamStateFor(page.connectionId) : ({});
+               ? App.play.multiStreamStateFor(page.connectionId) : ({});
     }
     readonly property int activeViewerCount: Number(page.msState && page.msState.activeViewerCount
                                                     ? page.msState.activeViewerCount : 0)
     readonly property bool selectedIsFavorite: {
         void page.stateRevision;
         return page.selectedAppId.length > 0
-               && App.isAppFavorite(page.connectionId, page.selectedAppId);
+               && App.library.isAppFavorite(page.connectionId, page.selectedAppId);
     }
 
     function sourceDisplayName(srcToken) {
@@ -183,7 +183,7 @@ FocusScope {
     }
 
     function currentSortLabel() {
-        const cur = App.appLibraryModel.sortMode;
+        const cur = App.library.appLibraryModel.sortMode;
         for (let i = 0; i < page.sortOptions.length; ++i) {
             if (page.sortOptions[i].token === cur)
                 return page.sortOptions[i].label;
@@ -200,24 +200,24 @@ FocusScope {
     }
 
     function applyFilterMode(mode) {
-        App.appLibraryModel.filterMode = mode;
-        App.appLaunchersModel.filterMode = mode;
+        App.library.appLibraryModel.filterMode = mode;
+        App.library.appLaunchersModel.filterMode = mode;
     }
 
     function applySearchQuery(q) {
-        App.appLibraryModel.searchQuery = q;
-        App.appLaunchersModel.searchQuery = q;
+        App.library.appLibraryModel.searchQuery = q;
+        App.library.appLaunchersModel.searchQuery = q;
     }
 
     function applySortMode(mode) {
-        App.appLibraryModel.sortMode = mode;
-        App.appLaunchersModel.sortMode = mode;
+        App.library.appLibraryModel.sortMode = mode;
+        App.library.appLaunchersModel.sortMode = mode;
     }
 
     function bindPc() {
         if (page.connectionId.length === 0)
             return;
-        App.bindAppLibraryPc(page.connectionId);
+        App.library.bindAppLibraryPc(page.connectionId);
         ++page.stateRevision;
         ++page.settingsRevision;
     }
@@ -228,21 +228,21 @@ FocusScope {
         if (id.length === 0 || page.connectionId.length === 0)
             return;
         if (page.pcOffline && page.canWakeThisPc) {
-            App.wakePc(page.connectionId, id);
+            App.connections.wakePc(page.connectionId, id);
             return;
         }
         if (page.isMoonlight) {
-            App.playMoonlightApp(page.connectionId, id, title);
+            App.play.playMoonlightApp(page.connectionId, id, title);
             return;
         }
-        if (App.supportsMultiStream(page.connectionId)) {
-            const ms = App.multiStreamStateFor(page.connectionId);
+        if (App.play.supportsMultiStream(page.connectionId)) {
+            const ms = App.play.multiStreamStateFor(page.connectionId);
             if (ms && Boolean(ms.hasOtherViewer) && page.shellApi) {
                 page.shellApi.openMultiStreamJoin(page.connectionId, page.pcName, id);
                 return;
             }
         }
-        App.playScreenApp(page.connectionId, id);
+        App.play.playScreenApp(page.connectionId, id);
     }
 
     function openDetailForId(appId) {
@@ -254,8 +254,8 @@ FocusScope {
         ++page.settingsRevision;
         ++page.stateRevision;
         if (!page.isMoonlight && page.connectionId.length > 0) {
-            App.requestAppArt(page.connectionId, id, "hero");
-            App.requestAppArt(page.connectionId, id, "logo");
+            App.library.requestAppArt(page.connectionId, id, "hero");
+            App.library.requestAppArt(page.connectionId, id, "logo");
         }
         drawerPlayBtn.forceActiveFocus(Qt.TabFocusReason);
     }
@@ -297,7 +297,7 @@ FocusScope {
     function updateSelectedGameSetting(patch) {
         if (page.selectedAppId.length === 0 || page.connectionId.length === 0)
             return;
-        App.setGameStreamSettings(page.connectionId, page.selectedAppId, patch);
+        App.streamSettings.setGameStreamSettings(page.connectionId, page.selectedAppId, patch);
         ++page.settingsRevision;
     }
 
@@ -310,14 +310,14 @@ FocusScope {
     function resetSelectedGameAll() {
         if (page.selectedAppId.length === 0 || page.connectionId.length === 0)
             return;
-        App.resetGameStreamSettings(page.connectionId, page.selectedAppId);
+        App.streamSettings.resetGameStreamSettings(page.connectionId, page.selectedAppId);
         ++page.settingsRevision;
     }
 
     onConnectionIdChanged: {
         page.bindPc();
         if (page.connectionId.length > 0)
-            App.refreshAppLibrary(page.connectionId);
+            App.library.refreshAppLibrary(page.connectionId);
     }
 
     Component.onCompleted: {
@@ -326,25 +326,15 @@ FocusScope {
         page.applySortMode("default");
         page.bindPc();
         if (page.connectionId.length > 0)
-            App.refreshAppLibrary(page.connectionId);
+            App.library.refreshAppLibrary(page.connectionId);
     }
 
+    Connections { target: App.play; function onScreenStateChanged() { ++page.stateRevision; } }
     Connections {
         target: App
-        function onScreenStateChanged() { ++page.stateRevision; }
         function onStateChanged() { ++page.stateRevision; }
-        function onMoonlightChanged() {
-            if (page.isMoonlight)
-                ++page.stateRevision;
-        }
-        function onMoonlightAppsChanged(uuid) {
-            if (uuid === page.connectionId)
-                page.bindPc();
-        }
-        function onStreamQuickSettingsChanged() { ++page.settingsRevision; }
-        function onDisplayCapabilitiesChanged() { ++page.settingsRevision; }
         function onGamepadSecondary() {
-            if (!page.visible || App.playSurfaceOpen)
+            if (!page.visible || App.play.playSurfaceOpen)
                 return;
             if (page.detailOpen) {
                 page.closeDetail();
@@ -352,20 +342,30 @@ FocusScope {
             }
             const targetId = page.focusedAppId.length > 0
                 ? page.focusedAppId
-                : (App.appLibraryModel.firstAppId().length > 0
-                   ? App.appLibraryModel.firstAppId()
-                   : App.appLaunchersModel.firstAppId());
+                : (App.library.appLibraryModel.firstAppId().length > 0
+                   ? App.library.appLibraryModel.firstAppId()
+                   : App.library.appLaunchersModel.firstAppId());
             if (targetId.length > 0)
                 page.openDetailForId(targetId);
         }
         function onGamepadTertiary() {
-            if (!page.visible || App.playSurfaceOpen)
+            if (!page.visible || App.play.playSurfaceOpen)
                 return;
             if (page.detailOpen)
                 page.closeDetail();
             if (posterGrid.headerItem)
                 posterGrid.headerItem.focusSearch();
         }
+    }
+    Connections {
+        target: App.connections
+        function onMoonlightChanged() { if (page.isMoonlight) ++page.stateRevision; }
+        function onMoonlightAppsChanged(uuid) { if (uuid === page.connectionId) page.bindPc(); }
+    }
+    Connections {
+        target: App.streamSettings
+        function onStreamSettingsChanged() { ++page.settingsRevision; }
+        function onDisplayCapabilitiesChanged() { ++page.settingsRevision; }
     }
 
     Keys.onEscapePressed: function (event) {
@@ -457,7 +457,7 @@ FocusScope {
             cellHeight: posterGrid.cardH + Tokens.cardGap
             cacheBuffer: posterGrid.cellHeight * 2
 
-            model: App.appLibraryModel
+            model: App.library.appLibraryModel
 
             header: Item {
                 id: headerWrap
@@ -486,7 +486,7 @@ FocusScope {
                             visible: page.canWakeThisPc
                             size: Kit.DishButton.Small
                             text: qsTr("Wake PC")
-                            onClicked: App.wakePc(page.connectionId, "")
+                            onClicked: App.connections.wakePc(page.connectionId, "")
                         }
                     }
 
@@ -506,7 +506,7 @@ FocusScope {
                                                 Math.max(Tokens.posterCardMinWidth, headerCol.width))
                                 placeholderText: qsTr("Search library")
                                 Accessible.name: qsTr("Search library")
-                                text: App.appLibraryModel.searchQuery
+                                text: App.library.appLibraryModel.searchQuery
                                 onTextChanged: page.applySearchQuery(text)
                             }
 
@@ -523,11 +523,11 @@ FocusScope {
                             Kit.OutlineButton {
                                 objectName: "appLibraryRefreshButton"
                                 size: Kit.DishButton.Small
-                                enabled: !App.isAppLibraryScanning(page.connectionId) && !page.pcOffline
-                                text: App.isAppLibraryScanning(page.connectionId)
+                                enabled: !App.library.isAppLibraryScanning(page.connectionId) && !page.pcOffline
+                                text: App.library.isAppLibraryScanning(page.connectionId)
                                       ? qsTr("Scanning library…")
                                       : qsTr("Refresh library")
-                                onClicked: App.refreshAppLibrary(page.connectionId)
+                                onClicked: App.library.refreshAppLibrary(page.connectionId)
                             }
                         }
 
@@ -542,7 +542,7 @@ FocusScope {
                                 delegate: DrawerPill {
                                     required property var modelData
                                     text: String(modelData.label || "")
-                                    activeState: App.appLibraryModel.filterMode === String(modelData.token || "all")
+                                    activeState: App.library.appLibraryModel.filterMode === String(modelData.token || "all")
                                     onClicked: page.applyFilterMode(String(modelData.token || "all"))
                                 }
                             }
@@ -551,7 +551,7 @@ FocusScope {
 
                     // Empty state
                     Kit.EmptyState {
-                        visible: App.appLaunchersModel.count === 0 && App.appLibraryModel.count === 0
+                        visible: App.library.appLaunchersModel.count === 0 && App.library.appLibraryModel.count === 0
                         Layout.fillWidth: true
                         glyph: "apps"
                         title: page.totalAppCount === 0
@@ -566,7 +566,7 @@ FocusScope {
                         showAction: true
                         onActionRequested: {
                             if (page.totalAppCount === 0) {
-                                App.refreshAppLibrary(page.connectionId);
+                                App.library.refreshAppLibrary(page.connectionId);
                             } else {
                                 page.applySearchQuery("");
                                 page.applyFilterMode("all");
@@ -576,7 +576,7 @@ FocusScope {
 
                     // Pinned 16:9 widescreen launcher row
                     ColumnLayout {
-                        visible: App.appLaunchersModel.count > 0
+                        visible: App.library.appLaunchersModel.count > 0
                         Layout.fillWidth: true
                         spacing: Tokens.s4
 
@@ -597,7 +597,7 @@ FocusScope {
                                          Math.floor((launcherFlow.width - Tokens.cardGap) / 2)))
 
                             Repeater {
-                                model: App.appLaunchersModel
+                                model: App.library.appLaunchersModel
                                 delegate: AbstractButton {
                                     id: launcherCard
                                     required property string appId
@@ -618,7 +618,7 @@ FocusScope {
                                         : launcherCard.artUrl
                                     readonly property bool hasCustom: launcherCard.hasCustomSettings
                                         || (page.settingsRevision >= 0
-                                            && App.hasGameStreamOverrides(page.connectionId, launcherCard.appId))
+                                            && App.streamSettings.hasGameStreamOverrides(page.connectionId, launcherCard.appId))
                                     readonly property bool hasArtReady: !Theme.highContrast
                                                                         && launcherImg.status === Image.Ready
 
@@ -825,7 +825,7 @@ FocusScope {
                     }
 
                     Kit.SectionHeader {
-                        visible: App.appLibraryModel.count > 0
+                        visible: App.library.appLibraryModel.count > 0
                         label: qsTr("Games")
                         Layout.fillWidth: true
                     }
@@ -864,7 +864,7 @@ FocusScope {
                     readonly property string sourceName: page.sourceDisplayName(cellHost.source)
                     readonly property bool hasCustom: cellHost.hasCustomSettings
                         || (page.settingsRevision >= 0
-                            && App.hasGameStreamOverrides(page.connectionId, cellHost.appId))
+                            && App.streamSettings.hasGameStreamOverrides(page.connectionId, cellHost.appId))
                     readonly property bool hasArtReady: !Theme.highContrast
                                                         && coverImg.status === Image.Ready
 
@@ -881,7 +881,7 @@ FocusScope {
                     Component.onCompleted: {
                         if (cellHost.artAvailable && !cellHost.hasArt
                             && page.connectionId.length > 0 && cellHost.appId.length > 0) {
-                            App.requestAppArt(page.connectionId, cellHost.appId, "cover");
+                            App.library.requestAppArt(page.connectionId, cellHost.appId, "cover");
                         }
                     }
 
@@ -1270,7 +1270,7 @@ FocusScope {
                                 size: Kit.DishButton.Small
                                 text: page.selectedIsFavorite ? qsTr("Remove favorite") : qsTr("Favorite")
                                 onClicked: {
-                                    App.toggleAppFavorite(page.connectionId, page.selectedAppId);
+                                    App.library.toggleAppFavorite(page.connectionId, page.selectedAppId);
                                     ++page.stateRevision;
                                 }
                             }
@@ -1332,7 +1332,7 @@ FocusScope {
                   ? qsTr("Remove favorite")
                   : qsTr("Add to favorites")
             onTriggered: {
-                App.toggleAppFavorite(page.connectionId, String(cardContextMenu.appData.appId || ""));
+                App.library.toggleAppFavorite(page.connectionId, String(cardContextMenu.appData.appId || ""));
                 ++page.stateRevision;
             }
         }
@@ -1371,7 +1371,7 @@ FocusScope {
         onAccepted: {
             closeAppConfirm.close();
             if (page.connectionId.length > 0 && page.pendingCloseAppId.length > 0)
-                App.closeScreenApp(page.connectionId, page.pendingCloseAppId);
+                App.play.closeScreenApp(page.connectionId, page.pendingCloseAppId);
         }
     }
 
@@ -1387,7 +1387,7 @@ FocusScope {
         onAccepted: {
             forceCloseAppConfirm.close();
             if (page.connectionId.length > 0 && page.pendingCloseAppId.length > 0)
-                App.forceCloseScreenApp(page.connectionId, page.pendingCloseAppId);
+                App.play.forceCloseScreenApp(page.connectionId, page.pendingCloseAppId);
         }
     }
 }

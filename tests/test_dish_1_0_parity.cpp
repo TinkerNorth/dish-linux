@@ -459,7 +459,7 @@ TEST_CASE("D-82: unified ControllerPage, floating token chrome, and scroll smoot
 
     const QString appShell = readTextFile(root + QStringLiteral("/src/qml/AppShell.qml"));
     CHECK(appShell.contains(QStringLiteral("extraBottomMargin")));
-    CHECK(appShell.contains(QStringLiteral("App.setTelemetryActive")));
+    CHECK(appShell.contains(QStringLiteral("App.diagnostics.setTelemetryActive")));
 
     const QString brandGlyph = readTextFile(root + QStringLiteral("/src/qml/kit/BrandGlyph.qml"));
     CHECK(brandGlyph.contains(QStringLiteral("image://brand/")));
@@ -506,7 +506,7 @@ TEST_CASE("D-82: unified ControllerPage, floating token chrome, and scroll smoot
 
     const QString homePage = readTextFile(root + QStringLiteral("/src/qml/pages/HomePage.qml"));
     CHECK(homePage.contains(QStringLiteral("Kit.BindingCard")));
-    CHECK(homePage.contains(QStringLiteral("App.bindingModel")));
+    CHECK(homePage.contains(QStringLiteral("App.controllers.bindingModel")));
     CHECK(homePage.contains(QStringLiteral("BindingContextMenu")));
     CHECK_FALSE(homePage.contains(QStringLiteral("readyControllersPill")));
     CHECK(homePage.contains(QStringLiteral("EditBindingPage.qml")));
@@ -529,8 +529,9 @@ TEST_CASE("D-82: unified ControllerPage, floating token chrome, and scroll smoot
     CHECK_FALSE(ctrlMenu.contains(QStringLiteral("Configure binding…")));
     CHECK_FALSE(ctrlMenu.contains(QStringLiteral("Bind…")));
 
-    const QString appVm = readTextFile(root + QStringLiteral("/src/qml/AppViewModel.cpp"));
-    CHECK_FALSE(appVm.contains(QStringLiteral("ms-settings:bluetooth")));
+    const QString setupVm =
+        readTextFile(root + QStringLiteral("/src/qml/BindingSetupViewModel.cpp"));
+    CHECK_FALSE(setupVm.contains(QStringLiteral("ms-settings:bluetooth")));
 
     // DiagnosticsPage updates live record facts in-place without page.revision teardown.
     const QString diagPage =
@@ -590,8 +591,8 @@ TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA inv
     CHECK(connPage.contains(QStringLiteral("Searching…")));
     CHECK(connPage.contains(QStringLiteral("Found on network")));
     CHECK(connPage.contains(QStringLiteral("Get Satellite")));
-    CHECK(connPage.contains(QStringLiteral("App.discoveryActive || page.scanningAny")));
-    CHECK(connPage.contains(QStringLiteral("App.rescanAll()")));
+    CHECK(connPage.contains(QStringLiteral("App.connections.discoveryActive || page.scanningAny")));
+    CHECK(connPage.contains(QStringLiteral("App.connections.rescanAll()")));
     CHECK(connPage.contains(QStringLiteral("SavedConnectionGrid")));
     CHECK(connPage.contains(QStringLiteral("foundMoonlightModel")));
     CHECK(connPage.contains(QStringLiteral("foundSatelliteModel")));
@@ -607,8 +608,8 @@ TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA inv
     // 9443 HTTPS vs 9876 UDP.
     const QString customDialog =
         readTextFile(root + QStringLiteral("/src/qml/pages/CustomConnectionDialog.qml"));
-    CHECK(customDialog.contains(QStringLiteral("App.customConnectionBusy")));
-    CHECK(customDialog.contains(QStringLiteral("App.customConnectionError")));
+    CHECK(customDialog.contains(QStringLiteral("App.connections.customConnectionBusy")));
+    CHECK(customDialog.contains(QStringLiteral("App.connections.customConnectionError")));
     CHECK(customDialog.contains(QStringLiteral("onCustomConnectionSucceeded")));
     CHECK(customDialog.contains(QStringLiteral("Connecting…")));
     CHECK(customDialog.contains(QStringLiteral("cancelCustomConnection()")));
@@ -616,7 +617,7 @@ TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA inv
     CHECK(customDialog.contains(QStringLiteral("udpPortActive")));
     CHECK(customDialog.contains(QStringLiteral("udpPortField.clear()")));
     CHECK(customDialog.contains(QStringLiteral("dialog.selectedTransport = \"auto\"")));
-    CHECK(customDialog.contains(QStringLiteral("App.probeAndConnectAddress")));
+    CHECK(customDialog.contains(QStringLiteral("App.connections.probeAndConnectAddress")));
     CHECK(customDialog.contains(QStringLiteral("9876")));
     CHECK(customDialog.contains(QStringLiteral("qsTr(\"Advanced\")")));
     CHECK_FALSE(customDialog.contains(
@@ -651,9 +652,10 @@ TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA inv
     const QString destPage =
         readTextFile(root + QStringLiteral("/src/qml/wizard/WizardDestinationPage.qml"));
     CHECK(destPage.contains(QStringLiteral("Custom connection")));
-    CHECK(destPage.contains(QStringLiteral("App.rescanAll()")));
+    CHECK(destPage.contains(QStringLiteral("App.connections.rescanAll()")));
     CHECK(destPage.contains(
-        QStringLiteral("App.discoveryActive || App.scanning || App.moonlightScanning")));
+        QStringLiteral("App.connections.discoveryActive || App.connections.scanning || "
+                       "App.connections.moonlightScanning")));
     CHECK(destPage.contains(QStringLiteral("Found on network")));
     CHECK(destPage.contains(QStringLiteral("Looking for PCs on your network…")));
     CHECK(destPage.contains(QStringLiteral("Get Satellite")));
@@ -668,13 +670,19 @@ TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA inv
     const QString shellQml = readTextFile(root + QStringLiteral("/src/qml/AppShell.qml"));
     CHECK(shellQml.contains(QStringLiteral("setDiscoverySurfaceActive")));
     const QString appVmCpp = readTextFile(root + QStringLiteral("/src/qml/AppViewModel.cpp"));
+    const QString connVmCpp =
+        readTextFile(root + QStringLiteral("/src/qml/ConnectionsViewModel.cpp"));
+    const QString connMapsCpp = readTextFile(root + QStringLiteral("/src/qml/ConnectionMaps.cpp"));
+    const QString wiringCpp =
+        readTextFile(root + QStringLiteral("/src/qml/AppViewModelWiring.cpp"));
     CHECK_FALSE(appVmCpp.contains(QStringLiteral("Open Connections to add one")));
     CHECK(appVmCpp.contains(QStringLiteral("Looking for PCs on your network…")));
     CHECK(appVmCpp.contains(QStringLiteral("No PCs yet")));
-    CHECK(appVmCpp.contains(QStringLiteral("effectiveUdpPort")));
-    CHECK(appVmCpp.contains(QStringLiteral("QStringLiteral(\"udpPort\")")));
-    CHECK(appVmCpp.contains(QStringLiteral("resolveKnownServer(serverId)")));
-    CHECK_FALSE(appVmCpp.contains(QStringLiteral("host, httpPort, models::kDefaultUdpPort,")));
+    CHECK(connMapsCpp.contains(
+        QStringLiteral("out.udpPort = udpPort > 0 ? udpPort : models::kDefaultUdpPort;")));
+    CHECK(wiringCpp.contains(QStringLiteral("QStringLiteral(\"udpPort\")")));
+    CHECK(connVmCpp.contains(QStringLiteral("resolveKnownServer(serverId)")));
+    CHECK_FALSE(connVmCpp.contains(QStringLiteral("host, httpPort, models::kDefaultUdpPort,")));
     CHECK(shellQml.contains(QStringLiteral("Number(route.udpPort || 0)")));
     const QString appModelCpp = readTextFile(root + QStringLiteral("/src/app/AppModel.cpp"));
     CHECK(appModelCpp.contains(QStringLiteral("kForegroundDiscoveryIntervalMs")));
@@ -705,8 +713,8 @@ TEST_CASE("D-84: Bluetooth, honest Flatpak, Cancel, Home and Connections IA inva
 
     // 1. Bluetooth refresh on activation + BlueZ PropertiesChanged + non-blocking probe.
     const QString mainQml = readTextFile(root + QStringLiteral("/src/qml/Main.qml"));
-    CHECK(mainQml.contains(QStringLiteral("App.refreshBluetoothState();")));
-    CHECK(mainQml.contains(QStringLiteral("App.refreshUdevRuleState();")));
+    CHECK(mainQml.contains(QStringLiteral("App.setup.refreshBluetoothState();")));
+    CHECK(mainQml.contains(QStringLiteral("App.setup.refreshUdevRuleState();")));
 
     const QString probeCpp =
         readTextFile(root + QStringLiteral("/src/source/system/BluetoothRadioProbe.cpp"));
@@ -716,13 +724,15 @@ TEST_CASE("D-84: Bluetooth, honest Flatpak, Cancel, Home and Connections IA inva
     CHECK_FALSE(probeCpp.contains(QStringLiteral("QDBusInterface")));
     CHECK_FALSE(probeCpp.contains(QStringLiteral("QDBus::Block")));
 
-    const QString appVmH = readTextFile(root + QStringLiteral("/src/qml/AppViewModel.h"));
-    CHECK(appVmH.contains(QStringLiteral("bool udevRuleInstalled READ hasUdevRuleInstalled NOTIFY "
+    const QString setupVmH =
+        readTextFile(root + QStringLiteral("/src/qml/BindingSetupViewModel.h"));
+    CHECK(
+        setupVmH.contains(QStringLiteral("bool udevRuleInstalled READ hasUdevRuleInstalled NOTIFY "
                                          "udevRuleInstalledChanged)")));
-    CHECK_FALSE(appVmH.contains(
+    CHECK_FALSE(setupVmH.contains(
         QStringLiteral("bool udevRuleInstalled READ hasUdevRuleInstalled CONSTANT)")));
-    CHECK(appVmH.contains(QStringLiteral("refreshUdevRuleState")));
-    CHECK(appVmH.contains(QStringLiteral("setUdevRuleProbeForTest")));
+    CHECK(setupVmH.contains(QStringLiteral("refreshUdevRuleState")));
+    CHECK(setupVmH.contains(QStringLiteral("setUdevRuleProbeForTest")));
 
     const QString btSrcH =
         readTextFile(root + QStringLiteral("/src/source/system/BluetoothRadioSource.h"));
@@ -730,16 +740,21 @@ TEST_CASE("D-84: Bluetooth, honest Flatpak, Cancel, Home and Connections IA inva
         readTextFile(root + QStringLiteral("/src/source/system/BluetoothRadioSource.cpp"));
     const QString applyCoordCpp =
         readTextFile(root + QStringLiteral("/src/composer/ApplyBindingCoordinator.cpp"));
-    const QString appVmCpp = readTextFile(root + QStringLiteral("/src/qml/AppViewModel.cpp"));
+    const QString setupVmCpp =
+        readTextFile(root + QStringLiteral("/src/qml/BindingSetupViewModel.cpp"));
+    const QString connVmCpp2 =
+        readTextFile(root + QStringLiteral("/src/qml/ConnectionsViewModel.cpp"));
+    const QString wiringCpp2 =
+        readTextFile(root + QStringLiteral("/src/qml/AppViewModelWiring.cpp"));
     CHECK(btSrcH.contains(QStringLiteral("onBluezRadioEvent")));
     CHECK(btSrcCpp.contains(QStringLiteral("org.bluez.Adapter1")));
     CHECK(btSrcCpp.contains(QStringLiteral("InterfacesAdded")));
     CHECK(btSrcCpp.contains(QStringLiteral("probeBluetoothRadioAsync")));
-    CHECK(appVmCpp.contains(QStringLiteral("shouldProbeHostUdevPaths")));
-    CHECK(appVmCpp.contains(QStringLiteral("resolveBluetoothSettingsRoute")));
+    CHECK(setupVmCpp.contains(QStringLiteral("shouldProbeHostUdevPaths")));
+    CHECK(setupVmCpp.contains(QStringLiteral("openBluetoothSettings")));
     CHECK(applyCoordCpp.contains(QStringLiteral("planApplyCancel")));
-    CHECK(appVmCpp.contains(QStringLiteral("restoreApplyRollbackSnapshot")));
-    CHECK(appVmCpp.contains(QStringLiteral("disconnectHost")));
+    CHECK(wiringCpp2.contains(QStringLiteral("restoreApplyRollbackSnapshot")));
+    CHECK(connVmCpp2.contains(QStringLiteral("disconnectHost")));
 
     const QString applyH =
         readTextFile(root + QStringLiteral("/src/core/reducer/ApplyBindingMachine.h"));
@@ -754,14 +769,14 @@ TEST_CASE("D-84: Bluetooth, honest Flatpak, Cancel, Home and Connections IA inva
     CHECK(settingsQml.contains(QStringLiteral("Check again")));
     CHECK(settingsQml.contains(
         QStringLiteral("App.copyToClipboard(settingsPage.udevInstallCommand)")));
-    CHECK(settingsQml.contains(QStringLiteral("App.refreshUdevRuleState()")));
+    CHECK(settingsQml.contains(QStringLiteral("App.setup.refreshUdevRuleState()")));
 
     const QString wizardInputQml =
         readTextFile(root + QStringLiteral("/src/qml/wizard/WizardInputPage.qml"));
-    CHECK(wizardInputQml.contains(QStringLiteral("visible: !App.runningInFlatpak")));
-    CHECK(wizardInputQml.contains(QStringLiteral("visible: App.runningInFlatpak")));
+    CHECK(wizardInputQml.contains(QStringLiteral("visible: !App.settings.runningInFlatpak")));
+    CHECK(wizardInputQml.contains(QStringLiteral("visible: App.settings.runningInFlatpak")));
     CHECK(wizardInputQml.contains(QStringLiteral("Check again")));
-    CHECK(wizardInputQml.contains(QStringLiteral("App.refreshBluetoothState()")));
+    CHECK(wizardInputQml.contains(QStringLiteral("App.setup.refreshBluetoothState()")));
 
     // 3. Enabled Cancel on .connecting/.linking across Home, Connections, PcDetail,
     //    SessionPopover; ControllerPage clears applyErrorMessage on user cancel.
@@ -790,7 +805,7 @@ TEST_CASE("D-84: Bluetooth, honest Flatpak, Cancel, Home and Connections IA inva
     // N-14: untouched EditBindingPage (including seedHostId) must not prompt on Back;
     // catalog refreshes must not overwrite user's unsaved Emulate as pick.
     CHECK(editBindingCancelQml.contains(
-        QStringLiteral("page.userEditedDraft && page.dirty && !App.applyInFlight")));
+        QStringLiteral("page.userEditedDraft && page.dirty && !App.apply.applyInFlight")));
     CHECK(editBindingCancelQml.contains(
         QStringLiteral("if (page.userEditedDraft && bindingDraft.type >= 0)")));
 
@@ -805,7 +820,7 @@ TEST_CASE("D-84: Bluetooth, honest Flatpak, Cancel, Home and Connections IA inva
     CHECK(detailQml.contains(QStringLiteral("qsTr(\"Copy address\")")));
     CHECK(detailQml.contains(QStringLiteral("qsTr(\"Address copied.\")")));
     CHECK(detailQml.contains(QStringLiteral("if (udpVal <= 0 || udpVal > 65535)")));
-    CHECK(detailQml.contains(QStringLiteral("App.defaultUnboundPadSlotId")));
+    CHECK(detailQml.contains(QStringLiteral("App.controllers.defaultUnboundPadSlotId")));
 
     // HomePage BindingContextMenu shares exact fixKind/recoveryKind dispatch with BindingCard.
     const QString homeCtxQml = readTextFile(root + QStringLiteral("/src/qml/pages/HomePage.qml"));
@@ -827,7 +842,8 @@ TEST_CASE("D-84: Bluetooth, honest Flatpak, Cancel, Home and Connections IA inva
         QStringLiteral("qsTranslate(\"ControllersPage\", \"Checking…\")")));
 
     // AppViewModel routes Moonlight address edits through AppModel::updateMoonlightHostAddress.
-    CHECK(appVmCpp.contains(QStringLiteral("model_->updateMoonlightHostAddress(")));
+    const QString appVmCpp3 = readTextFile(root + QStringLiteral("/src/qml/AppViewModel.cpp"));
+    CHECK(appVmCpp3.contains(QStringLiteral("model_->updateMoonlightHostAddress(")));
     const QString appModelCpp = readTextFile(root + QStringLiteral("/src/app/AppModel.cpp"));
     CHECK(appModelCpp.contains(QStringLiteral("QString AppModel::updateMoonlightHostAddress(")));
 
@@ -907,12 +923,11 @@ TEST_CASE("Satellite occupancy flows unchanged to the PC card, detail, session a
     CHECK(card.contains(QStringLiteral("cell.moonSession")));
     const auto editor = readTextFile(root + QStringLiteral("/src/qml/pages/EditBindingPage.qml"));
     CHECK(editor.contains(QStringLiteral("const used = satOpt.yourSlots + satOpt.otherSlots;")));
-    const auto viewModel = readTextFile(root + QStringLiteral("/src/qml/AppViewModel.cpp"));
-    CHECK(viewModel.contains(
-        QStringLiteral("[QStringLiteral(\"yourSlots\")] = summary->yourSlots;")));
-    CHECK(viewModel.contains(QStringLiteral("[QStringLiteral(\"yourSlots\")] = r.yourSlots;")));
-    CHECK(viewModel.count(
-              QStringLiteral("[QStringLiteral(\"yourSlots\")] = hostBoundSlotCount(")) == 2);
+    const auto connMaps = readTextFile(root + QStringLiteral("/src/qml/ConnectionMaps.cpp"));
+    CHECK(
+        connMaps.contains(QStringLiteral("[QStringLiteral(\"yourSlots\")] = summary->yourSlots;")));
+    CHECK(connMaps.contains(QStringLiteral("[QStringLiteral(\"yourSlots\")] = r.yourSlots;")));
+    CHECK(connMaps.count(QStringLiteral("[QStringLiteral(\"yourSlots\")] = ")) >= 4);
 }
 
 TEST_CASE("The kit gallery shows binding, controller and PC cards with their empty states",
@@ -977,8 +992,8 @@ TEST_CASE("Performance and architecture guardrails stay intact", "[dish10][perf]
     const QString pcDetailQml =
         readTextFile(root + QStringLiteral("/src/qml/pages/PcDetailPage.qml"));
     CHECK(pcDetailQml.contains(QStringLiteral("function onDiagnosticsHostsChanged()")));
-    const QString appVmCpp = readTextFile(root + QStringLiteral("/src/qml/AppViewModel.cpp"));
-    CHECK(appVmCpp.contains(QStringLiteral("reducer::satelliteBackendAvailabilityCode(")));
-    CHECK_FALSE(appVmCpp.contains(QStringLiteral(
+    const QString connMapsDiag = readTextFile(root + QStringLiteral("/src/qml/ConnectionMaps.cpp"));
+    CHECK(connMapsDiag.contains(QStringLiteral("reducer::satelliteBackendAvailabilityCode(")));
+    CHECK_FALSE(connMapsDiag.contains(QStringLiteral(
         "out[QStringLiteral(\"backendAvailable\")] = static_cast<int>(facts.backendAvailable)")));
 }

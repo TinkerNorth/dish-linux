@@ -65,12 +65,12 @@ Kit.Page {
 
     readonly property bool hasRememberedType:
         bindingDraft.hostId.length > 0 && page.slotId.length > 0
-        && App.hasRememberedTypeForHost(bindingDraft.hostId, page.slotId)
+        && App.setup.hasRememberedTypeForHost(bindingDraft.hostId, page.slotId)
     readonly property int selectedHostCapacity:
-        bindingDraft.hostId.length > 0 ? App.hostSlotCapacityFor(bindingDraft.hostId) : 4
+        bindingDraft.hostId.length > 0 ? App.setup.hostSlotCapacityFor(bindingDraft.hostId) : 4
     readonly property string displacedName:
         bindingDraft.hostId.length > 0 && bindingDraft.hostId !== (page.detail.boundConnectionId || "")
-        ? App.displacedSlotName(bindingDraft.hostId) : ""
+        ? App.setup.displacedSlotName(bindingDraft.hostId) : ""
     readonly property bool sessionBlocked:
         bindingDraft.hostIsMoonlight && bindingDraft.hasDestination && !sessionSection.canAdvance
     readonly property var canonicalRows:
@@ -88,7 +88,7 @@ Kit.Page {
     // Only guard navigation when the user explicitly edited the draft (N-14),
     // so an untouched page opened with a smart default or seedHostId leaves cleanly.
     readonly property bool blocksLeave:
-        page.userEditedDraft && page.dirty && !App.applyInFlight
+        page.userEditedDraft && page.dirty && !App.apply.applyInFlight
 
     title: page.headerTitle
 
@@ -103,7 +103,7 @@ Kit.Page {
 
     BindingDraft {
         id: bindingDraft
-        catalogFailed: App.emulateError.length > 0
+        catalogFailed: App.setup.emulateError.length > 0
     }
 
     LinkVocabulary { id: linkWords }
@@ -112,17 +112,17 @@ Kit.Page {
     function syncDraftHardwareSnapshot() {
         if (!page.detail.exists)
             return;
-        bindingDraft.motionOn = App.motionEnabledFor(page.slotId);
-        bindingDraft.rumbleOn = App.rumbleEnabledFor(page.slotId);
-        bindingDraft.micOn = App.micEnabledFor(page.slotId);
-        bindingDraft.speakerOn = App.speakerEnabledFor(page.slotId);
-        bindingDraft.steamTrackpads = App.steamTrackpadsFor(page.slotId);
+        bindingDraft.motionOn = App.controllers.motionEnabledFor(page.slotId);
+        bindingDraft.rumbleOn = App.controllers.rumbleEnabledFor(page.slotId);
+        bindingDraft.micOn = App.controllers.micEnabledFor(page.slotId);
+        bindingDraft.speakerOn = App.controllers.speakerEnabledFor(page.slotId);
+        bindingDraft.steamTrackpads = App.controllers.steamTrackpadsFor(page.slotId);
     }
 
     function refreshLiveRates() {
         if (!page.detail.exists)
             return;
-        const nextDetail = App.slotDetail(page.slotId);
+        const nextDetail = App.controllers.slotDetail(page.slotId);
         if (!nextDetail.exists)
             return;
         page.liveGamepadHz = nextDetail.gamepadHz || 0;
@@ -130,7 +130,7 @@ Kit.Page {
     }
 
     function refresh() {
-        const nextDetail = App.slotDetail(page.slotId);
+        const nextDetail = App.controllers.slotDetail(page.slotId);
         page.detail = nextDetail;
         if (!nextDetail.exists)
             return;
@@ -147,7 +147,7 @@ Kit.Page {
         bindingDraft.padClaimable = nextDetail.pathSupported === true && !nextDetail.bluetooth;
         bindingDraft.padName = nextDetail.name || "";
 
-        const moonHost = App.moonlightBoundHost(page.slotId);
+        const moonHost = App.setup.moonlightBoundHost(page.slotId);
         const currentBoundId = moonHost.length > 0 ? moonHost : (nextDetail.boundConnectionId || "");
         const currentStartPath = nextDetail.desiredPath || "standard";
         const modelBindingMoved = currentBoundId !== page.initialHostId
@@ -181,13 +181,13 @@ Kit.Page {
                                  page.detail.pathSupported === true && !page.detail.bluetooth);
         page.syncDraftHardwareSnapshot();
 
-        const moonHost = App.moonlightBoundHost(page.slotId);
+        const moonHost = App.setup.moonlightBoundHost(page.slotId);
         const boundId = moonHost.length > 0 ? moonHost : (page.detail.boundConnectionId || "");
         page.initialPath = startPath;
         page.initialHostId = boundId;
 
         if (page.seedHostId.length > 0 && page.seedHostId !== boundId) {
-            const seedDet = App.connectionDetail(page.seedHostId);
+            const seedDet = App.connections.connectionDetail(page.seedHostId);
             if (seedDet.exists === true) {
                 const seedKind = seedDet.kind === "moonlight" ? "moonlight" : "satellite";
                 bindingDraft.chooseDestination(page.seedHostId, seedDet.label || page.seedHostId, seedKind);
@@ -201,7 +201,7 @@ Kit.Page {
         }
 
         if (boundId.length > 0) {
-            const det = App.connectionDetail(boundId);
+            const det = App.connections.connectionDetail(boundId);
             const kind = det.kind === "moonlight" ? "moonlight" : "satellite";
             bindingDraft.chooseDestination(boundId, det.label || page.detail.boundLabel || boundId, kind);
             page.loadTypesForHost(boundId, kind, false);
@@ -209,10 +209,10 @@ Kit.Page {
             if (kind === "moonlight")
                 page.activateMoonlightHostOnce(boundId, false);
         } else {
-            const smart = App.smartBindingDefault(page.slotId);
+            const smart = App.setup.smartBindingDefault(page.slotId);
             page.initialType = -1;
             if (smart.hasSelection === true && smart.hostId && smart.hostId.length > 0) {
-                const smartDet = App.connectionDetail(smart.hostId);
+                const smartDet = App.connections.connectionDetail(smart.hostId);
                 const smartLabel = smartDet.label || smart.hostId;
                 bindingDraft.chooseDestination(smart.hostId, smartLabel, smart.hostKind);
                 page.loadTypesForHost(smart.hostId, smart.hostKind, false);
@@ -251,20 +251,20 @@ Kit.Page {
         }
         if (kind === "moonlight") {
             const moonTypes = [
-                { type: App.moonlightAutoType, name: qsTr("Auto (Match controller)"), description: qsTr("PlayStation if motion-capable, otherwise Xbox.") },
+                { type: App.setup.moonlightAutoType, name: qsTr("Auto (Match controller)"), description: qsTr("PlayStation if motion-capable, otherwise Xbox.") },
                 { type: 1, name: qsTr("Xbox"), description: qsTr("Broadest Windows game compatibility.") },
                 { type: 2, name: qsTr("PlayStation"), description: qsTr("Carries gyro and touchpad over Moonlight.") },
                 { type: 3, name: qsTr("Nintendo"), description: qsTr("Nintendo Switch Pro layout.") }
             ];
             if (!page.typesEqual(page.types, moonTypes))
                 page.types = moonTypes;
-            const currentMoonType = App.moonlightBindingType(hostId, page.slotId);
+            const currentMoonType = App.setup.moonlightBindingType(hostId, page.slotId);
             bindingDraft.chooseType(currentMoonType, page.typeNameFor(currentMoonType));
             return;
         }
         if (forceFetch || page.fetchedCatalogHostId !== hostId) {
             page.fetchedCatalogHostId = hostId;
-            App.refreshEmulateForHost(hostId, forceFetch === true);
+            App.setup.refreshEmulateForHost(hostId, forceFetch === true);
         }
         page.reloadSatelliteTypes(hostId);
     }
@@ -272,7 +272,7 @@ Kit.Page {
     function reloadSatelliteTypes(hostId) {
         if (hostId.length === 0 || bindingDraft.hostIsMoonlight)
             return;
-        const nextTypes = App.emulateTypesForHost(hostId);
+        const nextTypes = App.setup.emulateTypesForHost(hostId);
         if (!page.typesEqual(page.types, nextTypes))
             page.types = nextTypes;
         if (page.userEditedDraft && bindingDraft.type >= 0) {
@@ -283,7 +283,7 @@ Kit.Page {
                 return;
             }
         }
-        let picked = App.emulateCurrentTypeForHost(hostId, page.slotId);
+        let picked = App.setup.emulateCurrentTypeForHost(hostId, page.slotId);
         if (picked < 0 && page.types.length > 0)
             picked = page.types[0].type;
         if (picked >= 0) {
@@ -319,37 +319,37 @@ Kit.Page {
         if (actionId.indexOf("allowGlobal:") === 0) {
             const key = actionId.substring("allowGlobal:".length);
             if (key === "motion")
-                App.setGlobalMotionEnabled(true);
+                App.controllers.setGlobalMotionEnabled(true);
             else if (key === "rumble")
-                App.setGlobalRumbleEnabled(true);
+                App.controllers.setGlobalRumbleEnabled(true);
             else if (key === "touchpad")
-                App.setGlobalTouchpadEnabled(true);
+                App.controllers.setGlobalTouchpadEnabled(true);
             else if (key === "lightbar")
-                App.setLightbarFollowGame(true);
+                App.controllers.setLightbarFollowGame(true);
             bindingDraft.sanitize();
             return;
         }
         if (actionId.indexOf("allowSlot:") === 0) {
             const slotKey = actionId.substring("allowSlot:".length);
             if (slotKey === "motion") {
-                App.setMotionEnabled(page.slotId, true);
+                App.controllers.setMotionEnabled(page.slotId, true);
                 bindingDraft.setMotion(true);
             } else if (slotKey === "rumble" || slotKey === "triggerRumble") {
-                App.setRumbleEnabled(page.slotId, true);
+                App.controllers.setRumbleEnabled(page.slotId, true);
                 bindingDraft.setRumble(true);
             } else if (slotKey === "lightbar") {
-                App.setLightbarEnabled(page.slotId, true);
+                App.controllers.setLightbarEnabled(page.slotId, true);
                 bindingDraft.sanitize();
             } else if (slotKey === "mic" || slotKey === "micLed") {
-                App.setMicEnabled(page.slotId, true);
+                App.controllers.setMicEnabled(page.slotId, true);
                 bindingDraft.setMic(true);
             } else if (slotKey === "speaker" || slotKey === "hapticAudio") {
-                App.setSpeakerEnabled(page.slotId, true);
+                App.controllers.setSpeakerEnabled(page.slotId, true);
                 bindingDraft.setSpeaker(true);
             } else if (slotKey === "touchpad") {
                 bindingDraft.setTouchpad(1);
                 if (bindingDraft.hostId.length > 0)
-                    App.setTouchpadMode(bindingDraft.hostId, "pad");
+                    App.controllers.setTouchpadMode(bindingDraft.hostId, "pad");
             }
             page.syncDraftHardwareSnapshot();
             bindingDraft.sanitize();
@@ -357,12 +357,12 @@ Kit.Page {
     }
 
     function commitBinding() {
-        if (!bindingDraft.complete || page.sessionBlocked || App.applyInFlight)
+        if (!bindingDraft.complete || page.sessionBlocked || App.apply.applyInFlight)
             return;
         page.applyErrorMessage = "";
         page.applyPendingFromHere = true;
         applyOverlay.open();
-        App.applyBinding(page.slotId,
+        App.apply.applyBinding(page.slotId,
                          bindingDraft.hostId,
                          bindingDraft.type,
                          bindingDraft.desiredPath,
@@ -392,7 +392,7 @@ Kit.Page {
     }
 
     function performUnbind(allowUndo) {
-        const wasHostId = App.moonlightBoundHost(page.slotId) || (page.detail.boundConnectionId || "");
+        const wasHostId = App.setup.moonlightBoundHost(page.slotId) || (page.detail.boundConnectionId || "");
         const wasHostLabel = page.detail.boundLabel || wasHostId;
         const snap = {
             slotId: page.slotId,
@@ -405,7 +405,7 @@ Kit.Page {
             micOn: bindingDraft.micOn,
             speakerOn: bindingDraft.speakerOn
         };
-        App.unbindSlot(page.slotId);
+        App.controllers.unbindSlot(page.slotId);
         page.seedHostId = "";
         page.seeded = false;
         page.userEditedDraft = false;
@@ -417,7 +417,7 @@ Kit.Page {
                                     "success",
                                     qsTr("Undo"),
                                     function () {
-                                        App.applyBinding(snap.slotId,
+                                        App.apply.applyBinding(snap.slotId,
                                                          snap.hostId,
                                                          snap.type,
                                                          snap.desiredPath,
@@ -465,21 +465,17 @@ Kit.Page {
         bindingDraft.sanitize();
     }
 
+    Connections { target: App; function onStateChanged() { page.refresh(); } }
     Connections {
-        target: App
-        function onStateChanged() { page.refresh(); }
+        target: App.controllers
         function onSlotRatesChanged() { page.refreshLiveRates(); }
         function onGlobalFeaturesChanged() { bindingDraft.sanitize(); }
         function onLightbarChanged() { bindingDraft.sanitize(); }
-        function onEmulateStateChanged() {
-            if (!bindingDraft.hostIsMoonlight && bindingDraft.hostId.length > 0)
-                page.reloadSatelliteTypes(bindingDraft.hostId);
-        }
-        function onMoonlightChanged() {
-            page.refresh();
-            if (bindingDraft.hostIsMoonlight)
-                bindingDraft.revision += 1;
-        }
+    }
+    Connections { target: App.setup; function onEmulateStateChanged() { if (!bindingDraft.hostIsMoonlight && bindingDraft.hostId.length > 0) page.reloadSatelliteTypes(bindingDraft.hostId); } }
+    Connections { target: App.connections; function onMoonlightChanged() { page.refresh(); if (bindingDraft.hostIsMoonlight) bindingDraft.revision += 1; } }
+    Connections {
+        target: App.apply
         function onApplyFinished(ok, reasonToken, directFellBack) {
             if (!page.applyPendingFromHere)
                 return;
@@ -668,7 +664,7 @@ Kit.Page {
 
                 Kit.Callout {
                     Layout.fillWidth: true
-                    visible: App.connectionCount === 0 && App.moonlightHosts.length === 0
+                    visible: App.connections.connectionCount === 0 && App.connections.moonlightHosts.length === 0
                     tone: Kit.Callout.Info
                     text: qsTr("No PCs saved yet. Add a Satellite or Moonlight PC to start binding.")
 
@@ -684,7 +680,7 @@ Kit.Page {
                     spacing: Tokens.s3
 
                     Repeater {
-                        model: App.connectionModel
+                        model: App.connections.connectionModel
                         delegate: Kit.OptionCard {
                             id: satOpt
                             required property string connectionId
@@ -724,7 +720,7 @@ Kit.Page {
                     }
 
                     Repeater {
-                        model: App.moonlightHosts
+                        model: App.connections.moonlightHosts
                         delegate: Kit.OptionCard {
                             id: moonOpt
                             required property var modelData
@@ -747,7 +743,7 @@ Kit.Page {
                                                          : Kit.CapabilityChip.Warn
                             body: qsTr("Moonlight · %1 · %2 of 4 slots")
                                   .arg(moonOpt.modelData.address || "")
-                                  .arg(App.hostBoundSlotCount(moonOpt.modelData.uuid))
+                                  .arg(App.setup.hostBoundSlotCount(moonOpt.modelData.uuid))
                             onClicked: {
                                 page.userEditedDraft = true;
                                 bindingDraft.chooseDestination(moonOpt.modelData.uuid,
@@ -807,24 +803,24 @@ Kit.Page {
                         }
 
                         Kit.OutlineButton {
-                            visible: !bindingDraft.hostIsMoonlight && App.emulateError.length > 0
+                            visible: !bindingDraft.hostIsMoonlight && App.setup.emulateError.length > 0
                             size: Kit.DishButton.Small
                             text: qsTr("Retry")
-                            onClicked: App.refreshEmulateForHost(bindingDraft.hostId, true)
+                            onClicked: App.setup.refreshEmulateForHost(bindingDraft.hostId, true)
                         }
                     }
 
                     Kit.DishProgressBar {
-                        visible: !bindingDraft.hostIsMoonlight && App.emulateLoading
+                        visible: !bindingDraft.hostIsMoonlight && App.setup.emulateLoading
                         indeterminate: true
                         Layout.fillWidth: true
                     }
 
                     Kit.Callout {
                         Layout.fillWidth: true
-                        visible: !bindingDraft.hostIsMoonlight && App.emulateError.length > 0
+                        visible: !bindingDraft.hostIsMoonlight && App.setup.emulateError.length > 0
                         tone: Kit.Callout.Warning
-                        text: App.emulateError
+                        text: App.setup.emulateError
                     }
 
                     ColumnLayout {
@@ -903,7 +899,7 @@ Kit.Page {
                     visible: page.detail.bound === true
                     variant: Kit.DishButton.Destructive
                     text: qsTr("Unbind")
-                    enabled: !App.applyInFlight
+                    enabled: !App.apply.applyInFlight
                     onClicked: {
                         if (page.detail.streaming === true)
                             unbindConfirm.open();
@@ -915,7 +911,7 @@ Kit.Page {
                 Kit.OutlineButton {
                     visible: page.dirty && page.userEditedDraft
                     text: qsTr("Discard")
-                    enabled: !App.applyInFlight
+                    enabled: !App.apply.applyInFlight
                     onClicked: page.discardDraft()
                 }
 
@@ -926,7 +922,7 @@ Kit.Page {
                     enabled: (page.detail.bound === true
                               ? (page.dirty || !!page.detail.bindingFailure) : bindingDraft.complete)
                              && !page.sessionBlocked
-                             && !App.applyInFlight
+                             && !App.apply.applyInFlight
                     onClicked: page.commitBinding()
                 }
             }
@@ -935,15 +931,15 @@ Kit.Page {
 
     Kit.ApplyOverlay {
         id: applyOverlay
-        cancellable: App.applyCancellable
+        cancellable: App.apply.applyCancellable
         steps: [
-            { label: qsTr("Controller connection"), meta: bindingDraft.desiredPath, state: App.applyConnectionState },
-            { label: qsTr("Destination PC"), meta: bindingDraft.hostName, state: App.applyDestinationState }
+            { label: qsTr("Controller connection"), meta: bindingDraft.desiredPath, state: App.apply.applyConnectionState },
+            { label: qsTr("Destination PC"), meta: bindingDraft.hostName, state: App.apply.applyDestinationState }
         ]
-        slowHint: App.applyElapsedMs >= 4000
+        slowHint: App.apply.applyElapsedMs >= 4000
                   ? qsTr("Still waiting for the kernel to hand over the controller…")
                   : ""
-        onCancelRequested: App.cancelApply()
+        onCancelRequested: App.apply.cancelApply()
     }
 
     Kit.ConfirmDialog {

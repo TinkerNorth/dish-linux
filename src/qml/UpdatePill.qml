@@ -15,14 +15,14 @@ import "kit" as Kit
 AbstractButton {
     id: pill
 
-    visible: !App.runningInFlatpak && App.updatePhase === "available"
+    visible: !App.settings.runningInFlatpak && App.updates.updatePhase === "available"
 
     // Canvas 2D parses a stringified colour as #RRGGBBAA, so only an OPAQUE
     // Theme role may be handed to it this way — muted and primary are opaque by
     // construction (kit rule C5).
-    readonly property color glyphColor: App.updateRequired ? Theme.warning : Theme.primary
+    readonly property color glyphColor: App.updates.updateRequired ? Theme.warning : Theme.primary
 
-    readonly property string stateText: qsTr("Update available: Dish %1").arg(App.updateVersion)
+    readonly property string stateText: qsTr("Update available: Dish %1").arg(App.updates.updateVersion)
 
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
@@ -128,7 +128,7 @@ AbstractButton {
     // not a status row's dot. Warning tone when the running build is no longer
     // supported.
     Kit.StatusDot {
-        visible: App.updateRequired
+        visible: App.updates.updateRequired
         token: "warning"
         width: 7
         height: 7

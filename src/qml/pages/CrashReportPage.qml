@@ -20,7 +20,7 @@ Kit.Page {
     readonly property var shellView: StackView.view
 
     property bool copiedNotice: false
-    property string reportBody: App.crashReportText()
+    property string reportBody: App.settings.crashReportText()
 
     Timer {
         id: copiedTimer
@@ -98,7 +98,7 @@ Kit.Page {
                         text: page.copiedNotice ? qsTr("Copied") : qsTr("Copy")
                         enabled: page.reportBody.length > 0
                         onClicked: {
-                            App.copyCrashReport();
+                            App.settings.copyCrashReport();
                             page.copiedNotice = true;
                             copiedTimer.restart();
                         }
@@ -107,14 +107,14 @@ Kit.Page {
                     Kit.OutlineButton {
                         text: qsTr("Report on GitHub")
                         enabled: page.reportBody.length > 0
-                        onClicked: App.openCrashIssue()
+                        onClicked: App.settings.openCrashIssue()
                     }
 
                     Kit.DishButton {
                         variant: Kit.DishButton.Destructive
                         text: qsTr("Dismiss")
                         onClicked: {
-                            App.discardCrashReport();
+                            App.settings.discardCrashReport();
                             if (page.shellView)
                                 page.shellView.pop();
                         }

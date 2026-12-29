@@ -23,16 +23,16 @@ FocusScope {
     property bool inlineMode: false
     property bool cursorIdle: false
 
-    readonly property var stateMap: App.playWindowState
+    readonly property var stateMap: App.play.playWindowState
     readonly property string pcId: String(host.stateMap.pcId || "")
     readonly property string pcLabel: String(host.stateMap.pcLabel || qsTr("PC"))
     readonly property string appId: String(host.stateMap.appId || "")
     readonly property string appKind: String(host.stateMap.appKind || "")
     readonly property int viewerCount: Number(host.stateMap.viewerCount || 0)
-    readonly property string inputMode: App.playInputMode
-    readonly property bool playChromeInteractive: App.play.chromeInteractive
-    readonly property bool overlayVisible: App.play.commandOverlayOpen
-    readonly property bool desktopInputActive: (host.inputMode === "desktop" || App.pointerLocked)
+    readonly property string inputMode: App.play.input.playInputMode
+    readonly property bool playChromeInteractive: App.play.overlay.chromeInteractive
+    readonly property bool overlayVisible: App.play.overlay.commandOverlayOpen
+    readonly property bool desktopInputActive: (host.inputMode === "desktop" || App.play.input.pointerLocked)
                                                && !host.playChromeInteractive
     readonly property string displayAppName: {
         const raw = String(host.stateMap.appName || "");
@@ -59,28 +59,28 @@ FocusScope {
             return;
         const act = String(host.stateMap.soundAction || host.stateMap.pillSoundAction || "mute");
         if (act === "mute")
-            App.setScreenSoundRoute(host.pcId, "none");
+            App.play.setScreenSoundRoute(host.pcId, "none");
         else if (act === "unmute" || act === "soundWithScreen" || act === "soundHere")
-            App.setScreenSoundRoute(host.pcId, "picture");
+            App.play.setScreenSoundRoute(host.pcId, "picture");
     }
 
     function cycleTelemetryMode() {
-        const cur = App.playTelemetryHudMode;
+        const cur = App.settings.playTelemetryHudMode;
         if (cur === "off")
-            App.setPlayTelemetryHudMode("compact");
+            App.settings.setPlayTelemetryHudMode("compact");
         else if (cur === "compact")
-            App.setPlayTelemetryHudMode("full");
+            App.settings.setPlayTelemetryHudMode("full");
         else
-            App.setPlayTelemetryHudMode("off");
+            App.settings.setPlayTelemetryHudMode("off");
     }
 
     function handleBackAction(source) {
-        if (App.play.specialKeysMenuOpen) {
+        if (App.play.overlay.specialKeysMenuOpen) {
             commandOverlay.closeSubMenu();
-            App.play.setSpecialKeysMenuOpen(false);
+            App.play.overlay.setSpecialKeysMenuOpen(false);
             return;
         }
-        const eff = App.play.handleBack(source, host.isFullScreen);
+        const eff = App.play.overlay.handleBack(source, host.isFullScreen);
         if (eff === "exitFullScreen")
             host.toggleFullscreenRequested();
         else if (eff === "poppedToVideo")
@@ -88,10 +88,10 @@ FocusScope {
     }
 
     function syncStackChrome() {
-        if (App.play.chromeInteractive && App.pointerLocked)
-            App.releasePlayPointerLock();
+        if (App.play.overlay.chromeInteractive && App.play.input.pointerLocked)
+            App.play.input.releasePlayPointerLock();
 
-        const drawer = App.play.activeSubDrawer;
+        const drawer = App.play.overlay.activeSubDrawer;
         if (drawer === "videoStream") {
             if (!quickSettingsDrawer.drawerOpen)
                 quickSettingsDrawer.open();
@@ -127,7 +127,7 @@ FocusScope {
             osk.close();
         }
 
-        const confirm = App.play.activeConfirm;
+        const confirm = App.play.overlay.activeConfirm;
         if (confirm === "closeApp") {
             if (!closeAppConfirm.visible)
                 closeAppConfirm.open();
@@ -142,13 +142,13 @@ FocusScope {
             forceCloseConfirm.close();
         }
 
-        if (!App.play.specialKeysMenuOpen)
+        if (!App.play.overlay.specialKeysMenuOpen)
             commandOverlay.closeSubMenu();
 
-        if (App.play.commandOverlayInteractive) {
-            const tok = App.play.consumePendingOverlayFocus();
+        if (App.play.overlay.commandOverlayInteractive) {
+            const tok = App.play.overlay.consumePendingOverlayFocus();
             Qt.callLater(function () {
-                if (App.play.commandOverlayInteractive)
+                if (App.play.overlay.commandOverlayInteractive)
                     commandOverlay.focusControl(tok);
             });
         }
@@ -156,7 +156,7 @@ FocusScope {
 
     function resetChrome() {
         desktopEscHoldTimer.stop();
-        App.play.dismissAll(false);
+        App.play.overlay.dismissAll(false);
         host.syncStackChrome();
     }
 
@@ -166,13 +166,13 @@ FocusScope {
             host.syncStackChrome();
         });
         if (host.inlineMode && host.Window.window)
-            App.preparePlayWindowFormat(host.Window.window, Boolean(host.stateMap.hdrActive));
+            App.play.preparePlayWindowFormat(host.Window.window, Boolean(host.stateMap.hdrActive));
     }
 
     Component.onDestruction: {
         desktopEscHoldTimer.stop();
         if (host.inlineMode && host.Window.window)
-            App.preparePlayWindowFormat(host.Window.window, false);
+            App.play.preparePlayWindowFormat(host.Window.window, false);
     }
 
     // D-99 Desktop Mode: holding Esc for 1.2 s summons the overlay without
@@ -182,52 +182,50 @@ FocusScope {
         interval: 1200
         repeat: false
         onTriggered: {
-            App.releaseAllPlayKeys();
-            App.play.summonOverlay("");
+            App.play.input.releaseAllPlayKeys();
+            App.play.overlay.summonOverlay("");
         }
     }
 
     Connections {
-        target: App.play
+        target: App.play.overlay
         function onOverlayStackChanged() { host.syncStackChrome(); }
         function onFocusRootVideoRequested() { host.forceActiveFocus(Qt.OtherFocusReason); }
     }
 
+    function syncInlineFormat() {
+        if (host.inlineMode && host.Window.window)
+            App.play.preparePlayWindowFormat(host.Window.window, Boolean(host.stateMap.hdrActive));
+    }
+    Connections { target: App.play; function onScreenStateChanged() { host.syncInlineFormat(); } }
+    Connections { target: App.streamSettings; function onStreamSettingsChanged() { host.syncInlineFormat(); } }
     Connections {
         target: App
-        function onScreenStateChanged() {
-            if (host.inlineMode && host.Window.window)
-                App.preparePlayWindowFormat(host.Window.window, Boolean(host.stateMap.hdrActive));
-        }
-        function onStreamQuickSettingsChanged() {
-            if (host.inlineMode && host.Window.window)
-                App.preparePlayWindowFormat(host.Window.window, Boolean(host.stateMap.hdrActive));
-        }
         function onPlayOverlayChordTriggered() {
             if (!host.visible)
                 return;
-            App.releaseAllPlayKeys();
-            App.play.toggleChromeChord();
+            App.play.input.releaseAllPlayKeys();
+            App.play.overlay.toggleChromeChord();
         }
         function onPlayOskToggleRequested() {
             if (!host.visible)
                 return;
-            if (App.play.activeSubDrawer === "virtualKeyboard")
+            if (App.play.overlay.activeSubDrawer === "virtualKeyboard")
                 host.handleBackAction("drawerDone");
             else
-                App.play.openSubDrawer("virtualKeyboard", "keyboardBtn");
+                App.play.overlay.openSubDrawer("virtualKeyboard", "keyboardBtn");
         }
         function onGamepadBack() {
             if (!host.visible)
                 return;
-            if (App.play.chromeInteractive)
+            if (App.play.overlay.chromeInteractive)
                 host.handleBackAction("gamepadB");
         }
     }
 
     TapHandler {
         acceptedButtons: Qt.BackButton
-        enabled: host.visible && App.play.chromeInteractive
+        enabled: host.visible && App.play.overlay.chromeInteractive
         onTapped: host.handleBackAction("mouseBack")
     }
 
@@ -235,8 +233,8 @@ FocusScope {
         if (event.key === Qt.Key_O
             && (event.modifiers & Qt.ControlModifier)
             && (event.modifiers & Qt.ShiftModifier)) {
-            App.releaseAllPlayKeys();
-            App.play.toggleChromeChord();
+            App.play.input.releaseAllPlayKeys();
+            App.play.overlay.toggleChromeChord();
             event.accepted = true;
             return;
         }
@@ -244,7 +242,7 @@ FocusScope {
         if (host.desktopInputActive) {
             if (event.key === Qt.Key_Escape && !event.isAutoRepeat)
                 desktopEscHoldTimer.restart();
-            App.sendPlayKeyEvent(event.key, event.modifiers, true, event.isAutoRepeat,
+            App.play.input.sendPlayKeyEvent(event.key, event.modifiers, true, event.isAutoRepeat,
                                  event.nativeScanCode);
             event.accepted = true;
             return;
@@ -256,13 +254,13 @@ FocusScope {
         } else if (event.key === Qt.Key_Escape) {
             host.handleBackAction("escape");
             event.accepted = true;
-        } else if (event.key === Qt.Key_Tab && !App.play.chromeInteractive) {
-            App.play.summonOverlay("");
+        } else if (event.key === Qt.Key_Tab && !App.play.overlay.chromeInteractive) {
+            App.play.overlay.summonOverlay("");
             event.accepted = true;
         } else if (event.key === Qt.Key_Menu
                    || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))
                    || (event.key === Qt.Key_M && (event.modifiers & Qt.ControlModifier))) {
-            App.play.summonOverlay("");
+            App.play.overlay.summonOverlay("");
             event.accepted = true;
         }
     }
@@ -271,7 +269,7 @@ FocusScope {
         if (event.key === Qt.Key_Escape)
             desktopEscHoldTimer.stop();
         if (host.desktopInputActive) {
-            App.sendPlayKeyEvent(event.key, event.modifiers, false, event.isAutoRepeat,
+            App.play.input.sendPlayKeyEvent(event.key, event.modifiers, false, event.isAutoRepeat,
                                  event.nativeScanCode);
             event.accepted = true;
         }
@@ -283,7 +281,7 @@ FocusScope {
         anchors.fill: parent
         desktopMode: host.inputMode === "desktop"
         overlayOpen: host.playChromeInteractive
-        hideCursor: (App.pointerLocked && host.desktopInputActive)
+        hideCursor: (App.play.input.pointerLocked && host.desktopInputActive)
                     || (host.inlineMode
                         ? (!host.desktopInputActive && !host.playChromeInteractive)
                         : (host.isFullScreen
@@ -292,17 +290,17 @@ FocusScope {
                            && !host.playChromeInteractive))
         onCursorActivity: host.cursorActivity()
         onPictureSingleClicked: {
-            if (App.pointerLocked)
+            if (App.play.input.pointerLocked)
                 return;
-            if (App.play.activeSubDrawer !== "none" || App.play.specialKeysMenuOpen) {
-                App.play.handlePictureClick(false);
-            } else if (App.play.commandOverlayOpen) {
-                App.play.dismissAll(true);
+            if (App.play.overlay.activeSubDrawer !== "none" || App.play.overlay.specialKeysMenuOpen) {
+                App.play.overlay.handlePictureClick(false);
+            } else if (App.play.overlay.commandOverlayOpen) {
+                App.play.overlay.dismissAll(true);
             } else {
-                App.play.summonOverlay("");
+                App.play.overlay.summonOverlay("");
             }
         }
-        onSummonOverlayRequested: App.play.summonOverlay("")
+        onSummonOverlayRequested: App.play.overlay.summonOverlay("")
         onToggleFullscreenRequested: {
             if (!host.inlineMode)
                 host.toggleFullscreenRequested();
@@ -318,10 +316,10 @@ FocusScope {
         anchors.topMargin: host.overlayVisible
             ? (Tokens.s11 + Tokens.s8 + Tokens.s4)
             : Tokens.s8
-        hudEnabled: App.playTelemetryHudEnabled
-        hudMode: App.playTelemetryHudMode
+        hudEnabled: App.settings.playTelemetryHudEnabled
+        hudMode: App.settings.playTelemetryHudMode
         overlayVisible: host.overlayVisible
-        stateMap: App.playTelemetryState
+        stateMap: App.play.telemetry.state
 
         Behavior on anchors.topMargin {
             NumberAnimation {
@@ -352,10 +350,10 @@ FocusScope {
         reconfigureStatus: String(host.stateMap.reconfigureStatus || "")
         reconfigureNotice: String(host.stateMap.reconfigureNotice || "")
 
-        onForceCloseRequested: App.play.openConfirm("forceClose", "closeAppBtn")
+        onForceCloseRequested: App.play.overlay.openConfirm("forceClose", "closeAppBtn")
         onDismissStillRunningRequested: {
             if (host.pcId.length > 0)
-                App.dismissStillRunningBanner(host.pcId);
+                App.play.dismissStillRunningBanner(host.pcId);
         }
 
         Behavior on anchors.topMargin {
@@ -370,8 +368,8 @@ FocusScope {
         id: commandOverlay
         objectName: "playCommandOverlay"
         anchors.fill: parent
-        overlayOpen: App.play.commandOverlayOpen
-        autoHidePaused: App.play.autoHidePaused
+        overlayOpen: App.play.overlay.commandOverlayOpen
+        autoHidePaused: App.play.overlay.autoHidePaused
         pcLabel: host.pcLabel
         displayAppName: host.displayAppName
         soundAction: String(host.stateMap.soundAction
@@ -379,10 +377,10 @@ FocusScope {
         showCloseApp: Boolean(host.stateMap.showCloseApp)
         appStillRunning: Boolean(host.stateMap.appStillRunning)
                          || Boolean(host.stateMap.stillRunningTransient)
-        telemetryEnabled: App.playTelemetryHudEnabled
-        telemetryMode: App.playTelemetryHudMode
+        telemetryEnabled: App.settings.playTelemetryHudEnabled
+        telemetryMode: App.settings.playTelemetryHudMode
         isFullScreen: host.isFullScreen
-        confirmOpen: App.play.autoHidePaused
+        confirmOpen: App.play.overlay.autoHidePaused
         screenReaderActive: Tokens.screenReaderActive
         inputMode: host.inputMode
         handheldMode: host.inlineMode || App.handheldMode
@@ -394,18 +392,18 @@ FocusScope {
                                 || host.stateMap.diagnosticToken || "")
         supportsMultiStream: !Boolean(host.stateMap.isMoonlight)
                              && host.pcId.length > 0
-                             && App.supportsMultiStream(host.pcId)
-        pointerLocked: App.pointerLocked
+                             && App.play.supportsMultiStream(host.pcId)
+        pointerLocked: App.play.input.pointerLocked
         canMoveToTv: !Boolean(host.stateMap.isMoonlight) && host.pcId.length > 0
 
-        onSpecialKeysMenuOpenChanged: function (open) { App.play.setSpecialKeysMenuOpen(open); }
-        onDismissed: App.play.dismissAll(true)
+        onSpecialKeysMenuOpenChanged: function (open) { App.play.overlay.setSpecialKeysMenuOpen(open); }
+        onDismissed: App.play.overlay.dismissAll(true)
         onLeaveStreamRequested: {
-            App.play.dismissAll(false);
-            App.leavePlaySurface();
+            App.play.overlay.dismissAll(false);
+            App.play.leavePlaySurface();
         }
-        onCloseAppRequested: App.play.openConfirm("closeApp", "closeAppBtn")
-        onForceCloseRequested: App.play.openConfirm("forceClose", "closeAppBtn")
+        onCloseAppRequested: App.play.overlay.openConfirm("closeApp", "closeAppBtn")
+        onForceCloseRequested: App.play.overlay.openConfirm("forceClose", "closeAppBtn")
         onToggleTelemetryRequested: {
             host.cycleTelemetryMode();
             commandOverlay.restartAutoHide();
@@ -414,40 +412,40 @@ FocusScope {
             host.runSoundAction();
             commandOverlay.restartAutoHide();
         }
-        onOpenAudioStreamRequested: App.play.openSubDrawer("audioStream", "soundBtn")
+        onOpenAudioStreamRequested: App.play.overlay.openSubDrawer("audioStream", "soundBtn")
         onToggleFullscreenRequested: {
             if (!host.inlineMode)
                 host.toggleFullscreenRequested();
             commandOverlay.restartAutoHide();
         }
-        onToggleInputModeRequested: App.togglePlayInputMode()
-        onOpenQuickSettingsRequested: App.play.openSubDrawer("videoStream", "videoBtn")
-        onOpenKeyboardRequested: App.play.openSubDrawer("virtualKeyboard", "keyboardBtn")
+        onToggleInputModeRequested: App.play.input.togglePlayInputMode()
+        onOpenQuickSettingsRequested: App.play.overlay.openSubDrawer("videoStream", "videoBtn")
+        onOpenKeyboardRequested: App.play.overlay.openSubDrawer("virtualKeyboard", "keyboardBtn")
         onSwitchAppRequested: function (targetAppId, targetAppName) {
-            App.play.dismissAll(true);
+            App.play.overlay.dismissAll(true);
             if (Boolean(host.stateMap.isMoonlight))
-                App.playMoonlightApp(host.pcId, targetAppId, targetAppName);
+                App.play.playMoonlightApp(host.pcId, targetAppId, targetAppName);
             else
-                App.playScreenApp(host.pcId, targetAppId);
+                App.play.playScreenApp(host.pcId, targetAppId);
         }
         onSpecialKeyRequested: function (chordId) {
-            App.sendPlaySpecialKey(chordId);
-            App.play.dismissAll(true);
+            App.play.input.sendPlaySpecialKey(chordId);
+            App.play.overlay.dismissAll(true);
         }
-        onSendGuideRequested: App.sendPlayGuideButton()
+        onSendGuideRequested: App.play.input.sendPlayGuideButton()
         onDiagnosticFixRequested: function (token) {
             if (token === "congestion")
-                App.lowerBitrateForCongestion();
+                App.streamSettings.lowerBitrateForCongestion();
             else if (token === "swDecode")
-                App.switchCodecToH264();
+                App.streamSettings.switchCodecToH264();
         }
-        onMoveToTvRequested: App.play.openSubDrawer("destination", "destinationBtn")
+        onMoveToTvRequested: App.play.overlay.openSubDrawer("destination", "destinationBtn")
         onTogglePointerLockRequested: {
-            App.play.dismissAll(true);
-            App.togglePlayPointerLock(host.Window.window);
+            App.play.overlay.dismissAll(true);
+            App.play.input.togglePlayPointerLock(host.Window.window);
         }
-        onSendClipboardRequested: App.sendPlayClipboard()
-        onOpenRosterRequested: App.play.openSubDrawer("roster", "rosterBtn")
+        onSendClipboardRequested: App.play.input.sendPlayClipboard()
+        onOpenRosterRequested: App.play.overlay.openSubDrawer("roster", "rosterBtn")
     }
 
     PlayQuickSettingsDrawer {
@@ -455,7 +453,7 @@ FocusScope {
         objectName: "playQuickSettingsDrawer"
         anchors.fill: parent
         onClosed: {
-            if (App.play.activeSubDrawer === "videoStream")
+            if (App.play.overlay.activeSubDrawer === "videoStream")
                 host.handleBackAction("drawerDone");
         }
     }
@@ -468,7 +466,7 @@ FocusScope {
         appId: host.appId
         stateMap: host.stateMap
         onClosed: {
-            if (App.play.activeSubDrawer === "audioStream")
+            if (App.play.overlay.activeSubDrawer === "audioStream")
                 host.handleBackAction("drawerDone");
         }
     }
@@ -478,7 +476,7 @@ FocusScope {
         objectName: "playRosterDrawer"
         anchors.fill: parent
         onClosed: {
-            if (App.play.activeSubDrawer === "roster")
+            if (App.play.overlay.activeSubDrawer === "roster")
                 host.handleBackAction("drawerDone");
         }
     }
@@ -487,7 +485,7 @@ FocusScope {
         id: destinationSheet
         objectName: "playDestinationSheet"
         onClosed: {
-            if (App.play.activeSubDrawer === "destination")
+            if (App.play.overlay.activeSubDrawer === "destination")
                 host.handleBackAction("drawerDone");
         }
     }
@@ -497,7 +495,7 @@ FocusScope {
         objectName: "playOnScreenKeyboard"
         anchors.fill: parent
         onClosed: {
-            if (App.play.activeSubDrawer === "virtualKeyboard")
+            if (App.play.overlay.activeSubDrawer === "virtualKeyboard")
                 host.handleBackAction("drawerDone");
         }
     }
@@ -517,12 +515,12 @@ FocusScope {
         rejectText: qsTr("Cancel")
         destructiveAccept: true
         onAccepted: {
-            App.play.dismissAll(true);
+            App.play.overlay.dismissAll(true);
             if (host.pcId.length > 0 && host.appId.length > 0)
-                App.closeScreenApp(host.pcId, host.appId);
+                App.play.closeScreenApp(host.pcId, host.appId);
         }
         onClosed: {
-            if (App.play.activeConfirm === "closeApp")
+            if (App.play.overlay.activeConfirm === "closeApp")
                 host.handleBackAction("drawerDone");
         }
     }
@@ -537,12 +535,12 @@ FocusScope {
         rejectText: qsTr("Cancel")
         destructiveAccept: true
         onAccepted: {
-            App.play.dismissAll(true);
+            App.play.overlay.dismissAll(true);
             if (host.pcId.length > 0 && host.stillRunningAppId.length > 0)
-                App.forceCloseScreenApp(host.pcId, host.stillRunningAppId);
+                App.play.forceCloseScreenApp(host.pcId, host.stillRunningAppId);
         }
         onClosed: {
-            if (App.play.activeConfirm === "forceClose")
+            if (App.play.overlay.activeConfirm === "forceClose")
                 host.handleBackAction("drawerDone");
         }
     }

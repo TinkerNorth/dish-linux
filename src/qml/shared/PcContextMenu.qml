@@ -146,7 +146,7 @@ Item {
                 color: cancelItem.highlighted ? Theme.primaryHover : "transparent"
                 radius: Tokens.radiusChip
             }
-            onTriggered: App.disconnectConnection(root.menuPcId)
+            onTriggered: App.connections.disconnectConnection(root.menuPcId)
         }
 
         MenuItem {
@@ -165,7 +165,7 @@ Item {
                 color: disconnectItem.highlighted ? Theme.primaryHover : "transparent"
                 radius: Tokens.radiusChip
             }
-            onTriggered: App.disconnectConnection(root.menuPcId)
+            onTriggered: App.connections.disconnectConnection(root.menuPcId)
         }
 
         MenuItem {
@@ -184,7 +184,7 @@ Item {
                 color: connectItem.highlighted ? Theme.primaryHover : "transparent"
                 radius: Tokens.radiusChip
             }
-            onTriggered: App.reconnectConnection(root.menuPcId)
+            onTriggered: App.connections.reconnectConnection(root.menuPcId)
         }
 
         MenuItem {
@@ -240,7 +240,7 @@ Item {
                 radius: Tokens.radiusChip
             }
             onTriggered: {
-                const carried = App.carriedPads(root.menuPcId);
+                const carried = App.controllers.carriedPads(root.menuPcId);
                 const names = [];
                 for (let i = 0; i < carried.length; ++i)
                     names.push(carried[i].name);
@@ -259,10 +259,10 @@ Item {
         heading: qsTr("Forget %1?").arg(root.pendingForgetLabel)
         bodyText: qsTr("Its pairing key will be deleted, and you’ll need to pair again.")
                   + (!root.pendingForgetMoonlight
-                     && App.screenCastSentBySelf(root.pendingForgetId)
-                     && App.screenCastTvName(root.pendingForgetId).length > 0
+                     && App.play.screenCastSentBySelf(root.pendingForgetId)
+                     && App.play.screenCastTvName(root.pendingForgetId).length > 0
                      ? "\n" + qsTr("Also stops the screen on %1.")
-                              .arg(App.screenCastTvName(root.pendingForgetId))
+                              .arg(App.play.screenCastTvName(root.pendingForgetId))
                      : "")
                   + (root.pendingForgetPads.length > 0
                      ? "\n" + qsTr("%n binding(s) ride on this PC and will be removed:", "", root.pendingForgetPads.length)
@@ -274,9 +274,9 @@ Item {
         onAccepted: {
             forgetConfirm.close();
             if (root.pendingForgetMoonlight)
-                App.forgetMoonlight(root.pendingForgetId);
+                App.connections.forgetMoonlight(root.pendingForgetId);
             else
-                App.forgetConnection(root.pendingForgetId);
+                App.connections.forgetConnection(root.pendingForgetId);
             root.pendingForgetId = "";
         }
     }

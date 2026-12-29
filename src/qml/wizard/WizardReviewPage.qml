@@ -29,7 +29,7 @@ ColumnLayout {
     // Returns false so the wizard does not step: the apply overlay owns the
     // screen from here, and the outcome decides what happens.
     function primaryActivated() {
-        App.applyBinding(page.draft.slotId, page.draft.hostId, page.draft.type,
+        App.apply.applyBinding(page.draft.slotId, page.draft.hostId, page.draft.type,
                          page.draft.desiredPath, page.draft.motionOn, page.draft.rumbleOn,
                          page.draft.touchpadModeToApply(), page.draft.micOn,
                          page.draft.speakerOn);
@@ -51,7 +51,7 @@ ColumnLayout {
     // A Moonlight host REFUSES a fifth controller rather than displacing one, so
     // there is never a pad to name for it and saying otherwise would be a lie.
     readonly property string displacedPad: page.accounting >= 0 && !page.draft.hostIsMoonlight
-                                         ? App.displacedSlotName(page.draft.hostId) : ""
+                                         ? App.setup.displacedSlotName(page.draft.hostId) : ""
 
     readonly property var sendChips: page.buildChips(["gamepad", "motion", "touchpad", "mouse"])
     readonly property var getChips: page.buildChips(["rumble", "lightbar"])

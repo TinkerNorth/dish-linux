@@ -25,7 +25,7 @@ FocusScope {
 
     readonly property var msState: {
         void drawer.stateRevision;
-        return drawer.pcId.length > 0 ? App.multiStreamStateFor(drawer.pcId) : ({});
+        return drawer.pcId.length > 0 ? App.play.multiStreamStateFor(drawer.pcId) : ({});
     }
     readonly property var streams: drawer.msState && drawer.msState.streams ? drawer.msState.streams : []
     readonly property var sessions: drawer.msState && drawer.msState.sessions ? drawer.msState.sessions : []
@@ -41,7 +41,7 @@ FocusScope {
         drawer.pcId = String(pcId || "");
         ++drawer.stateRevision;
         if (drawer.pcId.length > 0)
-            App.refreshMultiStreamState(drawer.pcId);
+            App.play.refreshMultiStreamState(drawer.pcId);
         drawer.drawerOpen = true;
         closeBtn.forceActiveFocus(Qt.TabFocusReason);
     }
@@ -70,7 +70,7 @@ FocusScope {
     }
 
     Connections {
-        target: App
+        target: App.play
         function onScreenStateChanged() { ++drawer.stateRevision; }
     }
 
@@ -222,7 +222,7 @@ FocusScope {
                 text: drawer.panicMuted
                       ? qsTr("Resume guest input")
                       : qsTr("Pause guest input")
-                onClicked: App.setRosterPanicMute(drawer.pcId, !drawer.panicMuted)
+                onClicked: App.play.setRosterPanicMute(drawer.pcId, !drawer.panicMuted)
             }
 
             Flickable {
@@ -304,7 +304,7 @@ FocusScope {
                                             text: drawer.policyLabel(viewerRow.policy)
                                             enabled: drawer.isAdmin && !viewerRow.isSelf
                                             activeState: viewerRow.policy === "interactive"
-                                            onClicked: App.setStreamInputPolicy(
+                                            onClicked: App.play.setStreamInputPolicy(
                                                 drawer.pcId, streamBox.streamId, viewerRow.devId,
                                                 drawer.nextPolicy(viewerRow.policy))
                                         }
@@ -324,7 +324,7 @@ FocusScope {
                     objectName: "multiStreamLeaveButton"
                     text: qsTr("Leave stream")
                     onClicked: {
-                        App.leaveMultiStream(drawer.pcId, false);
+                        App.play.leaveMultiStream(drawer.pcId, false);
                         drawer.close();
                     }
                 }

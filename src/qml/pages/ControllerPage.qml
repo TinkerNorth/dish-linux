@@ -89,23 +89,23 @@ Kit.Page {
     function refreshHardwareSwitches() {
         if (!page.detail.exists)
             return;
-        page.motionOn = App.motionEnabledFor(page.slotId);
-        page.rumbleOn = App.rumbleEnabledFor(page.slotId);
-        page.lightbarOn = App.lightbarEnabledFor(page.slotId);
-        page.micOn = App.micEnabledFor(page.slotId);
-        page.speakerOn = App.speakerEnabledFor(page.slotId);
-        page.steamTrackpads = App.steamTrackpadsFor(page.slotId);
-        page.trackpadPick = App.trackpadPickFor(page.slotId);
-        page.trackpadChoices = App.trackpadPickChoicesFor(page.slotId);
+        page.motionOn = App.controllers.motionEnabledFor(page.slotId);
+        page.rumbleOn = App.controllers.rumbleEnabledFor(page.slotId);
+        page.lightbarOn = App.controllers.lightbarEnabledFor(page.slotId);
+        page.micOn = App.controllers.micEnabledFor(page.slotId);
+        page.speakerOn = App.controllers.speakerEnabledFor(page.slotId);
+        page.steamTrackpads = App.controllers.steamTrackpadsFor(page.slotId);
+        page.trackpadPick = App.controllers.trackpadPickFor(page.slotId);
+        page.trackpadChoices = App.controllers.trackpadPickChoicesFor(page.slotId);
         page.hostTouchpadMode = page.detail.boundConnectionId
-                                ? App.touchpadModeFor(page.detail.boundConnectionId)
+                                ? App.controllers.touchpadModeFor(page.detail.boundConnectionId)
                                 : "pad";
     }
 
     function refreshLiveRates() {
         if (!page.detail.exists)
             return;
-        const nextDetail = App.slotDetail(page.slotId);
+        const nextDetail = App.controllers.slotDetail(page.slotId);
         if (!nextDetail.exists)
             return;
         page.liveGamepadHz = nextDetail.gamepadHz || 0;
@@ -113,7 +113,7 @@ Kit.Page {
     }
 
     function refresh() {
-        const nextDetail = App.slotDetail(page.slotId);
+        const nextDetail = App.controllers.slotDetail(page.slotId);
         page.detail = nextDetail;
         if (!nextDetail.exists)
             return;
@@ -140,9 +140,9 @@ Kit.Page {
     Component.onCompleted: page.refresh()
     StackView.onActivated: page.refresh()
 
+    Connections { target: App; function onStateChanged() { page.refresh(); } }
     Connections {
-        target: App
-        function onStateChanged() { page.refresh(); }
+        target: App.controllers
         function onSlotRatesChanged() { page.refreshLiveRates(); }
         function onLightbarChanged() { page.refreshHardwareSwitches(); }
         function onGlobalFeaturesChanged() { page.refreshHardwareSwitches(); }
@@ -304,7 +304,7 @@ Kit.Page {
                                        ? qsTr("Direct") : qsTr("Standard")
                                 onPicked: function (option) {
                                     const pickedToken = option === qsTr("Direct") ? "direct" : "standard";
-                                    App.setSlotPath(page.slotId, pickedToken);
+                                    App.controllers.setSlotPath(page.slotId, pickedToken);
                                 }
                             }
                         }
@@ -343,11 +343,11 @@ Kit.Page {
                     }
 
                     Kit.OutlineButton {
-                        visible: (page.detail.hasMotion === true && !App.globalMotionEnabled)
-                                 || (page.detail.hasRumble === true && !App.globalRumbleEnabled)
-                                 || (page.detail.hasLightbar === true && !App.lightbarFollowGame)
+                        visible: (page.detail.hasMotion === true && !App.controllers.globalMotionEnabled)
+                                 || (page.detail.hasRumble === true && !App.controllers.globalRumbleEnabled)
+                                 || (page.detail.hasLightbar === true && !App.controllers.lightbarFollowGame)
                                  || ((page.detail.hasTouchpad === true || page.steamTrackpads !== "none")
-                                     && !App.globalTouchpadEnabled)
+                                     && !App.controllers.globalTouchpadEnabled)
                         size: Kit.DishButton.Small
                         text: qsTr("Forwarded features")
                         onClicked: page.openSettingsForwarded()
@@ -379,7 +379,7 @@ Kit.Page {
                                 }
                                 Label {
                                     Layout.fillWidth: true
-                                    text: App.globalTouchpadEnabled
+                                    text: App.controllers.globalTouchpadEnabled
                                           ? qsTr("Choose how this Steam Controller’s trackpads are forwarded.")
                                           : qsTr("Touchpad forwarding is currently turned off globally in Settings > Forwarded features.")
                                     color: Theme.muted
@@ -392,7 +392,7 @@ Kit.Page {
                                 options: page.steamTrackpadLabels()
                                 value: page.trackpadLabelForToken(page.trackpadPick)
                                 onPicked: function (label) {
-                                    App.setTrackpadPick(page.slotId, page.trackpadTokenForLabel(label));
+                                    App.controllers.setTrackpadPick(page.slotId, page.trackpadTokenForLabel(label));
                                     page.refresh();
                                 }
                             }
@@ -419,7 +419,7 @@ Kit.Page {
                                 }
                                 Label {
                                     Layout.fillWidth: true
-                                    text: App.globalTouchpadEnabled
+                                    text: App.controllers.globalTouchpadEnabled
                                           ? qsTr("Forward as controller touchpad, PC mouse pointer, or turn off.")
                                           : qsTr("Touchpad forwarding is currently turned off globally in Settings > Forwarded features.")
                                     color: Theme.muted
@@ -437,7 +437,7 @@ Kit.Page {
                                     const token = option === qsTr("Mouse") ? "mouse"
                                                 : option === qsTr("Off") ? "off" : "pad";
                                     if (page.detail.boundConnectionId)
-                                        App.setTouchpadMode(page.detail.boundConnectionId, token);
+                                        App.controllers.setTouchpadMode(page.detail.boundConnectionId, token);
                                     page.refresh();
                                 }
                             }
@@ -447,12 +447,12 @@ Kit.Page {
                             Layout.fillWidth: true
                             visible: page.detail.hasMotion === true
                             label: qsTr("Motion")
-                            description: App.globalMotionEnabled
+                            description: App.controllers.globalMotionEnabled
                                          ? qsTr("Forward gyro and accelerometer data from this controller.")
                                          : qsTr("Motion is currently turned off globally in Settings > Forwarded features.")
                             checked: page.motionOn
                             onToggled: function (on) {
-                                App.setMotionEnabled(page.slotId, on);
+                                App.controllers.setMotionEnabled(page.slotId, on);
                                 page.refreshHardwareSwitches();
                             }
                         }
@@ -461,12 +461,12 @@ Kit.Page {
                             Layout.fillWidth: true
                             visible: page.detail.hasRumble === true
                             label: qsTr("Rumble")
-                            description: App.globalRumbleEnabled
+                            description: App.controllers.globalRumbleEnabled
                                          ? qsTr("Forward rumble motors to this controller.")
                                          : qsTr("Rumble is currently turned off globally in Settings > Forwarded features.")
                             checked: page.rumbleOn
                             onToggled: function (on) {
-                                App.setRumbleEnabled(page.slotId, on);
+                                App.controllers.setRumbleEnabled(page.slotId, on);
                                 page.refreshHardwareSwitches();
                             }
                         }
@@ -491,7 +491,7 @@ Kit.Page {
                                 }
                                 Label {
                                     Layout.fillWidth: true
-                                    text: App.lightbarFollowGame
+                                    text: App.controllers.lightbarFollowGame
                                           ? qsTr("Let games set this controller’s light bar colour, or keep it off.")
                                           : qsTr("Light bar is currently turned off globally in Settings > Forwarded features.")
                                     color: Theme.muted
@@ -504,7 +504,7 @@ Kit.Page {
                                 options: [qsTr("Follow game"), qsTr("Off")]
                                 value: page.lightbarOn ? qsTr("Follow game") : qsTr("Off")
                                 onPicked: function (option) {
-                                    App.setLightbarEnabled(page.slotId, option === qsTr("Follow game"));
+                                    App.controllers.setLightbarEnabled(page.slotId, option === qsTr("Follow game"));
                                     page.refreshHardwareSwitches();
                                 }
                             }
@@ -518,7 +518,7 @@ Kit.Page {
                             description: qsTr("Opt-in per controller. Streams this controller’s built-in microphone to the PC.")
                             checked: page.micOn
                             onToggled: function (on) {
-                                App.setMicEnabled(page.slotId, on);
+                                App.controllers.setMicEnabled(page.slotId, on);
                                 page.refreshHardwareSwitches();
                             }
                         }
@@ -544,7 +544,7 @@ Kit.Page {
                             Kit.OutlineButton {
                                 size: Kit.DishButton.Small
                                 text: page.detail.micMuted ? qsTr("Unmute mic") : qsTr("Mute mic")
-                                onClicked: App.toggleSlotMicMute(page.slotId)
+                                onClicked: App.controllers.toggleSlotMicMute(page.slotId)
                             }
                         }
 
@@ -559,7 +559,7 @@ Kit.Page {
                                          : qsTr("Play game audio through this controller’s speaker.")
                             checked: page.speakerOn
                             onToggled: function (on) {
-                                App.setSpeakerEnabled(page.slotId, on);
+                                App.controllers.setSpeakerEnabled(page.slotId, on);
                                 page.refreshHardwareSwitches();
                             }
                         }
@@ -700,7 +700,7 @@ Kit.Page {
 
     function directFailureMessage(failure) {
         if (failure === "permissionDenied") {
-            return App.runningInFlatpak
+            return App.settings.runningInFlatpak
                    ? qsTr("Direct access denied: copy /app/share/dish/70-dish-hidraw.rules to /etc/udev/rules.d on the host, run udevadm control --reload-rules && udevadm trigger, then replug.")
                    : qsTr("Direct access denied: install packaging/udev/70-dish-hidraw.rules into /etc/udev/rules.d, run udevadm control --reload-rules && udevadm trigger, then replug.");
         }

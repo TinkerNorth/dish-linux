@@ -110,7 +110,7 @@ QtObject {
 
     // ── Moonlight types ─────────────────────────────────────────────────────
     // The four CONTROLLER_ARRIVAL types in the order the pickers offer them, with
-    // `autoType` being App.moonlightAutoType. The three brand names are not
+    // `autoType` being App.setup.moonlightAutoType. The three brand names are not
     // translated: they are the devices the host plugs in, named the same in
     // every language.
     function moonlightTypes(autoType) {

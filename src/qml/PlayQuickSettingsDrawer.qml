@@ -32,10 +32,10 @@ FocusScope {
     readonly property var settings: {
         void drawer.settingsRevision;
         if (drawer.scope === "pc" && drawer.targetPcId.length > 0)
-            return App.pcStreamSettings(drawer.targetPcId);
+            return App.streamSettings.pcStreamSettings(drawer.targetPcId);
         if (drawer.scope === "game" && drawer.targetPcId.length > 0 && drawer.targetAppId.length > 0)
-            return App.gameStreamSettings(drawer.targetPcId, drawer.targetAppId);
-        return App.liveStreamSettings;
+            return App.streamSettings.gameStreamSettings(drawer.targetPcId, drawer.targetAppId);
+        return App.streamSettings.liveStreamSettings;
     }
 
     readonly property bool isAuto: Boolean(drawer.settings.isAuto)
@@ -70,7 +70,7 @@ FocusScope {
                 ? qsTr("%1 · Custom overrides active").arg(pc)
                 : qsTr("%1 · Inheriting global defaults").arg(pc);
         }
-        return App.resolvedAutoDisplaySummary;
+        return App.streamSettings.resolvedAutoDisplaySummary;
     }
 
     signal closed()
@@ -122,22 +122,22 @@ FocusScope {
     function updateSetting(patch) {
         drawer.promotedNotice = "";
         if (drawer.scope === "pc" && drawer.targetPcId.length > 0)
-            App.setPcStreamSettings(drawer.targetPcId, patch);
+            App.streamSettings.setPcStreamSettings(drawer.targetPcId, patch);
         else if (drawer.scope === "game" && drawer.targetPcId.length > 0 && drawer.targetAppId.length > 0)
-            App.setGameStreamSettings(drawer.targetPcId, drawer.targetAppId, patch);
+            App.streamSettings.setGameStreamSettings(drawer.targetPcId, drawer.targetAppId, patch);
         else
-            App.setLiveVideoSettings(patch);
+            App.streamSettings.setLiveVideoSettings(patch);
         ++drawer.settingsRevision;
     }
 
     function resetAll() {
         drawer.promotedNotice = "";
         if (drawer.scope === "pc" && drawer.targetPcId.length > 0)
-            App.resetPcStreamSettings(drawer.targetPcId);
+            App.streamSettings.resetPcStreamSettings(drawer.targetPcId);
         else if (drawer.scope === "game" && drawer.targetPcId.length > 0 && drawer.targetAppId.length > 0)
-            App.resetGameStreamSettings(drawer.targetPcId, drawer.targetAppId);
+            App.streamSettings.resetGameStreamSettings(drawer.targetPcId, drawer.targetAppId);
         else
-            App.resetLiveVideoSettings();
+            App.streamSettings.resetLiveVideoSettings();
         ++drawer.settingsRevision;
     }
 
@@ -150,8 +150,8 @@ FocusScope {
     }
 
     Connections {
-        target: App
-        function onStreamQuickSettingsChanged() { ++drawer.settingsRevision; }
+        target: App.streamSettings
+        function onStreamSettingsChanged() { ++drawer.settingsRevision; }
         function onDisplayCapabilitiesChanged() { ++drawer.settingsRevision; }
     }
 
@@ -359,7 +359,7 @@ FocusScope {
                         visible: drawer.canSaveForGame
                         text: qsTr("Save video for this game")
                         onClicked: {
-                            if (App.saveLiveVideoForGame())
+                            if (App.streamSettings.saveLiveVideoForGame())
                                 drawer.promotedNotice = qsTr("Saved video settings for this game.");
                             ++drawer.settingsRevision;
                         }
@@ -370,7 +370,7 @@ FocusScope {
                         visible: drawer.canSaveForPc
                         text: qsTr("Save video for this PC")
                         onClicked: {
-                            if (App.saveLiveVideoForPc())
+                            if (App.streamSettings.saveLiveVideoForPc())
                                 drawer.promotedNotice = qsTr("Saved video settings for this PC.");
                             ++drawer.settingsRevision;
                         }

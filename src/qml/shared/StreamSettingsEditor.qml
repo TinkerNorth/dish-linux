@@ -31,7 +31,7 @@ ColumnLayout {
     readonly property var customFields: editor.settings && editor.settings.customFields
                                         ? editor.settings.customFields : ({})
     readonly property bool isMoonlight: Boolean(editor.settings && editor.settings.isMoonlight)
-    readonly property bool pyrowaveSupported: Boolean(App.displayCapabilities.pyrowaveSupported)
+    readonly property bool pyrowaveSupported: Boolean(App.streamSettings.displayCapabilities.pyrowaveSupported)
 
     readonly property color headingColor: editor.darkOverlay ? Theme.playPillText : Theme.onSurface
     readonly property color mutedColor: editor.darkOverlay ? Theme.playPillMuted : Theme.muted

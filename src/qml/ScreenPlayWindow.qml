@@ -3,7 +3,7 @@
 //
 // ScreenPlayWindow — thin D-96/D-111 dedicated desktop Play ApplicationWindow
 // hosting the shared PlaySurfaceHost component. Automatically suppressed when
-// App.singleWindowPlay is true (Gamescope / Handheld Mode mounts the exact
+// App.play.singleWindowPlay is true (Gamescope / Handheld Mode mounts the exact
 // same PlaySurfaceHost inline inside Main.qml).
 
 pragma ComponentBehavior: Bound
@@ -16,7 +16,7 @@ import Dish.Chrome
 ApplicationWindow {
     id: playWindow
 
-    readonly property var stateMap: App.playWindowState
+    readonly property var stateMap: App.play.playWindowState
     readonly property string pcLabel: String(playWindow.stateMap.pcLabel || qsTr("PC"))
     readonly property string appId: String(playWindow.stateMap.appId || "")
     readonly property string appKind: String(playWindow.stateMap.appKind || "")
@@ -31,8 +31,8 @@ ApplicationWindow {
     readonly property bool isFullScreen: playWindow.visibility === Window.FullScreen
     readonly property bool playSurfaceVisible: playWindow.visible
                                                && playWindow.visibility !== Window.Minimized
-    readonly property bool overlayVisible: App.play.commandOverlayOpen
-    readonly property bool anyConfirmOpen: App.play.activeConfirm !== "none"
+    readonly property bool overlayVisible: App.play.overlay.commandOverlayOpen
+    readonly property bool anyConfirmOpen: App.play.overlay.activeConfirm !== "none"
 
     function handleEscapeKey() { playHost.handleBackAction("escape"); }
 
@@ -75,7 +75,7 @@ ApplicationWindow {
         if (playWindow.visibility === Window.Windowed)
             playWindow.recordNormalSize();
         if (playWindow.normalWidth > 0 && playWindow.normalHeight > 0)
-            App.savePlayWindowSize(playWindow.normalWidth, playWindow.normalHeight);
+            App.play.savePlayWindowSize(playWindow.normalWidth, playWindow.normalHeight);
     }
 
     function scheduleSizeSave() {
@@ -97,7 +97,7 @@ ApplicationWindow {
         Tokens.refreshScreenReaderState();
         const availW = Screen.desktopAvailableWidth > 0 ? Screen.desktopAvailableWidth : 0;
         const availH = Screen.desktopAvailableHeight > 0 ? Screen.desktopAvailableHeight : 0;
-        const sz = App.clampedPlayWindowSize(availW, availH);
+        const sz = App.play.clampedPlayWindowSize(availW, availH);
         playWindow.geometryReady = false;
         if (sz && sz.width > 0 && sz.height > 0) {
             playWindow.width = sz.width;
@@ -109,16 +109,16 @@ ApplicationWindow {
         playWindow.cursorIdle = false;
         cursorHideTimer.stop();
         playHost.resetChrome();
-        App.preparePlayWindowFormat(playWindow, Boolean(playWindow.stateMap.hdrActive));
+        App.play.preparePlayWindowFormat(playWindow, Boolean(playWindow.stateMap.hdrActive));
         playWindow.showNormal();
         App.activateWindow(playWindow, "");
         playWindow.geometryReady = true;
-        App.setPlaySurfaceVisible(playWindow.playSurfaceVisible);
-        App.setPlayWindowIdleInhibit(playWindow, playWindow.playSurfaceVisible);
+        App.play.setPlaySurfaceVisible(playWindow.playSurfaceVisible);
+        App.play.setPlayWindowIdleInhibit(playWindow, playWindow.playSurfaceVisible);
     }
 
     function bringToFront() {
-        if (App.singleWindowPlay)
+        if (App.play.singleWindowPlay)
             return;
         if (!playWindow.visible) {
             playWindow.openWindowed();
@@ -143,16 +143,16 @@ ApplicationWindow {
     }
 
     function syncPlayOpenState() {
-        if (App.singleWindowPlay) {
+        if (App.play.singleWindowPlay) {
             if (playWindow.visible) {
                 playHost.resetChrome();
-                App.releasePlayPointerLock();
-                App.setPlayWindowIdleInhibit(playWindow, false);
+                App.play.input.releasePlayPointerLock();
+                App.play.setPlayWindowIdleInhibit(playWindow, false);
                 playWindow.hide();
             }
             return;
         }
-        if (App.playSurfaceOpen) {
+        if (App.play.playSurfaceOpen) {
             if (!playWindow.visible)
                 playWindow.openWindowed();
         } else if (playWindow.visible) {
@@ -160,16 +160,16 @@ ApplicationWindow {
             cursorHideTimer.stop();
             playWindow.persistSize();
             playHost.resetChrome();
-            App.releasePlayPointerLock();
-            App.setPlayWindowIdleInhibit(playWindow, false);
+            App.play.input.releasePlayPointerLock();
+            App.play.setPlayWindowIdleInhibit(playWindow, false);
             playWindow.hide();
-            App.setPlaySurfaceVisible(false);
+            App.play.setPlaySurfaceVisible(false);
         }
     }
 
     onVisibleChanged: {
         if (playWindow.visible)
-            App.preparePlayWindowFormat(playWindow, Boolean(playWindow.stateMap.hdrActive));
+            App.play.preparePlayWindowFormat(playWindow, Boolean(playWindow.stateMap.hdrActive));
     }
 
     Timer {
@@ -186,7 +186,7 @@ ApplicationWindow {
         repeat: false
         onTriggered: {
             if (playWindow.isFullScreen && !playHost.desktopInputActive
-                && !App.play.chromeInteractive)
+                && !App.play.overlay.chromeInteractive)
                 playWindow.cursorIdle = true;
         }
     }
@@ -198,17 +198,17 @@ ApplicationWindow {
         playWindow.noteCursorActivity();
     }
     onPlaySurfaceVisibleChanged: {
-        if (!App.singleWindowPlay) {
-            App.setPlaySurfaceVisible(playWindow.playSurfaceVisible);
-            App.setPlayWindowIdleInhibit(playWindow, playWindow.playSurfaceVisible);
+        if (!App.play.singleWindowPlay) {
+            App.play.setPlaySurfaceVisible(playWindow.playSurfaceVisible);
+            App.play.setPlayWindowIdleInhibit(playWindow, playWindow.playSurfaceVisible);
         }
     }
     onActiveChanged: {
         if (playWindow.active) {
             Tokens.refreshScreenReaderState();
         } else {
-            App.releaseAllPlayKeys();
-            App.releasePlayPointerLock();
+            App.play.input.releaseAllPlayKeys();
+            App.play.input.releasePlayPointerLock();
         }
     }
 
@@ -216,18 +216,18 @@ ApplicationWindow {
         saveTimer.stop();
         cursorHideTimer.stop();
         playWindow.persistSize();
-        if (App.playSurfaceOpen && !App.singleWindowPlay) {
+        if (App.play.playSurfaceOpen && !App.play.singleWindowPlay) {
             close.accepted = false;
-            App.leavePlaySurface();
-        } else if (!App.singleWindowPlay) {
-            App.setPlaySurfaceVisible(false);
+            App.play.leavePlaySurface();
+        } else if (!App.play.singleWindowPlay) {
+            App.play.setPlaySurfaceVisible(false);
         }
     }
 
     Shortcut {
         sequence: "Ctrl+W"
         enabled: playWindow.visible && !playHost.desktopInputActive
-        onActivated: App.leavePlaySurface()
+        onActivated: App.play.leavePlaySurface()
     }
 
     Shortcut {
@@ -240,24 +240,30 @@ ApplicationWindow {
         sequence: "Ctrl+Shift+O"
         enabled: playWindow.visible
         onActivated: {
-            App.releaseAllPlayKeys();
-            App.play.toggleChromeChord();
+            App.play.input.releaseAllPlayKeys();
+            App.play.overlay.toggleChromeChord();
         }
     }
 
     Connections {
-        target: App
+        target: App.play
         function onScreenStateChanged() {
             playWindow.syncPlayOpenState();
             if (playWindow.visible)
-                App.preparePlayWindowFormat(playWindow, Boolean(playWindow.stateMap.hdrActive));
+                App.play.preparePlayWindowFormat(playWindow, Boolean(playWindow.stateMap.hdrActive));
         }
-        function onStreamQuickSettingsChanged() {
-            if (playWindow.visible)
-                App.preparePlayWindowFormat(playWindow, Boolean(playWindow.stateMap.hdrActive));
-        }
-        function onHandheldModeChanged() { playWindow.syncPlayOpenState(); }
         function onRaisePlayWindowRequested() { playWindow.bringToFront(); }
+    }
+    Connections {
+        target: App.streamSettings
+        function onStreamSettingsChanged() {
+            if (playWindow.visible)
+                App.play.preparePlayWindowFormat(playWindow, Boolean(playWindow.stateMap.hdrActive));
+        }
+    }
+    Connections {
+        target: App
+        function onHandheldModeChanged() { playWindow.syncPlayOpenState(); }
     }
 
     Component.onCompleted: playWindow.syncPlayOpenState()
@@ -265,10 +271,10 @@ ApplicationWindow {
         saveTimer.stop();
         cursorHideTimer.stop();
         playWindow.persistSize();
-        App.releasePlayPointerLock();
-        App.setPlayWindowIdleInhibit(playWindow, false);
-        if (!App.singleWindowPlay)
-            App.setPlaySurfaceVisible(false);
+        App.play.input.releasePlayPointerLock();
+        App.play.setPlayWindowIdleInhibit(playWindow, false);
+        if (!App.play.singleWindowPlay)
+            App.play.setPlaySurfaceVisible(false);
     }
 
     PlaySurfaceHost {

@@ -111,6 +111,9 @@ class MultiStreamController : public QObject {
     const MoonlightPlayCoordinator& moonlightPlay() const noexcept { return *moonlightPlay_; }
 
     source::screen::VideoFrameExchange* frameExchange() noexcept { return media_->frameExchange(); }
+    const source::screen::VideoFrameExchange* frameExchange() const noexcept {
+        return media_->frameExchange();
+    }
     std::shared_ptr<source::screen::AppArtCache> artCache() const noexcept {
         return library_->artCache();
     }

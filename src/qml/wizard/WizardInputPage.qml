@@ -29,7 +29,7 @@ ColumnLayout {
     signal padAdopted(var info)
 
     // ── The wizard's step contract ──────────────────────────────────────────
-    readonly property bool waiting: App.slotModel.count === 0
+    readonly property bool waiting: App.controllers.slotModel.count === 0
     readonly property bool canAdvance: !page.waiting && page.draft.hasInput
     readonly property string primaryLabel: qsTr("Continue ›")
     readonly property string hint: page.waiting ? qsTr("Nothing is sent until the last step.") : ""
@@ -73,20 +73,20 @@ ColumnLayout {
         const usable = claimable && !bluetooth;
         page.padBluetooth = bluetooth;
         page.padClaimable = usable;
-        page.padVerified = App.isVerifiedModel(slotId);
+        page.padVerified = App.setup.isVerifiedModel(slotId);
         page.draft.chooseInput(slotId, name,
                                usable && currentPath === "direct" ? "direct" : "standard",
                                usable);
         // Motion and rumble are persisted per-pad preferences (Dead zones writes
         // motion too); seeding from the default would silently re-enable one
         // the user turned off.
-        page.draft.setMotion(App.motionEnabledFor(slotId));
-        page.draft.setRumble(App.rumbleEnabledFor(slotId));
+        page.draft.setMotion(App.controllers.motionEnabledFor(slotId));
+        page.draft.setRumble(App.controllers.rumbleEnabledFor(slotId));
         // Same rule for the audio pair: a re-run of the wizard over a pad whose
         // mic the user enabled must not silently reset it — and the other way
         // round, which for a microphone is the reset that matters.
-        page.draft.setMic(App.micEnabledFor(slotId));
-        page.draft.setSpeaker(App.speakerEnabledFor(slotId));
+        page.draft.setMic(App.controllers.micEnabledFor(slotId));
+        page.draft.setSpeaker(App.controllers.speakerEnabledFor(slotId));
         page.padAdopted({
             "name": name,
             "transport": bluetooth ? qsTr("Bluetooth") : qsTr("USB"),
@@ -144,7 +144,7 @@ ColumnLayout {
         visible: !page.waiting
         interactive: false
         spacing: Tokens.s3
-        model: App.slotModel
+        model: App.controllers.slotModel
         Layout.fillWidth: true
         // The layout owns the height: a content-sized, non-interactive list so
         // the page's own scroller is the only scroll region.
@@ -190,7 +190,7 @@ ColumnLayout {
             // properties versus delegate creation), so both orders adopt.
             onSeedMatchChanged: if (padRow.seedMatch) padRow.adoptThis()
 
-            readonly property bool isDefaultPad: padRow.slotId === App.defaultPadSlotId
+            readonly property bool isDefaultPad: padRow.slotId === App.controllers.defaultPadSlotId
 
             // The default row holds the draft until the seeded row claims it, and
             // keeps it when the seeded pad is no longer plugged in. Which row is the
@@ -300,39 +300,39 @@ ColumnLayout {
     // Bluetooth off or absent is a real state, and it never blocks Continue:
     // USB still works.
     Kit.Callout {
-        visible: page.waiting && !App.bluetoothPresent
+        visible: page.waiting && !App.setup.bluetoothPresent
         tone: Kit.Callout.Warning
         glyph: "bluetooth-disabled"
         text: qsTr("This machine has no Bluetooth adapter. Plug a pad in over USB.")
         Layout.fillWidth: true
     }
     Kit.Callout {
-        visible: page.waiting && App.bluetoothPresent && !App.bluetoothEnabled
+        visible: page.waiting && App.setup.bluetoothPresent && !App.setup.bluetoothEnabled
         tone: Kit.Callout.Warning
         glyph: "bluetooth-off"
-        text: App.runningInFlatpak
+        text: App.settings.runningInFlatpak
               ? qsTr("Bluetooth is off on this machine. Flatpak apps cannot open system Bluetooth settings directly. Turn Bluetooth on in your desktop settings, or plug a controller in over USB.")
               : qsTr("Bluetooth is off on this machine. Turn it on in your system settings to use a wireless pad, or plug one in over USB.")
         Layout.fillWidth: true
 
         Kit.DishButton {
-            visible: !App.runningInFlatpak
+            visible: !App.settings.runningInFlatpak
             text: qsTr("Open Bluetooth settings ↗")
             variant: Kit.DishButton.Outline
             size: Kit.DishButton.Small
-            onClicked: App.openBluetoothSettings()
+            onClicked: App.setup.openBluetoothSettings()
         }
 
         Kit.DishButton {
-            visible: App.runningInFlatpak
+            visible: App.settings.runningInFlatpak
             text: qsTr("Check again")
             variant: Kit.DishButton.Outline
             size: Kit.DishButton.Small
-            onClicked: App.refreshBluetoothState()
+            onClicked: App.setup.refreshBluetoothState()
         }
     }
     Kit.Callout {
-        visible: page.waiting && App.bluetoothPresent && App.bluetoothEnabled
+        visible: page.waiting && App.setup.bluetoothPresent && App.setup.bluetoothEnabled
         tone: Kit.Callout.Warning
         text: qsTr("Nothing appearing? A pad the system itself doesn’t list won’t reach Dish either. Check your desktop’s own device settings first.")
         Layout.fillWidth: true

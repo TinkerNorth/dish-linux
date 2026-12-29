@@ -21,7 +21,7 @@ Kit.Page {
 
     readonly property string headerTitle: qsTr("Settings")
 
-    // Order matches App.themeMode (0=Light, 1=Dark, 2=System).
+    // Order matches App.settings.themeMode (0=Light, 1=Dark, 2=System).
     readonly property var themeOptions: [qsTr("Light"), qsTr("Dark"), qsTr("System")]
     readonly property var layoutOptions: [
         { token: "auto",     label: qsTr("Auto") },
@@ -30,7 +30,7 @@ Kit.Page {
     ]
     readonly property string lightbarOn: qsTr("Follow game")
     readonly property string lightbarOff: qsTr("Off")
-    // Order matches App.keepAwakeMode (0=Never, 1=While playing, 2=While connected).
+    // Order matches App.settings.keepAwakeMode (0=Never, 1=While playing, 2=While connected).
     readonly property var keepAwakeOptions: [qsTr("Never"), qsTr("While playing"), qsTr("While connected")]
     readonly property var scaleOptions: [
         { value: 0.0,  label: qsTr("System") },
@@ -43,13 +43,13 @@ Kit.Page {
     ]
 
     readonly property string updateStatusText: {
-        switch (App.updatePhase) {
+        switch (App.updates.updatePhase) {
         case "disabled":
             return qsTr("Automatic update checks are off.");
         case "checking":
             return qsTr("Checking for updates…");
         case "available":
-            return qsTr("Dish %1 is available.").arg(App.updateVersion);
+            return qsTr("Dish %1 is available.").arg(App.updates.updateVersion);
         case "failed":
             return settingsPage.updateFailureText;
         case "upToDate":
@@ -60,7 +60,7 @@ Kit.Page {
     }
 
     readonly property string updateFailureText: {
-        switch (App.updateErrorToken) {
+        switch (App.updates.updateErrorToken) {
         case "offline":
             return qsTr("You’re offline. Dish will retry automatically.");
         case "manifestInvalid":
@@ -71,14 +71,14 @@ Kit.Page {
     }
 
     readonly property string lastCheckText: {
-        const checked = App.updateLastCheck;
+        const checked = App.updates.updateLastCheck;
         if (!checked || isNaN(checked.getTime()))
             return qsTr("never");
         return Qt.formatDateTime(checked, Locale.ShortFormat);
     }
 
     readonly property string controllerDbText: {
-        const db = App.controllerDb;
+        const db = App.diagnostics.controllerDb;
         if (db.checking)
             return qsTr("Checking for controller updates…");
         if (db.lastCheckAtMs <= 0)
@@ -92,11 +92,11 @@ Kit.Page {
 
     readonly property var shellView: StackView.view
     readonly property var shellApi: settingsPage.shellView ? settingsPage.shellView.shellApi : null
-    readonly property string udevInstallCommand: App.runningInFlatpak
+    readonly property string udevInstallCommand: App.settings.runningInFlatpak
         ? "flatpak run --command=cat com.tinkernorth.Dish /app/share/dish/70-dish-hidraw.rules | sudo tee /etc/udev/rules.d/70-dish-hidraw.rules >/dev/null && sudo udevadm control --reload-rules && sudo udevadm trigger"
         : "sudo install -m 644 packaging/udev/70-dish-hidraw.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules && sudo udevadm trigger"
 
-    Component.onCompleted: App.refreshUdevRuleState()
+    Component.onCompleted: App.setup.refreshUdevRuleState()
     readonly property bool twoColumn:
         settingsPage.availableWidth >= Math.round(Tokens.windowDefaultWidth * Tokens.textScale)
     readonly property bool compactRows:
@@ -200,7 +200,7 @@ Kit.Page {
                         Label {
                             Layout.fillWidth: true
                             text: qsTr("Shown to Satellite hosts when pairing and connecting. Leave blank to use your system hostname (%1).")
-                                  .arg(App.defaultDeviceName)
+                                  .arg(App.settings.defaultDeviceName)
                             color: Theme.muted
                             font.pixelSize: Tokens.textDetail
                             wrapMode: Text.WordWrap
@@ -215,13 +215,13 @@ Kit.Page {
                             Kit.KitTextField {
                                 id: deviceNameField
                                 Layout.fillWidth: true
-                                text: App.deviceName
-                                placeholderText: App.defaultDeviceName
+                                text: App.settings.deviceName
+                                placeholderText: App.settings.defaultDeviceName
                                 Accessible.name: qsTr("Device name")
-                                onAccepted: App.setDeviceName(deviceNameField.text)
+                                onAccepted: App.settings.setDeviceName(deviceNameField.text)
                                 onEditingFinished: {
-                                    if (deviceNameField.text !== App.deviceName)
-                                        App.setDeviceName(deviceNameField.text);
+                                    if (deviceNameField.text !== App.settings.deviceName)
+                                        App.settings.setDeviceName(deviceNameField.text);
                                 }
                             }
 
@@ -231,16 +231,16 @@ Kit.Page {
 
                                 Kit.OutlineButton {
                                     text: qsTr("Save")
-                                    enabled: deviceNameField.text.trim() !== App.deviceName
-                                    onClicked: App.setDeviceName(deviceNameField.text)
+                                    enabled: deviceNameField.text.trim() !== App.settings.deviceName
+                                    onClicked: App.settings.setDeviceName(deviceNameField.text)
                                 }
 
                                 Kit.OutlineButton {
-                                    visible: App.deviceName !== App.defaultDeviceName
+                                    visible: App.settings.deviceName !== App.settings.defaultDeviceName
                                     text: qsTr("Reset")
                                     onClicked: {
-                                        App.setDeviceName("");
-                                        deviceNameField.text = App.deviceName;
+                                        App.settings.setDeviceName("");
+                                        deviceNameField.text = App.settings.deviceName;
                                     }
                                 }
                             }
@@ -283,9 +283,9 @@ Kit.Page {
                             Kit.SegmentedControl {
                                 Layout.topMargin: Tokens.s2
                                 options: settingsPage.themeOptions
-                                value: settingsPage.themeOptions[App.themeMode]
+                                value: settingsPage.themeOptions[App.settings.themeMode]
                                 onPicked: function (option) {
-                                    App.setThemeMode(settingsPage.themeOptions.indexOf(option));
+                                    App.settings.setThemeMode(settingsPage.themeOptions.indexOf(option));
                                 }
                             }
                         }
@@ -385,24 +385,24 @@ Kit.Page {
                             Layout.fillWidth: true
                             label: qsTr("Motion")
                             description: qsTr("Allow gyro and accelerometer forwarding across controllers. Turning this off overrides individual controllers.")
-                            checked: App.globalMotionEnabled
-                            onToggled: function (checked) { App.setGlobalMotionEnabled(checked); }
+                            checked: App.controllers.globalMotionEnabled
+                            onToggled: function (checked) { App.controllers.setGlobalMotionEnabled(checked); }
                         }
 
                         Kit.LabeledSwitch {
                             Layout.fillWidth: true
                             label: qsTr("Rumble")
                             description: qsTr("Allow host rumble motors across controllers. Turning this off silences motors immediately.")
-                            checked: App.globalRumbleEnabled
-                            onToggled: function (checked) { App.setGlobalRumbleEnabled(checked); }
+                            checked: App.controllers.globalRumbleEnabled
+                            onToggled: function (checked) { App.controllers.setGlobalRumbleEnabled(checked); }
                         }
 
                         Kit.LabeledSwitch {
                             Layout.fillWidth: true
                             label: qsTr("Touchpad")
                             description: qsTr("Allow touchpad and trackpad forwarding (including mouse control) across controllers.")
-                            checked: App.globalTouchpadEnabled
-                            onToggled: function (checked) { App.setGlobalTouchpadEnabled(checked); }
+                            checked: App.controllers.globalTouchpadEnabled
+                            onToggled: function (checked) { App.controllers.setGlobalTouchpadEnabled(checked); }
                         }
 
                         GridLayout {
@@ -434,10 +434,10 @@ Kit.Page {
                                 Layout.alignment: settingsPage.compactRows ? Qt.AlignLeft
                                                                            : Qt.AlignVCenter
                                 options: [settingsPage.lightbarOn, settingsPage.lightbarOff]
-                                value: App.lightbarFollowGame ? settingsPage.lightbarOn
+                                value: App.controllers.lightbarFollowGame ? settingsPage.lightbarOn
                                                               : settingsPage.lightbarOff
                                 onPicked: function (option) {
-                                    App.setLightbarFollowGame(option === settingsPage.lightbarOn);
+                                    App.controllers.setLightbarFollowGame(option === settingsPage.lightbarOn);
                                 }
                             }
                         }
@@ -489,9 +489,9 @@ Kit.Page {
                             Layout.alignment: settingsPage.compactRows ? Qt.AlignLeft
                                                                        : Qt.AlignVCenter
                             options: settingsPage.keepAwakeOptions
-                            value: settingsPage.keepAwakeOptions[App.keepAwakeMode]
+                            value: settingsPage.keepAwakeOptions[App.settings.keepAwakeMode]
                             onPicked: function (option) {
-                                App.setKeepAwakeMode(settingsPage.keepAwakeOptions.indexOf(option));
+                                App.settings.setKeepAwakeMode(settingsPage.keepAwakeOptions.indexOf(option));
                             }
                         }
                     }
@@ -499,15 +499,15 @@ Kit.Page {
 
                 Kit.Card {
                     Layout.fillWidth: true
-                    visible: App.keepAwakeMode === 1
+                    visible: App.settings.keepAwakeMode === 1
                     contentItem: Kit.SliderRow {
                         id: keepAwakeTimeout
                         label: qsTr("Let go after this much stillness")
                         minValue: 1
                         maxValue: 180
-                        value: App.keepAwakeTimeoutMinutes
+                        value: App.settings.keepAwakeTimeoutMinutes
                         valueText: qsTr("%1 min").arg(keepAwakeTimeout.displayValue)
-                        onCommitted: function (minutes) { App.setKeepAwakeTimeoutMinutes(minutes); }
+                        onCommitted: function (minutes) { App.settings.setKeepAwakeTimeoutMinutes(minutes); }
                     }
                 }
 
@@ -516,20 +516,20 @@ Kit.Page {
                     contentItem: Kit.LabeledSwitch {
                         label: qsTr("Keep the display awake too")
                         description: qsTr("Forwarding a controller needs the machine, not the screen, so leave this off unless a game is watched on this display.")
-                        enabled: App.keepAwakeMode !== 0
-                        checked: App.keepDisplayAwake
-                        onToggled: function (checked) { App.setKeepDisplayAwake(checked); }
+                        enabled: App.settings.keepAwakeMode !== 0
+                        checked: App.settings.keepDisplayAwake
+                        onToggled: function (checked) { App.settings.setKeepDisplayAwake(checked); }
                     }
                 }
 
                 Kit.Card {
                     Layout.fillWidth: true
-                    visible: App.keepAwakeMode !== 0
+                    visible: App.settings.keepAwakeMode !== 0
                     contentItem: Kit.LabeledSwitch {
                         label: qsTr("Keep streaming with the lid closed")
                         description: qsTr("Holds systemd handle-lid-switch while streaming. The laptop stays running with its lid shut and can warm up in a bag.")
-                        checked: App.keepAwakeWithLidClosed
-                        onToggled: function (checked) { App.setKeepAwakeWithLidClosed(checked); }
+                        checked: App.settings.keepAwakeWithLidClosed
+                        onToggled: function (checked) { App.settings.setKeepAwakeWithLidClosed(checked); }
                     }
                 }
 
@@ -537,12 +537,12 @@ Kit.Page {
                     Layout.fillWidth: true
                     contentItem: Kit.LabeledSwitch {
                         label: qsTr("Keep running in the background")
-                        description: App.trayAvailable
+                        description: App.settings.trayAvailable
                             ? qsTr("Closing the window keeps controllers streaming. Quit from the tray icon or with Ctrl+Q.")
                             : qsTr("This desktop has no tray, so closing the window quits Dish.")
-                        enabled: App.trayAvailable
-                        checked: App.runInBackground
-                        onToggled: function (checked) { App.setRunInBackground(checked); }
+                        enabled: App.settings.trayAvailable
+                        checked: App.settings.runInBackground
+                        onToggled: function (checked) { App.settings.setRunInBackground(checked); }
                     }
                 }
 
@@ -550,11 +550,11 @@ Kit.Page {
                     Layout.fillWidth: true
                     contentItem: Kit.LabeledSwitch {
                         label: qsTr("Start Dish at login")
-                        description: App.trayAvailable
+                        description: App.settings.trayAvailable
                             ? qsTr("Launch Dish in the background when you sign in.")
                             : qsTr("Launch Dish automatically when you sign in.")
-                        checked: App.startAtLogin
-                        onToggled: function (checked) { App.setStartAtLogin(checked); }
+                        checked: App.settings.startAtLogin
+                        onToggled: function (checked) { App.settings.setStartAtLogin(checked); }
                     }
                 }
             }
@@ -576,10 +576,10 @@ Kit.Page {
 
                     Kit.OutlineButton {
                         objectName: "settingsStreamingResetButton"
-                        visible: !Boolean(App.globalStreamSettings.isAuto)
+                        visible: !Boolean(App.streamSettings.globalStreamSettings.isAuto)
                         size: Kit.DishButton.Small
                         text: qsTr("Reset to default")
-                        onClicked: App.resetGlobalStreamSettings()
+                        onClicked: App.streamSettings.resetGlobalStreamSettings()
                     }
                 }
 
@@ -602,7 +602,7 @@ Kit.Page {
                                 objectName: "settingsResolvedDisplaySummary"
                                 Layout.fillWidth: true
                                 text: qsTr("Active display: %1. Individual PCs and games inherit these defaults unless customized.")
-                                      .arg(App.resolvedAutoDisplaySummary)
+                                      .arg(App.streamSettings.resolvedAutoDisplaySummary)
                                 color: Theme.muted
                                 font.pixelSize: Tokens.textDetail
                                 wrapMode: Text.WordWrap
@@ -612,9 +612,9 @@ Kit.Page {
                         Shared.StreamSettingsEditor {
                             Layout.fillWidth: true
                             scope: "global"
-                            settings: App.globalStreamSettings
+                            settings: App.streamSettings.globalStreamSettings
                             darkOverlay: false
-                            onSettingChanged: function (patch) { App.setGlobalStreamSettings(patch); }
+                            onSettingChanged: function (patch) { App.streamSettings.setGlobalStreamSettings(patch); }
                         }
                     }
                 }
@@ -656,21 +656,21 @@ Kit.Page {
                             }
 
                             Kit.CapabilityChip {
-                                text: App.runningInFlatpak
+                                text: App.settings.runningInFlatpak
                                       ? qsTr("Host system")
-                                      : (App.udevRuleInstalled ? qsTr("Installed") : qsTr("Not detected"))
-                                tone: App.runningInFlatpak
+                                      : (App.setup.udevRuleInstalled ? qsTr("Installed") : qsTr("Not detected"))
+                                tone: App.settings.runningInFlatpak
                                       ? Kit.CapabilityChip.Neutral
-                                      : (App.udevRuleInstalled ? Kit.CapabilityChip.Ok
+                                      : (App.setup.udevRuleInstalled ? Kit.CapabilityChip.Ok
                                                                : Kit.CapabilityChip.Warn)
                             }
                         }
 
                         Label {
                             Layout.fillWidth: true
-                            text: App.runningInFlatpak
+                            text: App.settings.runningInFlatpak
                                   ? qsTr("Install udev rules on the host system to enable Direct raw-HID mode over USB. Flatpak apps cannot verify or write host rules from inside the sandbox.")
-                                  : App.udevRuleInstalled
+                                  : App.setup.udevRuleInstalled
                                     ? qsTr("70-dish-hidraw.rules is installed. Supported USB controllers can use Direct raw-HID mode.")
                                     : qsTr("Install 70-dish-hidraw.rules into /etc/udev/rules.d on your system and reload udev to enable Direct raw-HID mode over USB.")
                             color: Theme.muted
@@ -680,7 +680,7 @@ Kit.Page {
 
                         Rectangle {
                             Layout.fillWidth: true
-                            visible: App.runningInFlatpak || !App.udevRuleInstalled
+                            visible: App.settings.runningInFlatpak || !App.setup.udevRuleInstalled
                             radius: Tokens.radiusButton
                             color: Theme.surfaceDim
                             border.width: 1
@@ -708,7 +708,7 @@ Kit.Page {
                             spacing: Tokens.s3
 
                             Kit.OutlineButton {
-                                visible: App.runningInFlatpak || !App.udevRuleInstalled
+                                visible: App.settings.runningInFlatpak || !App.setup.udevRuleInstalled
                                 size: Kit.DishButton.Small
                                 text: qsTr("Copy command")
                                 onClicked: {
@@ -719,10 +719,10 @@ Kit.Page {
                             }
 
                             Kit.OutlineButton {
-                                visible: !App.runningInFlatpak
+                                visible: !App.settings.runningInFlatpak
                                 size: Kit.DishButton.Small
                                 text: qsTr("Check again")
-                                onClicked: App.refreshUdevRuleState()
+                                onClicked: App.setup.refreshUdevRuleState()
                             }
                         }
                     }
@@ -733,14 +733,14 @@ Kit.Page {
                     contentItem: Kit.LabeledSwitch {
                         label: qsTr("Clipboard sync in Desktop Mode")
                         description: qsTr("Allow copying and pasting plain text between this device and the PC during Desktop Mode sessions.")
-                        checked: App.clipboardSyncEnabled
-                        onToggled: function (checked) { App.setClipboardSyncEnabled(checked); }
+                        checked: App.settings.clipboardSyncEnabled
+                        onToggled: function (checked) { App.settings.setClipboardSyncEnabled(checked); }
                     }
                 }
 
                 Kit.Card {
                     Layout.fillWidth: true
-                    visible: App.steamInstalledLocally
+                    visible: App.settings.steamInstalledLocally
                     contentItem: ColumnLayout {
                         spacing: Tokens.s3
 
@@ -761,7 +761,7 @@ Kit.Page {
                             size: Kit.DishButton.Small
                             text: qsTr("Add Dish to Steam Gaming Mode")
                             onClicked: {
-                                const res = App.installSteamShortcut();
+                                const res = App.settings.installSteamShortcut();
                                 if (settingsPage.shellApi) {
                                     if (res.ok) {
                                         settingsPage.shellApi.toast(
@@ -791,7 +791,7 @@ Kit.Page {
                 // Flatpak: completely hide Dish update checker toggle and status; show store note only.
                 Kit.Card {
                     Layout.fillWidth: true
-                    visible: App.runningInFlatpak
+                    visible: App.settings.runningInFlatpak
                     contentItem: ColumnLayout {
                         spacing: Tokens.s2
 
@@ -813,7 +813,7 @@ Kit.Page {
 
                 Kit.Card {
                     Layout.fillWidth: true
-                    visible: !App.runningInFlatpak
+                    visible: !App.settings.runningInFlatpak
                     contentItem: ColumnLayout {
                         spacing: Tokens.s4
 
@@ -837,7 +837,7 @@ Kit.Page {
 
                         Kit.Callout {
                             Layout.fillWidth: true
-                            visible: App.updateRequired
+                            visible: App.updates.updateRequired
                             tone: Kit.Callout.Warning
                             text: qsTr("This version is no longer supported. Please update.")
                         }
@@ -849,18 +849,18 @@ Kit.Page {
                             Kit.OutlineButton {
                                 size: Kit.DishButton.Small
                                 text: qsTr("Check for updates")
-                                enabled: App.updateChecksEnabled && App.updatePhase !== "checking"
-                                onClicked: App.checkForUpdatesNow()
+                                enabled: App.updates.updateChecksEnabled && App.updates.updatePhase !== "checking"
+                                onClicked: App.updates.checkForUpdatesNow()
                             }
                             Kit.LoadingSpinner {
-                                visible: App.updatePhase === "checking"
-                                running: App.updatePhase === "checking"
+                                visible: App.updates.updatePhase === "checking"
+                                running: App.updates.updatePhase === "checking"
                             }
                             Kit.KitButton {
-                                visible: App.updatePhase === "available"
+                                visible: App.updates.updatePhase === "available"
                                 size: Kit.DishButton.Small
                                 text: qsTr("Open release page")
-                                onClicked: App.openReleaseNotes()
+                                onClicked: App.updates.openReleaseNotes()
                             }
                         }
                     }
@@ -868,12 +868,12 @@ Kit.Page {
 
                 Kit.Card {
                     Layout.fillWidth: true
-                    visible: !App.runningInFlatpak
+                    visible: !App.settings.runningInFlatpak
                     contentItem: Kit.LabeledSwitch {
                         label: qsTr("Check for updates automatically")
                         description: qsTr("Dish asks GitHub for the newest release at startup and every few hours. Only a standard web request is sent.")
-                        checked: App.updateChecksEnabled
-                        onToggled: function (checked) { App.setUpdateChecksEnabled(checked); }
+                        checked: App.updates.updateChecksEnabled
+                        onToggled: function (checked) { App.updates.setUpdateChecksEnabled(checked); }
                     }
                 }
 
@@ -886,8 +886,8 @@ Kit.Page {
                             Layout.fillWidth: true
                             label: qsTr("Check for controller updates automatically")
                             description: qsTr("Dish periodically fetches a newer list of recognised controllers from dish.tinkernorth.com. No identifier is sent.")
-                            checked: App.controllerDbChecksEnabled
-                            onToggled: function (checked) { App.setControllerDbChecksEnabled(checked); }
+                            checked: App.diagnostics.controllerDbChecksEnabled
+                            onToggled: function (checked) { App.diagnostics.setControllerDbChecksEnabled(checked); }
                         }
 
                         GridLayout {
@@ -899,8 +899,8 @@ Kit.Page {
                             Kit.OutlineButton {
                                 size: Kit.DishButton.Small
                                 text: qsTr("Check now")
-                                enabled: App.controllerDbChecksEnabled && !App.controllerDb.checking
-                                onClicked: App.checkControllerDbNow()
+                                enabled: App.diagnostics.controllerDbChecksEnabled && !App.diagnostics.controllerDb.checking
+                                onClicked: App.diagnostics.checkControllerDbNow()
                             }
                             Label {
                                 Layout.fillWidth: true
@@ -984,7 +984,7 @@ Kit.Page {
                 // Pushed CrashReportPage (D-79): shown only when a crash report exists on disk.
                 Kit.RowButton {
                     Layout.fillWidth: true
-                    visible: App.hasCrashReport
+                    visible: App.settings.hasCrashReport
                     title: qsTr("Review last crash report")
                     subtitle: qsTr("Inspect the redacted local crash log, copy it, or open a GitHub issue.")
                     onClicked: settingsPage.pushDetail("CrashReportPage.qml",
@@ -996,8 +996,8 @@ Kit.Page {
                     contentItem: Kit.LabeledSwitch {
                         label: qsTr("Share crash reports")
                         description: qsTr("Opt in to sharing anonymized crash logs and stack traces with TinkerNorth to help fix bugs. No gameplay or controller input is included.")
-                        checked: App.crashReportingEnabled
-                        onToggled: function (checked) { App.setCrashReportingEnabled(checked); }
+                        checked: App.settings.crashReportingEnabled
+                        onToggled: function (checked) { App.settings.setCrashReportingEnabled(checked); }
                     }
                 }
             }

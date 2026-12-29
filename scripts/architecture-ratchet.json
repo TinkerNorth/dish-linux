@@ -20,11 +20,8 @@
   },
   "file_loc_ratchet": {
     "src/qml/AppShell.qml": 1565,
-    "src/qml/AppViewModel.cpp": 5406,
-    "src/qml/AppViewModel.h": 1366,
     "src/qml/PlayAudioStreamDrawer.qml": 787,
     "src/qml/PlayCommandOverlay.qml": 749,
-    "src/qml/PlayUiController.cpp": 1569,
     "src/qml/pages/AppLibraryPage.qml": 1393,
     "src/qml/pages/ControllerPage.qml": 715,
     "src/qml/pages/ControlsRemapPage.qml": 558,
@@ -37,12 +34,7 @@
     "src/qml/shared/StreamSettingsEditor.qml": 621,
     "src/qml/wizard/SetupWizardPage.qml": 678
   },
-  "facade_surface_ratchet": {
-    "src/qml/AppViewModel.h": {
-      "props": 135,
-      "invokables": 262
-    }
-  },
+  "facade_surface_ratchet": {},
   "exempt_loc_files": [
     "src/UI/DishTokens.h",
     "src/qml/kit/KitGallery.qml"

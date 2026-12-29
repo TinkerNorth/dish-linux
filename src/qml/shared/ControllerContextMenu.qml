@@ -61,29 +61,29 @@ Item {
     }
 
     function performUnbind(slotId, allowUndo) {
-        const det = App.slotDetail(slotId);
-        const diag = App.bindingDiagnostics(slotId);
-        const wasHostId = App.moonlightBoundHost(slotId) || (det.boundConnectionId || "");
+        const det = App.controllers.slotDetail(slotId);
+        const diag = App.diagnostics.bindingDiagnostics(slotId);
+        const wasHostId = App.setup.moonlightBoundHost(slotId) || (det.boundConnectionId || "");
         const wasHostLabel = det.boundLabel || diag.hostLabel || wasHostId;
         const snap = {
             slotId: det.slotId || slotId,
             hostId: wasHostId,
             type: diag.solvedType !== undefined ? diag.solvedType : -1,
             desiredPath: det.desiredPath || "standard",
-            motionOn: App.motionEnabledFor(slotId),
-            rumbleOn: App.rumbleEnabledFor(slotId),
+            motionOn: App.controllers.motionEnabledFor(slotId),
+            rumbleOn: App.controllers.rumbleEnabledFor(slotId),
             touchpadMode: diag.touchpadPick !== undefined ? diag.touchpadPick : -1,
-            micOn: App.micEnabledFor(slotId),
-            speakerOn: App.speakerEnabledFor(slotId)
+            micOn: App.controllers.micEnabledFor(slotId),
+            speakerOn: App.controllers.speakerEnabledFor(slotId)
         };
-        App.unbindSlot(slotId);
+        App.controllers.unbindSlot(slotId);
         if (root.shellApi) {
             if (allowUndo && snap.hostId.length > 0) {
                 root.shellApi.toast(qsTr("Unbound from %1").arg(wasHostLabel),
                                     "success",
                                     qsTr("Undo"),
                                     function () {
-                                        App.applyBinding(snap.slotId,
+                                        App.apply.applyBinding(snap.slotId,
                                                          snap.hostId,
                                                          snap.type,
                                                          snap.desiredPath,
@@ -147,7 +147,7 @@ Item {
                 color: switchDirectItem.highlighted ? Theme.primaryHover : "transparent"
                 radius: Tokens.radiusChip
             }
-            onTriggered: App.setSlotPath(root.menuSlotId, "direct")
+            onTriggered: App.controllers.setSlotPath(root.menuSlotId, "direct")
         }
 
         MenuItem {
@@ -225,7 +225,7 @@ Item {
                 radius: Tokens.radiusChip
             }
             onTriggered: {
-                const det = App.slotDetail(root.menuSlotId);
+                const det = App.controllers.slotDetail(root.menuSlotId);
                 if (det.streaming === true) {
                     root.pendingUnbindSlotId = root.menuSlotId;
                     root.pendingUnbindName = det.name || root.menuSlotName;

@@ -54,8 +54,8 @@ ColumnLayout {
             return;
         // Re-verify on entering: trust is remembered, not watched, and the app
         // list is only readable once the host answers.
-        App.probeMoonlightHost(page.draft.hostId);
-        App.refreshMoonlightApps(page.draft.hostId);
+        App.connections.probeMoonlightHost(page.draft.hostId);
+        App.connections.refreshMoonlightApps(page.draft.hostId);
     }
 
     // ── State ───────────────────────────────────────────────────────────────
@@ -98,8 +98,8 @@ ColumnLayout {
                 page.appRows = [];
             return;
         }
-        page.session = App.moonlightSession(page.draft.hostId, page.draft.slotId);
-        const nextApps = App.moonlightApps(page.draft.hostId);
+        page.session = App.connections.moonlightSession(page.draft.hostId, page.draft.slotId);
+        const nextApps = App.connections.moonlightApps(page.draft.hostId);
         if (!page.appRowsEqual(page.appRows, nextApps))
             page.appRows = nextApps;
     }
@@ -107,34 +107,34 @@ ColumnLayout {
     spacing: Tokens.s6
 
     Connections {
-        target: App
+        target: App.connections
         function onMoonlightChanged() { page.refresh(); }
     }
 
     // ── Actions ─────────────────────────────────────────────────────────────
     function pairNow() {
-        App.pairMoonlight(page.draft.hostId);
+        App.connections.pairMoonlight(page.draft.hostId);
     }
     function cancelPairing() {
-        App.cancelMoonlightPairing();
+        App.connections.cancelMoonlightPairing();
     }
     function retry() {
-        App.probeMoonlightHost(page.draft.hostId);
-        App.refreshMoonlightApps(page.draft.hostId);
+        App.connections.probeMoonlightHost(page.draft.hostId);
+        App.connections.refreshMoonlightApps(page.draft.hostId);
     }
     // /cancel answers 200 whether or not anything was running, so success
     // proves nothing: the C++ re-probes and this section re-renders.
     function quitApp() {
-        App.quitMoonlightApp(page.draft.hostId);
+        App.connections.quitMoonlightApp(page.draft.hostId);
     }
     function startSession() {
         if (page.draft.hasInput)
-            App.bindMoonlight(page.draft.slotId, page.draft.hostId);
+            App.controllers.bindMoonlight(page.draft.slotId, page.draft.hostId);
         page.retry();
     }
     function pickApp(id, title) {
         page.draft.chooseApp(id, title);
-        App.setMoonlightApp(page.draft.hostId, id, title);
+        App.connections.setMoonlightApp(page.draft.hostId, id, title);
     }
     // The one state with nowhere to go inside this flow: the room has to be
     // made on the Controllers board, so send the user there.
@@ -407,7 +407,7 @@ ColumnLayout {
                      .arg(page.hostName);
         case "pairingPin":
             return qsTr("Type %1 into the Moonlight or Sunshine page on %2.")
-                     .arg(App.moonlightPairingPin).arg(page.hostName);
+                     .arg(App.connections.moonlightPairing.pin).arg(page.hostName);
         case "pairingRefused":
             return page.pairFailedText();
         case "unreachable":

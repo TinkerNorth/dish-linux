@@ -83,7 +83,7 @@ Popup {
                 // machine reading.
                 Label {
                     Layout.fillWidth: true
-                    text: qsTr("Dish %1").arg(App.updateVersion)
+                    text: qsTr("Dish %1").arg(App.updates.updateVersion)
                     color: Theme.muted
                     font.family: Tokens.monoFamily
                     font.pixelSize: Tokens.textDetail
@@ -100,7 +100,7 @@ Popup {
 
                 Kit.Callout {
                     Layout.fillWidth: true
-                    visible: App.updateRequired
+                    visible: App.updates.updateRequired
                     tone: Kit.Callout.Warning
                     text: qsTr("This version is no longer supported.")
                 }
@@ -116,18 +116,18 @@ Popup {
                 text: qsTr("Open release page")
                 onClicked: {
                     popover.close();
-                    App.openReleaseNotes();
+                    App.updates.openReleaseNotes();
                 }
             }
 
             // Hidden while the update is required: there is nothing to skip to.
             Kit.OutlineButton {
-                visible: !App.updateRequired
+                visible: !App.updates.updateRequired
                 size: Kit.DishButton.Small
                 text: qsTr("Skip this version")
                 onClicked: {
                     popover.close();
-                    App.skipUpdate();
+                    App.updates.skipUpdate();
                 }
             }
         }

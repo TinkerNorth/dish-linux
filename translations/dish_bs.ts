@@ -9082,22 +9082,6 @@
         <source>No connections yet</source>
         <translation>Još nema veza</translation>
     </message>
-    <message>
-        <source>The satellite sent an unreadable controller-type list.</source>
-        <translation>Satelit je poslao nečitljivu listu tipova kontrolera.</translation>
-    </message>
-    <message>
-        <source>https://github.com/sponsors/TinkerNorth</source>
-        <translation>https://github.com/sponsors/TinkerNorth</translation>
-    </message>
-    <message>
-        <source>https://ko-fi.com/tinkernorth</source>
-        <translation>https://ko-fi.com/tinkernorth</translation>
-    </message>
-    <message>
-        <source>https://buymeacoffee.com/tinkernorth</source>
-        <translation>https://buymeacoffee.com/tinkernorth</translation>
-    </message>
     <message numerus="yes">
         <source>%n paired</source>
         <translation>
@@ -9127,6 +9111,21 @@
         </translation>
     </message>
     <message>
+        <source>Couldn’t open browser</source>
+        <translation>Nije moguće otvoriti preglednik</translation>
+    </message>
+    <message>
+        <source>No PCs yet</source>
+        <translation>Još nema računara</translation>
+    </message>
+</context>
+<context>
+    <name>dish::qml::BindingSetupViewModel</name>
+    <message>
+        <source>The satellite sent an unreadable controller-type list.</source>
+        <translation>Satelit je poslao nečitljivu listu tipova kontrolera.</translation>
+    </message>
+    <message>
         <source>Couldn’t reach the satellite to load controller types.</source>
         <translation>Nije moguće dosegnuti satelit za učitavanje tipova kontrolera.</translation>
     </message>
@@ -9134,6 +9133,17 @@
         <source>The satellite couldn’t provide controller types right now.</source>
         <translation>Satelit trenutno ne može pružiti tipove kontrolera.</translation>
     </message>
+    <message>
+        <source>Open your desktop Bluetooth settings to turn Bluetooth on.</source>
+        <translation>Otvorite podešavanja Bluetootha na radnoj površini da uključite Bluetooth.</translation>
+    </message>
+    <message>
+        <source>Flatpak apps cannot open system Bluetooth settings directly. Open your desktop Bluetooth settings to turn Bluetooth on.</source>
+        <translation>Flatpak aplikacije ne mogu direktno otvoriti podešavanja Bluetootha sistema. Otvorite podešavanja Bluetootha na radnoj površini da uključite Bluetooth.</translation>
+    </message>
+</context>
+<context>
+    <name>dish::qml::ConnectionsViewModel</name>
     <message>
         <source>Enter an address or hostname without http:// or https://.</source>
         <translation>Unesite adresu ili naziv domaćina bez http:// ili https://.</translation>
@@ -9145,10 +9155,6 @@
     <message>
         <source>Enter an address or hostname.</source>
         <translation>Unesite adresu ili naziv računara.</translation>
-    </message>
-    <message>
-        <source>Couldn’t open browser</source>
-        <translation>Nije moguće otvoriti preglednik</translation>
     </message>
     <message>
         <source>Moonlight host</source>
@@ -9175,16 +9181,8 @@
         <translation>Satellite prihvata samo IPv4 adrese. Za Moonlight stavite IPv6 adrese u uglaste zagrade.</translation>
     </message>
     <message>
-        <source>Open your desktop Bluetooth settings to turn Bluetooth on.</source>
-        <translation>Otvorite podešavanja Bluetootha na radnoj površini da uključite Bluetooth.</translation>
-    </message>
-    <message>
         <source>Satellite only accepts IPv4 addresses or hostnames.</source>
         <translation>Satellite prihvata samo IPv4 adrese ili nazive hostova.</translation>
-    </message>
-    <message>
-        <source>No PCs yet</source>
-        <translation>Još nema računara</translation>
     </message>
     <message>
         <source>That machine is reachable, but no Moonlight host is listening on port %1.</source>
@@ -9202,13 +9200,9 @@
         <source>Could not reach %1:%2. Check the address and make sure Sunshine, Apollo, or Wolf is running.</source>
         <translation>Nije moguće kontaktirati %1:%2. Provjerite adresu i da li su Sunshine, Apollo ili Wolf pokrenuti.</translation>
     </message>
-    <message>
-        <source>Flatpak apps cannot open system Bluetooth settings directly. Open your desktop Bluetooth settings to turn Bluetooth on.</source>
-        <translation>Flatpak aplikacije ne mogu direktno otvoriti podešavanja Bluetootha sistema. Otvorite podešavanja Bluetootha na radnoj površini da uključite Bluetooth.</translation>
-    </message>
 </context>
 <context>
-    <name>dish::qml::PlayUiController</name>
+    <name>dish::qml::PlayViewModel</name>
     <message>
         <source>Desktop</source>
         <translation>Radna površina</translation>

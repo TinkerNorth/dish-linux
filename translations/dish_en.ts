@@ -9076,6 +9076,17 @@
         </translation>
     </message>
     <message>
+        <source>Couldn’t open browser</source>
+        <translation>Couldn’t open browser</translation>
+    </message>
+    <message>
+        <source>No PCs yet</source>
+        <translation>No PCs yet</translation>
+    </message>
+</context>
+<context>
+    <name>dish::qml::BindingSetupViewModel</name>
+    <message>
         <source>Couldn’t reach the satellite to load controller types.</source>
         <translation>Couldn’t reach the satellite to load controller types.</translation>
     </message>
@@ -9088,6 +9099,17 @@
         <translation>The satellite sent an unreadable controller-type list.</translation>
     </message>
     <message>
+        <source>Open your desktop Bluetooth settings to turn Bluetooth on.</source>
+        <translation>Open your desktop Bluetooth settings to turn Bluetooth on.</translation>
+    </message>
+    <message>
+        <source>Flatpak apps cannot open system Bluetooth settings directly. Open your desktop Bluetooth settings to turn Bluetooth on.</source>
+        <translation>Flatpak apps cannot open system Bluetooth settings directly. Open your desktop Bluetooth settings to turn Bluetooth on.</translation>
+    </message>
+</context>
+<context>
+    <name>dish::qml::ConnectionsViewModel</name>
+    <message>
         <source>Enter an address or hostname without http:// or https://.</source>
         <translation>Enter an address or hostname without http:// or https://.</translation>
     </message>
@@ -9098,22 +9120,6 @@
     <message>
         <source>Enter an address or hostname.</source>
         <translation>Enter an address or hostname.</translation>
-    </message>
-    <message>
-        <source>https://github.com/sponsors/TinkerNorth</source>
-        <translation>https://github.com/sponsors/TinkerNorth</translation>
-    </message>
-    <message>
-        <source>https://ko-fi.com/tinkernorth</source>
-        <translation>https://ko-fi.com/tinkernorth</translation>
-    </message>
-    <message>
-        <source>https://buymeacoffee.com/tinkernorth</source>
-        <translation>https://buymeacoffee.com/tinkernorth</translation>
-    </message>
-    <message>
-        <source>Couldn’t open browser</source>
-        <translation>Couldn’t open browser</translation>
     </message>
     <message>
         <source>Moonlight host</source>
@@ -9140,16 +9146,8 @@
         <translation>Satellite only accepts IPv4 addresses. Wrap IPv6 hosts in brackets for Moonlight.</translation>
     </message>
     <message>
-        <source>Open your desktop Bluetooth settings to turn Bluetooth on.</source>
-        <translation>Open your desktop Bluetooth settings to turn Bluetooth on.</translation>
-    </message>
-    <message>
         <source>Satellite only accepts IPv4 addresses or hostnames.</source>
         <translation>Satellite only accepts IPv4 addresses or hostnames.</translation>
-    </message>
-    <message>
-        <source>No PCs yet</source>
-        <translation>No PCs yet</translation>
     </message>
     <message>
         <source>That machine is reachable, but no Moonlight host is listening on port %1.</source>
@@ -9167,13 +9165,9 @@
         <source>Could not reach %1:%2. Check the address and make sure Sunshine, Apollo, or Wolf is running.</source>
         <translation>Could not reach %1:%2. Check the address and make sure Sunshine, Apollo, or Wolf is running.</translation>
     </message>
-    <message>
-        <source>Flatpak apps cannot open system Bluetooth settings directly. Open your desktop Bluetooth settings to turn Bluetooth on.</source>
-        <translation>Flatpak apps cannot open system Bluetooth settings directly. Open your desktop Bluetooth settings to turn Bluetooth on.</translation>
-    </message>
 </context>
 <context>
-    <name>dish::qml::PlayUiController</name>
+    <name>dish::qml::PlayViewModel</name>
     <message>
         <source>Desktop</source>
         <translation>Desktop</translation>
