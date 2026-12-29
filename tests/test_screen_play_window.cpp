@@ -727,7 +727,6 @@ TEST_CASE("D-94 ScreenSessionManager lifecycle: open, raise, minimize-wake, clos
         mgr.showScreenHere(pcId);
         REQUIRE(dish::test::spinFor([&] { return mgr.playSurfaceOpen(); }, 5000));
         mgr.setPlaySurfaceVisible(true);
-        mgr.notifyFrameReceivedForTest();
         CHECK(mgr.screenPictureAwake().value());
         mgr.enterSleepResumeWaitForTest(pcId, QStringLiteral("desktop"));
     }
