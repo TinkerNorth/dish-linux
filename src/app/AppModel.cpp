@@ -33,6 +33,7 @@
 #include <chrono>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <string>
@@ -907,9 +908,11 @@ void AppModel::start() {
     // keeping /sys/class/hidraw IO completely off the GUI main thread.
     if (usbGateway_ != nullptr) {
         usbGateway_->startHotplugMonitor([this](std::vector<source::usb::UsbDeviceInfo> scan) {
-            QMetaObject::invokeMethod(
-                this, [this, scan = std::move(scan)]() mutable { onUsbScanReady(scan); },
-                Qt::QueuedConnection);
+            {
+                std::lock_guard<std::mutex> lock(pendingUsbScanMutex_);
+                pendingUsbScan_ = std::move(scan);
+            }
+            QMetaObject::invokeMethod(this, "drainPendingUsbScan", Qt::QueuedConnection);
         });
     }
     appStarted_ = true;
@@ -1158,6 +1161,16 @@ bool AppModel::applyUsbPollRates(const DirectPads& pads) {
         }
     }
     return pruneDeparted(usbPollRateHz_, pads) || changed;
+}
+
+void AppModel::drainPendingUsbScan() {
+    std::optional<std::vector<source::usb::UsbDeviceInfo>> scan;
+    {
+        std::lock_guard<std::mutex> lock(pendingUsbScanMutex_);
+        scan = std::move(pendingUsbScan_);
+        pendingUsbScan_.reset();
+    }
+    if (scan.has_value()) { onUsbScanReady(*scan); }
 }
 
 void AppModel::onUsbScanReady(const std::vector<source::usb::UsbDeviceInfo>& scan) {

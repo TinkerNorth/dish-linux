@@ -511,6 +511,7 @@ class AppModel : public QObject {
     // Main thread only — checks active Direct claims (health, poll rates, batteries)
     // without touching /sys/class/hidraw.
     void pollUsbDirect();
+    Q_INVOKABLE void drainPendingUsbScan();
     void onUsbScanReady(const std::vector<source::usb::UsbDeviceInfo>& scan);
     void updateUsbClaimsTimer();
 
@@ -850,6 +851,8 @@ class AppModel : public QObject {
 
     void drainUsbReaderEvents();
 
+    std::mutex pendingUsbScanMutex_;
+    std::optional<std::vector<source::usb::UsbDeviceInfo>> pendingUsbScan_;
     std::unique_ptr<source::usb::HidrawGateway> usbGateway_;
     UsbObserver usbObserver_;
     std::unique_ptr<source::usb::UsbGamepadManager> usbManager_;
