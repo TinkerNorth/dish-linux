@@ -84,6 +84,7 @@ class SoundAloneMediaBridge : public QObject {
     std::function<void()> onRaise_;
 
     QString lastActiveConnId_;
+    QString lastActiveTitle_;
     bool lastActiveSoundAlone_ = false;
     QString pausedSoundConnectionId_;
     bool playSurfaceVisible_ = false;

@@ -8,6 +8,11 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
+
+#include <atomic>
+#include <chrono>
+#include <thread>
 
 using namespace dish::composer;
 using namespace dish::test;
@@ -26,12 +31,12 @@ TEST_CASE("AudioVideoSettingsController uses injected display topology, link pro
     snap.chroma444Supported = true;
     display.setSnapshot(snap);
 
-    bool probedAudioRan = false;
+    std::atomic<bool> probedAudioRan{false};
     AudioVideoSettingsController ctrl(
         nullptr, &store, &caps, nullptr, &display,
         [](const QString&) { return QStringLiteral("ethernet"); },
         [&](std::uint32_t, DishPipeWireProbeCancel*) {
-            probedAudioRan = true;
+            probedAudioRan.store(true, std::memory_order_release);
             return dish::source::screen::AudioOutputProbeResult{true, 6,
                                                                 QStringLiteral("Fake 5.1 DAC")};
         });
@@ -48,9 +53,14 @@ TEST_CASE("AudioVideoSettingsController uses injected display topology, link pro
     CHECK(ctrl.currentDisplayProbe().refreshHz == 144);
 
     // Wait briefly for instant fake audio probe completion on Qt event loop.
-    for (int i = 0; i < 50 && !probedAudioRan; ++i) { QCoreApplication::processEvents(); }
+    QElapsedTimer waitTimer;
+    waitTimer.start();
+    while (!probedAudioRan.load(std::memory_order_acquire) && waitTimer.elapsed() < 1000) {
+        QCoreApplication::processEvents();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
     QCoreApplication::processEvents();
-    CHECK(probedAudioRan);
+    CHECK(probedAudioRan.load(std::memory_order_acquire));
 
     // D-110: live Video mutation must NOT clobber live Audio mutation and vice versa.
     dish::screen::StreamSettingsOverride videoPatch;

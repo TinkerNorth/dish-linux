@@ -555,10 +555,15 @@ std::vector<PcRecordView> MultiStreamController::knownPcViews() const {
 }
 
 std::optional<PcRecordView> MultiStreamController::pcViewFor(const QString& connectionId) const {
+    if (connectionId.isEmpty()) { return std::nullopt; }
     for (auto& v : knownPcViews()) {
         if (v.connectionId == connectionId) { return v; }
     }
-    return std::nullopt;
+    PcRecordView fallback;
+    fillSatellitePcRecordView(fallback, wifi_, connectionId, connectionId, QString(), false,
+                              registry_->find(connectionId), media_->viewerIdentity().tagHex(),
+                              media_->activeStream(), power_, registry_->nowMs());
+    return fallback;
 }
 
 ActivePlayView MultiStreamController::activePlayView() const {

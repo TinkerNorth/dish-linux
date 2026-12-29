@@ -424,9 +424,9 @@ TEST_CASE("Architecture invariants: zero Basic imports, retired tokens, suppress
         QStringLiteral("src/qml/chrome/ThemeBridge.cpp"),
         QStringLiteral("src/qml/chrome/TokensBridge.h"),
         QStringLiteral("src/qml/chrome/TokensBridge.cpp"),
-        QStringLiteral("src/FeatureSettings.h"),
-        QStringLiteral("src/FeatureSettings.cpp"),
-        QStringLiteral("src/SlotRouter.cpp"),
+        QStringLiteral("src/app/FeatureSettings.h"),
+        QStringLiteral("src/app/FeatureSettings.cpp"),
+        QStringLiteral("src/app/SlotRouter.cpp"),
         QStringLiteral("src/update/UpdateChecker.cpp"),
     };
     for (const QString& rel : auditedCpp) {

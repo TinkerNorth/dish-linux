@@ -61,7 +61,9 @@ std::int64_t SoundAloneMediaBridge::nowMs() const noexcept { return clock_->nowM
 
 void SoundAloneMediaBridge::applyControlsState(source::screen::MprisSoundState state) {
     if (mediaControls_ != nullptr) {
-        mediaControls_->setState(toPortState(state), QString(), QString());
+        const QString title =
+            state == source::screen::MprisSoundState::Unregistered ? QString() : lastActiveTitle_;
+        mediaControls_->setState(toPortState(state), title, QString());
     } else {
         mpris_.setState(state);
     }
@@ -98,7 +100,7 @@ void SoundAloneMediaBridge::setPlaySurfaceVisible(bool visible, const ActiveMedi
     if (playSurfaceVisible_ == visible) { return; }
     playSurfaceVisible_ = visible;
     if (visible && info.anyPlaySurfaceOpen) { lastFrameMs_ = nowMs(); }
-    updatePictureWakeHold(info);
+    syncState(info);
 }
 
 void SoundAloneMediaBridge::noteFrameArrived(const ActiveMediaInfo& info) {
@@ -108,6 +110,9 @@ void SoundAloneMediaBridge::noteFrameArrived(const ActiveMediaInfo& info) {
 
 void SoundAloneMediaBridge::syncState(const ActiveMediaInfo& info) {
     lastActiveConnId_ = info.active ? info.connectionId : QString();
+    lastActiveTitle_ = info.active
+                           ? (info.displayName.isEmpty() ? info.connectionId : info.displayName)
+                           : QString();
     lastActiveSoundAlone_ = info.active && !info.hasVideo && info.hasAudio;
     updateMprisState(info);
     updateSoundAloneTrayState(info);
@@ -116,6 +121,9 @@ void SoundAloneMediaBridge::syncState(const ActiveMediaInfo& info) {
 
 void SoundAloneMediaBridge::updateMprisState(const ActiveMediaInfo& info) {
     lastActiveConnId_ = info.active ? info.connectionId : QString();
+    lastActiveTitle_ = info.active
+                           ? (info.displayName.isEmpty() ? info.connectionId : info.displayName)
+                           : QString();
     lastActiveSoundAlone_ = info.active && !info.hasVideo && info.hasAudio;
     if (info.active && info.hasVideo) {
         pausedSoundConnectionId_.clear();

@@ -487,10 +487,12 @@ AudioVideoSettingsController::buildViewerOffer(const QString& connectionId, int 
     offer.display.maxLuminanceNits = display.maxLuminanceNits;
 
     offer.link = QStringLiteral("wifi");
-    if (wifi_ != nullptr && linkProbe_) {
-        if (const auto* conn = wifi_->get(connectionId)) {
-            offer.link = linkProbe_(conn->server().ip);
+    if (linkProbe_) {
+        QString peerIp;
+        if (wifi_ != nullptr) {
+            if (const auto* conn = wifi_->get(connectionId)) { peerIp = conn->server().ip; }
         }
+        offer.link = linkProbe_(peerIp);
     }
     return offer;
 }
