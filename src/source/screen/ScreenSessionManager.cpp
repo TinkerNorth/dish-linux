@@ -4392,10 +4392,10 @@ QVariantList ScreenSessionManager::allAppsFor(const QString& connectionId) const
         if (it->stillRunningAppId.has_value() && *it->stillRunningAppId == app.id) {
             app.stillRunning = true;
         }
-        const QString locName = localizedAppName(app);
+        QString locName = localizedAppName(app);
         const bool hasCustom = hasGameStreamOverride(connectionId, app.id);
-        items.push_back(
-            SatSortEntry{std::move(app), locName, libraryKeyForSatellite(app, locName, hasCustom)});
+        dish::screen::LibraryItemKey key = libraryKeyForSatellite(app, locName, hasCustom);
+        items.push_back(SatSortEntry{std::move(app), std::move(locName), std::move(key)});
     }
     std::sort(items.begin(), items.end(), [](const SatSortEntry& a, const SatSortEntry& b) {
         const bool aLaunch = dish::screen::isWidescreenLauncherItem(a.key);
@@ -4576,7 +4576,7 @@ void ScreenSessionManager::ensureOfflineLibraryLoaded(const QString& connectionI
     rec.offlineLibraryLoaded = true;
     QFile f(offlineLibraryPathFor(connectionId));
     if (!f.open(QIODevice::ReadOnly)) { return; }
-    const QByteArray raw = f.read(8 * 1024 * 1024);
+    const QByteArray raw = f.read(qint64{8} * 1024 * 1024);
     f.close();
     QJsonParseError err{};
     const QJsonDocument doc = QJsonDocument::fromJson(raw, &err);
@@ -4867,7 +4867,7 @@ void ScreenSessionManager::joinExistingStream(const QString& connectionId,
     }
     models::MultiStreamCreateRequest req;
     req.displayMode = QStringLiteral("attach");
-    req.displayId = targetDisplayId;
+    req.displayId = std::move(targetDisplayId);
     req.audioRoute = QStringLiteral("with_stream");
     req.viewer = buildViewerOffer(connectionId, port);
     wifi_->createScreenStream(connectionId, req, uiAcceptLanguage(),
@@ -4926,7 +4926,7 @@ void ScreenSessionManager::takeOverStream(const QString& connectionId, const QSt
     }
     models::MultiStreamCreateRequest req;
     req.displayMode = QStringLiteral("attach");
-    req.displayId = targetDisplayId;
+    req.displayId = std::move(targetDisplayId);
     req.app = appId;
     req.takeOver = true;
     req.audioRoute = QStringLiteral("with_stream");

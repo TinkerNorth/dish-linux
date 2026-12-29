@@ -1391,8 +1391,8 @@ PhysicalScreenSize computePhysicalScreenSize(int logicalW, int logicalH, double 
     // the even physical mode width/height.
     const bool fractional = std::abs(safeDpr - std::round(safeDpr)) > 1e-3;
     if (fractional) {
-        if ((physW & 1) != 0) { ++physW; }
-        if ((physH & 1) != 0) { ++physH; }
+        if ((physW % 2) != 0) { ++physW; }
+        if ((physH % 2) != 0) { ++physH; }
     }
     return PhysicalScreenSize{physW, physH};
 }
