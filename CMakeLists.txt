@@ -660,8 +660,16 @@ set(DISH_IO_SOURCES
     src/source/system/BackgroundPortal.cpp
     src/source/system/BluetoothRadioProbe.h
     src/source/system/BluetoothRadioProbe.cpp
+    src/source/system/BluetoothRadioSource.h
+    src/source/system/BluetoothRadioSource.cpp
     src/source/system/BluetoothLinkReader.h
     src/source/system/BluetoothLinkReader.cpp
+    src/source/system/DesktopPortalSettings.h
+    src/source/system/DesktopPortalSettings.cpp
+    src/source/system/DesktopSettingsLauncher.h
+    src/source/system/DesktopSettingsLauncher.cpp
+    src/source/system/UdevRuleProbe.h
+    src/source/system/UdevRuleProbe.cpp
     src/source/system/SecretServiceStore.h
     src/source/system/SecretServiceStore.cpp
     src/source/system/SingleInstance.h
@@ -725,6 +733,15 @@ set(DISH_IO_SOURCES
 set(DISH_COMPOSER_SOURCES
     src/composer/ControllerDbCoordinator.h
     src/composer/ControllerDbCoordinator.cpp
+    src/composer/QtTimerScheduler.h
+    src/composer/SlotIdentityTracker.h
+    src/composer/SlotIdentityTracker.cpp
+    src/composer/ApplyBindingCoordinator.h
+    src/composer/ApplyBindingCoordinator.cpp
+    src/composer/CaptureModeCoordinator.h
+    src/composer/CaptureModeCoordinator.cpp
+    src/composer/DiagnosticsSessionCoordinator.h
+    src/composer/DiagnosticsSessionCoordinator.cpp
     src/composer/HostSnapshotCollector.h
     src/composer/HostSnapshotCollector.cpp
     src/composer/ConnectionsComposer.h
@@ -955,7 +972,6 @@ target_link_libraries(dish_app_qml
         Qt6::Gui
         Qt6::DBus
     PRIVATE
-        Qt6::Network
         dish_warnings
         dish_strict
         dish_hardened

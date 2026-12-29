@@ -7,9 +7,9 @@
 
 #include "UI/DishTokens.h"
 #include "UI/Theme.h"
+#include "source/system/DesktopPortalSettings.h"
 
 #include <QColor>
-#include <QDBusVariant>
 #include <QEvent>
 #include <QFont>
 #include <QObject>
@@ -359,7 +359,7 @@ class TokensBridge : public QObject {
     bool screenReaderActive() const { return screenReaderActive_; }
     bool windowVisible() const { return windowVisible_; }
     void setWindowVisible(bool visible);
-    bool portalSubscribed() const { return portalSubscribed_; }
+    bool portalSubscribed() const { return portalWatcher_.subscribed(); }
 
     // Applies a single Settings portal SettingChanged payload directly without
     // issuing a blocking Read. Exposed for unit testing.
@@ -383,10 +383,8 @@ class TokensBridge : public QObject {
   protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
-  private slots:
-    void onPortalSettingChanged(const QString& ns, const QString& key, const QDBusVariant& value);
-
   private:
+    void onPortalSettingChanged(const QString& ns, const QString& key, const QVariant& value);
     void applyCachedDesktopPreferences();
     void applyReducedMotionFromCache();
     void applyScreenReaderFromCache();
@@ -394,7 +392,7 @@ class TokensBridge : public QObject {
     void refreshFontFamilies();
     void recomputeBox();
 
-    bool portalSubscribed_ = false;
+    source::system::DesktopPortalWatcher portalWatcher_;
     MotionPreference motion_;
     bool screenReaderActive_ = false;
     bool windowVisible_ = true;

@@ -7,11 +7,7 @@
 
 #include <QAccessible>
 #include <QCoreApplication>
-#include <QDBusConnection>
-#include <QDBusVariant>
 #include <QGuiApplication>
-#include <QSettings>
-#include <QStandardPaths>
 #include <QVariant>
 
 #include <cmath>
@@ -20,12 +16,6 @@
 namespace dish::chrome {
 
 namespace {
-
-QVariant unwrapVariant(const QDBusVariant& raw) {
-    const QVariant outer = raw.variant();
-    if (outer.canConvert<QDBusVariant>()) { return outer.value<QDBusVariant>().variant(); }
-    return outer;
-}
 
 std::optional<bool> portalAppearanceReducedMotion() {
     return ui::parsePortalReducedMotion(ui::cachedPortalSetting(
@@ -45,11 +35,9 @@ std::optional<bool> portalKdeAnimationsEnabled() {
 }
 
 std::optional<bool> kdeDiskAnimationsEnabled() {
-    const QString config =
-        QStandardPaths::locate(QStandardPaths::GenericConfigLocation, QStringLiteral("kdeglobals"));
-    if (config.isEmpty()) { return std::nullopt; }
-    QSettings globals(config, QSettings::IniFormat);
-    return kdeAnimationsEnabledFor(globals.value(QStringLiteral("KDE/AnimationDurationFactor")));
+    const auto factor = source::system::readKdeDiskAnimationDurationFactor();
+    if (!factor.has_value()) { return std::nullopt; }
+    return *factor > 0.0;
 }
 
 bool probeReducedMotion() {
@@ -73,20 +61,13 @@ bool probeScreenReaderActive(std::optional<bool> gnomePortal) {
 } // namespace
 
 TokensBridge::TokensBridge(QObject* parent)
-    : QObject(parent), motion_(probeReducedMotion()),
-      gnomeScreenReaderEnabled_(portalGnomeScreenReaderEnabled()),
+    : QObject(parent), portalWatcher_(ui::portalDesktopAvailable(), this),
+      motion_(probeReducedMotion()), gnomeScreenReaderEnabled_(portalGnomeScreenReaderEnabled()),
       systemTextScale_(ui::detectSystemTextScale()), sansFamily_(ui::preferredSansFamily()),
       monoFamily_(ui::preferredMonoFamily()), box_(ui::computeBoxMetrics(systemTextScale_)) {
     screenReaderActive_ = probeScreenReaderActive(gnomeScreenReaderEnabled_);
-    QDBusConnection bus = QDBusConnection::sessionBus();
-    if (bus.isConnected() && ui::portalDesktopAvailable()) {
-        const bool connected = bus.connect(
-            QStringLiteral("org.freedesktop.portal.Desktop"),
-            QStringLiteral("/org/freedesktop/portal/desktop"),
-            QStringLiteral("org.freedesktop.portal.Settings"), QStringLiteral("SettingChanged"),
-            this, SLOT(onPortalSettingChanged(QString, QString, QDBusVariant)));
-        portalSubscribed_ = connected;
-    }
+    connect(&portalWatcher_, &source::system::DesktopPortalWatcher::settingChanged, this,
+            &TokensBridge::onPortalSettingChanged);
     if (auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
         app->installEventFilter(this);
     }
@@ -141,7 +122,7 @@ void TokensBridge::applyCachedDesktopPreferences() {
 
 void TokensBridge::refreshDesktopPreferences() {
     applyCachedDesktopPreferences();
-    if (!portalSubscribed_ && ui::portalDesktopAvailable()) {
+    if (!portalWatcher_.subscribed() && ui::portalDesktopAvailable()) {
         ui::refreshPortalSettingsAsync(this, [this]() { applyCachedDesktopPreferences(); });
     }
 }
@@ -214,10 +195,9 @@ void TokensBridge::applyPortalSetting(const QString& ns, const QString& key,
 }
 
 void TokensBridge::onPortalSettingChanged(const QString& ns, const QString& key,
-                                          const QDBusVariant& value) {
-    const QVariant unwrapped = unwrapVariant(value);
-    ui::updateCachedPortalSetting(ns, key, unwrapped);
-    applyPortalSetting(ns, key, unwrapped);
+                                          const QVariant& value) {
+    ui::updateCachedPortalSetting(ns, key, value);
+    applyPortalSetting(ns, key, value);
 }
 
 void TokensBridge::applyReducedMotionFromCache() {

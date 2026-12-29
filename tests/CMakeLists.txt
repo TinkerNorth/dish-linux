@@ -337,6 +337,10 @@ set(DISH_TEST_SOURCES
     test_app_library_coordinator.cpp
     test_audio_video_settings_controller.cpp
     test_stream_command_and_reconciler.cpp
+    test_apply_binding_coordinator.cpp
+    test_capture_mode_coordinator.cpp
+    test_diagnostics_session_coordinator.cpp
+    test_slot_identity_tracker.cpp
     test_multi_stream_session_reducer.cpp
     test_play_overlay_stack.cpp
     test_audio_video_settings_reducer.cpp

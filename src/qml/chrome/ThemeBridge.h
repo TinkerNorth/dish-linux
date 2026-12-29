@@ -7,9 +7,9 @@
 #pragma once
 
 #include "UI/Theme.h"
+#include "source/system/DesktopPortalSettings.h"
 
 #include <QColor>
-#include <QDBusVariant>
 #include <QEvent>
 #include <QObject>
 #include <QString>
@@ -187,7 +187,7 @@ class ThemeBridge : public QObject {
     int shadowOverlayY() const;
     int shadowOverlayBlur() const;
     bool highContrast() const;
-    bool portalSubscribed() const { return portalSubscribed_; }
+    bool portalSubscribed() const { return portalWatcher_.subscribed(); }
 
     // Last pushed system appearance from portal/Qt hints so QmlEntryPoint
     // can apply it without a redundant blocking portal Read.
@@ -212,14 +212,12 @@ class ThemeBridge : public QObject {
   protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
-  private slots:
-    void onPortalSettingChanged(const QString& ns, const QString& key, const QDBusVariant& value);
-
   private:
+    void onPortalSettingChanged(const QString& ns, const QString& key, const QVariant& value);
     void applyCachedDesktopPreferences();
     void updateEffectiveHighContrast();
 
-    bool portalSubscribed_ = false;
+    source::system::DesktopPortalWatcher portalWatcher_;
     std::optional<dish::ui::Appearance> lastSystemAppearance_;
     std::optional<bool> portalContrast_;
     std::optional<bool> gnomeHighContrast_;

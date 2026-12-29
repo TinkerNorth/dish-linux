@@ -29,6 +29,7 @@
 #include "composer/TrayController.h"
 #include "composer/WakeStateComposer.h"
 #include "composer/WakeStateController.h"
+#include "repository/AppFavoritesRepository.h"
 #include "repository/AudioPreferenceRepository.h"
 #include "repository/DeadzoneRepository.h"
 #include "repository/MotionPreferenceRepository.h"
@@ -89,6 +90,7 @@
 #include "source/store/UsbPathPreferenceStore.h"
 #include "source/screen/ScreenControlGateway.h"
 #include "source/system/BackgroundPortal.h"
+#include "source/system/BluetoothRadioSource.h"
 #include "source/system/DiagnosticsHandoff.h"
 #include "source/system/DisplayTopologySource.h"
 #include "source/system/MachineIdentity.h"
@@ -172,6 +174,8 @@ class AppModel : public QObject {
     composer::MultiStreamController* multiStream() { return multiStream_.get(); }
     const composer::MultiStreamController* multiStream() const { return multiStream_.get(); }
     source::StreamQuickSettingsStore* quickSettingsStore() { return &quickSettingsStore_; }
+    repository::IAppFavoritesRepository* appFavoritesRepository() { return &appFavoritesRepo_; }
+    source::system::IBluetoothRadioSource* bluetoothRadio() { return bluetoothRadio_.get(); }
     source::nav::GamepadNavBridge* gamepadNav() { return &gamepadNav_; }
     source::connection::ParallelHostProbe* parallelProbe() { return parallelProbe_.get(); }
 
@@ -771,6 +775,8 @@ class AppModel : public QObject {
     source::ControllerDbPreferenceStore controllerDbPrefs_;
     source::DishNotifications notifications_;
     source::StreamQuickSettingsStore quickSettingsStore_;
+    repository::AppFavoritesRepository appFavoritesRepo_;
+    std::unique_ptr<source::system::IBluetoothRadioSource> bluetoothRadio_;
     source::nav::GamepadNavBridge gamepadNav_;
     std::unique_ptr<source::controllerdb::ControllerDbStore> controllerDbStore_;
     std::unique_ptr<source::controllerdb::HttpControllerDbGateway> controllerDbGateway_;

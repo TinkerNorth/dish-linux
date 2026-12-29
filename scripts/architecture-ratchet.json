@@ -3,11 +3,7 @@
   "allowed_core_qt_files": [],
   "allowed_module_sccs": [],
   "allowed_composer_violations": [],
-  "allowed_qml_io_files": [
-    "src/qml/AppViewModel.cpp",
-    "src/qml/chrome/ThemeBridge.cpp",
-    "src/qml/chrome/TokensBridge.cpp"
-  ],
+  "allowed_qml_io_files": [],
   "allowed_async_raw_this_files": [],
   "allowed_non_ui_tr_counts": {
     "src/Models/Models.h": 3,
@@ -24,8 +20,8 @@
   },
   "file_loc_ratchet": {
     "src/qml/AppShell.qml": 1565,
-    "src/qml/AppViewModel.cpp": 5786,
-    "src/qml/AppViewModel.h": 1439,
+    "src/qml/AppViewModel.cpp": 5406,
+    "src/qml/AppViewModel.h": 1366,
     "src/qml/PlayAudioStreamDrawer.qml": 787,
     "src/qml/PlayCommandOverlay.qml": 749,
     "src/qml/PlayUiController.cpp": 1569,

@@ -3,12 +3,9 @@
 
 #include "repository/AppFavoritesRepository.h"
 
-#include "repository/AppSettings.h"
-
 #include <QSettings>
 #include <QStringList>
 
-#include <algorithm>
 #include <utility>
 
 namespace dish::repository {
@@ -16,28 +13,34 @@ namespace dish::repository {
 AppFavoritesRepository::AppFavoritesRepository(std::shared_ptr<QSettings> settings)
     : settings_(std::move(settings)) {}
 
-QString AppFavoritesRepository::keyFor(const QString& connectionId, const QString& appId) {
-    return connectionId + QLatin1Char('\x1f') + appId;
-}
-
-QSet<QString> AppFavoritesRepository::load() const {
-    auto s = settings_ ? settings_ : makeSettings();
+QSet<QString> AppFavoritesRepository::loadForPc(const QString& connectionId) const {
     QSet<QString> out;
-    const QStringList stored = s->value(QStringLiteral("library/favorites")).toStringList();
-    for (const QString& entry : stored) {
-        if (!entry.isEmpty()) { out.insert(entry); }
+    if (connectionId.isEmpty()) { return out; }
+    const QString key = QStringLiteral("libraryFavorites/%1").arg(connectionId);
+    const QStringList list = settings_ != nullptr
+                                 ? settings_->value(key).toStringList()
+                                 : QSettings(QStringLiteral("TinkerNorth"), QStringLiteral("Dish"))
+                                       .value(key)
+                                       .toStringList();
+    for (const QString& id : list) {
+        if (!id.isEmpty()) { out.insert(id); }
     }
     return out;
 }
 
-void AppFavoritesRepository::save(const QSet<QString>& keys) const {
-    auto s = settings_ ? settings_ : makeSettings();
-    QStringList list;
-    list.reserve(keys.size());
-    for (const QString& entry : keys) { list.append(entry); }
-    std::sort(list.begin(), list.end());
-    s->setValue(QStringLiteral("library/favorites"), list);
-    s->sync();
+void AppFavoritesRepository::saveForPc(const QString& connectionId,
+                                       const QSet<QString>& favs) const {
+    if (connectionId.isEmpty()) { return; }
+    QStringList list(favs.cbegin(), favs.cend());
+    list.sort();
+    const QString key = QStringLiteral("libraryFavorites/%1").arg(connectionId);
+    if (settings_ != nullptr) {
+        settings_->setValue(key, list);
+        settings_->sync();
+        return;
+    }
+    QSettings s(QStringLiteral("TinkerNorth"), QStringLiteral("Dish"));
+    s.setValue(key, list);
 }
 
 } // namespace dish::repository

@@ -64,13 +64,15 @@ class ManualScheduler final : public ports::ITimerScheduler {
             auto it = std::find_if(entries_.begin(), entries_.end(),
                                    [now](const Entry& e) { return e.dueMs <= now; });
             if (it == entries_.end()) { break; }
-            Entry item = std::move(*it);
-            if (item.repeating) {
-                it->dueMs = now + item.intervalMs;
+            std::function<void()> cb;
+            if (it->repeating) {
+                it->dueMs = now + it->intervalMs;
+                cb = it->cb;
             } else {
+                cb = std::move(it->cb);
                 entries_.erase(it);
             }
-            if (item.cb) { item.cb(); }
+            if (cb) { cb(); }
         }
     }
 
