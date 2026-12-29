@@ -405,7 +405,17 @@ Kit.Page {
             visible: Boolean(playContextMenu.cardData.canShowHere)
             height: visible ? implicitHeight : 0
             text: qsTr("Show here")
-            onTriggered: App.showScreenHere(String(playContextMenu.cardData.connectionId || ""))
+            onTriggered: {
+                const cid = String(playContextMenu.cardData.connectionId || "");
+                if (Boolean(playContextMenu.cardData.supportsMultiStream)
+                    && Boolean(playContextMenu.cardData.hasOtherViewer)
+                    && page.shellApi
+                    && typeof page.shellApi.openMultiStreamJoin === "function") {
+                    page.shellApi.openMultiStreamJoin(cid, "");
+                } else {
+                    App.showScreenHere(cid);
+                }
+            }
         }
         MenuItem {
             visible: Boolean(playContextMenu.cardData.showSoundHere)
@@ -427,7 +437,12 @@ Kit.Page {
                      && Boolean(playContextMenu.cardData.actionsEnabled)
             height: visible ? implicitHeight : 0
             text: qsTr("Stop")
-            onTriggered: App.stopScreen(String(playContextMenu.cardData.connectionId || ""))
+            onTriggered: {
+                if (Boolean(playContextMenu.cardData.showingHere))
+                    App.leavePlaySurface();
+                else
+                    App.stopScreen(String(playContextMenu.cardData.connectionId || ""));
+            }
         }
     }
 

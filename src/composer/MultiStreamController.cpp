@@ -1185,6 +1185,10 @@ void MultiStreamController::onLiveSettingsChanged(
                 patch.soundStrategy = QString::fromLatin1(
                     dish::screen::soundStrategyWireToken(after.effective.soundStrategy).data());
             }
+            if (after.effective.sessionMode != before.effective.sessionMode) {
+                patch.sessionMode = QString::fromLatin1(
+                    dish::screen::sessionModeWireToken(after.effective.sessionMode).data());
+            }
             const bool expectPill = path != dish::screen::LiveReconfigurePath::FastPath1;
             if (expectPill) {
                 settings_.beginReconfigure(path == dish::screen::LiveReconfigurePath::FastPath3
@@ -1377,17 +1381,29 @@ void MultiStreamController::toggleSoundHere(const QString& connectionId) {
 
 void MultiStreamController::setSoundRoute(const QString& connectionId, const QString& route) {
     if (connectionId.isEmpty()) { return; }
-    // Protocol v8 4-mode audio routing (with_stream | device_only | pc_only | both | off).
+    // Normalize canonical Protocol v8 audio route tokens:
+    //   "with_stream" | "device_only" | "pc_only" | "both" | "off"
+    const QString v8Route =
+        (route == QLatin1String("picture"))
+            ? QStringLiteral("with_stream")
+            : (route == QLatin1String("self")
+                   ? QStringLiteral("device_only")
+                   : (route == QLatin1String("none") ? QStringLiteral("off") : route));
+    const bool isV8Route = v8Route == QLatin1String("with_stream") ||
+                           v8Route == QLatin1String("device_only") ||
+                           v8Route == QLatin1String("pc_only") ||
+                           v8Route == QLatin1String("both") || v8Route == QLatin1String("off");
+
+    // Protocol v8 4-mode audio routing via PATCH /api/screen/streams/:id.
     const auto recIt = records_.find(connectionId);
     if (supportsMultiStream(connectionId) && recIt != records_.end() &&
-        !recIt->activeMultiStreamId.isEmpty() && wifi_ != nullptr &&
-        (route == QLatin1String("with_stream") || route == QLatin1String("device_only") ||
-         route == QLatin1String("pc_only") || route == QLatin1String("both") ||
-         route == QLatin1String("off"))) {
-        recIt->mutedLocally = (route == QLatin1String("off") || route == QLatin1String("pc_only"));
+        !recIt->activeMultiStreamId.isEmpty() && wifi_ != nullptr && isV8Route) {
+        recIt->mutedLocally =
+            (v8Route == QLatin1String("off") || v8Route == QLatin1String("pc_only"));
+        recIt->activeMultiStreamAudioRoute = v8Route;
         media_.setUserLocalSoundMuted(false);
         models::MultiStreamPatchRequest patch;
-        patch.audioRoute = route;
+        patch.audioRoute = v8Route;
         wifi_->patchScreenStream(connectionId, recIt->activeMultiStreamId, patch,
                                  uiAcceptLanguage(),
                                  [this, connectionId](const models::MultiStreamResponseDto&) {
@@ -1399,11 +1415,11 @@ void MultiStreamController::setSoundRoute(const QString& connectionId, const QSt
 
     const auto snap = buildSnapshot(connectionId);
     const QString legacyRoute =
-        (route == QLatin1String("with_stream"))
+        (v8Route == QLatin1String("with_stream") || v8Route == QLatin1String("both"))
             ? QStringLiteral("picture")
-            : ((route == QLatin1String("device_only") || route == QLatin1String("both"))
+            : ((v8Route == QLatin1String("device_only"))
                    ? QStringLiteral("self")
-                   : ((route == QLatin1String("off") || route == QLatin1String("pc_only"))
+                   : ((v8Route == QLatin1String("off") || v8Route == QLatin1String("pc_only"))
                           ? QStringLiteral("none")
                           : route));
     if (legacyRoute == QLatin1String("self")) {
@@ -1856,6 +1872,8 @@ void MultiStreamController::takeOverStream(const QString& connectionId, const QS
             }
         }
     }
+    const auto resolved =
+        settings_.resolvedStreamSettingsFor(connectionId, appId, /*includeLive=*/false);
     models::MultiStreamCreateRequest req;
     req.displayMode = QStringLiteral("attach");
     req.displayId = std::move(targetDisplayId);
@@ -1863,6 +1881,8 @@ void MultiStreamController::takeOverStream(const QString& connectionId, const QS
     req.takeOver = true;
     req.audioRoute = QStringLiteral("with_stream");
     req.viewer = settings_.buildViewerOffer(connectionId, port, media_.viewerIdentity().saltHex());
+    req.quickSettings = AudioVideoSettingsController::serializeQuickSettingsJson(
+        resolved, resolved.display.chroma444Supported);
     wifi_->createScreenStream(connectionId, req, uiAcceptLanguage(),
                               [this, connectionId](const models::MultiStreamResponseDto& resp) {
                                   applyMultiStreamResponse(connectionId, resp);
@@ -2542,7 +2562,18 @@ ActivePlayView MultiStreamController::activePlayView() const {
         const auto& st = rec->lastState;
         out.audioPlace = st.audio.on;
         out.audioCastName = st.audio.name;
-        if (!st.audio.route.isEmpty()) { out.audioRoute = st.audio.route; }
+        if (!st.audio.route.isEmpty()) {
+            out.audioRoute = (st.audio.route == QLatin1String("picture"))
+                                 ? QStringLiteral("with_stream")
+                                 : (st.audio.route == QLatin1String("none")
+                                        ? QStringLiteral("off")
+                                        : (st.audio.route == QLatin1String("device")
+                                               ? QStringLiteral("device_only")
+                                               : st.audio.route));
+        }
+        if (rec->supportsMultiStream && !rec->activeMultiStreamAudioRoute.isEmpty()) {
+            out.audioRoute = rec->activeMultiStreamAudioRoute;
+        }
         if (st.stream.has_value()) {
             if (st.stream->audio.has_value()) {
                 const auto& aud = *st.stream->audio;

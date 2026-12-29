@@ -615,6 +615,7 @@ struct MultiStreamPatchRequest {
     std::optional<QString> displayId;
     std::optional<QString> audioRoute; // "with_stream" | "device_only" | "pc_only" | "both" | "off"
     std::optional<QString> soundStrategy;
+    std::optional<QString> sessionMode; // "auto" | "game" | "desktop"
     std::optional<QJsonObject> quickSettings;
 
     QJsonObject toJson() const;

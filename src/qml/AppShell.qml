@@ -184,15 +184,12 @@ Item {
         contentStack.push(Qt.resolvedUrl(url), props || {});
     }
 
-    // Always lands on Home's stack: the wizard's result is a Home row, so
-    // popping it must never strand the user in Settings.
+    // NAV-LIN-9: push onto the active stack without switching tabs up front so
+    // cancelling returns cleanly to Settings / Controllers / Connections.
+    // Completing the wizard navigates to Home (SetupWizardPage.onApplyDone).
     function openSetupWizard(slotId) {
-        shell.selectDestination(0);
-        Qt.callLater(function () {
-            contentStack.push(Qt.resolvedUrl("wizard/SetupWizardPage.qml"),
-                              { seedSlotId: slotId || "" });
-            shell.currentTitle = qsTr("Set up Dish");
-        });
+        shell.pushDetail("wizard/SetupWizardPage.qml", qsTr("Set up Dish"),
+                         { seedSlotId: slotId || "" });
     }
 
     // Read optional page declarations through `_cur` (`var`) so qmllint's

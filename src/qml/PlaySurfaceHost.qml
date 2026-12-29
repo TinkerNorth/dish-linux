@@ -83,8 +83,6 @@ FocusScope {
         const eff = App.play.handleBack(source, host.isFullScreen);
         if (eff === "exitFullScreen")
             host.toggleFullscreenRequested();
-        else if (eff === "poppedToOverlay")
-            commandOverlay.focusControl(App.play.consumePendingOverlayFocus());
         else if (eff === "poppedToVideo")
             host.forceActiveFocus(Qt.OtherFocusReason);
     }
@@ -149,7 +147,10 @@ FocusScope {
 
         if (App.play.commandOverlayInteractive) {
             const tok = App.play.consumePendingOverlayFocus();
-            commandOverlay.focusControl(tok);
+            Qt.callLater(function () {
+                if (App.play.commandOverlayInteractive)
+                    commandOverlay.focusControl(tok);
+            });
         }
     }
 
@@ -294,9 +295,7 @@ FocusScope {
             if (App.pointerLocked)
                 return;
             if (App.play.activeSubDrawer !== "none" || App.play.specialKeysMenuOpen) {
-                const eff = App.play.handlePictureClick(false);
-                if (eff === "poppedToOverlay")
-                    commandOverlay.focusControl(App.play.consumePendingOverlayFocus());
+                App.play.handlePictureClick(false);
             } else if (App.play.commandOverlayOpen) {
                 App.play.dismissAll(true);
             } else {

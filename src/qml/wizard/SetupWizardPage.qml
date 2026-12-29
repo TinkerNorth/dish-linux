@@ -321,7 +321,10 @@ Kit.Page {
         }
         wizard.notify(qsTr("Controller bound. %1 is live on %2.")
                         .arg(wizard.draft.padName).arg(wizard.draft.hostName), "success");
-        wizard.leaveNow();
+        if (wizard.shellApi && typeof wizard.shellApi.selectDestination === "function")
+            wizard.shellApi.selectDestination(0);
+        else
+            wizard.leaveNow();
     }
 
     function refreshPadPresence() {

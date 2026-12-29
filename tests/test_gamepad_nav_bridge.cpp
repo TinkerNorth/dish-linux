@@ -49,25 +49,30 @@ TEST_CASE("HandheldEnvironment: autoHandheld requires cliHandheldFlag or Gamesco
           "[reducer][handheld][regression]") {
     using namespace dish::reducer;
 
-    // 1366x768 laptop with SteamDeck=1 env var but NOT Gamescope MUST stay Desktop!
-    HandheldEnvSignals laptop{};
+    // 1366x768 laptop with STEAM_DECK=1 and built-in pad outside Gamescope MUST stay Desktop!
+    HandheldSignals laptop{};
     laptop.steamDeckEnv = true;
     laptop.compactPrimaryDisplay = true;
-    laptop.hasHostBuiltInController = true;
+    laptop.builtInHandheldPad = true;
     const auto laptopVerdict = evaluateHandheldMode(UiLayoutPreference::Auto, laptop);
     CHECK_FALSE(laptopVerdict.handheldMode);
     CHECK_FALSE(laptopVerdict.singleWindowPlay);
 
-    // Inside Gamescope -> auto-enables Handheld & single-window Play.
-    HandheldEnvSignals deck{};
-    deck.gamescopeEnv = true;
-    const auto deckVerdict = evaluateHandheldMode(UiLayoutPreference::Auto, deck);
+    // Inside Gamescope Wayland -> auto-enables Handheld & single-window Play.
+    HandheldSignals deckWayland{};
+    deckWayland.gamescopeWayland = true;
+    const auto deckVerdict = evaluateHandheldMode(UiLayoutPreference::Auto, deckWayland);
     CHECK(deckVerdict.insideGamescope);
     CHECK(deckVerdict.handheldMode);
     CHECK(deckVerdict.singleWindowPlay);
 
+    // Inside Gamescope Desktop session -> auto-enables Handheld & single-window Play.
+    HandheldSignals deckDesktop{};
+    deckDesktop.gamescopeDesktop = true;
+    CHECK(evaluateHandheldMode(UiLayoutPreference::Auto, deckDesktop).handheldMode);
+
     // Explicit --handheld CLI flag -> enables Handheld.
-    HandheldEnvSignals cli{};
+    HandheldSignals cli{};
     cli.cliHandheldFlag = true;
     CHECK(evaluateHandheldMode(UiLayoutPreference::Auto, cli).handheldMode);
 }

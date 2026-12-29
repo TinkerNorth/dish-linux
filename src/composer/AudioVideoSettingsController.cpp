@@ -174,12 +174,13 @@ void AudioVideoSettingsController::refreshAudioOutputProbeAsync() {
         QMetaObject::invokeMethod(
             this,
             [selfPtr, ch, desc]() {
-                if (selfPtr == nullptr) { return; }
+                auto* const self = selfPtr.data();
+                if (self == nullptr) { return; }
                 const bool changed =
-                    selfPtr->probedAudioChannels_ != ch || selfPtr->probedAudioOutputName_ != desc;
-                selfPtr->probedAudioChannels_ = ch;
-                selfPtr->probedAudioOutputName_ = desc;
-                if (changed) { Q_EMIT selfPtr->streamSettingsChanged(); }
+                    self->probedAudioChannels_ != ch || self->probedAudioOutputName_ != desc;
+                self->probedAudioChannels_ = ch;
+                self->probedAudioOutputName_ = desc;
+                if (changed) { Q_EMIT self->streamSettingsChanged(); }
             },
             Qt::QueuedConnection);
     });

@@ -52,7 +52,8 @@ bool waitForDone(bool& done, int timeoutMs = 6000) {
 
 } // namespace
 
-TEST_CASE("Live Satellite E2E: unauthenticated host probe & capabilities", "[e2e][live-satellite]") {
+TEST_CASE("Live Satellite E2E: unauthenticated host probe & capabilities",
+          "[e2e][live-satellite]") {
     const QString host = envOrEmpty("DISH_E2E_HOST");
     if (host.isEmpty()) { SKIP("DISH_E2E_HOST not set; skipping live Satellite E2E suite"); }
     const int port = envIntOr("DISH_E2E_PORT", 9443);

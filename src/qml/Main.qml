@@ -267,8 +267,7 @@ ApplicationWindow {
         TapHandler {
             acceptedButtons: Qt.BackButton
             enabled: appRoot.depth === 1 && !App.playSurfaceOpen
-                     && shell.backVisible && shell.focusInShell
-            onTapped: shell.requestNavigation(function () { shell.navigateBack(); })
+            onTapped: shell.handleBack()
         }
 
         initialItem: AppShell { id: shell }

@@ -77,6 +77,7 @@ class Handovers {
 TEST_CASE("an idle pad's battery sweeps hand the GUI no new device list", "[sdl-bridge][devices]") {
     dish::input::GamepadInputProcessor processor;
     dish::input::SDLGamepadBridge bridge(&processor);
+    bridge.setAllowSdlVirtualDevicesForTest(true);
     SDL_GetTicks64();
     bridge.start();
     REQUIRE(hp::pumpUntil([&] { return bridge.sdlReady(); }));
@@ -108,6 +109,7 @@ TEST_CASE("SDLGamepadBridge drops out of high-rate pumping when idle or suppress
           "[sdl-bridge][pacing]") {
     dish::input::GamepadInputProcessor processor;
     dish::input::SDLGamepadBridge bridge(&processor);
+    bridge.setAllowSdlVirtualDevicesForTest(true);
     SDL_GetTicks64();
     bridge.start();
     REQUIRE(hp::pumpUntil([&] { return bridge.sdlReady(); }));
@@ -152,5 +154,24 @@ TEST_CASE("SDLGamepadBridge drops out of high-rate pumping when idle or suppress
 
     pad.reset();
     REQUIRE(hp::pumpUntil([&] { return listed(bridge.devices(), padId) == 0; }));
+    bridge.stop();
+}
+
+TEST_CASE("SDLGamepadBridge rejects SDL_JoystickIsVirtual devices by default in production",
+          "[sdl-bridge][virtual-pad][regression]") {
+    dish::input::GamepadInputProcessor processor;
+    dish::input::SDLGamepadBridge bridge(&processor);
+    SDL_GetTicks64();
+    bridge.start();
+    REQUIRE(hp::pumpUntil([&] { return bridge.sdlReady(); }));
+
+    std::optional<hp::VirtualPad> pad;
+    pad.emplace("Default rejected virtual pad");
+    REQUIRE(pad->ok());
+    const QString padId = pad->deviceId();
+    pumpFor(150);
+    CHECK(listed(bridge.devices(), padId) == 0);
+
+    pad.reset();
     bridge.stop();
 }

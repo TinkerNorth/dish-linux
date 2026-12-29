@@ -998,7 +998,17 @@ Kit.Page {
                                     variant: String(page.screenSection.currentShowOn || "") === "self"
                                              ? Kit.DishButton.Primary : Kit.DishButton.Outline
                                     text: qsTr("This PC")
-                                    onClicked: App.showScreenHere(page.connectionId)
+                                    onClicked: {
+                                        const ms = page.screenSection.multiStream || {};
+                                        if (page.screenSection.supportsMultiStream === true
+                                            && Boolean(ms.hasOtherViewer)
+                                            && page.shellApi
+                                            && typeof page.shellApi.openMultiStreamJoin === "function") {
+                                            page.shellApi.openMultiStreamJoin(page.connectionId, "");
+                                        } else {
+                                            App.showScreenHere(page.connectionId);
+                                        }
+                                    }
                                 }
 
                                 Repeater {
@@ -1379,10 +1389,17 @@ Kit.Page {
         id: closeAppConfirm
         eyebrow: qsTr("Screen and sound")
         heading: qsTr("Close %1?").arg(page.pendingCloseAppName)
-        bodyText: qsTr("The PC asks the app to close. Anything not saved in the app may be lost.")
-                  + (page.pendingCloseAppCurrent
-                     ? "\n" + qsTr("The picture stops on every device when it has closed.")
-                     : "")
+        bodyText: {
+            const ms = page.screenSection.multiStream || {};
+            const vc = Number(ms.activeViewerCount || 0);
+            if (vc > 1)
+                return qsTr("Closes %1 for all %n viewers. Unsaved progress may be lost.", "", vc)
+                    .arg(page.pendingCloseAppName);
+            return qsTr("The PC asks the app to close. Anything not saved in the app may be lost.")
+                   + (page.pendingCloseAppCurrent
+                      ? "\n" + qsTr("The picture stops on every device when it has closed.")
+                      : "");
+        }
         acceptText: qsTr("Close app")
         rejectText: qsTr("Cancel")
         destructiveAccept: true

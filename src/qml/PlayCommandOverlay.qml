@@ -67,7 +67,7 @@ FocusScope {
 
     readonly property string diagnosticText: {
         if (overlay.diagnosticToken === "mediaBlocked")
-            return qsTr("Video packets are not arriving on UDP 9880. Check firewall rules on this device and your PC.");
+            return qsTr("Video packets are not arriving. Check firewall rules on this device and your PC.");
         if (overlay.diagnosticToken === "congestion")
             return qsTr("Network congestion is affecting stream smoothness.");
         if (overlay.diagnosticToken === "swDecode")

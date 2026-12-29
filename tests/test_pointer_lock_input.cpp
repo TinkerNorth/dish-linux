@@ -22,8 +22,9 @@ TEST_CASE("LinuxPointerLock: XCB XInput2 XI_RawMotion 36-byte header & FP3232 de
     // Build a synthetic XCB xcb_input_raw_motion_event_t:
     //   0: response_type = 35 (XCB_GE_GENERIC)
     //   1: extension = 131 (XInputExtension opcode)
+    //   4..7: length = extraWords = 9 ((72 - 36) / 4 = 9 words)
     //   8..9: event_type = 17 (XI_RawMotion)
-    //   28..29: valuators_len = 1 (one 32-bit mask word)
+    //   22..23: valuators_len = 1 (one 32-bit mask word)
     //   32..35: XCB full_sequence (inserted by libxcb!)
     //   36..39: valuator_mask[0] = 0x03 (axes 0 & 1 present)
     //   40..55: axisvalues[2] (accelerated — skipped)
@@ -31,10 +32,12 @@ TEST_CASE("LinuxPointerLock: XCB XInput2 XI_RawMotion 36-byte header & FP3232 de
     std::array<std::uint8_t, 80> buf{};
     buf[0] = 35U;
     buf[1] = 131U;
+    const std::uint32_t extraWords = 9U;
+    std::memcpy(buf.data() + 4U, &extraWords, sizeof(extraWords));
     const std::uint16_t evType = 17U;
     std::memcpy(buf.data() + 8U, &evType, sizeof(evType));
     const std::uint16_t valLen = 1U;
-    std::memcpy(buf.data() + 28U, &valLen, sizeof(valLen));
+    std::memcpy(buf.data() + 22U, &valLen, sizeof(valLen));
     const std::uint32_t maskWord = 0x03U;
     std::memcpy(buf.data() + 36U, &maskWord, sizeof(maskWord));
 

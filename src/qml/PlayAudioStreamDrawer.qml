@@ -498,7 +498,7 @@ FocusScope {
                             activeState: true
                             onClicked: {
                                 if (drawer.pcId.length > 0)
-                                    App.setScreenSoundRoute(drawer.pcId, "picture");
+                                    App.setScreenSoundRoute(drawer.pcId, "with_stream");
                             }
                         }
                         Flow {
@@ -508,13 +508,13 @@ FocusScope {
                                 objectName: "audioStreamRouteDeviceOnly"
                                 text: qsTr("This device only")
                                 enabled: drawer.hostSoundSupported
-                                activeState: drawer.audioRoute !== "none"
-                                             && drawer.audioRoute !== "pc_only"
-                                             && drawer.audioRoute !== "both"
+                                activeState: (drawer.audioRoute === "with_stream"
+                                              || drawer.audioRoute === "device_only"
+                                              || drawer.audioRoute === "picture")
                                              && drawer.selectedSoundStrategy !== "loopback_shared"
                                 onClicked: {
                                     if (drawer.pcId.length > 0)
-                                        App.setScreenSoundRoute(drawer.pcId, "picture");
+                                        App.setScreenSoundRoute(drawer.pcId, "with_stream");
                                     if (!drawer.soundStrategyLockedByHost
                                         && drawer.selectedSoundStrategy === "loopback_shared")
                                         drawer.updateSetting({ soundStrategy: "virtual_sink" });
@@ -525,12 +525,14 @@ FocusScope {
                                 text: qsTr("Here + PC speakers")
                                 enabled: drawer.hostSoundSupported && !drawer.soundStrategyLockedByHost
                                 activeState: drawer.audioRoute === "both"
-                                             || (drawer.audioRoute !== "none"
+                                             || ((drawer.audioRoute === "with_stream"
+                                                  || drawer.audioRoute === "picture")
                                                  && drawer.selectedSoundStrategy === "loopback_shared")
                                 onClicked: {
                                     if (drawer.pcId.length > 0)
-                                        App.setScreenSoundRoute(drawer.pcId, "picture");
-                                    drawer.updateSetting({ soundStrategy: "loopback_shared" });
+                                        App.setScreenSoundRoute(drawer.pcId, "both");
+                                    if (!drawer.soundStrategyLockedByHost)
+                                        drawer.updateSetting({ soundStrategy: "loopback_shared" });
                                 }
                             }
                             PillChoice {
@@ -540,17 +542,17 @@ FocusScope {
                                 activeState: drawer.audioRoute === "pc_only"
                                 onClicked: {
                                     if (drawer.pcId.length > 0)
-                                        App.setScreenSoundRoute(drawer.pcId, "none");
+                                        App.setScreenSoundRoute(drawer.pcId, "pc_only");
                                 }
                             }
                             PillChoice {
                                 objectName: "audioStreamRouteOff"
                                 text: qsTr("Off")
                                 enabled: drawer.hostSoundSupported
-                                activeState: drawer.audioRoute === "none"
+                                activeState: drawer.audioRoute === "off" || drawer.audioRoute === "none"
                                 onClicked: {
                                     if (drawer.pcId.length > 0)
-                                        App.setScreenSoundRoute(drawer.pcId, "none");
+                                        App.setScreenSoundRoute(drawer.pcId, "off");
                                 }
                             }
                         }

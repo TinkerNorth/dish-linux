@@ -5952,6 +5952,14 @@
         <source>Join stream</source>
         <translation>Pridruži se prijenosu</translation>
     </message>
+    <message numerus="yes">
+        <source>Closes %1 for all %n viewers. Unsaved progress may be lost.</source>
+        <translation>
+            <numerusform>Zatvara %1 za %n gledaoca. Nesačuvani napredak može biti izgubljen.</numerusform>
+            <numerusform>Zatvara %1 za sva %n gledaoca. Nesačuvani napredak može biti izgubljen.</numerusform>
+            <numerusform>Zatvara %1 za svih %n gledalaca. Nesačuvani napredak može biti izgubljen.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>PlayAudioStreamDrawer</name>
@@ -6250,10 +6258,6 @@
         <translation>Zvuk na drugom uređaju</translation>
     </message>
     <message>
-        <source>Video packets are not arriving on UDP 9880. Check firewall rules on this device and your PC.</source>
-        <translation>Video paketi ne stižu na UDP 9880. Provjerite pravila zaštitnog zida na ovom uređaju i vašem računaru.</translation>
-    </message>
-    <message>
         <source>Network congestion is affecting stream smoothness.</source>
         <translation>Zagušenje mreže utiče na glatkoću prijenosa.</translation>
     </message>
@@ -6412,6 +6416,10 @@
     <message>
         <source>Video stream</source>
         <translation>Video prijenos</translation>
+    </message>
+    <message>
+        <source>Video packets are not arriving. Check firewall rules on this device and your PC.</source>
+        <translation>Video paketi ne stižu. Provjerite pravila vatrozida na ovom uređaju i na vašem računaru.</translation>
     </message>
 </context>
 <context>

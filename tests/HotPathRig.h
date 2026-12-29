@@ -552,6 +552,7 @@ class HotPathRig {
           router_(SlotRouter::Dependencies{hub_.get(), manager_.get(), &processor_, &bridge_,
                                            &usbManager_, &motionEnabledStore_, &rumbleEnabledStore_,
                                            &featureSettings_, &speakerEngine_}) {
+        bridge_.setAllowSdlVirtualDevicesForTest(true);
         rest_.respond = answerRest;
         for (int i = 0; i < sessions; ++i) {
             satellites_.push_back(std::make_unique<LoopbackSatellite>(sessionKey_, handlerFor(i)));

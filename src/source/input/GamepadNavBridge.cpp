@@ -125,7 +125,7 @@ bool GamepadNavBridge::sdlInterceptThunk(void* ctx, std::uint16_t buttons, std::
 }
 
 void GamepadNavBridge::signalWake() noexcept {
-    if (wakeFd_ >= 0 && !wakeSignalled_.exchange(true, std::memory_order_acq_rel)) {
+    if (wakeFd_ >= 0 && !wakeSignalled_.exchange(true, std::memory_order_seq_cst)) {
         screen::signalWakeFd(wakeFd_);
     }
 }
@@ -133,7 +133,7 @@ void GamepadNavBridge::signalWake() noexcept {
 void GamepadNavBridge::postEvent(NavEventKind kind) noexcept {
     const auto bit = static_cast<std::uint32_t>(kind);
     if (bit == 0U || bit >= 32U) { return; }
-    pendingEvents_.fetch_or(std::uint32_t{1U} << bit, std::memory_order_acq_rel);
+    pendingEvents_.fetch_or(std::uint32_t{1U} << bit, std::memory_order_seq_cst);
     signalWake();
 }
 
@@ -149,9 +149,9 @@ void GamepadNavBridge::dispatchKeyToFocusedWindow(int qtKey) {
 
 void GamepadNavBridge::drainPendingEvents() {
     if (wakeFd_ >= 0) { screen::drainWakeFd(wakeFd_); }
-    wakeSignalled_.store(false, std::memory_order_release);
+    wakeSignalled_.store(false, std::memory_order_seq_cst);
 
-    const std::uint32_t bits = pendingEvents_.exchange(0U, std::memory_order_acq_rel);
+    const std::uint32_t bits = pendingEvents_.exchange(0U, std::memory_order_seq_cst);
     for (std::uint32_t b = 1U; b <= static_cast<std::uint32_t>(NavEventKind::OskRequested); ++b) {
         if ((bits & (std::uint32_t{1U} << b)) == 0U) { continue; }
         switch (static_cast<NavEventKind>(b)) {

@@ -9,8 +9,10 @@
 #include "source/screen/ScreenAudioOutput.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <opus.h>
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 
@@ -163,4 +165,44 @@ TEST_CASE("SoundDecoder: live 2.0 <-> 5.1 <-> 7.1 bank switch, 960-frame scratch
         Policy::RecoverOrStop, false));
     CHECK_FALSE(dish::source::screen::ScreenAudioOutput::shouldSetDontReconnect(
         Policy::AlwaysRecover, true));
+}
+
+TEST_CASE("SoundDecoder: decodes real libopus 10 ms (480-frame) and 20 ms (960-frame) packets "
+          "(ERR-WIRE-20)",
+          "[screen][audio][d110][opus]") {
+    int err = OPUS_OK;
+    OpusEncoder* enc = opus_encoder_create(static_cast<opus_int32>(kSoundRateHz), 2,
+                                           OPUS_APPLICATION_RESTRICTED_LOWDELAY, &err);
+    REQUIRE(enc != nullptr);
+    REQUIRE(err == OPUS_OK);
+
+    for (const std::size_t frameCount : {std::size_t{480U}, std::size_t{960U}}) {
+        PlaybackBuffer pb(2U);
+        SoundDecoder dec(pb, 2U);
+        REQUIRE(dec.isReady());
+
+        std::array<std::int16_t, 960U * 2U> pcmIn{};
+        for (std::size_t f = 0U; f < frameCount; ++f) {
+            const double t = static_cast<double>(f) / static_cast<double>(kSoundRateHz);
+            const auto sample =
+                static_cast<std::int16_t>(10000.0 * std::sin(2.0 * 3.141592653589793 * 440.0 * t));
+            pcmIn[f * 2U] = sample;
+            pcmIn[(f * 2U) + 1U] = sample;
+        }
+        std::array<std::uint8_t, 512U> encoded{};
+        const int encLen = opus_encode(enc, pcmIn.data(), static_cast<int>(frameCount),
+                                       encoded.data(), static_cast<opus_int32>(encoded.size()));
+        REQUIRE(encLen > 0);
+
+        SoundPacket pkt{};
+        pkt.seq = 1U;
+        pkt.sendTimeUs = 20000U;
+        pkt.channels = 2U;
+        pkt.primaryBytes = static_cast<std::uint16_t>(encLen);
+        std::memcpy(pkt.bytes.data(), encoded.data(), static_cast<std::size_t>(encLen));
+        dec.take(pkt);
+        CHECK(pb.waitingFrames() == frameCount);
+    }
+
+    opus_encoder_destroy(enc);
 }

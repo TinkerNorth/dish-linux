@@ -11,9 +11,7 @@
 
 #pragma once
 
-#include <cctype>
 #include <cstdint>
-#include <string>
 #include <string_view>
 
 namespace dish::input {
@@ -22,32 +20,36 @@ inline constexpr int kValveVendorId = 0x28DE;
 inline constexpr int kSteamVirtualGamepadPid = 0x11FF;
 inline constexpr int kSteamDeckNeptunePid = 0x1205;
 
-inline std::string asciiLowerView(std::string_view s) {
-    std::string out;
-    out.reserve(s.size());
-    for (const char c : s) {
-        out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
-    }
-    return out;
-}
-
-inline bool startsWithCaseInsensitive(std::string_view haystack, std::string_view prefix) {
+inline bool startsWithCaseInsensitive(std::string_view haystack, std::string_view prefix) noexcept {
     if (haystack.size() < prefix.size()) { return false; }
     for (std::size_t i = 0U; i < prefix.size(); ++i) {
-        if (std::tolower(static_cast<unsigned char>(haystack[i])) !=
-            std::tolower(static_cast<unsigned char>(prefix[i]))) {
-            return false;
-        }
+        auto a = static_cast<unsigned char>(haystack[i]);
+        auto b = static_cast<unsigned char>(prefix[i]);
+        if (a >= 'A' && a <= 'Z') { a = static_cast<unsigned char>(a + 32U); }
+        if (b >= 'A' && b <= 'Z') { b = static_cast<unsigned char>(b + 32U); }
+        if (a != b) { return false; }
     }
     return true;
 }
 
-inline bool containsCaseInsensitive(std::string_view haystack, std::string_view needle) {
+inline bool containsCaseInsensitive(std::string_view haystack, std::string_view needle) noexcept {
     if (needle.empty()) { return true; }
     if (haystack.size() < needle.size()) { return false; }
-    const std::string h = asciiLowerView(haystack);
-    const std::string n = asciiLowerView(needle);
-    return h.find(n) != std::string::npos;
+    for (std::size_t i = 0U; i + needle.size() <= haystack.size(); ++i) {
+        bool match = true;
+        for (std::size_t j = 0U; j < needle.size(); ++j) {
+            auto a = static_cast<unsigned char>(haystack[i + j]);
+            auto b = static_cast<unsigned char>(needle[j]);
+            if (a >= 'A' && a <= 'Z') { a = static_cast<unsigned char>(a + 32U); }
+            if (b >= 'A' && b <= 'Z') { b = static_cast<unsigned char>(b + 32U); }
+            if (a != b) {
+                match = false;
+                break;
+            }
+        }
+        if (match) { return true; }
+    }
+    return false;
 }
 
 // Unconditional loopback / virtual driver names.

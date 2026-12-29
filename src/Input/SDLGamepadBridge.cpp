@@ -24,7 +24,9 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -341,10 +343,32 @@ void SDLGamepadBridge::adoptInputs() {
     }
 }
 
+std::string readEvdevSysfsPhys(std::string_view devPath) {
+    constexpr std::string_view kPrefix = "/dev/input/event";
+    if (!devPath.starts_with(kPrefix) || devPath.size() <= kPrefix.size()) { return {}; }
+    const std::string_view node = devPath.substr(std::string_view("/dev/input/").size());
+    std::string sysfsPath = "/sys/class/input/";
+    sysfsPath.append(node);
+    sysfsPath.append("/device/phys");
+    std::FILE* f = std::fopen(sysfsPath.c_str(), "r");
+    if (f == nullptr) { return {}; }
+    std::array<char, 128> buf{};
+    const std::size_t n = std::fread(buf.data(), 1U, buf.size() - 1U, f);
+    std::fclose(f);
+    std::size_t len = n;
+    while (len > 0U && (buf[len - 1U] == '\n' || buf[len - 1U] == '\r' || buf[len - 1U] == ' ')) {
+        --len;
+    }
+    return std::string(buf.data(), len);
+}
+
 bool SDLGamepadBridge::shouldRejectSdlDevice(int deviceIndex, int vid, int pid, const char* name,
                                              const char* devPath) const {
 #if SDL_VERSION_ATLEAST(2, 0, 14)
-    if (SDL_JoystickIsVirtual(deviceIndex) == SDL_TRUE) { return true; }
+    if (!allowSdlVirtualForTest_.load(std::memory_order_acquire) &&
+        SDL_JoystickIsVirtual(deviceIndex) == SDL_TRUE) {
+        return true;
+    }
 #else
     static_cast<void>(deviceIndex);
 #endif
@@ -353,6 +377,10 @@ bool SDLGamepadBridge::shouldRejectSdlDevice(int deviceIndex, int vid, int pid, 
         devPath != nullptr ? std::string_view(devPath) : std::string_view{};
     if (isLoopbackOrVirtualPadName(nameView)) { return true; }
     if (isVirtualLinuxPhys(pathView)) { return true; }
+    if (const std::string sysfsPhys = readEvdevSysfsPhys(pathView);
+        !sysfsPhys.empty() && isVirtualLinuxPhys(sysfsPhys)) {
+        return true;
+    }
     if (isSteamVirtualGamepad(vid, pid, nameView)) {
         bool neptuneOpen = false;
         bool anyPhysicalOpen = false;
@@ -361,8 +389,10 @@ bool SDLGamepadBridge::shouldRejectSdlDevice(int deviceIndex, int vid, int pid, 
             if (p.device.vendorId == kValveVendorId && p.device.productId == kSteamDeckNeptunePid) {
                 neptuneOpen = true;
             }
-            if (!isSteamVirtualGamepad(p.device.vendorId, p.device.productId,
-                                       p.device.name.toStdString())) {
+            const QByteArray pUtf8 = p.device.name.toUtf8();
+            if (!isSteamVirtualGamepad(
+                    p.device.vendorId, p.device.productId,
+                    std::string_view(pUtf8.constData(), static_cast<std::size_t>(pUtf8.size())))) {
                 anyPhysicalOpen = true;
             }
         }

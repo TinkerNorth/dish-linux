@@ -5928,6 +5928,13 @@
         <source>Join stream</source>
         <translation>Entrar na transmissão</translation>
     </message>
+    <message numerus="yes">
+        <source>Closes %1 for all %n viewers. Unsaved progress may be lost.</source>
+        <translation>
+            <numerusform>Fecha %1 para %n espectador. O progresso não salvo pode ser perdido.</numerusform>
+            <numerusform>Fecha %1 para todos os %n espectadores. O progresso não salvo pode ser perdido.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>PlayAudioStreamDrawer</name>
@@ -6226,10 +6233,6 @@
         <translation>Som em outro dispositivo</translation>
     </message>
     <message>
-        <source>Video packets are not arriving on UDP 9880. Check firewall rules on this device and your PC.</source>
-        <translation>Os pacotes de vídeo não estão chegando na porta UDP 9880. Verifique as regras de firewall neste dispositivo e no seu PC.</translation>
-    </message>
-    <message>
         <source>Network congestion is affecting stream smoothness.</source>
         <translation>O congestionamento da rede está afetando a fluidez da transmissão.</translation>
     </message>
@@ -6388,6 +6391,10 @@
     <message>
         <source>Video stream</source>
         <translation>Transmissão de vídeo</translation>
+    </message>
+    <message>
+        <source>Video packets are not arriving. Check firewall rules on this device and your PC.</source>
+        <translation>Os pacotes de vídeo não estão chegando. Verifique as regras de firewall neste dispositivo e no seu PC.</translation>
     </message>
 </context>
 <context>

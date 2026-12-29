@@ -122,17 +122,19 @@ QString backEffectToken(reducer::PlayBackEffect eff) {
     return QStringLiteral("noOp");
 }
 
-QString statusToneString(dish::screen::PlayMarkTone tone) {
+QString statusToneString(dish::screen::PlayStatusTone tone) {
     switch (tone) {
-    case dish::screen::PlayMarkTone::Success:
+    case dish::screen::PlayStatusTone::Success:
         return QStringLiteral("success");
-    case dish::screen::PlayMarkTone::Primary:
+    case dish::screen::PlayStatusTone::Primary:
         return QStringLiteral("primary");
-    case dish::screen::PlayMarkTone::Warning:
+    case dish::screen::PlayStatusTone::OnSurface:
+        return QStringLiteral("onSurface");
+    case dish::screen::PlayStatusTone::Warning:
         return QStringLiteral("warning");
-    case dish::screen::PlayMarkTone::Danger:
-        return QStringLiteral("danger");
-    case dish::screen::PlayMarkTone::Muted:
+    case dish::screen::PlayStatusTone::Error:
+        return QStringLiteral("error");
+    case dish::screen::PlayStatusTone::Muted:
         return QStringLiteral("muted");
     }
     return QStringLiteral("muted");
@@ -148,46 +150,45 @@ QString pillSoundActionString(dish::screen::PlayPillSoundAction a) {
         return QStringLiteral("soundWithScreen");
     case dish::screen::PlayPillSoundAction::SoundHere:
         return QStringLiteral("soundHere");
+    case dish::screen::PlayPillSoundAction::SoundNotSupported:
+        return QStringLiteral("soundNotSupported");
     case dish::screen::PlayPillSoundAction::None:
         break;
     }
     return QStringLiteral("none");
 }
 
-QString pipelineDisplayToken(dish::screen::HostPipelineDisplayKind k) {
+QString pipelineDisplayToken(dish::screen::PipelineDisplayKind k) {
     switch (k) {
-    case dish::screen::HostPipelineDisplayKind::VirtualDisplay:
+    case dish::screen::PipelineDisplayKind::VirtualDisplay:
         return QStringLiteral("virtualDisplay");
-    case dish::screen::HostPipelineDisplayKind::MatchedMonitor:
-    case dish::screen::HostPipelineDisplayKind::SharedMonitor:
+    case dish::screen::PipelineDisplayKind::PhysicalMonitor:
         return QStringLiteral("physicalMonitor");
-    case dish::screen::HostPipelineDisplayKind::Unknown:
+    case dish::screen::PipelineDisplayKind::Unknown:
         break;
     }
     return {};
 }
 
-QString pipelineDynamicRangeToken(dish::screen::HostPipelineDynamicRange r) {
+QString pipelineDynamicRangeToken(dish::screen::PipelineDynamicRange r) {
     switch (r) {
-    case dish::screen::HostPipelineDynamicRange::Hdr10:
+    case dish::screen::PipelineDynamicRange::Hdr10:
         return QStringLiteral("hdr10");
-    case dish::screen::HostPipelineDynamicRange::Sdr:
+    case dish::screen::PipelineDynamicRange::Sdr:
         return QStringLiteral("sdr");
-    case dish::screen::HostPipelineDynamicRange::Unknown:
+    case dish::screen::PipelineDynamicRange::Unknown:
         break;
     }
     return {};
 }
 
-QString pipelineSoundToken(dish::screen::HostPipelineSoundKind k) {
+QString pipelineSoundToken(dish::screen::PipelineSoundKind k) {
     switch (k) {
-    case dish::screen::HostPipelineSoundKind::VirtualAudio:
+    case dish::screen::PipelineSoundKind::VirtualSound:
         return QStringLiteral("virtualSound");
-    case dish::screen::HostPipelineSoundKind::SharedSpeakers:
+    case dish::screen::PipelineSoundKind::SharedSpeakers:
         return QStringLiteral("sharedSpeakers");
-    case dish::screen::HostPipelineSoundKind::Unavailable:
-        return QStringLiteral("unavailable");
-    case dish::screen::HostPipelineSoundKind::Unknown:
+    case dish::screen::PipelineSoundKind::Unknown:
         break;
     }
     return {};

@@ -277,7 +277,12 @@ bool ScreenAudioOutput::start(bool headlessManual) {
     deviceLostNotified_.store(false, std::memory_order_release);
     stopping_.store(false, std::memory_order_release);
 
-    if (!openBackend(headlessManual_)) { return false; }
+    // Headless unit/lock-law tests open ManualTest deterministically right away.
+    // Live PipeWire/SDL2 backends open on decodeThread_ so startup NEVER blocks
+    // the Qt GUI thread on PipeWire registry probing (<= 250 ms) or audio open!
+    if (headlessManual_) {
+        if (!openBackend(true)) { return false; }
+    }
     decodeThread_ = std::thread([this] { decodeLoop(); });
     return true;
 }
@@ -314,6 +319,19 @@ void ScreenAudioOutput::decodeLoop() noexcept {
     auto lastDeviceWatch = std::chrono::steady_clock::now();
     auto nextReopenAt = std::chrono::steady_clock::time_point::min();
     int consecutiveReopenFailures = 0;
+
+    if (!headlessManual_ && !stopping_.load(std::memory_order_acquire)) {
+        if (!openBackend(false)) {
+            ++consecutiveReopenFailures;
+            if (shouldAttemptReopen(lossPolicy_, consecutiveReopenFailures)) {
+                nextReopenAt = std::chrono::steady_clock::now() +
+                               std::chrono::milliseconds(transientRecoverDelayMs(0));
+                reopenRequested_.store(true, std::memory_order_release);
+            } else {
+                notifyDeviceLostOnce();
+            }
+        }
+    }
     dish::screen::SoundPacket packet;
     while (!stopping_.load(std::memory_order_acquire)) {
         if (reopenRequested_.load(std::memory_order_acquire)) {

@@ -72,6 +72,13 @@ class SDLGamepadBridge : public QObject {
     // True once initSdl() completes on the SDL thread; release/acquire synced with teardown.
     bool sdlReady() const { return sdlReady_.load(std::memory_order_acquire); }
 
+    // Test-only opt-in allowing SDL_JoystickAttachVirtualEx pads (HotPathRig /
+    // DishLockLawTests / test_sdl_bridge_devices). Production default is false
+    // so third-party SDL virtual pads are rejected (DESK-EDGE-01).
+    void setAllowSdlVirtualDevicesForTest(bool allow) noexcept {
+        allowSdlVirtualForTest_.store(allow, std::memory_order_release);
+    }
+
     // A snapshot of one attached device. Every field is classified once at
     // attach except the battery pair, which pollBatteries() refreshes.
     struct Device {
@@ -385,6 +392,7 @@ class SDLGamepadBridge : public QObject {
     bool shouldRejectSdlDevice(int deviceIndex, int vid, int pid, const char* name,
                                const char* devPath) const;
     std::atomic<bool> insideGamescope_{false};
+    std::atomic<bool> allowSdlVirtualForTest_{false};
     std::atomic<bool> sdlReady_{false};
     std::atomic<NavInterceptFn> navInterceptFn_{nullptr};
     std::atomic<void*> navInterceptCtx_{nullptr};

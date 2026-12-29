@@ -865,6 +865,9 @@ QJsonObject MultiStreamPatchRequest::toJson() const {
         }
         if (!au.isEmpty()) { obj.insert(QStringLiteral("audio"), au); }
     }
+    if (sessionMode.has_value() && !sessionMode->isEmpty()) {
+        obj.insert(QStringLiteral("sessionMode"), *sessionMode);
+    }
     if (quickSettings.has_value()) { obj.insert(QStringLiteral("quickSettings"), *quickSettings); }
     return obj;
 }
