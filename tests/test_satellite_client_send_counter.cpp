@@ -19,6 +19,7 @@
 #include <unistd.h>
 
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <optional>
@@ -179,8 +180,14 @@ TEST_CASE("a live re-key never tears the (key, token, counter) draw", "[send_cou
     };
     lb.client.setConnectionParams(tokenFor(0), keyFor(0), dish::proto::kProtocolVersion);
 
-    const auto sender = [&lb] {
-        for (int i = 0; i < 1500; ++i) { lb.sendOne(); }
+    std::atomic<bool> stopSenders{false};
+    const auto sender = [&lb, &stopSenders] {
+        unsigned i = 0U;
+        while (!stopSenders.load(std::memory_order_acquire) || i < 1500U) {
+            lb.sendOne();
+            ++i;
+            if ((i & 0x3FU) == 0U) { std::this_thread::yield(); }
+        }
     };
     std::thread a(sender);
     std::thread b(sender);
@@ -188,6 +195,10 @@ TEST_CASE("a live re-key never tears the (key, token, counter) draw", "[send_cou
         std::this_thread::sleep_for(std::chrono::microseconds(300));
         lb.client.setConnectionParams(tokenFor(gen), keyFor(gen), dish::proto::kProtocolVersion);
     }
+    // Keep senders firing briefly on the final settled generation so a loaded
+    // CI runner always delivers post-rotation packets before draining.
+    std::this_thread::sleep_for(std::chrono::milliseconds(15));
+    stopSenders.store(true, std::memory_order_release);
     a.join();
     b.join();
 

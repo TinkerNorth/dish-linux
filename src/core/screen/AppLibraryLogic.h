@@ -115,7 +115,9 @@ inline bool matchesLibraryFilter(const LibraryItemKey& item, std::string_view qu
     if (item.hidden) { return false; }
 
     if (!filterToken.empty() && filterToken != "all") {
-        if (filterToken == "installed") {
+        if (filterToken == "favorites") {
+            if (!item.favorite) { return false; }
+        } else if (filterToken == "installed") {
             if (!item.installed) { return false; }
         } else if (filterToken == "running") {
             if (!item.running) { return false; }

@@ -15,6 +15,23 @@
 
 namespace dish::steam {
 
+enum class VdfFieldType : std::uint8_t {
+    SubMap = 0x00U,
+    String = 0x01U,
+    Int32 = 0x02U,
+};
+
+// Raw unknown binary VDF field captured during parsing so third-party / Steam
+// metadata (LastPlayTime, ShortcutPath, DevkitGameID, DevkitOverrideAppID,
+// FlatpakAppID, nested maps) survives shortcuts.vdf round-trip losslessly.
+struct RawVdfField {
+    VdfFieldType type = VdfFieldType::String;
+    std::string key;
+    std::vector<std::uint8_t> rawPayload; // exact bytes after key NUL (including terminator)
+
+    bool operator==(const RawVdfField&) const = default;
+};
+
 struct ShortcutEntry {
     std::uint32_t appId = 0U;
     std::string appName;
@@ -28,6 +45,7 @@ struct ShortcutEntry {
     bool openVr = false;
     bool devkit = false;
     std::vector<std::string> tags;
+    std::vector<RawVdfField> extraFields;
 };
 
 // Computes Steam's canonical 32-bit shortcut AppID / gridId:

@@ -36,7 +36,10 @@ namespace dish::proto {
 // media flags (4:4:4, GF16, intra-only, PCM16, 5.1/7.1 surround, standard
 // cursor shapes), /api/host, /api/screen/library, /api/screen/apps/{id}/art,
 // and /api/host/sleep.
-inline constexpr int kProtocolVersion = 7;
+// 8 adds multi-stream screen sessions (/api/screen/streams, /api/screen/displays,
+// /api/screen/streams/{id}/input-policy, /api/screen/roster/panic-mute,
+// /api/screen/overlay), structured artwork manifests, and Cast nativeDish dedup.
+inline constexpr int kProtocolVersion = 8;
 
 // The oldest version this client still speaks end to end. A session that
 // settles on 1 streams the 16-byte TOUCHPAD frame and gets no feedback return
@@ -75,6 +78,13 @@ inline constexpr bool settledSpeaksScreen(int settledVersion) {
 inline constexpr int kProtocolVersionV7 = 7;
 inline constexpr bool settledSpeaksV7(int settledVersion) {
     return settledVersion >= kProtocolVersionV7;
+}
+
+// Whether a settled session speaks protocol 8's multi-stream control plane
+// (/api/screen/streams, /displays, /input-policy, /roster/panic-mute, /overlay).
+inline constexpr int kProtocolVersionV8 = 8;
+inline constexpr bool settledSpeaksV8(int settledVersion) {
+    return settledVersion >= kProtocolVersionV8;
 }
 
 // ── UDP opcodes ─────────────────────────────────────────────────────────────
@@ -518,12 +528,28 @@ inline constexpr std::string_view kHostDenyDisabledByHost = "disabledByHost";
 inline constexpr std::string_view kHostDenyBackendUnavailable = "backendUnavailable";
 inline constexpr std::string_view kHostDenyDenied = "denied";
 
-// ── Protocol 6 & 7 screen route error codes ─────────────────────────────────
+// ── Protocol 6, 7 & 8 screen route error codes ──────────────────────────────
 inline constexpr std::string_view kErrCodeScreenNotGranted = "SCREEN_NOT_GRANTED";
+inline constexpr std::string_view kErrCodeTakeoverRequiresAdmin = "TAKEOVER_REQUIRES_ADMIN";
+inline constexpr std::string_view kErrCodeUnknownDisplay = "UNKNOWN_DISPLAY";
+inline constexpr std::string_view kErrCodeUnknownApp = "UNKNOWN_APP";
+inline constexpr std::string_view kErrCodeUnknownTarget = "UNKNOWN_TARGET";
+inline constexpr std::string_view kErrCodeVirtualDisplayLimitReached =
+    "VIRTUAL_DISPLAY_LIMIT_REACHED";
+inline constexpr std::string_view kErrCodeNothingPlayable = "NOTHING_PLAYABLE";
+inline constexpr std::string_view kErrCodeEncoderCapacityExhausted = "ENCODER_CAPACITY_EXHAUSTED";
+inline constexpr std::string_view kErrCodeVirtualDisplayDriverUnavailable =
+    "VIRTUAL_DISPLAY_DRIVER_UNAVAILABLE";
+inline constexpr std::string_view kErrCodePakeConfirmFailed = "pakeConfirmFailed";
 inline constexpr std::string_view kErrUnknownApp = "unknownApp";
 inline constexpr std::string_view kErrUnknownTarget = "unknownTarget";
 inline constexpr std::string_view kErrNothingPlayable = "nothingPlayable";
 inline constexpr std::string_view kErrPinBurned = "pinBurned";
 inline constexpr std::string_view kErrNotClosable = "notClosable";
+
+// ── Protocol 8 multi-stream input policy wire tokens ────────────────────────
+inline constexpr std::string_view kInputPolicyInteractive = "interactive";
+inline constexpr std::string_view kInputPolicyGamepadOnly = "gamepad_only";
+inline constexpr std::string_view kInputPolicyViewOnly = "view_only";
 
 } // namespace dish::proto

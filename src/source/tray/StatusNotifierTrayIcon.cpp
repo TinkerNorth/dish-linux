@@ -320,7 +320,7 @@ SniToolTip StatusNotifierTrayIcon::toolTip() const {
         }
         return tip;
     case reducer::TrayActivity::Streaming:
-        tip.description = tr("Streaming to %n controller(s)", "", presentation_.streamingSlots);
+        tip.description = tr("Streaming %n controller(s)", "", presentation_.streamingSlots);
         return tip;
     }
     return tip;

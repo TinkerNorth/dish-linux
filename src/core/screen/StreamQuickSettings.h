@@ -104,6 +104,17 @@ enum class LiveReconfigurePath : std::uint8_t {
 
 inline constexpr std::array<int, 8> kRefreshRateChoicesHz = {0, 30, 60, 90, 120, 144, 165, 240};
 
+// Canonical D-105 11-stop bitrate ladder (kbps; 0 = Auto).
+inline constexpr std::array<int, 11> kBitrateChoicesKbps = {
+    0, 5000, 10000, 20000, 35000, 50000, 80000, 100000, 150000, 200000, 250000};
+
+inline constexpr bool isCanonicalBitrateKbps(int kbps) noexcept {
+    for (const int stop : kBitrateChoicesKbps) {
+        if (stop == kbps) { return true; }
+    }
+    return false;
+}
+
 inline constexpr std::string_view resolutionPresetWireToken(ResolutionPreset r) noexcept {
     switch (r) {
     case ResolutionPreset::R720p:
@@ -611,15 +622,40 @@ inline int computeMoonlightAutoBitrateKbps(int width, int height, int fps, Codec
     return std::clamp(rounded, 10000, 150000);
 }
 
+// Host-advertised stream capabilities relevant to D-103 UI option gating and
+// resolution clamping.
+struct HostStreamCapabilitySummary {
+    bool known = false;
+    bool hdr10Supported = true;
+    bool chroma444 = false;
+    bool pyrowave = false;
+    int virtualDisplayMaxWidth = 0;
+    int virtualDisplayMaxHeight = 0;
+    int virtualDisplayMaxRefreshHz = 0;
+    int physicalMaxRefreshHz = 0;
+    int maxEncoderWidth = 0;
+    int maxEncoderHeight = 0;
+    bool hasCodecList = false;
+    bool codecAv1 = true;
+    bool codecHevc = true;
+    bool codecH264 = true;
+    bool hasPacingList = false;
+    bool pacingLowestLatency = true;
+    bool pacingBalanced = true;
+    bool pacingSmooth = true;
+};
+
 // Resolves the sparse 4-tier cascade (Global -> Per-PC -> Per-Game -> Live)
-// against the active Play window's probed display capabilities, tracking exact
-// provenance per knob and computing concrete target resolution, FPS, HDR10,
-// codec, audio channels, and auto Moonlight bitrate.
+// against the active Play window's probed display capabilities (and optional
+// host capability limits), tracking exact provenance per knob and computing
+// concrete target resolution, FPS, HDR10, codec, audio channels, and auto
+// Moonlight bitrate.
 inline ResolvedStreamSettings
 resolveStreamSettings(const DisplayProbeSnapshot& display, const StreamQuickSettings& globalRaw,
                       const std::optional<StreamSettingsOverride>& pcOverride = std::nullopt,
                       const std::optional<StreamSettingsOverride>& gameOverride = std::nullopt,
-                      const std::optional<StreamSettingsOverride>& liveOverride = std::nullopt) {
+                      const std::optional<StreamSettingsOverride>& liveOverride = std::nullopt,
+                      const HostStreamCapabilitySummary& hostCaps = {}) {
     ResolvedStreamSettings out;
     out.display = display;
 
@@ -743,15 +779,49 @@ resolveStreamSettings(const DisplayProbeSnapshot& display, const StreamQuickSett
         out.resolvedHdr10 = display.hdr10;
     }
 
+    // Clamp resolved video dimensions, refresh rate, and HDR10 against known
+    // host capabilities so Auto / explicit choices never exceed encoder or
+    // display bounds.
+    if (hostCaps.known) {
+        int capW = hostCaps.maxEncoderWidth;
+        int capH = hostCaps.maxEncoderHeight;
+        if (out.effective.displayStrategy != DisplayStrategyPreference::PhysicalMonitor &&
+            hostCaps.virtualDisplayMaxWidth > 0 && hostCaps.virtualDisplayMaxHeight > 0) {
+            capW = capW > 0 ? std::min(capW, hostCaps.virtualDisplayMaxWidth)
+                            : hostCaps.virtualDisplayMaxWidth;
+            capH = capH > 0 ? std::min(capH, hostCaps.virtualDisplayMaxHeight)
+                            : hostCaps.virtualDisplayMaxHeight;
+        }
+        if (capW > 0 && out.resolvedWidth > capW) { out.resolvedWidth = capW; }
+        if (capH > 0 && out.resolvedHeight > capH) { out.resolvedHeight = capH; }
+
+        int capHz = 0;
+        if (out.effective.displayStrategy == DisplayStrategyPreference::VirtualDisplay) {
+            capHz = hostCaps.virtualDisplayMaxRefreshHz;
+        } else if (out.effective.displayStrategy == DisplayStrategyPreference::PhysicalMonitor) {
+            capHz = hostCaps.physicalMaxRefreshHz;
+        } else {
+            capHz = std::max(hostCaps.virtualDisplayMaxRefreshHz, hostCaps.physicalMaxRefreshHz);
+        }
+        if (capHz > 0 && out.resolvedFps > capHz) { out.resolvedFps = capHz; }
+        if (!hostCaps.hdr10Supported) { out.resolvedHdr10 = false; }
+    }
+
     if (out.effective.codec == CodecPreference::Auto) {
-        out.resolvedCodec = display.av1Supported    ? CodecPreference::Av1
-                            : display.hevcSupported ? CodecPreference::Hevc
-                                                    : CodecPreference::H264;
+        const bool hostAv1 = !hostCaps.known || !hostCaps.hasCodecList || hostCaps.codecAv1;
+        const bool hostHevc = !hostCaps.known || !hostCaps.hasCodecList || hostCaps.codecHevc;
+        out.resolvedCodec = (display.av1Supported && hostAv1)     ? CodecPreference::Av1
+                            : (display.hevcSupported && hostHevc) ? CodecPreference::Hevc
+                                                                  : CodecPreference::H264;
     } else {
         out.resolvedCodec = out.effective.codec;
     }
 
-    out.resolvedAudioChannels = out.effective.audioChannels > 0 ? out.effective.audioChannels : 2;
+    const int autoAudioChannels = (display.maxAudioChannels == 8)   ? 8
+                                  : (display.maxAudioChannels == 6) ? 6
+                                                                    : 2;
+    out.resolvedAudioChannels =
+        out.effective.audioChannels > 0 ? out.effective.audioChannels : autoAudioChannels;
     out.resolvedMoonlightBitrateKbps =
         out.effective.maxBitrateKbps > 0
             ? out.effective.maxBitrateKbps
@@ -808,28 +878,6 @@ inline std::string formatDisplayProbeSummary(const DisplayProbeSnapshot& d) {
     out += d.hdr10 ? "HDR10" : "SDR";
     return out;
 }
-
-// Host-advertised stream capabilities relevant to D-103 UI option gating.
-struct HostStreamCapabilitySummary {
-    bool known = false;
-    bool hdr10Supported = true;
-    bool chroma444 = false;
-    bool pyrowave = false;
-    int virtualDisplayMaxWidth = 0;
-    int virtualDisplayMaxHeight = 0;
-    int virtualDisplayMaxRefreshHz = 0;
-    int physicalMaxRefreshHz = 0;
-    int maxEncoderWidth = 0;
-    int maxEncoderHeight = 0;
-    bool hasCodecList = false;
-    bool codecAv1 = true;
-    bool codecHevc = true;
-    bool codecH264 = true;
-    bool hasPacingList = false;
-    bool pacingLowestLatency = true;
-    bool pacingBalanced = true;
-    bool pacingSmooth = true;
-};
 
 // Precomputed per-option support flags for Stream Settings UI surfaces,
 // intersecting local client capabilities with host-advertised limits.

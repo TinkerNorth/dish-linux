@@ -11,6 +11,7 @@
 #include <QColor>
 #include <QDBusVariant>
 #include <QEvent>
+#include <QFont>
 #include <QObject>
 #include <QString>
 #include <QVariant>
@@ -91,6 +92,7 @@ class TokensBridge : public QObject {
     Q_PROPERTY(qreal sectionLetterSpacing READ sectionLetterSpacing CONSTANT)
     Q_PROPERTY(QString monoFamily READ monoFamily NOTIFY fontFamilyChanged)
     Q_PROPERTY(QString sansFamily READ sansFamily NOTIFY fontFamilyChanged)
+    Q_PROPERTY(QFont monoTabularFont READ monoTabularFont NOTIFY monoTabularFontChanged)
 
     // Spacing scale (px)
     Q_PROPERTY(int s0 READ s0 CONSTANT)
@@ -181,8 +183,8 @@ class TokensBridge : public QObject {
     Q_PROPERTY(int handheldDrawerWidth READ handheldDrawerWidth CONSTANT)
     Q_PROPERTY(int desktopInspectorWidth READ desktopInspectorWidth CONSTANT)
     Q_PROPERTY(int posterCardMinWidth READ posterCardMinWidth CONSTANT)
-    Q_PROPERTY(QColor artScrim READ artScrim CONSTANT)
-    Q_PROPERTY(QColor artOnScrim READ artOnScrim CONSTANT)
+    Q_PROPERTY(QColor artScrim READ artScrim NOTIFY artTokensChanged)
+    Q_PROPERTY(QColor artOnScrim READ artOnScrim NOTIFY artTokensChanged)
     Q_PROPERTY(int narrowBreakpoint READ narrowBreakpoint CONSTANT)
     Q_PROPERTY(int stackBreakpoint READ stackBreakpoint CONSTANT)
     Q_PROPERTY(int wideBreakpoint READ wideBreakpoint CONSTANT)
@@ -212,6 +214,8 @@ class TokensBridge : public QObject {
 
     Q_PROPERTY(bool reducedMotion READ reducedMotion NOTIFY reducedMotionChanged)
     Q_PROPERTY(bool screenReaderActive READ screenReaderActive NOTIFY screenReaderActiveChanged)
+    Q_PROPERTY(
+        bool windowVisible READ windowVisible WRITE setWindowVisible NOTIFY windowVisibleChanged)
     Q_PROPERTY(bool portalSubscribed READ portalSubscribed CONSTANT)
 
   public:
@@ -236,6 +240,7 @@ class TokensBridge : public QObject {
     qreal sectionLetterSpacing() const { return DishTokens::Text::eyebrowTracking; }
     QString monoFamily() const { return monoFamily_; }
     QString sansFamily() const { return sansFamily_; }
+    QFont monoTabularFont() const;
 
     int s0() const { return DishTokens::Space::s0; }
     int s1() const { return DishTokens::Space::s1; }
@@ -322,8 +327,8 @@ class TokensBridge : public QObject {
     int handheldDrawerWidth() const { return DishTokens::Layout::handheldDrawerWidth; }
     int desktopInspectorWidth() const { return DishTokens::Layout::desktopInspectorWidth; }
     int posterCardMinWidth() const { return DishTokens::Layout::posterCardMinWidth; }
-    QColor artScrim() const { return QColor::fromRgba(DishTokens::kDarkComponents.artScrim); }
-    QColor artOnScrim() const { return QColor::fromRgba(DishTokens::kDarkComponents.artOnScrim); }
+    QColor artScrim() const { return QColor::fromRgba(dish::ui::Theme::artScrim); }
+    QColor artOnScrim() const { return QColor::fromRgba(dish::ui::Theme::artOnScrim); }
     int narrowBreakpoint() const { return 860; }
     int stackBreakpoint() const { return 760; }
     int wideBreakpoint() const { return 980; }
@@ -352,6 +357,8 @@ class TokensBridge : public QObject {
 
     bool reducedMotion() const { return motion_.reduced(); }
     bool screenReaderActive() const { return screenReaderActive_; }
+    bool windowVisible() const { return windowVisible_; }
+    void setWindowVisible(bool visible);
     bool portalSubscribed() const { return portalSubscribed_; }
 
     // Applies a single Settings portal SettingChanged payload directly without
@@ -369,6 +376,9 @@ class TokensBridge : public QObject {
     void screenReaderActiveChanged();
     void scaleChanged();
     void fontFamilyChanged();
+    void monoTabularFontChanged();
+    void windowVisibleChanged();
+    void artTokensChanged();
 
   protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -387,6 +397,7 @@ class TokensBridge : public QObject {
     bool portalSubscribed_ = false;
     MotionPreference motion_;
     bool screenReaderActive_ = false;
+    bool windowVisible_ = true;
     std::optional<bool> portalReducedMotion_;
     std::optional<bool> gnomeAnimationsEnabled_;
     std::optional<bool> kdePortalAnimationsEnabled_;

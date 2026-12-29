@@ -1258,11 +1258,11 @@ TEST_CASE("Audio stream soundStrategy cascade, FastPath1 classification, store r
     REQUIRE(loaded->soundStrategy.has_value());
     CHECK(*loaded->soundStrategy == SoundStrategyPreference::LoopbackShared);
 
-    // ScreenAudioOutput endpoint recovery policy.
+    // ScreenAudioOutput endpoint recovery policy (6-step 3.5 s transient backoff).
     CHECK(dish::source::screen::ScreenAudioOutput::shouldAttemptReopen(Policy::RecoverOrStop, 0));
-    CHECK(dish::source::screen::ScreenAudioOutput::shouldAttemptReopen(Policy::RecoverOrStop, 1));
+    CHECK(dish::source::screen::ScreenAudioOutput::shouldAttemptReopen(Policy::RecoverOrStop, 5));
     CHECK_FALSE(
-        dish::source::screen::ScreenAudioOutput::shouldAttemptReopen(Policy::RecoverOrStop, 2));
+        dish::source::screen::ScreenAudioOutput::shouldAttemptReopen(Policy::RecoverOrStop, 6));
     CHECK(dish::source::screen::ScreenAudioOutput::shouldAttemptReopen(Policy::AlwaysRecover, 5));
     CHECK_FALSE(
         dish::source::screen::ScreenAudioOutput::shouldAttemptReopen(Policy::StopImmediately, 0));

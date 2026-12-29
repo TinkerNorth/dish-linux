@@ -4,6 +4,7 @@
 #include "qml/QmlEntryPoint.h"
 
 #include "AppModel.h"
+#include "qml/AppLibraryModel.h"
 #include "qml/AppViewModel.h"
 #include "qml/ConnectionListModel.h"
 #include "qml/ScreenVideoItem.h"
@@ -253,6 +254,9 @@ void registerListModelTypes() {
     qmlRegisterUncreatableType<dish::qml::ConnectionListModel>(
         "Dish.Chrome", 1, 0, "ConnectionListModel",
         QStringLiteral("ConnectionListModel is owned by AppViewModel"));
+    qmlRegisterUncreatableType<dish::qml::AppLibraryModel>(
+        "Dish.Chrome", 1, 0, "AppLibraryModel",
+        QStringLiteral("AppLibraryModel is owned by AppViewModel"));
     qmlRegisterType<dish::qml::ScreenVideoItem>("Dish.Chrome", 1, 0, "ScreenVideoItem");
 }
 

@@ -324,6 +324,15 @@ class SDLGamepadBridge : public QObject {
         SDL_Joystick* js = nullptr;
         usbparse::HidParser parser = usbparse::HidParser::None;
         usbout::FeedbackState effectState{};
+        // 12 ms feedback cadence & dedup guard (feedbackThread_ only).
+        std::int64_t lastRumbleUs = 0;
+        std::uint16_t lastRumbleStrong = 0;
+        std::uint16_t lastRumbleWeak = 0;
+        std::int64_t lastLedUs = 0;
+        std::uint8_t lastLedR = 0;
+        std::uint8_t lastLedG = 0;
+        std::uint8_t lastLedB = 0;
+        bool hasLastLed = false;
     };
 
     void feedbackLoop();

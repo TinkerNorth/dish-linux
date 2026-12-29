@@ -98,6 +98,21 @@ TokensBridge::~TokensBridge() {
     }
 }
 
+QFont TokensBridge::monoTabularFont() const {
+    QFont font(monoFamily_);
+    font.setPixelSize(textMonoDetail());
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+    font.setFeature(QFont::Tag("tnum"), 1);
+#endif
+    return font;
+}
+
+void TokensBridge::setWindowVisible(bool visible) {
+    if (visible == windowVisible_) { return; }
+    windowVisible_ = visible;
+    emit windowVisibleChanged();
+}
+
 bool TokensBridge::shouldCollapseRail(int windowWidth) const {
     return ui::shouldCollapseRail(windowWidth, box_.scale);
 }
@@ -236,6 +251,7 @@ void TokensBridge::refreshFontFamilies() {
     sansFamily_ = nextSans;
     monoFamily_ = nextMono;
     emit fontFamilyChanged();
+    emit monoTabularFontChanged();
 }
 
 void TokensBridge::recomputeBox() {
@@ -246,6 +262,7 @@ void TokensBridge::recomputeBox() {
         next.bindingHeight != box_.bindingHeight || next.pcHeight != box_.pcHeight) {
         box_ = next;
         emit scaleChanged();
+        emit monoTabularFontChanged();
     }
 }
 

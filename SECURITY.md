@@ -57,7 +57,7 @@ In scope:
 - Release artifacts attached to GitHub Releases for any of the six repos,
   and the APT, DNF and pacman repositories at
   `https://tinkernorth.github.io/dish-linux/`.
-- The wire protocol (protocol version 6; the single source of truth is
+- The wire protocol (protocol version 8; the single source of truth is
   [`satellite/docs/contract.md`](https://github.com/TinkerNorth/satellite/blob/main/docs/contract.md)):
   the HTTPS `:9443` control plane (TOFU-pinned self-signed TLS, HMAC
   proof-of-key headers, declarative session PUT, and Protocol 6 `/api/screen`

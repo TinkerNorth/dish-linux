@@ -83,6 +83,17 @@ struct GstVideoMetaLayout {
     std::array<int, 4> stride{};
 };
 
+// Prefix of GstVideoCropMeta ABI (stable across GStreamer 1.x):
+// struct GstVideoCropMeta { GstMeta meta; guint x, y, width, height; };
+struct GstVideoCropMetaLayout {
+    std::uint32_t metaFlags = 0U;
+    const void* metaInfo = nullptr;
+    unsigned int x = 0U;
+    unsigned int y = 0U;
+    unsigned int width = 0U;
+    unsigned int height = 0U;
+};
+
 struct GstApi {
     using InitCheckFn = int (*)(int*, char***, void**);
     using FactoryFindFn = void* (*)(const char*);
@@ -121,6 +132,8 @@ struct GstApi {
     using BufferGetVideoMetaFn = void* (*)(void*);
     using VideoMetaMapFn = int (*)(void*, unsigned int, GstMapInfoLayout*, void**, int*, int);
     using VideoMetaUnmapFn = int (*)(void*, unsigned int, GstMapInfoLayout*);
+    using BufferGetMetaFn = void* (*)(void*, std::size_t);
+    using VideoCropMetaApiGetTypeFn = std::size_t (*)();
 
     using IsDmaBufMemoryFn = int (*)(void*);
     using DmaBufMemoryGetFdFn = int (*)(void*);
@@ -164,6 +177,8 @@ struct GstApi {
     BufferGetVideoMetaFn bufferGetVideoMeta = nullptr;
     VideoMetaMapFn videoMetaMap = nullptr;
     VideoMetaUnmapFn videoMetaUnmap = nullptr;
+    BufferGetMetaFn bufferGetMeta = nullptr;
+    VideoCropMetaApiGetTypeFn videoCropMetaApiGetType = nullptr;
 
     IsDmaBufMemoryFn isDmaBufMemory = nullptr;
     DmaBufMemoryGetFdFn dmaBufMemoryGetFd = nullptr;
@@ -229,6 +244,11 @@ const GstApi& gstApi() noexcept {
                         loadSym(libVideo, "gst_video_meta_unmap", api.videoMetaUnmap) &&
                         loadSym(libGObj, "g_object_set", api.objectSet);
         if (!ok) { return; }
+
+        // Optional GstVideoCropMeta lookup for non-16-aligned hardware surfaces.
+        static_cast<void>(loadSym(libGst, "gst_buffer_get_meta", api.bufferGetMeta));
+        static_cast<void>(
+            loadSym(libVideo, "gst_video_crop_meta_api_get_type", api.videoCropMetaApiGetType));
 
         // Optional zero-copy DMA-BUF allocator symbols (libgstallocators-1.0).
         void* libAlloc = ::dlopen("libgstallocators-1.0.so.0", kFlags);
@@ -825,6 +845,27 @@ GstPullStatus GStreamerHwSession::pullFrame(VideoFrame& dst, std::uint32_t& outF
 
     const auto uw = static_cast<std::uint32_t>(width);
     const auto uh = static_cast<std::uint32_t>(height);
+    dst.cropX = 0U;
+    dst.cropY = 0U;
+    dst.visibleWidth = uw;
+    dst.visibleHeight = uh;
+    if (api.bufferGetMeta != nullptr && api.videoCropMetaApiGetType != nullptr) {
+        const std::size_t cropApiType = api.videoCropMetaApiGetType();
+        if (cropApiType != 0U) {
+            const auto* crop =
+                static_cast<const GstVideoCropMetaLayout*>(api.bufferGetMeta(rawBuf, cropApiType));
+            if (crop != nullptr && crop->width > 0U && crop->height > 0U &&
+                static_cast<std::uint64_t>(crop->x) + static_cast<std::uint64_t>(crop->width) <=
+                    static_cast<std::uint64_t>(uw) &&
+                static_cast<std::uint64_t>(crop->y) + static_cast<std::uint64_t>(crop->height) <=
+                    static_cast<std::uint64_t>(uh)) {
+                dst.cropX = crop->x;
+                dst.cropY = crop->y;
+                dst.visibleWidth = crop->width;
+                dst.visibleHeight = crop->height;
+            }
+        }
+    }
 
     // Zero-copy DMA-BUF fast path: export directly without CPU readback.
     if (dmaBufPipeline_ && tryExportGstDmaBuf(api, static_cast<GstSamplePool*>(samplePool_), sample,

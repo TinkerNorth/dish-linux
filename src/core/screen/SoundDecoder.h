@@ -51,9 +51,14 @@ class SoundDecoder {
 
     std::size_t channels() const noexcept { return channels_; }
 
+    // Switches active channel count live (2.0 <-> 5.1 <-> 7.1) without
+    // destroying the SoundDecoder instance. Safe only when audio callback is
+    // stopped or reconfigured alongside `buffer_.setChannels(newChannels)`.
+    bool reconfigureChannels(std::size_t newChannels);
+
     bool isReady() const noexcept {
-        if (channels_ > 2U) { return msDecoder_ != nullptr && msFresh_ != nullptr; }
-        return decoder_ != nullptr && fresh_ != nullptr;
+        if (channels_ > 2U) { return msDecoder_ != nullptr; }
+        return decoder_ != nullptr;
     }
 
     void take(const SoundPacket& packet) noexcept;
@@ -79,9 +84,7 @@ class SoundDecoder {
     int msStreams_ = 1;
     int msCoupledStreams_ = 1;
     std::unique_ptr<::OpusDecoder, OpusDecoderFree> decoder_;
-    std::unique_ptr<::OpusDecoder, OpusDecoderFree> fresh_;
     std::unique_ptr<::OpusMSDecoder, OpusMsDecoderFree> msDecoder_;
-    std::unique_ptr<::OpusMSDecoder, OpusMsDecoderFree> msFresh_;
     Samples samples_{};
     Samples skippedSamples_{};
     bool hasSkipped_ = false;

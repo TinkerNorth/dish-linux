@@ -77,7 +77,7 @@ Item {
                         Layout.fillWidth: true
                     }
                     Label {
-                        text: qsTr("Stream games and desktop apps from your PC with Satellite, Sunshine, or Apollo, or forward a controller plugged into this device with low latency.")
+                        text: qsTr("Stream games and desktop apps from your PC with Satellite, Sunshine, Apollo, Vibepollo, Wolf, or Punktfunk, or forward a controller plugged into this device with low latency.")
                         color: Theme.muted
                         font.pixelSize: Tokens.textBase
                         lineHeight: 1.55

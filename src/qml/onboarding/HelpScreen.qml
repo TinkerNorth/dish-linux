@@ -86,7 +86,7 @@ Kit.Page {
         ListElement {
             kind: "faq"
             heading: QT_TR_NOOP("What does Dish collect?")
-            answer: QT_TR_NOOP("Almost nothing. Dish doesn’t send gameplay or controller input anywhere except your PC on your local network. Anonymous crash reports are on by default and can be turned off (Settings → Diagnostics). See the privacy policy for the full list.")
+            answer: QT_TR_NOOP("Almost nothing. Dish doesn’t send gameplay or controller input anywhere except your PC on your local network. Anonymous crash reports are opt-in and off by default (Settings → Diagnostics). See the privacy policy for the full list.")
         }
 
         ListElement { kind: "section"; heading: QT_TR_NOOP("LINKS") }
@@ -151,7 +151,7 @@ Kit.Page {
                                 spacing: Tokens.s3
                                 Text {
                                     // Rotated guillemet: the solid triangles
-                                    // have no reliable glyph across UI faces
+                                    // have no reliable glyph across UI font
                                     // faces.
                                     text: "›"
                                     font.family: Tokens.sansFamily

@@ -163,6 +163,8 @@ class MoonlightManager : public QObject {
                       PriorityRequester* mediaPriority = nullptr);
     bool reconfigurePlayApp(const QString& uuid, const moonrtsp::StreamConfig& streamConfig);
     void stopPlayApp();
+    void setPlayAudioMuted(bool muted) noexcept;
+    bool activePlayAudioMuted() const noexcept;
     QString activePlayHostUuid() const { return activePlayUuid_; }
     bool activePlayHdr10() const noexcept;
     moonwire::HdrMetadata activePlayHdrMetadata() const noexcept;

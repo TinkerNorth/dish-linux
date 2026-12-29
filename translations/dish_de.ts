@@ -47,10 +47,6 @@
         <translation>Standard</translation>
     </message>
     <message>
-        <source>Recently played</source>
-        <translation>Kürzlich gespielt</translation>
-    </message>
-    <message>
         <source>Most played</source>
         <translation>Am meisten gespielt</translation>
     </message>
@@ -73,154 +69,6 @@
     <message>
         <source>Custom settings</source>
         <translation>Benutzerdefinierte Einstellungen</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>Automatisch</translation>
-    </message>
-    <message>
-        <source>720p</source>
-        <translation>720p</translation>
-    </message>
-    <message>
-        <source>1080p</source>
-        <translation>1080p</translation>
-    </message>
-    <message>
-        <source>1440p</source>
-        <translation>1440p</translation>
-    </message>
-    <message>
-        <source>4K</source>
-        <translation>4K</translation>
-    </message>
-    <message>
-        <source>Native</source>
-        <translation>Nativ</translation>
-    </message>
-    <message>
-        <source>30 Hz</source>
-        <translation>30 Hz</translation>
-    </message>
-    <message>
-        <source>60 Hz</source>
-        <translation>60 Hz</translation>
-    </message>
-    <message>
-        <source>90 Hz</source>
-        <translation>90 Hz</translation>
-    </message>
-    <message>
-        <source>120 Hz</source>
-        <translation>120 Hz</translation>
-    </message>
-    <message>
-        <source>144 Hz</source>
-        <translation>144 Hz</translation>
-    </message>
-    <message>
-        <source>165 Hz</source>
-        <translation>165 Hz</translation>
-    </message>
-    <message>
-        <source>240 Hz</source>
-        <translation>240 Hz</translation>
-    </message>
-    <message>
-        <source>On (HDR10)</source>
-        <translation>Ein (HDR10)</translation>
-    </message>
-    <message>
-        <source>Off (SDR)</source>
-        <translation>Aus (SDR)</translation>
-    </message>
-    <message>
-        <source>10 Mbps</source>
-        <translation>10 Mbit/s</translation>
-    </message>
-    <message>
-        <source>25 Mbps</source>
-        <translation>25 Mbit/s</translation>
-    </message>
-    <message>
-        <source>50 Mbps</source>
-        <translation>50 Mbit/s</translation>
-    </message>
-    <message>
-        <source>100 Mbps</source>
-        <translation>100 Mbit/s</translation>
-    </message>
-    <message>
-        <source>150 Mbps</source>
-        <translation>150 Mbit/s</translation>
-    </message>
-    <message>
-        <source>250 Mbps</source>
-        <translation>250 Mbit/s</translation>
-    </message>
-    <message>
-        <source>Lowest latency</source>
-        <translation>Niedrigste Latenz</translation>
-    </message>
-    <message>
-        <source>Balanced</source>
-        <translation>Ausgewogen</translation>
-    </message>
-    <message>
-        <source>Smooth</source>
-        <translation>Flüssig</translation>
-    </message>
-    <message>
-        <source>AV1</source>
-        <translation>AV1</translation>
-    </message>
-    <message>
-        <source>HEVC</source>
-        <translation>HEVC</translation>
-    </message>
-    <message>
-        <source>H.264</source>
-        <translation>H.264</translation>
-    </message>
-    <message>
-        <source>PyroWave</source>
-        <translation>PyroWave</translation>
-    </message>
-    <message>
-        <source>4:2:0</source>
-        <translation>4:2:0</translation>
-    </message>
-    <message>
-        <source>4:4:4</source>
-        <translation>4:4:4</translation>
-    </message>
-    <message>
-        <source>Stereo</source>
-        <translation>Stereo</translation>
-    </message>
-    <message>
-        <source>5.1 surround</source>
-        <translation>5.1 Surround</translation>
-    </message>
-    <message>
-        <source>7.1 surround</source>
-        <translation>7.1 Surround</translation>
-    </message>
-    <message>
-        <source>Virtual display</source>
-        <translation>Virtuelle Anzeige</translation>
-    </message>
-    <message>
-        <source>Physical monitor</source>
-        <translation>Physischer Monitor</translation>
-    </message>
-    <message>
-        <source>Game</source>
-        <translation>Spiel</translation>
-    </message>
-    <message>
-        <source>Desktop</source>
-        <translation>Desktop</translation>
     </message>
     <message>
         <source>Steam</source>
@@ -283,10 +131,6 @@
         <translation>Auf Standard zurücksetzen</translation>
     </message>
     <message>
-        <source>Reset</source>
-        <translation>Zurücksetzen</translation>
-    </message>
-    <message>
         <source>Search library</source>
         <translation>Bibliothek durchsuchen</translation>
     </message>
@@ -342,100 +186,68 @@
         <source>Close app</source>
         <translation>App schließen</translation>
     </message>
-    <message>
-        <source>Last played</source>
-        <translation>Zuletzt gespielt</translation>
+    <message numerus="yes">
+        <source>%1 · Offline · %n app(s)</source>
+        <translation>
+            <numerusform>%1 · Offline · %n App</numerusform>
+            <numerusform>%1 · Offline · %n Apps</numerusform>
+        </translation>
     </message>
     <message>
-        <source>Playtime</source>
-        <translation>Spielzeit</translation>
+        <source>%1 · Offline</source>
+        <translation>%1 · Offline</translation>
     </message>
     <message>
-        <source>Release year</source>
-        <translation>Erscheinungsjahr</translation>
+        <source>Favorites</source>
+        <translation>Favoriten</translation>
     </message>
     <message>
-        <source>Genres</source>
-        <translation>Genres</translation>
+        <source>%1 is offline. Pick any game to wake it and start playing.</source>
+        <translation>%1 ist offline. Wähle ein Spiel aus, um den PC aufzuwecken und loszuspielen.</translation>
     </message>
     <message>
-        <source>Install size</source>
-        <translation>Installationsgröße</translation>
+        <source>%1 is offline. Showing your cached library.</source>
+        <translation>%1 ist offline. Deine zwischengespeicherte Bibliothek wird angezeigt.</translation>
     </message>
     <message>
-        <source>Source</source>
-        <translation>Quelle</translation>
+        <source>Wake PC</source>
+        <translation>PC aufwecken</translation>
     </message>
     <message>
-        <source>Resolution</source>
-        <translation>Auflösung</translation>
+        <source>Favorite</source>
+        <translation>Favorit</translation>
     </message>
     <message>
-        <source>Refresh rate</source>
-        <translation>Bildwiederholrate</translation>
+        <source>Wake and play</source>
+        <translation>Aufwecken und spielen</translation>
     </message>
     <message>
-        <source>Bitrate</source>
-        <translation>Bitrate</translation>
+        <source>Remove favorite</source>
+        <translation>Aus Favoriten entfernen</translation>
     </message>
     <message>
-        <source>Frame pacing</source>
-        <translation>Bildtaktung</translation>
+        <source>Add to favorites</source>
+        <translation>Zu Favoriten hinzufügen</translation>
     </message>
     <message>
-        <source>Codec</source>
-        <translation>Codec</translation>
+        <source>Close %1?</source>
+        <translation>%1 schließen?</translation>
     </message>
     <message>
-        <source>Color</source>
-        <translation>Farbe</translation>
+        <source>The PC asks the app to close. Anything not saved in the app may be lost.</source>
+        <translation>Der PC bittet die App, sich zu schließen. Nicht gespeicherte Daten können verloren gehen.</translation>
     </message>
     <message>
-        <source>Sound format</source>
-        <translation>Tonformat</translation>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
     </message>
     <message>
-        <source>Display strategy</source>
-        <translation>Anzeigestrategie</translation>
+        <source>Force close %1?</source>
+        <translation>%1 sofort beenden?</translation>
     </message>
     <message>
-        <source>Session mode</source>
-        <translation>Sitzungsmodus</translation>
-    </message>
-</context>
-<context>
-    <name>AppLibrarySheet</name>
-    <message>
-        <source>Apps</source>
-        <translation>Apps</translation>
-    </message>
-    <message>
-        <source>All apps</source>
-        <translation>Alle Apps</translation>
-    </message>
-    <message>
-        <source>Close</source>
-        <translation>Schließen</translation>
-    </message>
-    <message>
-        <source>Filter apps…</source>
-        <translation>Apps filtern…</translation>
-    </message>
-    <message>
-        <source>Filter apps</source>
-        <translation>Apps filtern</translation>
-    </message>
-    <message>
-        <source>No apps reported by this PC yet.</source>
-        <translation>Dieser PC hat noch keine Apps gemeldet.</translation>
-    </message>
-    <message>
-        <source>No apps match &quot;%1&quot;.</source>
-        <translation>Keine Apps entsprechen „%1“.</translation>
-    </message>
-    <message>
-        <source>Running</source>
-        <translation>Läuft</translation>
+        <source>Unsaved progress in %1 will be lost.</source>
+        <translation>Ungespeicherter Fortschritt in %1 geht verloren.</translation>
     </message>
 </context>
 <context>
@@ -604,6 +416,10 @@
     <message>
         <source>Diagnostics</source>
         <translation>Diagnose</translation>
+    </message>
+    <message>
+        <source>This device</source>
+        <translation>Dieses Gerät</translation>
     </message>
 </context>
 <context>
@@ -1069,6 +885,69 @@
     </message>
 </context>
 <context>
+    <name>CastingLiveCard</name>
+    <message>
+        <source>TV</source>
+        <translation>Fernseher</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Aus</translation>
+    </message>
+    <message>
+        <source>Intro</source>
+        <translation>Kurz</translation>
+    </message>
+    <message>
+        <source>Always</source>
+        <translation>Immer</translation>
+    </message>
+    <message>
+        <source>%1 on %2</source>
+        <translation>%1 auf %2</translation>
+    </message>
+    <message>
+        <source>Playing %1</source>
+        <translation>Wiedergabe: %1</translation>
+    </message>
+    <message>
+        <source>Pull here</source>
+        <translation>Hierher holen</translation>
+    </message>
+    <message>
+        <source>Sound here: On</source>
+        <translation>Ton hier: An</translation>
+    </message>
+    <message>
+        <source>Sound here</source>
+        <translation>Ton hier</translation>
+    </message>
+    <message>
+        <source>Switch TV</source>
+        <translation>TV wechseln</translation>
+    </message>
+    <message>
+        <source>Hide remote</source>
+        <translation>Fernbedienung ausblenden</translation>
+    </message>
+    <message>
+        <source>Remote</source>
+        <translation>Fernbedienung</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Stoppen</translation>
+    </message>
+    <message>
+        <source>Overlay on TV</source>
+        <translation>Overlay auf TV</translation>
+    </message>
+    <message>
+        <source>Guide</source>
+        <translation>Guide</translation>
+    </message>
+</context>
+<context>
     <name>ConnectionsPage</name>
     <message>
         <source>Connections</source>
@@ -1317,6 +1196,10 @@
     <message>
         <source>Not available</source>
         <translation>Nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>Mouse control in Desktop Mode</source>
+        <translation>Maussteuerung im Desktop-Modus</translation>
     </message>
 </context>
 <context>
@@ -1998,14 +1881,6 @@
         <translation>Steuerung konfigurieren</translation>
     </message>
     <message>
-        <source>%1 · raw DirectInput remap</source>
-        <translation>%1 · rohe DirectInput-Neubelegung</translation>
-    </message>
-    <message>
-        <source>Raw DirectInput remap</source>
-        <translation>Rohe DirectInput-Neubelegung</translation>
-    </message>
-    <message>
         <source>Unassigned</source>
         <translation>Nicht zugewiesen</translation>
     </message>
@@ -2192,6 +2067,14 @@
     <message>
         <source>Then physically press or move the input on your controller to bind it. Esc cancels.</source>
         <translation>Drücke oder bewege die Eingabe dann tatsächlich am Controller, um sie zuzuordnen. Esc bricht ab.</translation>
+    </message>
+    <message>
+        <source>%1 · raw controller remap</source>
+        <translation>%1 · Roh-Controller-Neubelegung</translation>
+    </message>
+    <message>
+        <source>Raw controller remap</source>
+        <translation>Roh-Controller-Neubelegung</translation>
     </message>
 </context>
 <context>
@@ -3542,10 +3425,6 @@
         <translation>Was erfasst Dish?</translation>
     </message>
     <message>
-        <source>Almost nothing. Dish doesn’t send gameplay or controller input anywhere except your PC on your local network. Anonymous crash reports are on by default and can be turned off (Settings → Diagnostics). See the privacy policy for the full list.</source>
-        <translation>Fast nichts. Dish sendet Spiel- und Controller-Eingaben ausschließlich an deinen PC im lokalen Netzwerk. Anonyme Absturzberichte sind standardmäßig aktiv und lassen sich abschalten (Einstellungen → Diagnose). Die vollständige Liste steht in der Datenschutzerklärung.</translation>
-    </message>
-    <message>
         <source>LINKS</source>
         <translation>LINKS</translation>
     </message>
@@ -3588,6 +3467,10 @@
     <message>
         <source>Motion (gyro aim) isn’t working.</source>
         <translation>Bewegung (Gyro-Zielen) funktioniert nicht.</translation>
+    </message>
+    <message>
+        <source>Almost nothing. Dish doesn’t send gameplay or controller input anywhere except your PC on your local network. Anonymous crash reports are opt-in and off by default (Settings → Diagnostics). See the privacy policy for the full list.</source>
+        <translation>Fast nichts. Dish sendet Spiel- oder Controllereingaben nirgendwohin außer an deinen PC im lokalen Netzwerk. Anonyme Absturzberichte sind freiwillig und standardmäßig deaktiviert (Einstellungen → Diagnose). Die vollständige Liste findest du in der Datenschutzerklärung.</translation>
     </message>
 </context>
 <context>
@@ -3820,6 +3703,14 @@
     <message>
         <source>Reconnect</source>
         <translation>Erneut verbinden</translation>
+    </message>
+    <message>
+        <source>Casting now</source>
+        <translation>Aktive Übertragungen</translation>
+    </message>
+    <message>
+        <source>This device</source>
+        <translation>Dieses Gerät</translation>
     </message>
 </context>
 <context>
@@ -5031,6 +4922,18 @@
         <source>Keep streaming</source>
         <translation>Weiter streamen</translation>
     </message>
+    <message>
+        <source>Your active screen, sound, and controller streams will stop.</source>
+        <translation>Deine aktiven Bildschirm-, Ton- und Controller-Streams werden gestoppt.</translation>
+    </message>
+    <message>
+        <source>Your active screen stream will stop.</source>
+        <translation>Dein aktiver Bildschirm-Stream wird gestoppt.</translation>
+    </message>
+    <message>
+        <source>Your active screen or sound stream will stop.</source>
+        <translation>Dein aktiver Bildschirm- oder Ton-Stream wird gestoppt.</translation>
+    </message>
 </context>
 <context>
     <name>MoonlightPairingDialog</name>
@@ -5092,6 +4995,96 @@
     </message>
 </context>
 <context>
+    <name>MultiStreamJoinDialog</name>
+    <message>
+        <source>Already streaming on %1</source>
+        <translation>Stream läuft bereits auf %1</translation>
+    </message>
+    <message>
+        <source>this PC</source>
+        <translation>diesem PC</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Choose whether to join the active session or open your own virtual screen.</source>
+        <translation>Wähle aus, ob du der aktiven Sitzung beitreten oder einen eigenen virtuellen Bildschirm öffnen möchtest.</translation>
+    </message>
+    <message>
+        <source>Watch or play together</source>
+        <translation>Zusammen zusehen oder spielen</translation>
+    </message>
+    <message>
+        <source>Join the active stream with shared video and sound.</source>
+        <translation>Der aktiven Übertragung mit gemeinsamem Bild und Ton beitreten.</translation>
+    </message>
+    <message>
+        <source>My own virtual screen</source>
+        <translation>Mein eigener virtueller Bildschirm</translation>
+    </message>
+    <message>
+        <source>Start an independent virtual display stream without interrupting other viewers.</source>
+        <translation>Startet einen unabhängigen virtuellen Bildschirm, ohne andere Zuschauer zu unterbrechen.</translation>
+    </message>
+    <message>
+        <source>Virtual displays are not available on this PC right now.</source>
+        <translation>Virtuelle Bildschirme sind auf diesem PC derzeit nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Take over</source>
+        <translation>Übernehmen</translation>
+    </message>
+</context>
+<context>
+    <name>MultiStreamRosterDrawer</name>
+    <message>
+        <source>Gamepad only</source>
+        <translation>Nur Gamepad</translation>
+    </message>
+    <message>
+        <source>View only</source>
+        <translation>Nur ansehen</translation>
+    </message>
+    <message>
+        <source>Interactive</source>
+        <translation>Interaktiv</translation>
+    </message>
+    <message>
+        <source>Viewers</source>
+        <translation>Zuschauer</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Fertig</translation>
+    </message>
+    <message>
+        <source>Resume guest input</source>
+        <translation>Gasteingaben fortsetzen</translation>
+    </message>
+    <message>
+        <source>Pause guest input</source>
+        <translation>Gasteingaben pausieren</translation>
+    </message>
+    <message>
+        <source>Only this device is viewing right now.</source>
+        <translation>Derzeit sieht nur dieses Gerät zu.</translation>
+    </message>
+    <message>
+        <source>Stream %1</source>
+        <translation>Stream %1</translation>
+    </message>
+    <message>
+        <source>%1 (You)</source>
+        <translation>%1 (Du)</translation>
+    </message>
+    <message>
+        <source>Leave stream</source>
+        <translation>Stream verlassen</translation>
+    </message>
+</context>
+<context>
     <name>OnScreenKeyboard</name>
     <message>
         <source>Esc</source>
@@ -5120,6 +5113,18 @@
     <message>
         <source>Done</source>
         <translation>Fertig</translation>
+    </message>
+    <message>
+        <source>Ctrl</source>
+        <translation>Strg</translation>
+    </message>
+    <message>
+        <source>Alt</source>
+        <translation>Alt</translation>
+    </message>
+    <message>
+        <source>Win</source>
+        <translation>Win</translation>
     </message>
 </context>
 <context>
@@ -5216,6 +5221,10 @@
         <source>The code changes if the Satellite screen was refreshed.</source>
         <translation>Der Code ändert sich, wenn der Bildschirm des Satelliten aktualisiert wurde.</translation>
     </message>
+    <message>
+        <source>Too many wrong PINs. Wait for a fresh PIN on %1 and try again.</source>
+        <translation>Zu viele falsche PINs. Warte auf eine neue PIN auf %1 und versuche es erneut.</translation>
+    </message>
 </context>
 <context>
     <name>PcCard</name>
@@ -5308,6 +5317,10 @@
     <message>
         <source>Forget</source>
         <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>Also stops the screen on %1.</source>
+        <translation>Stoppt auch den Bildschirm auf %1.</translation>
     </message>
 </context>
 <context>
@@ -5531,14 +5544,6 @@
     <message>
         <source>Show on</source>
         <translation>Anzeigen auf</translation>
-    </message>
-    <message>
-        <source>Looking for TVs…</source>
-        <translation>Suche nach Fernsehern…</translation>
-    </message>
-    <message>
-        <source>Look for TVs</source>
-        <translation>Nach Fernsehern suchen</translation>
     </message>
     <message>
         <source>Off</source>
@@ -5877,6 +5882,10 @@
         <source>Connect to check</source>
         <translation>Zum Prüfen verbinden</translation>
     </message>
+    <message>
+        <source>Choose TV…</source>
+        <translation>TV wählen…</translation>
+    </message>
 </context>
 <context>
     <name>PlayAudioStreamDrawer</name>
@@ -6069,20 +6078,20 @@
         <translation>Für dieses Spiel speichern</translation>
     </message>
     <message>
-        <source>Saved for this game.</source>
-        <translation>Für dieses Spiel gespeichert.</translation>
-    </message>
-    <message>
         <source>Save for this PC</source>
         <translation>Für diesen PC speichern</translation>
     </message>
     <message>
-        <source>Saved for this PC.</source>
-        <translation>Für diesen PC gespeichert.</translation>
-    </message>
-    <message>
         <source>Reset to default</source>
         <translation>Auf Standard zurücksetzen</translation>
+    </message>
+    <message>
+        <source>Saved audio settings for this game.</source>
+        <translation>Audioeinstellungen für dieses Spiel gespeichert.</translation>
+    </message>
+    <message>
+        <source>Saved audio settings for this PC.</source>
+        <translation>Audioeinstellungen für diesen PC gespeichert.</translation>
     </message>
 </context>
 <context>
@@ -6110,6 +6119,14 @@
     <message>
         <source>Stop</source>
         <translation>Stopp</translation>
+    </message>
+    <message>
+        <source>This device</source>
+        <translation>Dieses Gerät</translation>
+    </message>
+    <message>
+        <source>Play on: %1</source>
+        <translation>Spielen auf: %1</translation>
     </message>
 </context>
 <context>
@@ -6270,29 +6287,96 @@
         <source>Audio stream</source>
         <translation>Audiostream</translation>
     </message>
+    <message>
+        <source>Unlock pointer</source>
+        <translation>Zeiger entsperren</translation>
+    </message>
+    <message>
+        <source>Lock pointer</source>
+        <translation>Zeiger sperren</translation>
+    </message>
+    <message>
+        <source>Send clipboard</source>
+        <translation>Zwischenablage senden</translation>
+    </message>
+    <message>
+        <source>Move screen to…</source>
+        <translation>Bildschirm verschieben auf…</translation>
+    </message>
+    <message>
+        <source>Viewers</source>
+        <translation>Zuschauer</translation>
+    </message>
+</context>
+<context>
+    <name>PlayDestinationSheet</name>
+    <message>
+        <source>Move screen to</source>
+        <translation>Bildschirm verschieben auf</translation>
+    </message>
+    <message>
+        <source>Play on</source>
+        <translation>Spielen auf</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Schließen</translation>
+    </message>
+    <message>
+        <source>This device</source>
+        <translation>Dieses Gerät</translation>
+    </message>
+    <message>
+        <source>Pull the screen onto this device.</source>
+        <translation>Holt den Bildschirm auf dieses Gerät.</translation>
+    </message>
+    <message>
+        <source>Watch and play directly on this screen.</source>
+        <translation>Direkt auf diesem Bildschirm ansehen und spielen.</translation>
+    </message>
+    <message>
+        <source>TVs on your network</source>
+        <translation>Fernseher in deinem Netzwerk</translation>
+    </message>
+    <message>
+        <source>Scanning</source>
+        <translation>Suche läuft</translation>
+    </message>
+    <message>
+        <source>Looking for Dish on TV and Chromecast devices on the same network as %1.</source>
+        <translation>Suche nach Dish-on-TV- und Chromecast-Geräten im selben Netzwerk wie %1.</translation>
+    </message>
+    <message>
+        <source>this PC</source>
+        <translation>diesem PC</translation>
+    </message>
+    <message>
+        <source>Dish on TV (Recommended)</source>
+        <translation>Dish on TV (Empfohlen)</translation>
+    </message>
+    <message>
+        <source>Speaker</source>
+        <translation>Lautsprecher</translation>
+    </message>
+    <message>
+        <source>Chromecast</source>
+        <translation>Chromecast</translation>
+    </message>
+    <message>
+        <source>Dish on TV is available on this TV; selects Chromecast here.</source>
+        <translation>Dish on TV ist auf diesem Fernseher verfügbar; wählt hier Chromecast.</translation>
+    </message>
+    <message>
+        <source>Sound output only.</source>
+        <translation>Nur Tonausgabe.</translation>
+    </message>
+    <message>
+        <source>Cast screen over local network.</source>
+        <translation>Bildschirm über das lokale Netzwerk übertragen.</translation>
+    </message>
 </context>
 <context>
     <name>PlayQuickSettingsDrawer</name>
-    <message>
-        <source>Auto</source>
-        <translation>Auto</translation>
-    </message>
-    <message>
-        <source>50 Mbps</source>
-        <translation>50 Mbit/s</translation>
-    </message>
-    <message>
-        <source>100 Mbps</source>
-        <translation>100 Mbit/s</translation>
-    </message>
-    <message>
-        <source>150 Mbps</source>
-        <translation>150 Mbit/s</translation>
-    </message>
-    <message>
-        <source>250 Mbps</source>
-        <translation>250 Mbit/s</translation>
-    </message>
     <message>
         <source>Game settings</source>
         <translation>Spieleinstellungen</translation>
@@ -6318,160 +6402,8 @@
         <translation>%1 · Übernimmt globale Standardwerte</translation>
     </message>
     <message>
-        <source>720p</source>
-        <translation>720p</translation>
-    </message>
-    <message>
-        <source>1080p</source>
-        <translation>1080p</translation>
-    </message>
-    <message>
-        <source>1440p</source>
-        <translation>1440p</translation>
-    </message>
-    <message>
-        <source>4K</source>
-        <translation>4K</translation>
-    </message>
-    <message>
-        <source>Native</source>
-        <translation>Nativ</translation>
-    </message>
-    <message>
-        <source>30 Hz</source>
-        <translation>30 Hz</translation>
-    </message>
-    <message>
-        <source>60 Hz</source>
-        <translation>60 Hz</translation>
-    </message>
-    <message>
-        <source>90 Hz</source>
-        <translation>90 Hz</translation>
-    </message>
-    <message>
-        <source>120 Hz</source>
-        <translation>120 Hz</translation>
-    </message>
-    <message>
-        <source>144 Hz</source>
-        <translation>144 Hz</translation>
-    </message>
-    <message>
-        <source>165 Hz</source>
-        <translation>165 Hz</translation>
-    </message>
-    <message>
-        <source>240 Hz</source>
-        <translation>240 Hz</translation>
-    </message>
-    <message>
-        <source>On (HDR10)</source>
-        <translation>Ein (HDR10)</translation>
-    </message>
-    <message>
-        <source>Off (SDR)</source>
-        <translation>Aus (SDR)</translation>
-    </message>
-    <message>
-        <source>10 Mbps</source>
-        <translation>10 Mbit/s</translation>
-    </message>
-    <message>
-        <source>25 Mbps</source>
-        <translation>25 Mbit/s</translation>
-    </message>
-    <message>
-        <source>Lowest latency</source>
-        <translation>Niedrigste Latenz</translation>
-    </message>
-    <message>
-        <source>Balanced</source>
-        <translation>Ausgewogen</translation>
-    </message>
-    <message>
-        <source>Smooth</source>
-        <translation>Flüssig</translation>
-    </message>
-    <message>
-        <source>AV1</source>
-        <translation>AV1</translation>
-    </message>
-    <message>
-        <source>HEVC</source>
-        <translation>HEVC</translation>
-    </message>
-    <message>
-        <source>H.264</source>
-        <translation>H.264</translation>
-    </message>
-    <message>
-        <source>PyroWave</source>
-        <translation>PyroWave</translation>
-    </message>
-    <message>
-        <source>4:2:0</source>
-        <translation>4:2:0</translation>
-    </message>
-    <message>
-        <source>4:4:4</source>
-        <translation>4:4:4</translation>
-    </message>
-    <message>
-        <source>Stereo</source>
-        <translation>Stereo</translation>
-    </message>
-    <message>
-        <source>5.1 surround</source>
-        <translation>5.1 Surround</translation>
-    </message>
-    <message>
-        <source>7.1 surround</source>
-        <translation>7.1 Surround</translation>
-    </message>
-    <message>
-        <source>Virtual display</source>
-        <translation>Virtuelle Anzeige</translation>
-    </message>
-    <message>
-        <source>Physical monitor</source>
-        <translation>Physischer Monitor</translation>
-    </message>
-    <message>
-        <source>Desktop</source>
-        <translation>Desktop</translation>
-    </message>
-    <message>
-        <source>Custom</source>
-        <translation>Benutzerdefiniert</translation>
-    </message>
-    <message>
-        <source>Default</source>
-        <translation>Standard</translation>
-    </message>
-    <message>
         <source>Reset to default</source>
         <translation>Auf Standard zurücksetzen</translation>
-    </message>
-    <message>
-        <source>Reset</source>
-        <translation>Zurücksetzen</translation>
-    </message>
-    <message>
-        <source>Resolution</source>
-        <translation>Auflösung</translation>
-    </message>
-    <message>
-        <source>Refresh rate</source>
-        <translation>Bildwiederholrate</translation>
-    </message>
-    <message>
-        <source>Display strategy</source>
-        <translation>Anzeigestrategie</translation>
-    </message>
-    <message>
-        <source>Session mode</source>
-        <translation>Sitzungsmodus</translation>
     </message>
     <message>
         <source>This session · changes apply live</source>
@@ -6500,98 +6432,6 @@
     <message>
         <source>Done</source>
         <translation>Fertig</translation>
-    </message>
-    <message>
-        <source>HDR</source>
-        <translation>HDR</translation>
-    </message>
-    <message>
-        <source>Bitrate</source>
-        <translation>Bitrate</translation>
-    </message>
-    <message>
-        <source>Frame pacing</source>
-        <translation>Bildtaktung</translation>
-    </message>
-    <message>
-        <source>Codec</source>
-        <translation>Codec</translation>
-    </message>
-    <message>
-        <source>Color</source>
-        <translation>Farbe</translation>
-    </message>
-    <message>
-        <source>Sound format</source>
-        <translation>Tonformat</translation>
-    </message>
-    <message>
-        <source>Auto picks a fixed target bitrate for your resolution, frame rate, HDR, and codec. Changes apply on reconnect.</source>
-        <translation>Auto wählt eine feste Zielbitrate für Auflösung, Bildrate, HDR und Codec. Änderungen gelten beim Neuverbinden.</translation>
-    </message>
-    <message>
-        <source>Auto adapts between 2 and %1 Mbps (starting near %2 Mbps for %3x%4 at %5 Hz). It lowers during congestion and caps at 150 Mbps.</source>
-        <translation>Auto passt sich zwischen 2 und %1 Mbit/s an (Start bei etwa %2 Mbit/s für %3x%4 mit %5 Hz). Senkt bei Überlastung ab und begrenzt bei 150 Mbit/s.</translation>
-    </message>
-    <message>
-        <source>10 Mbps upper cap. Best for weak Wi-Fi or cellular links. Still adapts down to 2 Mbps during congestion.</source>
-        <translation>10 Mbit/s Obergrenze. Ideal für schwaches WLAN oder Mobilfunk. Passt bei Überlastung weiterhin bis 2 Mbit/s nach unten an.</translation>
-    </message>
-    <message>
-        <source>25 Mbps upper cap. Fits 720p to 1080p at 60 Hz on busy Wi-Fi. Still adapts down to 2 Mbps during congestion.</source>
-        <translation>25 Mbit/s Obergrenze. Passt für 720p bis 1080p mit 60 Hz in ausgelastetem WLAN. Passt bei Überlastung weiterhin bis 2 Mbit/s nach unten an.</translation>
-    </message>
-    <message>
-        <source>50 Mbps upper cap. Fits 1080p at 120 Hz or 1440p at 60 Hz on strong Wi-Fi. Still adapts down to 2 Mbps during congestion.</source>
-        <translation>50 Mbit/s Obergrenze. Passt für 1080p mit 120 Hz oder 1440p mit 60 Hz in starkem WLAN. Passt bei Überlastung weiterhin bis 2 Mbit/s nach unten an.</translation>
-    </message>
-    <message>
-        <source>100 Mbps upper cap. Fits 1440p at 120 to 144 Hz or 4K at 60 Hz over fast Wi-Fi or Ethernet. Still adapts down to 2 Mbps during congestion.</source>
-        <translation>100 Mbit/s Obergrenze. Passt für 1440p mit 120 bis 144 Hz oder 4K mit 60 Hz über schnelles WLAN oder Ethernet. Passt bei Überlastung weiterhin bis 2 Mbit/s nach unten an.</translation>
-    </message>
-    <message>
-        <source>150 Mbps upper cap. Matches Auto&apos;s maximum ceiling for 4K at 120 Hz or HDR over Gigabit Ethernet. Still adapts down to 2 Mbps during congestion.</source>
-        <translation>150 Mbit/s Obergrenze. Entspricht der maximalen Auto-Grenze für 4K mit 120 Hz oder HDR über Gigabit-Ethernet. Passt bei Überlastung weiterhin bis 2 Mbit/s nach unten an.</translation>
-    </message>
-    <message>
-        <source>250 Mbps upper cap. Raises the ceiling above Auto&apos;s 150 Mbps limit for 4K at 120 to 240 Hz, HDR, or 4:4:4 over wired LAN. Still adapts down to 2 Mbps during congestion.</source>
-        <translation>250 Mbit/s Obergrenze. Hebt die Grenze über das Auto-Limit von 150 Mbit/s für 4K mit 120 bis 240 Hz, HDR oder 4:4:4 über Kabel-LAN an. Passt bei Überlastung weiterhin bis 2 Mbit/s nach unten an.</translation>
-    </message>
-    <message>
-        <source>Hide bitrate guide</source>
-        <translation>Bitraten-Übersicht ausblenden</translation>
-    </message>
-    <message>
-        <source>What each bitrate means</source>
-        <translation>Was jede Bitrate bedeutet</translation>
-    </message>
-    <message>
-        <source>Auto: Adapts live from 2 to 150 Mbps based on resolution, frame rate, codec, and network headroom (Moonlight picks a fixed target).</source>
-        <translation>Auto: Passt sich live zwischen 2 und 150 Mbit/s an Auflösung, Bildrate, Codec und Netzwerkkapazität an (Moonlight wählt ein festes Ziel).</translation>
-    </message>
-    <message>
-        <source>10 Mbps: Weak Wi-Fi or cellular cap.</source>
-        <translation>10 Mbit/s: Obergrenze für schwaches WLAN oder Mobilfunk.</translation>
-    </message>
-    <message>
-        <source>25 Mbps: Busy Wi-Fi cap for 720p to 1080p at 60 Hz.</source>
-        <translation>25 Mbit/s: Obergrenze für ausgelastetes WLAN bei 720p bis 1080p mit 60 Hz.</translation>
-    </message>
-    <message>
-        <source>50 Mbps: Strong Wi-Fi cap for 1080p at 120 Hz or 1440p at 60 Hz.</source>
-        <translation>50 Mbit/s: Obergrenze für starkes WLAN bei 1080p mit 120 Hz oder 1440p mit 60 Hz.</translation>
-    </message>
-    <message>
-        <source>100 Mbps: Fast Wi-Fi or Ethernet cap for 1440p at 120 to 144 Hz or 4K at 60 Hz.</source>
-        <translation>100 Mbit/s: Obergrenze für schnelles WLAN oder Ethernet bei 1440p mit 120 bis 144 Hz oder 4K mit 60 Hz.</translation>
-    </message>
-    <message>
-        <source>150 Mbps: Matches Auto&apos;s upper ceiling for 4K at 120 Hz or HDR on Gigabit Ethernet.</source>
-        <translation>150 Mbit/s: Entspricht der Auto-Obergrenze für 4K mit 120 Hz oder HDR über Gigabit-Ethernet.</translation>
-    </message>
-    <message>
-        <source>250 Mbps: Raises the cap above Auto&apos;s 150 Mbps ceiling for 4K at 120 to 240 Hz, HDR, or 4:4:4 over wired LAN.</source>
-        <translation>250 Mbit/s: Hebt das Limit über die Auto-Grenze von 150 Mbit/s für 4K mit 120 bis 240 Hz, HDR oder 4:4:4 über Kabel-LAN an.</translation>
     </message>
 </context>
 <context>
@@ -7033,146 +6873,6 @@
         <translation>225 %</translation>
     </message>
     <message>
-        <source>720p</source>
-        <translation>720p</translation>
-    </message>
-    <message>
-        <source>1080p</source>
-        <translation>1080p</translation>
-    </message>
-    <message>
-        <source>1440p</source>
-        <translation>1440p</translation>
-    </message>
-    <message>
-        <source>4K</source>
-        <translation>4K</translation>
-    </message>
-    <message>
-        <source>Native</source>
-        <translation>Nativ</translation>
-    </message>
-    <message>
-        <source>30 Hz</source>
-        <translation>30 Hz</translation>
-    </message>
-    <message>
-        <source>60 Hz</source>
-        <translation>60 Hz</translation>
-    </message>
-    <message>
-        <source>90 Hz</source>
-        <translation>90 Hz</translation>
-    </message>
-    <message>
-        <source>120 Hz</source>
-        <translation>120 Hz</translation>
-    </message>
-    <message>
-        <source>144 Hz</source>
-        <translation>144 Hz</translation>
-    </message>
-    <message>
-        <source>165 Hz</source>
-        <translation>165 Hz</translation>
-    </message>
-    <message>
-        <source>240 Hz</source>
-        <translation>240 Hz</translation>
-    </message>
-    <message>
-        <source>On (HDR10)</source>
-        <translation>Ein (HDR10)</translation>
-    </message>
-    <message>
-        <source>Off (SDR)</source>
-        <translation>Aus (SDR)</translation>
-    </message>
-    <message>
-        <source>10 Mbps</source>
-        <translation>10 Mbit/s</translation>
-    </message>
-    <message>
-        <source>25 Mbps</source>
-        <translation>25 Mbit/s</translation>
-    </message>
-    <message>
-        <source>50 Mbps</source>
-        <translation>50 Mbit/s</translation>
-    </message>
-    <message>
-        <source>100 Mbps</source>
-        <translation>100 Mbit/s</translation>
-    </message>
-    <message>
-        <source>150 Mbps</source>
-        <translation>150 Mbit/s</translation>
-    </message>
-    <message>
-        <source>250 Mbps</source>
-        <translation>250 Mbit/s</translation>
-    </message>
-    <message>
-        <source>Lowest latency</source>
-        <translation>Niedrigste Latenz</translation>
-    </message>
-    <message>
-        <source>Balanced</source>
-        <translation>Ausgewogen</translation>
-    </message>
-    <message>
-        <source>Smooth</source>
-        <translation>Flüssig</translation>
-    </message>
-    <message>
-        <source>AV1</source>
-        <translation>AV1</translation>
-    </message>
-    <message>
-        <source>HEVC</source>
-        <translation>HEVC</translation>
-    </message>
-    <message>
-        <source>H.264</source>
-        <translation>H.264</translation>
-    </message>
-    <message>
-        <source>PyroWave</source>
-        <translation>PyroWave</translation>
-    </message>
-    <message>
-        <source>4:2:0</source>
-        <translation>4:2:0</translation>
-    </message>
-    <message>
-        <source>4:4:4</source>
-        <translation>4:4:4</translation>
-    </message>
-    <message>
-        <source>Stereo</source>
-        <translation>Stereo</translation>
-    </message>
-    <message>
-        <source>5.1 surround</source>
-        <translation>5.1 Surround</translation>
-    </message>
-    <message>
-        <source>7.1 surround</source>
-        <translation>7.1 Surround</translation>
-    </message>
-    <message>
-        <source>Virtual display</source>
-        <translation>Virtuelle Anzeige</translation>
-    </message>
-    <message>
-        <source>Physical monitor</source>
-        <translation>Physischer Monitor</translation>
-    </message>
-    <message>
-        <source>Game</source>
-        <translation>Spiel</translation>
-    </message>
-    <message>
         <source>Automatic update checks are off.</source>
         <translation>Automatische Update-Prüfungen sind aus.</translation>
     </message>
@@ -7338,7 +7038,7 @@
     </message>
     <message>
         <source>Forwarding a controller needs the machine, not the screen, so leave this off unless a game is watched on this display.</source>
-        <translation>Das Weiterleiten eines Controllers braucht den Rechner, nicht den Bildschirm — lass dies aus, außer du siehst dem Spiel hier zu.</translation>
+        <translation>Das Weiterleiten eines Controllers braucht den Rechner, nicht den Bildschirm, lass dies aus, außer du siehst dem Spiel hier zu.</translation>
     </message>
     <message>
         <source>Keep streaming with the lid closed</source>
@@ -7375,46 +7075,6 @@
     <message>
         <source>Active display: %1. Individual PCs and games inherit these defaults unless customized.</source>
         <translation>Aktive Anzeige: %1. Einzelne PCs und Spiele übernehmen diese Standardwerte, sofern nicht angepasst.</translation>
-    </message>
-    <message>
-        <source>Resolution</source>
-        <translation>Auflösung</translation>
-    </message>
-    <message>
-        <source>Refresh rate</source>
-        <translation>Bildwiederholrate</translation>
-    </message>
-    <message>
-        <source>HDR</source>
-        <translation>HDR</translation>
-    </message>
-    <message>
-        <source>Bitrate</source>
-        <translation>Bitrate</translation>
-    </message>
-    <message>
-        <source>Frame pacing</source>
-        <translation>Bildtaktung</translation>
-    </message>
-    <message>
-        <source>Codec</source>
-        <translation>Codec</translation>
-    </message>
-    <message>
-        <source>Color</source>
-        <translation>Farbe</translation>
-    </message>
-    <message>
-        <source>Sound format</source>
-        <translation>Tonformat</translation>
-    </message>
-    <message>
-        <source>Display strategy</source>
-        <translation>Anzeigestrategie</translation>
-    </message>
-    <message>
-        <source>Session mode</source>
-        <translation>Sitzungsmodus</translation>
     </message>
     <message>
         <source>Platform and input</source>
@@ -7648,70 +7308,6 @@
         <source>Ctrl+1 Home · Ctrl+2 Controllers · Ctrl+3 Connections · Ctrl+4 or Ctrl+, Settings · Ctrl+N Set up · F5 or Ctrl+R Scan · Ctrl+Q Quit · Alt+Left or Backspace Back · F6 / Shift+F6 Switch pane</source>
         <translation>Strg+1 Start · Strg+2 Controller · Strg+3 Verbindungen · Strg+4 oder Strg+, Einstellungen · Strg+N Einrichten · F5 oder Strg+R Suchen · Strg+Q Beenden · Alt+Links oder Rücktaste Zurück · F6 / Umschalt+F6 Bereich wechseln</translation>
     </message>
-    <message>
-        <source>Auto adapts between 2 and %1 Mbps (starting near %2 Mbps for %3x%4 at %5 Hz). It lowers during congestion and caps at 150 Mbps.</source>
-        <translation>Auto passt sich zwischen 2 und %1 Mbit/s an (Start bei etwa %2 Mbit/s für %3x%4 mit %5 Hz). Senkt bei Überlastung ab und begrenzt bei 150 Mbit/s.</translation>
-    </message>
-    <message>
-        <source>10 Mbps upper cap. Best for weak Wi-Fi or cellular links. Still adapts down to 2 Mbps during congestion.</source>
-        <translation>10 Mbit/s Obergrenze. Ideal für schwaches WLAN oder Mobilfunk. Passt bei Überlastung weiterhin bis 2 Mbit/s nach unten an.</translation>
-    </message>
-    <message>
-        <source>25 Mbps upper cap. Fits 720p to 1080p at 60 Hz on busy Wi-Fi. Still adapts down to 2 Mbps during congestion.</source>
-        <translation>25 Mbit/s Obergrenze. Passt für 720p bis 1080p mit 60 Hz in ausgelastetem WLAN. Passt bei Überlastung weiterhin bis 2 Mbit/s nach unten an.</translation>
-    </message>
-    <message>
-        <source>50 Mbps upper cap. Fits 1080p at 120 Hz or 1440p at 60 Hz on strong Wi-Fi. Still adapts down to 2 Mbps during congestion.</source>
-        <translation>50 Mbit/s Obergrenze. Passt für 1080p mit 120 Hz oder 1440p mit 60 Hz in starkem WLAN. Passt bei Überlastung weiterhin bis 2 Mbit/s nach unten an.</translation>
-    </message>
-    <message>
-        <source>100 Mbps upper cap. Fits 1440p at 120 to 144 Hz or 4K at 60 Hz over fast Wi-Fi or Ethernet. Still adapts down to 2 Mbps during congestion.</source>
-        <translation>100 Mbit/s Obergrenze. Passt für 1440p mit 120 bis 144 Hz oder 4K mit 60 Hz über schnelles WLAN oder Ethernet. Passt bei Überlastung weiterhin bis 2 Mbit/s nach unten an.</translation>
-    </message>
-    <message>
-        <source>150 Mbps upper cap. Matches Auto&apos;s maximum ceiling for 4K at 120 Hz or HDR over Gigabit Ethernet. Still adapts down to 2 Mbps during congestion.</source>
-        <translation>150 Mbit/s Obergrenze. Entspricht der maximalen Auto-Grenze für 4K mit 120 Hz oder HDR über Gigabit-Ethernet. Passt bei Überlastung weiterhin bis 2 Mbit/s nach unten an.</translation>
-    </message>
-    <message>
-        <source>250 Mbps upper cap. Raises the ceiling above Auto&apos;s 150 Mbps limit for 4K at 120 to 240 Hz, HDR, or 4:4:4 over wired LAN. Still adapts down to 2 Mbps during congestion.</source>
-        <translation>250 Mbit/s Obergrenze. Hebt die Grenze über das Auto-Limit von 150 Mbit/s für 4K mit 120 bis 240 Hz, HDR oder 4:4:4 über Kabel-LAN an. Passt bei Überlastung weiterhin bis 2 Mbit/s nach unten an.</translation>
-    </message>
-    <message>
-        <source>Hide bitrate guide</source>
-        <translation>Bitraten-Übersicht ausblenden</translation>
-    </message>
-    <message>
-        <source>What each bitrate means</source>
-        <translation>Was jede Bitrate bedeutet</translation>
-    </message>
-    <message>
-        <source>Auto: Adapts live from 2 to 150 Mbps based on resolution, frame rate, codec, and network headroom (Moonlight picks a fixed target).</source>
-        <translation>Auto: Passt sich live zwischen 2 und 150 Mbit/s an Auflösung, Bildrate, Codec und Netzwerkkapazität an (Moonlight wählt ein festes Ziel).</translation>
-    </message>
-    <message>
-        <source>10 Mbps: Weak Wi-Fi or cellular cap.</source>
-        <translation>10 Mbit/s: Obergrenze für schwaches WLAN oder Mobilfunk.</translation>
-    </message>
-    <message>
-        <source>25 Mbps: Busy Wi-Fi cap for 720p to 1080p at 60 Hz.</source>
-        <translation>25 Mbit/s: Obergrenze für ausgelastetes WLAN bei 720p bis 1080p mit 60 Hz.</translation>
-    </message>
-    <message>
-        <source>50 Mbps: Strong Wi-Fi cap for 1080p at 120 Hz or 1440p at 60 Hz.</source>
-        <translation>50 Mbit/s: Obergrenze für starkes WLAN bei 1080p mit 120 Hz oder 1440p mit 60 Hz.</translation>
-    </message>
-    <message>
-        <source>100 Mbps: Fast Wi-Fi or Ethernet cap for 1440p at 120 to 144 Hz or 4K at 60 Hz.</source>
-        <translation>100 Mbit/s: Obergrenze für schnelles WLAN oder Ethernet bei 1440p mit 120 bis 144 Hz oder 4K mit 60 Hz.</translation>
-    </message>
-    <message>
-        <source>150 Mbps: Matches Auto&apos;s upper ceiling for 4K at 120 Hz or HDR on Gigabit Ethernet.</source>
-        <translation>150 Mbit/s: Entspricht der Auto-Obergrenze für 4K mit 120 Hz oder HDR über Gigabit-Ethernet.</translation>
-    </message>
-    <message>
-        <source>250 Mbps: Raises the cap above Auto&apos;s 150 Mbps ceiling for 4K at 120 to 240 Hz, HDR, or 4:4:4 over wired LAN.</source>
-        <translation>250 Mbit/s: Hebt das Limit über die Auto-Grenze von 150 Mbit/s für 4K mit 120 bis 240 Hz, HDR oder 4:4:4 über Kabel-LAN an.</translation>
-    </message>
 </context>
 <context>
     <name>SetupWizardPage</name>
@@ -7905,6 +7501,10 @@
         <source>Handing the device over can take a few seconds.</source>
         <translation>Die Übergabe des Geräts kann ein paar Sekunden dauern.</translation>
     </message>
+    <message>
+        <source>%1 already has all controller slots in use.</source>
+        <translation>Alle Controller-Slots auf %1 sind bereits belegt.</translation>
+    </message>
 </context>
 <context>
     <name>StepList</name>
@@ -7931,6 +7531,321 @@
     <message>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
+    </message>
+</context>
+<context>
+    <name>StreamSettingsEditor</name>
+    <message>
+        <source>Auto</source>
+        <translation>Automatisch</translation>
+    </message>
+    <message>
+        <source>720p</source>
+        <translation>720p</translation>
+    </message>
+    <message>
+        <source>1080p</source>
+        <translation>1080p</translation>
+    </message>
+    <message>
+        <source>1440p</source>
+        <translation>1440p</translation>
+    </message>
+    <message>
+        <source>4K</source>
+        <translation>4K</translation>
+    </message>
+    <message>
+        <source>Native</source>
+        <translation>Nativ</translation>
+    </message>
+    <message>
+        <source>30 Hz</source>
+        <translation>30 Hz</translation>
+    </message>
+    <message>
+        <source>60 Hz</source>
+        <translation>60 Hz</translation>
+    </message>
+    <message>
+        <source>90 Hz</source>
+        <translation>90 Hz</translation>
+    </message>
+    <message>
+        <source>120 Hz</source>
+        <translation>120 Hz</translation>
+    </message>
+    <message>
+        <source>144 Hz</source>
+        <translation>144 Hz</translation>
+    </message>
+    <message>
+        <source>165 Hz</source>
+        <translation>165 Hz</translation>
+    </message>
+    <message>
+        <source>240 Hz</source>
+        <translation>240 Hz</translation>
+    </message>
+    <message>
+        <source>On (HDR10)</source>
+        <translation>Ein (HDR10)</translation>
+    </message>
+    <message>
+        <source>Off (SDR)</source>
+        <translation>Aus (SDR)</translation>
+    </message>
+    <message>
+        <source>5 Mbps</source>
+        <translation>5 Mbit/s</translation>
+    </message>
+    <message>
+        <source>10 Mbps</source>
+        <translation>10 Mbit/s</translation>
+    </message>
+    <message>
+        <source>20 Mbps</source>
+        <translation>20 Mbit/s</translation>
+    </message>
+    <message>
+        <source>35 Mbps</source>
+        <translation>35 Mbit/s</translation>
+    </message>
+    <message>
+        <source>50 Mbps</source>
+        <translation>50 Mbit/s</translation>
+    </message>
+    <message>
+        <source>80 Mbps</source>
+        <translation>80 Mbit/s</translation>
+    </message>
+    <message>
+        <source>100 Mbps</source>
+        <translation>100 Mbit/s</translation>
+    </message>
+    <message>
+        <source>150 Mbps</source>
+        <translation>150 Mbit/s</translation>
+    </message>
+    <message>
+        <source>200 Mbps</source>
+        <translation>200 Mbit/s</translation>
+    </message>
+    <message>
+        <source>250 Mbps</source>
+        <translation>250 Mbit/s</translation>
+    </message>
+    <message>
+        <source>Lowest latency</source>
+        <translation>Niedrigste Latenz</translation>
+    </message>
+    <message>
+        <source>Balanced</source>
+        <translation>Ausgewogen</translation>
+    </message>
+    <message>
+        <source>Smooth</source>
+        <translation>Flüssig</translation>
+    </message>
+    <message>
+        <source>AV1</source>
+        <translation>AV1</translation>
+    </message>
+    <message>
+        <source>HEVC</source>
+        <translation>HEVC</translation>
+    </message>
+    <message>
+        <source>H.264</source>
+        <translation>H.264</translation>
+    </message>
+    <message>
+        <source>PyroWave</source>
+        <translation>PyroWave</translation>
+    </message>
+    <message>
+        <source>4:2:0</source>
+        <translation>4:2:0</translation>
+    </message>
+    <message>
+        <source>4:4:4</source>
+        <translation>4:4:4</translation>
+    </message>
+    <message>
+        <source>Stereo</source>
+        <translation>Stereo</translation>
+    </message>
+    <message>
+        <source>5.1 surround</source>
+        <translation>5.1 Surround</translation>
+    </message>
+    <message>
+        <source>7.1 surround</source>
+        <translation>7.1 Surround</translation>
+    </message>
+    <message>
+        <source>Virtual audio</source>
+        <translation>Virtuelles Audio</translation>
+    </message>
+    <message>
+        <source>Shared speakers</source>
+        <translation>Gemeinsame Lautsprecher</translation>
+    </message>
+    <message>
+        <source>Virtual display</source>
+        <translation>Virtuelle Anzeige</translation>
+    </message>
+    <message>
+        <source>Physical monitor</source>
+        <translation>Physischer Monitor</translation>
+    </message>
+    <message>
+        <source>Game</source>
+        <translation>Spiel</translation>
+    </message>
+    <message>
+        <source>Desktop</source>
+        <translation>Desktop</translation>
+    </message>
+    <message>
+        <source>Auto picks a fixed target bitrate for your resolution, frame rate, HDR, and codec. Changes apply on reconnect.</source>
+        <translation>Auto wählt eine feste Zielbitrate für Auflösung, Bildrate, HDR und Codec. Änderungen gelten beim Neuverbinden.</translation>
+    </message>
+    <message>
+        <source>Auto adapts between 2 and %1 Mbps (starting near %2 Mbps for %3x%4 at %5 Hz). It lowers during congestion and caps at 150 Mbps.</source>
+        <translation>Auto passt sich zwischen 2 und %1 Mbit/s an (Start bei etwa %2 Mbit/s für %3x%4 mit %5 Hz). Senkt bei Überlastung ab und begrenzt bei 150 Mbit/s.</translation>
+    </message>
+    <message>
+        <source>5 Mbps upper cap. Best for congested mobile or cellular links at 720p.</source>
+        <translation>Obergrenze 5 Mbit/s. Am besten für ausgelastete Mobilfunkverbindungen bei 720p.</translation>
+    </message>
+    <message>
+        <source>10 Mbps upper cap. Fits 720p at 60 Hz over weak Wi-Fi or cellular.</source>
+        <translation>Obergrenze 10 Mbit/s. Passend für 720p bei 60 Hz über schwaches WLAN oder Mobilfunk.</translation>
+    </message>
+    <message>
+        <source>20 Mbps upper cap. Fits 1080p at 60 Hz on busy Wi-Fi.</source>
+        <translation>Obergrenze 20 Mbit/s. Passend für 1080p bei 60 Hz in stark genutztem WLAN.</translation>
+    </message>
+    <message>
+        <source>35 Mbps upper cap. Fits crisp 1080p at 60 to 90 Hz on everyday Wi-Fi.</source>
+        <translation>Obergrenze 35 Mbit/s. Passend für scharfes 1080p bei 60 bis 90 Hz im normalen WLAN.</translation>
+    </message>
+    <message>
+        <source>50 Mbps upper cap. Fits 1080p at 120 Hz or 1440p at 60 Hz on strong Wi-Fi.</source>
+        <translation>Obergrenze 50 Mbit/s. Passend für 1080p bei 120 Hz oder 1440p bei 60 Hz in starkem WLAN.</translation>
+    </message>
+    <message>
+        <source>80 Mbps upper cap. Fits 1440p at 120 Hz on fast Wi-Fi 6 or Ethernet.</source>
+        <translation>Obergrenze 80 Mbit/s. Passend für 1440p bei 120 Hz über schnelles Wi-Fi 6 oder Ethernet.</translation>
+    </message>
+    <message>
+        <source>100 Mbps upper cap. Fits 1440p at 144 Hz or 4K at 60 Hz over fast Wi-Fi or Ethernet.</source>
+        <translation>Obergrenze 100 Mbit/s. Passend für 1440p bei 144 Hz oder 4K bei 60 Hz über schnelles WLAN oder Ethernet.</translation>
+    </message>
+    <message>
+        <source>150 Mbps upper cap. Matches Auto&apos;s maximum ceiling for 4K at 120 Hz or HDR over Gigabit Ethernet.</source>
+        <translation>Obergrenze 150 Mbit/s. Entspricht dem Maximum von Auto für 4K bei 120 Hz oder HDR über Gigabit-Ethernet.</translation>
+    </message>
+    <message>
+        <source>200 Mbps upper cap. High-detail ceiling for 4K HDR at 120 Hz or 4:4:4 over wired LAN.</source>
+        <translation>Obergrenze 200 Mbit/s. Hohe Detailstufe für 4K HDR bei 120 Hz oder 4:4:4 über Kabel-LAN.</translation>
+    </message>
+    <message>
+        <source>250 Mbps upper cap. Raises the ceiling above Auto&apos;s 150 Mbps limit for 4K at 120 to 240 Hz, HDR, or 4:4:4 over wired LAN.</source>
+        <translation>Obergrenze 250 Mbit/s. Hebt das Limit über die 150-Mbit/s-Grenze von Auto für 4K bei 120 bis 240 Hz, HDR oder 4:4:4 über Kabel-LAN.</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>Benutzerdefiniert</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Standard</translation>
+    </message>
+    <message>
+        <source>Reset to default</source>
+        <translation>Auf Standard zurücksetzen</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Zurücksetzen</translation>
+    </message>
+    <message>
+        <source>Resolution</source>
+        <translation>Auflösung</translation>
+    </message>
+    <message>
+        <source>Refresh rate</source>
+        <translation>Bildwiederholrate</translation>
+    </message>
+    <message>
+        <source>HDR</source>
+        <translation>HDR</translation>
+    </message>
+    <message>
+        <source>Bitrate</source>
+        <translation>Bitrate</translation>
+    </message>
+    <message>
+        <source>Hide bitrate guide</source>
+        <translation>Bitraten-Übersicht ausblenden</translation>
+    </message>
+    <message>
+        <source>What each bitrate means</source>
+        <translation>Was jede Bitrate bedeutet</translation>
+    </message>
+    <message>
+        <source>Auto: Adapts live from 2 to 150 Mbps based on resolution, frame rate, codec, and network headroom (Moonlight picks a fixed target).</source>
+        <translation>Auto: Passt sich live zwischen 2 und 150 Mbit/s an Auflösung, Bildrate, Codec und Netzwerkkapazität an (Moonlight wählt ein festes Ziel).</translation>
+    </message>
+    <message>
+        <source>5 to 20 Mbps: Weak or busy Wi-Fi and cellular links (720p to 1080p at 60 Hz).</source>
+        <translation>5 bis 20 Mbit/s: Schwaches oder ausgelastetes WLAN und Mobilfunk (720p bis 1080p bei 60 Hz).</translation>
+    </message>
+    <message>
+        <source>35 to 80 Mbps: Everyday to fast Wi-Fi 6 (1080p at 120 Hz or 1440p at 60 to 120 Hz).</source>
+        <translation>35 bis 80 Mbit/s: Normales bis schnelles Wi-Fi 6 (1080p bei 120 Hz oder 1440p bei 60 bis 120 Hz).</translation>
+    </message>
+    <message>
+        <source>100 to 150 Mbps: Fast Wi-Fi or Gigabit Ethernet (1440p at 144 Hz or 4K at 60 to 120 Hz HDR).</source>
+        <translation>100 bis 150 Mbit/s: Schnelles WLAN oder Gigabit-Ethernet (1440p bei 144 Hz oder 4K bei 60 bis 120 Hz HDR).</translation>
+    </message>
+    <message>
+        <source>200 to 250 Mbps: Wired LAN headroom above Auto&apos;s 150 Mbps cap for 4K at 120 to 240 Hz, HDR, or 4:4:4.</source>
+        <translation>200 bis 250 Mbit/s: Kabel-LAN-Reserve über der 150-Mbit/s-Grenze von Auto für 4K bei 120 bis 240 Hz, HDR oder 4:4:4.</translation>
+    </message>
+    <message>
+        <source>Frame pacing</source>
+        <translation>Bildtaktung</translation>
+    </message>
+    <message>
+        <source>Codec</source>
+        <translation>Codec</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>Farbe</translation>
+    </message>
+    <message>
+        <source>Sound format</source>
+        <translation>Tonformat</translation>
+    </message>
+    <message>
+        <source>PC sound capture</source>
+        <translation>PC-Tonaufnahme</translation>
+    </message>
+    <message>
+        <source>Display strategy</source>
+        <translation>Anzeigestrategie</translation>
+    </message>
+    <message>
+        <source>Session mode</source>
+        <translation>Sitzungsmodus</translation>
+    </message>
+    <message>
+        <source>%1 Mbps (Saved)</source>
+        <translation>%1 Mbit/s (Gespeichert)</translation>
     </message>
 </context>
 <context>
@@ -7978,10 +7893,6 @@
         <translation>Spiele deinen PC überall in deinem Netzwerk</translation>
     </message>
     <message>
-        <source>Stream games and desktop apps from your PC with Satellite, Sunshine, or Apollo, or forward a controller plugged into this device with low latency.</source>
-        <translation>Streame Spiele und Desktop-Apps von deinem PC mit Satellite, Sunshine oder Apollo oder leite einen hier angeschlossenen Controller mit geringer Latenz weiter.</translation>
-    </message>
-    <message>
         <source>Play on this device</source>
         <translation>Auf diesem Gerät spielen</translation>
     </message>
@@ -7992,6 +7903,10 @@
     <message>
         <source>Install Satellite on your PC</source>
         <translation>Satellite auf deinem PC installieren</translation>
+    </message>
+    <message>
+        <source>Stream games and desktop apps from your PC with Satellite, Sunshine, Apollo, Vibepollo, Wolf, or Punktfunk, or forward a controller plugged into this device with low latency.</source>
+        <translation>Streame Spiele und Desktop-Apps von deinem PC mit Satellite, Sunshine, Apollo, Vibepollo, Wolf oder Punktfunk oder leite einen hier angeschlossenen Controller mit geringer Latenz weiter.</translation>
     </message>
 </context>
 <context>
@@ -9006,6 +8921,14 @@
         <source>Another saved PC already uses a different security certificate at that address.</source>
         <translation>Ein anderer gespeicherter PC verwendet unter dieser Adresse bereits ein anderes Sicherheitszertifikat.</translation>
     </message>
+    <message>
+        <source>Too many pairing attempts. Generate a new code on the PC in %1 s.</source>
+        <translation>Zu viele Kopplungsversuche. Erzeuge in %1 s einen neuen Code auf dem PC.</translation>
+    </message>
+    <message>
+        <source>Too many pairing attempts. Generate a new code on the PC.</source>
+        <translation>Zu viele Kopplungsversuche. Erzeuge einen neuen Code auf dem PC.</translation>
+    </message>
 </context>
 <context>
     <name>dish::qml::AppViewModel</name>
@@ -9152,13 +9075,6 @@
         <source>Idle</source>
         <translation>Inaktiv</translation>
     </message>
-    <message numerus="yes">
-        <source>Streaming to %n controller(s)</source>
-        <translation>
-            <numerusform>Streaming an %n Controller</numerusform>
-            <numerusform>Streaming an %n Controller</numerusform>
-        </translation>
-    </message>
     <message>
         <source>Show Dish</source>
         <translation>Dish anzeigen</translation>
@@ -9223,6 +9139,13 @@
     <message>
         <source>Settings</source>
         <translation>Einstellungen</translation>
+    </message>
+    <message numerus="yes">
+        <source>Streaming %n controller(s)</source>
+        <translation>
+            <numerusform>%n Controller wird gestreamt</numerusform>
+            <numerusform>%n Controller werden gestreamt</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -9475,6 +9398,50 @@
     <message>
         <source>Sound stopped</source>
         <translation>Ton gestoppt</translation>
+    </message>
+    <message>
+        <source>That TV is no longer available.</source>
+        <translation>Dieser Fernseher ist nicht mehr verfügbar.</translation>
+    </message>
+    <message>
+        <source>%1 is no longer available.</source>
+        <translation>%1 ist nicht mehr verfügbar.</translation>
+    </message>
+    <message>
+        <source>Virtual display driver is not available on this PC.</source>
+        <translation>Der Treiber für virtuelle Bildschirme ist auf diesem PC nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>All virtual displays on this PC are in use.</source>
+        <translation>Alle virtuellen Bildschirme auf diesem PC sind belegt.</translation>
+    </message>
+    <message>
+        <source>The PC’s video encoder is at capacity.</source>
+        <translation>Der Video-Encoder dieses PCs ist ausgelastet.</translation>
+    </message>
+    <message>
+        <source>Only an admin device can take over another viewer’s screen.</source>
+        <translation>Nur ein Admin-Gerät kann den Bildschirm eines anderen Zuschauers übernehmen.</translation>
+    </message>
+    <message>
+        <source>Couldn’t start the screen session.</source>
+        <translation>Bildschirmsitzung konnte nicht gestartet werden.</translation>
+    </message>
+    <message>
+        <source>Virtual screen</source>
+        <translation>Virtueller Bildschirm</translation>
+    </message>
+    <message>
+        <source>Primary screen</source>
+        <translation>Hauptbildschirm</translation>
+    </message>
+    <message>
+        <source>This device</source>
+        <translation>Dieses Gerät</translation>
+    </message>
+    <message>
+        <source>Another device</source>
+        <translation>Anderes Gerät</translation>
     </message>
 </context>
 <context>

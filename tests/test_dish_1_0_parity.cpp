@@ -186,8 +186,8 @@ TEST_CASE("Linux high-contrast, accent focus lift, and KDE scale parsing", "[dis
     CHECK(*kdeScale == 1.5);
 }
 
-TEST_CASE("Protocol v7 wire constants and session pointer framing", "[dish10][protocol]") {
-    CHECK(dish::proto::kProtocolVersion == 7);
+TEST_CASE("Protocol v8 wire constants and session pointer framing", "[dish10][protocol]") {
+    CHECK(dish::proto::kProtocolVersion == 8);
     CHECK(dish::proto::kMsgPointer == 0x0016);
     CHECK(dish::proto::kMsgPointerRefused == 0x0017);
     CHECK(dish::proto::kPointerRefusedCleared == 0);

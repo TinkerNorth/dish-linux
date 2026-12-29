@@ -106,7 +106,9 @@ Popup {
             return sessionFailure === "busy" ? "warning" : "error";
         if (linkState === "stale")
             return "error";
-        if (linkState === "unstable" || linkState === "connecting")
+        if (linkState === "connecting")
+            return "primary";
+        if (linkState === "unstable")
             return "warning";
         return live ? "success" : "muted";
     }
@@ -154,7 +156,7 @@ Popup {
         color: Theme.surface
         border.width: 1
         border.color: Theme.highContrast ? Theme.outlineStrong : Theme.outline
-        layer.enabled: true
+        layer.enabled: popover.opened && !Theme.highContrast
         layer.effect: MultiEffect {
             shadowEnabled: true
             shadowBlur: Math.min(1.0, Math.max(0.0, Theme.shadowOverlayBlur / 32.0))
@@ -246,7 +248,7 @@ Popup {
                                 Layout.fillWidth: true
                                 spacing: Tokens.s4
 
-                                Kit.StatusDot {
+                                Kit.StatusMark {
                                     token: popover.dotTone(row.sessionFailure, row.linkState,
                                                            row.live)
                                 }
@@ -305,7 +307,7 @@ Popup {
                                 }
 
                                 Kit.OutlineButton {
-                                    visible: row.kind === "satellite" && row.live
+                                    visible: row.live
                                     size: Kit.DishButton.Small
                                     Accessible.description: row.label
                                     text: qsTr("Disconnect")

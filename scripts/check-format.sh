@@ -12,6 +12,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# src/UI/DishTokens.h is code-generated verbatim from dish-design and verified
+# byte-for-byte by scripts/check-design-lint.sh; do not reformat it here.
 find src tests tools -type f \( -name '*.cpp' -o -name '*.h' \) \
+  ! -path 'src/UI/DishTokens.h' \
   -print0 | xargs -0 -n32 -P"$(nproc)" clang-format --dry-run --Werror
 echo "clang-format: OK"

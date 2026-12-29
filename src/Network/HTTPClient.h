@@ -52,6 +52,12 @@ class HTTPClient : public QObject {
     using ScreenLibraryCb = std::function<void(const models::ScreenLibraryResponse&)>;
     using ScreenTargetsCb = std::function<void(const models::CastTargetsResponse&)>;
     using ArtCb = std::function<void(int httpStatus, const QByteArray& bytes, const QString& etag)>;
+    using ArtMetaCb =
+        std::function<void(int httpStatus, const QByteArray& bytes, const QString& etag,
+                           const QString& servedVariant, const QString& servedAspect)>;
+    using ScreenDisplaysCb = std::function<void(const models::ScreenDisplaysResponseDto&)>;
+    using MultiStreamListCb = std::function<void(const models::MultiStreamListResponseDto&)>;
+    using MultiStreamCb = std::function<void(const models::MultiStreamResponseDto&)>;
     // For routes the caller does not decode; `reachable` distinguishes a real
     // 401 from a dead transport.
     using AckCb = std::function<void(int httpStatus, bool reachable, const QString& code)>;
@@ -72,7 +78,7 @@ class HTTPClient : public QObject {
                     const QString& hmacProof,
                     const QList<models::ControllerDescriptor>& controllers, bool mouseControl,
                     int protocolVersion, SessionCb cb, PinVerifier peerCheckOverride = {},
-                    bool requestScreen = false);
+                    bool requestScreen = false, bool isHandheld = false);
 
     // GET /api/connections/{id} — the reconcile endpoint (applied state + epoch).
     void getSession(const QString& ip, int port, const QString& connectionId,
@@ -160,12 +166,45 @@ class HTTPClient : public QObject {
                          const QString& deviceId, const QString& hmacProof, const QString& etag,
                          ArtCb cb);
 
+    void getScreenAppArtWithMeta(const QString& ip, int port, const QString& appId,
+                                 const QString& variant, const QString& deviceId,
+                                 const QString& hmacProof, const QString& etag, ArtMetaCb cb);
+
+    // ── Protocol v8 Multi-Stream & Cast Overlay control plane ────────────────
+    void getScreenDisplays(const QString& ip, int port, const QString& deviceId,
+                           const QString& hmacProof, ScreenDisplaysCb cb);
+
+    void createScreenStream(const QString& ip, int port, const QString& deviceId,
+                            const QString& hmacProof, const QString& acceptLanguage,
+                            const models::MultiStreamCreateRequest& request, MultiStreamCb cb);
+
+    void patchScreenStream(const QString& ip, int port, const QString& streamId,
+                           const QString& deviceId, const QString& hmacProof,
+                           const QString& acceptLanguage,
+                           const models::MultiStreamPatchRequest& request, MultiStreamCb cb);
+
+    void deleteScreenStream(const QString& ip, int port, const QString& streamId,
+                            const QString& deviceId, const QString& hmacProof, bool stopApp,
+                            AckCb cb);
+
+    void setStreamInputPolicy(const QString& ip, int port, const QString& streamId,
+                              const QString& targetDeviceId, const QString& policy,
+                              const QString& deviceId, const QString& hmacProof, AckCb cb);
+
+    void setRosterPanicMute(const QString& ip, int port, bool muted, const QString& deviceId,
+                            const QString& hmacProof, AckCb cb);
+
+    void setCastOverlay(const QString& ip, int port, const models::CastOverlayRequest& request,
+                        const QString& deviceId, const QString& hmacProof, AckCb cb);
+
   private:
     struct RawReply {
         int status = 0;         // 0 = the transport never produced a response
         bool reachable = false; // the server answered, even if with an error
         QByteArray body;
         QString etag;
+        QString artVariant;
+        QString artAspect;
         bool pinMismatch = false;
         // Why the transport failed, when it did. None whenever `reachable`.
         // Diagnostic only: no retry or verdict reads it, so it cannot change a

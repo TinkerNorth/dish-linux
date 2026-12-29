@@ -27,6 +27,8 @@ Rectangle {
     property real lastNormX: 0.5
     property real lastNormY: 0.5
     property int currentButtonMask: 0
+    property real wheelAccumY: 0.0
+    property real wheelAccumX: 0.0
 
     readonly property bool hasPicture: videoItem.hasFrame
     readonly property int videoWidth: videoItem.videoWidth
@@ -44,6 +46,30 @@ Rectangle {
             return 0.5;
         return Math.max(0.0, Math.min(1.0, val / span));
     }
+
+    function mapNormX(px) {
+        const rect = videoItem.videoRect;
+        if (rect && rect.width > 0)
+            return surface.clampNorm(px - rect.x, rect.width);
+        return surface.clampNorm(px, surface.width);
+    }
+
+    function mapNormY(py) {
+        const rect = videoItem.videoRect;
+        if (rect && rect.height > 0)
+            return surface.clampNorm(py - rect.y, rect.height);
+        return surface.clampNorm(py, surface.height);
+    }
+
+    function syncRemoteCursor() {
+        if (surface.forwardPointer && !surface.hideCursor)
+            videoItem.applyRemoteCursorTo(surfaceMouse);
+        else
+            videoItem.clearRemoteCursor(surfaceMouse);
+    }
+
+    onForwardPointerChanged: surface.syncRemoteCursor()
+    onHideCursorChanged: surface.syncRemoteCursor()
 
     function qtButtonsToMask(buttons) {
         let mask = 0;
@@ -77,14 +103,8 @@ Rectangle {
     ScreenVideoItem {
         id: videoItem
         anchors.fill: parent
-        onRemoteCursorRevisionChanged: {
-            if (surface.forwardPointer && !surface.hideCursor)
-                videoItem.applyRemoteCursorTo(surfaceMouse);
-        }
-        onHasRemoteCursorChanged: {
-            if (surface.forwardPointer && !surface.hideCursor)
-                videoItem.applyRemoteCursorTo(surfaceMouse);
-        }
+        onRemoteCursorRevisionChanged: surface.syncRemoteCursor()
+        onHasRemoteCursorChanged: surface.syncRemoteCursor()
     }
 
     Timer {
@@ -106,10 +126,10 @@ Rectangle {
 
         onPositionChanged: function (mouse) {
             surface.cursorActivity();
-            if (!surface.forwardPointer)
+            if (!surface.forwardPointer || App.pointerLocked)
                 return;
-            surface.lastNormX = surface.clampNorm(mouse.x, surface.width);
-            surface.lastNormY = surface.clampNorm(mouse.y, surface.height);
+            surface.lastNormX = surface.mapNormX(mouse.x);
+            surface.lastNormY = surface.mapNormY(mouse.y);
             surface.currentButtonMask = surface.qtButtonsToMask(mouse.buttons);
             App.sendPlayPointerAbs(surface.lastNormX, surface.lastNormY,
                                    surface.currentButtonMask, 0, 0);
@@ -120,21 +140,24 @@ Rectangle {
             surface.cursorActivity();
             if (!surface.forwardPointer)
                 return;
-            surface.lastNormX = surface.clampNorm(mouse.x, surface.width);
-            surface.lastNormY = surface.clampNorm(mouse.y, surface.height);
-            surface.currentButtonMask = surface.qtButtonsToMask(mouse.buttons);
-            App.sendPlayPointerAbs(surface.lastNormX, surface.lastNormY,
-                                   surface.currentButtonMask, 0, 0);
+            const prevMask = surface.currentButtonMask;
+            const nextMask = surface.qtButtonsToMask(mouse.buttons);
+            surface.lastNormX = surface.mapNormX(mouse.x);
+            surface.lastNormY = surface.mapNormY(mouse.y);
+            if (!App.pointerLocked)
+                App.sendPlayPointerAbs(surface.lastNormX, surface.lastNormY, prevMask, 0, 0);
+            surface.currentButtonMask = nextMask;
             App.sendPlayMouseButton(surface.currentButtonMask, true,
                                     surface.qtButtonToMoonlight(mouse.button));
         }
 
         onReleased: function (mouse) {
-            if (!surface.forwardPointer)
+            const nextMask = surface.qtButtonsToMask(mouse.buttons);
+            if (!surface.forwardPointer && surface.currentButtonMask === 0)
                 return;
-            surface.lastNormX = surface.clampNorm(mouse.x, surface.width);
-            surface.lastNormY = surface.clampNorm(mouse.y, surface.height);
-            surface.currentButtonMask = surface.qtButtonsToMask(mouse.buttons);
+            surface.lastNormX = surface.mapNormX(mouse.x);
+            surface.lastNormY = surface.mapNormY(mouse.y);
+            surface.currentButtonMask = nextMask;
             App.sendPlayMouseButton(surface.currentButtonMask, false,
                                     surface.qtButtonToMoonlight(mouse.button));
         }
@@ -142,11 +165,19 @@ Rectangle {
         onWheel: function (wheel) {
             if (!surface.forwardPointer)
                 return;
-            const dy = Math.round(wheel.angleDelta.y / 120);
-            const dx = Math.round(wheel.angleDelta.x / 120);
+            surface.wheelAccumY += wheel.angleDelta.y;
+            surface.wheelAccumX += wheel.angleDelta.x;
+            const dy = Math.trunc(surface.wheelAccumY / 120);
+            const dx = Math.trunc(surface.wheelAccumX / 120);
+            surface.wheelAccumY -= dy * 120;
+            surface.wheelAccumX -= dx * 120;
             if (dy !== 0 || dx !== 0) {
-                App.sendPlayPointerAbs(surface.lastNormX, surface.lastNormY,
-                                       surface.currentButtonMask, dy, dx);
+                if (App.pointerLocked) {
+                    App.sendPlayPointerRel(0, 0, surface.currentButtonMask, dy, dx);
+                } else {
+                    App.sendPlayPointerAbs(surface.lastNormX, surface.lastNormY,
+                                           surface.currentButtonMask, dy, dx);
+                }
             }
             wheel.accepted = true;
         }

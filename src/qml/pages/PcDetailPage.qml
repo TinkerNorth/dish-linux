@@ -230,17 +230,6 @@ Kit.Page {
         App.cancelPendingPlay(page.connectionId);
     }
 
-    // Protocol 6 contract: poll GET /api/screen/targets every 2 s while the
-    // TV picker is visible and screen access is allowed.
-    Timer {
-        id: targetPollTimer
-        interval: 2000
-        repeat: true
-        running: !page.isMoonlight && page.visible && page.detail.live === true
-                 && page.screenSection.allowed === true
-        onTriggered: App.refreshScreenTargets(page.connectionId)
-    }
-
     Connections {
         target: App
         function onStateChanged() { page.refresh(false); }
@@ -330,7 +319,7 @@ Kit.Page {
                                 Layout.fillWidth: true
                                 spacing: Tokens.s4
 
-                                Kit.StatusDot { token: page.headerDot }
+                                Kit.StatusMark { token: page.headerDot }
 
                                 ColumnLayout {
                                     Layout.fillWidth: true
@@ -388,7 +377,12 @@ Kit.Page {
                                     visible: (page.detail.address || "").length > 0
                                     text: qsTr("Copy address")
                                     onClicked: {
-                                        App.copyToClipboard(page.detail.address);
+                                        const addr = String(page.detail.address || "");
+                                        const port = Number(page.detail.httpPort || 0);
+                                        const defPort = page.isMoonlight ? 47989 : 9879;
+                                        const copyText = (port > 0 && port !== defPort)
+                                                         ? (addr + ":" + port) : addr;
+                                        App.copyToClipboard(copyText);
                                         if (page.shellApi)
                                             page.shellApi.toast(qsTr("Address copied."), "success");
                                     }
@@ -405,6 +399,7 @@ Kit.Page {
                                 }
                                 Kit.OutlineButton {
                                     visible: !page.isMoonlight && page.detail.live
+                                             && Boolean(page.detail.hostSleepAllowed)
                                     text: qsTr("Put PC to sleep")
                                     onClicked: App.putPcToSleep(page.connectionId)
                                 }
@@ -574,7 +569,6 @@ Kit.Page {
                                 text: page.slotsSummaryText()
                                 color: Theme.onSurface
                                 font.pixelSize: Tokens.textBase
-                                font.features: ({ "tnum": 1 })
                                 wrapMode: Text.WordWrap
                             }
                         }
@@ -646,9 +640,7 @@ Kit.Page {
                                       ? String(page.detail.latencyText)
                                       : qsTr("Measuring…")
                                 color: Theme.muted
-                                font.family: Tokens.monoFamily
-                                font.pixelSize: Tokens.textDetail
-                                font.features: ({ "tnum": 1 })
+                                font: Tokens.monoTabularFont
                             }
                         }
 
@@ -730,9 +722,7 @@ Kit.Page {
                                 Layout.fillWidth: page.compactRows
                                 text: page.telemetryCountersText()
                                 color: Theme.onSurface
-                                font.family: Tokens.monoFamily
-                                font.pixelSize: Tokens.textDetail
-                                font.features: ({ "tnum": 1 })
+                                font: Tokens.monoTabularFont
                                 wrapMode: Text.WordWrap
                             }
                         }
@@ -964,10 +954,15 @@ Kit.Page {
 
                                 Kit.OutlineButton {
                                     size: Kit.DishButton.Small
-                                    text: page.screenSection.scanningTargets === true
-                                          ? qsTr("Looking for TVs…") : qsTr("Look for TVs")
-                                    enabled: page.screenSection.scanningTargets !== true
-                                    onClicked: App.refreshScreenTargets(page.connectionId)
+                                    text: qsTr("Choose TV…")
+                                    onClicked: {
+                                        if (page.shellApi) {
+                                            page.shellApi.openPlayDestinationSheet(
+                                                page.connectionId, page.detail.label,
+                                                String(page.screenSection.currentShowOn || "this_device"),
+                                                true);
+                                        }
+                                    }
                                 }
                             }
 
@@ -1147,9 +1142,7 @@ Kit.Page {
                                 Layout.fillWidth: page.compactRows
                                 text: String(page.screenSection.pictureStats || "")
                                 color: Theme.muted
-                                font.family: Tokens.monoFamily
-                                font.pixelSize: Tokens.textDetail
-                                font.features: ({ "tnum": 1 })
+                                font: Tokens.monoTabularFont
                             }
                         }
                     }
@@ -1283,6 +1276,7 @@ Kit.Page {
                         }
                         Kit.OutlineButton {
                             size: Kit.DishButton.Small
+                            visible: Boolean(page.detail.appName && page.detail.appName.length > 0)
                             text: qsTr("Quit running app")
                             onClicked: App.quitMoonlightApp(page.connectionId)
                         }

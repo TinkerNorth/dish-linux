@@ -96,6 +96,7 @@ class ConnectionHub : public QObject {
     void setTouchpadModeFn(TouchpadModeFn fn) { touchpadModeFn_ = std::move(fn); }
 
     void bind(const QString& slotId, const QString& connectionId);
+    void bindBatch(const QStringList& slotIds, const QString& connectionId);
     void unbind(const QString& slotId);
     std::optional<models::ConnectionSummary> boundConnection(const QString& slotId) const;
     std::optional<models::ConnectionSummary> summary(const QString& id) const;
@@ -109,7 +110,9 @@ class ConnectionHub : public QObject {
 
     // rebuild's three steps, each answerable on its own.
     QSet<QString> knownIds(const QHash<QString, models::RememberedWifi>& remembered) const;
+    QStringList boundSlotsFor(const QString& id) const;
     std::optional<QString> boundSlotFor(const QString& id) const;
+    WifiConnection::AttachSlotRequest buildAttachRequest(const QString& slotId) const;
     std::optional<models::ConnectionSummary>
     summaryFor(const QString& id, const QHash<QString, models::RememberedWifi>& remembered,
                const QSet<QString>& discoveredIds) const;

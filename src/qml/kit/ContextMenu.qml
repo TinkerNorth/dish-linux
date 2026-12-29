@@ -30,7 +30,7 @@ Menu {
         border.color: Theme.highContrast ? Theme.outlineStrong : Theme.outline
         radius: Tokens.radiusButton
 
-        layer.enabled: true
+        layer.enabled: menu.opened && !Theme.highContrast
         layer.effect: MultiEffect {
             shadowEnabled: true
             shadowBlur: Math.min(1.0, Math.max(0.0, Theme.shadowOverlayBlur / 32.0))

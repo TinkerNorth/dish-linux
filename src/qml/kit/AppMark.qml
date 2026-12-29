@@ -17,7 +17,7 @@ BrandGlyph {
     glyph: "dish-logo"
 
     SequentialAnimation on opacity {
-        running: mark.busy && mark.visible && !Tokens.reducedMotion
+        running: mark.busy && mark.visible && Tokens.windowVisible && !Tokens.reducedMotion
         loops: Animation.Infinite
         // The pulse always lands back at rest, so stopping mid-cycle (work
         // finished) never strands a dimmed mark.

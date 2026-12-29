@@ -7,6 +7,7 @@
 #include "core/model/Protocol.h"
 #include "core/thread/TrackedMutex.h"
 #include "source/audio/OpusAudioCodec.h"
+#include "source/system/ThreadPriority.h"
 
 #include <QLoggingCategory>
 
@@ -54,9 +55,10 @@ constexpr dish::audio::AudioLane ledgerLaneOf(PlayoutLane lane) {
 } // namespace
 
 SpeakerPlayoutEngine::SpeakerPlayoutEngine(AudioDeviceGateway* gateway,
-                                           DecoderFactory decoderFactory, PlayoutDispatch dispatch)
-    : gateway_(gateway), decoderFactory_(std::move(decoderFactory)), dispatch_(dispatch) {
-    voices_.reserve(16);
+                                           DecoderFactory decoderFactory, PlayoutDispatch dispatch,
+                                           const PriorityRequester* priority)
+    : gateway_(gateway), decoderFactory_(std::move(decoderFactory)), dispatch_(dispatch),
+      priority_(priority) {
     if (!decoderFactory_) {
         // One decoder shape serves both lanes: the haptic stream is the
         // speaker's format on the wire.
@@ -101,14 +103,25 @@ void SpeakerPlayoutEngine::dispatchControl(ControlOp& op) {
 void SpeakerPlayoutEngine::applyControl(ControlOp& op) {
     if (op.kind == ControlKind::AddVoice) {
         if (op.addVoice != nullptr) {
-            voices_.emplace_back(op.addVoice);
-            op.addVoice = nullptr;
+            bool placed = false;
+            for (auto& slot : voices_) {
+                if (slot == nullptr) {
+                    slot.reset(op.addVoice);
+                    op.addVoice = nullptr;
+                    placed = true;
+                    break;
+                }
+            }
+            if (!placed) {
+                // Return unplaced voice to caller so deallocation happens off Playout.
+                op.removedVoice.reset(op.addVoice);
+                op.addVoice = nullptr;
+            }
         }
     } else if (op.kind == ControlKind::RemoveVoice) {
-        for (auto it = voices_.begin(); it != voices_.end(); ++it) {
-            if ((*it)->handle == op.removeHandle) {
-                op.removedVoice = std::move(*it);
-                voices_.erase(it);
+        for (auto& slot : voices_) {
+            if (slot != nullptr && slot->handle == op.removeHandle) {
+                op.removedVoice = std::move(slot);
                 break;
             }
         }
@@ -187,7 +200,11 @@ SpeakerPlayoutEngine::reconcile(const std::vector<SpeakerVoiceTarget>& targets) 
                                          static_cast<std::size_t>(t.deviceChannels);
         voice->silence.assign(deviceWindow, 0);
         if (t.deviceChannels != proto::kAudioSpeakerChannels) {
-            voice->spread.assign(deviceWindow, 0);
+            const std::size_t spreadCapacity =
+                std::max(deviceWindow,
+                         kMaxOpusFrameSamples * std::min(static_cast<std::size_t>(t.deviceChannels),
+                                                         kMaxVoiceChannels));
+            voice->spread.assign(spreadCapacity, 0);
         }
         voice->decoder = decoderFactory_();
         if (voice->decoder == nullptr) { continue; }
@@ -211,6 +228,11 @@ SpeakerPlayoutEngine::reconcile(const std::vector<SpeakerVoiceTarget>& targets) 
         op.kind = ControlKind::AddVoice;
         op.addVoice = voice.release();
         dispatchControl(op);
+        if (op.removedVoice != nullptr) {
+            // Fixed voice table full: close handle cleanly on main thread.
+            gateway_->closePlayback(rec.handle);
+            continue;
+        }
         activeRecords_.push_back(std::move(rec));
     }
     return moved;
@@ -236,12 +258,12 @@ SpeakerPlayoutEngine::closeOnDevicesAbsent(const std::vector<std::string>& prese
 }
 
 void SpeakerPlayoutEngine::closeEverything() {
-    for (const auto& voice : voices_) {
+    for (auto& voice : voices_) {
         if (voice != nullptr && voice->handle != kNoAudioDevice) {
             gateway_->closePlayback(voice->handle);
         }
+        voice.reset();
     }
-    voices_.clear();
     activeRecords_.clear();
 }
 
@@ -277,6 +299,7 @@ void SpeakerPlayoutEngine::deliver(const std::string& connectionId, int controll
 // merits, never lost to a teardown.
 void SpeakerPlayoutEngine::workerLoop() {
     const thread::ScopedThreadRole role(thread::ThreadRole::Playout);
+    if (priority_ != nullptr) { priority_->request(thread::ThreadRole::Playout); }
     for (;;) {
         wake_.sleepUnless([this] {
             return stopping_.load(std::memory_order_seq_cst) || !pending_.empty() ||
@@ -373,18 +396,17 @@ void SpeakerPlayoutEngine::decodeAndQueue(std::string_view connectionId, int con
         if (voice.channels != proto::kAudioSpeakerChannels) {
             const auto stride = static_cast<std::size_t>(voice.channels);
             const auto off = static_cast<std::size_t>(laneOffset(voice.lane));
-            const std::size_t needed = frames * stride;
-            if (voice.spread.size() != needed) {
-                voice.spread.assign(needed, 0);
-            } else {
-                std::fill(voice.spread.begin(), voice.spread.end(), std::int16_t{0});
-            }
-            for (std::size_t f = 0; f < frames; f++) {
+            const std::size_t maxFrames = stride > 0U ? (voice.spread.size() / stride) : 0U;
+            const std::size_t safeFrames = std::min(frames, maxFrames);
+            const std::size_t needed = safeFrames * stride;
+            if (needed == 0U) { continue; }
+            std::fill_n(voice.spread.data(), needed, std::int16_t{0});
+            for (std::size_t f = 0; f < safeFrames; f++) {
                 voice.spread[f * stride + off] = pcm[f * 2];
                 voice.spread[f * stride + off + 1] = pcm[f * 2 + 1];
             }
             out = voice.spread.data();
-            outCount = voice.spread.size();
+            outCount = needed;
         }
         gateway_->queuePlayback(voice.handle, out, outCount);
         if (!voice.started &&

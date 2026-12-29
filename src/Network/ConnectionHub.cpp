@@ -67,13 +67,21 @@ ConnectionHub::knownIds(const QHash<QString, models::RememberedWifi>& remembered
     return ids;
 }
 
-// The slot this connection is bound to, if any. The table is keyed the other way round, because
-// a slot has one destination and a destination can be offered to several slots.
-std::optional<QString> ConnectionHub::boundSlotFor(const QString& id) const {
+QStringList ConnectionHub::boundSlotsFor(const QString& id) const {
+    QStringList slotsForId;
     for (auto it = bindings_.begin(); it != bindings_.end(); ++it) {
-        if (it.value() == id) { return it.key(); }
+        if (it.value() == id) { slotsForId.append(it.key()); }
     }
-    return std::nullopt;
+    slotsForId.sort();
+    return slotsForId;
+}
+
+// The first slot this connection is bound to, if any (backward-compatible view
+// alongside `boundSlotIds`).
+std::optional<QString> ConnectionHub::boundSlotFor(const QString& id) const {
+    const QStringList slotsForId = boundSlotsFor(id);
+    if (slotsForId.isEmpty()) { return std::nullopt; }
+    return slotsForId.first();
 }
 
 // Null for an id whose server record is not usable, which is how a half-written remembered entry
@@ -94,7 +102,8 @@ ConnectionHub::summaryFor(const QString& id,
     s.detail = QStringLiteral("%1 • UDP %2").arg(displayHost).arg(server.udpPort);
     s.live = (conn != nullptr) ? liveStateOf(conn->state(), discoveredIds, id)
                                : idleState(discoveredIds, id);
-    s.boundSlotId = boundSlotFor(id);
+    s.boundSlotIds = boundSlotsFor(id);
+    if (!s.boundSlotIds.isEmpty()) { s.boundSlotId = s.boundSlotIds.first(); }
     return s;
 }
 
@@ -134,45 +143,60 @@ std::optional<models::ConnectionSummary> ConnectionHub::summary(const QString& i
     return std::nullopt;
 }
 
+WifiConnection::AttachSlotRequest ConnectionHub::buildAttachRequest(const QString& slotId) const {
+    WifiConnection::AttachSlotRequest req;
+    req.slotId = slotId;
+    req.hasLightbar = lightbarCapabilityFn_ && lightbarCapabilityFn_(slotId);
+    req.hasMotion = motionCapabilityFn_ && motionCapabilityFn_(slotId);
+    req.hasRumble = rumbleCapabilityFn_ && rumbleCapabilityFn_(slotId);
+    req.hasTriggerEffects = triggerEffectsCapabilityFn_ && triggerEffectsCapabilityFn_(slotId);
+    req.hasPlayerLeds = playerLedsCapabilityFn_ && playerLedsCapabilityFn_(slotId);
+    req.hasMic = micCapabilityFn_ && micCapabilityFn_(slotId);
+    req.hasSpeaker = speakerCapabilityFn_ && speakerCapabilityFn_(slotId);
+    req.hasHapticAudio = hapticAudioCapabilityFn_ && hapticAudioCapabilityFn_(slotId);
+    req.hasExtendedButtons = extendedButtonsCapabilityFn_ && extendedButtonsCapabilityFn_(slotId);
+    req.controllerType = controllerTypeFn_ ? controllerTypeFn_(slotId) : 0;
+    req.touchpadMode = touchpadModeFn_ ? touchpadModeFn_(slotId) : proto::kTouchpadModeOff;
+    return req;
+}
+
 void ConnectionHub::bind(const QString& slotId, const QString& connectionId) {
     QHash<QString, QString> current = bindings_;
-    QString priorSlot;
-    for (auto it = current.begin(); it != current.end(); ++it) {
-        if (it.value() == connectionId && it.key() != slotId) {
-            priorSlot = it.key();
-            break;
-        }
-    }
-    if (!priorSlot.isEmpty()) {
-        current.remove(priorSlot);
-        if (auto* prior = wifi_->get(connectionId)) { prior->detachSlot(); }
-    }
     const QString previousConnectionId = current.value(slotId);
     if (!previousConnectionId.isEmpty() && previousConnectionId != connectionId) {
-        if (auto* prevConn = wifi_->get(previousConnectionId)) { prevConn->detachSlot(); }
+        if (auto* prevConn = wifi_->get(previousConnectionId)) { prevConn->detachSlot(slotId); }
     }
     current.insert(slotId, connectionId);
     publishBindings(std::move(current));
     rebuild();
-    const bool hasLightbar = lightbarCapabilityFn_ && lightbarCapabilityFn_(slotId);
-    const bool hasMotion = motionCapabilityFn_ && motionCapabilityFn_(slotId);
-    const bool hasRumble = rumbleCapabilityFn_ && rumbleCapabilityFn_(slotId);
-    const bool hasTriggerEffects =
-        triggerEffectsCapabilityFn_ && triggerEffectsCapabilityFn_(slotId);
-    const bool hasPlayerLeds = playerLedsCapabilityFn_ && playerLedsCapabilityFn_(slotId);
-    const bool hasMic = micCapabilityFn_ && micCapabilityFn_(slotId);
-    const bool hasSpeaker = speakerCapabilityFn_ && speakerCapabilityFn_(slotId);
-    const bool hasHapticAudio = hapticAudioCapabilityFn_ && hapticAudioCapabilityFn_(slotId);
-    const bool hasExtendedButtons =
-        extendedButtonsCapabilityFn_ && extendedButtonsCapabilityFn_(slotId);
-    const int controllerType = controllerTypeFn_ ? controllerTypeFn_(slotId) : 0;
-    const std::uint8_t touchpadMode =
-        touchpadModeFn_ ? touchpadModeFn_(slotId) : proto::kTouchpadModeOff;
+    const WifiConnection::AttachSlotRequest req = buildAttachRequest(slotId);
     if (auto* c = wifi_->get(connectionId)) {
-        c->attachSlot(slotId, controllerType, hasLightbar, hasMotion, hasRumble, touchpadMode,
-                      hasTriggerEffects, hasPlayerLeds, hasMic, hasSpeaker, hasHapticAudio,
-                      hasExtendedButtons);
+        c->attachSlot(req.slotId, req.controllerType, req.hasLightbar, req.hasMotion, req.hasRumble,
+                      req.touchpadMode, req.hasTriggerEffects, req.hasPlayerLeds, req.hasMic,
+                      req.hasSpeaker, req.hasHapticAudio, req.hasExtendedButtons);
     }
+}
+
+void ConnectionHub::bindBatch(const QStringList& slotIds, const QString& connectionId) {
+    if (slotIds.isEmpty()) { return; }
+    if (slotIds.size() == 1) {
+        bind(slotIds.first(), connectionId);
+        return;
+    }
+    QHash<QString, QString> current = bindings_;
+    std::vector<WifiConnection::AttachSlotRequest> requests;
+    requests.reserve(static_cast<std::size_t>(slotIds.size()));
+    for (const QString& slotId : slotIds) {
+        const QString previousConnectionId = current.value(slotId);
+        if (!previousConnectionId.isEmpty() && previousConnectionId != connectionId) {
+            if (auto* prevConn = wifi_->get(previousConnectionId)) { prevConn->detachSlot(slotId); }
+        }
+        current.insert(slotId, connectionId);
+        requests.push_back(buildAttachRequest(slotId));
+    }
+    publishBindings(std::move(current));
+    rebuild();
+    if (auto* c = wifi_->get(connectionId)) { c->attachSlotsBatch(requests); }
 }
 
 void ConnectionHub::unbind(const QString& slotId) {
@@ -180,7 +204,7 @@ void ConnectionHub::unbind(const QString& slotId) {
     QHash<QString, QString> remaining = bindings_;
     const auto cid = remaining.take(slotId);
     publishBindings(std::move(remaining));
-    if (auto* c = wifi_->get(cid)) { c->detachSlot(); }
+    if (auto* c = wifi_->get(cid)) { c->detachSlot(slotId); }
     rebuild();
 }
 

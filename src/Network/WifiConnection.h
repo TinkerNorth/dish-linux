@@ -87,6 +87,7 @@ class WifiConnection : public QObject {
         int controllerIndex = 0;
     };
     std::optional<SendTarget> sendTarget() const;
+    std::optional<SendTarget> sendTarget(const QString& slotId) const;
 
     // Rounded to the 0.1 ms display precision. 0 / 0 with no live session or an
     // unseeded window, and zeroed on teardown so a dead row shows no figure.
@@ -243,6 +244,21 @@ class WifiConnection : public QObject {
         emit changed();
     }
 
+    struct AttachSlotRequest {
+        QString slotId;
+        int controllerType = proto::kControllerTypeXbox;
+        bool hasLightbar = false;
+        bool hasMotion = false;
+        bool hasRumble = false;
+        std::uint8_t touchpadMode = proto::kTouchpadModeOff;
+        bool hasTriggerEffects = false;
+        bool hasPlayerLeds = false;
+        bool hasMic = false;
+        bool hasSpeaker = false;
+        bool hasHapticAudio = false;
+        bool hasExtendedButtons = false;
+    };
+
     // The type and touchpad mode travel with the attach, so there is no
     // default-then-correct phase. While live the manager converges it via a
     // controller PUT; while idle it rides the next session PUT.
@@ -251,11 +267,15 @@ class WifiConnection : public QObject {
                     bool hasTriggerEffects = false, bool hasPlayerLeds = false, bool hasMic = false,
                     bool hasSpeaker = false, bool hasHapticAudio = false,
                     bool hasExtendedButtons = false);
+    // Attaches N slots together and emits a single slotsBatchChanged() so the
+    // manager reconciles them in one declarative PUT /api/connections request.
+    void attachSlotsBatch(const std::vector<AttachSlotRequest>& requests);
     void detachSlot();
     void detachSlot(const QString& slotId);
 
     std::optional<models::ControllerDescriptor> descriptorFor(const QString& slotId) const;
     std::optional<std::uint8_t> slotApplyResult(const QString& slotId) const;
+    std::optional<int> controllerIndexFor(const QString& slotId) const;
     // The controllers[] for a session PUT.
     QList<models::ControllerDescriptor> desiredDescriptors() const;
     QString slotIdForIndex(int ctrlIdx) const;
@@ -325,6 +345,8 @@ class WifiConnection : public QObject {
     void errorOccurred(const QString& message);
     // The manager converges it via PUT /api/connections/{id}/controllers/{idx}.
     void slotChanged(const QString& slotId);
+    // Batched multi-slot attach converged via one declarative PUT /api/connections.
+    void slotsBatchChanged();
     // The manager removes it via DELETE the same path.
     void slotRemoved(int ctrlIdx);
 

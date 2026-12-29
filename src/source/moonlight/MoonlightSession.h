@@ -99,6 +99,8 @@ class MoonlightSession : public QObject {
         return playMode_ && (linkState_ == MoonlightLinkState::Live || reconfiguring_);
     }
     bool isReconfiguring() const noexcept { return reconfiguring_; }
+    void setLocalAudioMuted(bool muted) noexcept;
+    bool localAudioMuted() const noexcept { return localAudioMuted_; }
     bool hdr10Active() const noexcept { return hdr10Active_.load(std::memory_order_acquire); }
     moonwire::HdrMetadata hdrMetadata() const noexcept;
     const moonrtsp::StreamConfig& activeStreamConfig() const noexcept { return stream_; }
@@ -417,6 +419,7 @@ class MoonlightSession : public QObject {
 
     bool playMode_ = false;
     bool reconfiguring_ = false;
+    bool localAudioMuted_ = false;
     std::uint64_t reconfigureGen_ = 0ULL;
     std::atomic<bool> hdr10Active_{false};
     std::atomic<std::uint16_t> hdrMaxLuminance_{1000U};

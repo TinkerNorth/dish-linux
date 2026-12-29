@@ -318,7 +318,15 @@ set(DISH_TEST_SOURCES
     test_critical_flows.cpp
     test_screen_thread_a.cpp
     test_d98_d102_suite.cpp
-    test_d103_d104_suite.cpp)
+    test_d103_d104_suite.cpp
+    test_protocol7_golden_vectors.cpp
+    test_app_library_model.cpp
+    test_multi_stream_v8.cpp
+    test_pipewire_policy.cpp
+    test_wayland_video_hints.cpp
+    test_window_activator.cpp
+    test_steam_vdf.cpp
+    test_desktop_input_map.cpp)
 
 add_executable(DishTests ${DISH_TEST_SOURCES})
 target_link_libraries(DishTests

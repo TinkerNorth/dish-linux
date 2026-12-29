@@ -533,15 +533,17 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
     screenHooks.bindUnboundPads = [this](const QString& connectionId)
         -> std::vector<source::screen::ScreenSessionManager::BoundPadRecord> {
         std::vector<source::screen::ScreenSessionManager::BoundPadRecord> bound;
+        QStringList slotIds;
         for (const auto& slot : state_.slotList) {
             if (slot.boundConnectionId.has_value() || slot.waitingForController || !slot.bindable) {
                 continue;
             }
             const int chosenType = currentTypeForConnection(connectionId, slot.id);
             setSlotControllerType(slot.id, chosenType);
-            hub_->bind(slot.id, connectionId);
+            slotIds.append(slot.id);
             bound.push_back({slot.id, slot.name});
         }
+        if (!slotIds.isEmpty()) { hub_->bindBatch(slotIds, connectionId); }
         return bound;
     };
     screenHooks.unbindPads = [this](const std::vector<QString>& slotIds) {

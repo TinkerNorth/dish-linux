@@ -572,7 +572,7 @@ void SatelliteClient::txLoop() {
                    (txQueue_ != nullptr && !txQueue_->empty());
         });
         while (txQueue_ != nullptr && txQueue_->pop(pkt)) {
-            sealAndSendOnTx(pkt.msgType, pkt.payload.data(), pkt.len);
+            sealAndSendOnTx(pkt.msgType, pkt.payload.data(), pkt.len, pkt.generation);
         }
         if (txStopping_.load(std::memory_order_seq_cst) &&
             (txQueue_ == nullptr || txQueue_->empty())) {
@@ -582,7 +582,7 @@ void SatelliteClient::txLoop() {
 }
 
 void SatelliteClient::sealAndSendOnTx(std::uint16_t msgType, const std::uint8_t* payload,
-                                      std::size_t len) {
+                                      std::size_t len, std::uint32_t generation) {
     const int sock = sock_.load(std::memory_order_acquire);
     if (sock < 0) { return; }
 
@@ -591,6 +591,9 @@ void SatelliteClient::sealAndSendOnTx(std::uint16_t msgType, const std::uint8_t*
     for (int attempt = 0; attempt < 4; ++attempt) {
         std::uint32_t curGen = 0;
         if (!readMaterial(m, curGen)) { continue; }
+        // Drop packets queued before a session re-key so stale pre-rekey frames
+        // are never sealed under the new session key.
+        if (curGen != generation) { return; }
         // Must never wrap: a second plaintext under one (key, nonce) leaks
         // keystream, so past 2^32-1 the session goes silent instead. The
         // proactive re-key re-PUTs long before that.
@@ -674,10 +677,14 @@ bool SatelliteClient::sendEncryptedParts(std::uint16_t msgType, const std::uint8
         return false;
     }
 
+    const std::uint32_t enqueueGen = materialSeq_.generation();
+    if ((enqueueGen & 1U) != 0U) { return false; }
+
     const std::size_t len = prefixLen + payloadLen;
     const bool queued = txQueue_->push([&](TxPacket& pkt) {
         pkt.msgType = msgType;
         pkt.len = static_cast<std::uint16_t>(len);
+        pkt.generation = enqueueGen;
         if (prefix != nullptr && prefixLen > 0) {
             std::memcpy(pkt.payload.data(), prefix, prefixLen);
         }

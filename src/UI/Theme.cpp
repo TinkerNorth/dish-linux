@@ -75,6 +75,19 @@ ThemePalette fromDishTokens(const DishTokens::Palette& p, const DishTokens::Comp
         c.micChipLive,
         c.artScrim,
         c.artOnScrim,
+        c.telemetryHudScrim,
+        c.telemetryHudBorder,
+        c.telemetryHudText,
+        c.telemetryHudMuted,
+        c.playOverlayScrim,
+        c.playSummonHandle,
+        c.artTopScrim,
+        c.padArrangeScrim,
+        c.touchCursorReticle,
+        c.padOverlayFill,
+        c.padOverlayStroke,
+        c.padOverlayHalo,
+        c.padOverlayActiveFill,
         s,
     };
 }
@@ -325,6 +338,19 @@ QRgb Theme::sessionPillText = darkPalette().sessionPillText;
 QRgb Theme::micChipLive = darkPalette().micChipLive;
 QRgb Theme::artScrim = darkPalette().artScrim;
 QRgb Theme::artOnScrim = darkPalette().artOnScrim;
+QRgb Theme::telemetryHudScrim = darkPalette().telemetryHudScrim;
+QRgb Theme::telemetryHudBorder = darkPalette().telemetryHudBorder;
+QRgb Theme::telemetryHudText = darkPalette().telemetryHudText;
+QRgb Theme::telemetryHudMuted = darkPalette().telemetryHudMuted;
+QRgb Theme::playOverlayScrim = darkPalette().playOverlayScrim;
+QRgb Theme::playSummonHandle = darkPalette().playSummonHandle;
+QRgb Theme::artTopScrim = darkPalette().artTopScrim;
+QRgb Theme::padArrangeScrim = darkPalette().padArrangeScrim;
+QRgb Theme::touchCursorReticle = darkPalette().touchCursorReticle;
+QRgb Theme::padOverlayFill = darkPalette().padOverlayFill;
+QRgb Theme::padOverlayStroke = darkPalette().padOverlayStroke;
+QRgb Theme::padOverlayHalo = darkPalette().padOverlayHalo;
+QRgb Theme::padOverlayActiveFill = darkPalette().padOverlayActiveFill;
 DishTokens::Shadows Theme::shadows = darkPalette().shadows;
 
 void setActivePalette(const ThemePalette& palette) {
@@ -368,6 +394,19 @@ void setActivePalette(const ThemePalette& palette) {
     Theme::micChipLive = palette.micChipLive;
     Theme::artScrim = palette.artScrim;
     Theme::artOnScrim = palette.artOnScrim;
+    Theme::telemetryHudScrim = palette.telemetryHudScrim;
+    Theme::telemetryHudBorder = palette.telemetryHudBorder;
+    Theme::telemetryHudText = palette.telemetryHudText;
+    Theme::telemetryHudMuted = palette.telemetryHudMuted;
+    Theme::playOverlayScrim = palette.playOverlayScrim;
+    Theme::playSummonHandle = palette.playSummonHandle;
+    Theme::artTopScrim = palette.artTopScrim;
+    Theme::padArrangeScrim = palette.padArrangeScrim;
+    Theme::touchCursorReticle = palette.touchCursorReticle;
+    Theme::padOverlayFill = palette.padOverlayFill;
+    Theme::padOverlayStroke = palette.padOverlayStroke;
+    Theme::padOverlayHalo = palette.padOverlayHalo;
+    Theme::padOverlayActiveFill = palette.padOverlayActiveFill;
     Theme::shadows = palette.shadows;
 }
 

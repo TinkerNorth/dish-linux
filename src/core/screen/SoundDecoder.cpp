@@ -110,16 +110,34 @@ SoundDecoder::SoundDecoder(PlaybackBuffer& buffer, std::size_t channels)
     : buffer_(buffer), channels_(clampSoundChannels(channels)) {
     if (channels_ > 2U) {
         msDecoder_.reset(makeOpusMsDecoder(channels_, msStreams_, msCoupledStreams_));
-        int tmpS = 0;
-        int tmpC = 0;
-        msFresh_.reset(makeOpusMsDecoder(channels_, tmpS, tmpC));
     } else {
         decoder_.reset(makeOpusDecoder());
-        fresh_.reset(makeOpusDecoder());
     }
 }
 
 SoundDecoder::~SoundDecoder() = default;
+
+bool SoundDecoder::reconfigureChannels(std::size_t newChannels) {
+    const std::size_t clamped = clampSoundChannels(newChannels);
+    if (clamped == channels_ && isReady()) {
+        forget();
+        return true;
+    }
+    channels_ = clamped;
+    decoder_.reset();
+    msDecoder_.reset();
+    msStreams_ = 1;
+    msCoupledStreams_ = 1;
+    if (channels_ > 2U) {
+        msDecoder_.reset(makeOpusMsDecoder(channels_, msStreams_, msCoupledStreams_));
+    } else {
+        decoder_.reset(makeOpusDecoder());
+    }
+    next_ = 0U;
+    hasSkipped_ = false;
+    dryBefore_ = buffer_.timesDry();
+    return isReady();
+}
 
 void SoundDecoder::take(const SoundPacket& packet) noexcept {
     if (!isReady()) { return; }
@@ -158,13 +176,11 @@ void SoundDecoder::forget() noexcept {
 
 void SoundDecoder::startOver() noexcept {
     if (channels_ > 2U) {
-        std::memcpy(msDecoder_.get(), msFresh_.get(),
-                    static_cast<std::size_t>(
-                        opus_multistream_decoder_get_size(msStreams_, msCoupledStreams_)));
-    } else {
-        std::memcpy(
-            decoder_.get(), fresh_.get(),
-            static_cast<std::size_t>(opus_decoder_get_size(static_cast<int>(kSoundChannels))));
+        if (msDecoder_ != nullptr) {
+            static_cast<void>(opus_multistream_decoder_ctl(msDecoder_.get(), OPUS_RESET_STATE));
+        }
+    } else if (decoder_ != nullptr) {
+        static_cast<void>(opus_decoder_ctl(decoder_.get(), OPUS_RESET_STATE));
     }
 }
 

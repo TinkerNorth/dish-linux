@@ -57,7 +57,7 @@ inline constexpr Palette kDark{
     /*controlFill*/ 0xFF33384Eu,
     /*onSurface*/ 0xFFE6ECFFu,
     /*muted*/ 0xFF93A0C8u,
-    /*mutedStrong*/ 0xFF7E8CB4u,
+    /*mutedStrong*/ 0xFFA4AFD3u,
     /*disabled*/ 0xFF6C7799u,
     /*disabledFill*/ 0x1FE6ECFFu,
     /*primary*/ 0xFF4FE3FFu,
@@ -125,7 +125,7 @@ inline constexpr Palette kLight{
     /*hotlight*/ 0xFF0D748Eu,
 };
 
-// Linux high-contrast palettes (D-47): steps outlineSubtle and muted.
+// Linux high-contrast palettes (D-47): steps outlineSubtle, muted and mutedStrong.
 
 inline constexpr Palette kDarkHighContrast{
     /*background*/ 0xFF060818u,
@@ -135,7 +135,7 @@ inline constexpr Palette kDarkHighContrast{
     /*controlFill*/ 0xFF33384Eu,
     /*onSurface*/ 0xFFE6ECFFu,
     /*muted*/ 0xFFE6ECFFu,
-    /*mutedStrong*/ 0xFF7E8CB4u,
+    /*mutedStrong*/ 0xFFE6ECFFu,
     /*disabled*/ 0xFF6C7799u,
     /*disabledFill*/ 0x1FE6ECFFu,
     /*primary*/ 0xFF4FE3FFu,
@@ -173,7 +173,7 @@ inline constexpr Palette kLightHighContrast{
     /*controlFill*/ 0xFFE7ECF6u,
     /*onSurface*/ 0xFF0C1430u,
     /*muted*/ 0xFF0C1430u,
-    /*mutedStrong*/ 0xFF4B566Eu,
+    /*mutedStrong*/ 0xFF0C1430u,
     /*disabled*/ 0xFF8A93A6u,
     /*disabledFill*/ 0x1F0C1430u,
     /*primary*/ 0xFF0D748Eu,
@@ -261,6 +261,19 @@ struct ComponentPalette {
     QRgb micChipLive;
     QRgb artScrim;
     QRgb artOnScrim;
+    QRgb telemetryHudScrim;
+    QRgb telemetryHudBorder;
+    QRgb telemetryHudText;
+    QRgb telemetryHudMuted;
+    QRgb playOverlayScrim;
+    QRgb playSummonHandle;
+    QRgb artTopScrim;
+    QRgb padArrangeScrim;
+    QRgb touchCursorReticle;
+    QRgb padOverlayFill;
+    QRgb padOverlayStroke;
+    QRgb padOverlayHalo;
+    QRgb padOverlayActiveFill;
 };
 
 inline constexpr ComponentPalette kDarkComponents{
@@ -269,6 +282,19 @@ inline constexpr ComponentPalette kDarkComponents{
     /*micChipLive*/ 0xFFFF6B5Cu,
     /*artScrim*/ 0xCC060818u,
     /*artOnScrim*/ 0xFFE6ECFFu,
+    /*telemetryHudScrim*/ 0xEB060818u,
+    /*telemetryHudBorder*/ 0xFF6C7799u,
+    /*telemetryHudText*/ 0xFFE6ECFFu,
+    /*telemetryHudMuted*/ 0xFF93A0C8u,
+    /*playOverlayScrim*/ 0xAD000000u,
+    /*playSummonHandle*/ 0x47FFFFFFu,
+    /*artTopScrim*/ 0xA6060818u,
+    /*padArrangeScrim*/ 0x2E000000u,
+    /*touchCursorReticle*/ 0xFF4FE3FFu,
+    /*padOverlayFill*/ 0x52060818u,
+    /*padOverlayStroke*/ 0xC7E6ECFFu,
+    /*padOverlayHalo*/ 0x80000000u,
+    /*padOverlayActiveFill*/ 0x664FE3FFu,
 };
 
 inline constexpr ComponentPalette kLightComponents{
@@ -277,6 +303,61 @@ inline constexpr ComponentPalette kLightComponents{
     /*micChipLive*/ 0xFF9C271Bu,
     /*artScrim*/ 0xCC060818u,
     /*artOnScrim*/ 0xFFE6ECFFu,
+    /*telemetryHudScrim*/ 0xEB060818u,
+    /*telemetryHudBorder*/ 0xFF6C7799u,
+    /*telemetryHudText*/ 0xFFE6ECFFu,
+    /*telemetryHudMuted*/ 0xFF93A0C8u,
+    /*playOverlayScrim*/ 0xAD000000u,
+    /*playSummonHandle*/ 0x47FFFFFFu,
+    /*artTopScrim*/ 0xA6060818u,
+    /*padArrangeScrim*/ 0x2E000000u,
+    /*touchCursorReticle*/ 0xFF4FE3FFu,
+    /*padOverlayFill*/ 0x52060818u,
+    /*padOverlayStroke*/ 0xC7E6ECFFu,
+    /*padOverlayHalo*/ 0x80000000u,
+    /*padOverlayActiveFill*/ 0x664FE3FFu,
+};
+
+// Windows contrast-theme component palette helper (D-46, D-105): returns opaque system colours for HUD and overlays.
+constexpr ComponentPalette componentPaletteForWindowsContrast(QRgb window, QRgb windowText,
+                                                              QRgb highlight) noexcept {
+    return ComponentPalette{
+        /*sessionPillFill*/ window,
+        /*sessionPillText*/ windowText,
+        /*micChipLive*/ windowText,
+        /*artScrim*/ window,
+        /*artOnScrim*/ windowText,
+        /*telemetryHudScrim*/ window,
+        /*telemetryHudBorder*/ windowText,
+        /*telemetryHudText*/ windowText,
+        /*telemetryHudMuted*/ windowText,
+        /*playOverlayScrim*/ window,
+        /*playSummonHandle*/ windowText,
+        /*artTopScrim*/ window,
+        /*padArrangeScrim*/ window,
+        /*touchCursorReticle*/ highlight,
+        /*padOverlayFill*/ window,
+        /*padOverlayStroke*/ windowText,
+        /*padOverlayHalo*/ window,
+        /*padOverlayActiveFill*/ highlight,
+    };
+}
+
+struct FallbackStop {
+    QRgb start;
+    QRgb end;
+};
+
+// 8 deterministic dark-cinema fallback art stops indexed by unsigned 64-bit FNV-1a(asciiLower(appId)) & 7 (D-104, D-108).
+inline constexpr FallbackStop kFallbackPalette[8]{
+    {0xFF141B3Au, 0xFF0A0E22u},
+    {0xFF0F2933u, 0xFF08161Eu},
+    {0xFF261738u, 0xFF120B1Fu},
+    {0xFF162442u, 0xFF0B1224u},
+    {0xFF301E16u, 0xFF170E0Bu},
+    {0xFF122B22u, 0xFF091712u},
+    {0xFF331622u, 0xFF180A11u},
+    {0xFF1E2538u, 0xFF0F131Fu},
 };
 
 struct Shadow {
@@ -389,6 +470,9 @@ inline constexpr qreal hoverOpacity = 0.08;
 inline constexpr qreal pressedOpacity = 0.12;
 inline constexpr qreal draggedOpacity = 0.16;
 inline constexpr qreal disabledOpacity = 0.38;
+inline constexpr qreal touchOverlayDefaultOpacity = 0.4;
+inline constexpr qreal touchOverlayActiveOpacity = 0.75;
+inline constexpr qreal touchPillIdleOpacity = 0.24;
 inline constexpr qreal pressScale = 0.97;
 inline constexpr qreal tvFocusScale = 1.07;
 inline constexpr qreal handheldFocusScale = 1.04;
@@ -435,6 +519,13 @@ inline constexpr int tvDrawerWidth = 380;
 inline constexpr int handheldDrawerWidth = 340;
 inline constexpr int desktopInspectorWidth = 340;
 inline constexpr int posterCardMinWidth = 156;
+inline constexpr int tvHaloGutterAndroid = 16;
+inline constexpr int tvHaloGutterApple = 24;
+inline constexpr int tvPosterCardWidthAndroid = 140;
+inline constexpr int tvLauncherCardWidthAndroid = 224;
+inline constexpr int tvHeroCardMinWidth = 280;
+inline constexpr int touchEdgeSafeInset = 24;
+inline constexpr int touchExclusionMaxHeight = 200;
 } // namespace Layout
 
 } // namespace DishTokens

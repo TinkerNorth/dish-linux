@@ -64,6 +64,19 @@ struct ThemePalette {
     QRgb micChipLive;
     QRgb artScrim;
     QRgb artOnScrim;
+    QRgb telemetryHudScrim;
+    QRgb telemetryHudBorder;
+    QRgb telemetryHudText;
+    QRgb telemetryHudMuted;
+    QRgb playOverlayScrim;
+    QRgb playSummonHandle;
+    QRgb artTopScrim;
+    QRgb padArrangeScrim;
+    QRgb touchCursorReticle;
+    QRgb padOverlayFill;
+    QRgb padOverlayStroke;
+    QRgb padOverlayHalo;
+    QRgb padOverlayActiveFill;
     DishTokens::Shadows shadows;
 };
 
@@ -367,6 +380,19 @@ struct Theme {
     static QRgb micChipLive;
     static QRgb artScrim;
     static QRgb artOnScrim;
+    static QRgb telemetryHudScrim;
+    static QRgb telemetryHudBorder;
+    static QRgb telemetryHudText;
+    static QRgb telemetryHudMuted;
+    static QRgb playOverlayScrim;
+    static QRgb playSummonHandle;
+    static QRgb artTopScrim;
+    static QRgb padArrangeScrim;
+    static QRgb touchCursorReticle;
+    static QRgb padOverlayFill;
+    static QRgb padOverlayStroke;
+    static QRgb padOverlayHalo;
+    static QRgb padOverlayActiveFill;
     static DishTokens::Shadows shadows;
 };
 

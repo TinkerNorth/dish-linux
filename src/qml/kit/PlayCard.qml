@@ -31,6 +31,8 @@ Item {
     property bool soundOffEverywhere: false
     property bool showStop: false
     property bool actionsEnabled: true
+    property bool showDestinationPill: false
+    property string destinationLabel: qsTr("This device")
     property string fixText: ""
     property bool fixFilled: false
 
@@ -39,6 +41,7 @@ Item {
     signal allAppsActivated()
     signal soundHereClicked()
     signal stopClicked()
+    signal destinationClicked()
     signal fixClicked()
     signal contextMenuRequested(real menuX, real menuY, bool fromKeyboard)
 
@@ -162,7 +165,7 @@ Item {
                         Layout.alignment: Qt.AlignVCenter
                     }
 
-                    StatusDot {
+                    StatusMark {
                         visible: !card.statusSpinner
                         Layout.alignment: Qt.AlignVCenter
                         token: card.statusTone
@@ -179,6 +182,38 @@ Item {
                         lineHeightMode: Text.FixedHeight
                         lineHeight: Tokens.cardLineHeightBody
                         Accessible.ignored: true
+                    }
+
+                    // "Play on: …" unified Cast destination pill
+                    AbstractButton {
+                        id: destPill
+                        objectName: "playCardDestinationPill"
+                        visible: card.showDestinationPill && card.fixText.length === 0
+                        enabled: card.actionsEnabled
+                        implicitHeight: Tokens.cardControlHeight
+                        leftPadding: Tokens.s3
+                        rightPadding: Tokens.s3
+                        hoverEnabled: true
+                        focusPolicy: Qt.StrongFocus
+                        Accessible.role: Accessible.Button
+                        Accessible.name: qsTr("Play on: %1").arg(card.destinationLabel)
+                        onClicked: card.destinationClicked()
+
+                        background: Rectangle {
+                            radius: Tokens.radiusPill
+                            color: destPill.hovered ? Theme.primaryFill : Theme.surfaceDim
+                            border.width: destPill.visualFocus ? 2 : 1
+                            border.color: destPill.visualFocus ? Theme.focusRing : Theme.outlineStrong
+                        }
+
+                        contentItem: Label {
+                            text: qsTr("Play on: %1").arg(card.destinationLabel)
+                            color: Theme.onSurface
+                            font.pixelSize: Tokens.textCaption
+                            font.weight: Font.DemiBold
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
                     }
 
                     // Glyph-only Sound here toggle (D-91 desktop spec)
@@ -342,10 +377,14 @@ Item {
                         AppTile {
                             anchors.fill: parent
                             visible: slotItem.tileData !== null
-                            enabled: card.tilesEnabled && slotItem.tileData !== null
+                            enabled: slotItem.tileData !== null
+                                     && (card.tilesEnabled || Boolean(slotItem.tileData.allApps))
                             appName: slotItem.tileData ? String(slotItem.tileData.name || "") : ""
                             glyphName: slotItem.tileData ? String(slotItem.tileData.glyph || "app") : "app"
                             artUrl: slotItem.tileData ? String(slotItem.tileData.artUrl || "") : ""
+                            artAspect: slotItem.tileData ? String(slotItem.tileData.artAspect || "") : ""
+                            fallbackPaletteIdx: slotItem.tileData ? Number(slotItem.tileData.fallbackPaletteIdx || 0) : 0
+                            monogram: slotItem.tileData ? String(slotItem.tileData.monogram || "") : ""
                             running: slotItem.tileData ? Boolean(slotItem.tileData.running) : false
                             closing: slotItem.tileData ? Boolean(slotItem.tileData.closing) : false
                             selected: slotItem.tileData ? Boolean(slotItem.tileData.selected) : false

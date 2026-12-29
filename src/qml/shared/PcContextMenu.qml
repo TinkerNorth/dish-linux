@@ -236,7 +236,7 @@ Item {
                 verticalAlignment: Text.AlignVCenter
             }
             background: Rectangle {
-                color: forgetItem.highlighted ? Theme.primaryHover : "transparent"
+                color: forgetItem.highlighted ? Theme.errorFill : "transparent"
                 radius: Tokens.radiusChip
             }
             onTriggered: {
@@ -258,6 +258,12 @@ Item {
         eyebrow: qsTr("Forget PC")
         heading: qsTr("Forget %1?").arg(root.pendingForgetLabel)
         bodyText: qsTr("Its pairing key will be deleted, and you’ll need to pair again.")
+                  + (!root.pendingForgetMoonlight
+                     && App.screenCastSentBySelf(root.pendingForgetId)
+                     && App.screenCastTvName(root.pendingForgetId).length > 0
+                     ? "\n" + qsTr("Also stops the screen on %1.")
+                              .arg(App.screenCastTvName(root.pendingForgetId))
+                     : "")
                   + (root.pendingForgetPads.length > 0
                      ? "\n" + qsTr("%n binding(s) ride on this PC and will be removed:", "", root.pendingForgetPads.length)
                      : "")

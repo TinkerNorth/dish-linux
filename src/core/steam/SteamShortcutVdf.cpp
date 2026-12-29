@@ -126,6 +126,7 @@ std::optional<std::vector<ShortcutEntry>> parseShortcutsVdf(const std::uint8_t* 
             std::string fkey;
             if (!readCString(data, len, pos, fkey)) { return std::nullopt; }
             if (ftype == kVdfString) {
+                const std::size_t valStart = pos;
                 std::string fval;
                 if (!readCString(data, len, pos, fval)) { return std::nullopt; }
                 if (iequals(fkey, "AppName")) {
@@ -138,9 +139,16 @@ std::optional<std::vector<ShortcutEntry>> parseShortcutsVdf(const std::uint8_t* 
                     entry.icon = std::move(fval);
                 } else if (iequals(fkey, "LaunchOptions")) {
                     entry.launchOptions = std::move(fval);
+                } else {
+                    RawVdfField extra;
+                    extra.type = VdfFieldType::String;
+                    extra.key = std::move(fkey);
+                    extra.rawPayload.assign(data + valStart, data + pos);
+                    entry.extraFields.push_back(std::move(extra));
                 }
             } else if (ftype == kVdfInt32) {
                 if (pos + 4U > len) { return std::nullopt; }
+                const std::size_t valStart = pos;
                 const std::uint32_t ival = bits::loadLe32(data + pos);
                 pos += 4U;
                 if (iequals(fkey, "appid")) {
@@ -155,6 +163,12 @@ std::optional<std::vector<ShortcutEntry>> parseShortcutsVdf(const std::uint8_t* 
                     entry.openVr = ival != 0U;
                 } else if (iequals(fkey, "Devkit")) {
                     entry.devkit = ival != 0U;
+                } else {
+                    RawVdfField extra;
+                    extra.type = VdfFieldType::Int32;
+                    extra.key = std::move(fkey);
+                    extra.rawPayload.assign(data + valStart, data + pos);
+                    entry.extraFields.push_back(std::move(extra));
                 }
             } else if (ftype == kVdfMap) {
                 if (iequals(fkey, "tags")) {
@@ -176,8 +190,14 @@ std::optional<std::vector<ShortcutEntry>> parseShortcutsVdf(const std::uint8_t* 
                             return std::nullopt;
                         }
                     }
-                } else if (!skipMap(data, len, pos, 1)) {
-                    return std::nullopt;
+                } else {
+                    const std::size_t mapStart = pos;
+                    if (!skipMap(data, len, pos, 1)) { return std::nullopt; }
+                    RawVdfField extra;
+                    extra.type = VdfFieldType::SubMap;
+                    extra.key = std::move(fkey);
+                    extra.rawPayload.assign(data + mapStart, data + pos);
+                    entry.extraFields.push_back(std::move(extra));
                 }
             } else {
                 return std::nullopt;
@@ -200,6 +220,10 @@ std::vector<std::uint8_t> serializeShortcutsVdf(const std::vector<ShortcutEntry>
 
     for (std::size_t i = 0; i < entries.size(); ++i) {
         const auto& e = entries[i];
+        const auto hasExtra = [&](std::string_view key) {
+            return std::any_of(e.extraFields.begin(), e.extraFields.end(),
+                               [&](const RawVdfField& f) { return iequals(f.key, key); });
+        };
         const std::uint32_t appId =
             e.appId != 0U ? e.appId : computeShortcutAppId(e.exe, e.appName);
         out.push_back(kVdfMap);
@@ -209,16 +233,21 @@ std::vector<std::uint8_t> serializeShortcutsVdf(const std::vector<ShortcutEntry>
         writeStringField(out, "Exe", e.exe);
         writeStringField(out, "StartDir", e.startDir);
         writeStringField(out, "icon", e.icon);
-        writeStringField(out, "ShortcutPath", "");
+        if (!hasExtra("ShortcutPath")) { writeStringField(out, "ShortcutPath", ""); }
         writeStringField(out, "LaunchOptions", e.launchOptions);
         writeIntField(out, "IsHidden", e.isHidden ? 1U : 0U);
         writeIntField(out, "AllowDesktopConfig", e.allowDesktopConfig ? 1U : 0U);
         writeIntField(out, "AllowOverlay", e.allowOverlay ? 1U : 0U);
         writeIntField(out, "OpenVR", e.openVr ? 1U : 0U);
         writeIntField(out, "Devkit", e.devkit ? 1U : 0U);
-        writeStringField(out, "DevkitGameID", "");
-        writeIntField(out, "DevkitOverrideAppID", 0U);
-        writeIntField(out, "LastPlayTime", 0U);
+        if (!hasExtra("DevkitGameID")) { writeStringField(out, "DevkitGameID", ""); }
+        if (!hasExtra("DevkitOverrideAppID")) { writeIntField(out, "DevkitOverrideAppID", 0U); }
+        if (!hasExtra("LastPlayTime")) { writeIntField(out, "LastPlayTime", 0U); }
+        for (const auto& extra : e.extraFields) {
+            out.push_back(static_cast<std::uint8_t>(extra.type));
+            writeCString(out, extra.key);
+            out.insert(out.end(), extra.rawPayload.begin(), extra.rawPayload.end());
+        }
         out.push_back(kVdfMap);
         writeCString(out, "tags");
         for (std::size_t t = 0; t < e.tags.size(); ++t) {
@@ -240,6 +269,9 @@ bool upsertDishShortcut(std::vector<ShortcutEntry>& entries, const ShortcutEntry
     }
     for (auto& existing : entries) {
         if (existing.appId == normalized.appId || iequals(existing.appName, normalized.appName)) {
+            if (normalized.extraFields.empty() && !existing.extraFields.empty()) {
+                normalized.extraFields = std::move(existing.extraFields);
+            }
             existing = std::move(normalized);
             return false;
         }

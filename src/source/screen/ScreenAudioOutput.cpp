@@ -11,8 +11,10 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstring>
+#include <limits>
 #include <utility>
 
 namespace dish::source::screen {
@@ -21,7 +23,13 @@ namespace {
 
 constexpr int kDecodePollMs = 5;
 constexpr auto kSdlDeviceWatchStep = std::chrono::milliseconds(200);
-constexpr auto kReopenBackoffStep = std::chrono::milliseconds(120);
+constexpr std::size_t kFoldDownChunkFrames = 256U;
+
+std::int16_t clampSampleInt32(std::int32_t v) noexcept {
+    constexpr std::int32_t kMin = std::numeric_limits<std::int16_t>::min();
+    constexpr std::int32_t kMax = std::numeric_limits<std::int16_t>::max();
+    return static_cast<std::int16_t>(std::clamp(v, kMin, kMax));
+}
 
 int sdlEventWatchThunk(void* userdata, SDL_Event* event) noexcept {
     auto* self = static_cast<ScreenAudioOutput*>(userdata);
@@ -33,6 +41,50 @@ int sdlEventWatchThunk(void* userdata, SDL_Event* event) noexcept {
 }
 
 } // namespace
+
+void ScreenAudioOutput::foldDownToStereo(const std::int16_t* src, std::size_t srcChannels,
+                                         std::int16_t* dstStereo, std::size_t frames) noexcept {
+    if (src == nullptr || dstStereo == nullptr || frames == 0U) { return; }
+    if (srcChannels <= 2U) {
+        if (srcChannels == 2U) {
+            std::memcpy(dstStereo, src, frames * 2U * sizeof(std::int16_t));
+        } else if (srcChannels == 1U) {
+            for (std::size_t i = 0U; i < frames; ++i) {
+                dstStereo[i * 2U] = src[i];
+                dstStereo[i * 2U + 1U] = src[i];
+            }
+        }
+        return;
+    }
+
+    // ITU-R BS.775 coefficients scaled by 1024 (zero float on RT callback):
+    // Center & Surrounds at -3 dB (~0.707 -> 724/1024), LFE at -6 dB (~0.5 -> 512/1024).
+    constexpr std::int32_t kCenterGain = 724;
+    constexpr std::int32_t kSurroundGain = 724;
+    constexpr std::int32_t kLfeGain = 512;
+
+    for (std::size_t i = 0U; i < frames; ++i) {
+        const std::int16_t* f = src + (i * srcChannels);
+        auto l = static_cast<std::int32_t>(f[0]);
+        auto r = static_cast<std::int32_t>(f[1]);
+        if (srcChannels >= 6U) {
+            const std::int32_t c = (static_cast<std::int32_t>(f[2]) * kCenterGain) / 1024;
+            const std::int32_t lfe = (static_cast<std::int32_t>(f[3]) * kLfeGain) / 1024;
+            const std::int32_t rl = (static_cast<std::int32_t>(f[4]) * kSurroundGain) / 1024;
+            const std::int32_t rr = (static_cast<std::int32_t>(f[5]) * kSurroundGain) / 1024;
+            l += c + lfe + rl;
+            r += c + lfe + rr;
+        }
+        if (srcChannels >= 8U) {
+            const std::int32_t sl = (static_cast<std::int32_t>(f[6]) * kSurroundGain) / 1024;
+            const std::int32_t sr = (static_cast<std::int32_t>(f[7]) * kSurroundGain) / 1024;
+            l += sl;
+            r += sr;
+        }
+        dstStereo[i * 2U] = clampSampleInt32(l);
+        dstStereo[i * 2U + 1U] = clampSampleInt32(r);
+    }
+}
 
 ScreenAudioOutput::ScreenAudioOutput(dish::screen::SoundLink& link, DeviceLostCallback onDeviceLost,
                                      PriorityRequester* priority, int externalWakeFd,
@@ -57,22 +109,35 @@ void ScreenAudioOutput::pipeWirePullThunk(void* userdata, std::int16_t* dst,
     if (self != nullptr) { self->pullSamples(dst, frames); }
 }
 
-void ScreenAudioOutput::pipeWireLostThunk(void* userdata) noexcept {
+void ScreenAudioOutput::pipeWireLostExThunk(void* userdata, DishPipeWireLossCause cause) noexcept {
     auto* self = static_cast<ScreenAudioOutput*>(userdata);
-    if (self != nullptr) { self->handleDeviceLost(); }
+    if (self != nullptr) { self->handleDeviceLost(cause); }
 }
 
 void ScreenAudioOutput::sdlAudioCallback(void* userdata, std::uint8_t* stream, int len) noexcept {
     auto* self = static_cast<ScreenAudioOutput*>(userdata);
     if (self == nullptr || stream == nullptr || len <= 0) { return; }
+    auto* out = reinterpret_cast<std::int16_t*>(stream);
+    if (self->sdlDownmixToStereo_.load(std::memory_order_acquire) && self->channels_ > 2U) {
+        const std::size_t totalFrames = static_cast<std::size_t>(len) / (sizeof(std::int16_t) * 2U);
+        std::array<std::int16_t, kFoldDownChunkFrames * dish::screen::kMaxSoundChannels> scratch{};
+        std::size_t offset = 0U;
+        while (offset < totalFrames) {
+            const std::size_t chunk = std::min(kFoldDownChunkFrames, totalFrames - offset);
+            self->pullSamples(scratch.data(), chunk);
+            foldDownToStereo(scratch.data(), self->channels_, out + (offset * 2U), chunk);
+            offset += chunk;
+        }
+        return;
+    }
     const std::size_t frames =
         static_cast<std::size_t>(len) / (sizeof(std::int16_t) * self->channels_);
-    self->pullSamples(reinterpret_cast<std::int16_t*>(stream), frames);
+    self->pullSamples(out, frames);
 }
 
 void ScreenAudioOutput::onSdlAudioDeviceRemoved(std::uint32_t deviceId) noexcept {
     const std::uint32_t devId = sdlDeviceId_.load(std::memory_order_acquire);
-    if (devId != 0U && deviceId == devId) { handleDeviceLost(); }
+    if (devId != 0U && deviceId == devId) { handleDeviceLost(DISH_PW_LOSS_TRANSIENT); }
 }
 
 void ScreenAudioOutput::pullSamples(std::int16_t* dstInterleavedStereo,
@@ -91,9 +156,15 @@ void ScreenAudioOutput::notifyDeviceLostOnce() noexcept {
     }
 }
 
-void ScreenAudioOutput::handleDeviceLost() noexcept {
+void ScreenAudioOutput::handleDeviceLost(DishPipeWireLossCause cause) noexcept {
     if (stopping_.load(std::memory_order_acquire)) { return; }
-    if (backend() != AudioOutputBackend::ManualTest && shouldAttemptReopen(lossPolicy_, 0)) {
+    if (cause == DISH_PW_LOSS_PRE_STREAM_ERROR) {
+        forceSdlFallback_.store(true, std::memory_order_release);
+        reopenRequested_.store(true, std::memory_order_release);
+        wake();
+        return;
+    }
+    if (backend() != AudioOutputBackend::ManualTest && shouldReopenForLoss(lossPolicy_, cause, 0)) {
         reopenRequested_.store(true, std::memory_order_release);
         wake();
         return;
@@ -107,13 +178,18 @@ bool ScreenAudioOutput::openBackend(bool headlessManual) noexcept {
         return true;
     }
 
-    // 1. Primary: native PipeWire via runtime dlopen (5 ms = 240/48000, 2.0/5.1/7.1).
-    pwStream_ = dish_pw_stream_open_channels(&ScreenAudioOutput::pipeWirePullThunk,
-                                             &ScreenAudioOutput::pipeWireLostThunk, this,
-                                             static_cast<std::uint32_t>(channels_));
-    if (pwStream_ != nullptr) {
-        backend_.store(AudioOutputBackend::PipeWire, std::memory_order_release);
-        return true;
+    sdlDownmixToStereo_.store(false, std::memory_order_release);
+
+    // 1. Primary: native PipeWire via runtime dlopen (5 ms = 240/48000, 2.0/5.1/7.1)
+    // unless a pre-streaming PipeWire ERROR forced SDL2 fallback.
+    if (!forceSdlFallback_.load(std::memory_order_acquire)) {
+        pwStream_ = dish_pw_stream_open_ex(&ScreenAudioOutput::pipeWirePullThunk,
+                                           &ScreenAudioOutput::pipeWireLostExThunk, this,
+                                           static_cast<std::uint32_t>(channels_));
+        if (pwStream_ != nullptr) {
+            backend_.store(AudioOutputBackend::PipeWire, std::memory_order_release);
+            return true;
+        }
     }
 
     // 2. Fallback: SDL2 callback-mode default device (pipewire-pulse / PulseAudio / ALSA).
@@ -129,7 +205,13 @@ bool ScreenAudioOutput::openBackend(bool headlessManual) noexcept {
     want.userdata = this;
 
     SDL_AudioSpec have{};
-    const SDL_AudioDeviceID dev = SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0);
+    SDL_AudioDeviceID dev = SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0);
+    if (dev == 0U && channels_ > 2U) {
+        // Stereo fold-down fallback when the SDL2 sink rejects 5.1/7.1.
+        want.channels = 2U;
+        dev = SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0);
+        if (dev != 0U) { sdlDownmixToStereo_.store(true, std::memory_order_release); }
+    }
     if (dev == 0U) {
         SDL_QuitSubSystem(SDL_INIT_AUDIO);
         sdlAudioInited_ = false;
@@ -166,6 +248,8 @@ bool ScreenAudioOutput::start(bool headlessManual) {
     playback_.clear();
     decoder_.forget();
     reopenRequested_.store(false, std::memory_order_release);
+    forceSdlFallback_.store(false, std::memory_order_release);
+    sdlDownmixToStereo_.store(false, std::memory_order_release);
     deviceLostNotified_.store(false, std::memory_order_release);
     stopping_.store(false, std::memory_order_release);
 
@@ -204,9 +288,10 @@ void ScreenAudioOutput::decodeLoop() noexcept {
                     consecutiveReopenFailures = 0;
                     nextReopenAt = std::chrono::steady_clock::time_point::min();
                 } else if (!stopping_.load(std::memory_order_acquire)) {
+                    const int delayMs = transientRecoverDelayMs(consecutiveReopenFailures);
                     ++consecutiveReopenFailures;
                     if (shouldAttemptReopen(lossPolicy_, consecutiveReopenFailures)) {
-                        nextReopenAt = now + kReopenBackoffStep;
+                        nextReopenAt = now + std::chrono::milliseconds(delayMs);
                         reopenRequested_.store(true, std::memory_order_release);
                     } else {
                         notifyDeviceLostOnce();

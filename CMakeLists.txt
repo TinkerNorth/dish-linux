@@ -223,27 +223,26 @@ pkg_check_modules(PIPEWIRE QUIET IMPORTED_TARGET libpipewire-0.3)
 add_subdirectory(third_party/enet)
 
 # Pure C bridge for PipeWire runtime dlopen() (compiled with C warnings only,
-# zero link-time dependency on libpipewire-0.3.so.0). Kept in its own
-# subdirectory so clang-tidy's compilation database never picks C flags for
-# C++ headers in src/source/screen/.
+# zero link-time dependency on libpipewire-0.3.so.0). Always compiled as a tiny
+# static C library so pure-C helpers (dish_pw_is_headphone_hint) link on every
+# build while PipeWire header-dependent paths remain gated on PIPEWIRE_FOUND.
+add_library(dish_pw_bridge STATIC
+    src/source/screen/pipewire/PipeWireBridge.h
+    src/source/screen/pipewire/PipeWireBridge.c)
+target_include_directories(dish_pw_bridge PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(dish_pw_bridge PRIVATE -Wall -Wextra)
+    if(DISH_ENABLE_WARNINGS)
+        target_compile_options(dish_pw_bridge PRIVATE -Werror)
+    endif()
+endif()
 if(PIPEWIRE_FOUND)
-    add_library(dish_pw_bridge STATIC
-        src/source/screen/pipewire/PipeWireBridge.h
-        src/source/screen/pipewire/PipeWireBridge.c)
-    target_include_directories(dish_pw_bridge PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_compile_definitions(dish_pw_bridge PUBLIC DISH_HAS_PIPEWIRE_HEADERS=1)
     target_include_directories(dish_pw_bridge SYSTEM PRIVATE ${PIPEWIRE_INCLUDE_DIRS})
-    if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
-        target_compile_options(dish_pw_bridge PRIVATE -Wall -Wextra)
-        if(DISH_ENABLE_WARNINGS)
-            target_compile_options(dish_pw_bridge PRIVATE -Werror)
-        endif()
-    endif()
     target_link_libraries(dish_pw_bridge PRIVATE ${CMAKE_DL_LIBS} Threads::Threads dish_hardened dish_optimized)
     message(STATUS "dish: PipeWire runtime-dlopen 5 ms audio bridge enabled (headers ${PIPEWIRE_VERSION})")
 else()
-    add_library(dish_pw_bridge INTERFACE)
-    target_include_directories(dish_pw_bridge INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(dish_pw_bridge PRIVATE dish_hardened dish_optimized)
 endif()
 
 
@@ -316,6 +315,7 @@ set(DISH_CORE_SOURCES
     src/core/screen/ScreenDecisions.h
     src/core/screen/StreamQuickSettings.h
     src/core/screen/AppLibraryLogic.h
+    src/core/library/FallbackArt.h
     src/core/steam/SteamShortcutVdf.h
     src/core/steam/SteamShortcutVdf.cpp
     src/core/net/WakeOnLan.h
@@ -653,6 +653,8 @@ set(DISH_CORE_SOURCES
     src/source/input/ControllerActivitySource.h
     src/source/input/GamepadNavBridge.h
     src/source/input/GamepadNavBridge.cpp
+    src/source/input/LinuxPointerLock.h
+    src/source/input/LinuxPointerLock.cpp
     src/source/inputrate/InputRateStore.h
     src/source/inputrate/InputRateStore.cpp
     src/source/system/BackgroundPortal.h
@@ -789,6 +791,8 @@ set(DISH_CORE_SOURCES
     src/qml/SlotListModel.cpp
     src/qml/ConnectionListModel.h
     src/qml/ConnectionListModel.cpp
+    src/qml/AppLibraryModel.h
+    src/qml/AppLibraryModel.cpp
     src/qml/AppViewModel.h
     src/qml/AppViewModel.cpp
     # Split out of AppViewModel so the mapping is testable without AppModel.
@@ -1019,11 +1023,14 @@ qt_add_qml_module(Dish
     QML_FILES
         src/qml/Main.qml
         src/qml/AppShell.qml
-        src/qml/AppLibrarySheet.qml
+        src/qml/CastingLiveCard.qml
         src/qml/HandheldPromptBar.qml
+        src/qml/MultiStreamJoinDialog.qml
+        src/qml/MultiStreamRosterDrawer.qml
         src/qml/OnScreenKeyboard.qml
         src/qml/PlayAudioStreamDrawer.qml
         src/qml/PlayCommandOverlay.qml
+        src/qml/PlayDestinationSheet.qml
         src/qml/PlayQuickSettingsDrawer.qml
         src/qml/PlayStatusBanner.qml
         src/qml/PlayTelemetryHud.qml
@@ -1039,6 +1046,7 @@ qt_add_qml_module(Dish
         src/qml/shared/BindingContextMenu.qml
         src/qml/shared/ControllerContextMenu.qml
         src/qml/shared/PcContextMenu.qml
+        src/qml/shared/StreamSettingsEditor.qml
         src/qml/pages/HomePage.qml
         src/qml/pages/ControllerGrid.qml
         src/qml/pages/SavedConnectionGrid.qml

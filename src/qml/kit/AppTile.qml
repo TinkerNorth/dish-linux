@@ -17,6 +17,9 @@ AbstractButton {
     property string appName: ""
     property string glyphName: "app"
     property string artUrl: ""
+    property string artAspect: ""
+    property int fallbackPaletteIdx: 0
+    property string monogram: ""
     property bool running: false
     property bool closing: false
     property bool selected: false
@@ -24,7 +27,8 @@ AbstractButton {
     property string pcName: ""
     property string statusHint: ""
 
-    readonly property bool showingArt: !tile.allApps && tile.artUrl.length > 0
+    readonly property bool showingArt: !Theme.highContrast && !tile.allApps
+                                       && tile.artUrl.length > 0
                                        && tileArtImage.status === Image.Ready
 
     implicitHeight: Tokens.appTileHeight
@@ -49,7 +53,7 @@ AbstractButton {
     Accessible.checked: tile.selected
 
     readonly property color tileInk: !tile.enabled ? Theme.disabledFg
-                                   : tile.showingArt ? Tokens.artOnScrim
+                                   : tile.showingArt ? Theme.artOnScrim
                                    : tile.selected ? Theme.onPrimaryFill
                                    : Theme.onSurface
     readonly property color glyphTint: !tile.enabled ? Theme.disabledFg
@@ -74,8 +78,8 @@ AbstractButton {
         Image {
             id: tileArtImage
             anchors.fill: parent
-            source: !tile.allApps ? tile.artUrl : ""
-            fillMode: Image.PreserveAspectCrop
+            source: (!Theme.highContrast && !tile.allApps) ? tile.artUrl : ""
+            fillMode: tile.artAspect === "2:3" ? Image.PreserveAspectFit : Image.PreserveAspectCrop
             asynchronous: true
             cache: true
             opacity: tile.enabled ? 1.0 : Tokens.disabledOpacity
@@ -86,9 +90,9 @@ AbstractButton {
             visible: tile.showingArt
             anchors.fill: parent
             gradient: Gradient {
-                GradientStop { position: 0.0; color: "transparent" }
-                GradientStop { position: 0.45; color: Theme.alpha(Tokens.artScrim, 0.55) }
-                GradientStop { position: 1.0; color: Tokens.artScrim }
+                GradientStop { position: 0.0; color: Theme.artTopScrim }
+                GradientStop { position: 0.45; color: Theme.alpha(Theme.artScrim, 0.55) }
+                GradientStop { position: 1.0; color: Theme.artScrim }
             }
         }
 

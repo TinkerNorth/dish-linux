@@ -19,8 +19,10 @@
 #include "core/reducer/ReversePairing.h"
 #include "core/reducer/SlotIdentity.h"
 #include "core/reducer/UpdateMachine.h"
+#include "qml/AppLibraryModel.h"
 #include "qml/ConnectionListModel.h"
 #include "qml/SlotListModel.h"
+#include "source/input/LinuxPointerLock.h"
 #include "composer/ConnectionsComposer.h"
 #include "composer/DiagnosticsBundle.h"
 #include "composer/HostSnapshotCollector.h"
@@ -101,6 +103,8 @@ class AppViewModel : public QObject {
     Q_PROPERTY(dish::qml::SlotListModel* slotModel READ slotModel CONSTANT)
     Q_PROPERTY(dish::qml::SlotListModel* bindingModel READ bindingModel CONSTANT)
     Q_PROPERTY(dish::qml::ConnectionListModel* connectionModel READ connectionModel CONSTANT)
+    Q_PROPERTY(dish::qml::AppLibraryModel* appLibraryModel READ appLibraryModel CONSTANT)
+    Q_PROPERTY(dish::qml::AppLibraryModel* appLaunchersModel READ appLaunchersModel CONSTANT)
 
     // ── Settings: appearance + diagnostics ───────────────────────────────────
     // themeMode 0=Light 1=Dark 2=System, the SettingsPage chip order.
@@ -306,9 +310,12 @@ class AppViewModel : public QObject {
     Q_PROPERTY(QVariantMap inputSnapshot READ inputSnapshot NOTIFY inputSnapshotChanged)
     Q_PROPERTY(QVariantMap stickTest READ stickTest NOTIFY stickTestChanged)
 
-    // ── Protocol 6: Play cards, PC Screen & sound, Play surface ──────────────
+    // ── Protocol 6-8: Play cards, Cast, Multi-Stream & Play surface ──────────
     Q_PROPERTY(QVariantList playCards READ playCards NOTIFY screenStateChanged)
+    Q_PROPERTY(QVariantList activeCastSessions READ activeCastSessions NOTIFY screenStateChanged)
     Q_PROPERTY(bool playSurfaceOpen READ playSurfaceOpen NOTIFY screenStateChanged)
+    Q_PROPERTY(bool hasActiveScreenOrSound READ hasActiveScreenOrSound NOTIFY screenStateChanged)
+    Q_PROPERTY(bool pointerLocked READ pointerLocked NOTIFY pointerLockedChanged)
     Q_PROPERTY(
         QString playSurfaceConnectionId READ playSurfaceConnectionId NOTIFY screenStateChanged)
     Q_PROPERTY(QString playSurfaceTitle READ playSurfaceTitle NOTIFY screenStateChanged)
@@ -365,6 +372,8 @@ class AppViewModel : public QObject {
     SlotListModel* slotModel() { return &slotModel_; }
     SlotListModel* bindingModel() { return &bindingModel_; }
     ConnectionListModel* connectionModel() { return &connectionModel_; }
+    AppLibraryModel* appLibraryModel() { return &appLibraryModel_; }
+    AppLibraryModel* appLaunchersModel() { return &appLaunchersModel_; }
 
     int themeMode() const;
     // Q_INVOKABLE as well as the property WRITE: QML can only assign a WRITE
@@ -887,9 +896,29 @@ class AppViewModel : public QObject {
     Q_INVOKABLE bool captureController(const QString& slotId);
     QVariantMap controllerCapture() const;
 
-    // ── Protocol 6: Play, screen and sound ───────────────────────────────────
+    // ── Protocol 6-8: Play, screen, Cast & Multi-Stream ──────────────────────
     QVariantList playCards() const;
+    QVariantList activeCastSessions() const;
     bool playSurfaceOpen() const;
+    bool hasActiveScreenOrSound() const;
+    bool pointerLocked() const noexcept { return pointerLock_.isLocked(); }
+    Q_INVOKABLE bool togglePlayPointerLock(QObject* windowObj);
+    Q_INVOKABLE void releasePlayPointerLock();
+    Q_INVOKABLE void setPlayWindowIdleInhibit(QObject* windowObj, bool inhibit);
+    Q_INVOKABLE bool supportsMultiStream(const QString& connectionId) const;
+    Q_INVOKABLE void refreshMultiStreamState(const QString& connectionId);
+    Q_INVOKABLE QVariantMap multiStreamStateFor(const QString& connectionId) const;
+    Q_INVOKABLE void joinExistingStream(const QString& connectionId, const QString& streamId);
+    Q_INVOKABLE void createVirtualStream(const QString& connectionId,
+                                         const QString& appId = QString());
+    Q_INVOKABLE void takeOverStream(const QString& connectionId, const QString& streamId,
+                                    const QString& appId = QString());
+    Q_INVOKABLE void leaveMultiStream(const QString& connectionId, bool stopApp = false);
+    Q_INVOKABLE void setStreamInputPolicy(const QString& connectionId, const QString& streamId,
+                                          const QString& targetDeviceId, const QString& policy);
+    Q_INVOKABLE void setRosterPanicMute(const QString& connectionId, bool muted);
+    Q_INVOKABLE void setCastOverlay(const QString& connectionId, const QString& mode);
+    Q_INVOKABLE QString castOverlayModeFor(const QString& connectionId) const;
     QString playSurfaceConnectionId() const;
     QString playSurfaceTitle() const;
     QString playSurfaceStatus() const;
@@ -936,6 +965,7 @@ class AppViewModel : public QObject {
     bool steamInstalledLocally() const;
     Q_INVOKABLE QVariantMap installSteamShortcut();
     Q_INVOKABLE void setPlayOverlayOpen(bool open);
+    Q_INVOKABLE void setPlayChromeInteractive(bool interactive);
 
     // ── D-103 3-Tier Stream Settings Cascade & Display Probing ───────────────
     QString playTelemetryHudMode() const { return uiPrefs_.playTelemetryHudMode(); }
@@ -976,16 +1006,20 @@ class AppViewModel : public QObject {
     bool clipboardSyncEnabled() const { return uiPrefs_.clipboardSyncEnabled(); }
     Q_INVOKABLE void setClipboardSyncEnabled(bool enabled);
     Q_INVOKABLE void sendPlayKeyEvent(int qtKey, int qtModifiers, bool pressed,
-                                      bool autoRepeat = false);
+                                      bool autoRepeat = false, int nativeScanCode = 0);
     Q_INVOKABLE void sendPlayTextCommit(const QString& text);
+    Q_INVOKABLE void sendPlayClipboard();
     Q_INVOKABLE void sendPlayPointerAbs(double normX, double normY, int buttons, int wheelV = 0,
                                         int wheelH = 0);
     Q_INVOKABLE void sendPlayPointerRel(int dx, int dy, int buttons, int wheelV = 0,
                                         int wheelH = 0);
     Q_INVOKABLE void sendPlayMouseButton(int buttonMask, bool pressed, int moonlightBtn = 0);
     Q_INVOKABLE void sendPlaySpecialKey(const QString& chordId);
-    Q_INVOKABLE void sendPlayGuideButton();
+    Q_INVOKABLE void sendPlayGuideButton(const QString& connectionId = QString());
     Q_INVOKABLE void releaseAllPlayKeys();
+    Q_INVOKABLE void bindAppLibraryPc(const QString& connectionId);
+    Q_INVOKABLE void toggleAppFavorite(const QString& connectionId, const QString& appId);
+    Q_INVOKABLE bool isAppFavorite(const QString& connectionId, const QString& appId) const;
     Q_INVOKABLE void refreshAppLibrary(const QString& connectionId);
     Q_INVOKABLE bool isAppLibraryScanning(const QString& connectionId) const;
     Q_INVOKABLE QVariantList allAppsFor(const QString& connectionId) const;
@@ -1119,6 +1153,8 @@ class AppViewModel : public QObject {
     void gamepadNextTab();
     void playOverlayChordTriggered();
     void playModeToggleChordTriggered();
+    void playOskToggleRequested();
+    void pointerLockedChanged();
     void raisePlayWindowRequested();
     void quitReady();
 
@@ -1172,10 +1208,18 @@ class AppViewModel : public QObject {
     void addMoonlightAppFields(QVariantMap& m, const QString& uuid) const;
     int moonlightControllerOrdinal(const QString& slotId, int otherControllers) const;
 
+    void syncAppLibraryModels();
+    QSet<QString> loadFavoritesForPc(const QString& connectionId) const;
+    void saveFavoritesForPc(const QString& connectionId, const QSet<QString>& favs) const;
+
     dish::AppModel* model_;
     SlotListModel slotModel_;
     SlotListModel bindingModel_;
     ConnectionListModel connectionModel_;
+    AppLibraryModel appLibraryModel_;
+    AppLibraryModel appLaunchersModel_;
+    QString boundAppLibraryPcId_;
+    source::LinuxPointerLock pointerLock_;
     QTimer* telemetryTimer_;
 
     QString statusText_;

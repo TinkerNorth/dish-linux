@@ -101,7 +101,11 @@ struct PairResponse {
     bool pending = false;          // Path B: awaiting operator approval
     std::optional<QString> status; // /api/pair/status: approved|pending|denied|none
     std::optional<QString> error;
+    std::optional<QString> code;
     std::optional<QString> sharedKey;
+    // Defensive v8 429 rate-limit / burned-PIN fields.
+    bool pinBurned = false;
+    int retryAfterSec = 0;
     // The 409 body's range, as on SessionResponse. 0 = the server did not say.
     int supportedProtocol = 0;
     int supportedProtocolMin = 0;
@@ -595,6 +599,7 @@ struct ConnectionSummary {
     QString detail;
     LinkState live = LinkState::Saved;
     std::optional<QString> boundSlotId;
+    QStringList boundSlotIds;
 
     bool operator==(const ConnectionSummary&) const = default;
 };

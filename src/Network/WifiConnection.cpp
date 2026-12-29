@@ -493,6 +493,69 @@ void WifiConnection::attachSlot(const QString& slotId, int controllerType, bool 
     emit changed();
 }
 
+void WifiConnection::attachSlotsBatch(const std::vector<AttachSlotRequest>& requests) {
+    if (requests.empty()) { return; }
+    bool anyLiveSyncNeeded = false;
+    for (const auto& req : requests) {
+        auto it = slots_.find(req.slotId);
+        if (it == slots_.end()) {
+            SlotBinding b;
+            b.controllerIndex = lowestFreeIndex();
+            b.controllerType = req.controllerType;
+            b.hasLightbar = req.hasLightbar;
+            b.hasMotion = req.hasMotion;
+            b.hasRumble = req.hasRumble;
+            b.hasTriggerEffects = req.hasTriggerEffects;
+            b.hasPlayerLeds = req.hasPlayerLeds;
+            b.hasMic = req.hasMic;
+            b.hasSpeaker = req.hasSpeaker;
+            b.hasHapticAudio = req.hasHapticAudio;
+            b.hasExtendedButtons = req.hasExtendedButtons;
+            b.touchpadMode = req.touchpadMode;
+            b.registered = false;
+            slots_.emplace(req.slotId, b);
+            boundSlotId_ = req.slotId;
+            anyLiveSyncNeeded = true;
+        } else {
+            const bool changed =
+                it->second.controllerType != req.controllerType ||
+                it->second.hasLightbar != req.hasLightbar ||
+                it->second.hasMotion != req.hasMotion || it->second.hasRumble != req.hasRumble ||
+                it->second.touchpadMode != req.touchpadMode ||
+                it->second.hasTriggerEffects != req.hasTriggerEffects ||
+                it->second.hasPlayerLeds != req.hasPlayerLeds || it->second.hasMic != req.hasMic ||
+                it->second.hasSpeaker != req.hasSpeaker ||
+                it->second.hasHapticAudio != req.hasHapticAudio ||
+                it->second.hasExtendedButtons != req.hasExtendedButtons;
+            it->second.controllerType = req.controllerType;
+            it->second.hasLightbar = req.hasLightbar;
+            it->second.hasMotion = req.hasMotion;
+            it->second.hasRumble = req.hasRumble;
+            it->second.hasTriggerEffects = req.hasTriggerEffects;
+            it->second.hasPlayerLeds = req.hasPlayerLeds;
+            it->second.hasMic = req.hasMic;
+            it->second.hasSpeaker = req.hasSpeaker;
+            it->second.hasHapticAudio = req.hasHapticAudio;
+            it->second.hasExtendedButtons = req.hasExtendedButtons;
+            it->second.touchpadMode = req.touchpadMode;
+            const auto& prior = it->second.lastApply;
+            const bool retry = prior.has_value() && !prior->ok();
+            if (changed || retry) {
+                it->second.lastApply.reset();
+                anyLiveSyncNeeded = true;
+            }
+        }
+    }
+    if (state_ == SessionState::Live && anyLiveSyncNeeded) {
+        if (requests.size() == 1U) {
+            emit slotChanged(requests.front().slotId);
+        } else {
+            emit slotsBatchChanged();
+        }
+    }
+    emit changed();
+}
+
 void WifiConnection::detachSlot() {
     if (!boundSlotId_.has_value()) { return; }
     detachSlot(*boundSlotId_);
@@ -503,12 +566,24 @@ void WifiConnection::detachSlot(const QString& slotId) {
     if (it == slots_.end()) { return; }
     const SlotBinding removed = it->second;
     slots_.erase(it);
-    if (boundSlotId_.has_value() && *boundSlotId_ == slotId) { boundSlotId_.reset(); }
+    if (boundSlotId_.has_value() && *boundSlotId_ == slotId) {
+        if (slots_.empty()) {
+            boundSlotId_.reset();
+        } else {
+            boundSlotId_ = slots_.begin()->first;
+        }
+    }
     // The session itself lives on; a zero-controller session is valid.
     if (state_ == SessionState::Live && removed.registered) {
         emit slotRemoved(removed.controllerIndex);
     }
     emit changed();
+}
+
+std::optional<int> WifiConnection::controllerIndexFor(const QString& slotId) const {
+    const auto it = slots_.find(slotId);
+    if (it == slots_.end()) { return std::nullopt; }
+    return it->second.controllerIndex;
 }
 
 std::optional<models::ControllerDescriptor>
@@ -634,7 +709,11 @@ bool WifiConnection::matchesAppliedView(const models::SessionViewDto& view) cons
 
 std::optional<WifiConnection::SendTarget> WifiConnection::sendTarget() const {
     if (!boundSlotId_.has_value()) { return std::nullopt; }
-    const auto it = slots_.find(*boundSlotId_);
+    return sendTarget(*boundSlotId_);
+}
+
+std::optional<WifiConnection::SendTarget> WifiConnection::sendTarget(const QString& slotId) const {
+    const auto it = slots_.find(slotId);
     if (it == slots_.end() || !it->second.registered) { return std::nullopt; }
     auto client = clientRef_.get();
     if (!client) { return std::nullopt; }

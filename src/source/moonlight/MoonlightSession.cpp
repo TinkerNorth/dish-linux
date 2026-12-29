@@ -1019,7 +1019,15 @@ void MoonlightSession::startMediaPipeline() {
         rxCfg, *pipe->clock, *pipe->decoderLink, *pipe->soundLink, *pipe->counters, rxCbs,
         mediaPriority_);
     if (!pipe->receiver->start()) { return; }
+    if (pipe->audio != nullptr) { pipe->audio->setLocalMuted(localAudioMuted_); }
     mediaPipeline_ = std::move(pipe);
+}
+
+void MoonlightSession::setLocalAudioMuted(bool muted) noexcept {
+    localAudioMuted_ = muted;
+    if (mediaPipeline_ != nullptr && mediaPipeline_->audio != nullptr) {
+        mediaPipeline_->audio->setLocalMuted(muted);
+    }
 }
 
 void MoonlightSession::stopMediaPipeline(bool clearExchange) {

@@ -8,6 +8,17 @@
 #include <QGuiApplication>
 #include <QLoggingCategory>
 #include <QWindow>
+#include <QtGlobal>
+
+#if defined(Q_OS_LINUX)
+#include <QtGui/qguiapplication_platform.h>
+#endif
+#if defined(DISH_HAS_QT_GUI_PRIVATE)
+#include <qpa/qplatformnativeinterface.h>
+#if QT_CONFIG(wayland)
+#include <qpa/qplatformwindow_p.h>
+#endif
+#endif
 
 #include <cstdint>
 #include <cstring>
@@ -112,9 +123,8 @@ bool dispatchWaylandActivation(QWindow* window, const QString& activationToken) 
     if (waylandApp == nullptr) { return false; }
     void* display = waylandApp->display();
     if (display == nullptr) { return false; }
-    const WId wid = window->winId();
-    if (wid == 0) { return false; }
-    auto* surface = reinterpret_cast<void*>(wid);
+    void* surface = resolveWaylandSurfaceForActivation(window);
+    if (surface == nullptr) { return false; }
 
     const WaylandClientApi& api = waylandApi();
     if (!api.loaded) { return false; }
@@ -183,6 +193,25 @@ bool dispatchWaylandActivation(QWindow* /*window*/, const QString& /*activationT
 #endif
 
 } // namespace
+
+void* resolveWaylandSurfaceForActivation(QWindow* window) noexcept {
+    if (window == nullptr) { return nullptr; }
+    if (!QGuiApplication::platformName().startsWith(QLatin1String("wayland"))) { return nullptr; }
+#if defined(DISH_HAS_QT_GUI_PRIVATE)
+#if QT_CONFIG(wayland)
+    if (auto* wlWin = window->nativeInterface<QNativeInterface::Private::QWaylandWindow>();
+        wlWin != nullptr) {
+        if (void* s = wlWin->surface(); s != nullptr) { return s; }
+    }
+#endif
+    if (auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance()); app != nullptr) {
+        if (auto* pni = app->platformNativeInterface(); pni != nullptr) {
+            return pni->nativeResourceForWindow(QByteArrayLiteral("surface"), window);
+        }
+    }
+#endif
+    return nullptr;
+}
 
 void activateWindow(QWindow* window, const QString& activationToken) {
     if (window == nullptr) { return; }

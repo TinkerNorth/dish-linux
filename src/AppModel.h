@@ -794,7 +794,8 @@ class AppModel : public QObject {
     // stop/start independently.
     source::audio::SdlAudioGateway audioGateway_;
     source::audio::MicCaptureEngine micEngine_{&audioGateway_};
-    source::audio::SpeakerPlayoutEngine speakerEngine_{&audioGateway_};
+    source::audio::SpeakerPlayoutEngine speakerEngine_{
+        &audioGateway_, {}, source::audio::PlayoutDispatch::Worker, &priority_};
 
     // Absent = never picked; declaredTouchpadMode sends ds4 for it.
     repository::TouchpadModeRepository touchpadModeRepo_;

@@ -39,6 +39,30 @@ bool portalAvailable(const QDBusConnection& bus) {
     return iface->isServiceRegistered(QLatin1String(kPortalService)).value();
 }
 
+QString resolvedAppImagePath(const QString& overridePath) {
+    if (!overridePath.isNull()) { return overridePath.trimmed(); }
+    return qEnvironmentVariable("APPIMAGE").trimmed();
+}
+
+QString escapeDesktopExecArg(const QString& arg) {
+    bool needsQuotes = arg.isEmpty();
+    QString out;
+    out.reserve(arg.size() + 4);
+    for (const QChar c : arg) {
+        if (c == QLatin1Char(' ') || c == QLatin1Char('\t') || c == QLatin1Char('\n') ||
+            c == QLatin1Char('"') || c == QLatin1Char('\\') || c == QLatin1Char('$') ||
+            c == QLatin1Char('`') || c == QLatin1Char('\'') || c == QLatin1Char(';')) {
+            needsQuotes = true;
+        }
+        if (c == QLatin1Char('"') || c == QLatin1Char('\\') || c == QLatin1Char('$') ||
+            c == QLatin1Char('`')) {
+            out.append(QLatin1Char('\\'));
+        }
+        out.append(c);
+    }
+    return needsQuotes ? (QLatin1Char('"') + out + QLatin1Char('"')) : out;
+}
+
 QString defaultAutostartPath() {
     return BackgroundPortal::autostartDesktopPath(qEnvironmentVariable("XDG_CONFIG_HOME"),
                                                   QDir::homePath());
@@ -61,16 +85,26 @@ QString BackgroundPortal::autostartDesktopPath(const QString& xdgConfigHome,
     return QDir(configBase).filePath(QStringLiteral("autostart/com.tinkernorth.Dish.desktop"));
 }
 
-QString BackgroundPortal::autostartDesktopContents() {
+QStringList BackgroundPortal::autostartCommandLine(const QString& appImagePath) {
+    const QString appImage = resolvedAppImagePath(appImagePath);
+    if (!appImage.isEmpty()) { return QStringList{appImage, QStringLiteral("--background")}; }
+    return QStringList{QStringLiteral("dish"), QStringLiteral("--background")};
+}
+
+QString BackgroundPortal::autostartDesktopContents(const QString& appImagePath) {
+    const QString appImage = resolvedAppImagePath(appImagePath);
+    const QString execBin =
+        appImage.isEmpty() ? QStringLiteral("dish") : escapeDesktopExecArg(appImage);
     return QStringLiteral("[Desktop Entry]\n"
                           "Type=Application\n"
                           "Name=Dish\n"
                           "Comment=Stream a gamepad to a Satellite server over the LAN\n"
-                          "Exec=dish --background\n"
+                          "Exec=%1 --background\n"
                           "Icon=com.tinkernorth.Dish\n"
                           "Terminal=false\n"
                           "Categories=Game;Utility;\n"
-                          "X-GNOME-Autostart-enabled=true\n");
+                          "X-GNOME-Autostart-enabled=true\n")
+        .arg(execBin);
 }
 
 bool BackgroundPortal::applyNativeAutostart(const QString& filePath, bool enabled) {
@@ -158,8 +192,7 @@ void BackgroundPortal::requestAutostart(bool enabled, const QString& reason) {
     options.insert(QStringLiteral("handle_token"), handleToken);
     options.insert(QStringLiteral("reason"), reason);
     options.insert(QStringLiteral("autostart"), enabled);
-    options.insert(QStringLiteral("commandline"),
-                   QStringList{QStringLiteral("dish"), QStringLiteral("--background")});
+    options.insert(QStringLiteral("commandline"), autostartCommandLine());
     options.insert(QStringLiteral("dbus-activatable"), false);
 
     QDBusMessage call = QDBusMessage::createMethodCall(

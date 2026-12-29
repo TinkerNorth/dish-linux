@@ -92,7 +92,12 @@ PairResponse PairResponse::fromJson(const QJsonObject& obj) {
     r.ok = boolOr(obj, "ok", false);
     r.pending = boolOr(obj, "pending", false);
     setIfNonEmpty(r.error, obj, "error");
+    setIfNonEmpty(r.code, obj, "code");
     setIfNonEmpty(r.sharedKey, obj, "sharedKey");
+    r.pinBurned = boolOr(obj, "pinBurned", false) ||
+                  (r.error.has_value() && *r.error == QLatin1String("pinBurned")) ||
+                  (r.code.has_value() && *r.code == QLatin1String("PIN_BURNED"));
+    r.retryAfterSec = std::max(0, intOr(obj, "retryAfterSec", 0));
     r.protocolVersion = intOr(obj, "protocolVersion", proto::kProtocolVersionMin);
     // Only on the 409 body; 0 means the server did not name a range.
     r.supportedProtocol = intOr(obj, "supported", 0);

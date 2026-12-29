@@ -22,7 +22,7 @@
 
 namespace dish::screen {
 
-enum class ScreenCodec : std::uint8_t { Unknown = 0, H264 = 1, Hevc = 2 };
+enum class ScreenCodec : std::uint8_t { Unknown = 0, H264 = 1, Hevc = 2, Av1 = 3, PyroWave = 4 };
 
 enum class ScreenHdrProfile : std::uint8_t { Unknown = 0, Sdr = 1, Hdr10 = 2 };
 
@@ -47,6 +47,10 @@ inline constexpr std::string_view screenCodecName(ScreenCodec codec) noexcept {
         return "h264";
     case ScreenCodec::Hevc:
         return "hevc";
+    case ScreenCodec::Av1:
+        return "av1";
+    case ScreenCodec::PyroWave:
+        return "pyrowave";
     case ScreenCodec::Unknown:
         break;
     }
@@ -54,8 +58,10 @@ inline constexpr std::string_view screenCodecName(ScreenCodec codec) noexcept {
 }
 
 inline constexpr ScreenCodec parseScreenCodec(std::string_view wire) noexcept {
-    if (wire == "h264") { return ScreenCodec::H264; }
-    if (wire == "hevc") { return ScreenCodec::Hevc; }
+    if (wire == "h264" || wire == "avc") { return ScreenCodec::H264; }
+    if (wire == "hevc" || wire == "h265") { return ScreenCodec::Hevc; }
+    if (wire == "av1") { return ScreenCodec::Av1; }
+    if (wire == "pyrowave") { return ScreenCodec::PyroWave; }
     return ScreenCodec::Unknown;
 }
 
