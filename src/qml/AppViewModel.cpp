@@ -1720,19 +1720,15 @@ bool AppViewModel::addCustomConnection(const QString& rawAddress, const QString&
         const int httpPort = (parsed.port > 0 && parsed.port != 47984) ? parsed.port : 47989;
         model_->moonlight()->probeAndAddManualHost(
             host, name.trimmed(), httpPort, 47984,
-            [this, gen, host, httpPort](bool ok, reducer::TransportFailure failure,
-                                        int httpStatus) {
-                if (gen != customConnectionGen_) { return; }
-                customConnectionBusy_ = false;
-                if (ok) {
-                    customConnectionError_.clear();
-                    emit customConnectionStateChanged();
-                    emit customConnectionSucceeded(QStringLiteral("moonlight"), false);
-                } else {
-                    customConnectionError_ =
-                        moonlightCustomError(host, httpPort, failure, httpStatus);
-                    emit customConnectionStateChanged();
-                }
+            [self = QPointer<AppViewModel>(this), gen, host,
+             httpPort](bool ok, reducer::TransportFailure failure, int httpStatus) {
+                auto* const s = self.data();
+                if (s == nullptr || gen != s->customConnectionGen_) { return; }
+                s->customConnectionBusy_ = false;
+                s->customConnectionError_ =
+                    ok ? QString() : s->moonlightCustomError(host, httpPort, failure, httpStatus);
+                emit s->customConnectionStateChanged();
+                if (ok) { emit s->customConnectionSucceeded(QStringLiteral("moonlight"), false); }
             });
         return true;
     }
@@ -1741,16 +1737,15 @@ bool AppViewModel::addCustomConnection(const QString& rawAddress, const QString&
     const int effectiveUdpPort = udpPort > 0 ? udpPort : models::kDefaultUdpPort;
     model_->wifi()->connectCustomAddress(
         host, httpPort, effectiveUdpPort,
-        [this, gen](const net::WifiConnectionManager::CustomConnectResult& res) {
-            if (gen != customConnectionGen_) { return; }
-            customConnectionBusy_ = false;
+        [self = QPointer<AppViewModel>(this),
+         gen](const net::WifiConnectionManager::CustomConnectResult& res) {
+            auto* const s = self.data();
+            if (s == nullptr || gen != s->customConnectionGen_) { return; }
+            s->customConnectionBusy_ = false;
+            s->customConnectionError_ = res.ok ? QString() : res.errorMessage;
+            emit s->customConnectionStateChanged();
             if (res.ok) {
-                customConnectionError_.clear();
-                emit customConnectionStateChanged();
-                emit customConnectionSucceeded(QStringLiteral("satellite"), res.pairingStarted);
-            } else {
-                customConnectionError_ = res.errorMessage;
-                emit customConnectionStateChanged();
+                emit s->customConnectionSucceeded(QStringLiteral("satellite"), res.pairingStarted);
             }
         },
         name.trimmed());
@@ -1843,17 +1838,14 @@ bool AppViewModel::editConnectionAddress(const QString& connectionId, const QStr
     const int effectiveUdpPort = udpPort > 0 ? udpPort : models::kDefaultUdpPort;
     model_->wifi()->updateConnectionAddress(
         connectionId, host, httpPort, effectiveUdpPort, name.trimmed(),
-        [this, gen, connectionId](const net::WifiConnectionManager::EditAddressResult& res) {
-            if (gen != editAddressGen_) { return; }
-            editAddressBusy_ = false;
-            if (res.ok) {
-                editAddressError_.clear();
-                emit editAddressStateChanged();
-                emit editAddressSucceeded(connectionId, res.newId);
-            } else {
-                editAddressError_ = res.errorMessage;
-                emit editAddressStateChanged();
-            }
+        [self = QPointer<AppViewModel>(this), gen,
+         connectionId](const net::WifiConnectionManager::EditAddressResult& res) {
+            auto* const s = self.data();
+            if (s == nullptr || gen != s->editAddressGen_) { return; }
+            s->editAddressBusy_ = false;
+            s->editAddressError_ = res.ok ? QString() : res.errorMessage;
+            emit s->editAddressStateChanged();
+            if (res.ok) { emit s->editAddressSucceeded(connectionId, res.newId); }
         });
     return true;
 }
@@ -2755,7 +2747,7 @@ QVariantList AppViewModel::capabilityForCandidate(const QString& slotId, int typ
     if (!hostIsBluetooth && in.hostResolved) {
         const auto hostFeatures = model_->catalogHostFeatures(hostId);
         in.hostMouseControl = reducer::hostAdvertisesMouseControl(hostFeatures);
-        const auto rumble = hostFeatures.constFind(catalog::kFeatureRumble);
+        const auto rumble = hostFeatures.constFind(catalog::toQString(catalog::kFeatureRumble));
         // The rumble return path predates the host block, so a satellite that
         // advertises no block at all still carries it.
         in.hostRumble = rumble == hostFeatures.constEnd() ? true : rumble->supported;
@@ -5615,34 +5607,36 @@ void AppViewModel::probeAndConnectAddress(const QString& rawAddress, const QStri
     customConnectionError_.clear();
     emit customConnectionStateChanged();
 
-    prober->start(trimmed, protocolHint, customPort,
-                  [this, trimmed, name](const source::connection::ParallelProbeResult& res) {
-                      customConnectionBusy_ = false;
-                      const auto best = res.bestMatch();
-                      if (!best.has_value()) {
-                          customConnectionError_ = tr("No PC answered at %1. Check that Satellite, "
-                                                      "Sunshine, or Apollo is running.")
-                                                       .arg(trimmed);
-                          emit customConnectionStateChanged();
-                          return;
-                      }
-                      emit customConnectionStateChanged();
-                      const QString label = !name.trimmed().isEmpty() ? name.trimmed() : best->name;
-                      if (best->protocol == reducer::HostProtocol::Satellite) {
-                          const QString addr =
-                              best->port != models::kDefaultHttpPort
-                                  ? QStringLiteral("%1:%2").arg(best->host).arg(best->port)
-                                  : best->host;
-                          addCustomConnection(addr, QStringLiteral("satellite"), label,
-                                              models::kDefaultUdpPort);
-                      } else {
-                          const QString addr =
-                              best->port != moonproto::kDefaultHttpPort
-                                  ? QStringLiteral("%1:%2").arg(best->host).arg(best->port)
-                                  : best->host;
-                          addCustomConnection(addr, QStringLiteral("moonlight"), label, 0);
-                      }
-                  });
+    prober->start(
+        trimmed, protocolHint, customPort,
+        [self = QPointer<AppViewModel>(this), trimmed,
+         name](const source::connection::ParallelProbeResult& res) {
+            auto* const s = self.data();
+            if (s == nullptr) { return; }
+            s->customConnectionBusy_ = false;
+            const auto best = res.bestMatch();
+            if (!best.has_value()) {
+                s->customConnectionError_ = tr("No PC answered at %1. Check that Satellite, "
+                                               "Sunshine, or Apollo is running.")
+                                                .arg(trimmed);
+                emit s->customConnectionStateChanged();
+                return;
+            }
+            emit s->customConnectionStateChanged();
+            const QString label = !name.trimmed().isEmpty() ? name.trimmed() : best->name;
+            if (best->protocol == reducer::HostProtocol::Satellite) {
+                const QString addr = best->port != models::kDefaultHttpPort
+                                         ? QStringLiteral("%1:%2").arg(best->host).arg(best->port)
+                                         : best->host;
+                s->addCustomConnection(addr, QStringLiteral("satellite"), label,
+                                       models::kDefaultUdpPort);
+            } else {
+                const QString addr = best->port != moonproto::kDefaultHttpPort
+                                         ? QStringLiteral("%1:%2").arg(best->host).arg(best->port)
+                                         : best->host;
+                s->addCustomConnection(addr, QStringLiteral("moonlight"), label, 0);
+            }
+        });
 }
 
 QString AppViewModel::resolvePlayEscapeAction(bool confirmOpen, bool overlayOpen,

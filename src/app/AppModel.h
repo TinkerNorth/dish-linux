@@ -148,18 +148,18 @@ class AppModel : public QObject {
     ~AppModel() override;
 
     net::ConnectionStore* store() { return store_.get(); }
-    net::WifiConnectionManager* wifi() { return wifi_; }
-    net::ConnectionHub* hub() { return hub_; }
+    net::WifiConnectionManager* wifi() { return wifi_.get(); }
+    net::ConnectionHub* hub() { return hub_.get(); }
     // The reactive/command surface the UI binds to. Hot-path binding and
     // routing still live on hub().
-    composer::ConnectionCoordinator* connections() { return connections_; }
+    composer::ConnectionCoordinator* connections() { return connections_.get(); }
     // The flight recorder behind the Diagnostics page: link and pad events,
     // oldest first and bounded, for this run only.
     const arch::Observable<std::vector<reducer::DiagnosticsEvent>>& diagnosticsLog() const {
         return diagnosticsLog_.state();
     }
     input::GamepadInputProcessor* processor() { return &processor_; }
-    input::SDLGamepadBridge* bridge() { return bridge_; }
+    input::SDLGamepadBridge* bridge() { return bridge_.get(); }
     composer::WakeStateController* wake() { return &wakeController_; }
     source::KeepAwakePreferenceStore* keepAwakeStore() { return &keepAwakeStore_; }
     // The app's in-app toast bus, including one-shot per-toast actions (e.g.
@@ -170,12 +170,12 @@ class AppModel : public QObject {
     const composer::MultiStreamController* multiStream() const { return multiStream_.get(); }
     source::StreamQuickSettingsStore* quickSettingsStore() { return &quickSettingsStore_; }
     source::nav::GamepadNavBridge* gamepadNav() { return &gamepadNav_; }
-    source::connection::ParallelHostProbe* parallelProbe() { return parallelProbe_; }
+    source::connection::ParallelHostProbe* parallelProbe() { return parallelProbe_.get(); }
 
     // The derived wake intent, where `reach` is how far the hold reaches.
     // Read-only; the header's streaming pill subscribes to it.
     const arch::Observable<composer::WakeState>& wakeState() const { return wakeComposer_.state(); }
-    FeatureSettings* featureSettings() { return featureSettings_; }
+    FeatureSettings* featureSettings() { return featureSettings_.get(); }
 
     source::OnboardingPreferenceStore* onboardingStore() { return &onboardingStore_; }
     source::ThemePreferenceStore* themeStore() { return &themeStore_; }
@@ -183,7 +183,7 @@ class AppModel : public QObject {
     source::BackgroundPreferenceStore* backgroundStore() { return &backgroundStore_; }
     // The close policy, the tray's two commands and the window-visible fact the
     // tray item is derived from.
-    composer::BackgroundCoordinator* background() { return backgroundCoordinator_; }
+    composer::BackgroundCoordinator* background() { return backgroundCoordinator_.get(); }
 
     // The auto-updater. The store is the reactive preference slice the Settings
     // page binds to; the coordinator owns the state machine, the timers and the
@@ -378,7 +378,7 @@ class AppModel : public QObject {
     // The answers to "Did it work?" after each pad test, this run only.
     source::PadTestOutcomeStore* padOutcomes() { return &padOutcomes_; }
     const source::MachineIdentity& machine() const { return machine_; }
-    source::DiagnosticsHandoff* diagnosticsHandoff() { return diagnosticsHandoff_; }
+    source::DiagnosticsHandoff* diagnosticsHandoff() { return diagnosticsHandoff_.get(); }
     // The support report's second cut: each pad's lanes and the targets they go to, its voices, and
     // the catalog cached per satellite. GUI thread.
     const SlotRouter* router() const { return router_.get(); }
@@ -389,7 +389,7 @@ class AppModel : public QObject {
 
     // The Moonlight-host subsystem: discovery, pairing, sessions. Sits beside
     // the satellite wifi() pool as a sibling; the UI drives it through here.
-    source::moon::MoonlightManager* moonlight() { return moonlight_; }
+    source::moon::MoonlightManager* moonlight() { return moonlight_.get(); }
 
     // Routes a controller slot's hot-path reports to a Moonlight host instead
     // of a satellite: records the binding, joins or starts that host's shared
@@ -685,49 +685,29 @@ class AppModel : public QObject {
     // the user's behalf, so it owes them the reason.
     void applyBindingPresence();
 
-    // The SDL thread, each claim's read thread and each session's receive thread ask for their
-    // priority through these as they start. Before every holder, which takes it at construction.
+    // ── Acyclic Step-B Ownership (H1): ZERO QObject(this) child subsystems ──
+    // Every subsystem is owned by value or std::unique_ptr (parent = nullptr)
+    // in strict dependency-first order so reverse Step-B destruction never
+    // leaves a child referencing an already-destroyed store, processor, or
+    // platform edge, and every Observable::Subscription unsubscribes first.
+
+    // 1. Leaf OS priority, stores, repositories, platform edges, and observables.
     source::DbusPriorityBus priorityBus_;
     source::PriorityRequester priority_{priorityBus_, util::runningInFlatpak()
                                                           ? source::PriorityBroker::Portal
                                                           : source::PriorityBroker::RealtimeKit};
     std::unique_ptr<net::ConnectionStore> store_;
-    net::WifiConnectionManager* wifi_;
-    net::ConnectionHub* hub_;
-    composer::ConnectionCoordinator* connections_;
-    // Declaration order: the recorder subscribes to the coordinator's rows and
-    // writes into the store, so it comes after both and is destroyed first.
+    std::unique_ptr<FeatureSettings> featureSettings_;
     source::DiagnosticsLogStore diagnosticsLog_;
-    composer::DiagnosticsRecorder diagnosticsRecorder_;
-    input::GamepadInputProcessor processor_;
-    // What each gateway resolves a pad's model through when the pad attaches (the hidraw gateway's
-    // scan, the SDL thread's attach): the database in force and the bundled copy, replaced whole
-    // when the database changes. Before every gateway, so it outlives their threads.
     controllerdb::PadModelResolver padModels_;
     controllerdb::CatalogPtr padModelsActive_;
     void refreshPadModels();
-    input::SDLGamepadBridge* bridge_;
-    FeatureSettings* featureSettings_;
-    QTimer* autoReconnectTimer_;
 
-    // WifiConnections live until teardown, so this set is never pruned.
-    QSet<QString> rumbleWiredConnections_;
-    // unique_ptr so tests can swap in a fake. WakeStateController holds a raw
-    // back-pointer, so the lifetime must stay tied to the AppModel.
     std::unique_ptr<source::WakeInhibitor> inhibitor_;
-    // Declaration order matters: the Composer captures the Observables and the
-    // Controller captures the Composer's state, so both must precede it. The
-    // activity source borrows processor_, which is declared above.
     arch::Observable<int> streamingSlotCount_{0};
     source::KeepAwakePreferenceStore keepAwakeStore_;
-    source::ControllerActivitySource controllerActivity_;
     arch::Observable<bool> screenPictureAwake_{false};
-    composer::WakeStateComposer wakeComposer_;
-    composer::WakeStateController wakeController_;
-    arch::Observable<reducer::KeepAwakePreferences>::Subscription keepAwakePrefsSub_;
 
-    // Declaration order matters: each controller captures its store's
-    // Observable, and the crash controller its backend, so all must precede.
     source::OnboardingPreferenceStore onboardingStore_;
     source::ThemePreferenceStore themeStore_;
     source::CrashReportingStore crashStore_;
@@ -735,131 +715,95 @@ class AppModel : public QObject {
     composer::ThemeController themeController_;
     composer::CrashReportingController crashController_;
 
-    // Declaration order matters: the coordinators borrow the store, the tray and
-    // the notifier, and the tray composer captures the coordinator's Observable.
-    // unique_ptr on the three platform edges so a headless build can hold none.
     std::unique_ptr<source::TrayIcon> tray_;
     std::unique_ptr<source::DesktopNotifier> notifier_;
     std::unique_ptr<source::BackgroundPortal> backgroundPortal_;
     std::unique_ptr<source::SleepMonitor> sleepMonitor_;
     source::BackgroundPreferenceStore backgroundStore_;
-    composer::BackgroundCoordinator* backgroundCoordinator_;
-    composer::SleepCoordinator* sleepCoordinator_;
     arch::Observable<int> onlinePcsCount_{0};
     arch::Observable<int> troublePcsCount_{0};
     arch::Observable<bool> scanningActive_{false};
     arch::Observable<reducer::MicIndicatorState> micIndicatorObs_{
         reducer::MicIndicatorState::Hidden};
     arch::Observable<std::string> soundAlonePcName_{std::string{}};
-    composer::TrayComposer trayComposer_;
-    composer::TrayController trayController_;
-    arch::Observable<reducer::TrayPresentation>::Subscription backgroundStatusSub_;
 
-    // Declaration order matters: the coordinator subscribes to the store's
-    // Observable, so the store must outlive it.
     source::UpdatePreferenceStore updatePrefs_;
     update::UpdateChecker updateChecker_;
-
     MainUiState state_;
 
-    // A dedicated HTTPClient for the unauthenticated catalog GET, kept off the
-    // session path so a catalog fetch never perturbs a live connection.
-    net::HTTPClient* catalogHttp_;
+    std::unique_ptr<net::HTTPClient> catalogHttp_;
     source::SatelliteCatalogRepository catalogRepo_;
     source::ControllerTypeStore typeStore_;
 
-    // Declaration order: the motion-preference repo must exist before the
-    // MotionEnabledStore that hydrates from it.
     repository::DeadzoneRepository deadzoneRepo_;
     repository::MotionPreferenceRepository motionPrefRepo_;
     source::MotionEnabledStore motionEnabledStore_;
-    // Same repo-before-store ordering rule.
     repository::RumblePreferenceRepository rumblePrefRepo_;
     source::RumbleEnabledStore rumbleEnabledStore_{&rumblePrefRepo_};
-    // Same repo-before-store ordering rule. One repository per direction so the
-    // two toggle lists never share a settings blob.
     repository::AudioPreferenceRepository micPrefRepo_{QStringLiteral("mic_preferences")};
     repository::AudioPreferenceRepository speakerPrefRepo_{QStringLiteral("speaker_preferences")};
     source::MicEnabledStore micEnabledStore_{&micPrefRepo_};
     source::SpeakerEnabledStore speakerEnabledStore_{&speakerPrefRepo_};
-    // Both after the stores they name.
     source::SlotSwitchStores slotSwitches_{motionEnabledStore_, rumbleEnabledStore_,
                                            micEnabledStore_, speakerEnabledStore_};
-    composer::RumbleSwitchController rumbleSwitchController_{
-        rumbleEnabledStore_.state(), [this](const QString& slotId) { stopMotors(slotId); }};
     source::MicMuteStore micMuteStore_;
-    // Derived in reconcileAudioEngines: the fold behind micIndicator() and the
-    // slots toggleAllMics() acts on. Armed = every fact but mute; capturing =
-    // armed and unmuted, which is the engine's own eligibility.
     reducer::MicIndicatorState micIndicator_ = reducer::MicIndicatorState::Hidden;
     std::vector<std::string> armedMicSlotIds_;
     int capturingMicSlots_ = 0;
 
-    // Declaration order: the gateway must outlive the engines that borrow it
-    // (members destroy in reverse order, so it is declared first). The gateway
-    // owns SDL_INIT_AUDIO — NOT the SDL bridge, whose gamepad subsystems
-    // stop/start independently.
+    repository::TouchpadModeRepository touchpadModeRepo_;
+    source::TouchpadModeStore touchpadModeStore_{&touchpadModeRepo_};
+    repository::TrackpadPickRepository trackpadPickRepo_;
+    source::TrackpadPickStore trackpadPickStore_{&trackpadPickRepo_};
+    source::JoystickRemapRepository joystickRemapRepo_;
+    source::JoystickRemapStore joystickRemapStore_;
+    QSet<QString> deadzonePushedDevices_;
+    QSet<QString> moonlightReattachTried_;
+    arch::Observable<composer::CatalogSnapshot> catalogSnapshot_;
+    composer::CatalogComposer catalogComposer_;
+    source::CatalogState catalogState_;
+
+    source::UsbPathPreferenceRepository usbPathRepo_;
+    source::UsbPathPreferenceStore usbPathStore_;
+    source::ControllerDbPreferenceStore controllerDbPrefs_;
+    source::DishNotifications notifications_;
+    source::StreamQuickSettingsStore quickSettingsStore_;
+    source::nav::GamepadNavBridge gamepadNav_;
+    std::unique_ptr<source::controllerdb::ControllerDbStore> controllerDbStore_;
+    std::unique_ptr<source::controllerdb::HttpControllerDbGateway> controllerDbGateway_;
+    controllerdb::AttachedIdentities attachedIdentities_;
+    void refreshAttachedIdentities();
+    source::PadTestOutcomeStore padOutcomes_;
+    source::MachineIdentity machine_;
+    std::unique_ptr<source::DiagnosticsHandoff> diagnosticsHandoff_;
+
+    // 2. Core input & audio processors and wake/rate samplers.
+    input::GamepadInputProcessor processor_;
     source::audio::SdlAudioGateway audioGateway_;
     source::audio::MicCaptureEngine micEngine_{&audioGateway_};
     source::audio::SpeakerPlayoutEngine speakerEngine_{
         &audioGateway_, {}, source::audio::PlayoutDispatch::Worker, &priority_};
+    source::ControllerActivitySource controllerActivity_;
+    composer::WakeStateComposer wakeComposer_;
+    composer::WakeStateController wakeController_;
+    std::unique_ptr<source::InputRateStore> inputRateStore_;
 
-    // Absent = never picked; declaredTouchpadMode sends ds4 for it.
-    repository::TouchpadModeRepository touchpadModeRepo_;
-    source::TouchpadModeStore touchpadModeStore_{&touchpadModeRepo_};
-    // The Steam Controller slots' trackpad picks; absent = the model's default.
-    repository::TrackpadPickRepository trackpadPickRepo_;
-    source::TrackpadPickStore trackpadPickStore_{&trackpadPickRepo_};
+    // 3. Network, SDL, USB-direct, and Moonlight IO managers.
+    std::unique_ptr<net::WifiConnectionManager> wifi_;
+    std::unique_ptr<net::ConnectionHub> hub_;
+    std::unique_ptr<input::SDLGamepadBridge> bridge_;
+    QSet<QString> rumbleWiredConnections_;
 
-    // Declaration order: the repo must precede the store that hydrates from it.
-    // The StateSource carries the whole map per emit, so joystickRemapSub_ folds
-    // each republish into a full re-push — rare, and off the hot path.
-    source::JoystickRemapRepository joystickRemapRepo_;
-    source::JoystickRemapStore joystickRemapStore_;
-    arch::Observable<source::JoystickRemapMap>::Subscription joystickRemapSub_;
-    // Hands every move of the Motion switch to the Moonlight manager's sessions.
-    arch::Observable<source::MotionEnabledMap>::Subscription motionSwitchSub_;
-    arch::Observable<source::RumbleEnabledMap>::Subscription rumbleSwitchSub_;
-    arch::Observable<source::TrackpadPickMap>::Subscription trackpadPickSub_;
-    // Device ids whose persisted deadzone profile was already pushed, so
-    // onBridgeDevicesChanged pushes once per attach rather than per tick.
-    QSet<QString> deadzonePushedDevices_;
-    // Standing bindings already asked for since their pad appeared; the pad leaving arms them
-    // again.
-    QSet<QString> moonlightReattachTried_;
-    arch::Observable<composer::CatalogSnapshot> catalogSnapshot_;
-    composer::CatalogComposer catalogComposer_;
-    // A plain member rather than an Observable because CatalogDto has no
-    // operator==. Read by the QML facade on catalogStateChanged().
-    source::CatalogState catalogState_;
-
-    // Declaration order: the gateway and store must precede the manager that
-    // borrows them.
-    //
-    // A synthetic USB-direct device publishes decoded reports into the SAME
-    // processor_ as the SDL path, keyed by its model id string, so it binds and
-    // routes through the existing hub machinery. Its SDL twin is suppressed so
-    // the pad streams via exactly one path.
     class UsbObserver : public source::usb::UsbDirectObserver {
       public:
         explicit UsbObserver(AppModel* owner) : owner_(owner) {}
-        // One "FSM state moved" signal covers every transition, including
-        // held-synthetic phase changes the granular callbacks miss.
         void controllersChanged() override { owner_->onUsbDirectChanged(); }
-
-        // The transient "what just happened" notice. The persistent error state
-        // already reaches the slot card via the controllers() snapshot.
         void notice(const reducer::UsbController& c, reducer::UsbNotice n) override {
             owner_->onUsbNotice(c, n);
         }
-
-        // Fires on the GATEWAY READ THREAD (as does padBatteryChanged); pushed
-        // into lock-free MPSC rings polled on the GUI timer so nice -10
-        // UsbReader never calls QMetaObject::invokeMethod or allocates.
         void padMicMuteChanged(const reducer::DirectPadKey& pad, bool muted) override {
             owner_->enqueuePadMicMute(pad, muted);
         }
-
         void padBatteryChanged(const reducer::DirectPadKey& pad, std::uint8_t level,
                                std::uint8_t status) override {
             owner_->enqueuePadBattery(pad, level, status);
@@ -897,94 +841,44 @@ class AppModel : public QObject {
 
     void drainUsbReaderEvents();
 
-    source::UsbPathPreferenceRepository usbPathRepo_;
-    source::UsbPathPreferenceStore usbPathStore_;
     std::unique_ptr<source::usb::HidrawGateway> usbGateway_;
     UsbObserver usbObserver_;
     std::unique_ptr<source::usb::UsbGamepadManager> usbManager_;
-    QTimer* usbScanTimer_;
-    QTimer* usbEventsTimer_;
     thread::MpscQueue<PendingUsbMicMute, 32> pendingUsbMicMutes_;
     thread::MpscQueue<PendingUsbBattery, 64> pendingUsbBatteries_;
     reducer::PollRateSampler usbPollSampler_;
-    // Keyed by the Direct pad's slot id (reducer::directSlotId). Main-thread-only.
-    // A pad that leaves the slot list is pruned so a reused id can't show a
-    // stale rate.
     QHash<QString, int> usbPollRateHz_;
-    // A Direct-claimed pad's own charge, decoded from its IN report and
-    // mirrored up on change; the synthetic slot's card reads it. Same key,
-    // same thread, same pruning as usbPollRateHz_.
     QHash<QString, reducer::BatterySample> usbPadBattery_;
-    // When each Direct slot's MSG_BATTERY heartbeat last went out (the SDL
-    // bridge keeps its own clock for its devices). Main-thread-only.
     QHash<QString, std::chrono::steady_clock::time_point> usbBatterySentAt_;
-    // The VID:PIDs seen on the last syncFrameworkPresence pass, so the next can
-    // emit FrameworkUp/Down deltas to the FSM. Main-thread-only.
     QSet<int> lastFrameworkVpKeys_;
-
-    // Satellite ids already catalog-warmed for their current Live stretch;
-    // reducer::catalogPrewarmTargets re-arms an id when its link leaves Live.
-    // Main-thread-only.
     std::set<std::string> prewarmedCatalogs_;
-
-    // The presence oracle both the binding-presence gate and the emulation-type
-    // seed read. Refilled at the top of every rebuild(), so it is never staler
-    // than state_.slotList. Main-thread-only.
     std::vector<reducer::PresentSlot> presentPads_;
-    // Re-entrancy guard: hub_->bind/unbind emit changed(), which lands back in
-    // rebuild(). The nested pass rebuilds state normally but skips the gate, so
-    // the actions are applied exactly once.
     bool bindingPresenceInFlight_ = false;
-
-    // Built in the ctor body because its CounterSource borrows processor_. The
-    // liveRatesBySlot_ cache survives slot-list rebuilds, so a rebuild triggered
-    // by an unrelated change keeps the last measured numbers.
-    std::unique_ptr<source::InputRateStore> inputRateStore_;
-    arch::Observable<source::SlotInputRatesMap>::Subscription inputRatesSub_;
-    QTimer* inputRateTimer_;
-    // Carries the SDL/HID stream rates only; directPollHz is filled separately
-    // from usbPollRateHz_ at rebuild(). Main-thread-only.
     QHash<QString, models::SlotLiveRates> liveRatesBySlot_;
+    std::unique_ptr<source::moon::MoonlightManager> moonlight_;
+    std::unique_ptr<source::connection::ParallelHostProbe> parallelProbe_;
 
-    // The Moonlight-host subsystem, parented to this.
-    source::moon::MoonlightManager* moonlight_;
-
-    // Every report and every feedback message, routed from the table republishRouting() hands
-    // it. Made in the constructor once the USB manager exists.
+    // 4. Wait-free input/feedback router (destroyed before usbManager_ & processor_, H5).
     std::unique_ptr<SlotRouter> router_;
 
-    // The controller database (docs/controller-db.md section 6). The store and the gateway are
-    // made in the constructor body; the coordinator is deleted first in the destructor, because it
-    // talks to both and holds a subscription to the preference store.
-    source::ControllerDbPreferenceStore controllerDbPrefs_;
-    source::DishNotifications notifications_;
-    source::StreamQuickSettingsStore quickSettingsStore_;
-    source::nav::GamepadNavBridge gamepadNav_;
-    source::connection::ParallelHostProbe* parallelProbe_ = nullptr;
+    // 5. Composer coordinators, bench, timers, and scalar flags.
+    std::unique_ptr<composer::ConnectionCoordinator> connections_;
+    composer::DiagnosticsRecorder diagnosticsRecorder_;
+    std::unique_ptr<composer::BackgroundCoordinator> backgroundCoordinator_;
+    std::unique_ptr<composer::SleepCoordinator> sleepCoordinator_;
+    composer::TrayComposer trayComposer_;
+    composer::TrayController trayController_;
+    composer::RumbleSwitchController rumbleSwitchController_{
+        rumbleEnabledStore_.state(), [this](const QString& slotId) { stopMotors(slotId); }};
+    std::unique_ptr<composer::ControllerDbCoordinator> controllerDbCoordinator_;
     std::unique_ptr<composer::MultiStreamController> multiStream_;
-    arch::Observable<bool>::Subscription screenPictureAwakeSub_;
-    arch::Observable<std::string>::Subscription soundAlonePcNameSub_;
-    std::unique_ptr<source::controllerdb::ControllerDbStore> controllerDbStore_;
-    std::unique_ptr<source::controllerdb::HttpControllerDbGateway> controllerDbGateway_;
-    composer::ControllerDbCoordinator* controllerDbCoordinator_ = nullptr;
-    arch::Observable<source::controllerdb::ControllerDbStatus>::Subscription controllerDbSub_;
-    // Refreshed at every rebuild: a pad keeps what it was matched to until it leaves.
-    controllerdb::AttachedIdentities attachedIdentities_;
-    void refreshAttachedIdentities();
-    source::PadTestOutcomeStore padOutcomes_;
-    source::MachineIdentity machine_;
-    source::DiagnosticsHandoff* diagnosticsHandoff_ = nullptr;
-    // The Diagnostics bench drives pads through router_ and the audio gateway and records into
-    // padOutcomes_; made once the router exists, and let go first in the destructor, the clock
-    // before the bench so no step falls due on a bench that is gone, and the bench before the
-    // rest so a test still running gives its pad back while everything it writes through is
-    // still there.
-    std::unique_ptr<composer::QtBenchClock> benchClock_;
     std::unique_ptr<composer::FeedbackBenchCoordinator> bench_;
-
-    QTimer* foregroundDiscoveryTimer_ = nullptr;
-    arch::Observable<bool>::Subscription windowVisibleSub_;
-    arch::Observable<int>::Subscription streamingDiscoverySub_;
+    std::unique_ptr<composer::QtBenchClock> benchClock_;
+    std::unique_ptr<QTimer> autoReconnectTimer_;
+    std::unique_ptr<QTimer> usbScanTimer_;
+    std::unique_ptr<QTimer> usbEventsTimer_;
+    std::unique_ptr<QTimer> inputRateTimer_;
+    std::unique_ptr<QTimer> foregroundDiscoveryTimer_;
     bool appStarted_ = false;
     bool sleeping_ = false;
     bool onDiscoverySurface_ = false;
@@ -992,6 +886,20 @@ class AppModel : public QObject {
     bool inspectionActive_ = false;
     bool usbDepartureConfirmPending_ = false;
     QString lastCatalogSatId_;
+
+    // 6. Observable subscriptions declared VERY LAST so they disconnect FIRST.
+    arch::Observable<reducer::KeepAwakePreferences>::Subscription keepAwakePrefsSub_;
+    arch::Observable<reducer::TrayPresentation>::Subscription backgroundStatusSub_;
+    arch::Observable<source::JoystickRemapMap>::Subscription joystickRemapSub_;
+    arch::Observable<source::MotionEnabledMap>::Subscription motionSwitchSub_;
+    arch::Observable<source::RumbleEnabledMap>::Subscription rumbleSwitchSub_;
+    arch::Observable<source::TrackpadPickMap>::Subscription trackpadPickSub_;
+    arch::Observable<source::SlotInputRatesMap>::Subscription inputRatesSub_;
+    arch::Observable<bool>::Subscription screenPictureAwakeSub_;
+    arch::Observable<std::string>::Subscription soundAlonePcNameSub_;
+    arch::Observable<source::controllerdb::ControllerDbStatus>::Subscription controllerDbSub_;
+    arch::Observable<bool>::Subscription windowVisibleSub_;
+    arch::Observable<int>::Subscription streamingDiscoverySub_;
 };
 
 } // namespace dish

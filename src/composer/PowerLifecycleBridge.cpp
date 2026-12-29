@@ -9,6 +9,8 @@
 #include "source/connection/WakeOnLanSender.h"
 #include "source/moonlight/MoonlightManager.h"
 
+#include <QPointer>
+
 #include <chrono>
 #include <utility>
 
@@ -167,16 +169,19 @@ bool PowerLifecycleBridge::putPcToSleep(const QString& connectionId) {
             callbacks_.stopLocalPlayback(true);
         }
     }
+    QPointer<PowerLifecycleBridge> self(this);
     return wifi_->putHostToSleep(connectionId,
-                                 [this, connectionId](int status, bool reachable, const QString&) {
+                                 [self, connectionId](int status, bool reachable, const QString&) {
+                                     auto* const s = self.data();
+                                     if (s == nullptr) { return; }
                                      HostSleepOutcome outcome = HostSleepOutcome::Failed;
                                      if (reachable && status >= 200 && status <= 299) {
                                          outcome = HostSleepOutcome::Succeeded;
                                      } else if (status == 403) {
                                          outcome = HostSleepOutcome::ForbiddenOnHost;
                                      }
-                                     Q_EMIT hostSleepCompleted(connectionId, outcome);
-                                     Q_EMIT stateChanged();
+                                     Q_EMIT s->hostSleepCompleted(connectionId, outcome);
+                                     Q_EMIT s->stateChanged();
                                  });
 }
 
@@ -230,6 +235,11 @@ void PowerLifecycleBridge::migrateConnectionId(const QString& oldId, const QStri
 }
 
 bool PowerLifecycleBridge::shutdown(std::function<void()> onDispatchedDone) {
+    if (shutDown_) {
+        if (onDispatchedDone) { onDispatchedDone(); }
+        return false;
+    }
+    shutDown_ = true;
     const ActivePlaybackSnapshot snap =
         callbacks_.activePlayback ? callbacks_.activePlayback() : ActivePlaybackSnapshot{};
     clearSleepResume();

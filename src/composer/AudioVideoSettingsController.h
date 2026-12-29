@@ -11,7 +11,9 @@
 #include "core/moonlight/MoonlightRtsp.h"
 #include "core/reducer/AudioVideoSettingsReducer.h"
 #include "core/screen/StreamQuickSettings.h"
+#include "source/screen/AudioOutputProbeSource.h"
 #include "source/screen/ScreenVideoDecoder.h"
+#include "source/screen/WaylandVideoHints.h"
 
 #include <QJsonObject>
 #include <QObject>
@@ -19,10 +21,8 @@
 #include <QScreen>
 #include <QString>
 
-#include <atomic>
 #include <cstdint>
 #include <optional>
-#include <thread>
 
 namespace dish::net {
 class WifiConnectionManager;
@@ -76,8 +76,8 @@ class AudioVideoSettingsController : public QObject {
 
     // Async bounded (<= 250 ms) off-GUI PipeWire default-sink probe results.
     void refreshAudioOutputProbeAsync();
-    QString probedAudioOutputName() const { return probedAudioOutputName_; }
-    int probedAudioOutputChannels() const noexcept { return probedAudioChannels_; }
+    QString probedAudioOutputName() const { return audioProbe_.name(); }
+    int probedAudioOutputChannels() const noexcept { return audioProbe_.channels(); }
 
     std::optional<models::HostScreenCapabilitiesDto> hostScreenCapsFor(const QString& pcId) const;
     HostStreamCapabilitiesView hostStreamCapabilitiesFor(const QString& pcId) const;
@@ -170,10 +170,8 @@ class AudioVideoSettingsController : public QObject {
     std::int64_t reconfigureStartedMs_ = 0;
     std::int64_t reconfigureNoticeUntilMs_ = 0;
 
-    QString probedAudioOutputName_;
-    int probedAudioChannels_ = 2;
-    std::atomic<bool> probeCancelled_{false};
-    std::thread audioProbeThread_;
+    source::screen::AudioOutputProbeSource audioProbe_;
+    source::screen::DisplayCapsSubscription waylandCapsSub_;
 };
 
 } // namespace dish::composer

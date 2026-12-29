@@ -11,6 +11,7 @@
 #include "source/screen/WaylandVideoHints.h"
 
 #include <QLocale>
+#include <QPointer>
 #include <QSet>
 
 #include <algorithm>
@@ -40,6 +41,51 @@ QString uiAcceptLanguage() {
 
 bool isDesktopAppDto(const models::ScreenAppDto& app) {
     return app.kind == QLatin1String("desktop") || app.id == QLatin1String("desktop");
+}
+
+template <typename Fn> auto guardedMs(MultiStreamController* owner, Fn&& fn) {
+    return
+        [self = QPointer<MultiStreamController>(owner), fn = std::forward<Fn>(fn)](auto&&... args) {
+            if (auto* const s = self.data()) { fn(*s, std::forward<decltype(args)>(args)...); }
+        };
+}
+
+auto refreshOnAck(MultiStreamController* owner, const QString& connectionId) {
+    return
+        [self = QPointer<MultiStreamController>(owner), connectionId](int, bool, const QString&) {
+            if (auto* const s = self.data()) { s->refreshMultiStreamState(connectionId); }
+        };
+}
+
+auto refreshOnStreamReply(MultiStreamController* owner, const QString& connectionId) {
+    return [self = QPointer<MultiStreamController>(owner),
+            connectionId](const models::MultiStreamResponseDto&) {
+        if (auto* const s = self.data()) { s->refreshMultiStreamState(connectionId); }
+    };
+}
+
+auto applyStreamOnReply(MultiStreamController* owner, const QString& connectionId) {
+    return [self = QPointer<MultiStreamController>(owner),
+            connectionId](const models::MultiStreamResponseDto& resp) {
+        if (auto* const s = self.data()) { s->applyMultiStreamResponseForTest(connectionId, resp); }
+    };
+}
+
+void fillCreateOffer(models::MultiStreamCreateRequest& req, const QString& connectionId,
+                     const QString& appId, AudioVideoSettingsController& settings,
+                     MediaPipelineSupervisor& media, bool fillVirtualDims = false) {
+    const auto resolved = settings.resolvedStreamSettingsFor(connectionId, appId, false);
+    if (fillVirtualDims) {
+        req.virtualWidth = resolved.resolvedWidth;
+        req.virtualHeight = resolved.resolvedHeight;
+        req.virtualRefreshHz = resolved.resolvedFps;
+        req.virtualHdr10 = resolved.resolvedHdr10;
+    }
+    req.audioRoute = QStringLiteral("with_stream");
+    req.viewer = settings.buildViewerOffer(connectionId, media.ensureMediaSocketPort(),
+                                           media.viewerIdentity().saltHex());
+    req.quickSettings = AudioVideoSettingsController::serializeQuickSettingsJson(
+        resolved, resolved.display.chroma444Supported);
 }
 
 struct KnownPcEntry {
@@ -553,14 +599,15 @@ void MultiStreamController::onConnectionMigrated(const QString& oldId, const QSt
 void MultiStreamController::fetchScreenState(const QString& connectionId) {
     if (wifi_ == nullptr || connectionId.isEmpty()) { return; }
     const bool sent = wifi_->fetchScreen(
-        connectionId, uiAcceptLanguage(), [this, connectionId](const models::ScreenResponse& resp) {
-            if (!resp.ok() || !resp.state.has_value()) {
-                if (auto it = records_.find(connectionId); it != records_.end()) {
+        connectionId, uiAcceptLanguage(),
+        guardedMs(this, [connectionId](MultiStreamController& s, const models::ScreenResponse& r) {
+            if (!r.ok() || !r.state.has_value()) {
+                if (auto it = s.records_.find(connectionId); it != s.records_.end()) {
                     it->lastRequestedEpoch.reset();
                 }
             }
-            applyScreenResponse(connectionId, resp, /*fromSoundOnlyAct=*/false);
-        });
+            s.applyScreenResponse(connectionId, r, /*fromSoundOnlyAct=*/false);
+        }));
     if (!sent) {
         if (auto it = records_.find(connectionId); it != records_.end()) {
             it->lastRequestedEpoch.reset();
@@ -1086,18 +1133,19 @@ void MultiStreamController::sendSparseWrite(const QString& connectionId,
     ++rec.writesInFlight;
     const bool sent = wifi_->writeScreen(
         connectionId, req, uiAcceptLanguage(),
-        [this, connectionId, soundOnlyAct, videoAct](const models::ScreenResponse& resp) {
-            if (auto it = records_.find(connectionId);
-                it != records_.end() && it->writesInFlight > 0U) {
+        guardedMs(this, [connectionId, soundOnlyAct, videoAct](MultiStreamController& s,
+                                                               const models::ScreenResponse& r) {
+            if (auto it = s.records_.find(connectionId);
+                it != s.records_.end() && it->writesInFlight > 0U) {
                 --it->writesInFlight;
             }
-            if (resp.ok()) {
-                applyScreenResponse(connectionId, resp, soundOnlyAct);
+            if (r.ok()) {
+                s.applyScreenResponse(connectionId, r, soundOnlyAct);
             } else {
-                applyWriteFailure(connectionId, resp.httpStatus, resp.error.value_or(QString()),
-                                  soundOnlyAct, videoAct);
+                s.applyWriteFailure(connectionId, r.httpStatus, r.error.value_or(QString()),
+                                    soundOnlyAct, videoAct);
             }
-        });
+        }));
     if (!sent && rec.writesInFlight > 0U) { --rec.writesInFlight; }
 }
 
@@ -1208,25 +1256,26 @@ void MultiStreamController::onLiveSettingsChanged(
             }
             wifi_->patchScreenStream(
                 connId, recIt->activeMultiStreamId, patch, uiAcceptLanguage(),
-                [this, connId, expectPill](const models::MultiStreamResponseDto& resp) {
+                guardedMs(this, [connId, expectPill](MultiStreamController& s,
+                                                     const models::MultiStreamResponseDto& resp) {
                     if (expectPill) {
-                        settings_.finishReconfigure(
+                        s.settings_.finishReconfigure(
                             resp.ok() ? ReconfigureNoticeKind::None
                                       : ReconfigureNoticeKind::AppliesOnNextLaunch);
                     }
                     if (resp.ok()) {
                         if (resp.audioChannels > 0) {
-                            media_.setLiveAudioChannels(
+                            s.media_.setLiveAudioChannels(
                                 static_cast<std::uint8_t>(resp.audioChannels));
                         }
                         if (resp.fastPath == 3 && resp.stream.has_value() &&
                             resp.stream->media.has_value()) {
-                            startStreamFromDto(connId, *resp.stream->media);
+                            s.startStreamFromDto(connId, *resp.stream->media);
                         }
-                        refreshMultiStreamState(connId);
+                        s.refreshMultiStreamState(connId);
                     }
-                    Q_EMIT stateChanged();
-                });
+                    Q_EMIT s.stateChanged();
+                }));
             Q_EMIT stateChanged();
             return;
         }
@@ -1250,16 +1299,18 @@ void MultiStreamController::onLiveSettingsChanged(
         }
 
         const bool expectPill = path != dish::screen::LiveReconfigurePath::FastPath1;
-        wifi_->writeScreen(connId, req, uiAcceptLanguage(),
-                           [this, connId, expectPill](const models::ScreenResponse& resp) {
-                               if (expectPill) {
-                                   settings_.finishReconfigure(
-                                       resp.ok() ? ReconfigureNoticeKind::None
-                                                 : ReconfigureNoticeKind::AppliesOnNextLaunch);
-                               }
-                               if (resp.ok()) { applyScreenResponse(connId, resp, false); }
-                               Q_EMIT stateChanged();
-                           });
+        wifi_->writeScreen(
+            connId, req, uiAcceptLanguage(),
+            guardedMs(this, [connId, expectPill](MultiStreamController& s,
+                                                 const models::ScreenResponse& resp) {
+                if (expectPill) {
+                    s.settings_.finishReconfigure(resp.ok()
+                                                      ? ReconfigureNoticeKind::None
+                                                      : ReconfigureNoticeKind::AppliesOnNextLaunch);
+                }
+                if (resp.ok()) { s.applyScreenResponse(connId, resp, false); }
+                Q_EMIT s.stateChanged();
+            }));
         Q_EMIT stateChanged();
     }
 }
@@ -1416,10 +1467,7 @@ void MultiStreamController::setSoundRoute(const QString& connectionId, const QSt
         models::MultiStreamPatchRequest patch;
         patch.audioRoute = v8Route;
         wifi_->patchScreenStream(connectionId, recIt->activeMultiStreamId, patch,
-                                 uiAcceptLanguage(),
-                                 [this, connectionId](const models::MultiStreamResponseDto&) {
-                                     refreshMultiStreamState(connectionId);
-                                 });
+                                 uiAcceptLanguage(), refreshOnStreamReply(this, connectionId));
         Q_EMIT stateChanged();
         return;
     }
@@ -1492,13 +1540,14 @@ void MultiStreamController::closeApp(const QString& connectionId, const QString&
 
     const bool sent = wifi_->closeScreenApp(
         connectionId, appId, uiAcceptLanguage(),
-        [this, connectionId](const models::ScreenResponse& resp) {
-            if (auto it = records_.find(connectionId);
-                it != records_.end() && it->writesInFlight > 0U) {
-                --it->writesInFlight;
-            }
-            if (resp.ok()) { applyScreenResponse(connectionId, resp, false); }
-        },
+        guardedMs(this,
+                  [connectionId](MultiStreamController& s, const models::ScreenResponse& r) {
+                      if (auto it = s.records_.find(connectionId);
+                          it != s.records_.end() && it->writesInFlight > 0U) {
+                          --it->writesInFlight;
+                      }
+                      if (r.ok()) { s.applyScreenResponse(connectionId, r, false); }
+                  }),
         force);
     if (!sent && rec.writesInFlight > 0U) { --rec.writesInFlight; }
 }
@@ -1529,8 +1578,9 @@ void MultiStreamController::refreshTargets(const QString& connectionId) {
     }
 
     const bool sent = wifi_->fetchScreenTargets(
-        connectionId, [this, connectionId](const models::CastTargetsResponse& resp) {
-            PcRecord& entry = records_[connectionId];
+        connectionId, guardedMs(this, [connectionId](MultiStreamController& s,
+                                                     const models::CastTargetsResponse& resp) {
+            PcRecord& entry = s.records_[connectionId];
             entry.targetFetchInFlight = false;
             if (resp.ok()) {
                 entry.hasCastTargets = true;
@@ -1539,8 +1589,8 @@ void MultiStreamController::refreshTargets(const QString& connectionId) {
             } else {
                 entry.scanningTargets = false;
             }
-            Q_EMIT stateChanged();
-        });
+            Q_EMIT s.stateChanged();
+        }));
     if (!sent) {
         rec.targetFetchInFlight = false;
         rec.scanningTargets = false;
@@ -1582,9 +1632,7 @@ void MultiStreamController::leavePlaySurface() {
             patch.displayMode = QStringLiteral("none");
             patch.audioRoute = QStringLiteral("device_only");
             wifi_->patchScreenStream(connId, recIt->activeMultiStreamId, patch, uiAcceptLanguage(),
-                                     [this, connId](const models::MultiStreamResponseDto&) {
-                                         refreshMultiStreamState(connId);
-                                     });
+                                     refreshOnStreamReply(this, connId));
             Q_EMIT stateChanged();
             return;
         }
@@ -1619,9 +1667,7 @@ void MultiStreamController::stopSoundAlone() {
             !recIt->activeMultiStreamId.isEmpty() && wifi_ != nullptr) {
             const QString sid = recIt->activeMultiStreamId;
             recIt->activeMultiStreamId.clear();
-            wifi_->deleteScreenStream(
-                connId, sid, /*stopApp=*/false,
-                [this, connId](int, bool, const QString&) { refreshMultiStreamState(connId); });
+            wifi_->deleteScreenStream(connId, sid, /*stopApp=*/false, refreshOnAck(this, connId));
             Q_EMIT stateChanged();
             return;
         }
@@ -1662,29 +1708,31 @@ void MultiStreamController::refreshMultiStreamState(const QString& connectionId)
     fetchScreenState(connectionId);
     // ERR-WIRE-09: sole client roster endpoint — returns full Admin roster &
     // friendlyName displays for Admin, or caller-own + anonymous sessions for Guest.
-    wifi_->fetchScreenStreams(connectionId,
-                              [this, connectionId](const models::MultiStreamListResponseDto& resp) {
-                                  if (!resp.ok()) { return; }
-                                  applyMultiStreamList(connectionId, resp);
-                                  Q_EMIT stateChanged();
-                              });
+    wifi_->fetchScreenStreams(
+        connectionId, guardedMs(this, [connectionId](MultiStreamController& s,
+                                                     const models::MultiStreamListResponseDto& r) {
+            if (!r.ok()) { return; }
+            s.applyMultiStreamList(connectionId, r);
+            Q_EMIT s.stateChanged();
+        }));
     wifi_->fetchScreenDisplays(
-        connectionId, [this, connectionId](const models::ScreenDisplaysResponseDto& resp) {
-            if (!resp.ok()) { return; }
-            PcRecord& rec = records_[connectionId];
-            rec.displays = resp.displays;
-            rec.vdd = resp.driver;
-            rec.virtualDisplayAvailable = resp.virtualDisplayAvailable;
-            rec.maxVirtualDisplays = resp.maxVirtualDisplays;
-            rec.activeVirtualDisplays = resp.activeVirtualDisplays;
-            if (!resp.separateScreenReason.isEmpty()) {
-                rec.separateScreenReason = resp.separateScreenReason;
+        connectionId, guardedMs(this, [connectionId](MultiStreamController& s,
+                                                     const models::ScreenDisplaysResponseDto& r) {
+            if (!r.ok()) { return; }
+            PcRecord& rec = s.records_[connectionId];
+            rec.displays = r.displays;
+            rec.vdd = r.driver;
+            rec.virtualDisplayAvailable = r.virtualDisplayAvailable;
+            rec.maxVirtualDisplays = r.maxVirtualDisplays;
+            rec.activeVirtualDisplays = r.activeVirtualDisplays;
+            if (!r.separateScreenReason.isEmpty()) {
+                rec.separateScreenReason = r.separateScreenReason;
             }
-            if (!resp.virtualDisplayUnavailableReason.isEmpty()) {
-                rec.virtualDisplayUnavailableReason = resp.virtualDisplayUnavailableReason;
+            if (!r.virtualDisplayUnavailableReason.isEmpty()) {
+                rec.virtualDisplayUnavailableReason = r.virtualDisplayUnavailableReason;
             }
-            Q_EMIT stateChanged();
-        });
+            Q_EMIT s.stateChanged();
+        }));
 }
 
 void MultiStreamController::applyMultiStreamResponse(const QString& connectionId,
@@ -1734,10 +1782,8 @@ void MultiStreamController::joinExistingStream(const QString& connectionId,
         return;
     }
     releaseOtherActiveStream(connectionId);
-    const int port = media_.ensureMediaSocketPort();
     QString targetDisplayId;
     if (const auto recIt = records_.constFind(connectionId); recIt != records_.constEnd()) {
-        // 1. Match explicit streamId in multiStreams.
         if (!streamOrDisplayId.isEmpty()) {
             for (const auto& st : recIt->multiStreams) {
                 if (st.streamId == streamOrDisplayId && !st.displayId.isEmpty()) {
@@ -1745,25 +1791,23 @@ void MultiStreamController::joinExistingStream(const QString& connectionId,
                     break;
                 }
             }
-        }
-        // 2. Match explicit displayId in sessions or displays (Guest Join path, MS-LIN-04).
-        if (targetDisplayId.isEmpty() && !streamOrDisplayId.isEmpty()) {
-            for (const auto& s : recIt->sessions) {
-                if (s.displayId == streamOrDisplayId) {
-                    targetDisplayId = s.displayId;
-                    break;
+            if (targetDisplayId.isEmpty()) {
+                for (const auto& s : recIt->sessions) {
+                    if (s.displayId == streamOrDisplayId) {
+                        targetDisplayId = s.displayId;
+                        break;
+                    }
+                }
+            }
+            if (targetDisplayId.isEmpty()) {
+                for (const auto& d : recIt->displays) {
+                    if (d.id == streamOrDisplayId) {
+                        targetDisplayId = d.id;
+                        break;
+                    }
                 }
             }
         }
-        if (targetDisplayId.isEmpty() && !streamOrDisplayId.isEmpty()) {
-            for (const auto& d : recIt->displays) {
-                if (d.id == streamOrDisplayId) {
-                    targetDisplayId = d.id;
-                    break;
-                }
-            }
-        }
-        // 3. Pick first joinable other-viewer session.
         if (targetDisplayId.isEmpty()) {
             for (const auto& s : recIt->sessions) {
                 if (s.joinable && !s.isOwn && !s.displayId.isEmpty()) {
@@ -1772,7 +1816,6 @@ void MultiStreamController::joinExistingStream(const QString& connectionId,
                 }
             }
         }
-        // 4. Pick first display currently in use (attachCount > 0).
         if (targetDisplayId.isEmpty()) {
             for (const auto& d : recIt->displays) {
                 if (d.attachCount > 0 && !d.id.isEmpty()) {
@@ -1781,7 +1824,6 @@ void MultiStreamController::joinExistingStream(const QString& connectionId,
                 }
             }
         }
-        // 5. Fallback to primary display.
         if (targetDisplayId.isEmpty()) {
             for (const auto& d : recIt->displays) {
                 if (d.primary && !d.id.isEmpty()) {
@@ -1791,21 +1833,13 @@ void MultiStreamController::joinExistingStream(const QString& connectionId,
             }
         }
     }
-    const auto resolved =
-        settings_.resolvedStreamSettingsFor(connectionId, QString(), /*includeLive=*/false);
     models::MultiStreamCreateRequest req;
     req.displayMode = QStringLiteral("attach");
     req.displayId = std::move(targetDisplayId);
-    // ERR-WIRE-08: app MUST be omitted on attach (Join).
-    req.audioRoute = QStringLiteral("with_stream");
-    req.viewer = settings_.buildViewerOffer(connectionId, port, media_.viewerIdentity().saltHex());
-    // MS-LIN-04: always send client quickSettings on Join.
-    req.quickSettings = AudioVideoSettingsController::serializeQuickSettingsJson(
-        resolved, resolved.display.chroma444Supported);
+    // ERR-WIRE-08: app omitted on attach (Join); MS-LIN-04: always send client quickSettings.
+    fillCreateOffer(req, connectionId, QString(), settings_, media_);
     wifi_->createScreenStream(connectionId, req, uiAcceptLanguage(),
-                              [this, connectionId](const models::MultiStreamResponseDto& resp) {
-                                  applyMultiStreamResponse(connectionId, resp);
-                              });
+                              applyStreamOnReply(this, connectionId));
 }
 
 void MultiStreamController::createVirtualStream(const QString& connectionId, const QString& appId) {
@@ -1814,24 +1848,12 @@ void MultiStreamController::createVirtualStream(const QString& connectionId, con
         return;
     }
     releaseOtherActiveStream(connectionId);
-    const int port = media_.ensureMediaSocketPort();
-    const auto resolved =
-        settings_.resolvedStreamSettingsFor(connectionId, appId, /*includeLive=*/false);
     models::MultiStreamCreateRequest req;
     req.displayMode = QStringLiteral("create_virtual");
-    req.virtualWidth = resolved.resolvedWidth;
-    req.virtualHeight = resolved.resolvedHeight;
-    req.virtualRefreshHz = resolved.resolvedFps;
-    req.virtualHdr10 = resolved.resolvedHdr10;
     req.app = appId;
-    req.audioRoute = QStringLiteral("with_stream");
-    req.viewer = settings_.buildViewerOffer(connectionId, port, media_.viewerIdentity().saltHex());
-    req.quickSettings = AudioVideoSettingsController::serializeQuickSettingsJson(
-        resolved, resolved.display.chroma444Supported);
+    fillCreateOffer(req, connectionId, appId, settings_, media_, /*fillVirtualDims=*/true);
     wifi_->createScreenStream(connectionId, req, uiAcceptLanguage(),
-                              [this, connectionId](const models::MultiStreamResponseDto& resp) {
-                                  applyMultiStreamResponse(connectionId, resp);
-                              });
+                              applyStreamOnReply(this, connectionId));
 }
 
 void MultiStreamController::createStreamOnPhysicalDisplay(const QString& connectionId,
@@ -1842,20 +1864,12 @@ void MultiStreamController::createStreamOnPhysicalDisplay(const QString& connect
         return;
     }
     releaseOtherActiveStream(connectionId);
-    const int port = media_.ensureMediaSocketPort();
-    const auto resolved =
-        settings_.resolvedStreamSettingsFor(connectionId, appId, /*includeLive=*/false);
     models::MultiStreamCreateRequest req;
     req.displayMode = QStringLiteral("attach");
     req.displayId = displayId;
-    req.audioRoute = QStringLiteral("with_stream");
-    req.viewer = settings_.buildViewerOffer(connectionId, port, media_.viewerIdentity().saltHex());
-    req.quickSettings = AudioVideoSettingsController::serializeQuickSettingsJson(
-        resolved, resolved.display.chroma444Supported);
+    fillCreateOffer(req, connectionId, appId, settings_, media_);
     wifi_->createScreenStream(connectionId, req, uiAcceptLanguage(),
-                              [this, connectionId](const models::MultiStreamResponseDto& resp) {
-                                  applyMultiStreamResponse(connectionId, resp);
-                              });
+                              applyStreamOnReply(this, connectionId));
 }
 
 void MultiStreamController::takeOverStream(const QString& connectionId, const QString& streamId,
@@ -1865,7 +1879,6 @@ void MultiStreamController::takeOverStream(const QString& connectionId, const QS
         return;
     }
     releaseOtherActiveStream(connectionId);
-    const int port = media_.ensureMediaSocketPort();
     QString targetDisplayId;
     if (const auto recIt = records_.constFind(connectionId); recIt != records_.constEnd()) {
         for (const auto& st : recIt->multiStreams) {
@@ -1883,21 +1896,14 @@ void MultiStreamController::takeOverStream(const QString& connectionId, const QS
             }
         }
     }
-    const auto resolved =
-        settings_.resolvedStreamSettingsFor(connectionId, appId, /*includeLive=*/false);
     models::MultiStreamCreateRequest req;
     req.displayMode = QStringLiteral("attach");
     req.displayId = std::move(targetDisplayId);
     req.app = appId;
     req.takeOver = true;
-    req.audioRoute = QStringLiteral("with_stream");
-    req.viewer = settings_.buildViewerOffer(connectionId, port, media_.viewerIdentity().saltHex());
-    req.quickSettings = AudioVideoSettingsController::serializeQuickSettingsJson(
-        resolved, resolved.display.chroma444Supported);
+    fillCreateOffer(req, connectionId, appId, settings_, media_);
     wifi_->createScreenStream(connectionId, req, uiAcceptLanguage(),
-                              [this, connectionId](const models::MultiStreamResponseDto& resp) {
-                                  applyMultiStreamResponse(connectionId, resp);
-                              });
+                              applyStreamOnReply(this, connectionId));
 }
 
 void MultiStreamController::leaveMultiStream(const QString& connectionId, bool stopApp) {
@@ -1910,10 +1916,7 @@ void MultiStreamController::leaveMultiStream(const QString& connectionId, bool s
     settings_.clearLiveSessionOverride();
     updateHousekeepingCadence();
     if (!sid.isEmpty() && supportsMultiStream(connectionId)) {
-        wifi_->deleteScreenStream(connectionId, sid, stopApp,
-                                  [this, connectionId](int, bool, const QString&) {
-                                      refreshMultiStreamState(connectionId);
-                                  });
+        wifi_->deleteScreenStream(connectionId, sid, stopApp, refreshOnAck(this, connectionId));
     }
     Q_EMIT stateChanged();
 }
@@ -1923,18 +1926,15 @@ void MultiStreamController::setStreamInputPolicy(const QString& connectionId,
                                                  const QString& targetDeviceId,
                                                  const QString& policy) {
     if (!supportsMultiStream(connectionId) || wifi_ == nullptr) { return; }
-    wifi_->setStreamInputPolicy(
-        connectionId, streamId, targetDeviceId, policy,
-        [this, connectionId](int, bool, const QString&) { refreshMultiStreamState(connectionId); });
+    wifi_->setStreamInputPolicy(connectionId, streamId, targetDeviceId, policy,
+                                refreshOnAck(this, connectionId));
 }
 
 void MultiStreamController::setRosterPanicMute(const QString& connectionId, bool muted) {
     if (!supportsMultiStream(connectionId) || wifi_ == nullptr) { return; }
     records_[connectionId].panicMuteGuests = muted;
     Q_EMIT stateChanged();
-    wifi_->setRosterPanicMute(connectionId, muted, [this, connectionId](int, bool, const QString&) {
-        refreshMultiStreamState(connectionId);
-    });
+    wifi_->setRosterPanicMute(connectionId, muted, refreshOnAck(this, connectionId));
 }
 
 void MultiStreamController::setCastOverlay(const QString& connectionId, const QString& mode) {

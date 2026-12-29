@@ -34,6 +34,8 @@
 #include <cstring>
 #include <mutex>
 #include <new>
+#include <utility>
+#include <vector>
 
 namespace dish::source::screen {
 
@@ -482,9 +484,19 @@ QHash<QString, OutputColorCacheEntry>& outputColorCache() {
     return cache;
 }
 
-std::function<void()>& displayCapsChangedCallback() {
-    static std::function<void()> cb;
-    return cb;
+struct DisplayCapsObserverEntry {
+    std::uint64_t id = 0ULL;
+    std::function<void()> cb;
+};
+
+struct DisplayCapsObserverRegistry {
+    std::uint64_t nextId = 1ULL;
+    std::vector<DisplayCapsObserverEntry> entries;
+};
+
+DisplayCapsObserverRegistry& displayCapsObservers() {
+    static DisplayCapsObserverRegistry registry;
+    return registry;
 }
 
 QHash<void*, void*>& persistentColorOutputWatchers() {
@@ -1410,13 +1422,38 @@ void invalidateDisplayColorProbeCache() noexcept {
     gHasFrogPreferred.store(false, std::memory_order_release);
 }
 
-void setDisplayCapabilitiesChangedCallback(std::function<void()> cb) {
-    displayCapsChangedCallback() = std::move(cb);
+DisplayCapsSubscription::~DisplayCapsSubscription() { reset(); }
+
+void DisplayCapsSubscription::reset() noexcept {
+    if (id_ == 0ULL) { return; }
+    const std::uint64_t targetId = id_;
+    id_ = 0ULL;
+    auto& entries = displayCapsObservers().entries;
+    entries.erase(
+        std::remove_if(entries.begin(), entries.end(),
+                       [targetId](const DisplayCapsObserverEntry& e) { return e.id == targetId; }),
+        entries.end());
+}
+
+DisplayCapsSubscription addDisplayCapabilitiesChangedObserver(std::function<void()> cb) {
+    if (!cb) { return {}; }
+    auto& reg = displayCapsObservers();
+    const std::uint64_t id = reg.nextId++;
+    reg.entries.push_back(DisplayCapsObserverEntry{id, std::move(cb)});
+    return DisplayCapsSubscription{id};
 }
 
 void notifyWaylandOutputColorChanged() noexcept {
     invalidateDisplayColorProbeCache();
-    if (const auto& cb = displayCapsChangedCallback(); cb) { cb(); }
+    // Snapshot callbacks so an observer that subscribes or unsubscribes during
+    // notification cannot invalidate iteration.
+    std::vector<std::function<void()>> snapshot;
+    const auto& entries = displayCapsObservers().entries;
+    snapshot.reserve(entries.size());
+    for (const auto& entry : entries) {
+        if (entry.cb) { snapshot.push_back(entry.cb); }
+    }
+    for (const auto& cb : snapshot) { cb(); }
 }
 
 DisplayColorProbeInfo probeDisplayColorForScreen(const QScreen* screen) noexcept {

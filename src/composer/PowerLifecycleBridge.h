@@ -113,6 +113,7 @@ class PowerLifecycleBridge : public QObject {
     bool sleepResumeWasMoonlight_ = false;
     std::int64_t sleepResumeUntilMs_ = 0;
     QHash<QString, WakeRecord> wakeRecords_;
+    bool shutDown_ = false;
 };
 
 } // namespace dish::composer

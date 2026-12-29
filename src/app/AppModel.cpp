@@ -161,101 +161,112 @@ AppModel::AppModel(QObject* parent, PlatformHooks hooks)
 AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* parent,
                    PlatformHooks hooks)
     : QObject(parent), store_(std::make_unique<net::ConnectionStore>()),
-      wifi_(new net::WifiConnectionManager(store_.get(), &priority_, this)),
-      hub_(new net::ConnectionHub(wifi_, store_.get(), this)),
-      connections_(new composer::ConnectionCoordinator(wifi_, hub_, this)),
-      diagnosticsRecorder_(connections_->connections(), &diagnosticsLog_, &wallClockMs),
-      bridge_(new input::SDLGamepadBridge(&processor_, &priority_, &padModels_, this)),
-      featureSettings_(new FeatureSettings(this)), autoReconnectTimer_(new QTimer(this)),
+      featureSettings_(std::make_unique<FeatureSettings>(nullptr)),
       inhibitor_(std::move(inhibitor)),
-      controllerActivity_([this] { return processor_.actuationCount(); }),
-      wakeComposer_(streamingSlotCount_, controllerActivity_.state(), keepAwakeStore_.state(),
-                    screenPictureAwake_),
-      wakeController_(wakeComposer_.state(), inhibitor_.get()),
       themeController_(themeStore_.state(), std::move(hooks.detectSystemAppearance),
                        std::move(hooks.applyAppearance)),
       crashController_(crashStore_.state(), &crashBackend_), tray_(source::makeSystemTrayIcon()),
       notifier_(std::make_unique<source::FreedesktopNotifier>()),
       backgroundPortal_(std::make_unique<source::BackgroundPortal>()),
       sleepMonitor_(std::make_unique<source::LogindSleepMonitor>()),
-      backgroundCoordinator_(new composer::BackgroundCoordinator(
-          &backgroundStore_, tray_.get(), notifier_.get(), this, backgroundPortal_.get(),
-          std::move(hooks.backgroundCopy))),
-      sleepCoordinator_(
-          new composer::SleepCoordinator(sleepMonitor_.get(), connections_, nullptr, this)),
-      trayComposer_(backgroundCoordinator_->windowVisible(), streamingSlotCount_, onlinePcsCount_,
-                    troublePcsCount_, scanningActive_, micIndicatorObs_, soundAlonePcName_),
-      trayController_(trayComposer_.state(), tray_.get()), updateChecker_(&updatePrefs_, this),
-      catalogHttp_(new net::HTTPClient(this)), catalogRepo_(catalogHttp_),
+      updateChecker_(&updatePrefs_, nullptr),
+      catalogHttp_(std::make_unique<net::HTTPClient>(nullptr)), catalogRepo_(catalogHttp_.get()),
       motionEnabledStore_(&motionPrefRepo_), joystickRemapStore_(&joystickRemapRepo_),
       catalogSnapshot_(composer::CatalogSnapshot{}), catalogComposer_(catalogSnapshot_),
-      usbPathStore_(&usbPathRepo_), usbObserver_(this), usbScanTimer_(new QTimer(this)),
-      usbEventsTimer_(new QTimer(this)), inputRateTimer_(new QTimer(this)),
-      moonlight_(new source::moon::MoonlightManager(nullptr, this, &priority_)),
-      foregroundDiscoveryTimer_(new QTimer(this)) {
-    QObject::connect(hub_, &net::ConnectionHub::changed, this, &AppModel::onHubChanged);
-    QObject::connect(bridge_, &input::SDLGamepadBridge::devicesChanged, this,
+      usbPathStore_(&usbPathRepo_),
+      diagnosticsHandoff_(std::make_unique<source::DiagnosticsHandoff>(nullptr)),
+      controllerActivity_([this] { return processor_.actuationCount(); }),
+      wakeComposer_(streamingSlotCount_, controllerActivity_.state(), keepAwakeStore_.state(),
+                    screenPictureAwake_),
+      wakeController_(wakeComposer_.state(), inhibitor_.get()),
+      wifi_(std::make_unique<net::WifiConnectionManager>(store_.get(), &priority_, nullptr)),
+      hub_(std::make_unique<net::ConnectionHub>(wifi_.get(), store_.get(), nullptr)),
+      bridge_(
+          std::make_unique<input::SDLGamepadBridge>(&processor_, &priority_, &padModels_, nullptr)),
+      usbObserver_(this),
+      moonlight_(std::make_unique<source::moon::MoonlightManager>(nullptr, nullptr, &priority_)),
+      connections_(
+          std::make_unique<composer::ConnectionCoordinator>(wifi_.get(), hub_.get(), nullptr)),
+      diagnosticsRecorder_(connections_->connections(), &diagnosticsLog_, &wallClockMs),
+      backgroundCoordinator_(std::make_unique<composer::BackgroundCoordinator>(
+          &backgroundStore_, tray_.get(), notifier_.get(), nullptr, backgroundPortal_.get(),
+          std::move(hooks.backgroundCopy))),
+      sleepCoordinator_(std::make_unique<composer::SleepCoordinator>(
+          sleepMonitor_.get(), connections_.get(), nullptr, nullptr)),
+      trayComposer_(backgroundCoordinator_->windowVisible(), streamingSlotCount_, onlinePcsCount_,
+                    troublePcsCount_, scanningActive_, micIndicatorObs_, soundAlonePcName_),
+      trayController_(trayComposer_.state(), tray_.get()),
+      autoReconnectTimer_(std::make_unique<QTimer>(nullptr)),
+      usbScanTimer_(std::make_unique<QTimer>(nullptr)),
+      usbEventsTimer_(std::make_unique<QTimer>(nullptr)),
+      inputRateTimer_(std::make_unique<QTimer>(nullptr)),
+      foregroundDiscoveryTimer_(std::make_unique<QTimer>(nullptr)) {
+    QObject::connect(hub_.get(), &net::ConnectionHub::changed, this, &AppModel::onHubChanged);
+    QObject::connect(bridge_.get(), &input::SDLGamepadBridge::devicesChanged, this,
                      &AppModel::onBridgeDevicesChanged);
     // An audio endpoint arriving or leaving re-runs the pad-to-endpoint
     // matcher: a composite pad's audio function enumerates a beat after its
     // HID interface, and an unplug must pull the caps back before the host
     // keeps streaming into nothing.
-    QObject::connect(bridge_, &input::SDLGamepadBridge::audioDevicesChanged, this,
+    QObject::connect(bridge_.get(), &input::SDLGamepadBridge::audioDevicesChanged, this,
                      &AppModel::onAudioDevicesChanged);
     // A direct relay: the bridge already QueuedConnection-hops to this thread.
-    QObject::connect(bridge_, &input::SDLGamepadBridge::rawJoystickInput, this,
+    QObject::connect(bridge_.get(), &input::SDLGamepadBridge::rawJoystickInput, this,
                      &AppModel::rawJoystickInput);
-    QObject::connect(wifi_, &net::WifiConnectionManager::connectionEvent, this,
+    QObject::connect(wifi_.get(), &net::WifiConnectionManager::connectionEvent, this,
                      &AppModel::onWifiEvent);
     // ConnectionHub rolls the binding back on a rejected descriptor, so without
     // this the user watches their bind undo itself with no reason given.
-    QObject::connect(
-        wifi_, &net::WifiConnectionManager::slotRegistrationFailed, this, [this](const QString&) {
-            emit errorMessage(tr("The satellite wouldn’t accept that controller. Binding undone."));
-        });
+    QObject::connect(wifi_.get(), &net::WifiConnectionManager::slotRegistrationFailed, this,
+                     [this](const QString&) {
+                         emit errorMessage(
+                             tr("The satellite wouldn’t accept that controller. Binding undone."));
+                     });
     // The toast for this already fires from onWifiEvent; this is the typed edge
     // the pairing sheet needs to stay open and mark the field inline.
-    QObject::connect(wifi_, &net::WifiConnectionManager::pairingFailed, this,
+    QObject::connect(wifi_.get(), &net::WifiConnectionManager::pairingFailed, this,
                      &AppModel::pairingFailed);
     // poolChanged fires on every WifiConnection creation and state transition,
     // and installRumbleHandlers is idempotent over the already-wired ones.
-    QObject::connect(wifi_, &net::WifiConnectionManager::poolChanged, this,
+    QObject::connect(wifi_.get(), &net::WifiConnectionManager::poolChanged, this,
                      &AppModel::installRumbleHandlers);
     // Queued, as scheduleMoonlightReattach is: the re-fold is a bind, a bind
     // rebuilds, and the grant's reset at teardown can land inside a rebuild.
-    QObject::connect(wifi_, &net::WifiConnectionManager::hostControllerAudioChanged, this,
+    QObject::connect(wifi_.get(), &net::WifiConnectionManager::hostControllerAudioChanged, this,
                      &AppModel::onHostControllerAudioChanged, Qt::QueuedConnection);
-    QObject::connect(wifi_, &net::WifiConnectionManager::connectionIdMigrated, this,
+    QObject::connect(wifi_.get(), &net::WifiConnectionManager::connectionIdMigrated, this,
                      &AppModel::onConnectionIdMigrated);
 
     autoReconnectTimer_->setInterval(15'000);
-    QObject::connect(autoReconnectTimer_, &QTimer::timeout, this,
+    QObject::connect(autoReconnectTimer_.get(), &QTimer::timeout, this,
                      [this] { wifi_->autoReconnectAll(); });
 
     // A rebuild whenever the Moonlight subsystem changes, so its rows and link
     // states reach the UI through the same stateChanged() the satellite pool
     // uses. The manager already coalesces on the Qt main thread.
-    QObject::connect(moonlight_, &source::moon::MoonlightManager::rowsChanged, this, [this] {
+    QObject::connect(moonlight_.get(), &source::moon::MoonlightManager::rowsChanged, this, [this] {
         republishTrayMetrics();
         evaluateDiscovery();
         updateInputRateTimer();
         emit stateChanged();
     });
-    QObject::connect(wifi_, &net::WifiConnectionManager::scanningChanged, this,
+    QObject::connect(wifi_.get(), &net::WifiConnectionManager::scanningChanged, this,
                      &AppModel::republishTrayMetrics);
-    QObject::connect(moonlight_, &source::moon::MoonlightManager::scanningChanged, this,
+    QObject::connect(moonlight_.get(), &source::moon::MoonlightManager::scanningChanged, this,
                      &AppModel::republishTrayMetrics);
-    QObject::connect(backgroundCoordinator_, &composer::BackgroundCoordinator::toggleMicRequested,
-                     this, &AppModel::toggleAllMics);
-    QObject::connect(backgroundCoordinator_,
+    QObject::connect(backgroundCoordinator_.get(),
+                     &composer::BackgroundCoordinator::toggleMicRequested, this,
+                     &AppModel::toggleAllMics);
+    QObject::connect(backgroundCoordinator_.get(),
                      &composer::BackgroundCoordinator::stopStreamingRequested, this,
                      &AppModel::stopAllStreaming);
-    QObject::connect(backgroundCoordinator_,
+    QObject::connect(backgroundCoordinator_.get(),
                      &composer::BackgroundCoordinator::stopScreenSoundRequested, this, [this] {
                          if (multiStream_ != nullptr) { multiStream_->stopSoundAlone(); }
                      });
-    QObject::connect(backgroundCoordinator_, &composer::BackgroundCoordinator::scanAgainRequested,
-                     this, &AppModel::rescanNow);
+    QObject::connect(backgroundCoordinator_.get(),
+                     &composer::BackgroundCoordinator::scanAgainRequested, this,
+                     &AppModel::rescanNow);
     backgroundStatusSub_ = trayComposer_.state().subscribe(
         [this](const reducer::TrayPresentation& presentation) {
             backgroundCoordinator_->updateBackgroundStatus(presentation);
@@ -263,14 +274,14 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
         /*emitCurrent=*/false);
 
     foregroundDiscoveryTimer_->setInterval(reducer::kForegroundDiscoveryIntervalMs);
-    QObject::connect(foregroundDiscoveryTimer_, &QTimer::timeout, this, [this] {
+    QObject::connect(foregroundDiscoveryTimer_.get(), &QTimer::timeout, this, [this] {
         if (!discoveryActive_) {
             foregroundDiscoveryTimer_->stop();
             return;
         }
         triggerDiscoverySweep(/*force=*/false);
     });
-    QObject::connect(sleepCoordinator_, &composer::SleepCoordinator::sleepStateChanged, this,
+    QObject::connect(sleepCoordinator_.get(), &composer::SleepCoordinator::sleepStateChanged, this,
                      [this](bool sleeping) {
                          sleeping_ = sleeping;
                          evaluateDiscovery();
@@ -293,14 +304,14 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
     // slot is a restart, not a second pad, and it is the same call the binding
     // flow makes, so the hot-path tables are wired the way a fresh bind wires
     // them.
-    QObject::connect(moonlight_, &source::moon::MoonlightManager::pairingFinished, this,
+    QObject::connect(moonlight_.get(), &source::moon::MoonlightManager::pairingFinished, this,
                      [this](const QString& uuid, bool ok, const QString&) {
                          if (!ok) { return; }
                          for (const auto& slotId : moonlight_->boundSlots(uuid)) {
                              bindMoonlightSlot(slotId, uuid);
                          }
                      });
-    QObject::connect(moonlight_, &source::moon::MoonlightManager::sessionFailed, this,
+    QObject::connect(moonlight_.get(), &source::moon::MoonlightManager::sessionFailed, this,
                      [this](const QString&, const QString& reasonToken) {
                          if (reasonToken == QLatin1String("appAlreadyRunning")) {
                              emit errorMessage(
@@ -421,8 +432,8 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
     usbManager_ = std::make_unique<source::usb::UsbGamepadManager>(usbGateway_.get(), &processor_,
                                                                    &usbPathStore_, &usbObserver_);
     router_ = std::make_unique<SlotRouter>(SlotRouter::Dependencies{
-        hub_, wifi_, &processor_, bridge_, usbManager_.get(), &motionEnabledStore_,
-        &rumbleEnabledStore_, featureSettings_, &speakerEngine_});
+        hub_.get(), wifi_.get(), &processor_, bridge_.get(), usbManager_.get(),
+        &motionEnabledStore_, &rumbleEnabledStore_, featureSettings_.get(), &speakerEngine_});
     router_->attach();
     benchClock_ = std::make_unique<composer::QtBenchClock>();
     bench_ = std::make_unique<composer::FeedbackBenchCoordinator>(router_.get(), &audioGateway_,
@@ -432,7 +443,7 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
         [this](const source::RumbleEnabledMap&) { republishRouting(); }, /*emitCurrent=*/false);
     // Global forwarded-feature switches (D-4): republish lock-free routes, halt active motors
     // immediately if global rumble goes off, and re-fold touchpad descriptors on bound slots.
-    QObject::connect(featureSettings_, &FeatureSettings::changed, this, [this] {
+    QObject::connect(featureSettings_.get(), &FeatureSettings::changed, this, [this] {
         republishRouting();
         const auto bindings = hub_->bindings();
         for (auto it = bindings.cbegin(); it != bindings.cend(); ++it) {
@@ -463,11 +474,12 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
     // Enumeration only, never per-report, and on the main thread because that is
     // the only thread that may mutate the FSM.
     usbScanTimer_->setInterval(1000);
-    QObject::connect(usbScanTimer_, &QTimer::timeout, this, &AppModel::pollUsbDirect);
+    QObject::connect(usbScanTimer_.get(), &QTimer::timeout, this, &AppModel::pollUsbDirect);
     // Drains lock-free mic-mute and battery edge events published by nice -10
     // UsbReader threads without QMetaObject::invokeMethod on the hot path.
     usbEventsTimer_->setInterval(50);
-    QObject::connect(usbEventsTimer_, &QTimer::timeout, this, &AppModel::drainUsbReaderEvents);
+    QObject::connect(usbEventsTimer_.get(), &QTimer::timeout, this,
+                     &AppModel::drainUsbReaderEvents);
 
     // emitCurrent=false because the explicit push below covers the initial
     // state; the subscription handles only subsequent republishes.
@@ -506,7 +518,7 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
     // QTimer, so sampling stays on the AppModel's thread alongside the slot-list
     // state it patches.
     inputRateTimer_->setInterval(1000);
-    QObject::connect(inputRateTimer_, &QTimer::timeout, this, [this] {
+    QObject::connect(inputRateTimer_.get(), &QTimer::timeout, this, [this] {
         const auto nowUs =
             static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
                                            std::chrono::steady_clock::now().time_since_epoch())
@@ -529,11 +541,10 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
         [this](const source::controllerdb::ControllerDbStatus&) { refreshPadModels(); },
         /*emitCurrent=*/false);
     controllerDbGateway_ = std::make_unique<source::controllerdb::HttpControllerDbGateway>();
-    controllerDbCoordinator_ =
-        new composer::ControllerDbCoordinator(controllerDbStore_.get(), &controllerDbPrefs_,
-                                              controllerDbGateway_.get(), &wallClockMs, this);
+    controllerDbCoordinator_ = std::make_unique<composer::ControllerDbCoordinator>(
+        controllerDbStore_.get(), &controllerDbPrefs_, controllerDbGateway_.get(), &wallClockMs,
+        nullptr);
     machine_ = source::readMachineIdentity();
-    diagnosticsHandoff_ = new source::DiagnosticsHandoff(this);
 
     composer::MultiStreamController::HostHooks screenHooks;
     screenHooks.bindUnboundPads =
@@ -565,8 +576,8 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
         for (const QString& slotId : slotIds) { hub_->unbind(slotId); }
     };
     screenHooks.raiseWindow = [this] { emit raiseWindowRequested(); };
-    parallelProbe_ = new source::connection::ParallelHostProbe(wifi_->httpClient(),
-                                                               moonlight_->httpClient(), this);
+    parallelProbe_ = std::make_unique<source::connection::ParallelHostProbe>(
+        wifi_->httpClient(), moonlight_->httpClient(), nullptr);
     const auto startupEnv = reducer::evaluateHandheldMode(
         reducer::UiLayoutPreference::Auto, reducer::probeProcessHandheldSignals(false, false, 0));
     bridge_->setInsideGamescope(startupEnv.insideGamescope);
@@ -582,8 +593,8 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
         &gamepadNav_);
 
     multiStream_ = std::make_unique<composer::MultiStreamController>(
-        wifi_, &priority_, std::move(screenHooks), this, moonlight_, &quickSettingsStore_,
-        &processor_, &gamepadNav_);
+        wifi_.get(), &priority_, std::move(screenHooks), nullptr, moonlight_.get(),
+        &quickSettingsStore_, &processor_, &gamepadNav_);
     QObject::connect(&gamepadNav_, &source::nav::GamepadNavBridge::virtualMouseMoved, this,
                      [this](int dx, int dy, std::uint8_t buttons, int wheelV, int wheelH) {
                          if (multiStream_ != nullptr) {
@@ -602,54 +613,63 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
 }
 
 AppModel::~AppModel() {
+    // 1. Disconnect all Observable subscriptions and stop every QTimer first.
+    streamingDiscoverySub_ = arch::Observable<int>::Subscription{};
+    windowVisibleSub_ = arch::Observable<bool>::Subscription{};
+    controllerDbSub_ = arch::Observable<source::controllerdb::ControllerDbStatus>::Subscription{};
     soundAlonePcNameSub_ = arch::Observable<std::string>::Subscription{};
     screenPictureAwakeSub_ = arch::Observable<bool>::Subscription{};
+    inputRatesSub_ = arch::Observable<source::SlotInputRatesMap>::Subscription{};
+    trackpadPickSub_ = arch::Observable<source::TrackpadPickMap>::Subscription{};
+    rumbleSwitchSub_ = arch::Observable<source::RumbleEnabledMap>::Subscription{};
+    motionSwitchSub_ = arch::Observable<source::MotionEnabledMap>::Subscription{};
+    joystickRemapSub_ = arch::Observable<source::JoystickRemapMap>::Subscription{};
+    backgroundStatusSub_ = arch::Observable<reducer::TrayPresentation>::Subscription{};
+    keepAwakePrefsSub_ = arch::Observable<reducer::KeepAwakePreferences>::Subscription{};
+
+    if (foregroundDiscoveryTimer_ != nullptr) { foregroundDiscoveryTimer_->stop(); }
+    if (autoReconnectTimer_ != nullptr) { autoReconnectTimer_->stop(); }
+    if (usbScanTimer_ != nullptr) { usbScanTimer_->stop(); }
+    if (usbEventsTimer_ != nullptr) { usbEventsTimer_->stop(); }
+    if (inputRateTimer_ != nullptr) { inputRateTimer_->stop(); }
+
+    // 2. Detach input nav observers and run idempotent quit flush (H6).
     processor_.setNavObserver(nullptr, nullptr);
     bridge_->setNavIntercept(nullptr, nullptr);
     if (sleepCoordinator_ != nullptr) { sleepCoordinator_->setPowerBridge(nullptr); }
     if (multiStream_ != nullptr) { multiStream_->shutdown(); }
-    multiStream_.reset();
+
+    // 3. Stop all producer, receive, capture, and playout threads BEFORE
+    //    destroying coordinators, router_, usbManager_, or stores (H2, H5).
     benchClock_.reset();
     bench_.reset();
-    // Order matters. Stop the input thread first so no further SDL report races
-    // teardown; the timers next so no queued pollUsbDirect fires against a
-    // half-torn-down manager. The gateway's destructor is what releases the live
-    // claims, so it must outlive the manager that borrows it.
     bridge_->stop();
-    // The Moonlight control threads and the satellite sessions' receive threads route feedback
-    // through router_, which goes with the members after this body; they end here, with nothing
-    // left to tell this object.
-    QObject::disconnect(moonlight_, nullptr, this, nullptr);
-    if (foregroundDiscoveryTimer_ != nullptr) { foregroundDiscoveryTimer_->stop(); }
-    windowVisibleSub_ = arch::Observable<bool>::Subscription{};
-    streamingDiscoverySub_ = arch::Observable<int>::Subscription{};
+    if (usbGateway_ != nullptr) { usbGateway_->stopHotplugMonitor(); }
+    if (usbManager_ != nullptr) { usbManager_->stopAllClaims(); }
+    QObject::disconnect(moonlight_.get(), nullptr, this, nullptr);
     wifi_->stopDiscovery();
     moonlight_->stopDiscovery();
+    if (parallelProbe_ != nullptr) { parallelProbe_->cancel(); }
+    wifi_->cancelCustomAddress();
+    wifi_->cancelUpdateConnectionAddress();
+    moonlight_->cancelCustomProbe();
     moonlight_->stopSessions();
     wifi_->closeSessions();
-    usbScanTimer_->stop();
-    usbEventsTimer_->stop();
-    if (usbGateway_ != nullptr) { usbGateway_->stopHotplugMonitor(); }
-    inputRateTimer_->stop();
-    // Unregister the tray item and drop the suspend delay lock explicitly: a
-    // panel that outlives us must not keep drawing a dead item, and a leaked
-    // delay lock makes the next suspend wait out logind's timeout.
-    backgroundStatusSub_ = arch::Observable<reducer::TrayPresentation>::Subscription{};
+    micEngine_.reconcile({});
+    speakerEngine_.reconcile({});
+
+    // 4. Destroy streaming coordinator and SlotRouter (which clears processor_'s
+    //    sink) strictly BEFORE usbManager_, usbGateway_, and processor_ (H5).
+    multiStream_.reset();
+    router_.reset();
+
+    // 5. Stop platform edges and tear down USB & controller-DB layers cleanly.
     trayController_.stop();
-    sleepMonitor_->stop();
-    // Drop each subscription before its store, so no late emission races
-    // teardown and pushes into a half-gone bridge.
-    keepAwakePrefsSub_ = arch::Observable<reducer::KeepAwakePreferences>::Subscription{};
-    rumbleSwitchSub_ = arch::Observable<source::RumbleEnabledMap>::Subscription{};
-    inputRatesSub_ = arch::Observable<source::SlotInputRatesMap>::Subscription{};
+    if (sleepMonitor_ != nullptr) { sleepMonitor_->stop(); }
     inputRateStore_.reset();
-    joystickRemapSub_ = arch::Observable<source::JoystickRemapMap>::Subscription{};
-    motionSwitchSub_ = arch::Observable<source::MotionEnabledMap>::Subscription{};
     usbManager_.reset();
     usbGateway_.reset();
-    // Before the gateway and the store it talks to, which are members and go first otherwise.
-    delete controllerDbCoordinator_;
-    controllerDbCoordinator_ = nullptr;
+    controllerDbCoordinator_.reset();
 }
 
 void AppModel::installRumbleHandlers() {

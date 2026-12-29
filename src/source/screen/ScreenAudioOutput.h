@@ -107,6 +107,9 @@ class ScreenAudioOutput {
 
     // Bounded (<= 250 ms) PipeWire default.audio.sink probe (run off GUI thread).
     static DishPipeWireSinkInfo probeDefaultOutputSink(std::uint32_t timeoutMs = 250U) noexcept;
+    static DishPipeWireSinkInfo
+    probeDefaultOutputSinkCancellable(std::uint32_t timeoutMs,
+                                      DishPipeWireProbeCancel* cancel) noexcept;
 
     // Zero-allocation ITU-R BS.775 stereo fold-down used when SDL2 fallback
     // cannot open a 6- or 8-channel device.

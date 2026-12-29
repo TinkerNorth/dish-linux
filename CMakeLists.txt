@@ -626,6 +626,8 @@ set(DISH_IO_SOURCES
     src/source/screen/ScreenVideoDecoder.cpp
     src/source/screen/WaylandVideoHints.h
     src/source/screen/WaylandVideoHints.cpp
+    src/source/screen/AudioOutputProbeSource.h
+    src/source/screen/AudioOutputProbeSource.cpp
     src/source/screen/ScreenAudioOutput.h
     src/source/screen/ScreenAudioOutput.cpp
     src/source/screen/ScreenMpris.h

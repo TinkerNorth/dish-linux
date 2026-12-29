@@ -11,12 +11,7 @@
     "src/qml/chrome/ThemeBridge.cpp",
     "src/qml/chrome/TokensBridge.cpp"
   ],
-  "allowed_async_raw_this_files": [
-    "src/composer/AppLibraryCoordinator.cpp",
-    "src/composer/MultiStreamController.cpp",
-    "src/composer/PowerLifecycleBridge.cpp",
-    "src/qml/AppViewModel.cpp"
-  ],
+  "allowed_async_raw_this_files": [],
   "allowed_non_ui_tr_counts": {
     "src/Models/Models.h": 3,
     "src/Network/PairingOutcome.cpp": 1,
@@ -31,7 +26,7 @@
     "src/source/tray/StatusNotifierTrayIcon.cpp": 19
   },
   "file_loc_ratchet": {
-    "src/composer/AudioVideoSettingsController.cpp": 678,
+    "src/composer/AudioVideoSettingsController.cpp": 655,
     "src/composer/MediaPipelineSupervisor.cpp": 803,
     "src/composer/MultiStreamController.cpp": 2692,
     "src/composer/MultiStreamController.h": 465,

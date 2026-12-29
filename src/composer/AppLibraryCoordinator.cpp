@@ -15,6 +15,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPointer>
 #include <QSaveFile>
 #include <QStandardPaths>
 
@@ -76,28 +77,31 @@ void AppLibraryCoordinator::refreshAppLibrary(const QString& connectionId,
     PcLibraryRecord& rec = records_[connectionId];
     rec.libraryScanning = true;
     Q_EMIT libraryChanged();
+    QPointer<AppLibraryCoordinator> self(this);
     wifi_->fetchScreenLibrary(connectionId, acceptLanguage, rec.libraryEtag,
-                              [this, connectionId](const models::ScreenLibraryResponse& resp) {
-                                  PcLibraryRecord& entry = records_[connectionId];
+                              [self, connectionId](const models::ScreenLibraryResponse& resp) {
+                                  auto* const s = self.data();
+                                  if (s == nullptr) { return; }
+                                  PcLibraryRecord& entry = s->records_[connectionId];
                                   entry.libraryScanning = false;
                                   if (!resp.ok() || resp.notModified) {
-                                      Q_EMIT libraryChanged();
+                                      Q_EMIT s->libraryChanged();
                                       return;
                                   }
                                   entry.libraryApps = resp.apps;
                                   entry.offlineLibraryLoaded = true;
                                   entry.libraryEtag = resp.etag;
-                                  saveOfflineLibraryCache(connectionId, resp.apps);
+                                  s->saveOfflineLibraryCache(connectionId, resp.apps);
                                   int queued = 0;
                                   for (const auto& app : resp.apps) {
                                       if (queued >= kMaxEagerArtPrefetch) { break; }
                                       if (app.art.cover.available || app.hasArt) {
-                                          requestAppArt(connectionId, app.id,
-                                                        QStringLiteral("cover"));
+                                          s->requestAppArt(connectionId, app.id,
+                                                           QStringLiteral("cover"));
                                           ++queued;
                                       }
                                   }
-                                  Q_EMIT libraryChanged();
+                                  Q_EMIT s->libraryChanged();
                               });
 }
 
@@ -133,13 +137,16 @@ void AppLibraryCoordinator::requestAppArt(const QString& connectionId, const QSt
         if (normVariant != QLatin1String("cover")) { return; }
         if (artCache_->hasCachedArt(connectionId, appId, normVariant)) { return; }
         artInFlight_.insert(flightKey);
+        QPointer<AppLibraryCoordinator> self(this);
         moonlight_->fetchAppAsset(
             connectionId, appId,
-            [this, flightKey, connectionId, appId, normVariant](int status, const QByteArray& b) {
-                artInFlight_.remove(flightKey);
+            [self, flightKey, connectionId, appId, normVariant](int status, const QByteArray& b) {
+                auto* const s = self.data();
+                if (s == nullptr) { return; }
+                s->artInFlight_.remove(flightKey);
                 if (status == 200 && !b.isEmpty() &&
-                    artCache_->put(connectionId, appId, normVariant, b)) {
-                    queueArtReadyNotification(connectionId, appId);
+                    s->artCache_->put(connectionId, appId, normVariant, b)) {
+                    s->queueArtReadyNotification(connectionId, appId);
                 }
             });
         return;
@@ -163,15 +170,18 @@ void AppLibraryCoordinator::requestAppArt(const QString& connectionId, const QSt
             }
         }
         artInFlight_.insert(flightKey);
+        QPointer<AppLibraryCoordinator> self(this);
         wifi_->fetchScreenAppArtWithMeta(
             connectionId, appId, normVariant, cachedEtag,
-            [this, flightKey, connectionId, appId,
+            [self, flightKey, connectionId, appId,
              normVariant](int status, const QByteArray& b, const QString& respEtag, const QString&,
                           const QString& respAspect) {
-                artInFlight_.remove(flightKey);
+                auto* const s = self.data();
+                if (s == nullptr) { return; }
+                s->artInFlight_.remove(flightKey);
                 if (status == 200 && !b.isEmpty() &&
-                    artCache_->put(connectionId, appId, normVariant, b, respEtag, respAspect)) {
-                    queueArtReadyNotification(connectionId, appId);
+                    s->artCache_->put(connectionId, appId, normVariant, b, respEtag, respAspect)) {
+                    s->queueArtReadyNotification(connectionId, appId);
                 }
             });
     }

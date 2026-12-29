@@ -222,9 +222,24 @@ UsbGamepadManager::UsbGamepadManager(UsbDeviceGateway* gateway,
 
 // Nothing else touches the manager while it is destroyed: a route table that still holds a worker
 // holds it stopped.
-UsbGamepadManager::~UsbGamepadManager() {
-    for (auto& [syntheticId, claim] : claims_) {
-        if (claim.worker != nullptr) { claim.worker->stop(); }
+UsbGamepadManager::~UsbGamepadManager() { stopAllClaims(); }
+
+void UsbGamepadManager::stopAllClaims() {
+    std::vector<int> syntheticIds;
+    std::vector<std::shared_ptr<OutputWorker>> workers;
+    {
+        std::lock_guard<thread::TrackedMutex> lock(mtx_);
+        syntheticIds.reserve(claims_.size());
+        workers.reserve(claims_.size());
+        for (auto& [syntheticId, claim] : claims_) {
+            syntheticIds.push_back(syntheticId);
+            if (claim.worker != nullptr) { workers.push_back(claim.worker); }
+        }
+        claims_.clear();
+    }
+    for (const auto& worker : workers) { worker->stop(); }
+    if (gateway_ != nullptr) {
+        for (int id : syntheticIds) { gateway_->releaseClaim(id); }
     }
 }
 

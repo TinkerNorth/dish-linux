@@ -8,7 +8,6 @@
 #include "core/model/Protocol.h"
 #include "core/screen/MediaCrypto.h"
 #include "core/screen/ScreenDecisions.h"
-#include "source/screen/ScreenAudioOutput.h"
 #include "source/screen/ScreenMediaSocket.h"
 #include "source/screen/WaylandVideoHints.h"
 #include "source/store/StreamQuickSettingsStore.h"
@@ -17,7 +16,6 @@
 #include <QDir>
 #include <QGuiApplication>
 #include <QHostAddress>
-#include <QMetaObject>
 #include <QNetworkInterface>
 
 #include <arpa/inet.h>
@@ -141,50 +139,29 @@ AudioVideoSettingsController::AudioVideoSettingsController(
         for (QScreen* scr : QGuiApplication::screens()) { hookScreenSignals(scr); }
     }
 
-    // DESK-EDGE-17: wire Wayland persistent wp_color_management_output_v1
-    // `image_description_changed` callback to refresh display capabilities.
+    // DESK-EDGE-17: subscribe instance-scoped to Wayland persistent
+    // wp_color_management_output_v1 `image_description_changed` events so
+    // multiple instances never clobber each other's observers (H7).
     QPointer<AudioVideoSettingsController> selfPtr(this);
-    source::screen::setDisplayCapabilitiesChangedCallback([selfPtr]() {
-        if (selfPtr != nullptr) { selfPtr->onDisplayTopologyChanged(); }
+    waylandCapsSub_ = source::screen::addDisplayCapabilitiesChangedObserver([selfPtr]() {
+        if (auto* const self = selfPtr.data(); self != nullptr) {
+            self->onDisplayTopologyChanged();
+        }
     });
 
     // DESK-EDGE-09: run bounded (<= 250 ms) PipeWire default-sink probe off
-    // the GUI thread so startup and viewer offers know the endpoint's default
-    // channel layout without ever blocking the UI event loop.
+    // the GUI thread with instant (< 1 ms) teardown cancellation (H7).
+    QObject::connect(&audioProbe_, &source::screen::AudioOutputProbeSource::probeChanged, this,
+                     &AudioVideoSettingsController::streamSettingsChanged);
     refreshAudioOutputProbeAsync();
 }
 
 AudioVideoSettingsController::~AudioVideoSettingsController() {
-    probeCancelled_.store(true, std::memory_order_release);
-    source::screen::setDisplayCapabilitiesChangedCallback({});
-    if (audioProbeThread_.joinable()) { audioProbeThread_.join(); }
+    waylandCapsSub_.reset();
+    audioProbe_.cancelAndJoin();
 }
 
-void AudioVideoSettingsController::refreshAudioOutputProbeAsync() {
-    if (audioProbeThread_.joinable()) { audioProbeThread_.join(); }
-    probeCancelled_.store(false, std::memory_order_release);
-    QPointer<AudioVideoSettingsController> selfPtr(this);
-    audioProbeThread_ = std::thread([this, selfPtr]() {
-        const DishPipeWireSinkInfo info =
-            source::screen::ScreenAudioOutput::probeDefaultOutputSink(250U);
-        if (probeCancelled_.load(std::memory_order_acquire) || !info.valid) { return; }
-        const int ch =
-            (info.channels == 8U || info.channels == 6U) ? static_cast<int>(info.channels) : 2;
-        const QString desc = QString::fromUtf8(info.description);
-        QMetaObject::invokeMethod(
-            this,
-            [selfPtr, ch, desc]() {
-                auto* const self = selfPtr.data();
-                if (self == nullptr) { return; }
-                const bool changed =
-                    self->probedAudioChannels_ != ch || self->probedAudioOutputName_ != desc;
-                self->probedAudioChannels_ = ch;
-                self->probedAudioOutputName_ = desc;
-                if (changed) { Q_EMIT self->streamSettingsChanged(); }
-            },
-            Qt::QueuedConnection);
-    });
-}
+void AudioVideoSettingsController::refreshAudioOutputProbeAsync() { audioProbe_.refreshAsync(); }
 
 void AudioVideoSettingsController::hookScreenSignals(QScreen* screen) {
     if (screen == nullptr) { return; }
@@ -229,8 +206,8 @@ dish::screen::DisplayProbeSnapshot AudioVideoSettingsController::currentDisplayP
             }
         }
     }
-    snap.maxAudioChannels =
-        (probedAudioChannels_ == 8 || probedAudioChannels_ == 6) ? probedAudioChannels_ : 2;
+    const int probedCh = audioProbe_.channels();
+    snap.maxAudioChannels = (probedCh == 8 || probedCh == 6) ? probedCh : 2;
     return snap;
 }
 
@@ -567,7 +544,7 @@ AudioVideoSettingsController::buildViewerOffer(const QString& connectionId, int 
     }
     // ERR-WIRE-01 / AUD-6: always advertise maxChannels=8 + probed endpoint
     // preferredChannels + top-level liveAudioSwitch=true.
-    const auto audioOffer = reducer::buildViewerAudioOffer(probedAudioChannels_);
+    const auto audioOffer = reducer::buildViewerAudioOffer(audioProbe_.channels());
     offer.audio.codecs = QStringList{QStringLiteral("opus")};
     offer.audio.maxChannels = audioOffer.maxChannels;
     offer.audio.preferredChannels = audioOffer.preferredChannels;

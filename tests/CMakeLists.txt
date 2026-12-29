@@ -328,6 +328,7 @@ set(DISH_TEST_SOURCES
     test_steam_vdf.cpp
     test_desktop_input_map.cpp
     test_architecture_purity.cpp
+    test_app_model_lifecycle.cpp
     test_multi_stream_session_reducer.cpp
     test_play_overlay_stack.cpp
     test_audio_video_settings_reducer.cpp

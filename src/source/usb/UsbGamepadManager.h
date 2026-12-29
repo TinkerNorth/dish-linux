@@ -110,6 +110,11 @@ class UsbGamepadManager {
     // Stops every claim's output worker; the gateway, which closes the handles, outlives this.
     ~UsbGamepadManager();
 
+    // Stops all active output workers and releases every claimed hidraw reader
+    // synchronously so teardown can join all UsbReader threads before SlotRouter
+    // detaches from GamepadInputProcessor (H5). Idempotent.
+    void stopAllClaims();
+
     UsbGamepadManager(const UsbGamepadManager&) = delete;
     UsbGamepadManager& operator=(const UsbGamepadManager&) = delete;
     UsbGamepadManager(UsbGamepadManager&&) = delete;

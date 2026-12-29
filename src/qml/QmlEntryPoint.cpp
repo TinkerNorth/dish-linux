@@ -277,22 +277,31 @@ void resolveStartupAppearance(dish::AppModel& model) {
 }
 
 // Registered BY INSTANCE rather than via QML_SINGLETON so the names reach the engine even when
-// link-time optimization strips the generated QQmlModuleRegistration initializer. Parented to qApp
-// so they outlive the engine; CppOwnership so QML never deletes them. Returns the theme bridge,
-// the one the window wiring below needs again.
-struct ChromeBridges {
-    dish::chrome::ThemeBridge* theme = nullptr;
-    dish::chrome::TokensBridge* tokens = nullptr;
+// link-time optimization strips the generated QQmlModuleRegistration initializer. Stack-allocated
+// inside runQmlApp() after appVm and before engine so they outlive the engine and die cleanly
+// before appVm/model (H4); CppOwnership so QML never deletes them.
+void registerChromeSingletons(dish::chrome::ThemeBridge& themeBridge,
+                              dish::chrome::TokensBridge& tokensBridge) {
+    QQmlEngine::setObjectOwnership(&themeBridge, QQmlEngine::CppOwnership);
+    QQmlEngine::setObjectOwnership(&tokensBridge, QQmlEngine::CppOwnership);
+    qmlRegisterSingletonInstance("Dish.Chrome", 1, 0, "Theme", &themeBridge);
+    qmlRegisterSingletonInstance("Dish.Chrome", 1, 0, "Tokens", &tokensBridge);
+}
+
+template <typename Fn> class ScopedExit {
+  public:
+    explicit ScopedExit(Fn fn) : fn_(std::move(fn)) {}
+    ~ScopedExit() { fn_(); }
+
+    ScopedExit(const ScopedExit&) = delete;
+    ScopedExit& operator=(const ScopedExit&) = delete;
+
+  private:
+    Fn fn_;
 };
 
-ChromeBridges registerChromeSingletons() {
-    auto* themeBridge = new dish::chrome::ThemeBridge(qApp);
-    auto* tokensBridge = new dish::chrome::TokensBridge(qApp);
-    QQmlEngine::setObjectOwnership(themeBridge, QQmlEngine::CppOwnership);
-    QQmlEngine::setObjectOwnership(tokensBridge, QQmlEngine::CppOwnership);
-    qmlRegisterSingletonInstance("Dish.Chrome", 1, 0, "Theme", themeBridge);
-    qmlRegisterSingletonInstance("Dish.Chrome", 1, 0, "Tokens", tokensBridge);
-    return {themeBridge, tokensBridge};
+template <typename Fn> ScopedExit<Fn> makeScopedExit(Fn fn) {
+    return ScopedExit<Fn>(std::move(fn));
 }
 
 // `App` is a module singleton, not a context property: a context property is invisible to qmllint,
@@ -309,12 +318,13 @@ void registerAppSingleton(dish::qml::AppViewModel& appVm) {
 
 // Any binding that evaluated before the palette settled re-reads once the window exists, and again
 // on every later theme change. Also clamps launch size to available screen geometry minus 24 px
-// (D-80 Law 5).
+// (D-80 Law 5). Connected with &appVm as receiver (never qApp) so signals auto-disconnect when
+// runQmlApp() exits (H4).
 void wireThemeRefresh(QQmlApplicationEngine& engine, dish::AppModel& model,
-                      dish::qml::AppViewModel& appVm, dish::chrome::ThemeBridge* themeBridge) {
+                      dish::qml::AppViewModel& appVm, dish::chrome::ThemeBridge& themeBridge) {
     QObject::connect(
-        &engine, &QQmlApplicationEngine::objectCreated, qApp,
-        [&appVm, themeBridge](QObject* obj, const QUrl&) {
+        &engine, &QQmlApplicationEngine::objectCreated, &appVm,
+        [&appVm, &themeBridge](QObject* obj, const QUrl&) {
             auto* window = qobject_cast<QQuickWindow*>(obj);
             if (window == nullptr) { return; }
             if (appVm.insideGamescope() || appVm.handheldMode()) {
@@ -333,26 +343,22 @@ void wireThemeRefresh(QQmlApplicationEngine& engine, dish::AppModel& model,
                     window->setVisibility(QWindow::Maximized);
                 }
             }
-            if (themeBridge != nullptr) { themeBridge->refresh(); }
+            themeBridge.refresh();
         },
         Qt::DirectConnection);
-    appVm.setThemeAppliedSink([themeBridge](bool) {
-        if (themeBridge != nullptr) { themeBridge->refresh(); }
-    });
-    if (themeBridge != nullptr) {
-        QObject::connect(themeBridge, &dish::chrome::ThemeBridge::systemAppearanceChanged, qApp,
-                         [&model, themeBridge]() {
-                             if (model.themeStore()->mode() == dish::source::ThemeMode::System) {
-                                 if (const auto pushed = themeBridge->lastSystemAppearance()) {
-                                     dish::ui::setActiveAppearance(*pushed,
-                                                                   dish::ui::activeHighContrast());
-                                 } else {
-                                     resolveStartupAppearance(model);
-                                 }
-                                 themeBridge->refresh();
+    appVm.setThemeAppliedSink([&themeBridge](bool) { themeBridge.refresh(); });
+    QObject::connect(&themeBridge, &dish::chrome::ThemeBridge::systemAppearanceChanged, &appVm,
+                     [&model, &themeBridge]() {
+                         if (model.themeStore()->mode() == dish::source::ThemeMode::System) {
+                             if (const auto pushed = themeBridge.lastSystemAppearance()) {
+                                 dish::ui::setActiveAppearance(*pushed,
+                                                               dish::ui::activeHighContrast());
+                             } else {
+                                 resolveStartupAppearance(model);
                              }
-                         });
-    }
+                             themeBridge.refresh();
+                         }
+                     });
 }
 
 } // namespace
@@ -372,8 +378,12 @@ int runQmlApp(dish::AppModel& model, const QmlLaunchOptions& options) {
         screen->media().setFrameWakeCallback(
             [] { dish::qml::ScreenVideoItem::notifyActiveItems(); });
     }
+    const auto resetMediaHooks = makeScopedExit([&model]() noexcept {
+        if (auto* screen = model.multiStream()) { screen->media().setFrameWakeCallback({}); }
+        dish::qml::ScreenVideoItem::setSharedExchange(nullptr);
+    });
 
-    // Declared before the engine so it outlives it.
+    // Declared before bridges and engine so appVm outlives both (H4).
     dish::qml::AppViewModel appVm(&model);
     appVm.setStartInBackground(options.startInBackground);
     appVm.setCliHandheldMode(options.handheldMode);
@@ -389,14 +399,19 @@ int runQmlApp(dish::AppModel& model, const QmlLaunchOptions& options) {
     }
 
     resolveStartupAppearance(model);
-    auto bridges = registerChromeSingletons();
+    dish::chrome::ThemeBridge themeBridge;
+    dish::chrome::TokensBridge tokensBridge;
+    registerChromeSingletons(themeBridge, tokensBridge);
     registerAppSingleton(appVm);
-    if (bridges.tokens != nullptr) {
-        bridges.tokens->setUiScaleOverride(appVm.uiScale());
-        QObject::connect(
-            &appVm, &dish::qml::AppViewModel::uiScaleChanged, bridges.tokens,
-            [&appVm, tokens = bridges.tokens]() { tokens->setUiScaleOverride(appVm.uiScale()); });
-    }
+    const auto resetAppHooks = makeScopedExit([&appVm]() {
+        appVm.setThemeAppliedSink({});
+        appVm.setExternalOpenSink({});
+        dish::chrome::AppViewModelForeign::setInstance(nullptr);
+    });
+    tokensBridge.setUiScaleOverride(appVm.uiScale());
+    QObject::connect(
+        &appVm, &dish::qml::AppViewModel::uiScaleChanged, &tokensBridge,
+        [&appVm, &tokensBridge]() { tokensBridge.setUiScaleOverride(appVm.uiScale()); });
 
     // DESK-EDGE-17 / DIV-LIN-05: pre-request 10-bit PQ surface format BEFORE
     // QPlatformWindow creation so live HDR10 <-> SDR toggles switch color
@@ -417,7 +432,7 @@ int runQmlApp(dish::AppModel& model, const QmlLaunchOptions& options) {
     auto artCache = model.multiStream() != nullptr ? model.multiStream()->artCache() : nullptr;
     engine.addImageProvider(QStringLiteral("dishart"),
                             new AppArtImageProvider(std::move(artCache)));
-    wireThemeRefresh(engine, model, appVm, bridges.theme);
+    wireThemeRefresh(engine, model, appVm, themeBridge);
     // A false return falls through to App.errorMessage (the QML toast channel).
     appVm.setExternalOpenSink([](const QString& url) { return dish::ui::openExternalUrl(url); });
 
