@@ -10,7 +10,7 @@
 #include "core/reducer/BatteryRouting.h"
 #include "JoystickMapping.h"
 #include "PumpWaiter.h"
-#include "SdlMotionConvert.h"
+#include "core/input/SdlMotionConvert.h"
 #include "Util/HostBattery.h"
 #include "source/system/ThreadPriority.h"
 
