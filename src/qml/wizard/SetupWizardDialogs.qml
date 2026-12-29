@@ -4,7 +4,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Dish.Kit as Kit
+import Dish.Chrome
+import "../kit" as Kit
 
 Item {
     id: dialogs

@@ -661,7 +661,10 @@ class QuickFlowSetup final : public QObject {
             {"SetupWizardFooter", "wizard/SetupWizardFooter.qml"},
             {"WizardInputPage", "wizard/WizardInputPage.qml"},
             {"WizardDestinationPage", "wizard/WizardDestinationPage.qml"},
+            {"WizardTypePage", "wizard/WizardTypePage.qml"},
             {"WizardSessionPage", "wizard/WizardSessionPage.qml"},
+            {"WizardFeelPage", "wizard/WizardFeelPage.qml"},
+            {"WizardReviewPage", "wizard/WizardReviewPage.qml"},
         });
         for (const QmlEntry& entry : kComponents) {
             qmlRegisterType(QUrl::fromLocalFile(base + QString::fromLatin1(entry.rel)),

@@ -32,7 +32,7 @@ Kit.Page {
         && page.connectionId.length > 0 && App.streamSettings.hasPcStreamOverrides(page.connectionId)
 
     ListModel { id: carriedModel }
-    ListModel { id: appsModel }
+    ListModel { id: pcAppsModel }
 
     readonly property bool isMoonlight: page.detail.exists && page.detail.kind === "moonlight"
     readonly property bool satelliteReversePairingActive: !page.isMoonlight
@@ -123,7 +123,7 @@ Kit.Page {
             const a = raw[i];
             rows.push({ appId: String(a.id || ""), appTitle: String(a.title || "") });
         }
-        page.syncModelByKey(appsModel, "appId", rows);
+        page.syncModelByKey(pcAppsModel, "appId", rows);
     }
 
     function refresh(includeApps) {
@@ -342,7 +342,7 @@ Kit.Page {
                 isMoonlight: page.isMoonlight
                 compactRows: page.compactRows
                 hasPcStreamOverrides: page.hasPcStreamOverrides
-                appsModel: appsModel
+                appsModel: pcAppsModel
                 shellApi: page.shellApi
             }
 

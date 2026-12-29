@@ -483,7 +483,7 @@ Kit.Page {
         id: customDialog
         onSubmitted: function (transport, pairingStarted) {
             if (transport === "moonlight" && !pairingStarted && page.shellApi) {
-                const hosts = App.connections.moonlightHosts();
+                const hosts = App.connections.moonlightHosts;
                 for (let i = hosts.length - 1; i >= 0; --i) {
                     if (!Boolean(hosts[i].paired)) {
                         page.shellApi.openMoonlightPairing(String(hosts[i].uuid || ""),

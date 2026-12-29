@@ -12,6 +12,7 @@
 #include "source/screen/WaylandVideoHints.h"
 
 #include <QGuiApplication>
+#include <QPointer>
 #include <QScreen>
 #include <QWindow>
 
@@ -454,9 +455,13 @@ void PlayViewModel::onBindingsMade(const QString&, const QString& pcName,
     n.severity = models::DishNotification::Severity::Info;
     n.message = message;
     n.actionLabel = tr("Undo");
-    deps_.notifications->postActionable(std::move(n), [this, ids = std::move(ids)] {
-        if (deps_.controller != nullptr) { deps_.controller->unbindPads(ids); }
-    });
+    deps_.notifications->postActionable(
+        std::move(n), [self = QPointer<PlayViewModel>(this), ids = std::move(ids)] {
+            auto* const s = self.data();
+            if (s != nullptr && s->deps_.controller != nullptr) {
+                s->deps_.controller->unbindPads(ids);
+            }
+        });
 }
 
 void PlayViewModel::onSoundEndedNotice(dish::screen::SoundEndNotice notice) {

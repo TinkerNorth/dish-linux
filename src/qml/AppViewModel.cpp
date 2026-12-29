@@ -446,9 +446,10 @@ void AppViewModel::prepareQuit() {
     }
     auto fired = std::make_shared<bool>(false);
     auto finish = [self = QPointer<AppViewModel>(this), fired]() {
-        if (*fired || self.isNull()) { return; }
+        auto* const s = self.data();
+        if (*fired || s == nullptr) { return; }
         *fired = true;
-        Q_EMIT self->quitReady();
+        Q_EMIT s->quitReady();
     };
     const bool dispatched = model_->multiStream()->shutdown(finish);
     if (dispatched) {

@@ -204,11 +204,16 @@ QString customAddressErrorText(net::CustomAddressError error, bool emptyHasMessa
     return {};
 }
 
-QVariantList projectMoonlightHosts(const std::vector<composer::ConnectionRow>& satRows,
-                                   const QList<models::DiscoveredServer>& satDiscovered,
-                                   const QList<source::moon::MoonlightRow>& moonRows,
-                                   const std::function<bool(const QString&)>& hasPersistedPairing) {
+namespace {
+
+std::vector<reducer::HostCandidate>
+collectHostCandidates(const std::vector<composer::ConnectionRow>& satRows,
+                      const QList<models::DiscoveredServer>& satDiscovered,
+                      const QList<source::moon::MoonlightRow>& moonRows,
+                      const std::function<bool(const QString&)>& hasPersistedPairing) {
     std::vector<reducer::HostCandidate> candidates;
+    candidates.reserve(satRows.size() + static_cast<std::size_t>(satDiscovered.size()) +
+                       static_cast<std::size_t>(moonRows.size()));
     for (const auto& r : satRows) {
         const QString id = QString::fromStdString(r.id);
         reducer::HostCandidate c;
@@ -238,6 +243,39 @@ QVariantList projectMoonlightHosts(const std::vector<composer::ConnectionRow>& s
         c.paired = row.paired;
         candidates.push_back(std::move(c));
     }
+    return candidates;
+}
+
+QVariantMap projectMoonlightHostRow(const source::moon::MoonlightRow& row) {
+    QVariantMap m;
+    m[QStringLiteral("uuid")] = row.uuid;
+    m[QStringLiteral("name")] = row.name;
+    m[QStringLiteral("address")] = row.address;
+    m[QStringLiteral("paired")] = row.paired;
+    m[QStringLiteral("discovered")] = row.discovered;
+    m[QStringLiteral("link")] = moonlightLinkToken(row.link);
+    m[QStringLiteral("trust")] = QString::fromLatin1(moonlight::hostTrustToken(row.trust));
+    m[QStringLiteral("phase")] = QString::fromLatin1(moonlight::hostPhaseToken(row.phase));
+    m[QStringLiteral("controllers")] = row.controllers;
+    m[QStringLiteral("appId")] = row.lastAppId;
+    m[QStringLiteral("appName")] = row.lastAppName;
+    m[QStringLiteral("lastAppName")] = row.lastAppName;
+    m[QStringLiteral("controllerType")] = row.controllerType;
+    m[QStringLiteral("vendor")] = row.vendor;
+    m[QStringLiteral("macAddress")] = row.macAddress;
+    m[QStringLiteral("tier")] =
+        tokens::tierToken(reducer::linkTierFor(reducer::ConnectionKind::Moonlight));
+    return m;
+}
+
+} // namespace
+
+QVariantList projectMoonlightHosts(const std::vector<composer::ConnectionRow>& satRows,
+                                   const QList<models::DiscoveredServer>& satDiscovered,
+                                   const QList<source::moon::MoonlightRow>& moonRows,
+                                   const std::function<bool(const QString&)>& hasPersistedPairing) {
+    const auto candidates =
+        collectHostCandidates(satRows, satDiscovered, moonRows, hasPersistedPairing);
     const auto deduped = reducer::deduplicateLanHosts(candidates);
     QSet<QString> suppressedMoonlightIds;
     for (const auto& group : deduped) {
@@ -251,25 +289,7 @@ QVariantList projectMoonlightHosts(const std::vector<composer::ConnectionRow>& s
     QVariantList out;
     for (const auto& row : moonRows) {
         if (suppressedMoonlightIds.contains(row.uuid)) { continue; }
-        QVariantMap m;
-        m[QStringLiteral("uuid")] = row.uuid;
-        m[QStringLiteral("name")] = row.name;
-        m[QStringLiteral("address")] = row.address;
-        m[QStringLiteral("paired")] = row.paired;
-        m[QStringLiteral("discovered")] = row.discovered;
-        m[QStringLiteral("link")] = moonlightLinkToken(row.link);
-        m[QStringLiteral("trust")] = QString::fromLatin1(moonlight::hostTrustToken(row.trust));
-        m[QStringLiteral("phase")] = QString::fromLatin1(moonlight::hostPhaseToken(row.phase));
-        m[QStringLiteral("controllers")] = row.controllers;
-        m[QStringLiteral("appId")] = row.lastAppId;
-        m[QStringLiteral("appName")] = row.lastAppName;
-        m[QStringLiteral("lastAppName")] = row.lastAppName;
-        m[QStringLiteral("controllerType")] = row.controllerType;
-        m[QStringLiteral("vendor")] = row.vendor;
-        m[QStringLiteral("macAddress")] = row.macAddress;
-        m[QStringLiteral("tier")] =
-            tokens::tierToken(reducer::linkTierFor(reducer::ConnectionKind::Moonlight));
-        out.append(m);
+        out.append(projectMoonlightHostRow(row));
     }
     return out;
 }

@@ -644,5 +644,19 @@ Item {
             App.testSetLightAppearance(false);
             Theme.refresh();
         }
+
+        function test_setup_wizard_loads_cleanly() {
+            App.testAddPairedPc("mid:den-1", "Den PC", "10.0.0.10");
+
+            const shell = createTemporaryObject(shellComponent, root);
+            verify(shell !== null);
+            waitForRendering(shell);
+
+            shell.openSetupWizard("");
+            tryVerify(function () { return shell.headerTitle === "Set up Dish"; });
+
+            shell.navigateBack();
+            tryVerify(function () { return shell.headerTitle !== "Set up Dish"; });
+        }
     }
 }
