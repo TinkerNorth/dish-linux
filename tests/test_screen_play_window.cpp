@@ -720,6 +720,16 @@ TEST_CASE("D-94 ScreenSessionManager lifecycle: open, raise, minimize-wake, clos
         CHECK(dispatched);
         CHECK_FALSE(mgr.playSurfaceOpen());
         REQUIRE(dish::test::spinFor([&] { return quitDone; }, 5000));
+
+        // Regression: destroying MultiStreamController directly while a stream,
+        // picture wake hold, and sleep-resume wait are active (without calling
+        // shutdown() explicitly) must complete cleanly with zero UBSan/ASan UB.
+        mgr.showScreenHere(pcId);
+        REQUIRE(dish::test::spinFor([&] { return mgr.playSurfaceOpen(); }, 5000));
+        mgr.setPlaySurfaceVisible(true);
+        mgr.notifyFrameReceivedForTest();
+        CHECK(mgr.screenPictureAwake().value());
+        mgr.enterSleepResumeWaitForTest(pcId, QStringLiteral("desktop"));
     }
 
     rig.wifi->disconnect(pcId);

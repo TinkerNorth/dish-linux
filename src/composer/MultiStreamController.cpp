@@ -101,16 +101,7 @@ MultiStreamController::MultiStreamController(net::WifiConnectionManager* wifi,
                                              input::GamepadInputProcessor* processor,
                                              source::nav::GamepadNavBridge* gamepadNav)
     : QObject(parent), wifi_(wifi), priority_(priority), moonlight_(moonlight),
-      hooks_(std::move(hooks)), media_(wifi, priority,
-                                       MediaPipelineSupervisor::Callbacks{
-                                           [this](const QString& id) { return pcDisplayName(id); },
-                                           [this]() { return playSurfaceOpen(); },
-                                           hooks_.raiseWindow,
-                                       },
-                                       this),
-      settings_(wifi, quickSettings, &media_.videoCapabilities(), this),
-      library_(wifi, moonlight, this),
-      input_(wifi, moonlight, media_.frameExchange(), processor, gamepadNav, this),
+      hooks_(std::move(hooks)),
       power_(
           wifi, moonlight,
           PowerLifecycleBridge::Callbacks{
@@ -158,7 +149,17 @@ MultiStreamController::MultiStreamController(net::WifiConnectionManager* wifi,
               [this](const QString& uuid, const QString& appId) { playMoonlightApp(uuid, appId); },
               []() { return uiAcceptLanguage(); },
           },
-          this) {
+          this),
+      media_(wifi, priority,
+             MediaPipelineSupervisor::Callbacks{
+                 [this](const QString& id) { return pcDisplayName(id); },
+                 [this]() { return playSurfaceOpen(); },
+                 hooks_.raiseWindow,
+             },
+             this),
+      settings_(wifi, quickSettings, &media_.videoCapabilities(), this),
+      library_(wifi, moonlight, this),
+      input_(wifi, moonlight, media_.frameExchange(), processor, gamepadNav, this) {
     input_.setTargetResolver([this]() {
         InputOwnershipCoordinator::ActiveTarget t;
         t.isMoonlight = isMoonlightPlayOpen();
@@ -266,7 +267,17 @@ MultiStreamController::MultiStreamController(net::WifiConnectionManager* wifi,
     housekeepingTimer_.start();
 }
 
-MultiStreamController::~MultiStreamController() { shutdown(); }
+MultiStreamController::~MultiStreamController() {
+    housekeepingTimer_.stop();
+    shutdown();
+    // Tear down active media & detach all sibling-to-parent callbacks while
+    // every member is still alive so reverse member destruction can never
+    // invoke a callback on an already-destroyed sibling (e.g. power_).
+    media_.stopActiveStream(true);
+    media_.clearCallbacks();
+    input_.setTargetResolver({});
+    power_.clearCallbacks();
+}
 
 bool MultiStreamController::shutdown(std::function<void()> onDispatchedDone) {
     pendingSoundEndNotice_ = dish::screen::SoundEndNotice::None;

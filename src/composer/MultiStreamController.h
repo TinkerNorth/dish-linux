@@ -441,12 +441,9 @@ class MultiStreamController : public QObject {
     source::moon::MoonlightManager* moonlight_ = nullptr;
     HostHooks hooks_;
 
-    MediaPipelineSupervisor media_;
-    AudioVideoSettingsController settings_;
-    AppLibraryCoordinator library_;
-    InputOwnershipCoordinator input_;
-    PowerLifecycleBridge power_;
-
+    // Plain state and power_ outlive media_ / settings_ / library_ / input_ so
+    // reverse member destruction never tears down state referenced by media_ or
+    // its siblings before they finish stopping.
     QHash<QString, PcRecord> records_;
     QString activeMoonlightHostUuid_;
     QString activeMoonlightAppId_;
@@ -455,6 +452,12 @@ class MultiStreamController : public QObject {
     bool mainWindowVisible_ = true;
     dish::screen::SoundEndNotice pendingSoundEndNotice_ = dish::screen::SoundEndNotice::None;
     std::int64_t pendingSoundEndAtMs_ = 0;
+
+    PowerLifecycleBridge power_;
+    MediaPipelineSupervisor media_;
+    AudioVideoSettingsController settings_;
+    AppLibraryCoordinator library_;
+    InputOwnershipCoordinator input_;
 
     QTimer housekeepingTimer_;
 };

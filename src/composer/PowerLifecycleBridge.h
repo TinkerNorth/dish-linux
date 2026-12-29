@@ -63,6 +63,9 @@ class PowerLifecycleBridge : public QObject {
     PowerLifecycleBridge(const PowerLifecycleBridge&) = delete;
     PowerLifecycleBridge& operator=(const PowerLifecycleBridge&) = delete;
 
+    // Detaches parent-owned callbacks during owner teardown.
+    void clearCallbacks() noexcept { callbacks_ = {}; }
+
     // D-100 Sleep/Resume.
     void prepareForSleep();
     void resumeFromSleep();

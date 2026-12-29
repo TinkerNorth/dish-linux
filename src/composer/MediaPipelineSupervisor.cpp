@@ -102,6 +102,8 @@ MediaPipelineSupervisor::MediaPipelineSupervisor(net::WifiConnectionManager* wif
 }
 
 MediaPipelineSupervisor::~MediaPipelineSupervisor() {
+    statsTimer_.stop();
+    callbacks_ = {};
     stopActiveStream(true);
     frameExchange_.setNotifyEventFd(-1);
     frameNotifier_.reset();

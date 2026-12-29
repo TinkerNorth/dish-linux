@@ -122,6 +122,10 @@ class MediaPipelineSupervisor : public QObject {
     MediaPipelineSupervisor(const MediaPipelineSupervisor&) = delete;
     MediaPipelineSupervisor& operator=(const MediaPipelineSupervisor&) = delete;
 
+    // Detaches parent-owned callbacks during owner teardown so destructor paths
+    // can never invoke callbacks into partially-destroyed sibling members.
+    void clearCallbacks() noexcept { callbacks_ = {}; }
+
     source::screen::VideoFrameExchange* frameExchange() noexcept { return &frameExchange_; }
     const source::screen::VideoFrameExchange* frameExchange() const noexcept {
         return &frameExchange_;
