@@ -3,6 +3,7 @@
 
 #include "source/notification/DesktopNotifier.h"
 
+#include "Util/LocalizedCopy.h"
 #include "Util/Sandbox.h"
 
 #include <QDBusArgument>
@@ -111,7 +112,7 @@ void FreedesktopNotifier::notifyViaPortal(const QString& summary, const QString&
     lastPortalNotificationId_ = QLatin1String(kPortalNotificationId);
 
     QVariantMap button;
-    button.insert(QStringLiteral("label"), tr("Show Dish"));
+    button.insert(QStringLiteral("label"), util::localizedCopy(util::CopyKey::ShowDish));
     button.insert(QStringLiteral("action"), QLatin1String(kShowAction));
     const QList<QVariantMap> buttons{button};
 
@@ -146,7 +147,7 @@ void FreedesktopNotifier::notifyViaFreedesktop(const QString& summary, const QSt
     QDBusMessage call =
         QDBusMessage::createMethodCall(QLatin1String(kFdoService), QLatin1String(kFdoPath),
                                        QLatin1String(kFdoInterface), QStringLiteral("Notify"));
-    const QString showLabel = tr("Show Dish");
+    const QString showLabel = util::localizedCopy(util::CopyKey::ShowDish);
     const QStringList actions{QLatin1String(kDefaultAction), showLabel, QLatin1String(kShowAction),
                               showLabel};
     QVariantMap hints;

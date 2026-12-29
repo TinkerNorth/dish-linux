@@ -3340,17 +3340,6 @@
     </message>
 </context>
 <context>
-    <name>FeatureSettings</name>
-    <message>
-        <source>Off</source>
-        <translation>Off</translation>
-    </message>
-    <message>
-        <source>Follow game</source>
-        <translation>Follow game</translation>
-    </message>
-</context>
-<context>
     <name>HandheldPromptBar</name>
     <message>
         <source>Select</source>
@@ -6776,17 +6765,6 @@
     </message>
 </context>
 <context>
-    <name>ScreenMpris</name>
-    <message>
-        <source>Dish</source>
-        <translation>Dish</translation>
-    </message>
-    <message>
-        <source>PC sound</source>
-        <translation>PC sound</translation>
-    </message>
-</context>
-<context>
     <name>ScreenPlayWindow</name>
     <message>
         <source>PC</source>
@@ -8856,195 +8834,6 @@
     </message>
 </context>
 <context>
-    <name>dish::AppModel</name>
-    <message>
-        <source>The Moonlight session ended.</source>
-        <translation>The Moonlight session ended.</translation>
-    </message>
-    <message>
-        <source>That connection is no longer saved.</source>
-        <translation>That connection is no longer saved.</translation>
-    </message>
-    <message>
-        <source>Controller</source>
-        <translation>Controller</translation>
-    </message>
-    <message>
-        <source>The satellite wouldn’t accept that controller. Binding undone.</source>
-        <translation>The satellite wouldn’t accept that controller. Binding undone.</translation>
-    </message>
-    <message>
-        <source>That PC is already running an app. Stop it on the PC, then try again.</source>
-        <translation>That PC is already running an app. Stop it on the PC, then try again.</translation>
-    </message>
-    <message>
-        <source>Couldn’t switch %1 to Direct mode. Keeping it on Standard.</source>
-        <translation>Couldn’t switch %1 to Direct mode. Keeping it on Standard.</translation>
-    </message>
-    <message>
-        <source>%1 needs to be unplugged and reconnected.</source>
-        <translation>%1 needs to be unplugged and reconnected.</translation>
-    </message>
-    <message>
-        <source>%1 stayed on Direct mode.</source>
-        <translation>%1 stayed on Direct mode.</translation>
-    </message>
-    <message>
-        <source>Couldn’t return %1 to Standard mode.</source>
-        <translation>Couldn’t return %1 to Standard mode.</translation>
-    </message>
-    <message>
-        <source>This Steam Deck&apos;s controls</source>
-        <translation>This Steam Deck&apos;s controls</translation>
-    </message>
-    <message>
-        <source>Built-in controls</source>
-        <translation>Built-in controls</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>Auto</translation>
-    </message>
-    <message>
-        <source>PlayStation</source>
-        <translation>PlayStation</translation>
-    </message>
-    <message>
-        <source>Nintendo</source>
-        <translation>Nintendo</translation>
-    </message>
-    <message>
-        <source>Xbox</source>
-        <translation>Xbox</translation>
-    </message>
-    <message>
-        <source>Controller disconnected. Its binding was removed.</source>
-        <translation>Controller disconnected. Its binding was removed.</translation>
-    </message>
-    <message>
-        <source>Controller disconnected. Unbound from %1.</source>
-        <translation>Controller disconnected. Unbound from %1.</translation>
-    </message>
-</context>
-<context>
-    <name>dish::net::PairingOutcome</name>
-    <message>
-        <source>Server unreachable</source>
-        <translation>Server unreachable</translation>
-    </message>
-</context>
-<context>
-    <name>dish::net::WifiConnectionManager</name>
-    <message>
-        <source>Server unreachable. Check it&apos;s powered on and on the same Wi-Fi.</source>
-        <translation>Server unreachable. Check it&apos;s powered on and on the same Wi-Fi.</translation>
-    </message>
-    <message>
-        <source>That machine is reachable, but no satellite is listening on it. Start Satellite there, then try again.</source>
-        <translation>That machine is reachable, but no satellite is listening on it. Start Satellite there, then try again.</translation>
-    </message>
-    <message>
-        <source>The satellite stopped responding. It may have gone to sleep or left the network.</source>
-        <translation>The satellite stopped responding. It may have gone to sleep or left the network.</translation>
-    </message>
-    <message>
-        <source>Could not set up a secure connection to the satellite.</source>
-        <translation>Could not set up a secure connection to the satellite.</translation>
-    </message>
-    <message>
-        <source>The satellite accepted, but the controller link would not open. Try again.</source>
-        <translation>The satellite accepted, but the controller link would not open. Try again.</translation>
-    </message>
-    <message>
-        <source>This satellite&apos;s address is IPv6, and a satellite can only be reached over IPv4.</source>
-        <translation>This satellite&apos;s address is IPv6, and a satellite can only be reached over IPv4.</translation>
-    </message>
-    <message>
-        <source>This satellite no longer recognizes this device. Re-pair needed.</source>
-        <translation>This satellite no longer recognizes this device. Re-pair needed.</translation>
-    </message>
-    <message>
-        <source>This app and the satellite speak different protocol versions.</source>
-        <translation>This app and the satellite speak different protocol versions.</translation>
-    </message>
-    <message>
-        <source>This satellite needs a newer version of Dish. Update the app and retry.</source>
-        <translation>This satellite needs a newer version of Dish. Update the app and retry.</translation>
-    </message>
-    <message>
-        <source>This satellite is too old for this version of Dish. Update the satellite.</source>
-        <translation>This satellite is too old for this version of Dish. Update the satellite.</translation>
-    </message>
-    <message>
-        <source>This satellite&apos;s security identity changed. If it was reinstalled, forget it here and pair again.</source>
-        <translation>This satellite&apos;s security identity changed. If it was reinstalled, forget it here and pair again.</translation>
-    </message>
-    <message>
-        <source>That PIN wasn&apos;t accepted. Check the code on the satellite and try again.</source>
-        <translation>That PIN wasn&apos;t accepted. Check the code on the satellite and try again.</translation>
-    </message>
-    <message>
-        <source>The satellite hasn&apos;t confirmed pairing yet. Try again in a moment.</source>
-        <translation>The satellite hasn&apos;t confirmed pairing yet. Try again in a moment.</translation>
-    </message>
-    <message>
-        <source>The satellite declined this device. Pairing was not approved.</source>
-        <translation>The satellite declined this device. Pairing was not approved.</translation>
-    </message>
-    <message>
-        <source>Timed out waiting for approval on the satellite. Try again.</source>
-        <translation>Timed out waiting for approval on the satellite. Try again.</translation>
-    </message>
-    <message>
-        <source>Refusing to connect to a non-local address (%1).</source>
-        <translation>Refusing to connect to a non-local address (%1).</translation>
-    </message>
-    <message>
-        <source>%1 resolved only to IPv6, and a satellite can only be reached over IPv4.</source>
-        <translation>%1 resolved only to IPv6, and a satellite can only be reached over IPv4.</translation>
-    </message>
-    <message>
-        <source>Could not resolve %1. Check the hostname and your network.</source>
-        <translation>Could not resolve %1. Check the hostname and your network.</translation>
-    </message>
-    <message>
-        <source>That connection is no longer saved.</source>
-        <translation>That connection is no longer saved.</translation>
-    </message>
-    <message>
-        <source>Another saved connection already uses that address.</source>
-        <translation>Another saved connection already uses that address.</translation>
-    </message>
-    <message>
-        <source>Another saved PC already uses a different security certificate at that address.</source>
-        <translation>Another saved PC already uses a different security certificate at that address.</translation>
-    </message>
-    <message>
-        <source>Too many pairing attempts. Generate a new code on the PC in %1 s.</source>
-        <translation>Too many pairing attempts. Generate a new code on the PC in %1 s.</translation>
-    </message>
-    <message>
-        <source>Too many pairing attempts. Generate a new code on the PC.</source>
-        <translation>Too many pairing attempts. Generate a new code on the PC.</translation>
-    </message>
-    <message>
-        <source>Open Pair a device on the PC first, or enter the PC&apos;s PIN.</source>
-        <translation>Open Pair a device on the PC first, or enter the PC&apos;s PIN.</translation>
-    </message>
-    <message>
-        <source>Too many pairing requests. Wait %1 s, then try again.</source>
-        <translation>Too many pairing requests. Wait %1 s, then try again.</translation>
-    </message>
-    <message>
-        <source>Too many pairing requests. Wait a moment, then try again.</source>
-        <translation>Too many pairing requests. Wait a moment, then try again.</translation>
-    </message>
-    <message>
-        <source>Disconnected on %1.</source>
-        <translation>Disconnected on %1.</translation>
-    </message>
-</context>
-<context>
     <name>dish::qml::AppViewModel</name>
     <message>
         <source>No connections yet</source>
@@ -9469,31 +9258,24 @@
     </message>
 </context>
 <context>
-    <name>dish::source::FreedesktopNotifier</name>
+    <name>dish::ui::DesktopShellCopy</name>
     <message>
-        <source>Show Dish</source>
-        <translation>Show Dish</translation>
-    </message>
-</context>
-<context>
-    <name>dish::source::StatusNotifierTrayIcon</name>
-    <message>
-        <source>Idle</source>
-        <translation>Idle</translation>
+        <source>Dish is still running</source>
+        <translation>Dish is still running</translation>
     </message>
     <message>
-        <source>Show Dish</source>
-        <translation>Show Dish</translation>
+        <source>Controllers keep streaming. Quit from the tray icon.</source>
+        <translation>Controllers keep streaming. Quit from the tray icon.</translation>
     </message>
     <message>
-        <source>Quit</source>
-        <translation>Quit</translation>
+        <source>Start Dish in the background when you sign in so controllers can stream without opening the window.</source>
+        <translation>Start Dish in the background when you sign in so controllers can stream without opening the window.</translation>
     </message>
     <message numerus="yes">
-        <source>%n PC(s) need attention</source>
+        <source>Streaming · %n controller(s)</source>
         <translation>
-            <numerusform>%n PC needs attention</numerusform>
-            <numerusform>%n PCs need attention</numerusform>
+            <numerusform>Streaming · %n controller</numerusform>
+            <numerusform>Streaming · %n controllers</numerusform>
         </translation>
     </message>
     <message>
@@ -9507,11 +9289,255 @@
             <numerusform>%n PCs online</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Running in background</source>
+        <translation>Running in background</translation>
+    </message>
+    <message>
+        <source>Server unreachable</source>
+        <translation>Server unreachable</translation>
+    </message>
+    <message>
+        <source>Server unreachable. Check it&apos;s powered on and on the same Wi-Fi.</source>
+        <translation>Server unreachable. Check it&apos;s powered on and on the same Wi-Fi.</translation>
+    </message>
+    <message>
+        <source>That machine is reachable, but no satellite is listening on it. Start Satellite there, then try again.</source>
+        <translation>That machine is reachable, but no satellite is listening on it. Start Satellite there, then try again.</translation>
+    </message>
+    <message>
+        <source>The satellite stopped responding. It may have gone to sleep or left the network.</source>
+        <translation>The satellite stopped responding. It may have gone to sleep or left the network.</translation>
+    </message>
+    <message>
+        <source>Could not set up a secure connection to the satellite.</source>
+        <translation>Could not set up a secure connection to the satellite.</translation>
+    </message>
+    <message>
+        <source>The satellite accepted, but the controller link would not open. Try again.</source>
+        <translation>The satellite accepted, but the controller link would not open. Try again.</translation>
+    </message>
+    <message>
+        <source>This satellite&apos;s address is IPv6, and a satellite can only be reached over IPv4.</source>
+        <translation>This satellite&apos;s address is IPv6, and a satellite can only be reached over IPv4.</translation>
+    </message>
+    <message>
+        <source>This satellite no longer recognizes this device. Re-pair needed.</source>
+        <translation>This satellite no longer recognizes this device. Re-pair needed.</translation>
+    </message>
+    <message>
+        <source>This app and the satellite speak different protocol versions.</source>
+        <translation>This app and the satellite speak different protocol versions.</translation>
+    </message>
+    <message>
+        <source>This satellite needs a newer version of Dish. Update the app and retry.</source>
+        <translation>This satellite needs a newer version of Dish. Update the app and retry.</translation>
+    </message>
+    <message>
+        <source>This satellite is too old for this version of Dish. Update the satellite.</source>
+        <translation>This satellite is too old for this version of Dish. Update the satellite.</translation>
+    </message>
+    <message>
+        <source>This satellite&apos;s security identity changed. If it was reinstalled, forget it here and pair again.</source>
+        <translation>This satellite&apos;s security identity changed. If it was reinstalled, forget it here and pair again.</translation>
+    </message>
+    <message>
+        <source>That PIN wasn&apos;t accepted. Check the code on the satellite and try again.</source>
+        <translation>That PIN wasn&apos;t accepted. Check the code on the satellite and try again.</translation>
+    </message>
+    <message>
+        <source>The satellite hasn&apos;t confirmed pairing yet. Try again in a moment.</source>
+        <translation>The satellite hasn&apos;t confirmed pairing yet. Try again in a moment.</translation>
+    </message>
+    <message>
+        <source>The satellite declined this device. Pairing was not approved.</source>
+        <translation>The satellite declined this device. Pairing was not approved.</translation>
+    </message>
+    <message>
+        <source>Timed out waiting for approval on the satellite. Try again.</source>
+        <translation>Timed out waiting for approval on the satellite. Try again.</translation>
+    </message>
+    <message>
+        <source>Refusing to connect to a non-local address (%1).</source>
+        <translation>Refusing to connect to a non-local address (%1).</translation>
+    </message>
+    <message>
+        <source>%1 resolved only to IPv6, and a satellite can only be reached over IPv4.</source>
+        <translation>%1 resolved only to IPv6, and a satellite can only be reached over IPv4.</translation>
+    </message>
+    <message>
+        <source>Could not resolve %1. Check the hostname and your network.</source>
+        <translation>Could not resolve %1. Check the hostname and your network.</translation>
+    </message>
+    <message>
+        <source>That connection is no longer saved.</source>
+        <translation>That connection is no longer saved.</translation>
+    </message>
+    <message>
+        <source>Another saved connection already uses that address.</source>
+        <translation>Another saved connection already uses that address.</translation>
+    </message>
+    <message>
+        <source>Another saved PC already uses a different security certificate at that address.</source>
+        <translation>Another saved PC already uses a different security certificate at that address.</translation>
+    </message>
+    <message>
+        <source>Too many pairing attempts. Generate a new code on the PC in %1 s.</source>
+        <translation>Too many pairing attempts. Generate a new code on the PC in %1 s.</translation>
+    </message>
+    <message>
+        <source>Too many pairing attempts. Generate a new code on the PC.</source>
+        <translation>Too many pairing attempts. Generate a new code on the PC.</translation>
+    </message>
+    <message>
+        <source>Open Pair a device on the PC first, or enter the PC&apos;s PIN.</source>
+        <translation>Open Pair a device on the PC first, or enter the PC&apos;s PIN.</translation>
+    </message>
+    <message>
+        <source>Too many pairing requests. Wait %1 s, then try again.</source>
+        <translation>Too many pairing requests. Wait %1 s, then try again.</translation>
+    </message>
+    <message>
+        <source>Too many pairing requests. Wait a moment, then try again.</source>
+        <translation>Too many pairing requests. Wait a moment, then try again.</translation>
+    </message>
+    <message>
+        <source>Disconnected on %1.</source>
+        <translation>Disconnected on %1.</translation>
+    </message>
+    <message>
+        <source>The Moonlight session ended.</source>
+        <translation>The Moonlight session ended.</translation>
+    </message>
+    <message>
+        <source>Controller</source>
+        <translation>Controller</translation>
+    </message>
+    <message>
+        <source>The satellite wouldn’t accept that controller. Binding undone.</source>
+        <translation>The satellite wouldn’t accept that controller. Binding undone.</translation>
+    </message>
+    <message>
+        <source>That PC is already running an app. Stop it on the PC, then try again.</source>
+        <translation>That PC is already running an app. Stop it on the PC, then try again.</translation>
+    </message>
+    <message>
+        <source>Couldn’t switch %1 to Direct mode. Keeping it on Standard.</source>
+        <translation>Couldn’t switch %1 to Direct mode. Keeping it on Standard.</translation>
+    </message>
+    <message>
+        <source>%1 needs to be unplugged and reconnected.</source>
+        <translation>%1 needs to be unplugged and reconnected.</translation>
+    </message>
+    <message>
+        <source>%1 stayed on Direct mode.</source>
+        <translation>%1 stayed on Direct mode.</translation>
+    </message>
+    <message>
+        <source>Couldn’t return %1 to Standard mode.</source>
+        <translation>Couldn’t return %1 to Standard mode.</translation>
+    </message>
+    <message>
+        <source>This Steam Deck&apos;s controls</source>
+        <translation>This Steam Deck&apos;s controls</translation>
+    </message>
+    <message>
+        <source>Built-in controls</source>
+        <translation>Built-in controls</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>PlayStation</source>
+        <translation>PlayStation</translation>
+    </message>
+    <message>
+        <source>Nintendo</source>
+        <translation>Nintendo</translation>
+    </message>
+    <message>
+        <source>Xbox</source>
+        <translation>Xbox</translation>
+    </message>
+    <message>
+        <source>Controller disconnected. Its binding was removed.</source>
+        <translation>Controller disconnected. Its binding was removed.</translation>
+    </message>
+    <message>
+        <source>Controller disconnected. Unbound from %1.</source>
+        <translation>Controller disconnected. Unbound from %1.</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Off</translation>
+    </message>
+    <message>
+        <source>Follow game</source>
+        <translation>Follow game</translation>
+    </message>
+    <message>
+        <source>Enter an address or hostname.</source>
+        <translation>Enter an address or hostname.</translation>
+    </message>
+    <message>
+        <source>Show Dish</source>
+        <translation>Show Dish</translation>
+    </message>
+    <message>
+        <source>Dish</source>
+        <translation>Dish</translation>
+    </message>
+    <message>
+        <source>PC sound</source>
+        <translation>PC sound</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Light</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Dark</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>System</translation>
+    </message>
+    <message>
+        <source>No local Steam profile was found.</source>
+        <translation>No local Steam profile was found.</translation>
+    </message>
+    <message>
+        <source>Dish shortcut updated. Restart Steam to see changes in Gaming Mode.</source>
+        <translation>Dish shortcut updated. Restart Steam to see changes in Gaming Mode.</translation>
+    </message>
+    <message>
+        <source>Dish added to Steam. Restart Steam to launch it from Gaming Mode.</source>
+        <translation>Dish added to Steam. Restart Steam to launch it from Gaming Mode.</translation>
+    </message>
+    <message>
+        <source>Couldn’t write to Steam’s shortcuts file.</source>
+        <translation>Couldn’t write to Steam’s shortcuts file.</translation>
+    </message>
+    <message>
+        <source>Flatpak sandbox blocked Steam access. Run: flatpak override --user --filesystem=xdg-data/Steam:rw com.tinkernorth.Dish</source>
+        <translation>Flatpak sandbox blocked Steam access. Run: flatpak override --user --filesystem=xdg-data/Steam:rw com.tinkernorth.Dish</translation>
+    </message>
+    <message>
+        <source>Idle</source>
+        <translation>Idle</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>Quit</translation>
+    </message>
     <message numerus="yes">
-        <source>Streaming · %n controller(s)</source>
+        <source>%n PC(s) need attention</source>
         <translation>
-            <numerusform>Streaming · %n controller</numerusform>
-            <numerusform>Streaming · %n controllers</numerusform>
+            <numerusform>%n PC needs attention</numerusform>
+            <numerusform>%n PCs need attention</numerusform>
         </translation>
     </message>
     <message>
@@ -9552,96 +9578,6 @@
             <numerusform>Streaming %n controller</numerusform>
             <numerusform>Streaming %n controllers</numerusform>
         </translation>
-    </message>
-</context>
-<context>
-    <name>dish::source::ThemePreferenceStore</name>
-    <message>
-        <source>Light</source>
-        <translation>Light</translation>
-    </message>
-    <message>
-        <source>Dark</source>
-        <translation>Dark</translation>
-    </message>
-    <message>
-        <source>System</source>
-        <translation>System</translation>
-    </message>
-</context>
-<context>
-    <name>dish::source::moon::MoonlightManager</name>
-    <message>
-        <source>That connection is no longer saved.</source>
-        <translation>That connection is no longer saved.</translation>
-    </message>
-    <message>
-        <source>Enter an address or hostname.</source>
-        <translation>Enter an address or hostname.</translation>
-    </message>
-    <message>
-        <source>Another saved connection already uses that address.</source>
-        <translation>Another saved connection already uses that address.</translation>
-    </message>
-</context>
-<context>
-    <name>dish::source::system::SteamShortcutInstaller</name>
-    <message>
-        <source>No local Steam profile was found.</source>
-        <translation>No local Steam profile was found.</translation>
-    </message>
-    <message>
-        <source>Dish shortcut updated. Restart Steam to see changes in Gaming Mode.</source>
-        <translation>Dish shortcut updated. Restart Steam to see changes in Gaming Mode.</translation>
-    </message>
-    <message>
-        <source>Dish added to Steam. Restart Steam to launch it from Gaming Mode.</source>
-        <translation>Dish added to Steam. Restart Steam to launch it from Gaming Mode.</translation>
-    </message>
-    <message>
-        <source>Couldn’t write to Steam’s shortcuts file.</source>
-        <translation>Couldn’t write to Steam’s shortcuts file.</translation>
-    </message>
-    <message>
-        <source>Flatpak sandbox blocked Steam access. Run: flatpak override --user --filesystem=xdg-data/Steam:rw com.tinkernorth.Dish</source>
-        <translation>Flatpak sandbox blocked Steam access. Run: flatpak override --user --filesystem=xdg-data/Steam:rw com.tinkernorth.Dish</translation>
-    </message>
-</context>
-<context>
-    <name>dish::ui::DesktopShellCopy</name>
-    <message>
-        <source>Dish is still running</source>
-        <translation>Dish is still running</translation>
-    </message>
-    <message>
-        <source>Controllers keep streaming. Quit from the tray icon.</source>
-        <translation>Controllers keep streaming. Quit from the tray icon.</translation>
-    </message>
-    <message>
-        <source>Start Dish in the background when you sign in so controllers can stream without opening the window.</source>
-        <translation>Start Dish in the background when you sign in so controllers can stream without opening the window.</translation>
-    </message>
-    <message numerus="yes">
-        <source>Streaming · %n controller(s)</source>
-        <translation>
-            <numerusform>Streaming · %n controller</numerusform>
-            <numerusform>Streaming · %n controllers</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Sound on %1</source>
-        <translation>Sound on %1</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n PC(s) online</source>
-        <translation>
-            <numerusform>%n PC online</numerusform>
-            <numerusform>%n PCs online</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Running in background</source>
-        <translation>Running in background</translation>
     </message>
 </context>
 </TS>

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+#include "Util/LocalizedCopy.h"
 #include "app/FeatureSettings.h"
 #include "repository/AppSettings.h"
 
-#include <QCoreApplication>
 #include <QStringList>
 #include <QVariant>
 
@@ -47,11 +47,11 @@ LightbarMode lightbarModeFromKey(const QString& key) {
 QString lightbarModeLabel(LightbarMode mode) {
     switch (mode) {
     case LightbarMode::Off:
-        return QCoreApplication::translate("FeatureSettings", "Off");
+        return util::localizedCopy(util::CopyKey::LightbarOff);
     case LightbarMode::FollowGame:
         break;
     }
-    return QCoreApplication::translate("FeatureSettings", "Follow game");
+    return util::localizedCopy(util::CopyKey::LightbarFollowGame);
 }
 
 FeatureSettings::FeatureSettings(QObject* parent)

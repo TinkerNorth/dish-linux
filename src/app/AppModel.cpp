@@ -222,7 +222,7 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
     QObject::connect(wifi_.get(), &net::WifiConnectionManager::slotRegistrationFailed, this,
                      [this](const QString&) {
                          emit errorMessage(
-                             tr("The satellite wouldn’t accept that controller. Binding undone."));
+                             util::localizedCopy(util::CopyKey::SatelliteRejectedController));
                      });
     // The toast for this already fires from onWifiEvent; this is the typed edge
     // the pairing sheet needs to stay open and mark the field inline.
@@ -313,16 +313,15 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
                              bindMoonlightSlot(slotId, uuid);
                          }
                      });
-    QObject::connect(moonlight_.get(), &source::moon::MoonlightManager::sessionFailed, this,
-                     [this](const QString&, const QString& reasonToken) {
-                         if (reasonToken == QLatin1String("appAlreadyRunning")) {
-                             emit errorMessage(
-                                 tr("That PC is already running an app. Stop it on the PC, "
-                                    "then try again."));
-                             return;
-                         }
-                         emit errorMessage(tr("The Moonlight session ended."));
-                     });
+    QObject::connect(
+        moonlight_.get(), &source::moon::MoonlightManager::sessionFailed, this,
+        [this](const QString&, const QString& reasonToken) {
+            if (reasonToken == QLatin1String("appAlreadyRunning")) {
+                emit errorMessage(util::localizedCopy(util::CopyKey::MoonlightAppAlreadyRunning));
+                return;
+            }
+            emit errorMessage(util::localizedCopy(util::CopyKey::MoonlightSessionEnded));
+        });
     // Host->local actuation, on the session's control stream thread, through the router the
     // satellite feedback takes: it resolves the host's controller number to the pad bound to it.
     // The session has already mapped the wire's low/high onto the pad's motors and mixed the
@@ -851,7 +850,7 @@ void AppModel::forgetMoonlightHost(const QString& hostUuid) {
 
 QString AppModel::updateMoonlightHostAddress(const QString& hostUuid, const QString& address,
                                              int httpPort, const QString& name) {
-    if (hostUuid.isEmpty()) { return tr("That connection is no longer saved."); }
+    if (hostUuid.isEmpty()) { return util::localizedCopy(util::CopyKey::ConnectionNoLongerSaved); }
     if (const QString err = moonlight_->validateHostAddressUpdate(hostUuid, address, httpPort);
         !err.isEmpty()) {
         return err;
@@ -1117,20 +1116,21 @@ void AppModel::onWifiEvent(const net::ConnectionEvent& evt) {
 
 void AppModel::onUsbNotice(const reducer::UsbController& c, reducer::UsbNotice notice) {
     // Fall back to a generic noun when the FSM controller has no name yet.
-    const QString name = c.name.empty() ? tr("Controller") : QString::fromStdString(c.name);
+    const QString name = c.name.empty() ? util::localizedCopy(util::CopyKey::GenericController)
+                                        : QString::fromStdString(c.name);
     QString msg;
     switch (notice) {
     case reducer::UsbNotice::SwitchToDirectFailed:
-        msg = tr("Couldn’t switch %1 to Direct mode. Keeping it on Standard.").arg(name);
+        msg = util::localizedCopy(util::CopyKey::UsbSwitchToDirectFailed, name);
         break;
     case reducer::UsbNotice::NeedsReplug:
-        msg = tr("%1 needs to be unplugged and reconnected.").arg(name);
+        msg = util::localizedCopy(util::CopyKey::UsbNeedsReplug, name);
         break;
     case reducer::UsbNotice::RolledBackToDirect:
-        msg = tr("%1 stayed on Direct mode.").arg(name);
+        msg = util::localizedCopy(util::CopyKey::UsbStayedOnDirect, name);
         break;
     case reducer::UsbNotice::RestoreFailed:
-        msg = tr("Couldn’t return %1 to Standard mode.").arg(name);
+        msg = util::localizedCopy(util::CopyKey::UsbRestoreToStandardFailed, name);
         break;
     }
     if (!msg.isEmpty()) { emit errorMessage(msg); }
@@ -1421,8 +1421,8 @@ void AppModel::appendSdlSlots(const QList<input::SDLGamepadBridge::Device>& sdlD
         s.hostBuiltIn = reducer::isHostBuiltInPad(d.vendorId, d.productId);
         if (s.hostBuiltIn) {
             s.name = (d.vendorId == 0x28DE && d.productId == 0x1205)
-                         ? tr("This Steam Deck's controls")
-                         : tr("Built-in controls");
+                         ? util::localizedCopy(util::CopyKey::SteamDeckControls)
+                         : util::localizedCopy(util::CopyKey::BuiltInControls);
         } else {
             s.name = d.name;
         }
@@ -1578,13 +1578,13 @@ void AppModel::crossReferenceBindings(QList<models::ControllerSlot>& next) {
             const std::uint8_t resolvedType =
                 moonlight::resolveControllerType(storedType, s.capabilities.hasMotion);
             if (storedType == repository::kMoonlightControllerTypeAuto) {
-                s.emulateName = tr("Auto");
+                s.emulateName = util::localizedCopy(util::CopyKey::EmulateAuto);
             } else if (resolvedType == moonproto::kControllerTypePs) {
-                s.emulateName = tr("PlayStation");
+                s.emulateName = util::localizedCopy(util::CopyKey::EmulatePlayStation);
             } else if (resolvedType == moonproto::kControllerTypeNintendo) {
-                s.emulateName = tr("Nintendo");
+                s.emulateName = util::localizedCopy(util::CopyKey::EmulateNintendo);
             } else {
-                s.emulateName = tr("Xbox");
+                s.emulateName = util::localizedCopy(util::CopyKey::EmulateXbox);
             }
         } else if (!cid.isEmpty()) {
             s.boundConnectionId = cid;
@@ -2172,9 +2172,10 @@ void AppModel::applyBindingPresence() {
     // Only now, with the guard clear and the state settled: a toast is UI, and
     // whatever it reaches must be free to call back into this model.
     for (const auto& label : notices) {
-        emit errorMessage(label.isEmpty()
-                              ? tr("Controller disconnected. Its binding was removed.")
-                              : tr("Controller disconnected. Unbound from %1.").arg(label));
+        emit errorMessage(
+            label.isEmpty()
+                ? util::localizedCopy(util::CopyKey::ControllerDisconnectedUnbound)
+                : util::localizedCopy(util::CopyKey::ControllerDisconnectedUnboundFrom, label));
     }
 }
 

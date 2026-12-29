@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "Util/LocalizedCopy.h"
 #include "core/model/Protocol.h"
 #include "core/reducer/DirectClaimFailure.h"
 #include "core/reducer/PathChoice.h"
@@ -34,17 +35,14 @@ inline constexpr int kDefaultPairPort = 9443;
 // Not a wire field — assigned client-side by the discovery merge.
 enum class DiscoverySource : std::uint8_t { Broadcast, Mdns, Both };
 
-// Routed through translate() even though these are protocol acronyms, so the
-// i18n pipeline stays complete and a translator can override.
 inline QString discoverySourceLabel(DiscoverySource source) {
-    constexpr const char* ctx = "dish::models::DiscoverySource";
     switch (source) {
     case DiscoverySource::Broadcast:
-        return QCoreApplication::translate(ctx, "UDP broadcast");
+        return util::localizedCopy(util::CopyKey::DiscoveryBroadcast);
     case DiscoverySource::Mdns:
-        return QCoreApplication::translate(ctx, "mDNS");
+        return util::localizedCopy(util::CopyKey::DiscoveryMdns);
     case DiscoverySource::Both:
-        return QCoreApplication::translate(ctx, "mDNS + broadcast");
+        return util::localizedCopy(util::CopyKey::DiscoveryBoth);
     }
     return {};
 }

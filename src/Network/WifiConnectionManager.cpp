@@ -3,6 +3,7 @@
 
 #include "WifiConnectionManager.h"
 
+#include "Util/LocalizedCopy.h"
 #include "core/Bits.h"
 #include "PairingOutcome.h"
 #include "core/net/IpLiterals.h"
@@ -82,11 +83,7 @@ reducer::RestReply restReplyOf(const models::SessionResponse& resp, bool pinMism
     return rr;
 }
 
-QString unreachableMsg() {
-    return QCoreApplication::translate(
-        "dish::net::WifiConnectionManager",
-        "Server unreachable. Check it's powered on and on the same Wi-Fi.");
-}
+QString unreachableMsg() { return util::localizedCopy(util::CopyKey::WifiServerUnreachable); }
 // One sentence per cause the user can act on. Everything else falls back to the
 // generic line: a wrong-but-specific diagnosis is worse than an honest vague one.
 const char* failureName(reducer::TransportFailure failure) {
@@ -112,22 +109,11 @@ const char* failureName(reducer::TransportFailure failure) {
 QString unreachableMsgFor(reducer::TransportFailure failure) {
     switch (failure) {
     case reducer::TransportFailure::Refused:
-        // The host is up and answering — it just has nothing on that port. Almost
-        // always the satellite not being started, which the generic "check it's
-        // powered on" line actively misdirects away from.
-        return QCoreApplication::translate(
-            "dish::net::WifiConnectionManager",
-            "That machine is reachable, but no satellite is listening on it. Start "
-            "Satellite there, then try again.");
+        return util::localizedCopy(util::CopyKey::WifiConnectionRefused);
     case reducer::TransportFailure::TimedOut:
-        return QCoreApplication::translate(
-            "dish::net::WifiConnectionManager",
-            "The satellite stopped responding. It may have gone to sleep or left the "
-            "network.");
+        return util::localizedCopy(util::CopyKey::WifiTimedOut);
     case reducer::TransportFailure::Tls:
-        return QCoreApplication::translate(
-            "dish::net::WifiConnectionManager",
-            "Could not set up a secure connection to the satellite.");
+        return util::localizedCopy(util::CopyKey::WifiTlsFailed);
     case reducer::TransportFailure::None:
     case reducer::TransportFailure::Unreachable:
     case reducer::TransportFailure::Aborted:
@@ -137,41 +123,17 @@ QString unreachableMsgFor(reducer::TransportFailure failure) {
     return unreachableMsg();
 }
 
-QString linkFailedMsg() {
-    return QCoreApplication::translate(
-        "dish::net::WifiConnectionManager",
-        "The satellite accepted, but the controller link would not open. Try again.");
-}
+QString linkFailedMsg() { return util::localizedCopy(util::CopyKey::WifiLinkFailed); }
+QString ipv6Msg() { return util::localizedCopy(util::CopyKey::WifiIpv6Unsupported); }
+QString rePairMsg() { return util::localizedCopy(util::CopyKey::WifiRePairNeeded); }
+QString versionMsg() { return util::localizedCopy(util::CopyKey::WifiProtocolMismatch); }
 
-QString ipv6Msg() {
-    return QCoreApplication::translate(
-        "dish::net::WifiConnectionManager",
-        "This satellite's address is IPv6, and a satellite can only be reached over IPv4.");
-}
-
-QString rePairMsg() {
-    return QCoreApplication::translate(
-        "dish::net::WifiConnectionManager",
-        "This satellite no longer recognizes this device. Re-pair needed.");
-}
-QString versionMsg() {
-    return QCoreApplication::translate(
-        "dish::net::WifiConnectionManager",
-        "This app and the satellite speak different protocol versions.");
-}
-// The 409 body names the satellite's range, so the message can say which end is
-// behind instead of leaving the user to guess. An unusable body falls back to
-// the neutral wording above rather than blaming the wrong side.
 QString versionMsgFor(reducer::ProtocolVerdict verdict) {
     switch (verdict) {
     case reducer::ProtocolVerdict::UpdateDish:
-        return QCoreApplication::translate(
-            "dish::net::WifiConnectionManager",
-            "This satellite needs a newer version of Dish. Update the app and retry.");
+        return util::localizedCopy(util::CopyKey::WifiUpdateDish);
     case reducer::ProtocolVerdict::UpdateSatellite:
-        return QCoreApplication::translate(
-            "dish::net::WifiConnectionManager",
-            "This satellite is too old for this version of Dish. Update the satellite.");
+        return util::localizedCopy(util::CopyKey::WifiUpdateSatellite);
     case reducer::ProtocolVerdict::Settled:
     case reducer::ProtocolVerdict::RetryLower:
     case reducer::ProtocolVerdict::Unusable:
@@ -179,45 +141,20 @@ QString versionMsgFor(reducer::ProtocolVerdict verdict) {
     }
     return versionMsg();
 }
-QString identityChangedMsg() {
-    return QCoreApplication::translate(
-        "dish::net::WifiConnectionManager",
-        "This satellite's security identity changed. If it was reinstalled, forget it here and "
-        "pair again.");
-}
-QString wrongPinMsg() {
-    return QCoreApplication::translate(
-        "dish::net::WifiConnectionManager",
-        "That PIN wasn't accepted. Check the code on the satellite and try again.");
-}
-QString pairPendingMsg() {
-    return QCoreApplication::translate(
-        "dish::net::WifiConnectionManager",
-        "The satellite hasn't confirmed pairing yet. Try again in a moment.");
-}
-QString reverseDeclinedMsg() {
-    return QCoreApplication::translate(
-        "dish::net::WifiConnectionManager",
-        "The satellite declined this device. Pairing was not approved.");
-}
-QString reverseTimedOutMsg() {
-    return QCoreApplication::translate(
-        "dish::net::WifiConnectionManager",
-        "Timed out waiting for approval on the satellite. Try again.");
-}
+QString identityChangedMsg() { return util::localizedCopy(util::CopyKey::WifiIdentityChanged); }
+QString wrongPinMsg() { return util::localizedCopy(util::CopyKey::WifiWrongPin); }
+QString pairPendingMsg() { return util::localizedCopy(util::CopyKey::WifiPairPending); }
+QString reverseDeclinedMsg() { return util::localizedCopy(util::CopyKey::WifiReverseDeclined); }
+QString reverseTimedOutMsg() { return util::localizedCopy(util::CopyKey::WifiReverseTimedOut); }
 QString reverseWindowClosedMsg() {
-    return QCoreApplication::translate(
-        "dish::net::WifiConnectionManager",
-        "Open Pair a device on the PC first, or enter the PC's PIN.");
+    return util::localizedCopy(util::CopyKey::WifiReverseWindowClosed);
 }
 QString reverseRateLimitedMsg(int retryAfterSec) {
     if (retryAfterSec > 0) {
-        return QCoreApplication::translate("dish::net::WifiConnectionManager",
-                                           "Too many pairing requests. Wait %1 s, then try again.")
-            .arg(retryAfterSec);
+        return util::localizedCopy(util::CopyKey::WifiReverseRateLimitedSec,
+                                   QString::number(retryAfterSec));
     }
-    return QCoreApplication::translate("dish::net::WifiConnectionManager",
-                                       "Too many pairing requests. Wait a moment, then try again.");
+    return util::localizedCopy(util::CopyKey::WifiReverseRateLimitedGeneric);
 }
 
 // The window an operator needs to read the PIN and approve on the satellite. The
@@ -636,8 +573,8 @@ bool WifiConnectionManager::refusesAddress(const models::DiscoveredServer& serve
     // spoofed beacon or a poisoned remembered entry. Dialing it would leak the
     // deviceId and hmacProof to an arbitrary internet host.
     if (!isPrivateHostLiteral(host)) {
-        emitErrorIfUserInitiated(
-            intent, tr("Refusing to connect to a non-local address (%1).").arg(server.ip));
+        emitErrorIfUserInitiated(intent,
+                                 util::localizedCopy(util::CopyKey::WifiRefuseNonLocal, server.ip));
         return true;
     }
     return false;
@@ -978,7 +915,7 @@ void WifiConnectionManager::connectCustomAddress(const QString& host, int httpPo
     }
     if (isIpv4Literal(hostStd)) {
         if (!isPrivateHostLiteral(hostStd)) {
-            failImmediate(tr("Refusing to connect to a non-local address (%1).").arg(trimmed));
+            failImmediate(util::localizedCopy(util::CopyKey::WifiRefuseNonLocal, trimmed));
             return;
         }
         startCustomSatelliteProbe(gen, trimmed, QString(), trimmedName, effectiveHttpPort,
@@ -1009,21 +946,13 @@ void WifiConnectionManager::connectCustomAddress(const QString& host, int httpPo
                                       std::move(done));
             return;
         case ResolvedAddressVerdict::RefusedNonLocalIpv4:
-            reportFailure(tr("Refusing to connect to a non-local address (%1).").arg(trimmed));
+            reportFailure(util::localizedCopy(util::CopyKey::WifiRefuseNonLocal, trimmed));
             return;
         case ResolvedAddressVerdict::RefusedIpv6Only:
-            reportFailure(
-                QCoreApplication::translate("dish::net::WifiConnectionManager",
-                                            "%1 resolved only to IPv6, and a satellite can only "
-                                            "be reached over IPv4.")
-                    .arg(trimmed));
+            reportFailure(util::localizedCopy(util::CopyKey::WifiHostIpv6Only, trimmed));
             return;
         case ResolvedAddressVerdict::Unresolved:
-            reportFailure(
-                QCoreApplication::translate("dish::net::WifiConnectionManager",
-                                            "Could not resolve %1. Check the hostname and "
-                                            "your network.")
-                    .arg(trimmed));
+            reportFailure(util::localizedCopy(util::CopyKey::WifiHostUnresolved, trimmed));
             return;
         }
     };
@@ -1042,7 +971,9 @@ void WifiConnectionManager::applyUpdatedConnectionAddress(std::uint64_t generati
     if (generation != editAddressGen_) { return; }
     const auto oldRow = rememberedRowFor(oldId);
     if (!oldRow.has_value()) {
-        if (done) { done({false, {}, tr("That connection is no longer saved.")}); }
+        if (done) {
+            done({false, {}, util::localizedCopy(util::CopyKey::ConnectionNoLongerSaved)});
+        }
         return;
     }
 
@@ -1065,12 +996,11 @@ void WifiConnectionManager::applyUpdatedConnectionAddress(std::uint64_t generati
     if (!res.ok) {
         QString err;
         if (res.errorToken == QLatin1String("conflict")) {
-            err = tr("Another saved connection already uses that address.");
+            err = util::localizedCopy(util::CopyKey::DuplicateSavedAddress);
         } else if (res.errorToken == QLatin1String("pinConflict")) {
-            err = tr("Another saved PC already uses a different security certificate at that "
-                     "address.");
+            err = util::localizedCopy(util::CopyKey::WifiDuplicatePinConflict);
         } else {
-            err = tr("That connection is no longer saved.");
+            err = util::localizedCopy(util::CopyKey::ConnectionNoLongerSaved);
         }
         if (done) { done({false, {}, err}); }
         return;
@@ -1127,9 +1057,7 @@ void WifiConnectionManager::updateConnectionAddress(const QString& oldId, const 
     if (isIpv4Literal(hostStd)) {
         if (!isPrivateHostLiteral(hostStd)) {
             if (done) {
-                done({false,
-                      {},
-                      tr("Refusing to connect to a non-local address (%1).").arg(trimmed)});
+                done({false, {}, util::localizedCopy(util::CopyKey::WifiRefuseNonLocal, trimmed)});
             }
             return;
         }
@@ -1154,30 +1082,17 @@ void WifiConnectionManager::updateConnectionAddress(const QString& oldId, const 
             return;
         case ResolvedAddressVerdict::RefusedNonLocalIpv4:
             if (done) {
-                done({false,
-                      {},
-                      tr("Refusing to connect to a non-local address (%1).").arg(trimmed)});
+                done({false, {}, util::localizedCopy(util::CopyKey::WifiRefuseNonLocal, trimmed)});
             }
             return;
         case ResolvedAddressVerdict::RefusedIpv6Only:
             if (done) {
-                done({false,
-                      {},
-                      QCoreApplication::translate(
-                          "dish::net::WifiConnectionManager",
-                          "%1 resolved only to IPv6, and a satellite can only "
-                          "be reached over IPv4.")
-                          .arg(trimmed)});
+                done({false, {}, util::localizedCopy(util::CopyKey::WifiHostIpv6Only, trimmed)});
             }
             return;
         case ResolvedAddressVerdict::Unresolved:
             if (done) {
-                done({false,
-                      {},
-                      QCoreApplication::translate("dish::net::WifiConnectionManager",
-                                                  "Could not resolve %1. Check the hostname and "
-                                                  "your network.")
-                          .arg(trimmed)});
+                done({false, {}, util::localizedCopy(util::CopyKey::WifiHostUnresolved, trimmed)});
             }
             return;
         }
@@ -1276,7 +1191,7 @@ void WifiConnectionManager::connectTo(const models::DiscoveredServer& server,
             if (intent == ConnectIntent::UserInitiated) {
                 c->markDisconnected();
                 emitErrorIfUserInitiated(
-                    intent, tr("Refusing to connect to a non-local address (%1).").arg(hostname));
+                    intent, util::localizedCopy(util::CopyKey::WifiRefuseNonLocal, hostname));
             } else {
                 c->markStale();
                 scheduleRetry(server, intent, reducer::TransportFailure::Other);
@@ -1286,10 +1201,7 @@ void WifiConnectionManager::connectTo(const models::DiscoveredServer& server,
             if (intent == ConnectIntent::UserInitiated) {
                 c->markDisconnected();
                 emitErrorIfUserInitiated(
-                    intent, QCoreApplication::translate("dish::net::WifiConnectionManager",
-                                                        "%1 resolved only to IPv6, and a satellite "
-                                                        "can only be reached over IPv4.")
-                                .arg(hostname));
+                    intent, util::localizedCopy(util::CopyKey::WifiHostIpv6Only, hostname));
             } else {
                 c->markStale();
                 scheduleRetry(server, intent, reducer::TransportFailure::Other);
@@ -1305,10 +1217,7 @@ void WifiConnectionManager::connectTo(const models::DiscoveredServer& server,
             if (intent == ConnectIntent::UserInitiated) {
                 c->markDisconnected();
                 emitErrorIfUserInitiated(
-                    intent, QCoreApplication::translate("dish::net::WifiConnectionManager",
-                                                        "Could not resolve %1. Check the hostname "
-                                                        "and your network.")
-                                .arg(hostname));
+                    intent, util::localizedCopy(util::CopyKey::WifiHostUnresolved, hostname));
             } else {
                 c->markStale();
                 scheduleRetry(server, intent, reducer::TransportFailure::Unreachable);
@@ -1365,10 +1274,9 @@ void WifiConnectionManager::sendPinPair(WifiConnection* conn,
                     c->markDisconnected();
                     const QString msg =
                         response.retryAfterSec > 0
-                            ? tr("Too many pairing attempts. Generate a new code on the PC in %1 "
-                                 "s.")
-                                  .arg(response.retryAfterSec)
-                            : tr("Too many pairing attempts. Generate a new code on the PC.");
+                            ? util::localizedCopy(util::CopyKey::WifiTooManyPinAttemptsSec,
+                                                  QString::number(response.retryAfterSec))
+                            : util::localizedCopy(util::CopyKey::WifiTooManyPinAttemptsGeneric);
                     emit connectionEvent(makeError(msg));
                     emit pairingFailed(id, QStringLiteral("pinBurned"));
                 }
@@ -2923,7 +2831,8 @@ void WifiConnectionManager::handleServerClose(WifiConnection* conn,
         conn->markDisconnected();
         if (reason == proto::kCloseReasonKicked) {
             const QString label = !server.name.isEmpty() ? server.name : server.ip;
-            emit connectionEvent(makeError(tr("Disconnected on %1.").arg(label)));
+            emit connectionEvent(
+                makeError(util::localizedCopy(util::CopyKey::WifiKickedDisconnected, label)));
         }
         break;
     case reducer::CloseAction::RetryBackoff:

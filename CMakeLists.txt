@@ -481,6 +481,8 @@ set(DISH_IO_SOURCES
     src/Util/UnixSignalWatcher.cpp
     src/Util/Localization.h
     src/Util/Localization.cpp
+    src/Util/LocalizedCopy.h
+    src/Util/LocalizedCopy.cpp
     src/repository/AppSettings.h
     src/repository/AppSettings.cpp
     src/repository/SettingsKeys.h
@@ -1304,7 +1306,7 @@ endif()
 if(Qt6LinguistTools_FOUND)
     qt_add_translations(
         TARGETS Dish
-        SOURCE_TARGETS Dish dish_app_qml dish_composer dish_io
+        SOURCE_TARGETS Dish dish_app_qml
         TS_FILES
             translations/dish_en.ts
             translations/dish_bs.ts

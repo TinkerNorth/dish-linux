@@ -3,6 +3,7 @@
 
 #include "source/moonlight/MoonlightManager.h"
 
+#include "Util/LocalizedCopy.h"
 #include "core/moonlight/MoonlightHostIdentity.h"
 
 #include "core/moonlight/MoonlightXml.h"
@@ -1306,16 +1307,18 @@ void MoonlightManager::setControllerType(const QString& uuid, int type) {
 QString MoonlightManager::validateHostAddressUpdate(const QString& uuid, const QString& address,
                                                     int httpPort) const {
     const auto host = hostRepo_.get(uuid);
-    if (!host.has_value()) { return tr("That connection is no longer saved."); }
+    if (!host.has_value()) { return util::localizedCopy(util::CopyKey::ConnectionNoLongerSaved); }
     const QString trimmedAddress = address.trimmed();
-    if (trimmedAddress.isEmpty()) { return tr("Enter an address or hostname."); }
+    if (trimmedAddress.isEmpty()) {
+        return util::localizedCopy(util::CopyKey::EnterAddressOrHostname);
+    }
     const int effectivePort = httpPort > 0 ? httpPort : 47989;
 
     for (const auto& existing : hostRepo_.all()) {
         if (existing.uuid != uuid &&
             existing.address.compare(trimmedAddress, Qt::CaseInsensitive) == 0 &&
             existing.httpPort == effectivePort) {
-            return tr("Another saved connection already uses that address.");
+            return util::localizedCopy(util::CopyKey::DuplicateSavedAddress);
         }
     }
     return {};
@@ -1327,7 +1330,7 @@ QString MoonlightManager::updateHostAddress(const QString& uuid, const QString& 
         return err;
     }
     auto host = hostRepo_.get(uuid);
-    if (!host.has_value()) { return tr("That connection is no longer saved."); }
+    if (!host.has_value()) { return util::localizedCopy(util::CopyKey::ConnectionNoLongerSaved); }
     const QString trimmedAddress = address.trimmed();
     const int effectivePort = httpPort > 0 ? httpPort : 47989;
     const QString trimmedName = name.trimmed();

@@ -5,19 +5,7 @@
   "allowed_composer_violations": [],
   "allowed_qml_io_files": [],
   "allowed_async_raw_this_files": [],
-  "allowed_non_ui_tr_counts": {
-    "src/Models/Models.h": 3,
-    "src/Network/PairingOutcome.cpp": 1,
-    "src/Network/WifiConnectionManager.cpp": 37,
-    "src/app/AppModel.cpp": 17,
-    "src/app/FeatureSettings.cpp": 2,
-    "src/source/moonlight/MoonlightManager.cpp": 4,
-    "src/source/notification/DesktopNotifier.cpp": 2,
-    "src/source/screen/ScreenMpris.cpp": 3,
-    "src/source/store/ThemePreferenceStore.cpp": 3,
-    "src/source/system/SteamShortcutInstaller.cpp": 5,
-    "src/source/tray/StatusNotifierTrayIcon.cpp": 19
-  },
+  "allowed_non_ui_tr_counts": {},
   "file_loc_ratchet": {
     "src/qml/AppShell.qml": 1565,
     "src/qml/PlayAudioStreamDrawer.qml": 787,
