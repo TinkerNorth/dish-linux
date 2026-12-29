@@ -153,7 +153,7 @@ class AppLibraryModel : public QAbstractListModel {
     QString searchQuery_;
     QString filterMode_ = QStringLiteral("all");
     QString sourceFilter_ = QStringLiteral("all");
-    QString sortMode_ = QStringLiteral("recent");
+    QString sortMode_ = QStringLiteral("default");
     QString sectionKind_ = QStringLiteral("all"); // "all" | "launchers" | "games"
     QSet<QString> localFavorites_;
 

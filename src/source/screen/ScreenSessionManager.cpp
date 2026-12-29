@@ -2252,8 +2252,11 @@ QJsonObject ScreenSessionManager::serializeQuickSettingsJson(
     qsObj.insert(QStringLiteral("maxBitrateKbps"), qs.maxBitrateKbps);
     qsObj.insert(QStringLiteral("hdr"),
                  QString::fromLatin1(dish::screen::hdrPreferenceWireToken(qs.hdr).data()));
+    const auto wireCodec = qs.codec == dish::screen::CodecPreference::PyroWave
+                               ? dish::screen::CodecPreference::Auto
+                               : qs.codec;
     qsObj.insert(QStringLiteral("codec"),
-                 QString::fromLatin1(dish::screen::codecPreferenceWireToken(qs.codec).data()));
+                 QString::fromLatin1(dish::screen::codecPreferenceWireToken(wireCodec).data()));
     const auto wireChroma =
         clientChroma444Supported ? qs.chroma : dish::screen::ChromaSubsampling::Yuv420;
     qsObj.insert(QStringLiteral("chroma"),
@@ -4145,7 +4148,7 @@ void ScreenSessionManager::sendPlayPointerRel(int dx, int dy, std::uint8_t butto
     if (activeStream_ != nullptr && wifi_ != nullptr) {
         if (auto* conn = wifi_->get(activeStream_->connectionId);
             conn != nullptr && conn->client() != nullptr) {
-            const std::uint8_t flags = static_cast<std::uint8_t>(
+            const auto flags = static_cast<std::uint8_t>(
                 (playInputMode_ == QLatin1String("game") ? proto::kPointerRelFlagRawGameDelta
                                                          : 0U) |
                 (includeButtons ? proto::kPointerRelFlagButtons : 0U));

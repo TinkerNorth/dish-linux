@@ -892,9 +892,9 @@ TEST_CASE("P1-5/P2-2 CursorMailbox & GamepadNavBridge lock-free queue and Deskto
     nav.setPlayOverlayOpen(false);
     nav.setDesktopInputMode(true);
 
-    // Stick motion in Desktop Mode consumes frame and queues coalesced delta.
-    CHECK(nav.processGamepadState(0U, 30000, 0, 0U, 100, 0, 0, 0U, 0U));
-    CHECK(nav.processGamepadState(0U, 30000, 0, 0U, 116, 0, 0, 0U, 0U));
+    // Canonical D-99 sticks: Right stick moves cursor (dx > 0), Left stick scrolls.
+    CHECK(nav.processGamepadState(0U, 0, 0, 0U, 100, 30000, 0, 0U, 0U));
+    CHECK(nav.processGamepadState(0U, 0, 0, 0U, 116, 30000, 0, 0U, 0U));
     // 4-button overlay chord still fires cleanly in Desktop Mode.
     CHECK(nav.processGamepadState(0x0330U, 0, 0, 0U, 132, 0, 0, 0U, 0U));
     nav.drainPendingEvents();

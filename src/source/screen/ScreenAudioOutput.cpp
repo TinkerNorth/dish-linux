@@ -65,8 +65,8 @@ void ScreenAudioOutput::foldDownToStereo(const std::int16_t* src, std::size_t sr
 
     for (std::size_t i = 0U; i < frames; ++i) {
         const std::int16_t* f = src + (i * srcChannels);
-        std::int32_t l = static_cast<std::int32_t>(f[0]);
-        std::int32_t r = static_cast<std::int32_t>(f[1]);
+        auto l = static_cast<std::int32_t>(f[0]);
+        auto r = static_cast<std::int32_t>(f[1]);
         if (srcChannels >= 6U) {
             const std::int32_t c = (static_cast<std::int32_t>(f[2]) * kCenterGain) / 1024;
             const std::int32_t lfe = (static_cast<std::int32_t>(f[3]) * kLfeGain) / 1024;

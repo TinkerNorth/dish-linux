@@ -28,5 +28,10 @@ TEST_CASE("BackgroundPortal uses APPIMAGE path for AppImage autostart entries",
 
     const QString desktop = BackgroundPortal::autostartDesktopContents(appImg);
     CHECK(desktop.contains(
-        QStringLiteral("Exec=\"/home/deck/Applications/Dish-2.9.0.AppImage\" --background")));
+        QStringLiteral("Exec=/home/deck/Applications/Dish-2.9.0.AppImage --background")));
+
+    const QString spacedImg = QStringLiteral("/home/deck/My Apps/Dish-2.9.0.AppImage");
+    const QString spacedDesktop = BackgroundPortal::autostartDesktopContents(spacedImg);
+    CHECK(spacedDesktop.contains(
+        QStringLiteral("Exec=\"/home/deck/My Apps/Dish-2.9.0.AppImage\" --background")));
 }

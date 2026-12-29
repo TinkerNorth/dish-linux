@@ -244,20 +244,22 @@ class PlaybackBuffer {
                         hasNext2Frame_ = false;
                         next2Frame_ = nextFrame_;
                     }
-                } else if (samples_.pop(nextFrame_.data(), ch) != ch) {
-                    std::fill_n(out + (f * ch), (frames - f) * ch, std::int16_t{0});
-                    filling_ = true;
-                    fracPos_ = 0.0;
-                    hasNextFrame_ = false;
-                    hasNext2Frame_ = false;
-                    wasFastPath_ = false;
-                    ranDry_.fetch_add(1U, std::memory_order_release);
-                    return;
-                }
-                if (samples_.pop(next2Frame_.data(), ch) == ch) {
-                    hasNext2Frame_ = true;
                 } else {
-                    next2Frame_ = nextFrame_;
+                    if (samples_.pop(nextFrame_.data(), ch) != ch) {
+                        std::fill_n(out + (f * ch), (frames - f) * ch, std::int16_t{0});
+                        filling_ = true;
+                        fracPos_ = 0.0;
+                        hasNextFrame_ = false;
+                        hasNext2Frame_ = false;
+                        wasFastPath_ = false;
+                        ranDry_.fetch_add(1U, std::memory_order_release);
+                        return;
+                    }
+                    if (samples_.pop(next2Frame_.data(), ch) == ch) {
+                        hasNext2Frame_ = true;
+                    } else {
+                        next2Frame_ = nextFrame_;
+                    }
                 }
             }
             // 4-point Catmull-Rom cubic Hermite interpolation (C1 smooth,
