@@ -338,7 +338,6 @@ ApplicationWindow {
             readonly property bool desktopInputActive: inlinePlay.inputMode === "desktop"
                                                        && !inlinePlay.playChromeInteractive
 
-            Component.onCompleted: root.inlineDesktopInputActive = inlinePlay.desktopInputActive
             onDesktopInputActiveChanged: root.inlineDesktopInputActive = inlinePlay.desktopInputActive
 
             onPlayChromeInteractiveChanged: {
@@ -378,6 +377,7 @@ ApplicationWindow {
             }
 
             Component.onCompleted: {
+                root.inlineDesktopInputActive = inlinePlay.desktopInputActive;
                 App.preparePlayWindowFormat(inlinePlay.Window.window, Boolean(inlinePlay.stateMap.hdrActive));
             }
             Component.onDestruction: {
