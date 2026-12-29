@@ -106,3 +106,28 @@ TEST_CASE("PairResponse::fromJson sets reachable=true on a parsed body", "[pairi
     REQUIRE(r.reachable);
     REQUIRE(*r.sharedKey == "deadbeef");
 }
+
+TEST_CASE("classify: 403 pairingWindowClosed -> PairingWindowClosed", "[pairing]") {
+    auto r = PairResponse::fromJson(
+        QJsonObject{{"ok", false}, {"error", QStringLiteral("pairingWindowClosed")}});
+    r.httpStatus = 403;
+    REQUIRE(holds<PairingOutcome::PairingWindowClosed>(PairingOutcome::classify(r)));
+}
+
+TEST_CASE("classify: 429 rateLimited -> RateLimited carrying retryAfterSec", "[pairing]") {
+    auto r = PairResponse::fromJson(QJsonObject{
+        {"ok", false}, {"error", QStringLiteral("rateLimited")}, {"retryAfterSec", 25}});
+    r.httpStatus = 429;
+    const auto o = PairingOutcome::classify(r);
+    REQUIRE(holds<PairingOutcome::RateLimited>(o));
+    REQUIRE(std::get<PairingOutcome::RateLimited>(o).retryAfterSec == 25);
+}
+
+TEST_CASE("classify: 429 pinBurned -> RateLimited", "[pairing]") {
+    auto r = PairResponse::fromJson(
+        QJsonObject{{"ok", false}, {"error", QStringLiteral("pinBurned")}, {"retryAfterSec", 10}});
+    r.httpStatus = 429;
+    const auto o = PairingOutcome::classify(r);
+    REQUIRE(holds<PairingOutcome::RateLimited>(o));
+    REQUIRE(std::get<PairingOutcome::RateLimited>(o).retryAfterSec == 10);
+}

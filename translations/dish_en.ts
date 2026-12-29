@@ -5225,6 +5225,22 @@
         <source>Too many wrong PINs. Wait for a fresh PIN on %1 and try again.</source>
         <translation>Too many wrong PINs. Wait for a fresh PIN on %1 and try again.</translation>
     </message>
+    <message>
+        <source>Open Pair a device on %1 first, then enter the PIN.</source>
+        <translation>Open Pair a device on %1 first, then enter the PIN.</translation>
+    </message>
+    <message>
+        <source>Open Pair a device on %1 first, or enter the PC’s PIN above.</source>
+        <translation>Open Pair a device on %1 first, or enter the PC’s PIN above.</translation>
+    </message>
+    <message>
+        <source>Too many pairing attempts. Wait %1 s, then try again.</source>
+        <translation>Too many pairing attempts. Wait %1 s, then try again.</translation>
+    </message>
+    <message>
+        <source>Too many pairing attempts. Wait a moment, then try again.</source>
+        <translation>Too many pairing attempts. Wait a moment, then try again.</translation>
+    </message>
 </context>
 <context>
     <name>PcCard</name>
@@ -8928,6 +8944,18 @@
     <message>
         <source>Too many pairing attempts. Generate a new code on the PC.</source>
         <translation>Too many pairing attempts. Generate a new code on the PC.</translation>
+    </message>
+    <message>
+        <source>Open Pair a device on the PC first, or enter the PC&apos;s PIN.</source>
+        <translation>Open Pair a device on the PC first, or enter the PC&apos;s PIN.</translation>
+    </message>
+    <message>
+        <source>Too many pairing requests. Wait %1 s, then try again.</source>
+        <translation>Too many pairing requests. Wait %1 s, then try again.</translation>
+    </message>
+    <message>
+        <source>Too many pairing requests. Wait a moment, then try again.</source>
+        <translation>Too many pairing requests. Wait a moment, then try again.</translation>
     </message>
 </context>
 <context>

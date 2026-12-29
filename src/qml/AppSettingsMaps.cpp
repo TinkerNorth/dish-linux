@@ -117,6 +117,10 @@ QString reversePairingPhaseToken(net::ReversePairingPhase phase) {
         return QStringLiteral("declined");
     case net::ReversePairingPhase::TimedOut:
         return QStringLiteral("timedout");
+    case net::ReversePairingPhase::WindowClosed:
+        return QStringLiteral("windowclosed");
+    case net::ReversePairingPhase::RateLimited:
+        return QStringLiteral("ratelimited");
     case net::ReversePairingPhase::IdentityChanged:
         return QStringLiteral("identitychanged");
     case net::ReversePairingPhase::VersionMismatch:

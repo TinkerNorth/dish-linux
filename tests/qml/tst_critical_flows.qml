@@ -226,10 +226,28 @@ Item {
             verify(detailBanner.text.indexOf(firstPin) >= 0);
             verify(detailBanner.text.indexOf("1:45") >= 0);
 
-            // 7. Decline -> Try again mints a strictly distinct fresh 4-digit PIN.
-            App.testSetReverseDeclined();
+            // 7. Path B 403 pairingWindowClosed & 429 rateLimited surface clear
+            //    error copy, stop the countdown, keep Try again usable, and keep
+            //    Path A PIN entry enabled.
+            App.testSetReverseWindowClosed();
+            const reverseStatus = root.findObject(dialog, "pairingReverseStatusLabel");
+            verify(reverseStatus !== null);
+            tryVerify(function () { return reverseStatus.text.indexOf("Pair a device") >= 0; });
+            compare(countdownLabel.visible, false);
             const retryBtn = root.findObject(dialog, "pairingTryAgainButton");
             verify(retryBtn !== null);
+            tryVerify(function () { return retryBtn.visible; });
+            const pinInput = root.findObject(dialog, "pairingPinInput");
+            verify(pinInput !== null);
+            compare(pinInput.enabled, true);
+
+            App.testSetReverseRateLimited(30);
+            tryVerify(function () { return reverseStatus.text.indexOf("30 s") >= 0; });
+            compare(countdownLabel.visible, false);
+            compare(retryBtn.visible, true);
+
+            // 8. Decline -> Try again mints a strictly distinct fresh 4-digit PIN.
+            App.testSetReverseDeclined();
             tryVerify(function () { return retryBtn.visible; });
             retryBtn.clicked();
             const secondPin = App.reversePairingPin;
@@ -237,7 +255,7 @@ Item {
             verify(secondPin !== firstPin);
             compare(App.reversePairingPhase, "awaiting");
 
-            // 8. Approval closes dialog and moves PC into Paired (out of Found).
+            // 9. Approval closes dialog and moves PC into Paired (out of Found).
             App.testApproveReversePairing();
             tryVerify(function () { return !dialog.visible; });
             compare(App.connectionCount, 1);

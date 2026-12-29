@@ -5225,6 +5225,22 @@
         <source>Too many wrong PINs. Wait for a fresh PIN on %1 and try again.</source>
         <translation>Muitos PINs incorretos. Aguarde um novo PIN em %1 e tente novamente.</translation>
     </message>
+    <message>
+        <source>Open Pair a device on %1 first, then enter the PIN.</source>
+        <translation>Abra Parear um dispositivo em %1 primeiro e depois digite o PIN.</translation>
+    </message>
+    <message>
+        <source>Open Pair a device on %1 first, or enter the PC’s PIN above.</source>
+        <translation>Abra Parear um dispositivo em %1 primeiro ou digite o PIN do PC acima.</translation>
+    </message>
+    <message>
+        <source>Too many pairing attempts. Wait %1 s, then try again.</source>
+        <translation>Muitas tentativas de pareamento. Aguarde %1 s e tente novamente.</translation>
+    </message>
+    <message>
+        <source>Too many pairing attempts. Wait a moment, then try again.</source>
+        <translation>Muitas tentativas de pareamento. Aguarde um momento e tente novamente.</translation>
+    </message>
 </context>
 <context>
     <name>PcCard</name>
@@ -8928,6 +8944,18 @@
     <message>
         <source>Too many pairing attempts. Generate a new code on the PC.</source>
         <translation>Muitas tentativas de pareamento. Gere um novo código no PC.</translation>
+    </message>
+    <message>
+        <source>Open Pair a device on the PC first, or enter the PC&apos;s PIN.</source>
+        <translation>Abra Parear um dispositivo no PC primeiro ou digite o PIN do PC.</translation>
+    </message>
+    <message>
+        <source>Too many pairing requests. Wait %1 s, then try again.</source>
+        <translation>Muitas solicitações de pareamento. Aguarde %1 s e tente novamente.</translation>
+    </message>
+    <message>
+        <source>Too many pairing requests. Wait a moment, then try again.</source>
+        <translation>Muitas solicitações de pareamento. Aguarde um momento e tente novamente.</translation>
     </message>
 </context>
 <context>

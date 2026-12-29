@@ -176,7 +176,8 @@ class AppViewModel : public QObject {
 
     // ── Reverse (host-initiated) pairing ─────────────────────────────────────
     // Phase is "idle" | "awaiting" | "approved" | "declined" | "timedout" |
-    // "identitychanged" | "versionmismatch" (qml/AppSettingsMaps: reversePairingPhaseToken).
+    // "windowclosed" | "ratelimited" | "identitychanged" | "versionmismatch"
+    // (qml/AppSettingsMaps: reversePairingPhaseToken).
     Q_PROPERTY(QString reversePairingPhase READ reversePairingPhase NOTIFY reversePairingChanged)
     Q_PROPERTY(QString reversePairingPin READ reversePairingPin NOTIFY reversePairingChanged)
     Q_PROPERTY(
@@ -185,6 +186,8 @@ class AppViewModel : public QObject {
         QString reversePairingServerId READ reversePairingServerId NOTIFY reversePairingChanged)
     Q_PROPERTY(
         int reversePairingRemainingSec READ reversePairingRemainingSec NOTIFY reversePairingChanged)
+    Q_PROPERTY(int reversePairingRetryAfterSec READ reversePairingRetryAfterSec NOTIFY
+                   reversePairingChanged)
     // How many digits the satellite's own PIN has, the one typed into the sheet.
     Q_PROPERTY(int satellitePinDigits READ satellitePinDigits CONSTANT)
 
@@ -434,6 +437,7 @@ class AppViewModel : public QObject {
     QString reversePairingServerName() const;
     QString reversePairingServerId() const;
     int reversePairingRemainingSec() const;
+    int reversePairingRetryAfterSec() const;
     int satellitePinDigits() const { return reducer::kSatellitePinDigits; }
     QString donateSponsorsUrl() const;
     QString donateKofiUrl() const;

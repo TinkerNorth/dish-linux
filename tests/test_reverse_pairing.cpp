@@ -42,6 +42,30 @@ TEST_CASE("nextReversePairingAction: Declined -> Decline regardless of elapsed",
             ReversePairingAction::Decline);
 }
 
+TEST_CASE("nextReversePairingAction: 403/429 verdicts are terminal regardless of elapsed",
+          "[reverse][action]") {
+    REQUIRE(nextReversePairingAction(ApprovalVerdict::PairingWindowClosed, 0, kDeadline) ==
+            ReversePairingAction::WindowClosed);
+    REQUIRE(nextReversePairingAction(ApprovalVerdict::PairingWindowClosed, kDeadline + 5000,
+                                     kDeadline) == ReversePairingAction::WindowClosed);
+    REQUIRE(nextReversePairingAction(ApprovalVerdict::RateLimited, 0, kDeadline) ==
+            ReversePairingAction::RateLimited);
+    REQUIRE(nextReversePairingAction(ApprovalVerdict::RateLimited, kDeadline + 5000, kDeadline) ==
+            ReversePairingAction::RateLimited);
+
+    reducer::ApprovalReply r403;
+    r403.status = 403;
+    r403.bodyParsed = true;
+    r403.error = "pairingWindowClosed";
+    REQUIRE(reducer::classifyApproval(r403, false) == ApprovalVerdict::PairingWindowClosed);
+
+    reducer::ApprovalReply r429;
+    r429.status = 429;
+    r429.bodyParsed = true;
+    r429.error = "rateLimited";
+    REQUIRE(reducer::classifyApproval(r429, false) == ApprovalVerdict::RateLimited);
+}
+
 TEST_CASE("nextReversePairingAction: Pending under the deadline keeps polling",
           "[reverse][action]") {
     REQUIRE(nextReversePairingAction(ApprovalVerdict::Pending, 0, kDeadline) ==

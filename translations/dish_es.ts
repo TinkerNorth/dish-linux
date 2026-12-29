@@ -5225,6 +5225,22 @@
         <source>Too many wrong PINs. Wait for a fresh PIN on %1 and try again.</source>
         <translation>Demasiados PIN incorrectos. Espera un nuevo PIN en %1 e inténtalo de nuevo.</translation>
     </message>
+    <message>
+        <source>Open Pair a device on %1 first, then enter the PIN.</source>
+        <translation>Abre Emparejar un dispositivo en %1 primero y luego introduce el PIN.</translation>
+    </message>
+    <message>
+        <source>Open Pair a device on %1 first, or enter the PC’s PIN above.</source>
+        <translation>Abre Emparejar un dispositivo en %1 primero o introduce arriba el PIN del PC.</translation>
+    </message>
+    <message>
+        <source>Too many pairing attempts. Wait %1 s, then try again.</source>
+        <translation>Demasiados intentos de emparejamiento. Espera %1 s e inténtalo de nuevo.</translation>
+    </message>
+    <message>
+        <source>Too many pairing attempts. Wait a moment, then try again.</source>
+        <translation>Demasiados intentos de emparejamiento. Espera un momento e inténtalo de nuevo.</translation>
+    </message>
 </context>
 <context>
     <name>PcCard</name>
@@ -8928,6 +8944,18 @@
     <message>
         <source>Too many pairing attempts. Generate a new code on the PC.</source>
         <translation>Demasiados intentos de emparejamiento. Genera un nuevo código en el PC.</translation>
+    </message>
+    <message>
+        <source>Open Pair a device on the PC first, or enter the PC&apos;s PIN.</source>
+        <translation>Abre Emparejar un dispositivo en el PC primero o introduce el PIN del PC.</translation>
+    </message>
+    <message>
+        <source>Too many pairing requests. Wait %1 s, then try again.</source>
+        <translation>Demasiadas solicitudes de emparejamiento. Espera %1 s e inténtalo de nuevo.</translation>
+    </message>
+    <message>
+        <source>Too many pairing requests. Wait a moment, then try again.</source>
+        <translation>Demasiadas solicitudes de emparejamiento. Espera un momento e inténtalo de nuevo.</translation>
     </message>
 </context>
 <context>

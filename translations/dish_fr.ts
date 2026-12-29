@@ -5225,6 +5225,22 @@
         <source>Too many wrong PINs. Wait for a fresh PIN on %1 and try again.</source>
         <translation>Trop de codes PIN erronés. Attends un nouveau code PIN sur %1 et réessaie.</translation>
     </message>
+    <message>
+        <source>Open Pair a device on %1 first, then enter the PIN.</source>
+        <translation>Ouvre d’abord Appairer un appareil sur %1, puis saisis le code PIN.</translation>
+    </message>
+    <message>
+        <source>Open Pair a device on %1 first, or enter the PC’s PIN above.</source>
+        <translation>Ouvre d’abord Appairer un appareil sur %1, ou saisis le code PIN du PC ci-dessus.</translation>
+    </message>
+    <message>
+        <source>Too many pairing attempts. Wait %1 s, then try again.</source>
+        <translation>Trop de tentatives d’appairage. Attends %1 s, puis réessaie.</translation>
+    </message>
+    <message>
+        <source>Too many pairing attempts. Wait a moment, then try again.</source>
+        <translation>Trop de tentatives d’appairage. Attends un instant, puis réessaie.</translation>
+    </message>
 </context>
 <context>
     <name>PcCard</name>
@@ -8928,6 +8944,18 @@
     <message>
         <source>Too many pairing attempts. Generate a new code on the PC.</source>
         <translation>Trop de tentatives d’appairage. Génère un nouveau code sur le PC.</translation>
+    </message>
+    <message>
+        <source>Open Pair a device on the PC first, or enter the PC&apos;s PIN.</source>
+        <translation>Ouvre d’abord Appairer un appareil sur le PC, ou saisis le code PIN du PC.</translation>
+    </message>
+    <message>
+        <source>Too many pairing requests. Wait %1 s, then try again.</source>
+        <translation>Trop de demandes d’appairage. Attends %1 s, puis réessaie.</translation>
+    </message>
+    <message>
+        <source>Too many pairing requests. Wait a moment, then try again.</source>
+        <translation>Trop de demandes d’appairage. Attends un instant, puis réessaie.</translation>
     </message>
 </context>
 <context>

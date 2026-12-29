@@ -114,6 +114,11 @@ PairResponse PairResponse::fromStatusJson(const QJsonObject& obj) {
     if (auto st = optString(obj, "status"); !st.isEmpty()) { r.status = st; }
     setIfNonEmpty(r.sharedKey, obj, "sharedKey");
     setIfNonEmpty(r.error, obj, "error");
+    setIfNonEmpty(r.code, obj, "code");
+    r.pinBurned = boolOr(obj, "pinBurned", false) ||
+                  (r.error.has_value() && *r.error == QLatin1String("pinBurned")) ||
+                  (r.code.has_value() && *r.code == QLatin1String("PIN_BURNED"));
+    r.retryAfterSec = std::max(0, intOr(obj, "retryAfterSec", 0));
     r.reachable = true;
     return r;
 }

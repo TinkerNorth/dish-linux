@@ -2202,6 +2202,10 @@ int AppViewModel::reversePairingRemainingSec() const {
     return model_->wifi()->reversePairingRemainingSec();
 }
 
+int AppViewModel::reversePairingRetryAfterSec() const {
+    return model_->wifi()->reversePairingRetryAfterSec();
+}
+
 void AppViewModel::requestReversePairing(const QString& serverId) {
     if (const auto s = resolveSatelliteServer(model_, serverId)) {
         model_->wifi()->requestReversePairing(*s);

@@ -204,6 +204,20 @@ QString reverseTimedOutMsg() {
         "dish::net::WifiConnectionManager",
         "Timed out waiting for approval on the satellite. Try again.");
 }
+QString reverseWindowClosedMsg() {
+    return QCoreApplication::translate(
+        "dish::net::WifiConnectionManager",
+        "Open Pair a device on the PC first, or enter the PC's PIN.");
+}
+QString reverseRateLimitedMsg(int retryAfterSec) {
+    if (retryAfterSec > 0) {
+        return QCoreApplication::translate("dish::net::WifiConnectionManager",
+                                           "Too many pairing requests. Wait %1 s, then try again.")
+            .arg(retryAfterSec);
+    }
+    return QCoreApplication::translate("dish::net::WifiConnectionManager",
+                                       "Too many pairing requests. Wait a moment, then try again.");
+}
 
 // The window an operator needs to read the PIN and approve on the satellite. The
 // elapsed clock accumulates from these intervals rather than a wall-clock read,
@@ -1371,6 +1385,18 @@ void WifiConnectionManager::onPinPairReply(const QString& id,
                 conn->markDisconnected();
                 emit connectionEvent(makeError(wrongPinMsg()));
                 emit pairingFailed(id, QStringLiteral("wrongPin"));
+            } else if constexpr (std::is_same_v<T, PairingOutcome::PairingWindowClosed>) {
+                conn->applyPairingEvent(reducer::pair_event::ReplyClassified{
+                    reducer::PairVerdict::PairingWindowClosed});
+                conn->markDisconnected();
+                emit connectionEvent(makeError(reverseWindowClosedMsg()));
+                emit pairingFailed(id, QStringLiteral("pairingWindowClosed"));
+            } else if constexpr (std::is_same_v<T, PairingOutcome::RateLimited>) {
+                conn->applyPairingEvent(
+                    reducer::pair_event::ReplyClassified{reducer::PairVerdict::RateLimited});
+                conn->markDisconnected();
+                emit connectionEvent(makeError(reverseRateLimitedMsg(arm.retryAfterSec)));
+                emit pairingFailed(id, QStringLiteral("pinBurned"));
             } else if constexpr (std::is_same_v<T, PairingOutcome::Unreachable>) {
                 conn->applyPairingEvent(
                     reducer::pair_event::ReplyClassified{reducer::PairVerdict::Unreachable});
@@ -1425,6 +1451,7 @@ void WifiConnectionManager::armReverseAttempt(const models::DiscoveredServer& se
     reverseServerName_ = server.name.isEmpty() ? fallbackHost : server.name;
     reverseElapsedMs_ = 0;
     reverseDeadlineMs_ = kReverseDeadlineMs;
+    reverseRetryAfterSec_ = 0;
     reverseSawPending_ = false;
     setReversePhase(ReversePairingPhase::AwaitingApproval);
 }
@@ -1497,6 +1524,13 @@ void WifiConnectionManager::applyReverseOutcome(const models::DiscoveredServer& 
                 } else {
                     finishReverse(ReversePairingPhase::VersionMismatch);
                 }
+            } else if constexpr (std::is_same_v<T, PairingOutcome::PairingWindowClosed>) {
+                emit connectionEvent(makeError(reverseWindowClosedMsg()));
+                finishReverse(ReversePairingPhase::WindowClosed);
+            } else if constexpr (std::is_same_v<T, PairingOutcome::RateLimited>) {
+                reverseRetryAfterSec_ = std::max(0, arm.retryAfterSec);
+                emit connectionEvent(makeError(reverseRateLimitedMsg(reverseRetryAfterSec_)));
+                finishReverse(ReversePairingPhase::RateLimited);
             } else if constexpr (std::is_same_v<T, PairingOutcome::IdentityChanged>) {
                 emit connectionEvent(makeError(identityChangedMsg()));
                 finishReverse(ReversePairingPhase::IdentityChanged);
@@ -1577,6 +1611,8 @@ reducer::ApprovalReply WifiConnectionManager::approvalReplyOf(const models::Pair
     ar.bodyParsed = status.reachable;
     ar.statusStr = status.status.value_or(QString()).toStdString();
     ar.hasSharedKey = status.sharedKey.has_value() && !status.sharedKey->isEmpty();
+    ar.error = status.error.value_or(QString()).toStdString();
+    ar.pinBurned = status.pinBurned;
     return ar;
 }
 
@@ -1584,7 +1620,7 @@ reducer::ApprovalReply WifiConnectionManager::approvalReplyOf(const models::Pair
 // carried one, and value_or at the call site keeps that invariant local rather than asking a reader
 // to carry it across two files.
 void WifiConnectionManager::applyReverseAction(reducer::ReversePairingAction action,
-                                               const QString& sharedKeyHex,
+                                               const QString& sharedKeyHex, int retryAfterSec,
                                                const models::DiscoveredServer& server) {
     switch (action) {
     case reducer::ReversePairingAction::Approve:
@@ -1593,6 +1629,15 @@ void WifiConnectionManager::applyReverseAction(reducer::ReversePairingAction act
     case reducer::ReversePairingAction::Decline:
         emit connectionEvent(makeError(reverseDeclinedMsg()));
         finishReverse(ReversePairingPhase::Declined);
+        break;
+    case reducer::ReversePairingAction::WindowClosed:
+        emit connectionEvent(makeError(reverseWindowClosedMsg()));
+        finishReverse(ReversePairingPhase::WindowClosed);
+        break;
+    case reducer::ReversePairingAction::RateLimited:
+        reverseRetryAfterSec_ = std::max(0, retryAfterSec);
+        emit connectionEvent(makeError(reverseRateLimitedMsg(reverseRetryAfterSec_)));
+        finishReverse(ReversePairingPhase::RateLimited);
         break;
     case reducer::ReversePairingAction::TimeOut:
         emit connectionEvent(makeError(reverseTimedOutMsg()));
@@ -1627,7 +1672,7 @@ void WifiConnectionManager::onReverseStatusReply(const models::PairResponse& sta
     if (reply.statusStr == "pending") { reverseSawPending_ = true; }
     applyReverseAction(
         reducer::nextReversePairingAction(approval, reverseElapsedMs_, reverseDeadlineMs_),
-        status.sharedKey.value_or(QString()), server);
+        status.sharedKey.value_or(QString()), status.retryAfterSec, server);
 }
 
 void WifiConnectionManager::pollReverseStatus() {
@@ -1666,6 +1711,7 @@ void WifiConnectionManager::clearReversePairingState() {
         reverseServerName_.clear();
         reverseServer_ = {};
         reverseElapsedMs_ = 0;
+        reverseRetryAfterSec_ = 0;
         setReversePhase(ReversePairingPhase::Idle);
     }
 }
@@ -1749,7 +1795,8 @@ void WifiConnectionManager::onConnectPairReply(const QString& id,
                 transientCustomConnections_.remove(id);
                 openSession(conn, server, intent, /*enforceOldIpPin=*/wasPaired);
             } else if constexpr (std::is_same_v<T, PairingOutcome::AuthRequired> ||
-                                 std::is_same_v<T, PairingOutcome::Pending>) {
+                                 std::is_same_v<T, PairingOutcome::Pending> ||
+                                 std::is_same_v<T, PairingOutcome::PairingWindowClosed>) {
                 // First-time pair, or the server forgot us. Silent intents
                 // park in Stale so the next user tap gets the dialog.
                 if (intent == ConnectIntent::UserInitiated) {
@@ -1757,6 +1804,14 @@ void WifiConnectionManager::onConnectPairReply(const QString& id,
                     conn->markDisconnected();
                     finishCustomSuccess(id, /*pairingStarted=*/true);
                     emit connectionEvent(pairingRequired(server));
+                } else {
+                    conn->markStale();
+                }
+            } else if constexpr (std::is_same_v<T, PairingOutcome::RateLimited>) {
+                if (intent == ConnectIntent::UserInitiated) {
+                    conn->markDisconnected();
+                    const QString msg = reverseRateLimitedMsg(arm.retryAfterSec);
+                    if (!finishCustomFailure(id, msg)) { emit connectionEvent(makeError(msg)); }
                 } else {
                     conn->markStale();
                 }
@@ -1770,7 +1825,7 @@ void WifiConnectionManager::onConnectPairReply(const QString& id,
                     !finishCustomFailure(id, identityChangedMsg())) {
                     emitErrorIfUserInitiated(intent, identityChangedMsg());
                 }
-            } else {
+            } else if constexpr (std::is_same_v<T, PairingOutcome::Unreachable>) {
                 if (intent == ConnectIntent::UserInitiated) {
                     conn->markDisconnected();
                     const QString msg = unreachableMsgFor(arm.failure);

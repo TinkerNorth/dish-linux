@@ -184,6 +184,8 @@ class QmlFlowApp final : public QObject {
         QString reversePairingServerId READ reversePairingServerId NOTIFY reversePairingChanged)
     Q_PROPERTY(
         int reversePairingRemainingSec READ reversePairingRemainingSec NOTIFY reversePairingChanged)
+    Q_PROPERTY(int reversePairingRetryAfterSec READ reversePairingRetryAfterSec NOTIFY
+                   reversePairingChanged)
     Q_PROPERTY(int satellitePinDigits READ satellitePinDigits CONSTANT)
 
     Q_PROPERTY(bool emulateLoading READ emulateLoading NOTIFY emulateStateChanged)
@@ -325,6 +327,7 @@ class QmlFlowApp final : public QObject {
         reverseServerId_.clear();
         reverseServerName_.clear();
         reverseRemainingSec_ = 0;
+        reverseRetryAfterSec_ = 0;
         pinCounter_ = 0;
 
         discovered_.clear();
@@ -441,6 +444,21 @@ class QmlFlowApp final : public QObject {
     Q_INVOKABLE void testSetReverseDeclined() {
         reversePhase_ = QStringLiteral("declined");
         reverseRemainingSec_ = 0;
+        reverseRetryAfterSec_ = 0;
+        emit reversePairingChanged();
+    }
+
+    Q_INVOKABLE void testSetReverseWindowClosed() {
+        reversePhase_ = QStringLiteral("windowclosed");
+        reverseRemainingSec_ = 0;
+        reverseRetryAfterSec_ = 0;
+        emit reversePairingChanged();
+    }
+
+    Q_INVOKABLE void testSetReverseRateLimited(int retryAfterSec = 0) {
+        reversePhase_ = QStringLiteral("ratelimited");
+        reverseRemainingSec_ = 0;
+        reverseRetryAfterSec_ = std::max(0, retryAfterSec);
         emit reversePairingChanged();
     }
 
@@ -577,6 +595,7 @@ class QmlFlowApp final : public QObject {
     QString reversePairingServerName() const { return reverseServerName_; }
     QString reversePairingServerId() const { return reverseServerId_; }
     int reversePairingRemainingSec() const { return reverseRemainingSec_; }
+    int reversePairingRetryAfterSec() const { return reverseRetryAfterSec_; }
     int satellitePinDigits() const { return 4; }
 
     bool emulateLoading() const { return false; }
@@ -1044,6 +1063,7 @@ class QmlFlowApp final : public QObject {
         reversePin_ = nextPin;
         reversePhase_ = QStringLiteral("awaiting");
         reverseRemainingSec_ = 120;
+        reverseRetryAfterSec_ = 0;
         emit reversePairingChanged();
         emit testMetricsChanged();
     }
@@ -1054,6 +1074,7 @@ class QmlFlowApp final : public QObject {
         reverseServerId_.clear();
         reverseServerName_.clear();
         reverseRemainingSec_ = 0;
+        reverseRetryAfterSec_ = 0;
         emit reversePairingChanged();
         emit testMetricsChanged();
     }
@@ -1064,6 +1085,7 @@ class QmlFlowApp final : public QObject {
         reverseServerId_.clear();
         reverseServerName_.clear();
         reverseRemainingSec_ = 0;
+        reverseRetryAfterSec_ = 0;
         emit reversePairingChanged();
         emit testMetricsChanged();
     }
@@ -1654,6 +1676,7 @@ class QmlFlowApp final : public QObject {
     QString reverseServerId_;
     QString reverseServerName_;
     int reverseRemainingSec_ = 0;
+    int reverseRetryAfterSec_ = 0;
     std::size_t pinCounter_ = 0;
 
     bool playOpen_ = false;

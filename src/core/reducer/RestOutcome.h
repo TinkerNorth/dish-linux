@@ -82,12 +82,14 @@ inline RestVerdict classifyRest(const RestReply& r) {
 // the body's ok/pending fields rather than the HTTP status.
 
 enum class PairVerdict : std::uint8_t {
-    Success,         // ok with a sharedKey: adopt it and open the session
-    Pending,         // Path B {ok:false, pending:true}: poll /api/pair/status
-    AuthRequired,    // reachable but no key: first-time pair, or it forgot us
-    VersionMismatch, // 409
-    Unreachable,     // transport failure or empty body
-    IdentityChanged, // TOFU pin mismatch; terminal, forget and pair again
+    Success,             // ok with a sharedKey: adopt it and open the session
+    Pending,             // Path B {ok:false, pending:true}: poll /api/pair/status
+    AuthRequired,        // reachable but no key: first-time pair, or it forgot us
+    PairingWindowClosed, // 403 / error=="pairingWindowClosed": Pair a device window closed on PC
+    RateLimited,         // 429 / error=="rateLimited"|"pinBurned": too many attempts
+    VersionMismatch,     // 409
+    Unreachable,         // transport failure or empty body
+    IdentityChanged,     // TOFU pin mismatch; terminal, forget and pair again
 };
 
 struct PairReply {
@@ -97,6 +99,8 @@ struct PairReply {
     bool pending = false;
     bool hasSharedKey = false; // sharedKey present AND non-empty
     bool pinMismatch = false;  // see RestReply::pinMismatch
+    std::string error;         // wire error token: "pairingWindowClosed"|"rateLimited"|"pinBurned"
+    bool pinBurned = false;
 };
 
 inline PairVerdict classifyPair(const PairReply& r) {
@@ -105,6 +109,12 @@ inline PairVerdict classifyPair(const PairReply& r) {
     if (r.pinMismatch) { return PairVerdict::IdentityChanged; }
     if (r.status == 409) { return PairVerdict::VersionMismatch; }
     if (r.status == 0 || !r.bodyParsed) { return PairVerdict::Unreachable; }
+    if (r.status == 403 || r.error == "pairingWindowClosed") {
+        return PairVerdict::PairingWindowClosed;
+    }
+    if (r.status == 429 || r.pinBurned || r.error == "rateLimited" || r.error == "pinBurned") {
+        return PairVerdict::RateLimited;
+    }
     if (r.ok && r.hasSharedKey) { return PairVerdict::Success; }
     if (r.pending) { return PairVerdict::Pending; }
     // A server answering ok=true with no key lands here too: caching an empty key
@@ -117,19 +127,34 @@ inline PairVerdict classifyPair(const PairReply& r) {
 // so the client polls straight to "none". That is terminal exactly when a
 // "pending" was seen first; before that, "none" tolerates the POST-to-first-poll
 // race. "denied" is still mapped for satellites predating the change.
-enum class ApprovalVerdict : std::uint8_t { Approved, Pending, Declined, Unreachable };
+enum class ApprovalVerdict : std::uint8_t {
+    Approved,
+    Pending,
+    Declined,
+    PairingWindowClosed,
+    RateLimited,
+    Unreachable,
+};
 
 struct ApprovalReply {
     int status = 0;
     bool bodyParsed = false;
     std::string statusStr; // "approved"|"pending"|"none" ("denied" legacy)
     bool hasSharedKey = false;
+    std::string error; // "pairingWindowClosed" | "rateLimited" | "pinBurned"
+    bool pinBurned = false;
 };
 
 // `sawPending` is whether any poll in THIS attempt observed "pending"; the caller
 // tracks it so this stays a function.
 inline ApprovalVerdict classifyApproval(const ApprovalReply& r, bool sawPending = false) {
     if (r.status == 0 || !r.bodyParsed) { return ApprovalVerdict::Unreachable; }
+    if (r.status == 403 || r.error == "pairingWindowClosed") {
+        return ApprovalVerdict::PairingWindowClosed;
+    }
+    if (r.status == 429 || r.pinBurned || r.error == "rateLimited" || r.error == "pinBurned") {
+        return ApprovalVerdict::RateLimited;
+    }
     if (r.statusStr == "approved" && r.hasSharedKey) { return ApprovalVerdict::Approved; }
     if (r.statusStr == "denied") { return ApprovalVerdict::Declined; }
     // A "none" after a pending means the deny erased the row. Terminal for this

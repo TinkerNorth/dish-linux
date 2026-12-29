@@ -5225,6 +5225,22 @@
         <source>Too many wrong PINs. Wait for a fresh PIN on %1 and try again.</source>
         <translation>Zu viele falsche PINs. Warte auf eine neue PIN auf %1 und versuche es erneut.</translation>
     </message>
+    <message>
+        <source>Open Pair a device on %1 first, then enter the PIN.</source>
+        <translation>Öffne zuerst Gerät koppeln auf %1 und gib dann die PIN ein.</translation>
+    </message>
+    <message>
+        <source>Open Pair a device on %1 first, or enter the PC’s PIN above.</source>
+        <translation>Öffne zuerst Gerät koppeln auf %1 oder gib oben die PIN des PCs ein.</translation>
+    </message>
+    <message>
+        <source>Too many pairing attempts. Wait %1 s, then try again.</source>
+        <translation>Zu viele Kopplungsversuche. Warte %1 s und versuche es dann erneut.</translation>
+    </message>
+    <message>
+        <source>Too many pairing attempts. Wait a moment, then try again.</source>
+        <translation>Zu viele Kopplungsversuche. Warte einen Moment und versuche es dann erneut.</translation>
+    </message>
 </context>
 <context>
     <name>PcCard</name>
@@ -8928,6 +8944,18 @@
     <message>
         <source>Too many pairing attempts. Generate a new code on the PC.</source>
         <translation>Zu viele Kopplungsversuche. Erzeuge einen neuen Code auf dem PC.</translation>
+    </message>
+    <message>
+        <source>Open Pair a device on the PC first, or enter the PC&apos;s PIN.</source>
+        <translation>Öffne zuerst Gerät koppeln auf dem PC oder gib die PIN des PCs ein.</translation>
+    </message>
+    <message>
+        <source>Too many pairing requests. Wait %1 s, then try again.</source>
+        <translation>Zu viele Kopplungsanfragen. Warte %1 s und versuche es dann erneut.</translation>
+    </message>
+    <message>
+        <source>Too many pairing requests. Wait a moment, then try again.</source>
+        <translation>Zu viele Kopplungsanfragen. Warte einen Moment und versuche es dann erneut.</translation>
     </message>
 </context>
 <context>
