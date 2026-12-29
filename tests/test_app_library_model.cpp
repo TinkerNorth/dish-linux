@@ -53,8 +53,17 @@ TEST_CASE("FNV-1a 64-bit unsigned ASCII-lowercase matches all 12 canonical golde
 
     CHECK(fallbackMonogram("Cyberpunk 2077") == "C2");
     CHECK(fallbackMonogram("The Witcher 3") == "W3");
-    CHECK(fallbackMonogram("Hades") == "H");
+    CHECK(fallbackMonogram("Half-Life 2") == "H2");
+    CHECK(fallbackMonogram("A Plague Tale") == "PT");
+    CHECK(fallbackMonogram("Cyberpunk") == "CY");
+    CHECK(fallbackMonogram("Hades") == "HA");
+    CHECK(fallbackMonogram("Portal") == "PO");
+    CHECK(fallbackMonogram("The Matrix") == "MA");
+    CHECK(fallbackMonogram("X") == "X");
+    CHECK(fallbackMonogram("The") == "TH");
     CHECK(fallbackMonogram("") == "G");
+    CHECK(fallbackMonogram("   ") == "G");
+    CHECK(fallbackMonogram("\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E") == "\xE6\x97\xA5\xE6\x9C\xAC");
 }
 
 TEST_CASE("AppLibraryModel filters, sorts, tracks favorites, and updates art surgically",

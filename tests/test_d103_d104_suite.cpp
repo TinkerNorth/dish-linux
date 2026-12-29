@@ -21,6 +21,7 @@
 #include "Models/Models.h"
 #include "Models/ScreenModels.h"
 #include "TestEventLoop.h"
+#include "core/library/FallbackArt.h"
 #include "core/moonlight/MoonlightRtsp.h"
 #include "core/moonlight/MoonlightXml.h"
 #include "core/screen/AppLibraryLogic.h"
@@ -366,6 +367,18 @@ TEST_CASE("P0/D-104 AppArtCache is thread-safe, validates magic bytes/size, pers
                           QByteArrayLiteral("<html>not an image</html>"), QStringLiteral("e0")));
     CHECK_FALSE(cache.hasCachedArt(QStringLiteral("pc1"), QStringLiteral("bad1")));
 
+    // BMP is accepted via QImageReader::imageFormat allowlist (H16).
+    QByteArray bmpBytes;
+    {
+        QImage bmpImg(16, 16, QImage::Format_ARGB32);
+        bmpImg.fill(Qt::yellow);
+        QBuffer bmpBuf(&bmpBytes);
+        REQUIRE(bmpBuf.open(QIODevice::WriteOnly));
+        REQUIRE(bmpImg.save(&bmpBuf, "BMP"));
+    }
+    CHECK(cache.put(QStringLiteral("pc1"), QStringLiteral("bmp1"), QStringLiteral("icon"), bmpBytes,
+                    QStringLiteral("e-bmp")));
+
     // Oversized (> 4 MiB) payload rejected
     QByteArray huge(static_cast<qsizetype>(AppArtCache::kMaxSingleArtBytes + 64U), '\0');
     huge[0] = '\x89';
@@ -611,10 +624,10 @@ TEST_CASE(
     CHECK_FALSE(matchesLibraryFilter(recentGame, "", "source:gog"));
     CHECK(matchesLibraryFilter(runningGame, "", "running"));
 
-    // Fallback monogram
-    CHECK(fallbackMonogram("Elden Ring") == "ER");
-    CHECK(fallbackMonogram("Hades") == "H");
-    CHECK(fallbackMonogram("   ") == "G");
+    // Fallback monogram (canonical cross-fleet dish::library::fallbackMonogram)
+    CHECK(dish::library::fallbackMonogram("Elden Ring") == "ER");
+    CHECK(dish::library::fallbackMonogram("Hades") == "HA");
+    CHECK(dish::library::fallbackMonogram("   ") == "G");
 }
 
 TEST_CASE("D-103 zero HDR10 latch in ScreenVideoDecoder and MoonlightRtsp 240 Hz/HDR10/4:4:4 SDP",

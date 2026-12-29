@@ -97,7 +97,7 @@ Kit.Page {
             ? qsTr("%1 · downloaded").arg(qsTr("v%1").arg(db.activeVersion))
             : qsTr("%1 · bundled").arg(qsTr("v%1").arg(db.activeVersion));
         const checked = db.lastCheckAtMs > 0
-            ? qsTr("%1 · %2").arg(Qt.formatDateTime(new Date(db.lastCheckAtMs), "yyyy-MM-dd HH:mm"))
+            ? qsTr("%1 · %2").arg(Qt.formatDateTime(new Date(db.lastCheckAtMs), Locale.ShortFormat))
                              .arg(dbWords.resultText(db.lastCheckResult))
             : qsTr("never");
         return [
@@ -191,7 +191,7 @@ Kit.Page {
     }
 
     function eventLine(e) {
-        return Qt.formatTime(new Date(e.atMs), "HH:mm:ss") + "  " + page.eventText(e);
+        return Qt.formatTime(new Date(e.atMs), Locale.ShortFormat) + "  " + page.eventText(e);
     }
 
     function copyEvents() {

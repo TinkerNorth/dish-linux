@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -43,13 +45,7 @@ inline constexpr char asciiUpper(char ch) noexcept {
     return ch;
 }
 
-inline constexpr bool isAsciiAlnum(unsigned char c) noexcept {
-    return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
-}
-
-inline constexpr bool isAsciiSpaceOrPunct(unsigned char c) noexcept {
-    return c < 0x80U && !isAsciiAlnum(c);
-}
+inline constexpr bool isAsciiSpace(unsigned char c) noexcept { return c <= 0x20U; }
 
 inline constexpr bool startsWithAsciiIgnoreCase(std::string_view text,
                                                 std::string_view prefix) noexcept {
@@ -68,15 +64,36 @@ inline std::size_t utf8CodepointLength(unsigned char lead) noexcept {
     return 1U;
 }
 
+inline std::size_t appendFirstCodepointUpper(std::string& out, std::string_view sv) {
+    if (sv.empty()) { return 0U; }
+    const auto c = static_cast<unsigned char>(sv.front());
+    const std::size_t avail = std::min(utf8CodepointLength(c), sv.size());
+    if (avail == 1U) {
+        out.push_back(asciiUpper(sv.front()));
+    } else {
+        out.append(sv.substr(0U, avail));
+    }
+    return avail;
+}
+
 } // namespace detail
 
-// Codepoint-safe 1-2 character uppercase monogram stripping leading English
-// articles ("The ", "A ", "An "). Returns "G" when no letter/digit is present.
+// Canonical cross-fleet 1-2 codepoint uppercase monogram:
+//   1. Trim leading/trailing whitespace; empty returns "G".
+//   2. Strip one leading English article ("The ", "An ", "A ", case-insensitive)
+//      when a non-empty remainder follows.
+//   3. Split on whitespace: multi-word -> first codepoint of word 1 + word 2
+//      ("The Witcher 3" -> "W3", "Half-Life 2" -> "H2"); single-word -> first
+//      two codepoints ("Cyberpunk" -> "CY", "Hades" -> "HA", "X" -> "X").
 inline std::string fallbackMonogram(std::string_view title) {
-    // Trim leading ASCII whitespace.
-    while (!title.empty() && static_cast<unsigned char>(title.front()) <= 0x20U) {
+    while (!title.empty() && detail::isAsciiSpace(static_cast<unsigned char>(title.front()))) {
         title.remove_prefix(1U);
     }
+    while (!title.empty() && detail::isAsciiSpace(static_cast<unsigned char>(title.back()))) {
+        title.remove_suffix(1U);
+    }
+    if (title.empty()) { return "G"; }
+
     if (detail::startsWithAsciiIgnoreCase(title, "The ") && title.size() > 4U) {
         title.remove_prefix(4U);
     } else if (detail::startsWithAsciiIgnoreCase(title, "An ") && title.size() > 3U) {
@@ -84,34 +101,32 @@ inline std::string fallbackMonogram(std::string_view title) {
     } else if (detail::startsWithAsciiIgnoreCase(title, "A ") && title.size() > 2U) {
         title.remove_prefix(2U);
     }
+    while (!title.empty() && detail::isAsciiSpace(static_cast<unsigned char>(title.front()))) {
+        title.remove_prefix(1U);
+    }
+    if (title.empty()) { return "G"; }
 
-    std::string out;
-    int chars = 0;
-    bool takeNext = true;
-    std::size_t i = 0U;
-    while (i < title.size() && chars < 2) {
-        const auto c = static_cast<unsigned char>(title[i]);
-        const std::size_t cpLen = detail::utf8CodepointLength(c);
-        const std::size_t avail = std::min(cpLen, title.size() - i);
-        if (detail::isAsciiSpaceOrPunct(c)) {
-            takeNext = true;
-            i += avail;
-            continue;
-        }
-        if (takeNext) {
-            if (avail == 1U) {
-                out.push_back(detail::asciiUpper(title[i]));
-            } else {
-                out.append(title.data() + i, avail);
-            }
-            ++chars;
-            takeNext = false;
-        }
-        i += avail;
+    std::size_t w1End = 0U;
+    while (w1End < title.size() &&
+           !detail::isAsciiSpace(static_cast<unsigned char>(title[w1End]))) {
+        ++w1End;
+    }
+    const std::string_view word1 = title.substr(0U, w1End);
+
+    std::size_t w2Start = w1End;
+    while (w2Start < title.size() &&
+           detail::isAsciiSpace(static_cast<unsigned char>(title[w2Start]))) {
+        ++w2Start;
     }
 
-    if (out.empty()) { return "G"; }
-    return out;
+    std::string out;
+    const std::size_t firstLen = detail::appendFirstCodepointUpper(out, word1);
+    if (w2Start < title.size()) {
+        detail::appendFirstCodepointUpper(out, title.substr(w2Start));
+    } else if (firstLen < word1.size()) {
+        detail::appendFirstCodepointUpper(out, word1.substr(firstLen));
+    }
+    return out.empty() ? std::string("G") : out;
 }
 
 } // namespace dish::library

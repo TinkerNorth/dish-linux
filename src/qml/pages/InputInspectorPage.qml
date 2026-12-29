@@ -143,7 +143,7 @@ Kit.Page {
         return qsTr("Last test: %1 · %2 · %3").arg(page.testName(page.lastOutcome.test))
                                                .arg(result)
                                                .arg(Qt.formatTime(new Date(page.lastOutcome.atMs),
-                                                                  "HH:mm:ss"));
+                                                                  Locale.ShortFormat));
     }
 
     function micLevelText() {

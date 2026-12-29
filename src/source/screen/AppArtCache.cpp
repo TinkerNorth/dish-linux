@@ -3,8 +3,7 @@
 
 #include "source/screen/AppArtCache.h"
 
-#include "core/screen/AppLibraryLogic.h"
-#include "core/thread/WorkerWake.h"
+#include "architecture/TrackedMutex.h"
 
 #include <QBuffer>
 #include <QCache>
@@ -17,17 +16,18 @@
 #include <QHash>
 #include <QImage>
 #include <QImageReader>
+#include <QRunnable>
 #include <QSaveFile>
 #include <QSet>
 #include <QSize>
 #include <QStandardPaths>
+#include <QThreadPool>
 #include <QUrl>
 
 #include <algorithm>
 #include <atomic>
 #include <limits>
 #include <mutex>
-#include <thread>
 #include <vector>
 
 namespace dish::source::screen {
@@ -57,16 +57,21 @@ QSize computeTargetDecodeSize(const QSize& orig, const QSize& requested) {
     return orig.scaled(reqW, reqH, Qt::KeepAspectRatioByExpanding);
 }
 
+bool isSupportedArtworkFormat(const QByteArray& bytes) {
+    QBuffer buf;
+    buf.setData(bytes);
+    if (!buf.open(QIODevice::ReadOnly)) { return false; }
+    const QByteArray fmt = QImageReader::imageFormat(&buf).toLower();
+    return fmt == "png" || fmt == "jpeg" || fmt == "webp" || fmt == "gif" || fmt == "bmp" ||
+           fmt == "ico";
+}
+
 QImage decodeImageBytes(const QByteArray& bytes, const QSize& requestedSize) {
     if (bytes.isEmpty() ||
         static_cast<std::size_t>(bytes.size()) > AppArtCache::kMaxSingleArtBytes) {
         return {};
     }
-    if (!dish::screen::hasValidArtworkMagicBytes(
-            reinterpret_cast<const std::uint8_t*>(bytes.constData()),
-            static_cast<std::size_t>(bytes.size()))) {
-        return {};
-    }
+    if (!isSupportedArtworkFormat(bytes)) { return {}; }
 
     QBuffer buf;
     buf.setData(bytes);
@@ -101,6 +106,24 @@ struct AppArtCache::SharedState {
         bool presentOnDisk = false;
     };
 
+    class EvictTask final : public QRunnable {
+      public:
+        explicit EvictTask(SharedState* state) : state_(state) { setAutoDelete(false); }
+        void run() override {
+            const thread::ScopedThreadRole role(thread::ThreadRole::Other);
+            while (state_->evictionScheduled.exchange(false, std::memory_order_acq_rel) &&
+                   !state_->shuttingDown.load(std::memory_order_acquire)) {
+                AppArtCache::runSingleDiskEvictionPass(*state_);
+            }
+            state_->evictionDone.fetch_add(1U, std::memory_order_release);
+        }
+
+      private:
+        SharedState* const state_;
+    };
+
+    SharedState() : evictTask(this) {}
+
     QString cacheDir;
     std::size_t maxDiskBytes = kDefaultMaxDiskBytes;
 
@@ -111,14 +134,11 @@ struct AppArtCache::SharedState {
     std::size_t writesSinceEviction = 0U;
     std::size_t bytesWrittenSinceEviction = 0U;
 
-    std::mutex workerLifecycleMutex;
-    std::thread evictWorker;
-    std::atomic<bool> workerStarted{false};
-    std::atomic<bool> evictionPending{false};
-    std::atomic<bool> evictionRunning{false};
+    std::atomic<bool> evictionScheduled{false};
+    std::atomic<std::uint64_t> evictionDone{0ULL};
     std::atomic<bool> shuttingDown{false};
-    dish::thread::WorkerWake evictWake;
-    mutable dish::thread::WorkerWake idleWake;
+    EvictTask evictTask;
+    QThreadPool evictPool;
 };
 
 QString AppArtCache::cacheDir() const { return state_->cacheDir; }
@@ -127,6 +147,7 @@ AppArtCache::AppArtCache(QString cacheDir, std::size_t maxMemoryBytes, std::size
     : state_(std::make_shared<SharedState>()) {
     state_->cacheDir = cacheDir.isEmpty() ? defaultCacheDir() : std::move(cacheDir);
     state_->maxDiskBytes = maxDiskBytes;
+    state_->evictPool.setMaxThreadCount(1);
     const std::size_t memCap =
         std::clamp<std::size_t>(maxMemoryBytes, std::size_t{1024U} * 1024U,
                                 static_cast<std::size_t>(std::numeric_limits<int>::max()));
@@ -135,16 +156,10 @@ AppArtCache::AppArtCache(QString cacheDir, std::size_t maxMemoryBytes, std::size
 }
 
 AppArtCache::~AppArtCache() {
-    std::thread workerToJoin;
-    {
-        std::lock_guard<std::mutex> lock(state_->workerLifecycleMutex);
-        state_->shuttingDown.store(true, std::memory_order_seq_cst);
-        if (state_->evictWorker.joinable()) { workerToJoin = std::move(state_->evictWorker); }
-    }
-    if (workerToJoin.joinable()) {
-        state_->evictWake.notify();
-        workerToJoin.join();
-    }
+    state_->shuttingDown.store(true, std::memory_order_release);
+    state_->evictPool.clear();
+    state_->evictPool.waitForDone();
+    (void)state_->evictionDone.load(std::memory_order_acquire);
 }
 
 QString AppArtCache::defaultCacheDir() {
@@ -232,11 +247,7 @@ bool AppArtCache::put(const QString& connectionId, const QString& appId, const Q
                       const QByteArray& bytes, const QString& etag, const QString& aspect) {
     if (connectionId.isEmpty() || appId.isEmpty() || bytes.isEmpty()) { return false; }
     if (static_cast<std::size_t>(bytes.size()) > kMaxSingleArtBytes) { return false; }
-    if (!dish::screen::hasValidArtworkMagicBytes(
-            reinterpret_cast<const std::uint8_t*>(bytes.constData()),
-            static_cast<std::size_t>(bytes.size()))) {
-        return false;
-    }
+    if (!isSupportedArtworkFormat(bytes)) { return false; }
 
     const QString norm = normalizeVariant(variant);
     const QString logical = logicalKey(connectionId, appId, norm);
@@ -383,11 +394,7 @@ QByteArray AppArtCache::rawBytes(const QString& connectionId, const QString& app
     if (bytes.isEmpty() || static_cast<std::size_t>(bytes.size()) > kMaxSingleArtBytes) {
         return {};
     }
-    if (!dish::screen::hasValidArtworkMagicBytes(
-            reinterpret_cast<const std::uint8_t*>(bytes.constData()),
-            static_cast<std::size_t>(bytes.size()))) {
-        return {};
-    }
+    if (!isSupportedArtworkFormat(bytes)) { return {}; }
     return bytes;
 }
 
@@ -474,28 +481,16 @@ void AppArtCache::clearAll() {
 }
 
 void AppArtCache::waitForPendingEviction() const {
-    if (!state_->workerStarted.load(std::memory_order_acquire)) { return; }
-    state_->idleWake.sleepUnless([this] {
-        return !state_->evictionPending.load(std::memory_order_seq_cst) &&
-               !state_->evictionRunning.load(std::memory_order_seq_cst);
-    });
+    state_->evictPool.waitForDone();
+    (void)state_->evictionDone.load(std::memory_order_acquire);
 }
 
 void AppArtCache::scheduleDiskEvictionIfNeeded() {
     if (state_->maxDiskBytes == 0U || state_->shuttingDown.load(std::memory_order_acquire)) {
         return;
     }
-    state_->evictionPending.store(true, std::memory_order_seq_cst);
-    if (!state_->workerStarted.load(std::memory_order_acquire)) {
-        std::lock_guard<std::mutex> lock(state_->workerLifecycleMutex);
-        if (!state_->workerStarted.load(std::memory_order_relaxed) &&
-            !state_->shuttingDown.load(std::memory_order_acquire)) {
-            state_->evictWorker =
-                std::thread([st = state_] { AppArtCache::runDiskEvictionWorker(st); });
-            state_->workerStarted.store(true, std::memory_order_release);
-        }
-    }
-    state_->evictWake.notify();
+    if (state_->evictionScheduled.exchange(true, std::memory_order_acq_rel)) { return; }
+    state_->evictPool.start(&state_->evictTask);
 }
 
 void AppArtCache::runSingleDiskEvictionPass(SharedState& state) {
@@ -545,28 +540,6 @@ void AppArtCache::runSingleDiskEvictionPass(SharedState& state) {
         for (auto& entry : state.entries) {
             if (evictedHashes.contains(entry.hashKey)) { entry.presentOnDisk = false; }
         }
-    }
-}
-
-void AppArtCache::runDiskEvictionWorker(const std::shared_ptr<SharedState>& state) {
-    for (;;) {
-        state->evictWake.sleepUnless([&] {
-            return state->evictionPending.load(std::memory_order_seq_cst) ||
-                   state->shuttingDown.load(std::memory_order_seq_cst);
-        });
-        if (state->shuttingDown.load(std::memory_order_seq_cst)) {
-            state->evictionPending.store(false, std::memory_order_seq_cst);
-            state->evictionRunning.store(false, std::memory_order_seq_cst);
-            state->idleWake.notify();
-            return;
-        }
-        state->evictionRunning.store(true, std::memory_order_seq_cst);
-        while (state->evictionPending.exchange(false, std::memory_order_seq_cst) &&
-               !state->shuttingDown.load(std::memory_order_seq_cst)) {
-            runSingleDiskEvictionPass(*state);
-        }
-        state->evictionRunning.store(false, std::memory_order_seq_cst);
-        state->idleWake.notify();
     }
 }
 

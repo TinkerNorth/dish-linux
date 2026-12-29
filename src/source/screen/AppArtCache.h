@@ -5,7 +5,8 @@
 //   - Mutex-protected bounded QCache<QString, QImage> (default 32 MiB)
 //   - Atomic on-disk ETag cache in $XDG_CACHE_HOME/com.tinkernorth.Dish/art/
 //     (default 128 MiB LRU eviction budget)
-//   - Magic-byte verification (PNG / JPEG / WebP) and 4 MiB file cap
+//   - Format validation via QImageReader::imageFormat (PNG/JPEG/WebP/GIF/BMP/ICO)
+//     and 4 MiB file cap
 //   - Per-(connId, appId, variant) monotonic revision counter so QML Image
 //     URLs (`image://dishart/<connId>/<appId>/<variant>?v=<rev>`) reload
 //     automatically when new artwork arrives
@@ -108,7 +109,6 @@ class AppArtCache {
     QString etagPathFor(const QString& connectionId, const QString& hashKey) const;
     void scheduleDiskEvictionIfNeeded();
     static void runSingleDiskEvictionPass(SharedState& state);
-    static void runDiskEvictionWorker(const std::shared_ptr<SharedState>& state);
 
     std::shared_ptr<SharedState> state_;
 };
