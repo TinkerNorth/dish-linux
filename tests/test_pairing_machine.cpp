@@ -185,6 +185,8 @@ TEST_CASE("each failing PairVerdict maps to its distinct PairFailure", "[pair-fs
     };
     const Case cases[] = {
         {PairVerdict::AuthRequired, PairFailure::WrongPin},
+        {PairVerdict::PairingWindowClosed, PairFailure::WindowClosed},
+        {PairVerdict::RateLimited, PairFailure::RateLimited},
         {PairVerdict::VersionMismatch, PairFailure::VersionMismatch},
         {PairVerdict::Unreachable, PairFailure::Unreachable},
         {PairVerdict::IdentityChanged, PairFailure::IdentityChanged},

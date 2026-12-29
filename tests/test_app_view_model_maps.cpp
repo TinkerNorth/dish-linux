@@ -170,6 +170,10 @@ TEST_CASE("each approval-request phase names its own token for the pairing sheet
     CHECK(reversePairingPhaseToken(ReversePairingPhase::Approved) == QStringLiteral("approved"));
     CHECK(reversePairingPhaseToken(ReversePairingPhase::Declined) == QStringLiteral("declined"));
     CHECK(reversePairingPhaseToken(ReversePairingPhase::TimedOut) == QStringLiteral("timedout"));
+    CHECK(reversePairingPhaseToken(ReversePairingPhase::WindowClosed) ==
+          QStringLiteral("windowclosed"));
+    CHECK(reversePairingPhaseToken(ReversePairingPhase::RateLimited) ==
+          QStringLiteral("ratelimited"));
     CHECK(reversePairingPhaseToken(ReversePairingPhase::IdentityChanged) ==
           QStringLiteral("identitychanged"));
     CHECK(reversePairingPhaseToken(ReversePairingPhase::VersionMismatch) ==

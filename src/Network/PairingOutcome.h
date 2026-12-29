@@ -23,8 +23,12 @@ struct PairingOutcome {
     struct Success {
         QString sharedKeyHex;
     };
-    struct Pending {};      // Path B accepted - poll /api/pair/status
-    struct AuthRequired {}; // reachable, no key - first-time pair, or it forgot us
+    struct Pending {};             // Path B accepted - poll /api/pair/status
+    struct AuthRequired {};        // reachable, no key - first-time pair, or it forgot us
+    struct PairingWindowClosed {}; // 403 / pairingWindowClosed - Pair a device window closed on PC
+    struct RateLimited {           // 429 / rateLimited or pinBurned
+        int retryAfterSec = 0;
+    };
     // 409 - protocol skew, with the satellite's range (0 where the body named no bound)
     struct VersionMismatch {
         int supported = 0;
@@ -35,8 +39,8 @@ struct PairingOutcome {
         QString message;
         reducer::TransportFailure failure = reducer::TransportFailure::None;
     };
-    using Arm =
-        std::variant<Success, Pending, AuthRequired, VersionMismatch, Unreachable, IdentityChanged>;
+    using Arm = std::variant<Success, Pending, AuthRequired, PairingWindowClosed, RateLimited,
+                             VersionMismatch, Unreachable, IdentityChanged>;
 
     // `pinMismatch` rides beside the reply because the TOFU gate aborts before any
     // body arrives: a changed certificate and a dead link would otherwise read

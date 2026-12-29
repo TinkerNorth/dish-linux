@@ -28,6 +28,8 @@ enum class PairPhase : std::uint8_t {
 
 enum class PairFailure : std::uint8_t {
     WrongPin,        // reachable and parsed, but no usable key adopted
+    WindowClosed,    // 403 pairingWindowClosed
+    RateLimited,     // 429 rateLimited / pinBurned
     VersionMismatch, // 409 protocol skew
     Unreachable,     // transport failure or an empty body
     // No PairVerdict arm maps here yet. Carried so the forward and reverse
@@ -152,6 +154,10 @@ inline PairingState onPairReply(const PairingState& s, const pair_event::ReplyCl
     case PairVerdict::AuthRequired:
         // Reachable but no usable key adopted: the PIN was rejected.
         return pairFailure(s, PairFailure::WrongPin);
+    case PairVerdict::PairingWindowClosed:
+        return pairFailure(s, PairFailure::WindowClosed);
+    case PairVerdict::RateLimited:
+        return pairFailure(s, PairFailure::RateLimited);
     case PairVerdict::VersionMismatch:
         return pairFailure(s, PairFailure::VersionMismatch);
     case PairVerdict::Unreachable:

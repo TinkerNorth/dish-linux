@@ -18,6 +18,8 @@ PairingOutcome::Arm PairingOutcome::classify(const models::PairResponse& respons
     r.pending = response.pending;
     r.hasSharedKey = response.sharedKey.has_value() && !response.sharedKey->isEmpty();
     r.pinMismatch = pinMismatch;
+    r.error = response.error.value_or(QString()).toStdString();
+    r.pinBurned = response.pinBurned;
     switch (reducer::classifyPair(r)) {
     case reducer::PairVerdict::Success:
         // classifyPair only says Success when hasSharedKey, which is exactly
@@ -28,6 +30,10 @@ PairingOutcome::Arm PairingOutcome::classify(const models::PairResponse& respons
         return Pending{};
     case reducer::PairVerdict::AuthRequired:
         return AuthRequired{};
+    case reducer::PairVerdict::PairingWindowClosed:
+        return PairingWindowClosed{};
+    case reducer::PairVerdict::RateLimited:
+        return RateLimited{response.retryAfterSec};
     case reducer::PairVerdict::VersionMismatch:
         return VersionMismatch{response.supportedProtocol, response.supportedProtocolMin};
     case reducer::PairVerdict::IdentityChanged:

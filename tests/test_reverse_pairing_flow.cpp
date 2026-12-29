@@ -204,3 +204,125 @@ TEST_CASE("reverse pairing: a 409 that still overlaps is offered again at the sa
     CHECK(again.body.value(QStringLiteral("clientPin")).toString() == shown);
     CHECK(rig.errors() == 0);
 }
+
+TEST_CASE("reverse pairing: 403 pairingWindowClosed stops immediately without polling and "
+          "recovers on retry",
+          "[reverse][flow]") {
+    ManagerRig rig;
+    REQUIRE(rig.listener.listening());
+    bool windowOpen = false;
+    rig.listener.respond = [&windowOpen](const SeenRequest& r) {
+        if (r.path == QStringLiteral("/api/pair")) {
+            if (!windowOpen) {
+                return PairingAnswer{403, QJsonObject{{QStringLiteral("ok"), false},
+                                                      {QStringLiteral("error"),
+                                                       QStringLiteral("pairingWindowClosed")}}};
+            }
+            return PairingAnswer{
+                200, QJsonObject{{QStringLiteral("ok"), false}, {QStringLiteral("pending"), true}}};
+        }
+        return PairingAnswer{200,
+                             QJsonObject{{QStringLiteral("status"), QStringLiteral("pending")}}};
+    };
+
+    rig.wifi->requestReversePairing(rig.server);
+    REQUIRE(spinFor(
+        [&] { return rig.wifi->reversePairingPhase() == ReversePairingPhase::WindowClosed; }));
+    REQUIRE(spinFor([&] { return !rig.wifi->isPairingInFlight(rig.server.id()); }));
+
+    CHECK(rig.errors() == 1);
+    CHECK(rig.events.back().message.contains(QStringLiteral("Pair a device")));
+    CHECK_FALSE(rig.events.back().message == QStringLiteral("pairingWindowClosed"));
+    CHECK_FALSE(rig.store->sharedKey(rig.server.id()).has_value());
+
+    // Wait past one full 1 s poll interval: /api/pair/status must never be called.
+    dish::test::settle(1300);
+    CHECK(rig.listener.seen(QStringLiteral("/api/pair/status")) == 0);
+
+    // Once the user opens Pair a device on the PC, Try again recovers cleanly.
+    windowOpen = true;
+    rig.wifi->requestReversePairing(rig.server);
+    REQUIRE(spinFor([&] {
+        return rig.listener.seen(QStringLiteral("/api/pair")) == 2 &&
+               !rig.wifi->isPairingInFlight(rig.server.id());
+    }));
+    CHECK(rig.wifi->reversePairingPhase() == ReversePairingPhase::AwaitingApproval);
+    rig.wifi->cancelReversePairing();
+}
+
+TEST_CASE("reverse pairing: 429 rateLimited stops immediately without polling and carries retry "
+          "window",
+          "[reverse][flow]") {
+    ManagerRig rig;
+    REQUIRE(rig.listener.listening());
+    rig.listener.respond = [](const SeenRequest&) {
+        return PairingAnswer{429,
+                             QJsonObject{{QStringLiteral("ok"), false},
+                                         {QStringLiteral("error"), QStringLiteral("rateLimited")},
+                                         {QStringLiteral("retryAfterSec"), 30}}};
+    };
+
+    rig.wifi->requestReversePairing(rig.server);
+    REQUIRE(spinFor(
+        [&] { return rig.wifi->reversePairingPhase() == ReversePairingPhase::RateLimited; }));
+    REQUIRE(spinFor([&] { return !rig.wifi->isPairingInFlight(rig.server.id()); }));
+
+    CHECK(rig.wifi->reversePairingRetryAfterSec() == 30);
+    CHECK(rig.errors() == 1);
+    CHECK(rig.events.back().message.contains(QStringLiteral("30 s")));
+    CHECK_FALSE(rig.events.back().message == QStringLiteral("rateLimited"));
+
+    dish::test::settle(1300);
+    CHECK(rig.listener.seen(QStringLiteral("/api/pair/status")) == 0);
+}
+
+TEST_CASE("reverse pairing: 403 or 429 on /api/pair/status terminates polling immediately",
+          "[reverse][flow]") {
+    SECTION("403 pairingWindowClosed on status poll") {
+        ManagerRig rig;
+        REQUIRE(rig.listener.listening());
+        rig.listener.respond = [](const SeenRequest& r) {
+            if (r.path == QStringLiteral("/api/pair")) {
+                return PairingAnswer{200, QJsonObject{{QStringLiteral("ok"), false},
+                                                      {QStringLiteral("pending"), true}}};
+            }
+            return PairingAnswer{
+                403, QJsonObject{{QStringLiteral("ok"), false},
+                                 {QStringLiteral("error"), QStringLiteral("pairingWindowClosed")}}};
+        };
+
+        rig.wifi->requestReversePairing(rig.server);
+        REQUIRE(spinFor(
+            [&] { return rig.wifi->reversePairingPhase() == ReversePairingPhase::WindowClosed; },
+            8000));
+        const int pollsAtStop = rig.listener.seen(QStringLiteral("/api/pair/status"));
+        CHECK(pollsAtStop == 1);
+        dish::test::settle(1300);
+        CHECK(rig.listener.seen(QStringLiteral("/api/pair/status")) == pollsAtStop);
+    }
+
+    SECTION("429 rateLimited on status poll") {
+        ManagerRig rig;
+        REQUIRE(rig.listener.listening());
+        rig.listener.respond = [](const SeenRequest& r) {
+            if (r.path == QStringLiteral("/api/pair")) {
+                return PairingAnswer{200, QJsonObject{{QStringLiteral("ok"), false},
+                                                      {QStringLiteral("pending"), true}}};
+            }
+            return PairingAnswer{
+                429, QJsonObject{{QStringLiteral("ok"), false},
+                                 {QStringLiteral("error"), QStringLiteral("rateLimited")},
+                                 {QStringLiteral("retryAfterSec"), 15}}};
+        };
+
+        rig.wifi->requestReversePairing(rig.server);
+        REQUIRE(spinFor(
+            [&] { return rig.wifi->reversePairingPhase() == ReversePairingPhase::RateLimited; },
+            8000));
+        CHECK(rig.wifi->reversePairingRetryAfterSec() == 15);
+        const int pollsAtStop = rig.listener.seen(QStringLiteral("/api/pair/status"));
+        CHECK(pollsAtStop == 1);
+        dish::test::settle(1300);
+        CHECK(rig.listener.seen(QStringLiteral("/api/pair/status")) == pollsAtStop);
+    }
+}

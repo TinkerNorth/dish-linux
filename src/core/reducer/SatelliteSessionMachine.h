@@ -348,6 +348,8 @@ inline SessionReduction onPairClassified(const SessionModel& s, const PairClassi
         // A staged grant; the approval poll runs outside this machine.
         return SessionReduction{s, {}};
     case PairVerdict::AuthRequired:
+    case PairVerdict::PairingWindowClosed:
+    case PairVerdict::RateLimited:
         // Reachable, but no usable key adopted: the pair was refused.
         return toFailed(s, SessionFailure::Declined, /*dropKey=*/false);
     case PairVerdict::VersionMismatch:
