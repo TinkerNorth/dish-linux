@@ -37,6 +37,9 @@ called_from_lib:libglib-2.0.so
 # GObject's type registry, which glib's dispatcher initialises from whichever
 # thread first touches it.
 called_from_lib:libgobject-2.0.so
+# GLib GIO, loaded by QtNetwork's QNetworkInformation backend (UpdateChecker::start):
+# its internal GRecMutex lock/unlock runs inside uninstrumented libgio beside libglib/libgobject.
+called_from_lib:libgio-2.0.so
 # libdbus, under QtDBus: its connection lock and message refcounts cross the
 # D-Bus thread and the caller's.
 called_from_lib:libdbus-1.so
