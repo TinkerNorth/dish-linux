@@ -1274,8 +1274,7 @@ if(Qt6LinguistTools_FOUND)
         # Must stay identical to the lupdate call in
         # scripts/check-translations.sh, or `update_translations` writes
         # <location> tags the staleness gate then fails on.
-        LUPDATE_OPTIONS -locations none -no-obsolete
-        QM_FILES_OUTPUT_VARIABLE DISH_QM_FILES)
+        LUPDATE_OPTIONS -locations none -no-obsolete)
 elseif(DISH_REQUIRE_TRANSLATIONS)
     message(FATAL_ERROR
         "Qt6LinguistTools not found and DISH_REQUIRE_TRANSLATIONS is ON.")
