@@ -124,10 +124,11 @@ ApplicationWindow {
             geometrySaveTimer.restart();
     }
 
+    property bool inlineDesktopInputActive: false
+
     Shortcut {
         sequence: "Ctrl+Q"
-        enabled: !(inlinePlayLoader.active && inlinePlayLoader.item
-                   && inlinePlayLoader.item.desktopInputActive === true)
+        enabled: !root.inlineDesktopInputActive
         onActivated: root.requestQuit()
     }
 
@@ -297,6 +298,7 @@ ApplicationWindow {
                 if (playItem)
                     playItem.forceActiveFocus(Qt.OtherFocusReason);
             } else {
+                root.inlineDesktopInputActive = false;
                 App.releasePlayPointerLock();
                 App.setPlayChromeInteractive(false);
                 App.preparePlayWindowFormat(root, false);
@@ -335,6 +337,9 @@ ApplicationWindow {
                                                           || inlineForceCloseConfirm.visible
             readonly property bool desktopInputActive: inlinePlay.inputMode === "desktop"
                                                        && !inlinePlay.playChromeInteractive
+
+            Component.onCompleted: root.inlineDesktopInputActive = inlinePlay.desktopInputActive
+            onDesktopInputActiveChanged: root.inlineDesktopInputActive = inlinePlay.desktopInputActive
 
             onPlayChromeInteractiveChanged: {
                 App.setPlayChromeInteractive(inlinePlay.playChromeInteractive);

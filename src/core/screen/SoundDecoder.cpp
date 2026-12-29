@@ -177,10 +177,10 @@ void SoundDecoder::forget() noexcept {
 void SoundDecoder::startOver() noexcept {
     if (channels_ > 2U) {
         if (msDecoder_ != nullptr) {
-            (void)opus_multistream_decoder_ctl(msDecoder_.get(), OPUS_RESET_STATE);
+            static_cast<void>(opus_multistream_decoder_ctl(msDecoder_.get(), OPUS_RESET_STATE));
         }
     } else if (decoder_ != nullptr) {
-        (void)opus_decoder_ctl(decoder_.get(), OPUS_RESET_STATE);
+        static_cast<void>(opus_decoder_ctl(decoder_.get(), OPUS_RESET_STATE));
     }
 }
 

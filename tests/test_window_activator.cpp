@@ -9,15 +9,11 @@
 #include "source/system/BackgroundPortal.h"
 #include "source/system/WindowActivator.h"
 
-#include <QWindow>
-
 TEST_CASE("WindowActivator resolves wl_surface safely without winId cast crash",
           "[system][wayland]") {
+    // DishTests uses QCoreApplication (never constructs QWindow); nullptr must
+    // resolve safely without dereferencing or casting winId().
     CHECK(dish::source::resolveWaylandSurfaceForActivation(nullptr) == nullptr);
-
-    QWindow win;
-    // Under offscreen/X11/uncreated window, resolver returns nullptr cleanly.
-    CHECK(dish::source::resolveWaylandSurfaceForActivation(&win) == nullptr);
 }
 
 TEST_CASE("BackgroundPortal uses APPIMAGE path for AppImage autostart entries",

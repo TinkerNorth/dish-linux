@@ -476,14 +476,14 @@ std::vector<std::uint8_t> makeAv1ProbePacket() {
         0xFC,
         0x00,
         0x08,
-        // OBU_FRAME_HEADER (size 5): uniform 1x1 tile, q=64, no loop filter
+        // OBU_FRAME_HEADER (size 5): render_diff=0, uniform 1x1 tile, q=64, no loop filter
         0x1A,
         0x05,
-        0xA0,
+        0x50,
         0x00,
         0x00,
         0x00,
-        0x40,
+        0x20,
     };
 }
 
@@ -506,14 +506,14 @@ std::vector<std::uint8_t> makeAv1Main10ProbePacket() {
         0x20,
         0x12,
         0x08,
-        // OBU_FRAME_HEADER (size 5)
+        // OBU_FRAME_HEADER (size 5): render_diff=0, uniform 1x1 tile, q=64, no loop filter
         0x1A,
         0x05,
-        0xA0,
+        0x50,
         0x00,
         0x00,
         0x00,
-        0x40,
+        0x20,
     };
 }
 

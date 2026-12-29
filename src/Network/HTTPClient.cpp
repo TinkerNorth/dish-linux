@@ -470,20 +470,6 @@ void HTTPClient::getScreenDisplays(const QString& ip, int port, const QString& d
     });
 }
 
-void HTTPClient::getScreenStreams(const QString& ip, int port, const QString& deviceId,
-                                  const QString& hmacProof, MultiStreamListCb cb) {
-    const QString url = QStringLiteral("https://%1:%2/api/screen/streams").arg(ip).arg(port);
-    perform(url, "GET", {}, deviceId, hmacProof, {}, {}, [cb = std::move(cb)](const RawReply& r) {
-        models::MultiStreamListResponseDto resp;
-        if (r.reachable) {
-            resp = models::MultiStreamListResponseDto::fromJson(parseObject(r.body));
-        }
-        resp.httpStatus = r.status;
-        resp.reachable = r.reachable;
-        cb(resp);
-    });
-}
-
 void HTTPClient::createScreenStream(const QString& ip, int port, const QString& deviceId,
                                     const QString& hmacProof, const QString& acceptLanguage,
                                     const models::MultiStreamCreateRequest& request,

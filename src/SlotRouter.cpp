@@ -64,7 +64,9 @@ const SlotRouter::FeedbackRoute* SlotRouter::RouteTable::feedbackFor(const QStri
     for (const FeedbackRoute& route : feedback) {
         if (route.connectionId != connectionId) { continue; }
         if (controllerIndex >= 0 && route.controllerIndex == controllerIndex) { return &route; }
-        if (fallback == nullptr) { fallback = &route; }
+        if (fallback == nullptr && (controllerIndex < 0 || route.controllerIndex < 0)) {
+            fallback = &route;
+        }
     }
     return fallback;
 }
@@ -331,12 +333,11 @@ std::unique_ptr<const SlotRouter::RouteTable> SlotRouter::build(const QStringLis
 
 void SlotRouter::reclaimStaleSessionParticipants() {
     if (deps_.wifi == nullptr || sessionParticipants_.isEmpty()) { return; }
+    // Drop the router's reference for disconnected connections; any retiring
+    // SatelliteClient still draining on ClientReaper keeps its shared_ptr lease
+    // alive until its receive thread is joined and its handlers are destroyed.
     for (auto it = sessionParticipants_.begin(); it != sessionParticipants_.end();) {
         if (deps_.wifi->get(it.key()) == nullptr) {
-            const std::size_t bit = it.value() - kDeviceParticipants;
-            if (bit < kSessionParticipants) {
-                sessionParticipantsUsedMask_ &= ~(std::uint64_t{1} << bit);
-            }
             it = sessionParticipants_.erase(it);
         } else {
             ++it;
@@ -620,25 +621,51 @@ void SlotRouter::withFeedbackRoute(std::size_t participant, const QString& conne
     }
 }
 
+class SlotRouter::SessionParticipantLease {
+  public:
+    SessionParticipantLease(std::shared_ptr<SessionParticipantShare> share, std::size_t bit)
+        : share_(std::move(share)), bit_(bit) {}
+    ~SessionParticipantLease() {
+        share_->taken.fetch_and(~(std::uint64_t{1} << bit_), std::memory_order_release);
+    }
+
+    SessionParticipantLease(const SessionParticipantLease&) = delete;
+    SessionParticipantLease& operator=(const SessionParticipantLease&) = delete;
+    SessionParticipantLease(SessionParticipantLease&&) = delete;
+    SessionParticipantLease& operator=(SessionParticipantLease&&) = delete;
+
+    std::size_t participant() const noexcept { return kDeviceParticipants + bit_; }
+
+  private:
+    const std::shared_ptr<SessionParticipantShare> share_;
+    const std::size_t bit_;
+};
+
 // Every one of these runs on the session's receive thread. The lambdas carry no algorithm: they
-// bind the connection id, which the message itself does not carry, and the session's participant.
+// bind the connection id, which the message itself does not carry, and the RAII participant lease
+// so the GraceEpoch bit cannot be recycled until the retiring SatelliteClient is destroyed.
 void SlotRouter::installFeedbackHandlers(net::WifiConnection& conn, const QString& connectionId) {
     reclaimStaleSessionParticipants();
-    std::size_t participant = 0;
+    std::shared_ptr<const SessionParticipantLease> lease;
     if (const auto known = sessionParticipants_.constFind(connectionId);
         known != sessionParticipants_.constEnd()) {
-        participant = *known;
+        lease = *known;
     } else {
-        if (sessionParticipantsUsedMask_ == std::numeric_limits<std::uint64_t>::max()) { return; }
-        const auto freeBit =
-            static_cast<std::size_t>(std::countr_one(sessionParticipantsUsedMask_));
-        if (freeBit >= kSessionParticipants) { return; }
-        sessionParticipantsUsedMask_ |= (std::uint64_t{1} << freeBit);
-        participant = kDeviceParticipants + freeBit;
-        sessionParticipants_.insert(connectionId, participant);
+        std::uint64_t taken = sessionShare_->taken.load(std::memory_order_relaxed);
+        std::size_t freeBit = 0;
+        do {
+            if (taken == std::numeric_limits<std::uint64_t>::max()) { return; }
+            freeBit = static_cast<std::size_t>(std::countr_one(taken));
+            if (freeBit >= kSessionParticipants) { return; }
+        } while (!sessionShare_->taken.compare_exchange_weak(
+            taken, taken | (std::uint64_t{1} << freeBit), std::memory_order_acquire,
+            std::memory_order_relaxed));
+        lease = std::make_shared<const SessionParticipantLease>(sessionShare_, freeBit);
+        sessionParticipants_.insert(connectionId, lease);
     }
+    const std::size_t participant = lease->participant();
     conn.setRumbleHandler(
-        [this, participant, connectionId](const net::SatelliteClient::RumbleMessage& rm) {
+        [this, lease, participant, connectionId](const net::SatelliteClient::RumbleMessage& rm) {
             withFeedbackRoute(
                 participant, connectionId, rm.controllerIndex, [&](const FeedbackRoute& route) {
                     const auto command = reducer::rumbleTheUserAllows(
@@ -646,7 +673,7 @@ void SlotRouter::installFeedbackHandlers(net::WifiConnection& conn, const QStrin
                     routeRumble(route, command.strong, command.weak, command.durationMs);
                 });
         });
-    conn.setLightbarHandler([this, participant,
+    conn.setLightbarHandler([this, lease, participant,
                              connectionId](const net::SatelliteClient::LightbarMessage& lm) {
         // Gated by both the global and per-controller light-bar settings:
         // "Off" suppresses the colour entirely without locking on the receive thread.
@@ -659,21 +686,21 @@ void SlotRouter::installFeedbackHandlers(net::WifiConnection& conn, const QStrin
                 routeLightbar(route, color->r, color->g, color->b);
             });
     });
-    conn.setTriggerEffectsHandler(
-        [this, participant, connectionId](const net::SatelliteClient::TriggerEffectsMessage& tm) {
-            withFeedbackRoute(
-                participant, connectionId, tm.controllerIndex,
-                [&](const FeedbackRoute& route) { routeTriggerEffects(route, tm.left, tm.right); });
-        });
+    conn.setTriggerEffectsHandler([this, lease, participant, connectionId](
+                                      const net::SatelliteClient::TriggerEffectsMessage& tm) {
+        withFeedbackRoute(
+            participant, connectionId, tm.controllerIndex,
+            [&](const FeedbackRoute& route) { routeTriggerEffects(route, tm.left, tm.right); });
+    });
     // The indicator bar. Deliberately NOT gated on the light-bar setting: that switch is about the
     // RGB colour following the game, and a player number is not a colour.
-    conn.setPlayerLedsHandler([this, participant,
+    conn.setPlayerLedsHandler([this, lease, participant,
                                connectionId](const net::SatelliteClient::PlayerLedsMessage& pm) {
         withFeedbackRoute(participant, connectionId, pm.controllerIndex,
                           [&](const FeedbackRoute& route) { routePlayerLeds(route, pm.ledMask); });
     });
     conn.setMicLedHandler(
-        [this, participant, connectionId](const net::SatelliteClient::MicLedMessage& mm) {
+        [this, lease, participant, connectionId](const net::SatelliteClient::MicLedMessage& mm) {
             withFeedbackRoute(participant, connectionId, mm.controllerIndex,
                               [&](const FeedbackRoute& route) { routeMicLed(route, mm.state); });
         });

@@ -16,6 +16,7 @@
 extern "C" {
 #endif
 
+// NOLINTBEGIN(modernize-use-using,performance-enum-size)
 typedef struct DishPipeWireStream DishPipeWireStream;
 
 typedef enum DishPipeWireLossCause {
@@ -27,53 +28,14 @@ typedef enum DishPipeWireLossCause {
 typedef void (*DishPipeWirePullFn)(void* userdata, int16_t* dstInterleaved, size_t frames);
 typedef void (*DishPipeWireDeviceLostFn)(void* userdata);
 typedef void (*DishPipeWireDeviceLostExFn)(void* userdata, DishPipeWireLossCause cause);
+// NOLINTEND(modernize-use-using,performance-enum-size)
 
-// Case-insensitive ASCII substring matcher used by cold-open PipeWire sink
-// inspection and unit tests to distinguish personal headphone/headset sinks
-// (which MUST NOT spill onto speakers on unplug, D-91) from HDMI/TV/speaker
-// sinks (which MAY transiently recover across mode/EDID switches).
-#ifdef __cplusplus
-#define DISH_PW_U8(x) static_cast<unsigned char>(x)
-#else
-#define DISH_PW_U8(x) ((unsigned char)(x))
-#endif
-
-static inline bool dish_pw_contains_ci(const char* haystack, const char* needle) {
-    if (haystack == NULL || needle == NULL || needle[0] == '\0') { return false; }
-    for (const char* h = haystack; *h != '\0'; ++h) {
-        const char* p = h;
-        const char* q = needle;
-        while (*p != '\0' && *q != '\0') {
-            unsigned char cp = DISH_PW_U8(*p);
-            unsigned char cq = DISH_PW_U8(*q);
-            if (cp >= 'A' && cp <= 'Z') { cp = DISH_PW_U8(cp + ('a' - 'A')); }
-            if (cq >= 'A' && cq <= 'Z') { cq = DISH_PW_U8(cq + ('a' - 'A')); }
-            if (cp != cq) { break; }
-            ++p;
-            ++q;
-        }
-        if (*q == '\0') { return true; }
-    }
-    return false;
-}
-
-#undef DISH_PW_U8
-
-static inline bool dish_pw_is_headphone_hint(const char* formFactor, const char* description,
-                                             const char* iconName) {
-    const char* fields[3] = {formFactor, description, iconName};
-    static const char* const kTokens[9] = {
-        "headphone", "headset",    "earphone",  "earbud",  "earpiece",
-        "handset",   "hands-free", "handsfree", "airpods",
-    };
-    for (size_t f = 0; f < 3U; ++f) {
-        if (fields[f] == NULL) { continue; }
-        for (size_t t = 0; t < 9U; ++t) {
-            if (dish_pw_contains_ci(fields[f], kTokens[t])) { return true; }
-        }
-    }
-    return false;
-}
+// Case-insensitive ASCII substring matcher implemented in PipeWireBridge.c
+// (always compiled into dish_pw_bridge) to distinguish personal headphone and
+// headset sinks (which MUST NOT spill onto speakers on unplug, D-91) from
+// HDMI/TV/speaker sinks.
+bool dish_pw_is_headphone_hint(const char* formFactor, const char* description,
+                               const char* iconName);
 
 #ifdef DISH_HAS_PIPEWIRE_HEADERS
 // Opens a 48 kHz S16LE PipeWire stream with PW_KEY_NODE_LATENCY = "240/48000"

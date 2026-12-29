@@ -50,7 +50,7 @@ void ClientReaper::drain() {
 void ClientReaper::run() {
     for (;;) {
         wake_.sleepUnless([this] {
-            (void)wakeEpoch_.load(std::memory_order_seq_cst);
+            static_cast<void>(wakeEpoch_.load(std::memory_order_seq_cst));
             std::lock_guard<thread::TrackedMutex> lock(mtx_);
             return stopping_ || !queue_.empty();
         });

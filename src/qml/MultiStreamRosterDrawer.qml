@@ -29,7 +29,10 @@ FocusScope {
     }
     readonly property var streams: drawer.msState && drawer.msState.streams ? drawer.msState.streams : []
     readonly property bool isAdmin: Boolean(drawer.msState && drawer.msState.isAdmin)
-    readonly property bool panicMuted: Boolean(drawer.msState && drawer.msState.panicMuted)
+    readonly property bool panicMuted: Boolean(
+        drawer.msState && (drawer.msState.panicMutedGuests
+                           || drawer.msState.panicMuted
+                           || drawer.msState.panicMuteGuests))
 
     function openFor(pcId) {
         drawer.pcId = String(pcId || "");
@@ -275,16 +278,17 @@ FocusScope {
                                 Repeater {
                                     model: streamBox.viewers
                                     delegate: RowLayout {
+                                        id: viewerRow
                                         required property var modelData
-                                        readonly property string devId: String(modelData.deviceId || "")
-                                        readonly property string devName: String(modelData.deviceName || devId)
-                                        readonly property string policy: String(modelData.inputPolicy || "interactive")
-                                        readonly property bool isSelf: Boolean(modelData.isSelf)
+                                        readonly property string devId: String(viewerRow.modelData.deviceId || "")
+                                        readonly property string devName: String(viewerRow.modelData.deviceName || viewerRow.devId)
+                                        readonly property string policy: String(viewerRow.modelData.inputPolicy || "interactive")
+                                        readonly property bool isSelf: Boolean(viewerRow.modelData.isSelf)
                                         Layout.fillWidth: true
                                         spacing: Tokens.s2
 
                                         Text {
-                                            text: isSelf ? qsTr("%1 (You)").arg(devName) : devName
+                                            text: viewerRow.isSelf ? qsTr("%1 (You)").arg(viewerRow.devName) : viewerRow.devName
                                             font.pixelSize: Tokens.textDetail
                                             color: Theme.playPillText
                                             elide: Text.ElideRight
@@ -292,12 +296,12 @@ FocusScope {
                                         }
 
                                         PillBtn {
-                                            text: drawer.policyLabel(policy)
-                                            enabled: drawer.isAdmin && !isSelf
-                                            activeState: policy === "interactive"
+                                            text: drawer.policyLabel(viewerRow.policy)
+                                            enabled: drawer.isAdmin && !viewerRow.isSelf
+                                            activeState: viewerRow.policy === "interactive"
                                             onClicked: App.setStreamInputPolicy(
-                                                drawer.pcId, streamBox.streamId, devId,
-                                                drawer.nextPolicy(policy))
+                                                drawer.pcId, streamBox.streamId, viewerRow.devId,
+                                                drawer.nextPolicy(viewerRow.policy))
                                         }
                                     }
                                 }

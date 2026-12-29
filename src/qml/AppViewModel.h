@@ -1015,7 +1015,7 @@ class AppViewModel : public QObject {
                                         int wheelH = 0);
     Q_INVOKABLE void sendPlayMouseButton(int buttonMask, bool pressed, int moonlightBtn = 0);
     Q_INVOKABLE void sendPlaySpecialKey(const QString& chordId);
-    Q_INVOKABLE void sendPlayGuideButton();
+    Q_INVOKABLE void sendPlayGuideButton(const QString& connectionId = QString());
     Q_INVOKABLE void releaseAllPlayKeys();
     Q_INVOKABLE void bindAppLibraryPc(const QString& connectionId);
     Q_INVOKABLE void toggleAppFavorite(const QString& connectionId, const QString& appId);

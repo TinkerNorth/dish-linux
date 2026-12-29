@@ -469,12 +469,17 @@ FocusScope {
                     Kit.Callout {
                         visible: page.pcOffline
                         Layout.fillWidth: true
-                        tone: "warning"
+                        tone: Kit.Callout.Warning
                         text: page.canWakeThisPc
                               ? qsTr("%1 is offline. Pick any game to wake it and start playing.").arg(page.pcName)
                               : qsTr("%1 is offline. Showing your cached library.").arg(page.pcName)
-                        actionText: page.canWakeThisPc ? qsTr("Wake PC") : ""
-                        onActionTriggered: App.wakePc(page.connectionId, "")
+
+                        Kit.OutlineButton {
+                            visible: page.canWakeThisPc
+                            size: Kit.DishButton.Small
+                            text: qsTr("Wake PC")
+                            onClicked: App.wakePc(page.connectionId, "")
+                        }
                     }
 
                     // Search, sort, refresh, and filter bar
@@ -1254,11 +1259,11 @@ FocusScope {
                                 }
                             }
 
-                            Kit.OutlineButton {
+                            Kit.DishButton {
                                 visible: Boolean(page.selectedApp && page.selectedApp.running
                                                  && page.selectedApp.closable)
                                 size: Kit.DishButton.Small
-                                destructive: true
+                                variant: Kit.DishButton.Destructive
                                 text: qsTr("Close app")
                                 onClicked: page.requestCloseAppConfirm(
                                     String(page.selectedApp.appId || ""),

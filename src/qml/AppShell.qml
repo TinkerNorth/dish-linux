@@ -65,7 +65,7 @@ Item {
     function openPlayDestinationSheet(pcId, pcName, currentTarget, isMove) {
         if (!pcId || pcId.length === 0)
             return;
-        const cur = currentTarget || shell.preferredPlayTargets[pcId] || "this_device";
+        const cur = currentTarget || shell.preferredDestinationTarget(pcId);
         shellDestinationSheet.openFor(String(pcId), String(pcName || ""), String(cur), Boolean(isMove));
     }
 

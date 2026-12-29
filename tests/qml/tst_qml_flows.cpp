@@ -953,7 +953,7 @@ class QmlFlowApp final : public QObject {
     Q_INVOKABLE void sendPlayPointerRel(int, int, int, int = 0, int = 0) {}
     Q_INVOKABLE void sendPlayMouseButton(int, bool, int = 1) {}
     Q_INVOKABLE void sendPlaySpecialKey(const QString&) {}
-    Q_INVOKABLE void sendPlayGuideButton() {}
+    Q_INVOKABLE void sendPlayGuideButton(const QString& = QString()) {}
     Q_INVOKABLE void releaseAllPlayKeys() {}
     Q_INVOKABLE void bindAppLibraryPc(const QString& pcId) {
         boundLibraryPcId_ = pcId;

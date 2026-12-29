@@ -14,7 +14,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
-import Dish.Kit as Kit
+import "kit" as Kit
 import Dish.Kit.Face as Face
 
 Kit.ContentDialog {
@@ -34,8 +34,11 @@ Kit.ContentDialog {
     }
     readonly property var targets: sheet.section && sheet.section.targets
                                    ? sheet.section.targets : []
-    readonly property string activeCastTarget: sheet.section && sheet.section.castTargetId
-                                               ? String(sheet.section.castTargetId) : ""
+    readonly property string activeCastTarget: {
+        const cur = sheet.section && sheet.section.currentShowOn
+                    ? String(sheet.section.currentShowOn) : "";
+        return cur.startsWith("cast:") ? cur : "";
+    }
 
     eyebrow: sheet.pcName
     heading: sheet.moveMode ? qsTr("Move screen to") : qsTr("Play on")
@@ -202,29 +205,27 @@ Kit.ContentDialog {
             Repeater {
                 model: sheet.targets
                 delegate: TargetRow {
+                    id: targetRow
                     required property var modelData
-                    readonly property string targetId: String(modelData.id || "")
-                    readonly property bool hasNativeDish: Boolean(modelData.hasNativeDish)
-                                                          && Boolean(modelData.nativeDishOnline)
-                    readonly property bool audioOnly: Boolean(modelData.audioOnly)
-                    titleText: String(modelData.name || targetId)
-                    badgeText: hasNativeDish
+                    readonly property string targetId: String(targetRow.modelData.id || "")
+                    readonly property bool hasNativeDish: Boolean(targetRow.modelData.hasNativeDish)
+                                                          && Boolean(targetRow.modelData.nativeDishOnline)
+                    readonly property bool audioOnly: Boolean(targetRow.modelData.audioOnly)
+                    titleText: String(targetRow.modelData.name || targetRow.targetId)
+                    badgeText: targetRow.hasNativeDish
                                ? qsTr("Dish on TV (Recommended)")
-                               : (audioOnly ? qsTr("Speaker") : qsTr("Chromecast"))
-                    subtitleText: hasNativeDish
-                                  ? qsTr("Direct low-latency Dish TV stream.")
-                                  : (audioOnly
+                               : (targetRow.audioOnly ? qsTr("Speaker") : qsTr("Chromecast"))
+                    subtitleText: targetRow.hasNativeDish
+                                  ? qsTr("Dish on TV is available on this TV; selects Chromecast here.")
+                                  : (targetRow.audioOnly
                                      ? qsTr("Sound output only.")
                                      : qsTr("Cast screen over local network."))
-                    activeState: sheet.activeCastTarget === targetId
-                                 || sheet.selectedTarget === targetId
+                    activeState: sheet.activeCastTarget === targetRow.targetId
+                                 || sheet.selectedTarget === targetRow.targetId
                     onClicked: {
-                        const wireTarget = hasNativeDish && modelData.nativeDishDeviceId
-                                           ? String(modelData.nativeDishDeviceId)
-                                           : targetId;
-                        if (sheet.pcId.length > 0)
-                            App.showScreenOn(sheet.pcId, wireTarget);
-                        sheet.destinationChosen(sheet.pcId, wireTarget, titleText);
+                        if (sheet.pcId.length > 0 && targetRow.targetId.length > 0)
+                            App.showScreenOn(sheet.pcId, targetRow.targetId);
+                        sheet.destinationChosen(sheet.pcId, targetRow.targetId, targetRow.titleText);
                         sheet.close();
                     }
                 }

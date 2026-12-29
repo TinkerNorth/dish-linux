@@ -6385,8 +6385,8 @@
         <translation>Chromecast</translation>
     </message>
     <message>
-        <source>Direct low-latency Dish TV stream.</source>
-        <translation>Direktni Dish TV prijenos niske latencije.</translation>
+        <source>Dish on TV is available on this TV; selects Chromecast here.</source>
+        <translation>Dish on TV je dostupan na ovom TV-u; ovdje bira Chromecast.</translation>
     </message>
     <message>
         <source>Sound output only.</source>
@@ -7868,6 +7868,10 @@
     <message>
         <source>Session mode</source>
         <translation>Način sesije</translation>
+    </message>
+    <message>
+        <source>%1 Mbps (Saved)</source>
+        <translation>%1 Mbps (Sačuvano)</translation>
     </message>
 </context>
 <context>
@@ -9460,6 +9464,22 @@
     <message>
         <source>Couldn’t start the screen session.</source>
         <translation>Nije moguće pokrenuti sesiju ekrana.</translation>
+    </message>
+    <message>
+        <source>Virtual screen</source>
+        <translation>Virtuelni ekran</translation>
+    </message>
+    <message>
+        <source>Primary screen</source>
+        <translation>Glavni ekran</translation>
+    </message>
+    <message>
+        <source>This device</source>
+        <translation>Ovaj uređaj</translation>
+    </message>
+    <message>
+        <source>Another device</source>
+        <translation>Drugi uređaj</translation>
     </message>
 </context>
 <context>

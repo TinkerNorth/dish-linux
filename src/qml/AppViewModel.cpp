@@ -425,8 +425,12 @@ AppViewModel::AppViewModel(dish::AppModel* model, QObject* parent)
     : QObject(parent), model_(model), slotModel_(this), bindingModel_(this), connectionModel_(this),
       appLibraryModel_(QStringLiteral("games"), this),
       appLaunchersModel_(QStringLiteral("launchers"), this), pointerLock_(this) {
-    pointerLock_.setRelativeDeltaHandler(
-        [this](int dx, int dy) { sendPlayPointerRel(dx, dy, 0, 0, 0); });
+    pointerLock_.setRelativeDeltaHandler([this](int dx, int dy) {
+        if (model_->screenManager() != nullptr) {
+            model_->screenManager()->sendPlayPointerRel(dx, dy, 0U, 0, 0,
+                                                        /*includeButtons=*/false);
+        }
+    });
     QObject::connect(&pointerLock_, &source::input::LinuxPointerLock::lockedChanged, this,
                      [this](bool) { emit pointerLockedChanged(); });
     model_->wifi()->setHandheldFormFactor(handheldMode());
@@ -5336,8 +5340,10 @@ void AppViewModel::sendPlaySpecialKey(const QString& chordId) {
     }
 }
 
-void AppViewModel::sendPlayGuideButton() {
-    if (model_->screenManager() != nullptr) { model_->screenManager()->sendPlayGuideButton(); }
+void AppViewModel::sendPlayGuideButton(const QString& connectionId) {
+    if (model_->screenManager() != nullptr) {
+        model_->screenManager()->sendPlayGuideButton(connectionId);
+    }
 }
 
 void AppViewModel::releaseAllPlayKeys() {

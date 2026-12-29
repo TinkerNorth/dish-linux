@@ -3,6 +3,41 @@
 
 #include "source/screen/pipewire/PipeWireBridge.h"
 
+static bool dish_pw_contains_ci(const char* haystack, const char* needle) {
+    if (haystack == NULL || needle == NULL || needle[0] == '\0') { return false; }
+    for (const char* h = haystack; *h != '\0'; ++h) {
+        const char* p = h;
+        const char* q = needle;
+        while (*p != '\0' && *q != '\0') {
+            unsigned char cp = (unsigned char)(*p);
+            unsigned char cq = (unsigned char)(*q);
+            if (cp >= 'A' && cp <= 'Z') { cp = (unsigned char)(cp + ('a' - 'A')); }
+            if (cq >= 'A' && cq <= 'Z') { cq = (unsigned char)(cq + ('a' - 'A')); }
+            if (cp != cq) { break; }
+            ++p;
+            ++q;
+        }
+        if (*q == '\0') { return true; }
+    }
+    return false;
+}
+
+bool dish_pw_is_headphone_hint(const char* formFactor, const char* description,
+                               const char* iconName) {
+    const char* fields[3] = {formFactor, description, iconName};
+    static const char* const kTokens[9] = {
+        "headphone", "headset",    "earphone",  "earbud",  "earpiece",
+        "handset",   "hands-free", "handsfree", "airpods",
+    };
+    for (size_t f = 0; f < 3U; ++f) {
+        if (fields[f] == NULL) { continue; }
+        for (size_t t = 0; t < 9U; ++t) {
+            if (dish_pw_contains_ci(fields[f], kTokens[t])) { return true; }
+        }
+    }
+    return false;
+}
+
 #ifdef DISH_HAS_PIPEWIRE_HEADERS
 
 #include <dlfcn.h>
@@ -262,7 +297,7 @@ static bool probe_default_sink_is_headphone(const PipeWireApi* api) {
     pw_core_add_listener(core, &coreListener, &kCoreEvents, &probe);
 
     probe.syncSeq = pw_core_sync(core, PW_ID_CORE, 0);
-    api->mainLoopRun(loop);
+    if (probe.syncSeq >= 0) { api->mainLoopRun(loop); }
 
     spa_hook_remove(&coreListener);
     spa_hook_remove(&regListener);
@@ -351,12 +386,11 @@ static void on_pw_state_changed(void* userdata, enum pw_stream_state oldState,
         return;
     }
 
-    const bool lost = (state == PW_STREAM_STATE_ERROR) ||
-                      (state == PW_STREAM_STATE_UNCONNECTED) || (error != NULL);
+    const bool lost = (state == PW_STREAM_STATE_ERROR) || (state == PW_STREAM_STATE_UNCONNECTED) ||
+                      (error != NULL);
     if (lost) {
-        const DishPipeWireLossCause cause = self->routedToHeadphones
-                                                ? DISH_PW_LOSS_HEADPHONE_UNPLUGGED
-                                                : DISH_PW_LOSS_TRANSIENT;
+        const DishPipeWireLossCause cause =
+            self->routedToHeadphones ? DISH_PW_LOSS_HEADPHONE_UNPLUGGED : DISH_PW_LOSS_TRANSIENT;
         notify_stream_lost(self, cause);
     }
 }
@@ -396,10 +430,10 @@ static DishPipeWireStream* open_stream_impl(DishPipeWirePullFn pullFn,
     // stream onto built-in speakers when headphones disappear (D-91), while
     // retaining PW_STREAM_FLAG_AUTOCONNECT for initial routing on PipeWire
     // 0.3.48 (Ubuntu 22.04 AppImage) and Flatpak.
-    struct pw_properties* props = self->api.propsNew(
-        PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CATEGORY, "Playback", PW_KEY_MEDIA_ROLE, "Game",
-        PW_KEY_APP_NAME, "Dish", PW_KEY_NODE_LATENCY, "240/48000", "node.dont-reconnect", "true",
-        (const char*)NULL);
+    struct pw_properties* props =
+        self->api.propsNew(PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CATEGORY, "Playback",
+                           PW_KEY_MEDIA_ROLE, "Game", PW_KEY_APP_NAME, "Dish", PW_KEY_NODE_LATENCY,
+                           "240/48000", "node.dont-reconnect", "true", (const char*)NULL);
 
     self->stream = self->api.streamNewSimple(self->api.loopGetLoop(self->loop), "Dish PC sound",
                                              props, &self->events, self);

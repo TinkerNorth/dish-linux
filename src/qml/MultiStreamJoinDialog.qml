@@ -14,7 +14,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
-import Dish.Kit as Kit
+import "kit" as Kit
 
 Kit.ContentDialog {
     id: dlg
@@ -89,10 +89,10 @@ Kit.ContentDialog {
             }
         },
 
-        Kit.OutlineButton {
+        Kit.DishButton {
             objectName: "multiStreamTakeOverButton"
             visible: dlg.isAdmin && dlg.primaryStreamId.length > 0
-            destructive: true
+            variant: Kit.DishButton.Destructive
             text: qsTr("Take over")
             Layout.fillWidth: true
             onClicked: {

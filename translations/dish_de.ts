@@ -6363,8 +6363,8 @@
         <translation>Chromecast</translation>
     </message>
     <message>
-        <source>Direct low-latency Dish TV stream.</source>
-        <translation>Direkter Dish-TV-Stream mit geringer Latenz.</translation>
+        <source>Dish on TV is available on this TV; selects Chromecast here.</source>
+        <translation>Dish on TV ist auf diesem Fernseher verfügbar; wählt hier Chromecast.</translation>
     </message>
     <message>
         <source>Sound output only.</source>
@@ -7842,6 +7842,10 @@
     <message>
         <source>Session mode</source>
         <translation>Sitzungsmodus</translation>
+    </message>
+    <message>
+        <source>%1 Mbps (Saved)</source>
+        <translation>%1 Mbit/s (Gespeichert)</translation>
     </message>
 </context>
 <context>
@@ -9422,6 +9426,22 @@
     <message>
         <source>Couldn’t start the screen session.</source>
         <translation>Bildschirmsitzung konnte nicht gestartet werden.</translation>
+    </message>
+    <message>
+        <source>Virtual screen</source>
+        <translation>Virtueller Bildschirm</translation>
+    </message>
+    <message>
+        <source>Primary screen</source>
+        <translation>Hauptbildschirm</translation>
+    </message>
+    <message>
+        <source>This device</source>
+        <translation>Dieses Gerät</translation>
+    </message>
+    <message>
+        <source>Another device</source>
+        <translation>Anderes Gerät</translation>
     </message>
 </context>
 <context>

@@ -276,6 +276,10 @@ class SlotRouter final : public input::GamepadInputProcessor::InputSink,
         std::atomic<std::uint64_t> taken{0};
     };
     class MicLease;
+    struct SessionParticipantShare {
+        std::atomic<std::uint64_t> taken{0};
+    };
+    class SessionParticipantLease;
     class MoonlightReadGuard;
 
     std::unique_ptr<const RouteTable> build(const QStringList& slotIds) const;
@@ -329,9 +333,13 @@ class SlotRouter final : public input::GamepadInputProcessor::InputSink,
     std::unique_ptr<const RouteTable> published_;
     std::atomic<const RouteTable*> table_{nullptr};
     const std::shared_ptr<MicShare> mics_ = std::make_shared<MicShare>();
-    // GUI thread only.
-    QHash<QString, std::size_t> sessionParticipants_;
-    std::uint64_t sessionParticipantsUsedMask_ = 0U;
+    // GUI thread only: active session leases; each SatelliteClient feedback
+    // handler also holds a shared_ptr to its lease so the GraceEpoch bit is
+    // only released after ClientReaper finishes destroying the retired
+    // SatelliteClient and joining its receive thread.
+    const std::shared_ptr<SessionParticipantShare> sessionShare_ =
+        std::make_shared<SessionParticipantShare>();
+    QHash<QString, std::shared_ptr<const SessionParticipantLease>> sessionParticipants_;
     // The matcher's answer, written and read on the GUI thread.
     mutable thread::TrackedMutex audioRoutesMtx_{"app.audioRoutes"};
     std::map<int, audio::PadAudioRoute> padAudioRoutes_;

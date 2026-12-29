@@ -11,6 +11,7 @@
 
 #include <QSet>
 
+#include <charconv>
 #include <cstring>
 #include <string>
 #include <unordered_map>
@@ -113,10 +114,13 @@ std::optional<DiscoveredMoonlightHost> parseMoonlightResponse(const std::uint8_t
                 if (key == "mac" && !val.empty()) {
                     txtMac = val;
                 } else if (key == "gs_port" && !val.empty()) {
-                    try {
-                        const int parsed = std::stoi(val);
-                        if (parsed > 0 && parsed <= 65535) { txtGsPort = parsed; }
-                    } catch (...) {}
+                    int parsed = 0;
+                    const auto [ptr, ec] =
+                        std::from_chars(val.data(), val.data() + val.size(), parsed);
+                    if (ec == std::errc{} && ptr == val.data() + val.size() && parsed > 0 &&
+                        parsed <= 65535) {
+                        txtGsPort = parsed;
+                    }
                 }
             }
         }

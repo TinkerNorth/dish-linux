@@ -22,8 +22,8 @@ TEST_CASE("WaylandVideoHints feature-gates max_cll/max_fall and normalizes fract
     meta.maxFall = 400U;
 
     CHECK(canSendMaxCllFall(true, true, meta));
-    CHECK(canSendMaxCllFall(true, false, meta));
-    CHECK(canSendMaxCllFall(false, true, meta));
+    CHECK_FALSE(canSendMaxCllFall(true, false, meta));
+    CHECK_FALSE(canSendMaxCllFall(false, true, meta));
     CHECK_FALSE(canSendMaxCllFall(false, false, meta));
 
     Hdr10MasteringMeta zeroCll = meta;
@@ -46,8 +46,8 @@ TEST_CASE("WaylandVideoHints feature-gates max_cll/max_fall and normalizes fract
     CHECK_FALSE(isSurfaceTaggedPq(nullptr));
 }
 
-TEST_CASE("VideoFrameSurface respects GstVideoCropMeta visible bounds", "[video][crop]") {
-    dish::source::screen::VideoFrameSurface surf{};
+TEST_CASE("VideoFrame respects GstVideoCropMeta visible bounds", "[video][crop]") {
+    dish::source::screen::VideoFrame surf{};
     surf.width = 1920U;
     surf.height = 1088U;
     CHECK(surf.effectiveVisibleWidth() == 1920U);

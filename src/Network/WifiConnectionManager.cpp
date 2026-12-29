@@ -2508,20 +2508,6 @@ bool WifiConnectionManager::fetchScreenDisplays(const QString& id,
     return true;
 }
 
-bool WifiConnectionManager::fetchScreenStreams(const QString& id,
-                                               HTTPClient::MultiStreamListCb cb) {
-    const WifiConnection* conn = connections_.value(id, nullptr);
-    if (conn == nullptr || !conn->screenGranted()) { return false; }
-    if (conn->state() != SessionState::Live && conn->state() != SessionState::Faltering) {
-        return false;
-    }
-    const auto creds = credentialsFor(id);
-    if (!creds.has_value()) { return false; }
-    const models::DiscoveredServer server = conn->server();
-    http_->getScreenStreams(server.ip, server.httpPort, deviceId_, creds->proof, std::move(cb));
-    return true;
-}
-
 bool WifiConnectionManager::createScreenStream(const QString& id,
                                                const models::MultiStreamCreateRequest& request,
                                                const QString& acceptLanguage,

@@ -93,6 +93,19 @@ ColumnLayout {
         { label: qsTr("250 Mbps"), kbps: 250000 }
     ]
 
+    readonly property var displayedBitrateOptions: {
+        const cur = Number(editor.settings.maxBitrateKbps || 0);
+        if (cur <= 0)
+            return editor.bitrateOptions;
+        for (let i = 0; i < editor.bitrateOptions.length; ++i) {
+            if (editor.bitrateOptions[i].kbps === cur)
+                return editor.bitrateOptions;
+        }
+        const out = editor.bitrateOptions.slice();
+        out.push({ label: qsTr("%1 Mbps (Saved)").arg(Math.round(cur / 1000)), kbps: cur });
+        return out;
+    }
+
     readonly property var pacingOptions: [
         { label: qsTr("Lowest latency"), value: "lowest_latency" },
         { label: qsTr("Balanced"),       value: "balanced" },
@@ -342,7 +355,7 @@ ColumnLayout {
             Layout.fillWidth: true
             spacing: Tokens.s2
             Repeater {
-                model: editor.bitrateOptions
+                model: editor.displayedBitrateOptions
                 delegate: PillChoice {
                     required property var modelData
                     text: modelData.label

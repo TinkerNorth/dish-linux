@@ -237,10 +237,11 @@ class ScreenSessionManager : public QObject {
     void sendPlayClipboard(const QString& text);
     void sendPlayPointerAbs(double normX, double normY, std::uint8_t buttons, int wheelV = 0,
                             int wheelH = 0);
-    void sendPlayPointerRel(int dx, int dy, std::uint8_t buttons, int wheelV = 0, int wheelH = 0);
+    void sendPlayPointerRel(int dx, int dy, std::uint8_t buttons, int wheelV = 0, int wheelH = 0,
+                            bool includeButtons = true);
     void sendPlayMouseButton(std::uint8_t buttonMask, bool pressed, int moonlightBtn = 0);
     void sendPlaySpecialKey(const QString& chordId);
-    void sendPlayGuideButton();
+    void sendPlayGuideButton(const QString& connectionId = QString());
     void releaseAllPlayKeys();
 
     // ── D-104 Rich App Library & Thread-Safe Offline Artwork Cache ───────────

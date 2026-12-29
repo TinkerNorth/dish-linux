@@ -174,9 +174,6 @@ class HTTPClient : public QObject {
     void getScreenDisplays(const QString& ip, int port, const QString& deviceId,
                            const QString& hmacProof, ScreenDisplaysCb cb);
 
-    void getScreenStreams(const QString& ip, int port, const QString& deviceId,
-                          const QString& hmacProof, MultiStreamListCb cb);
-
     void createScreenStream(const QString& ip, int port, const QString& deviceId,
                             const QString& hmacProof, const QString& acceptLanguage,
                             const models::MultiStreamCreateRequest& request, MultiStreamCb cb);

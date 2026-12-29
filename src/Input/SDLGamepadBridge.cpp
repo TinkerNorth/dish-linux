@@ -917,7 +917,7 @@ void SDLGamepadBridge::feedbackLoop() {
         drainFeedbackMailboxes();
         feedbackWake_.sleepUnless([this] {
             return !feedbackRunning_.load(std::memory_order_seq_cst) ||
-                   feedbackPending_.load(std::memory_order_acquire);
+                   feedbackPending_.load(std::memory_order_seq_cst);
         });
     }
 }

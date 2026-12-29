@@ -1413,6 +1413,15 @@ void ScreenSessionManager::applyScreenResponse(const QString& connectionId,
     rec.grantedThisRun = true;
     rec.lastRequestedEpoch = state.epoch;
     if (!state.apps.isEmpty()) { rec.rememberedApps = state.apps; }
+    if (state.multiStream.has_value()) {
+        rec.multiStreams = state.multiStream->streams;
+        if (!state.multiStream->displays.isEmpty()) { rec.displays = state.multiStream->displays; }
+        rec.roster = state.multiStream->roster;
+        rec.isAdmin = state.multiStream->isAdmin;
+        rec.panicMuteGuests = state.multiStream->panicMuteGuests;
+        rec.maxVirtualDisplays = state.multiStream->maxVirtualDisplays;
+        rec.activeVirtualDisplays = state.multiStream->activeVirtualDisplays;
+    }
     if (wifi_ != nullptr) { wifi_->updateClientScreenEpoch(connectionId, state.epoch); }
 
     const bool pcStoppedEverything =
@@ -2600,16 +2609,31 @@ void ScreenSessionManager::leavePlaySurface() {
     if (activeStream_ == nullptr || !activeStream_->hasVideo) { return; }
     releaseAllPlayKeys();
     const QString connId = activeStream_->connectionId;
-    const auto recIt = records_.find(connId);
-    if (supportsMultiStream(connId) && recIt != records_.end() &&
-        !recIt->activeMultiStreamId.isEmpty()) {
-        leaveMultiStream(connId, /*stopApp=*/false);
-        return;
-    }
     const auto snap = buildSnapshot(connId);
     const bool keepSoundAlone = activeStream_->hasAudio &&
                                 snap.audioRoute == dish::screen::AudioRoute::Device &&
                                 dish::screen::effectiveAudioOn(snap) == dish::screen::PlaceOn::Self;
+    const auto recIt = records_.find(connId);
+    if (supportsMultiStream(connId) && recIt != records_.end() &&
+        !recIt->activeMultiStreamId.isEmpty()) {
+        if (keepSoundAlone && wifi_ != nullptr) {
+            stopVideoDecoderOn(*activeStream_);
+            models::MultiStreamPatchRequest patch;
+            patch.displayMode = QStringLiteral("none");
+            patch.audioRoute = QStringLiteral("device_only");
+            wifi_->patchScreenStream(connId, recIt->activeMultiStreamId, patch, uiAcceptLanguage(),
+                                     [this, connId](const models::MultiStreamResponseDto&) {
+                                         refreshMultiStreamState(connId);
+                                     });
+            updateMprisState();
+            updateSoundAloneTrayState();
+            updatePictureWakeHold();
+            Q_EMIT stateChanged();
+            return;
+        }
+        leaveMultiStream(connId, /*stopApp=*/false);
+        return;
+    }
     if (keepSoundAlone) {
         // Leave keeps Sound-Alone alive: stop only the local video pipeline and
         // keep the existing streamId & ViewerIdentity running for audio.
@@ -3995,11 +4019,8 @@ void ScreenSessionManager::togglePlayInputMode() {
 
 void ScreenSessionManager::sendPlayKeyEvent(int qtKey, std::uint32_t qtModifiers, bool pressed,
                                             bool autoRepeat, std::uint32_t nativeScanCode) {
-    dish::input::DesktopKeyMapping mapped{};
-    if (nativeScanCode > 0U) { mapped = dish::input::mapEvdevKeycodeToDesktopKey(nativeScanCode); }
-    if (mapped.hidUsage == 0U && mapped.winVk == 0U) {
-        mapped = dish::input::mapQtKeyToDesktopKey(qtKey);
-    }
+    const dish::input::MappedDesktopKey mapped =
+        dish::input::mapQtKeyToDesktopKey(qtKey, nativeScanCode);
     const std::uint8_t hidMods = dish::input::qtModifiersToHid(qtModifiers);
     const auto nowUs = static_cast<std::uint32_t>(steadyNowMs() * 1000LL);
 
@@ -4103,8 +4124,8 @@ void ScreenSessionManager::sendPlayPointerAbs(double normX, double normY, std::u
 }
 
 void ScreenSessionManager::sendPlayPointerRel(int dx, int dy, std::uint8_t buttons, int wheelV,
-                                              int wheelH) {
-    playPointerButtons_ = buttons;
+                                              int wheelH, bool includeButtons) {
+    if (includeButtons) { playPointerButtons_ = buttons; }
     if (isMoonlightPlayOpen() && moonlight_ != nullptr) {
         if (auto* s = moonlight_->session(activeMoonlightHostUuid_)) {
             if (dx != 0 || dy != 0) {
@@ -4123,13 +4144,14 @@ void ScreenSessionManager::sendPlayPointerRel(int dx, int dy, std::uint8_t butto
     if (activeStream_ != nullptr && wifi_ != nullptr) {
         if (auto* conn = wifi_->get(activeStream_->connectionId);
             conn != nullptr && conn->client() != nullptr) {
-            const std::uint8_t flags =
+            const std::uint8_t flags = static_cast<std::uint8_t>(
                 (playInputMode_ == QLatin1String("game") ? proto::kPointerRelFlagRawGameDelta
                                                          : 0U) |
-                proto::kPointerRelFlagButtons;
+                (includeButtons ? proto::kPointerRelFlagButtons : 0U));
+            const std::uint8_t wireButtons = includeButtons ? buttons : playPointerButtons_;
             conn->client()->sendPointerRel(
                 static_cast<std::int16_t>(std::clamp(dx, -32767, 32767)),
-                static_cast<std::int16_t>(std::clamp(dy, -32767, 32767)), buttons, flags,
+                static_cast<std::int16_t>(std::clamp(dy, -32767, 32767)), wireButtons, flags,
                 static_cast<std::int16_t>(std::clamp(wheelV, -32767, 32767)),
                 static_cast<std::int16_t>(std::clamp(wheelH, -32767, 32767)),
                 static_cast<std::uint32_t>(steadyNowMs() * 1000LL));
@@ -4171,18 +4193,22 @@ void ScreenSessionManager::sendPlaySpecialKey(const QString& chordId) {
     }
 }
 
-void ScreenSessionManager::sendPlayGuideButton() {
-    // Sends a clean Guide / Home button pulse on slot 0 (Select+Y or Overlay button).
-    if (isMoonlightPlayOpen() && moonlight_ != nullptr) {
+void ScreenSessionManager::sendPlayGuideButton(const QString& connectionId) {
+    // Sends a clean Guide / Home button pulse on slot 0 (Select+Y, Play overlay,
+    // or Cast Companion Remote while casting without a local stream).
+    if (connectionId.isEmpty() && isMoonlightPlayOpen() && moonlight_ != nullptr) {
         if (auto* s = moonlight_->session(activeMoonlightHostUuid_)) {
             s->sendControllerState(0, 0x0400U, 0, 0, 0, 0, 0, 0);
             s->sendControllerState(0, 0x0000U, 0, 0, 0, 0, 0, 0);
         }
         return;
     }
-    if (activeStream_ != nullptr && wifi_ != nullptr) {
-        if (auto* conn = wifi_->get(activeStream_->connectionId);
-            conn != nullptr && conn->client() != nullptr) {
+    const QString targetConnId =
+        !connectionId.isEmpty()
+            ? connectionId
+            : (activeStream_ != nullptr ? activeStream_->connectionId : QString());
+    if (!targetConnId.isEmpty() && wifi_ != nullptr) {
+        if (auto* conn = wifi_->get(targetConnId); conn != nullptr && conn->client() != nullptr) {
             conn->client()->sendReport(0, 0x0400U, 0, 0, 0, 0, 0, 0, 0);
             conn->client()->sendReport(0, 0x0000U, 0, 0, 0, 0, 0, 0, 0);
         }
@@ -4618,6 +4644,9 @@ bool ScreenSessionManager::supportsMultiStream(const QString& connectionId) cons
 
 void ScreenSessionManager::refreshMultiStreamState(const QString& connectionId) {
     if (!supportsMultiStream(connectionId) || wifi_ == nullptr) { return; }
+    // Live Satellite embeds multiStream summary inside GET /api/screen and serves
+    // detailed virtualDisplayDriver/display status at GET /api/screen/displays.
+    fetchScreenState(connectionId);
     wifi_->fetchScreenDisplays(connectionId,
                                [this, connectionId](const models::ScreenDisplaysResponseDto& resp) {
                                    if (!resp.ok()) { return; }
@@ -4628,16 +4657,6 @@ void ScreenSessionManager::refreshMultiStreamState(const QString& connectionId) 
                                    rec.activeVirtualDisplays = resp.activeVirtualDisplays;
                                    Q_EMIT stateChanged();
                                });
-    wifi_->fetchScreenStreams(connectionId,
-                              [this, connectionId](const models::MultiStreamListResponseDto& resp) {
-                                  if (!resp.ok()) { return; }
-                                  PcRecord& rec = records_[connectionId];
-                                  rec.multiStreams = resp.streams;
-                                  rec.roster = resp.roster;
-                                  rec.isAdmin = resp.isAdmin;
-                                  rec.panicMuteGuests = resp.panicMuteGuests;
-                                  Q_EMIT stateChanged();
-                              });
 }
 
 QVariantMap ScreenSessionManager::multiStreamStateFor(const QString& connectionId) const {
@@ -4650,26 +4669,80 @@ QVariantMap ScreenSessionManager::multiStreamStateFor(const QString& connectionI
         out.insert(QStringLiteral("displays"), QVariantList{});
         out.insert(QStringLiteral("roster"), QVariantList{});
         out.insert(QStringLiteral("isAdmin"), false);
+        out.insert(QStringLiteral("panicMuted"), false);
+        out.insert(QStringLiteral("panicMutedGuests"), false);
         out.insert(QStringLiteral("panicMuteGuests"), false);
         out.insert(QStringLiteral("virtualDisplayAvailable"), false);
+        out.insert(QStringLiteral("hasOtherViewer"), false);
         out.insert(QStringLiteral("activeStreamId"), QString());
         return out;
     }
 
+    auto labelForDisplay = [&it](const QString& displayId, const QString& kind) -> QString {
+        for (const auto& d : it->displays) {
+            if (d.id == displayId && !d.label.isEmpty()) { return d.label; }
+        }
+        return kind == QLatin1String("virtual") ? tr("Virtual screen") : tr("Primary screen");
+    };
+
+    bool hasOtherViewer = it->hasScreenState && it->lastState.video.on == QLatin1String("other");
+    QString ownPolicy = QStringLiteral("interactive");
+
     QVariantList streamsList;
     for (const auto& st : it->multiStreams) {
+        const bool isOwn = st.isOwnStream || (!it->activeMultiStreamId.isEmpty() &&
+                                              st.streamId == it->activeMultiStreamId);
+        if (!isOwn) { hasOtherViewer = true; }
+        if (isOwn && !st.inputPolicy.isEmpty()) { ownPolicy = st.inputPolicy; }
+
+        QVariantList streamViewers;
+        if (!st.viewers.isEmpty()) {
+            for (const auto& v : st.viewers) {
+                QVariantMap vm;
+                vm.insert(QStringLiteral("deviceId"), v.deviceId);
+                vm.insert(QStringLiteral("deviceName"), v.deviceName);
+                vm.insert(QStringLiteral("role"), v.role);
+                vm.insert(QStringLiteral("inputPolicy"), v.inputPolicy);
+                vm.insert(QStringLiteral("isSelf"), v.isSelf);
+                vm.insert(QStringLiteral("isOwner"), v.isOwner);
+                vm.insert(QStringLiteral("streamId"),
+                          v.streamId.isEmpty() ? st.streamId : v.streamId);
+                vm.insert(QStringLiteral("displayId"),
+                          v.displayId.isEmpty() ? st.displayId : v.displayId);
+                streamViewers.push_back(vm);
+            }
+        } else {
+            // Live Satellite v8 represents each viewer as a StreamEntry in multiStream.streams[].
+            QVariantMap vm;
+            vm.insert(QStringLiteral("deviceId"), st.ownerDeviceId);
+            vm.insert(QStringLiteral("deviceName"),
+                      !st.ownerDeviceName.isEmpty()
+                          ? st.ownerDeviceName
+                          : (isOwn ? tr("This device") : tr("Another device")));
+            vm.insert(QStringLiteral("role"), st.ownerRole);
+            vm.insert(QStringLiteral("inputPolicy"), st.inputPolicy);
+            vm.insert(QStringLiteral("isSelf"), isOwn);
+            vm.insert(QStringLiteral("isOwner"), true);
+            vm.insert(QStringLiteral("streamId"), st.streamId);
+            vm.insert(QStringLiteral("displayId"), st.displayId);
+            streamViewers.push_back(vm);
+        }
+
         QVariantMap m;
         m.insert(QStringLiteral("streamId"), st.streamId);
         m.insert(QStringLiteral("displayId"), st.displayId);
         m.insert(QStringLiteral("displayKind"), st.displayKind);
+        m.insert(QStringLiteral("displayLabel"), labelForDisplay(st.displayId, st.displayKind));
         m.insert(QStringLiteral("appId"), st.appId);
         m.insert(QStringLiteral("appName"), st.appName);
         m.insert(QStringLiteral("ownerDeviceId"), st.ownerDeviceId);
         m.insert(QStringLiteral("ownerDeviceName"), st.ownerDeviceName);
         m.insert(QStringLiteral("inputPolicy"), st.inputPolicy);
         m.insert(QStringLiteral("audioRoute"), st.audioRoute);
-        m.insert(QStringLiteral("viewerCount"), st.viewerCount);
-        m.insert(QStringLiteral("isOwnStream"), st.isOwnStream);
+        m.insert(QStringLiteral("viewerCount"),
+                 std::max(st.viewerCount, static_cast<int>(streamViewers.size())));
+        m.insert(QStringLiteral("viewers"), streamViewers);
+        m.insert(QStringLiteral("isOwnStream"), isOwn);
         m.insert(QStringLiteral("canJoin"), st.canJoin);
         m.insert(QStringLiteral("canTakeOver"), st.canTakeOver || it->isAdmin);
         streamsList.push_back(m);
@@ -4685,11 +4758,11 @@ QVariantMap ScreenSessionManager::multiStreamStateFor(const QString& connectionI
         dm.insert(QStringLiteral("refreshHz"), d.refreshHz);
         dm.insert(QStringLiteral("hdr10"), d.hdr10);
         dm.insert(QStringLiteral("primary"), d.primary);
+        dm.insert(QStringLiteral("attachCount"), d.attachCount);
         dm.insert(QStringLiteral("inUse"), d.inUse);
         displaysList.push_back(dm);
     }
     QVariantList rosterList;
-    QString ownPolicy = QStringLiteral("interactive");
     for (const auto& r : it->roster) {
         if (r.isSelf) { ownPolicy = r.inputPolicy; }
         QVariantMap rm;
@@ -4709,10 +4782,13 @@ QVariantMap ScreenSessionManager::multiStreamStateFor(const QString& connectionI
     out.insert(QStringLiteral("displays"), displaysList);
     out.insert(QStringLiteral("roster"), rosterList);
     out.insert(QStringLiteral("isAdmin"), it->isAdmin);
+    out.insert(QStringLiteral("panicMuted"), it->panicMuteGuests);
+    out.insert(QStringLiteral("panicMutedGuests"), it->panicMuteGuests);
     out.insert(QStringLiteral("panicMuteGuests"), it->panicMuteGuests);
     out.insert(QStringLiteral("virtualDisplayAvailable"), it->virtualDisplayAvailable);
     out.insert(QStringLiteral("maxVirtualDisplays"), it->maxVirtualDisplays);
     out.insert(QStringLiteral("activeVirtualDisplays"), it->activeVirtualDisplays);
+    out.insert(QStringLiteral("hasOtherViewer"), hasOtherViewer);
     out.insert(QStringLiteral("activeStreamId"), it->activeMultiStreamId);
     out.insert(QStringLiteral("ownInputPolicy"), ownPolicy);
     return out;
@@ -4767,9 +4843,27 @@ void ScreenSessionManager::joinExistingStream(const QString& connectionId,
     if (mediaSockFd_ < 0) { mediaSockFd_ = openMediaSocket(); }
     const std::uint16_t boundPort = mediaSocketPort(mediaSockFd_);
     const int port = boundPort != 0U ? static_cast<int>(boundPort) : proto::kDefaultScreenPort;
+    QString targetDisplayId;
+    if (const auto recIt = records_.constFind(connectionId); recIt != records_.constEnd()) {
+        for (const auto& st : recIt->multiStreams) {
+            if (st.streamId == streamId && !st.displayId.isEmpty()) {
+                targetDisplayId = st.displayId;
+                break;
+            }
+        }
+        if (targetDisplayId.isEmpty()) {
+            for (const auto& d : recIt->displays) {
+                if (d.primary && !d.id.isEmpty()) {
+                    targetDisplayId = d.id;
+                    break;
+                }
+            }
+        }
+    }
     models::MultiStreamCreateRequest req;
-    req.joinStreamId = streamId;
-    req.audioRoute = QStringLiteral("client");
+    req.displayMode = QStringLiteral("attach");
+    req.displayId = targetDisplayId;
+    req.audioRoute = QStringLiteral("with_stream");
     req.viewer = buildViewerOffer(connectionId, port);
     wifi_->createScreenStream(connectionId, req, uiAcceptLanguage(),
                               [this, connectionId](const models::MultiStreamResponseDto& resp) {
@@ -4786,12 +4880,16 @@ void ScreenSessionManager::createVirtualStream(const QString& connectionId, cons
     if (mediaSockFd_ < 0) { mediaSockFd_ = openMediaSocket(); }
     const std::uint16_t boundPort = mediaSocketPort(mediaSockFd_);
     const int port = boundPort != 0U ? static_cast<int>(boundPort) : proto::kDefaultScreenPort;
-    models::MultiStreamCreateRequest req;
-    req.display = QStringLiteral("virtual");
-    req.app = appId;
-    req.audioRoute = QStringLiteral("client");
-    req.viewer = buildViewerOffer(connectionId, port);
     const auto resolved = resolvedStreamSettingsFor(connectionId, appId, /*includeLive=*/false);
+    models::MultiStreamCreateRequest req;
+    req.displayMode = QStringLiteral("create_virtual");
+    req.virtualWidth = resolved.resolvedWidth;
+    req.virtualHeight = resolved.resolvedHeight;
+    req.virtualRefreshHz = resolved.resolvedFps;
+    req.virtualHdr10 = resolved.resolvedHdr10;
+    req.app = appId;
+    req.audioRoute = QStringLiteral("with_stream");
+    req.viewer = buildViewerOffer(connectionId, port);
     if (!resolved.effective.isDefaultAuto()) {
         req.quickSettings =
             serializeQuickSettingsJson(resolved, resolved.display.chroma444Supported);
@@ -4812,12 +4910,21 @@ void ScreenSessionManager::takeOverStream(const QString& connectionId, const QSt
     if (mediaSockFd_ < 0) { mediaSockFd_ = openMediaSocket(); }
     const std::uint16_t boundPort = mediaSocketPort(mediaSockFd_);
     const int port = boundPort != 0U ? static_cast<int>(boundPort) : proto::kDefaultScreenPort;
+    QString targetDisplayId;
+    if (const auto recIt = records_.constFind(connectionId); recIt != records_.constEnd()) {
+        for (const auto& st : recIt->multiStreams) {
+            if (st.streamId == streamId && !st.displayId.isEmpty()) {
+                targetDisplayId = st.displayId;
+                break;
+            }
+        }
+    }
     models::MultiStreamCreateRequest req;
-    req.display = QStringLiteral("primary");
-    req.joinStreamId = streamId;
+    req.displayMode = QStringLiteral("attach");
+    req.displayId = targetDisplayId;
     req.app = appId;
     req.takeOver = true;
-    req.audioRoute = QStringLiteral("client");
+    req.audioRoute = QStringLiteral("with_stream");
     req.viewer = buildViewerOffer(connectionId, port);
     wifi_->createScreenStream(connectionId, req, uiAcceptLanguage(),
                               [this, connectionId](const models::MultiStreamResponseDto& resp) {
@@ -4861,9 +4968,8 @@ void ScreenSessionManager::setRosterPanicMute(const QString& connectionId, bool 
 
 void ScreenSessionManager::setCastOverlay(const QString& connectionId, const QString& mode) {
     if (wifi_ == nullptr || connectionId.isEmpty()) { return; }
-    const QString norm = (mode == QLatin1String("off") || mode == QLatin1String("always"))
-                             ? mode
-                             : QStringLiteral("intro");
+    const auto wire = dish::screen::castOverlayWireToken(mode.toStdString());
+    const QString norm = QString::fromUtf8(wire.data(), static_cast<qsizetype>(wire.size()));
     records_[connectionId].castOverlayMode = norm;
     Q_EMIT stateChanged();
     wifi_->setCastOverlay(connectionId, models::CastOverlayRequest{norm},

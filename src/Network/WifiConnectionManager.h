@@ -198,7 +198,6 @@ class WifiConnectionManager : public QObject {
                                    const QString& etag, HTTPClient::ArtMetaCb cb);
     // ── Protocol v8 Multi-Stream & Cast Overlay control plane ────────────────
     bool fetchScreenDisplays(const QString& id, HTTPClient::ScreenDisplaysCb cb);
-    bool fetchScreenStreams(const QString& id, HTTPClient::MultiStreamListCb cb);
     bool createScreenStream(const QString& id, const models::MultiStreamCreateRequest& request,
                             const QString& acceptLanguage, HTTPClient::MultiStreamCb cb);
     bool patchScreenStream(const QString& id, const QString& streamId,

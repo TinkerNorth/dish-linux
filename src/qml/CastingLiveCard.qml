@@ -12,7 +12,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
-import Dish.Kit as Kit
+import "kit" as Kit
 
 Kit.Card {
     id: card
@@ -22,17 +22,22 @@ Kit.Card {
 
     signal openDestinationPicker(string pcId, string pcName)
 
-    readonly property string pcId: String(card.session.pcId || "")
+    readonly property string pcId: String(card.session.connectionId || card.session.pcId || "")
     readonly property string pcName: String(card.session.pcName || "")
     readonly property string tvName: String(card.session.tvName || qsTr("TV"))
     readonly property string appName: String(card.session.appName || "")
-    readonly property bool soundHere: Boolean(card.session.soundHere)
-    readonly property string overlayMode: String(card.session.overlayMode || "intro")
+    readonly property bool soundHere: Boolean(card.session.soundHereOn !== undefined
+                                              ? card.session.soundHereOn
+                                              : card.session.soundHere)
+    readonly property string overlayMode: {
+        const raw = String(card.session.overlayMode || "intro");
+        return raw === "always" ? "pinned" : raw;
+    }
 
     readonly property var overlayOptions: [
         { label: qsTr("Off"),    value: "off" },
         { label: qsTr("Intro"),  value: "intro" },
-        { label: qsTr("Always"), value: "always" }
+        { label: qsTr("Always"), value: "pinned" }
     ]
 
     contentItem: ColumnLayout {
@@ -103,10 +108,10 @@ Kit.Card {
                 onClicked: card.remoteExpanded = !card.remoteExpanded
             }
 
-            Kit.OutlineButton {
+            Kit.DishButton {
                 objectName: "castingStopButton"
                 size: Kit.DishButton.Small
-                destructive: true
+                variant: Kit.DishButton.Destructive
                 text: qsTr("Stop")
                 onClicked: App.stopScreen(card.pcId)
             }
@@ -140,11 +145,13 @@ Kit.Card {
 
                     Repeater {
                         model: card.overlayOptions
-                        delegate: Kit.OutlineButton {
+                        delegate: Kit.DishButton {
                             required property var modelData
                             size: Kit.DishButton.Small
+                            variant: card.overlayMode === modelData.value
+                                     ? Kit.DishButton.Primary
+                                     : Kit.DishButton.Outline
                             text: modelData.label
-                            checked: card.overlayMode === modelData.value
                             onClicked: App.setCastOverlay(card.pcId, modelData.value)
                         }
                     }
@@ -158,7 +165,7 @@ Kit.Card {
                 Kit.OutlineButton {
                     size: Kit.DishButton.Small
                     text: qsTr("Guide")
-                    onClicked: App.sendPlayGuideButton()
+                    onClicked: App.sendPlayGuideButton(card.pcId)
                 }
             }
         }
