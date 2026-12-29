@@ -24,7 +24,7 @@
 #include "qml/chrome/TokensBridge.h"
 #include "source/notification/DishNotifications.h"
 #include "composer/MultiStreamController.h"
-#include "qml/PlayUiController.h"
+#include "qml/PlayViewModel.h"
 #include "source/store/BackgroundPreferenceStore.h"
 #include "source/store/UiPreferenceStore.h"
 #include "source/system/BackgroundPortal.h"
@@ -573,7 +573,7 @@ TEST_CASE("D-94 ScreenSessionManager lifecycle: open, raise, minimize-wake, clos
         [&](const dish::models::DishNotification& n) { postedToasts.push_back(n.message); });
 
     dish::composer::MultiStreamController mgr(rig.wifi.get(), nullptr);
-    dish::qml::PlayUiController ui(&mgr, &notifications);
+    dish::qml::PlayViewModel ui(&mgr, &notifications);
     mgr.setHeadlessAudioForTest(true);
     int raiseRequests = 0;
     QObject::connect(&mgr, &dish::composer::MultiStreamController::raisePlayWindowRequested,
@@ -747,9 +747,9 @@ TEST_CASE("D-96 static invariants: ScreenPlayWindow, PlayCommandOverlay, PlaySta
     CHECK(playWin.contains(QStringLiteral("Window.FullScreen")));
     CHECK(playWin.contains(QStringLiteral("Window.Minimized")));
     CHECK(playWin.contains(
-        QStringLiteral("App.setPlaySurfaceVisible(playWindow.playSurfaceVisible)")));
-    CHECK(playWin.contains(QStringLiteral("App.leavePlaySurface()")));
-    CHECK(playWin.contains(QStringLiteral("App.savePlayWindowSize(")));
+        QStringLiteral("App.play.setPlaySurfaceVisible(playWindow.playSurfaceVisible)")));
+    CHECK(playWin.contains(QStringLiteral("App.play.leavePlaySurface()")));
+    CHECK(playWin.contains(QStringLiteral("App.play.savePlayWindowSize(")));
     CHECK(playWin.contains(QStringLiteral("PlaySurfaceHost {")));
     CHECK(playWin.contains(QStringLiteral("sequence: \"Ctrl+W\"")));
     CHECK(playWin.contains(QStringLiteral("sequence: \"Ctrl+Q\"")));
@@ -760,24 +760,25 @@ TEST_CASE("D-96 static invariants: ScreenPlayWindow, PlayCommandOverlay, PlaySta
     CHECK(playHost.contains(QStringLiteral("SPDX-License-Identifier: LGPL-3.0-or-later")));
     CHECK(playHost.contains(QStringLiteral("Qt.Key_F11")));
     CHECK(playHost.contains(QStringLiteral("Qt.Key_Escape")));
-    CHECK(playHost.contains(QStringLiteral("App.play.handleBack(")));
-    CHECK(playHost.contains(QStringLiteral("App.forceCloseScreenApp(")));
+    CHECK(playHost.contains(QStringLiteral("App.play.overlay.handleBack(")));
+    CHECK(playHost.contains(QStringLiteral("App.play.forceCloseScreenApp(")));
 
     // Legacy PlayPill.qml is superseded by D-96 PlayCommandOverlay / PlayStatusBanner /
     // PlayTelemetryHud.
     CHECK_FALSE(QFile::exists(QStringLiteral(DISH_REPO_ROOT "/src/qml/PlayPill.qml")));
 
-    const QString overlay = readRepoFile(QStringLiteral("src/qml/PlayCommandOverlay.qml"));
+    const QString overlay = readRepoFile(QStringLiteral("src/qml/PlayCommandOverlay.qml")) +
+                            readRepoFile(QStringLiteral("src/qml/PlayOverlayControlsBar.qml"));
     CHECK(overlay.contains(QStringLiteral("SPDX-License-Identifier: LGPL-3.0-or-later")));
     CHECK(overlay.contains(QStringLiteral("autoHideIntervalMs: 4000")));
-    CHECK(overlay.contains(QStringLiteral("qsTr(\"Resume\")")));
-    CHECK(overlay.contains(QStringLiteral("qsTr(\"Video stream\")")));
-    CHECK(overlay.contains(QStringLiteral("qsTr(\"Leave stream\")")));
-    CHECK(overlay.contains(QStringLiteral("qsTr(\"Close app\")")));
-    CHECK(overlay.contains(QStringLiteral("qsTr(\"Force close\")")));
-    CHECK(overlay.contains(QStringLiteral("qsTr(\"Telemetry\")")));
-    CHECK(overlay.contains(QStringLiteral("qsTr(\"Full screen\")")));
-    CHECK(overlay.contains(QStringLiteral("qsTr(\"Exit full screen\")")));
+    CHECK(overlay.contains(QStringLiteral("\"Resume\"")));
+    CHECK(overlay.contains(QStringLiteral("\"Video stream\"")));
+    CHECK(overlay.contains(QStringLiteral("\"Leave stream\"")));
+    CHECK(overlay.contains(QStringLiteral("\"Close app\"")));
+    CHECK(overlay.contains(QStringLiteral("\"Force close\"")));
+    CHECK(overlay.contains(QStringLiteral("\"Telemetry\"")));
+    CHECK(overlay.contains(QStringLiteral("\"Full screen\"")));
+    CHECK(overlay.contains(QStringLiteral("\"Exit full screen\"")));
 
     const QString banner = readRepoFile(QStringLiteral("src/qml/PlayStatusBanner.qml"));
     CHECK(banner.contains(QStringLiteral("SPDX-License-Identifier: LGPL-3.0-or-later")));
@@ -793,7 +794,7 @@ TEST_CASE("D-96 static invariants: ScreenPlayWindow, PlayCommandOverlay, PlaySta
     CHECK(mainQml.contains(QStringLiteral("ScreenPlayWindow {")));
     CHECK(mainQml.contains(QStringLiteral("PlaySurfaceHost {")));
     CHECK(mainQml.contains(QStringLiteral("App.prepareQuit()")));
-    CHECK(mainQml.contains(QStringLiteral("App.singleWindowPlay")));
+    CHECK(mainQml.contains(QStringLiteral("App.play.singleWindowPlay")));
 
     for (const QString& manifestPath :
          {QStringLiteral("packaging/flatpak/com.tinkernorth.Dish.yml"),
@@ -969,7 +970,7 @@ TEST_CASE("ScreenSessionManager: dynamic keep transitions, coalesced first-frame
 
     dish::source::DishNotifications notifications;
     dish::composer::MultiStreamController mgr(rig.wifi.get(), nullptr);
-    dish::qml::PlayUiController ui(&mgr, &notifications);
+    dish::qml::PlayViewModel ui(&mgr, &notifications);
     mgr.setHeadlessAudioForTest(true);
     int stateChanges = 0;
     QObject::connect(&mgr, &dish::composer::MultiStreamController::stateChanged,

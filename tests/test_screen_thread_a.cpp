@@ -33,7 +33,7 @@
 #include "core/screen/ViewerLink.h"
 #include "source/notification/DishNotifications.h"
 #include "composer/MultiStreamController.h"
-#include "qml/PlayUiController.h"
+#include "qml/PlayViewModel.h"
 #include "source/screen/ScreenVideoDecoder.h"
 #include "source/screen/VideoFrameSurface.h"
 
@@ -987,7 +987,7 @@ TEST_CASE("ScreenSessionManager projects D-95 Host pipeline and telemetrySnapsho
 
     dish::source::DishNotifications notifications;
     dish::composer::MultiStreamController mgr(rig.wifi.get(), nullptr);
-    dish::qml::PlayUiController ui(&mgr, &notifications);
+    dish::qml::PlayViewModel ui(&mgr, &notifications);
     mgr.setHeadlessAudioForTest(true);
 
     // Idle telemetry mailbox must report unmeasured loss as nullopt.

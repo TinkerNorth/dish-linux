@@ -76,7 +76,7 @@ QtObject {
     function rowsFor(candidateType) {
         if (draft.slotId.length === 0)
             return [];
-        return App.capabilityForCandidate(draft.slotId, candidateType, draft.hostKind,
+        return App.setup.capabilityForCandidate(draft.slotId, candidateType, draft.hostKind,
                                           draft.hostId, draft.desiredPath, draft.motionOn,
                                           draft.rumbleOn, draft.touchpadMode, draft.micOn,
                                           draft.speakerOn);
@@ -90,7 +90,7 @@ QtObject {
     function canonicalCapabilityRows() {
         if (draft.slotId.length === 0)
             return [];
-        return App.canonicalCapabilitiesForCandidate(draft.slotId, draft.type, draft.hostKind,
+        return App.setup.canonicalCapabilitiesForCandidate(draft.slotId, draft.type, draft.hostKind,
                                                      draft.hostId, draft.desiredPath,
                                                      draft.motionOn, draft.rumbleOn,
                                                      draft.touchpadMode, draft.micOn,
@@ -132,13 +132,13 @@ QtObject {
             return { text: "", id: "" };
         }
         if (row.verdict === "off") {
-            if (row.feature === "motion" && !App.globalMotionEnabled)
+            if (row.feature === "motion" && !App.controllers.globalMotionEnabled)
                 return { text: qsTr("Allow"), id: "allowGlobal:motion" };
-            if ((row.feature === "rumble" || row.feature === "triggerRumble") && !App.globalRumbleEnabled)
+            if ((row.feature === "rumble" || row.feature === "triggerRumble") && !App.controllers.globalRumbleEnabled)
                 return { text: qsTr("Allow"), id: "allowGlobal:rumble" };
-            if ((row.feature === "touchpad" || row.feature === "mouse") && !App.globalTouchpadEnabled)
+            if ((row.feature === "touchpad" || row.feature === "mouse") && !App.controllers.globalTouchpadEnabled)
                 return { text: qsTr("Allow"), id: "allowGlobal:touchpad" };
-            if (row.feature === "lightbar" && !App.lightbarFollowGame)
+            if (row.feature === "lightbar" && !App.controllers.lightbarFollowGame)
                 return { text: qsTr("Allow"), id: "allowGlobal:lightbar" };
             if (row.feature === "touchpad" && draft.touchpadMode === 2)
                 return { text: "", id: "" };
@@ -296,13 +296,13 @@ QtObject {
             return qsTr("Resolving from %1’s catalog…").arg(draft.hostName);
         }
         if (row.verdict === "off") {
-            if (row.feature === "motion" && !App.globalMotionEnabled)
+            if (row.feature === "motion" && !App.controllers.globalMotionEnabled)
                 return qsTr("Turned off in Settings.");
-            if ((row.feature === "rumble" || row.feature === "triggerRumble") && !App.globalRumbleEnabled)
+            if ((row.feature === "rumble" || row.feature === "triggerRumble") && !App.controllers.globalRumbleEnabled)
                 return qsTr("Turned off in Settings.");
-            if ((row.feature === "touchpad" || row.feature === "mouse") && !App.globalTouchpadEnabled)
+            if ((row.feature === "touchpad" || row.feature === "mouse") && !App.controllers.globalTouchpadEnabled)
                 return qsTr("Turned off in Settings.");
-            if (row.feature === "lightbar" && !App.lightbarFollowGame)
+            if (row.feature === "lightbar" && !App.controllers.lightbarFollowGame)
                 return qsTr("Turned off in Settings.");
             if (row.feature === "touchpad" && draft.touchpadMode === 2)
                 return qsTr("Routed to mouse instead.");
@@ -395,7 +395,7 @@ QtObject {
         // host already has: starting from Off would quietly turn its touch off
         // on Apply. Both kinds keep one, because Apply writes it for both.
         if (kind === "satellite" || kind === "moonlight")
-            draft.touchpadMode = draft.touchpadModeForChoice(App.touchpadModeFor(id));
+            draft.touchpadMode = draft.touchpadModeForChoice(App.controllers.touchpadModeFor(id));
         draft.sanitize();
     }
 

@@ -61,8 +61,8 @@ FocusScope {
 
     function pressSpecialKey(qtKey) {
         const mods = osk.currentModifiers();
-        App.sendPlayKeyEvent(qtKey, mods, true, false);
-        App.sendPlayKeyEvent(qtKey, mods, false, false);
+        App.play.input.sendPlayKeyEvent(qtKey, mods, true, false);
+        App.play.input.sendPlayKeyEvent(qtKey, mods, false, false);
         osk.clearStickyModifiers();
     }
 
@@ -70,13 +70,13 @@ FocusScope {
         if (osk.ctrlActive || osk.altActive || osk.winActive) {
             const code = normalCh.toUpperCase().charCodeAt(0);
             const mods = osk.currentModifiers();
-            App.sendPlayKeyEvent(code, mods, true, false);
-            App.sendPlayKeyEvent(code, mods, false, false);
+            App.play.input.sendPlayKeyEvent(code, mods, true, false);
+            App.play.input.sendPlayKeyEvent(code, mods, false, false);
             osk.clearStickyModifiers();
             return;
         }
         const ch = osk.shifted ? shiftCh : normalCh;
-        App.sendPlayTextCommit(ch);
+        App.play.input.sendPlayTextCommit(ch);
         if (osk.shifted)
             osk.shifted = false;
     }

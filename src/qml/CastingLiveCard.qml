@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 //
 // CastingLiveCard — Home card rendered for each active Cast session
-// (App.activeCastSessions) with Pull here, Sound here, Stop, and expandable
+// (App.play.activeCastSessions) with Pull here, Sound here, Stop, and expandable
 // Companion Remote including Protocol v8 TV HUD overlay control
 // (POST /api/screen/overlay: Off | Intro | Always).
 
@@ -84,14 +84,14 @@ Kit.Card {
                 objectName: "castingPullHereButton"
                 size: Kit.DishButton.Small
                 text: qsTr("Pull here")
-                onClicked: App.showScreenHere(card.pcId)
+                onClicked: App.play.showScreenHere(card.pcId)
             }
 
             Kit.OutlineButton {
                 objectName: "castingSoundHereButton"
                 size: Kit.DishButton.Small
                 text: card.soundHere ? qsTr("Sound here: On") : qsTr("Sound here")
-                onClicked: App.toggleSoundHere(card.pcId)
+                onClicked: App.play.toggleSoundHere(card.pcId)
             }
 
             Kit.OutlineButton {
@@ -113,7 +113,7 @@ Kit.Card {
                 size: Kit.DishButton.Small
                 variant: Kit.DishButton.Destructive
                 text: qsTr("Stop")
-                onClicked: App.stopScreen(card.pcId)
+                onClicked: App.play.stopScreen(card.pcId)
             }
         }
 
@@ -152,7 +152,7 @@ Kit.Card {
                                      ? Kit.DishButton.Primary
                                      : Kit.DishButton.Outline
                             text: modelData.label
-                            onClicked: App.setCastOverlay(card.pcId, modelData.value)
+                            onClicked: App.play.setCastOverlay(card.pcId, modelData.value)
                         }
                     }
                 }
@@ -165,7 +165,7 @@ Kit.Card {
                 Kit.OutlineButton {
                     size: Kit.DishButton.Small
                     text: qsTr("Guide")
-                    onClicked: App.sendPlayGuideButton(card.pcId)
+                    onClicked: App.play.input.sendPlayGuideButton(card.pcId)
                 }
             }
         }

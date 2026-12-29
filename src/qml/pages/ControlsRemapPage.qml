@@ -67,7 +67,7 @@ Kit.Page {
     // Three exits, not one. Component.onDestruction covers Back and a rail
     // switch that replaces the stack; onDeactivating covers a push on top of
     // this page; windowActive covers Alt-Tab and a minimise.
-    Component.onDestruction: App.stopInputCapture()
+    Component.onDestruction: App.controllers.stopInputCapture()
     StackView.onDeactivating: page.cancelCapture()
     onWindowActiveChanged: if (!page.windowActive) page.cancelCapture()
 
@@ -90,7 +90,7 @@ Kit.Page {
     }
 
     function refresh() {
-        page.remap = App.slotRemap(page.slotId);
+        page.remap = App.controllers.slotRemap(page.slotId);
     }
 
     // Re-pointing the filter from another row restarts the budget with it.
@@ -98,7 +98,7 @@ Kit.Page {
         page.captureExpired = false;
         page.capturingTarget = target;
         page.capturingLabel = label;
-        App.startInputCapture(page.slotId);
+        App.controllers.startInputCapture(page.slotId);
         captureTimeout.restart();
     }
 
@@ -109,14 +109,14 @@ Kit.Page {
         }
         page.capturingTarget = "";
         page.capturingLabel = "";
-        App.stopInputCapture();
+        App.controllers.stopInputCapture();
     }
 
     // The contract's "unassigned" write. Clearing is not rebinding: it is the
     // only way back to an unbound output.
     function clearAssignment(target, kind) {
         page.cancelCapture();
-        App.assignSlotInput(page.slotId, target, kind, -1);
+        App.controllers.assignSlotInput(page.slotId, target, kind, -1);
         page.refresh();
     }
 
@@ -231,13 +231,12 @@ Kit.Page {
     // The bridge filters to the capturing slot and rejects idle jitter, so a
     // resting pad never self-assigns.
     Connections {
-        target: App
-
+        target: App.controllers
         function onRawInputCaptured(sid, kind, index, value) {
             if (sid !== page.slotId || page.capturingTarget.length === 0) {
                 return;
             }
-            App.assignSlotInput(page.slotId, page.capturingTarget, kind, index);
+            App.controllers.assignSlotInput(page.slotId, page.capturingTarget, kind, index);
             page.cancelCapture();
             page.refresh();
         }
@@ -496,60 +495,16 @@ Kit.Page {
                     }
                 }
 
-                Kit.Card {
+                ControlsRemapFooter {
                     Layout.fillWidth: true
-                    dense: true
-
-                    contentItem: ColumnLayout {
-                        spacing: Tokens.s3
-
-                        Kit.LabeledSwitch {
-                            Layout.fillWidth: true
-                            label: qsTr("Invert left stick Y")
-                            checked: page.remap.invertLeftY === true
-                            onToggled: checked => {
-                                App.setSlotInvert(page.slotId, "leftY", checked);
-                                page.refresh();
-                            }
-                        }
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: 1
-                            color: Theme.outline
-                        }
-                        Kit.LabeledSwitch {
-                            Layout.fillWidth: true
-                            label: qsTr("Invert right stick Y")
-                            checked: page.remap.invertRightY === true
-                            onToggled: checked => {
-                                App.setSlotInvert(page.slotId, "rightY", checked);
-                                page.refresh();
-                            }
-                        }
-                    }
-                }
-
-                GridLayout {
-                    Layout.fillWidth: true
-                    columns: page.compactRows ? 1 : 2
-                    columnSpacing: Tokens.s5
-                    rowSpacing: Tokens.s3
-
-                    Label {
-                        Layout.fillWidth: true
-                        text: qsTr("Stored for this controller model. Applies on the next report, no re-attach.")
-                        color: Theme.muted
-                        font.pixelSize: Tokens.textDetail
-                        wrapMode: Text.WordWrap
-                    }
-                    Kit.DishButton {
-                        variant: Kit.DishButton.Outline
-                        text: qsTr("Reset to defaults")
-                        onClicked: {
-                            page.cancelCapture();
-                            App.resetSlotRemap(page.slotId);
-                            page.refresh();
-                        }
+                    slotId: page.slotId
+                    remap: page.remap
+                    compactRows: page.compactRows
+                    onChanged: page.refresh()
+                    onResetRequested: {
+                        page.cancelCapture();
+                        App.controllers.resetSlotRemap(page.slotId);
+                        page.refresh();
                     }
                 }
             }

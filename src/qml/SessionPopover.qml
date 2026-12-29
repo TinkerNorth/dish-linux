@@ -24,7 +24,7 @@ Popup {
     signal openPowerSettings()
 
     function refresh() {
-        const raw = App.liveSessionEntries();
+        const raw = App.connections.liveSessionEntries();
         const want = {};
         let disconnected = 0;
         const rows = [];
@@ -141,10 +141,16 @@ Popup {
             if (popover.opened)
                 popover.refresh();
         }
+    }
+    Connections {
+        target: App.connections
         function onMoonlightChanged() {
             if (popover.opened)
                 popover.refresh();
         }
+    }
+    Connections {
+        target: App.diagnostics
         function onDiagnosticsHostsChanged() {
             if (popover.opened)
                 popover.refresh();
@@ -189,7 +195,7 @@ Popup {
                 visible: popover.disconnectedCount >= 2
                 size: Kit.DishButton.Small
                 text: qsTr("Reconnect %n PC(s)", "", popover.disconnectedCount)
-                onClicked: App.reconnectAllDisconnected()
+                onClicked: App.connections.reconnectAllDisconnected()
             }
         }
 
@@ -295,7 +301,7 @@ Popup {
                                     size: Kit.DishButton.Small
                                     Accessible.description: row.label
                                     text: qsTr("Reconnect")
-                                    onClicked: App.reconnectConnection(row.connectionId)
+                                    onClicked: App.connections.reconnectConnection(row.connectionId)
                                 }
 
                                 Kit.OutlineButton {
@@ -303,7 +309,7 @@ Popup {
                                     size: Kit.DishButton.Small
                                     Accessible.description: row.label
                                     text: qsTr("Cancel")
-                                    onClicked: App.disconnectConnection(row.connectionId)
+                                    onClicked: App.connections.disconnectConnection(row.connectionId)
                                 }
 
                                 Kit.OutlineButton {
@@ -311,7 +317,7 @@ Popup {
                                     size: Kit.DishButton.Small
                                     Accessible.description: row.label
                                     text: qsTr("Disconnect")
-                                    onClicked: App.disconnectConnection(row.connectionId)
+                                    onClicked: App.connections.disconnectConnection(row.connectionId)
                                 }
 
                                 Kit.OutlineButton {
@@ -344,11 +350,11 @@ Popup {
 
             Label {
                 Layout.fillWidth: true
-                text: App.keepAwakeLid
+                text: App.settings.keepAwakeLid
                       ? qsTr("Kept awake, even with the lid closed")
-                      : App.keepAwakeReach === "display"
+                      : App.settings.keepAwakeReach === "display"
                         ? qsTr("Display and computer kept awake")
-                        : App.keepAwakeReach === "system"
+                        : App.settings.keepAwakeReach === "system"
                           ? qsTr("Computer kept awake")
                           : qsTr("Keep-awake is off")
                 color: Theme.muted

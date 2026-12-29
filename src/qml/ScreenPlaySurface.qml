@@ -35,7 +35,7 @@ Rectangle {
     readonly property int videoHeight: videoItem.videoHeight
     // DESK-EDGE-21: Pointer forwarding activates in Desktop Mode OR whenever
     // FPS pointer lock is active in Game Mode, and suspends while Play chrome is open.
-    readonly property bool forwardPointer: (surface.desktopMode || App.pointerLocked)
+    readonly property bool forwardPointer: (surface.desktopMode || App.play.input.pointerLocked)
                                            && !surface.overlayOpen
 
     signal cursorActivity()
@@ -125,16 +125,16 @@ Rectangle {
         acceptedButtons: surface.forwardPointer
             ? (Qt.LeftButton | Qt.RightButton | Qt.MiddleButton | Qt.BackButton | Qt.ForwardButton)
             : Qt.LeftButton
-        cursorShape: (surface.hideCursor || App.pointerLocked) ? Qt.BlankCursor : Qt.ArrowCursor
+        cursorShape: (surface.hideCursor || App.play.input.pointerLocked) ? Qt.BlankCursor : Qt.ArrowCursor
 
         onPositionChanged: function (mouse) {
             surface.cursorActivity();
-            if (!surface.forwardPointer || App.pointerLocked)
+            if (!surface.forwardPointer || App.play.input.pointerLocked)
                 return;
             surface.lastNormX = surface.mapNormX(mouse.x);
             surface.lastNormY = surface.mapNormY(mouse.y);
             surface.currentButtonMask = surface.qtButtonsToMask(mouse.buttons);
-            App.sendPlayPointerAbs(surface.lastNormX, surface.lastNormY,
+            App.play.input.sendPlayPointerAbs(surface.lastNormX, surface.lastNormY,
                                    surface.currentButtonMask, 0, 0);
         }
 
@@ -147,10 +147,10 @@ Rectangle {
             const nextMask = surface.qtButtonsToMask(mouse.buttons);
             surface.lastNormX = surface.mapNormX(mouse.x);
             surface.lastNormY = surface.mapNormY(mouse.y);
-            if (!App.pointerLocked)
-                App.sendPlayPointerAbs(surface.lastNormX, surface.lastNormY, prevMask, 0, 0);
+            if (!App.play.input.pointerLocked)
+                App.play.input.sendPlayPointerAbs(surface.lastNormX, surface.lastNormY, prevMask, 0, 0);
             surface.currentButtonMask = nextMask;
-            App.sendPlayMouseButton(surface.currentButtonMask, true,
+            App.play.input.sendPlayMouseButton(surface.currentButtonMask, true,
                                     surface.qtButtonToMoonlight(mouse.button));
         }
 
@@ -161,7 +161,7 @@ Rectangle {
             surface.lastNormX = surface.mapNormX(mouse.x);
             surface.lastNormY = surface.mapNormY(mouse.y);
             surface.currentButtonMask = nextMask;
-            App.sendPlayMouseButton(surface.currentButtonMask, false,
+            App.play.input.sendPlayMouseButton(surface.currentButtonMask, false,
                                     surface.qtButtonToMoonlight(mouse.button));
         }
 
@@ -175,10 +175,10 @@ Rectangle {
             surface.wheelAccumY -= dy * 120;
             surface.wheelAccumX -= dx * 120;
             if (dy !== 0 || dx !== 0) {
-                if (App.pointerLocked) {
-                    App.sendPlayPointerRel(0, 0, surface.currentButtonMask, dy, dx);
+                if (App.play.input.pointerLocked) {
+                    App.play.input.sendPlayPointerRel(0, 0, surface.currentButtonMask, dy, dx);
                 } else {
-                    App.sendPlayPointerAbs(surface.lastNormX, surface.lastNormY,
+                    App.play.input.sendPlayPointerAbs(surface.lastNormX, surface.lastNormY,
                                            surface.currentButtonMask, dy, dx);
                 }
             }
@@ -186,7 +186,7 @@ Rectangle {
         }
 
         onClicked: {
-            if (surface.forwardPointer || App.pointerLocked)
+            if (surface.forwardPointer || App.play.input.pointerLocked)
                 return;
             if (surface.singleClickDebounceMs <= 0)
                 surface.pictureSingleClicked();
@@ -195,7 +195,7 @@ Rectangle {
         }
 
         onDoubleClicked: {
-            if (surface.forwardPointer || App.pointerLocked)
+            if (surface.forwardPointer || App.play.input.pointerLocked)
                 return;
             singleClickTimer.stop();
             surface.toggleFullscreenRequested();

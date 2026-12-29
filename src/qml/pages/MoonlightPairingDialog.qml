@@ -23,7 +23,7 @@ Kit.ContentDialog {
     property string vendorName: ""
     property string hostAddress: ""
 
-    readonly property string pin: App.moonlightPairingPin
+    readonly property string pin: App.connections.moonlightPairing.pin
     readonly property bool hasWebUi: pairSheet.hostAddress.length > 0
                                      && (pairSheet.vendorName === "Sunshine"
                                          || pairSheet.vendorName === "Apollo"
@@ -40,11 +40,11 @@ Kit.ContentDialog {
         pairSheet.hostName = name;
         pairSheet.rejected = false;
         pairSheet.reason = "";
-        pairSheet.vendorName = App.moonlightVendorLabel(id);
-        const det = App.connectionDetail(id);
+        pairSheet.vendorName = App.connections.moonlightVendorLabel(id);
+        const det = App.connections.connectionDetail(id);
         pairSheet.hostAddress = det && det.address ? String(det.address) : "";
         pairSheet.open();
-        App.pairMoonlight(id);
+        App.connections.pairMoonlight(id);
     }
 
     function pairFailedText(reasonToken) {
@@ -62,26 +62,26 @@ Kit.ContentDialog {
         }
     }
 
-    onRejected: App.cancelMoonlightPairing()
+    onRejected: App.connections.cancelMoonlightPairing()
 
     onClosed: {
-        if (App.moonlightPairingActive && App.moonlightPairingHost === pairSheet.hostId)
-            App.cancelMoonlightPairing();
+        if (App.connections.moonlightPairing.active && App.connections.moonlightPairing.host === pairSheet.hostId)
+            App.connections.cancelMoonlightPairing();
     }
 
     Connections {
-        target: App
+        target: App.connections
         enabled: pairSheet.visible
 
         function onMoonlightChanged() {
             if (!pairSheet.visible || pairSheet.hostId.length === 0)
                 return;
-            pairSheet.vendorName = App.moonlightVendorLabel(pairSheet.hostId);
-            const session = App.moonlightSession(pairSheet.hostId, "");
+            pairSheet.vendorName = App.connections.moonlightVendorLabel(pairSheet.hostId);
+            const session = App.connections.moonlightSession(pairSheet.hostId, "");
             if (session.trust === "paired") {
                 pairSheet.rejected = false;
                 pairSheet.close();
-                App.refreshMoonlightApps(pairSheet.hostId);
+                App.connections.refreshMoonlightApps(pairSheet.hostId);
                 return;
             }
             pairSheet.rejected = session.state === "pairingRefused";
@@ -136,7 +136,7 @@ Kit.ContentDialog {
             size: Kit.DishButton.Small
             Layout.alignment: Qt.AlignHCenter
             text: qsTr("Open %1 web UI").arg(pairSheet.vendorName)
-            onClicked: App.openMoonlightWebUi(pairSheet.hostAddress)
+            onClicked: App.connections.openMoonlightWebUi(pairSheet.hostAddress)
         },
         Label {
             visible: pairSheet.vendorName === "Apollo" || pairSheet.vendorName === "Vibepollo"

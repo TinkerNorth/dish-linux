@@ -3,9 +3,8 @@
 
 #include "Network/PairingOutcome.h"
 
+#include "Util/LocalizedCopy.h"
 #include "core/reducer/RestOutcome.h"
-
-#include <QCoreApplication>
 
 namespace dish::net {
 
@@ -41,9 +40,9 @@ PairingOutcome::Arm PairingOutcome::classify(const models::PairResponse& respons
     case reducer::PairVerdict::Unreachable:
         break;
     }
-    return Unreachable{response.error.value_or(QCoreApplication::translate(
-                           "dish::net::PairingOutcome", "Server unreachable")),
-                       response.failure};
+    return Unreachable{
+        response.error.value_or(util::localizedCopy(util::CopyKey::ServerUnreachableShort)),
+        response.failure};
 }
 
 } // namespace dish::net

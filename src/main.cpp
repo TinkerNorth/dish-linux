@@ -106,6 +106,7 @@ int main(int argc, char* argv[]) {
     if (role == dish::source::SingleInstanceRole::ForwardedToPrimary) { return 0; }
 
     installUiTranslator();
+    dish::util::setCopyResolver(&dish::ui::DesktopShellCopy::resolveCopy);
     applyUiAppearance(app);
 
     // Logout and shutdown arrive as SIGTERM, whose default disposition kills the process where it

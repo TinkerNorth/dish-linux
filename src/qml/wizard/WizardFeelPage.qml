@@ -133,7 +133,7 @@ ColumnLayout {
             return page.draft.micOn;
         if (feature === "speaker")
             return page.draft.speakerOn;
-        return App.lightbarFollowGame;
+        return App.controllers.lightbarFollowGame;
     }
 
     function applyGate(feature, on) {

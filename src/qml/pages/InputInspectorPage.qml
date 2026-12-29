@@ -29,8 +29,8 @@ Kit.Page {
     readonly property string headerTitle: qsTr("Controller inspector")
     readonly property string headerSub: page.slotName
 
-    readonly property var snapshot: App.inputSnapshot
-    readonly property var stickTest: App.stickTest
+    readonly property var snapshot: App.diagnostics.inputSnapshot
+    readonly property var stickTest: App.diagnostics.stickTest
     readonly property bool reporting: page.snapshot.hasReport === true
     readonly property bool testing: page.stickTest.phase === "running"
 
@@ -41,17 +41,17 @@ Kit.Page {
     property string itemsKey: ""
 
     property int benchRevision: 0
-    readonly property var bench: page.benchRevision >= 0 ? App.benchState(page.slotId) : ({})
+    readonly property var bench: page.benchRevision >= 0 ? App.diagnostics.benchState(page.slotId) : ({})
     readonly property string running: page.bench.running || ""
     readonly property string asking: page.bench.asking || ""
     readonly property bool askingAboutSticks: page.asking.startsWith("stick.")
 
     property int outcomeRevision: 0
     readonly property var lastOutcome: page.outcomeRevision >= 0
-                                       ? App.lastTestOutcome(page.slotId) : ({})
+                                       ? App.diagnostics.lastTestOutcome(page.slotId) : ({})
 
     function syncBenchItems() {
-        const next = App.benchItems(page.slotId);
+        const next = App.diagnostics.benchItems(page.slotId);
         const key = next.join(",");
         if (key === page.itemsKey)
             return;
@@ -59,9 +59,9 @@ Kit.Page {
         page.items = next;
     }
 
+    Connections { target: App; function onStateChanged() { page.syncBenchItems(); } }
     Connections {
-        target: App
-        function onStateChanged() { page.syncBenchItems(); }
+        target: App.diagnostics
         function onTestOutcomesChanged() { page.outcomeRevision += 1; }
         function onBenchChanged() { page.benchRevision += 1; }
     }
@@ -152,9 +152,9 @@ Kit.Page {
 
     Component.onCompleted: {
         page.syncBenchItems();
-        App.startInputInspection(page.slotId);
+        App.diagnostics.startInputInspection(page.slotId);
     }
-    Component.onDestruction: App.stopInputInspection()
+    Component.onDestruction: App.diagnostics.stopInputInspection()
 
     function percent(fraction) {
         return qsTr("%1%").arg(Math.round(fraction * 100));
@@ -478,206 +478,20 @@ Kit.Page {
             }
         }
 
-        // ── Stick tests ──────────────────────────────────────────────────────
-        ColumnLayout {
+        InputInspectorBenchSection {
             Layout.fillWidth: true
-            spacing: Tokens.s4
-
-            Kit.SectionHeader { label: qsTr("Stick tests") }
-
-            Kit.Card {
-                Layout.fillWidth: true
-                contentItem: ColumnLayout {
-                    spacing: Tokens.s5
-
-                    Label {
-                        Layout.fillWidth: true
-                        text: qsTr("The tests read the sticks as the controller sends them, before the dead zones.")
-                        color: Theme.muted
-                        font.pixelSize: Tokens.textDetail
-                        wrapMode: Text.WordWrap
-                    }
-
-                    Flow {
-                        Layout.fillWidth: true
-                        spacing: Tokens.s4
-
-                        Kit.OutlineButton {
-                            size: Kit.DishButton.Small
-                            text: qsTr("Drift test (hands off the sticks)")
-                            enabled: !page.testing
-                            onClicked: App.startStickTest("drift")
-                        }
-                        Kit.OutlineButton {
-                            size: Kit.DishButton.Small
-                            text: qsTr("Range test (sweep full circles)")
-                            enabled: !page.testing
-                            onClicked: App.startStickTest("range")
-                        }
-                    }
-
-                    Label {
-                        Layout.fillWidth: true
-                        visible: text.length > 0
-                        text: page.stickTestText()
-                        color: Theme.onSurface
-                        font.pixelSize: Tokens.textSummary
-                        wrapMode: Text.WordWrap
-                    }
-
-                    // The answer is the test's outcome: kept for this run and carried by the
-                    // diagnostics file.
-                    Flow {
-                        Layout.fillWidth: true
-                        visible: page.askingAboutSticks
-                        spacing: Tokens.s4
-
-                        Label {
-                            text: qsTr("Did it work?")
-                            color: Theme.onSurface
-                            font.pixelSize: Tokens.textSummary
-                        }
-                        Kit.OutlineButton {
-                            size: Kit.DishButton.Small
-                            text: qsTr("Yes")
-                            onClicked: App.answerBenchTest(page.slotId, true)
-                        }
-                        Kit.OutlineButton {
-                            size: Kit.DishButton.Small
-                            text: qsTr("No")
-                            onClicked: App.answerBenchTest(page.slotId, false)
-                        }
-                    }
-                }
-            }
-        }
-
-        // ── Feedback and audio tests ─────────────────────────────────────────
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: Tokens.s4
-
-            Kit.SectionHeader { label: qsTr("Feedback and audio tests") }
-
-            Kit.Card {
-                Layout.fillWidth: true
-                contentItem: ColumnLayout {
-                    spacing: Tokens.s5
-
-                    Label {
-                        Layout.fillWidth: true
-                        text: page.benchRows.length > 0
-                              ? qsTr("Each test goes straight to the controller, with no host in the loop, whatever its switches say. Light, trigger and lamp tests put back what the game had set.")
-                              : qsTr("This controller has nothing to test on the path it is on now.")
-                        color: Theme.muted
-                        font.pixelSize: Tokens.textDetail
-                        wrapMode: Text.WordWrap
-                    }
-
-                    Repeater {
-                        model: page.benchRows
-
-                        delegate: ColumnLayout {
-                            id: benchRow
-                            required property var modelData
-                            Layout.fillWidth: true
-                            spacing: Tokens.s2
-
-                            Label {
-                                text: benchRow.modelData.title
-                                color: Theme.onSurface
-                                font.pixelSize: Tokens.textSummary
-                            }
-                            Flow {
-                                Layout.fillWidth: true
-                                spacing: Tokens.s4
-
-                                Repeater {
-                                    model: benchRow.modelData.tests
-
-                                    delegate: Kit.OutlineButton {
-                                        id: benchButton
-                                        required property var modelData
-                                        size: Kit.DishButton.Small
-                                        text: benchButton.modelData.label
-                                        enabled: page.running.length === 0
-                                        onClicked: App.startBenchTest(page.slotId,
-                                                                      benchButton.modelData.test)
-                                    }
-                                }
-                                Kit.OutlineButton {
-                                    size: Kit.DishButton.Small
-                                    visible: benchRow.modelData.item === "microphone"
-                                             && page.running === "mic.level"
-                                    text: qsTr("Stop")
-                                    onClicked: App.stopBenchTest(page.slotId)
-                                }
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                visible: benchRow.modelData.item === "microphone"
-                                         && page.running === "mic.level"
-                                text: page.micLevelText()
-                                color: Theme.onSurface
-                                font.family: Tokens.monoFamily
-                                font.pixelSize: Tokens.textDetail
-                            }
-                        }
-                    }
-
-                    Label {
-                        Layout.fillWidth: true
-                        visible: page.running.length > 0 && page.running !== "mic.level"
-                                 && !page.running.startsWith("stick.")
-                        text: qsTr("Testing: %1…").arg(page.testName(page.running))
-                        color: Theme.muted
-                        font.pixelSize: Tokens.textDetail
-                        wrapMode: Text.WordWrap
-                    }
-
-                    Label {
-                        Layout.fillWidth: true
-                        visible: (page.bench.unavailable || "").length > 0
-                        text: qsTr("The controller's own audio device would not open, so nothing played or listened.")
-                        color: Theme.muted
-                        font.pixelSize: Tokens.textDetail
-                        wrapMode: Text.WordWrap
-                    }
-
-                    // The answer is the test's outcome: kept for this run and carried by the
-                    // diagnostics file.
-                    Flow {
-                        Layout.fillWidth: true
-                        visible: page.asking.length > 0 && !page.askingAboutSticks
-                        spacing: Tokens.s4
-
-                        Label {
-                            text: qsTr("%1: did it work?").arg(page.testName(page.asking))
-                            color: Theme.onSurface
-                            font.pixelSize: Tokens.textSummary
-                        }
-                        Kit.OutlineButton {
-                            size: Kit.DishButton.Small
-                            text: qsTr("Yes")
-                            onClicked: App.answerBenchTest(page.slotId, true)
-                        }
-                        Kit.OutlineButton {
-                            size: Kit.DishButton.Small
-                            text: qsTr("No")
-                            onClicked: App.answerBenchTest(page.slotId, false)
-                        }
-                    }
-
-                    Label {
-                        Layout.fillWidth: true
-                        visible: text.length > 0
-                        text: page.lastOutcomeText()
-                        color: Theme.muted
-                        font.pixelSize: Tokens.textDetail
-                        wrapMode: Text.WordWrap
-                    }
-                }
-            }
+            slotId: page.slotId
+            testing: page.testing
+            askingAboutSticks: page.askingAboutSticks
+            stickTestText: page.stickTestText()
+            benchRows: page.benchRows
+            running: page.running
+            asking: page.asking
+            benchState: page.bench
+            micLevelText: page.micLevelText()
+            runningTestName: page.testName(page.running)
+            askingTestName: page.testName(page.asking)
+            lastOutcomeText: page.lastOutcomeText()
         }
     }
 }

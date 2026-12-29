@@ -10,7 +10,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Effects
 import QtQuick.Layouts
 import Dish.Chrome
 import Dish.Kit.Face as Face
@@ -46,8 +45,8 @@ FocusScope {
     property bool autoHidePaused: false
 
     readonly property bool interactionActive: topBarHover.hovered
-                                              || bottomBarHover.hovered
-                                              || specialKeysMenu.opened
+                                              || controlsBar.barHovered
+                                              || controlsBar.specialKeysMenuOpen
                                               || overlay.activeFocus
                                               || overlay.confirmOpen
                                               || overlay.autoHidePaused
@@ -129,40 +128,23 @@ FocusScope {
     signal specialKeysMenuOpenChanged(bool open)
 
     function focusControl(token) {
-        if (token === "videoBtn")
-            quickSettingsBtn.forceActiveFocus(Qt.TabFocusReason);
-        else if (token === "soundBtn" && soundBtn.visible && soundBtn.enabled)
-            soundBtn.forceActiveFocus(Qt.TabFocusReason);
-        else if (token === "rosterBtn" && rosterBtn.visible)
-            rosterBtn.forceActiveFocus(Qt.TabFocusReason);
-        else if (token === "keyboardBtn" && keyboardBtn.visible)
-            keyboardBtn.forceActiveFocus(Qt.TabFocusReason);
-        else if (token === "destinationBtn" && moveTvBtn.visible)
-            moveTvBtn.forceActiveFocus(Qt.TabFocusReason);
-        else if (token === "closeAppBtn" && closeAppBtn.visible)
-            closeAppBtn.forceActiveFocus(Qt.TabFocusReason);
-        else if (token === "leaveBtn")
-            leaveStreamBtn.forceActiveFocus(Qt.TabFocusReason);
-        else
-            resumeBtn.forceActiveFocus(Qt.TabFocusReason);
+        controlsBar.focusControl(token);
     }
 
     function closeSubMenu() {
-        if (specialKeysMenu.opened)
-            specialKeysMenu.close();
+        controlsBar.closeSubMenu();
     }
 
     function summon(focusBar) {
         overlay.overlayOpen = true;
         if (focusBar)
-            resumeBtn.forceActiveFocus(Qt.TabFocusReason);
+            controlsBar.focusResume();
         overlay.restartAutoHide();
     }
 
     function dismiss() {
         autoHideTimer.stop();
-        if (specialKeysMenu.opened)
-            specialKeysMenu.close();
+        controlsBar.closeSubMenu();
         if (!overlay.overlayOpen)
             return;
         overlay.overlayOpen = false;
@@ -179,8 +161,7 @@ FocusScope {
     onOverlayOpenChanged: {
         if (!overlay.overlayOpen) {
             autoHideTimer.stop();
-            if (specialKeysMenu.opened)
-                specialKeysMenu.close();
+            controlsBar.closeSubMenu();
         } else {
             overlay.restartAutoHide();
         }
@@ -425,315 +406,44 @@ FocusScope {
         }
     }
 
-    // ── Soft bottom edge scrim + switch-app strip + floating command bar ─────
-    Rectangle {
-        id: bottomScrim
-        anchors.bottom: parent.bottom
-        anchors.left: parent.left
-        anchors.right: parent.right
-        height: (Tokens.s11 + Tokens.s8) * 2
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: "transparent" }
-            GradientStop { position: 1.0; color: Theme.playOverlayScrim }
-        }
-    }
-
-    // D-99 Switch app strip (bounded horizontal ListView so large libraries never overflow)
-    Rectangle {
-        id: switchAppStrip
-        objectName: "playOverlaySwitchApps"
-        visible: (overlay.switchApps || []).length > 1
-        anchors.bottom: commandBar.top
-        anchors.bottomMargin: Tokens.s3
-        anchors.horizontalCenter: parent.horizontalCenter
-        width: Math.min(switchLabel.implicitWidth + switchList.contentWidth + Tokens.s8 + Tokens.s4,
-                        Math.max(Tokens.cardMinWidth, parent.width - Tokens.s11))
-        implicitHeight: Tokens.minTouch + Tokens.s3
-        radius: Tokens.radiusFloating
-        color: Theme.playPillSurface
-        border.width: 1
-        border.color: Theme.playPillBorder
-
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: Tokens.s4
-            anchors.rightMargin: Tokens.s4
-            spacing: Tokens.s2
-
-            Text {
-                id: switchLabel
-                text: qsTr("Switch app")
-                font.pixelSize: Tokens.textDetail
-                color: Theme.playPillMuted
-                Layout.alignment: Qt.AlignVCenter
-            }
-
-            ListView {
-                id: switchList
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                orientation: ListView.Horizontal
-                clip: true
-                spacing: Tokens.s2
-                boundsBehavior: Flickable.StopAtBounds
-                model: overlay.switchApps || []
-                delegate: OverlayButton {
-                    required property var modelData
-                    readonly property string itemAppId: String(modelData.appId || "")
-                    readonly property string itemAppName: String(modelData.name || "")
-                    anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-                    text: itemAppName
-                    activeState: Boolean(modelData.selected)
-                                 || (overlay.activeAppId.length > 0 && itemAppId === overlay.activeAppId)
-                    onClicked: overlay.switchAppRequested(itemAppId, itemAppName)
-                }
-            }
-        }
-    }
-
-    Rectangle {
-        id: commandBar
-        objectName: "playOverlayCommandBar"
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: overlay.handheldMode
-            ? (Tokens.handheldPromptBar + Tokens.s4)
-            : Tokens.s8
-        anchors.horizontalCenter: parent.horizontalCenter
-        width: Math.min(commandFlow.implicitWidth + Tokens.s6,
-                        Math.max(Tokens.cardMinWidth, parent.width - Tokens.s11))
-        height: commandFlow.implicitHeight + Tokens.s4
-        radius: Tokens.radiusFloating
-        color: Theme.playPillSurface
-        border.width: Theme.highContrast ? 2 : 1
-        border.color: Theme.playPillBorder
-
-        HoverHandler { id: bottomBarHover }
-
-        MouseArea {
-            anchors.fill: parent
-            acceptedButtons: Qt.LeftButton
-            onClicked: overlay.restartAutoHide()
-        }
-
-        layer.enabled: overlay.overlayOpen && !Theme.highContrast
-        layer.effect: MultiEffect {
-            shadowEnabled: true
-            shadowBlur: Theme.highContrast ? 0.0 : Math.min(1.0, Theme.shadowOverlayBlur / 64.0)
-            shadowVerticalOffset: Theme.shadowOverlayY
-            shadowColor: Theme.shadowOverlayColor
-        }
-
-        Flow {
-            id: commandFlow
-            anchors.centerIn: parent
-            width: Math.min(implicitWidth, Math.max(0, commandBar.width - Tokens.s6))
-            spacing: Tokens.s2
-
-            OverlayButton {
-                id: resumeBtn
-                objectName: "playOverlayResumeButton"
-                text: qsTr("Resume")
-                onClicked: overlay.dismiss()
-            }
-
-            OverlayButton {
-                id: inputModeBtn
-                objectName: "playOverlayInputModeButton"
-                text: overlay.inputMode === "desktop"
-                      ? qsTr("Input: Desktop")
-                      : qsTr("Input: Game")
-                activeState: overlay.inputMode === "desktop"
-                onClicked: {
-                    overlay.toggleInputModeRequested();
-                    overlay.restartAutoHide();
-                }
-            }
-
-            OverlayButton {
-                id: quickSettingsBtn
-                objectName: "playOverlayQuickSettingsButton"
-                text: qsTr("Video stream")
-                onClicked: overlay.openQuickSettingsRequested()
-            }
-
-            OverlayButton {
-                id: specialKeysBtn
-                objectName: "playOverlaySpecialKeysButton"
-                visible: overlay.inputMode === "desktop"
-                text: qsTr("Special keys")
-                onClicked: specialKeysMenu.popup(specialKeysBtn, 0, -specialKeysMenu.height)
-
-                Menu {
-                    id: specialKeysMenu
-                    onOpenedChanged: overlay.specialKeysMenuOpenChanged(specialKeysMenu.opened)
-                    background: Rectangle {
-                        implicitWidth: Tokens.cardMinWidth
-                        radius: Tokens.radiusCard
-                        color: Theme.playPillSurface
-                        border.width: 1
-                        border.color: Theme.playPillBorder
-                    }
-                    delegate: MenuItem {
-                        id: skItem
-                        implicitHeight: Tokens.minTouch
-                        contentItem: Text {
-                            text: skItem.text
-                            font.pixelSize: Tokens.textDetail
-                            font.weight: Font.Medium
-                            color: Theme.playPillText
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                        background: Rectangle {
-                            radius: Tokens.radiusButton
-                            color: skItem.highlighted || skItem.hovered
-                                   ? Theme.playPillHover : "transparent"
-                        }
-                    }
-                    MenuItem {
-                        text: qsTr("Alt+Tab")
-                        onTriggered: overlay.specialKeyRequested("altTab")
-                    }
-                    MenuItem {
-                        text: qsTr("Start / Win")
-                        onTriggered: overlay.specialKeyRequested("win")
-                    }
-                    MenuItem {
-                        text: qsTr("Ctrl+Alt+Del")
-                        onTriggered: overlay.specialKeyRequested("ctrlAltDel")
-                    }
-                    MenuItem {
-                        text: qsTr("Alt+F4")
-                        onTriggered: overlay.specialKeyRequested("altF4")
-                    }
-                    MenuItem {
-                        text: qsTr("Task Manager (Ctrl+Shift+Esc)")
-                        onTriggered: overlay.specialKeyRequested("ctrlShiftEsc")
-                    }
-                    MenuItem {
-                        text: qsTr("F11")
-                        onTriggered: overlay.specialKeyRequested("f11")
-                    }
-                    MenuItem {
-                        text: qsTr("Escape")
-                        onTriggered: overlay.specialKeyRequested("esc")
-                    }
-                    MenuItem {
-                        text: qsTr("Print Screen")
-                        onTriggered: overlay.specialKeyRequested("printScreen")
-                    }
-                }
-            }
-
-            OverlayButton {
-                id: keyboardBtn
-                objectName: "playOverlayKeyboardButton"
-                visible: overlay.inputMode === "desktop" || overlay.handheldMode
-                text: qsTr("Keyboard")
-                onClicked: overlay.openKeyboardRequested()
-            }
-
-            OverlayButton {
-                id: pointerLockBtn
-                objectName: "playOverlayPointerLockButton"
-                visible: !overlay.handheldMode
-                text: overlay.pointerLocked ? qsTr("Unlock pointer") : qsTr("Lock pointer")
-                activeState: overlay.pointerLocked
-                onClicked: overlay.togglePointerLockRequested()
-            }
-
-            OverlayButton {
-                id: clipboardBtn
-                objectName: "playOverlayClipboardButton"
-                visible: overlay.inputMode === "desktop"
-                text: qsTr("Send clipboard")
-                onClicked: {
-                    overlay.sendClipboardRequested();
-                    overlay.restartAutoHide();
-                }
-            }
-
-            OverlayButton {
-                id: moveTvBtn
-                objectName: "playOverlayMoveToTvButton"
-                visible: overlay.canMoveToTv
-                text: qsTr("Move screen to…")
-                onClicked: overlay.moveToTvRequested()
-            }
-
-            OverlayButton {
-                id: rosterBtn
-                objectName: "playOverlayViewersButton"
-                visible: overlay.supportsMultiStream
-                text: qsTr("Viewers")
-                onClicked: overlay.openRosterRequested()
-            }
-
-            OverlayButton {
-                id: sendGuideBtn
-                objectName: "playOverlaySendGuideButton"
-                visible: overlay.handheldMode
-                text: qsTr("Send Guide")
-                onClicked: {
-                    overlay.sendGuideRequested();
-                    overlay.dismiss();
-                }
-            }
-
-            OverlayButton {
-                id: leaveStreamBtn
-                objectName: "playOverlayLeaveStreamButton"
-                text: qsTr("Leave stream")
-                onClicked: overlay.leaveStreamRequested()
-            }
-
-            OverlayButton {
-                id: closeAppBtn
-                objectName: "playOverlayCloseAppButton"
-                visible: overlay.showCloseApp && !overlay.appStillRunning
-                text: qsTr("Close app")
-                onClicked: overlay.closeAppRequested()
-            }
-
-            OverlayButton {
-                id: forceCloseBtn
-                objectName: "playOverlayForceCloseButton"
-                visible: overlay.showCloseApp && overlay.appStillRunning
-                text: qsTr("Force close")
-                destructive: true
-                onClicked: overlay.forceCloseRequested()
-            }
-
-            OverlayButton {
-                id: telemetryBtn
-                objectName: "playOverlayTelemetryButton"
-                text: overlay.telemetryButtonLabel
-                activeState: overlay.telemetryMode !== "off"
-                onClicked: overlay.toggleTelemetryRequested()
-            }
-
-            OverlayButton {
-                id: soundBtn
-                objectName: "playOverlaySoundButton"
-                visible: overlay.soundAction !== "none"
-                enabled: overlay.soundAction !== "soundNotSupported"
-                text: overlay.soundButtonLabel
-                onClicked: {
-                    if (overlay.soundAction === "audioStream")
-                        overlay.openAudioStreamRequested();
-                    else
-                        overlay.soundActionRequested();
-                }
-            }
-
-            OverlayButton {
-                id: fullscreenBtn
-                objectName: "playOverlayFullscreenButton"
-                visible: !overlay.handheldMode
-                text: overlay.isFullScreen ? qsTr("Exit full screen") : qsTr("Full screen")
-                shortcutHint: "F11"
-                onClicked: overlay.toggleFullscreenRequested()
-            }
-        }
+    PlayOverlayControlsBar {
+        id: controlsBar
+        anchors.fill: parent
+        overlayOpen: overlay.overlayOpen
+        handheldMode: overlay.handheldMode
+        inputMode: overlay.inputMode
+        activeAppId: overlay.activeAppId
+        switchApps: overlay.switchApps
+        supportsMultiStream: overlay.supportsMultiStream
+        pointerLocked: overlay.pointerLocked
+        canMoveToTv: overlay.canMoveToTv
+        showCloseApp: overlay.showCloseApp
+        appStillRunning: overlay.appStillRunning
+        telemetryMode: overlay.telemetryMode
+        telemetryButtonLabel: overlay.telemetryButtonLabel
+        soundAction: overlay.soundAction
+        soundButtonLabel: overlay.soundButtonLabel
+        isFullScreen: overlay.isFullScreen
+        onActivityDetected: overlay.restartAutoHide()
+        onDismissRequested: overlay.dismiss()
+        onSwitchAppRequested: function (appId, appName) { overlay.switchAppRequested(appId, appName); }
+        onToggleInputModeRequested: overlay.toggleInputModeRequested()
+        onOpenQuickSettingsRequested: overlay.openQuickSettingsRequested()
+        onSpecialKeyRequested: function (chordId) { overlay.specialKeyRequested(chordId); }
+        onSpecialKeysMenuToggled: function (open) { overlay.specialKeysMenuOpenChanged(open); }
+        onOpenKeyboardRequested: overlay.openKeyboardRequested()
+        onTogglePointerLockRequested: overlay.togglePointerLockRequested()
+        onSendClipboardRequested: overlay.sendClipboardRequested()
+        onMoveToTvRequested: overlay.moveToTvRequested()
+        onOpenRosterRequested: overlay.openRosterRequested()
+        onSendGuideRequested: overlay.sendGuideRequested()
+        onLeaveStreamRequested: overlay.leaveStreamRequested()
+        onCloseAppRequested: overlay.closeAppRequested()
+        onForceCloseRequested: overlay.forceCloseRequested()
+        onToggleTelemetryRequested: overlay.toggleTelemetryRequested()
+        onSoundActionRequested: overlay.soundActionRequested()
+        onOpenAudioStreamRequested: overlay.openAudioStreamRequested()
+        onToggleFullscreenRequested: overlay.toggleFullscreenRequested()
     }
 
     HandheldPromptBar {

@@ -22,7 +22,7 @@ Rectangle {
     property bool showTabSwitch: true
     property bool overVideo: false
 
-    readonly property string family: App.activeGamepadFamily
+    readonly property string family: App.controllers.activeGamepadFamily
     // Positional SDL mapping (SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS="0"):
     // South=Confirm (Nintendo B), East=Back (Nintendo A), West=Secondary (Y), North=Tertiary (X).
     readonly property string glyphConfirm: promptBar.family === "playstation" ? "✕"

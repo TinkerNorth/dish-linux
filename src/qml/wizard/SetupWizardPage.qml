@@ -4,7 +4,7 @@
 // The setup wizard — the ONE way a binding is created; a pushed page on Home's
 // content stack, never a dialog. Layout law: the banner and the footer are
 // PINNED outside a scrolling body, so the primary action stays reachable at the
-// 900x620 minimum. Review's single App.applyBinding() carries every answer.
+// 900x620 minimum. Review's single App.apply.applyBinding() carries every answer.
 
 // Bound: the host-row watcher's delegate reads the outer `wizard` id.
 pragma ComponentBehavior: Bound
@@ -70,7 +70,7 @@ Kit.Page {
     // Latched on a successful bind so the header dot and the blockers know the
     // wire is real before the pop lands.
     property bool applied: false
-    readonly property bool applying: App.applyInFlight
+    readonly property bool applying: App.apply.applyInFlight
 
     // Stage 1 Input, 2 Destination, 3 Binding — three pages live in stage 3,
     // four for a Moonlight binding, which is why it also carries a sub-step
@@ -130,7 +130,7 @@ Kit.Page {
     // component scope, and the alias below would then bind to itself.
     BindingDraft {
         id: bindingDraft
-        catalogFailed: App.emulateError.length > 0
+        catalogFailed: App.setup.emulateError.length > 0
     }
     readonly property BindingDraft draft: bindingDraft
 
@@ -183,11 +183,11 @@ Kit.Page {
     // Never a slot NUMBER before bindSlot allocates one. `accounting` is read
     // so the caller's binding re-runs when a slot is bound elsewhere.
     function hostSubText() {
-        const detail = wizard.accounting >= 0 ? App.connectionDetail(wizard.draft.hostId) : ({});
+        const detail = wizard.accounting >= 0 ? App.connections.connectionDetail(wizard.draft.hostId) : ({});
         const otherSlots = wizard.draft.hostKind === "moonlight" ? 0 : Number(detail.otherSlots || 0);
         const free = wizard.accounting >= 0
-                   ? Math.max(0, App.hostSlotCapacityFor(wizard.draft.hostId)
-                                 - App.hostBoundSlotCount(wizard.draft.hostId)
+                   ? Math.max(0, App.setup.hostSlotCapacityFor(wizard.draft.hostId)
+                                 - App.setup.hostBoundSlotCount(wizard.draft.hostId)
                                  - otherSlots)
                    : 0;
         // A Moonlight session carries the same four, and calling it a satellite
@@ -276,7 +276,7 @@ Kit.Page {
             return;
         }
         wizard.pendingLeave = proceed;
-        discardConfirm.open();
+        wizardDialogs.openDiscard();
     }
 
     function notify(message, severity) {
@@ -305,7 +305,7 @@ Kit.Page {
     }
 
     function onApplyDone(ok, reasonToken, directFellBack) {
-        applyOverlay.close();
+        wizardDialogs.closeApply();
         if (!ok) {
             // Never auto-close on failure: the user still has a draft.
             const message = wizard.failureText(reasonToken);
@@ -335,7 +335,7 @@ Kit.Page {
         }
         // Re-resolved by (vid,pid): a Direct claim swapping the framework slot
         // for its synthetic twin is not a disappearance.
-        wizard.padMissing = App.resolveSlotIdForBind(wizard.draft.slotId).length === 0;
+        wizard.padMissing = App.setup.resolveSlotIdForBind(wizard.draft.slotId).length === 0;
     }
 
     function noteHost(mine, live) {
@@ -348,7 +348,7 @@ Kit.Page {
 
     Component.onCompleted: {
         // Page 1's waiting state names the radio as a reason nothing appeared.
-        App.refreshBluetoothState();
+        App.setup.refreshBluetoothState();
         // Page 1 is pre-answered by its picker (the only place the pad's name and
         // claimability are known), so the wizard opens on page 2.
         if (wizard.seedSlotId.length > 0)
@@ -361,27 +361,16 @@ Kit.Page {
             page.activated();
     }
 
-    onPadGoneChanged: {
-        if (wizard.padGone)
-            padBlocker.open();
-        else
-            padBlocker.close();
-    }
+    onPadGoneChanged: wizardDialogs.setPadBlocked(wizard.padGone)
 
-    onHostLostChanged: {
-        if (wizard.hostLost)
-            hostBlocker.open();
-        else
-            hostBlocker.close();
-    }
+    onHostLostChanged: wizardDialogs.setHostBlocked(wizard.hostLost)
 
+    Connections { target: App; function onStateChanged() { wizard.refreshPadPresence(); } }
     Connections {
-        target: App
-
-        function onStateChanged() { wizard.refreshPadPresence(); }
+        target: App.apply
         function onApplyChanged() {
-            if (App.applyInFlight && !applyOverlay.visible)
-                applyOverlay.open();
+            if (App.apply.applyInFlight && !wizardDialogs.applyVisible)
+                wizardDialogs.openApply();
         }
         function onApplyFinished(ok, reasonToken, directFellBack) {
             wizard.onApplyDone(ok, reasonToken, directFellBack);
@@ -401,9 +390,7 @@ Kit.Page {
         onActivated: wizard.goBack()
     }
 
-    readonly property bool sheetOpen: applyOverlay.visible || discardConfirm.visible
-                                      || padBlocker.visible || hostBlocker.visible
-                                      || destinationPage.modalOpen
+    readonly property bool sheetOpen: wizardDialogs.anyVisible || destinationPage.modalOpen
     readonly property bool compactFooter: root.width < 520 || Tokens.textScale >= 1.5
 
     // ── The page ────────────────────────────────────────────────────────────
@@ -427,7 +414,7 @@ Kit.Page {
             visible: false
 
             Repeater {
-                model: App.connectionModel
+                model: App.connections.connectionModel
 
                 delegate: Item {
                     id: hostWatchRow
@@ -487,192 +474,63 @@ Kit.Page {
                     draft: wizard.draft
                     seedSlotId: wizard.seedSlotId
                     visible: wizard.step === 0
-                    width: stepHost.width
-                    height: stepHost.height
-
+                    width: stepHost.width; height: stepHost.height
                     onPadAdopted: function (info) { wizard.padInfo = info; }
                 }
-
                 WizardDestinationPage {
                     id: destinationPage
                     draft: wizard.draft
                     shellApi: wizard.shellApi
                     visible: wizard.step === 1
-                    width: stepHost.width
-                    height: stepHost.height
-
-                    onAdvanceRequested: {
-                        if (wizard.step === 1)
-                            wizard.step = 2;
-                    }
+                    width: stepHost.width; height: stepHost.height
+                    onAdvanceRequested: if (wizard.step === 1) wizard.step = 2
                 }
-
                 WizardTypePage {
-                    id: typePage
-                    draft: wizard.draft
-                    visible: wizard.step === 2
-                    width: stepHost.width
-                    height: stepHost.height
+                    id: typePage; draft: wizard.draft; visible: wizard.step === 2
+                    width: stepHost.width; height: stepHost.height
                 }
-
                 WizardSessionPage {
-                    id: sessionPage
-                    draft: wizard.draft
-                    shellApi: wizard.shellApi
-                    visible: wizard.step === 3
-                    width: stepHost.width
-                    height: stepHost.height
+                    id: sessionPage; draft: wizard.draft; shellApi: wizard.shellApi
+                    visible: wizard.step === 3; width: stepHost.width; height: stepHost.height
                 }
-
                 WizardFeelPage {
-                    id: feelPage
-                    draft: wizard.draft
-                    visible: wizard.step === 4
-                    width: stepHost.width
-                    height: stepHost.height
+                    id: feelPage; draft: wizard.draft; visible: wizard.step === 4
+                    width: stepHost.width; height: stepHost.height
                 }
-
                 WizardReviewPage {
-                    id: reviewPage
-                    draft: wizard.draft
-                    visible: wizard.step === 5
-                    width: stepHost.width
-                    height: stepHost.height
+                    id: reviewPage; draft: wizard.draft; visible: wizard.step === 5
+                    width: stepHost.width; height: stepHost.height
                 }
             }
         }
 
-        // ── Pinned footer ───────────────────────────────────────────────────
-        Rectangle {
-            implicitHeight: 1
-            color: Theme.outline
-            Layout.fillWidth: true
-        }
-
-        ColumnLayout {
+        SetupWizardFooter {
             Layout.fillWidth: true
             Layout.bottomMargin: Tokens.s2
-            spacing: Tokens.s2
-
-            Label {
-                visible: wizard.compactFooter && wizard.hintText.length > 0
-                text: wizard.hintText
-                color: Theme.muted
-                font.pixelSize: Tokens.textDetail
-                elide: Text.ElideRight
-                Layout.fillWidth: true
-            }
-
-            GridLayout {
-                Layout.fillWidth: true
-                columns: wizard.compactFooter ? 1 : 3
-                columnSpacing: Tokens.s4
-                rowSpacing: Tokens.s3
-
-                Flow {
-                    Layout.maximumWidth: root.width
-                    spacing: Tokens.s3
-
-                    Kit.DishButton {
-                        text: qsTr("‹ Back")
-                        variant: Kit.DishButton.Outline
-                        // Disabled, never absent: a control that vanishes on page 1
-                        // moves every other control under the pointer.
-                        enabled: wizard.step > 0 && !wizard.applying
-                        onClicked: wizard.goBack()
-                    }
-                    Kit.DishButton {
-                        text: qsTr("Cancel")
-                        variant: Kit.DishButton.Outline
-                        enabled: !wizard.applying
-                        onClicked: wizard.cancel()
-                    }
-                }
-
-                Label {
-                    visible: !wizard.compactFooter
-                    text: wizard.hintText
-                    color: Theme.muted
-                    font.pixelSize: Tokens.textDetail
-                    elide: Text.ElideRight
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.leftMargin: Tokens.s2
-                }
-
-                Kit.DishButton {
-                    text: wizard.primaryLabel
-                    variant: Kit.DishButton.Primary
-                    enabled: wizard.primaryEnabled
-                    Layout.alignment: Qt.AlignRight
-                    onClicked: wizard.primaryPressed()
-                }
-            }
+            compactFooter: wizard.compactFooter
+            hintText: wizard.hintText
+            step: wizard.step
+            applying: wizard.applying
+            primaryLabel: wizard.primaryLabel
+            primaryEnabled: wizard.primaryEnabled
+            maxFlowWidth: root.width
+            onBackRequested: wizard.goBack()
+            onCancelRequested: wizard.cancel()
+            onPrimaryRequested: wizard.primaryPressed()
         }
     }
 
-    // ── The app-opened sheet family ─────────────────────────────────────────
-
-    Kit.ConfirmDialog {
-        id: discardConfirm
-        eyebrow: qsTr("Setup")
-        heading: qsTr("Leave setup?")
-        bodyText: qsTr("Nothing has been sent yet. Your answers will be discarded.")
-        acceptText: qsTr("Discard")
-        rejectText: qsTr("Keep setting up")
-        destructiveAccept: true
-
-        onAccepted: {
-            discardConfirm.close();
+    SetupWizardDialogs {
+        id: wizardDialogs
+        hostName: wizard.draft.hostName
+        hostId: wizard.draft.hostId
+        slowHintAfterMs: wizard.slowHintAfterMs
+        onDiscardAccepted: {
             const proceed = wizard.pendingLeave;
             wizard.pendingLeave = null;
             if (proceed)
                 proceed();
         }
-        onRejected: wizard.pendingLeave = null
-    }
-
-    Kit.ApplyOverlay {
-        id: applyOverlay
-        steps: [
-            {
-                "label": qsTr("Connection"),
-                "meta": App.applyConnectionState === "skipped" ? qsTr("standard · kept")
-                                                               : qsTr("switching path"),
-                // A step that never had to run reads done, not pending: it is
-                // settled, and a dimmed row implies something still owes work.
-                "state": App.applyConnectionState === "skipped" ? "done"
-                                                                : App.applyConnectionState
-            },
-            {
-                "label": qsTr("Destination"),
-                "meta": qsTr("sending descriptor"),
-                "state": App.applyDestinationState
-            }
-        ]
-        // Cancelling during any in-flight step cleanly rolls back an in-flight
-        // bind or Direct switch (D-84.1).
-        cancellable: App.applyCancellable
-        slowHint: (App.applyConnectionState === "active"
-                   && App.applyElapsedMs >= wizard.slowHintAfterMs)
-                  ? qsTr("Handing the device over can take a few seconds.") : ""
-
-        onCancelRequested: App.cancelApply()
-    }
-
-    Kit.BlockerDialog {
-        id: padBlocker
-        kind: Kit.BlockerDialog.ControllerUnplugged
-    }
-
-    Kit.BlockerDialog {
-        id: hostBlocker
-        kind: Kit.BlockerDialog.ConnectionLost
-        hostName: wizard.draft.hostName
-
-        onReconnectRequested: {
-            App.reconnectConnection(wizard.draft.hostId);
-            hostBlocker.close();
-        }
+        onDiscardRejected: wizard.pendingLeave = null
     }
 }

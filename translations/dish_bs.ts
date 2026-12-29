@@ -3355,17 +3355,6 @@
     </message>
 </context>
 <context>
-    <name>FeatureSettings</name>
-    <message>
-        <source>Off</source>
-        <translation>Isključeno</translation>
-    </message>
-    <message>
-        <source>Follow game</source>
-        <translation>Prati igru</translation>
-    </message>
-</context>
-<context>
     <name>HandheldPromptBar</name>
     <message>
         <source>Select</source>
@@ -6802,17 +6791,6 @@
     </message>
 </context>
 <context>
-    <name>ScreenMpris</name>
-    <message>
-        <source>Dish</source>
-        <translation>Dish</translation>
-    </message>
-    <message>
-        <source>PC sound</source>
-        <translation>Zvuk računara</translation>
-    </message>
-</context>
-<context>
     <name>ScreenPlayWindow</name>
     <message>
         <source>PC</source>
@@ -8888,215 +8866,10 @@
     </message>
 </context>
 <context>
-    <name>dish::AppModel</name>
-    <message>
-        <source>Controller</source>
-        <translation>Kontroler</translation>
-    </message>
-    <message>
-        <source>%1 needs to be unplugged and reconnected.</source>
-        <translation>%1 treba isključiti i ponovo povezati.</translation>
-    </message>
-    <message>
-        <source>%1 stayed on Direct mode.</source>
-        <translation>%1 je ostao na Brzom načinu.</translation>
-    </message>
-    <message>
-        <source>The Moonlight session ended.</source>
-        <translation>Moonlight sesija je završena.</translation>
-    </message>
-    <message>
-        <source>That connection is no longer saved.</source>
-        <translation>Ta veza više nije sačuvana.</translation>
-    </message>
-    <message>
-        <source>The satellite wouldn’t accept that controller. Binding undone.</source>
-        <translation>Satellite nije prihvatio taj kontroler. Povezivanje je poništeno.</translation>
-    </message>
-    <message>
-        <source>That PC is already running an app. Stop it on the PC, then try again.</source>
-        <translation>Taj računar već pokreće aplikaciju. Zaustavite je na računaru, pa pokušajte ponovo.</translation>
-    </message>
-    <message>
-        <source>Couldn’t switch %1 to Direct mode. Keeping it on Standard.</source>
-        <translation>Nije moguće prebaciti %1 u Direktni način rada. Ostaje na Standardnom.</translation>
-    </message>
-    <message>
-        <source>Couldn’t return %1 to Standard mode.</source>
-        <translation>Nije moguće vratiti %1 na Standardni način.</translation>
-    </message>
-    <message>
-        <source>This Steam Deck&apos;s controls</source>
-        <translation>Kontrole ovog Steam Decka</translation>
-    </message>
-    <message>
-        <source>Built-in controls</source>
-        <translation>Ugrađene kontrole</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>Automatski</translation>
-    </message>
-    <message>
-        <source>PlayStation</source>
-        <translation>PlayStation</translation>
-    </message>
-    <message>
-        <source>Nintendo</source>
-        <translation>Nintendo</translation>
-    </message>
-    <message>
-        <source>Xbox</source>
-        <translation>Xbox</translation>
-    </message>
-    <message>
-        <source>Controller disconnected. Its binding was removed.</source>
-        <translation>Kontroler je isključen. Njegovo povezivanje je uklonjeno.</translation>
-    </message>
-    <message>
-        <source>Controller disconnected. Unbound from %1.</source>
-        <translation>Kontroler je isključen. Odvezan je sa %1.</translation>
-    </message>
-</context>
-<context>
-    <name>dish::net::PairingOutcome</name>
-    <message>
-        <source>Server unreachable</source>
-        <translation>Server nedostupan</translation>
-    </message>
-</context>
-<context>
-    <name>dish::net::WifiConnectionManager</name>
-    <message>
-        <source>Server unreachable. Check it&apos;s powered on and on the same Wi-Fi.</source>
-        <translation>Server nije dostupan. Provjerite je li uključen i na istoj Wi-Fi mreži.</translation>
-    </message>
-    <message>
-        <source>That machine is reachable, but no satellite is listening on it. Start Satellite there, then try again.</source>
-        <translation>Taj računar je dostupan, ali na njemu nijedan satelit ne osluškuje. Pokrenite Satellite tamo, pa pokušajte ponovo.</translation>
-    </message>
-    <message>
-        <source>The satellite stopped responding. It may have gone to sleep or left the network.</source>
-        <translation>Satelit je prestao odgovarati. Možda je u mirovanju ili je napustio mrežu.</translation>
-    </message>
-    <message>
-        <source>Could not set up a secure connection to the satellite.</source>
-        <translation>Nije moguće uspostaviti sigurnu vezu sa satelitom.</translation>
-    </message>
-    <message>
-        <source>The satellite accepted, but the controller link would not open. Try again.</source>
-        <translation>Satelit je prihvatio, ali veza kontrolera se nije mogla otvoriti. Pokušajte ponovo.</translation>
-    </message>
-    <message>
-        <source>This satellite&apos;s address is IPv6, and a satellite can only be reached over IPv4.</source>
-        <translation>Adresa ovog satelita je IPv6, a satelit je dostupan samo preko IPv4.</translation>
-    </message>
-    <message>
-        <source>This satellite no longer recognizes this device. Re-pair needed.</source>
-        <translation>Ovaj satelit više ne prepoznaje ovaj uređaj. Potrebno je ponovo uparivanje.</translation>
-    </message>
-    <message>
-        <source>This app and the satellite speak different protocol versions.</source>
-        <translation>Ova aplikacija i satelit govore različite verzije protokola.</translation>
-    </message>
-    <message>
-        <source>This satellite needs a newer version of Dish. Update the app and retry.</source>
-        <translation>Ovaj satelit zahtijeva noviju verziju Disha. Ažurirajte aplikaciju i pokušajte ponovo.</translation>
-    </message>
-    <message>
-        <source>This satellite is too old for this version of Dish. Update the satellite.</source>
-        <translation>Ovaj satelit je prestar za ovu verziju Disha. Ažurirajte satelit.</translation>
-    </message>
-    <message>
-        <source>This satellite&apos;s security identity changed. If it was reinstalled, forget it here and pair again.</source>
-        <translation>Sigurnosni identitet ovog satelita se promijenio. Ako je ponovo instaliran, zaboravite ga ovdje i uparite ponovo.</translation>
-    </message>
-    <message>
-        <source>That PIN wasn&apos;t accepted. Check the code on the satellite and try again.</source>
-        <translation>Taj PIN nije prihvaćen. Provjerite kod na satelitu i pokušajte ponovo.</translation>
-    </message>
-    <message>
-        <source>The satellite hasn&apos;t confirmed pairing yet. Try again in a moment.</source>
-        <translation>Satelit još nije potvrdio uparivanje. Pokušajte ponovo za trenutak.</translation>
-    </message>
-    <message>
-        <source>The satellite declined this device. Pairing was not approved.</source>
-        <translation>Satelit je odbio ovaj uređaj. Uparivanje nije odobreno.</translation>
-    </message>
-    <message>
-        <source>Timed out waiting for approval on the satellite. Try again.</source>
-        <translation>Isteklo je vrijeme čekanja na odobrenje na satelitu. Pokušajte ponovo.</translation>
-    </message>
-    <message>
-        <source>Refusing to connect to a non-local address (%1).</source>
-        <translation>Odbijeno povezivanje na nelokalnu adresu (%1).</translation>
-    </message>
-    <message>
-        <source>%1 resolved only to IPv6, and a satellite can only be reached over IPv4.</source>
-        <translation>%1 je razriješen samo na IPv6, a satelit je dostupan samo preko IPv4.</translation>
-    </message>
-    <message>
-        <source>Could not resolve %1. Check the hostname and your network.</source>
-        <translation>Nije moguće razriješiti %1. Provjerite ime hosta i vašu mrežu.</translation>
-    </message>
-    <message>
-        <source>That connection is no longer saved.</source>
-        <translation>Ta veza više nije sačuvana.</translation>
-    </message>
-    <message>
-        <source>Another saved connection already uses that address.</source>
-        <translation>Druga sačuvana veza već koristi tu adresu.</translation>
-    </message>
-    <message>
-        <source>Another saved PC already uses a different security certificate at that address.</source>
-        <translation>Drugi sačuvani računar već koristi drugi sigurnosni certifikat na toj adresi.</translation>
-    </message>
-    <message>
-        <source>Too many pairing attempts. Generate a new code on the PC in %1 s.</source>
-        <translation>Previše pokušaja uparivanja. Generiši novi kod na PC-u za %1 s.</translation>
-    </message>
-    <message>
-        <source>Too many pairing attempts. Generate a new code on the PC.</source>
-        <translation>Previše pokušaja uparivanja. Generiši novi kod na PC-u.</translation>
-    </message>
-    <message>
-        <source>Open Pair a device on the PC first, or enter the PC&apos;s PIN.</source>
-        <translation>Prvo otvori Upari uređaj na PC-u ili unesi PIN sa PC-a.</translation>
-    </message>
-    <message>
-        <source>Too many pairing requests. Wait %1 s, then try again.</source>
-        <translation>Previše zahtjeva za uparivanje. Sačekaj %1 s, pa pokušaj ponovo.</translation>
-    </message>
-    <message>
-        <source>Too many pairing requests. Wait a moment, then try again.</source>
-        <translation>Previše zahtjeva za uparivanje. Sačekaj trenutak, pa pokušaj ponovo.</translation>
-    </message>
-    <message>
-        <source>Disconnected on %1.</source>
-        <translation>Veza prekinuta na %1.</translation>
-    </message>
-</context>
-<context>
     <name>dish::qml::AppViewModel</name>
     <message>
         <source>No connections yet</source>
         <translation>Još nema veza</translation>
-    </message>
-    <message>
-        <source>The satellite sent an unreadable controller-type list.</source>
-        <translation>Satelit je poslao nečitljivu listu tipova kontrolera.</translation>
-    </message>
-    <message>
-        <source>https://github.com/sponsors/TinkerNorth</source>
-        <translation>https://github.com/sponsors/TinkerNorth</translation>
-    </message>
-    <message>
-        <source>https://ko-fi.com/tinkernorth</source>
-        <translation>https://ko-fi.com/tinkernorth</translation>
-    </message>
-    <message>
-        <source>https://buymeacoffee.com/tinkernorth</source>
-        <translation>https://buymeacoffee.com/tinkernorth</translation>
     </message>
     <message numerus="yes">
         <source>%n paired</source>
@@ -9127,6 +8900,21 @@
         </translation>
     </message>
     <message>
+        <source>Couldn’t open browser</source>
+        <translation>Nije moguće otvoriti preglednik</translation>
+    </message>
+    <message>
+        <source>No PCs yet</source>
+        <translation>Još nema računara</translation>
+    </message>
+</context>
+<context>
+    <name>dish::qml::BindingSetupViewModel</name>
+    <message>
+        <source>The satellite sent an unreadable controller-type list.</source>
+        <translation>Satelit je poslao nečitljivu listu tipova kontrolera.</translation>
+    </message>
+    <message>
         <source>Couldn’t reach the satellite to load controller types.</source>
         <translation>Nije moguće dosegnuti satelit za učitavanje tipova kontrolera.</translation>
     </message>
@@ -9134,6 +8922,17 @@
         <source>The satellite couldn’t provide controller types right now.</source>
         <translation>Satelit trenutno ne može pružiti tipove kontrolera.</translation>
     </message>
+    <message>
+        <source>Open your desktop Bluetooth settings to turn Bluetooth on.</source>
+        <translation>Otvorite podešavanja Bluetootha na radnoj površini da uključite Bluetooth.</translation>
+    </message>
+    <message>
+        <source>Flatpak apps cannot open system Bluetooth settings directly. Open your desktop Bluetooth settings to turn Bluetooth on.</source>
+        <translation>Flatpak aplikacije ne mogu direktno otvoriti podešavanja Bluetootha sistema. Otvorite podešavanja Bluetootha na radnoj površini da uključite Bluetooth.</translation>
+    </message>
+</context>
+<context>
+    <name>dish::qml::ConnectionsViewModel</name>
     <message>
         <source>Enter an address or hostname without http:// or https://.</source>
         <translation>Unesite adresu ili naziv domaćina bez http:// ili https://.</translation>
@@ -9145,10 +8944,6 @@
     <message>
         <source>Enter an address or hostname.</source>
         <translation>Unesite adresu ili naziv računara.</translation>
-    </message>
-    <message>
-        <source>Couldn’t open browser</source>
-        <translation>Nije moguće otvoriti preglednik</translation>
     </message>
     <message>
         <source>Moonlight host</source>
@@ -9175,16 +8970,8 @@
         <translation>Satellite prihvata samo IPv4 adrese. Za Moonlight stavite IPv6 adrese u uglaste zagrade.</translation>
     </message>
     <message>
-        <source>Open your desktop Bluetooth settings to turn Bluetooth on.</source>
-        <translation>Otvorite podešavanja Bluetootha na radnoj površini da uključite Bluetooth.</translation>
-    </message>
-    <message>
         <source>Satellite only accepts IPv4 addresses or hostnames.</source>
         <translation>Satellite prihvata samo IPv4 adrese ili nazive hostova.</translation>
-    </message>
-    <message>
-        <source>No PCs yet</source>
-        <translation>Još nema računara</translation>
     </message>
     <message>
         <source>That machine is reachable, but no Moonlight host is listening on port %1.</source>
@@ -9202,13 +8989,9 @@
         <source>Could not reach %1:%2. Check the address and make sure Sunshine, Apollo, or Wolf is running.</source>
         <translation>Nije moguće kontaktirati %1:%2. Provjerite adresu i da li su Sunshine, Apollo ili Wolf pokrenuti.</translation>
     </message>
-    <message>
-        <source>Flatpak apps cannot open system Bluetooth settings directly. Open your desktop Bluetooth settings to turn Bluetooth on.</source>
-        <translation>Flatpak aplikacije ne mogu direktno otvoriti podešavanja Bluetootha sistema. Otvorite podešavanja Bluetootha na radnoj površini da uključite Bluetooth.</translation>
-    </message>
 </context>
 <context>
-    <name>dish::qml::PlayUiController</name>
+    <name>dish::qml::PlayViewModel</name>
     <message>
         <source>Desktop</source>
         <translation>Radna površina</translation>
@@ -9511,32 +9294,25 @@
     </message>
 </context>
 <context>
-    <name>dish::source::FreedesktopNotifier</name>
+    <name>dish::ui::DesktopShellCopy</name>
     <message>
-        <source>Show Dish</source>
-        <translation>Prikaži Dish</translation>
-    </message>
-</context>
-<context>
-    <name>dish::source::StatusNotifierTrayIcon</name>
-    <message>
-        <source>Idle</source>
-        <translation>Neaktivno</translation>
+        <source>Dish is still running</source>
+        <translation>Dish i dalje radi</translation>
     </message>
     <message>
-        <source>Show Dish</source>
-        <translation>Prikaži Dish</translation>
+        <source>Controllers keep streaming. Quit from the tray icon.</source>
+        <translation>Kontroleri nastavljaju strimati. Izađite preko ikone u traci.</translation>
     </message>
     <message>
-        <source>Quit</source>
-        <translation>Izađi</translation>
+        <source>Start Dish in the background when you sign in so controllers can stream without opening the window.</source>
+        <translation>Pokreni Dish u pozadini pri prijavi kako bi kontroleri mogli strimati bez otvaranja prozora.</translation>
     </message>
     <message numerus="yes">
-        <source>%n PC(s) need attention</source>
+        <source>Streaming · %n controller(s)</source>
         <translation>
-            <numerusform>%n računar zahtijeva pažnju</numerusform>
-            <numerusform>%n računara zahtijevaju pažnju</numerusform>
-            <numerusform>%n računara zahtijeva pažnju</numerusform>
+            <numerusform>Striming · %n kontroler</numerusform>
+            <numerusform>Striming · %n kontrolera</numerusform>
+            <numerusform>Striming · %n kontrolera</numerusform>
         </translation>
     </message>
     <message>
@@ -9551,12 +9327,256 @@
             <numerusform>%n računara na mreži</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Running in background</source>
+        <translation>Radi u pozadini</translation>
+    </message>
+    <message>
+        <source>Server unreachable</source>
+        <translation>Server nedostupan</translation>
+    </message>
+    <message>
+        <source>Server unreachable. Check it&apos;s powered on and on the same Wi-Fi.</source>
+        <translation>Server nije dostupan. Provjerite je li uključen i na istoj Wi-Fi mreži.</translation>
+    </message>
+    <message>
+        <source>That machine is reachable, but no satellite is listening on it. Start Satellite there, then try again.</source>
+        <translation>Taj računar je dostupan, ali na njemu nijedan satelit ne osluškuje. Pokrenite Satellite tamo, pa pokušajte ponovo.</translation>
+    </message>
+    <message>
+        <source>The satellite stopped responding. It may have gone to sleep or left the network.</source>
+        <translation>Satelit je prestao odgovarati. Možda je u mirovanju ili je napustio mrežu.</translation>
+    </message>
+    <message>
+        <source>Could not set up a secure connection to the satellite.</source>
+        <translation>Nije moguće uspostaviti sigurnu vezu sa satelitom.</translation>
+    </message>
+    <message>
+        <source>The satellite accepted, but the controller link would not open. Try again.</source>
+        <translation>Satelit je prihvatio, ali veza kontrolera se nije mogla otvoriti. Pokušajte ponovo.</translation>
+    </message>
+    <message>
+        <source>This satellite&apos;s address is IPv6, and a satellite can only be reached over IPv4.</source>
+        <translation>Adresa ovog satelita je IPv6, a satelit je dostupan samo preko IPv4.</translation>
+    </message>
+    <message>
+        <source>This satellite no longer recognizes this device. Re-pair needed.</source>
+        <translation>Ovaj satelit više ne prepoznaje ovaj uređaj. Potrebno je ponovo uparivanje.</translation>
+    </message>
+    <message>
+        <source>This app and the satellite speak different protocol versions.</source>
+        <translation>Ova aplikacija i satelit govore različite verzije protokola.</translation>
+    </message>
+    <message>
+        <source>This satellite needs a newer version of Dish. Update the app and retry.</source>
+        <translation>Ovaj satelit zahtijeva noviju verziju Disha. Ažurirajte aplikaciju i pokušajte ponovo.</translation>
+    </message>
+    <message>
+        <source>This satellite is too old for this version of Dish. Update the satellite.</source>
+        <translation>Ovaj satelit je prestar za ovu verziju Disha. Ažurirajte satelit.</translation>
+    </message>
+    <message>
+        <source>This satellite&apos;s security identity changed. If it was reinstalled, forget it here and pair again.</source>
+        <translation>Sigurnosni identitet ovog satelita se promijenio. Ako je ponovo instaliran, zaboravite ga ovdje i uparite ponovo.</translation>
+    </message>
+    <message>
+        <source>That PIN wasn&apos;t accepted. Check the code on the satellite and try again.</source>
+        <translation>Taj PIN nije prihvaćen. Provjerite kod na satelitu i pokušajte ponovo.</translation>
+    </message>
+    <message>
+        <source>The satellite hasn&apos;t confirmed pairing yet. Try again in a moment.</source>
+        <translation>Satelit još nije potvrdio uparivanje. Pokušajte ponovo za trenutak.</translation>
+    </message>
+    <message>
+        <source>The satellite declined this device. Pairing was not approved.</source>
+        <translation>Satelit je odbio ovaj uređaj. Uparivanje nije odobreno.</translation>
+    </message>
+    <message>
+        <source>Timed out waiting for approval on the satellite. Try again.</source>
+        <translation>Isteklo je vrijeme čekanja na odobrenje na satelitu. Pokušajte ponovo.</translation>
+    </message>
+    <message>
+        <source>Refusing to connect to a non-local address (%1).</source>
+        <translation>Odbijeno povezivanje na nelokalnu adresu (%1).</translation>
+    </message>
+    <message>
+        <source>%1 resolved only to IPv6, and a satellite can only be reached over IPv4.</source>
+        <translation>%1 je razriješen samo na IPv6, a satelit je dostupan samo preko IPv4.</translation>
+    </message>
+    <message>
+        <source>Could not resolve %1. Check the hostname and your network.</source>
+        <translation>Nije moguće razriješiti %1. Provjerite ime hosta i vašu mrežu.</translation>
+    </message>
+    <message>
+        <source>That connection is no longer saved.</source>
+        <translation>Ta veza više nije sačuvana.</translation>
+    </message>
+    <message>
+        <source>Another saved connection already uses that address.</source>
+        <translation>Druga sačuvana veza već koristi tu adresu.</translation>
+    </message>
+    <message>
+        <source>Another saved PC already uses a different security certificate at that address.</source>
+        <translation>Drugi sačuvani računar već koristi drugi sigurnosni certifikat na toj adresi.</translation>
+    </message>
+    <message>
+        <source>Too many pairing attempts. Generate a new code on the PC in %1 s.</source>
+        <translation>Previše pokušaja uparivanja. Generiši novi kod na PC-u za %1 s.</translation>
+    </message>
+    <message>
+        <source>Too many pairing attempts. Generate a new code on the PC.</source>
+        <translation>Previše pokušaja uparivanja. Generiši novi kod na PC-u.</translation>
+    </message>
+    <message>
+        <source>Open Pair a device on the PC first, or enter the PC&apos;s PIN.</source>
+        <translation>Prvo otvori Upari uređaj na PC-u ili unesi PIN sa PC-a.</translation>
+    </message>
+    <message>
+        <source>Too many pairing requests. Wait %1 s, then try again.</source>
+        <translation>Previše zahtjeva za uparivanje. Sačekaj %1 s, pa pokušaj ponovo.</translation>
+    </message>
+    <message>
+        <source>Too many pairing requests. Wait a moment, then try again.</source>
+        <translation>Previše zahtjeva za uparivanje. Sačekaj trenutak, pa pokušaj ponovo.</translation>
+    </message>
+    <message>
+        <source>Disconnected on %1.</source>
+        <translation>Veza prekinuta na %1.</translation>
+    </message>
+    <message>
+        <source>Controller</source>
+        <translation>Kontroler</translation>
+    </message>
+    <message>
+        <source>%1 needs to be unplugged and reconnected.</source>
+        <translation>%1 treba isključiti i ponovo povezati.</translation>
+    </message>
+    <message>
+        <source>%1 stayed on Direct mode.</source>
+        <translation>%1 je ostao na Brzom načinu.</translation>
+    </message>
+    <message>
+        <source>The Moonlight session ended.</source>
+        <translation>Moonlight sesija je završena.</translation>
+    </message>
+    <message>
+        <source>The satellite wouldn’t accept that controller. Binding undone.</source>
+        <translation>Satellite nije prihvatio taj kontroler. Povezivanje je poništeno.</translation>
+    </message>
+    <message>
+        <source>That PC is already running an app. Stop it on the PC, then try again.</source>
+        <translation>Taj računar već pokreće aplikaciju. Zaustavite je na računaru, pa pokušajte ponovo.</translation>
+    </message>
+    <message>
+        <source>Couldn’t switch %1 to Direct mode. Keeping it on Standard.</source>
+        <translation>Nije moguće prebaciti %1 u Direktni način rada. Ostaje na Standardnom.</translation>
+    </message>
+    <message>
+        <source>Couldn’t return %1 to Standard mode.</source>
+        <translation>Nije moguće vratiti %1 na Standardni način.</translation>
+    </message>
+    <message>
+        <source>This Steam Deck&apos;s controls</source>
+        <translation>Kontrole ovog Steam Decka</translation>
+    </message>
+    <message>
+        <source>Built-in controls</source>
+        <translation>Ugrađene kontrole</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Automatski</translation>
+    </message>
+    <message>
+        <source>PlayStation</source>
+        <translation>PlayStation</translation>
+    </message>
+    <message>
+        <source>Nintendo</source>
+        <translation>Nintendo</translation>
+    </message>
+    <message>
+        <source>Xbox</source>
+        <translation>Xbox</translation>
+    </message>
+    <message>
+        <source>Controller disconnected. Its binding was removed.</source>
+        <translation>Kontroler je isključen. Njegovo povezivanje je uklonjeno.</translation>
+    </message>
+    <message>
+        <source>Controller disconnected. Unbound from %1.</source>
+        <translation>Kontroler je isključen. Odvezan je sa %1.</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Isključeno</translation>
+    </message>
+    <message>
+        <source>Follow game</source>
+        <translation>Prati igru</translation>
+    </message>
+    <message>
+        <source>Enter an address or hostname.</source>
+        <translation>Unesite adresu ili naziv računara.</translation>
+    </message>
+    <message>
+        <source>Show Dish</source>
+        <translation>Prikaži Dish</translation>
+    </message>
+    <message>
+        <source>Dish</source>
+        <translation>Dish</translation>
+    </message>
+    <message>
+        <source>PC sound</source>
+        <translation>Zvuk računara</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Svijetlo</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Tamno</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>Sustav</translation>
+    </message>
+    <message>
+        <source>No local Steam profile was found.</source>
+        <translation>Nije pronađen lokalni Steam profil.</translation>
+    </message>
+    <message>
+        <source>Dish shortcut updated. Restart Steam to see changes in Gaming Mode.</source>
+        <translation>Prečica za Dish je ažurirana. Ponovo pokrenite Steam da vidite izmjene u Gaming Mode-u.</translation>
+    </message>
+    <message>
+        <source>Dish added to Steam. Restart Steam to launch it from Gaming Mode.</source>
+        <translation>Dish je dodat u Steam. Ponovo pokrenite Steam da ga pokrenete iz Gaming Mode-a.</translation>
+    </message>
+    <message>
+        <source>Couldn’t write to Steam’s shortcuts file.</source>
+        <translation>Nije moguće zapisati u Steam datoteku prečica.</translation>
+    </message>
+    <message>
+        <source>Flatpak sandbox blocked Steam access. Run: flatpak override --user --filesystem=xdg-data/Steam:rw com.tinkernorth.Dish</source>
+        <translation>Flatpak izolacija je blokirala pristup Steamu. Pokrenite: flatpak override --user --filesystem=xdg-data/Steam:rw com.tinkernorth.Dish</translation>
+    </message>
+    <message>
+        <source>Idle</source>
+        <translation>Neaktivno</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>Izađi</translation>
+    </message>
     <message numerus="yes">
-        <source>Streaming · %n controller(s)</source>
+        <source>%n PC(s) need attention</source>
         <translation>
-            <numerusform>Striming · %n kontroler</numerusform>
-            <numerusform>Striming · %n kontrolera</numerusform>
-            <numerusform>Striming · %n kontrolera</numerusform>
+            <numerusform>%n računar zahtijeva pažnju</numerusform>
+            <numerusform>%n računara zahtijevaju pažnju</numerusform>
+            <numerusform>%n računara zahtijeva pažnju</numerusform>
         </translation>
     </message>
     <message>
@@ -9598,98 +9618,6 @@
             <numerusform>Strimovanje %n kontrolera</numerusform>
             <numerusform>Strimovanje %n kontrolera</numerusform>
         </translation>
-    </message>
-</context>
-<context>
-    <name>dish::source::ThemePreferenceStore</name>
-    <message>
-        <source>Light</source>
-        <translation>Svijetlo</translation>
-    </message>
-    <message>
-        <source>Dark</source>
-        <translation>Tamno</translation>
-    </message>
-    <message>
-        <source>System</source>
-        <translation>Sustav</translation>
-    </message>
-</context>
-<context>
-    <name>dish::source::moon::MoonlightManager</name>
-    <message>
-        <source>That connection is no longer saved.</source>
-        <translation>Ta veza više nije sačuvana.</translation>
-    </message>
-    <message>
-        <source>Enter an address or hostname.</source>
-        <translation>Unesite adresu ili naziv računara.</translation>
-    </message>
-    <message>
-        <source>Another saved connection already uses that address.</source>
-        <translation>Druga sačuvana veza već koristi tu adresu.</translation>
-    </message>
-</context>
-<context>
-    <name>dish::source::system::SteamShortcutInstaller</name>
-    <message>
-        <source>No local Steam profile was found.</source>
-        <translation>Nije pronađen lokalni Steam profil.</translation>
-    </message>
-    <message>
-        <source>Dish shortcut updated. Restart Steam to see changes in Gaming Mode.</source>
-        <translation>Prečica za Dish je ažurirana. Ponovo pokrenite Steam da vidite izmjene u Gaming Mode-u.</translation>
-    </message>
-    <message>
-        <source>Dish added to Steam. Restart Steam to launch it from Gaming Mode.</source>
-        <translation>Dish je dodat u Steam. Ponovo pokrenite Steam da ga pokrenete iz Gaming Mode-a.</translation>
-    </message>
-    <message>
-        <source>Couldn’t write to Steam’s shortcuts file.</source>
-        <translation>Nije moguće zapisati u Steam datoteku prečica.</translation>
-    </message>
-    <message>
-        <source>Flatpak sandbox blocked Steam access. Run: flatpak override --user --filesystem=xdg-data/Steam:rw com.tinkernorth.Dish</source>
-        <translation>Flatpak izolacija je blokirala pristup Steamu. Pokrenite: flatpak override --user --filesystem=xdg-data/Steam:rw com.tinkernorth.Dish</translation>
-    </message>
-</context>
-<context>
-    <name>dish::ui::DesktopShellCopy</name>
-    <message>
-        <source>Dish is still running</source>
-        <translation>Dish i dalje radi</translation>
-    </message>
-    <message>
-        <source>Controllers keep streaming. Quit from the tray icon.</source>
-        <translation>Kontroleri nastavljaju strimati. Izađite preko ikone u traci.</translation>
-    </message>
-    <message>
-        <source>Start Dish in the background when you sign in so controllers can stream without opening the window.</source>
-        <translation>Pokreni Dish u pozadini pri prijavi kako bi kontroleri mogli strimati bez otvaranja prozora.</translation>
-    </message>
-    <message numerus="yes">
-        <source>Streaming · %n controller(s)</source>
-        <translation>
-            <numerusform>Striming · %n kontroler</numerusform>
-            <numerusform>Striming · %n kontrolera</numerusform>
-            <numerusform>Striming · %n kontrolera</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Sound on %1</source>
-        <translation>Zvuk na %1</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n PC(s) online</source>
-        <translation>
-            <numerusform>%n računar na mreži</numerusform>
-            <numerusform>%n računara na mreži</numerusform>
-            <numerusform>%n računara na mreži</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Running in background</source>
-        <translation>Radi u pozadini</translation>
     </message>
 </context>
 </TS>

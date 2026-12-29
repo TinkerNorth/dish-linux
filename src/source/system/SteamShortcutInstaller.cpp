@@ -3,6 +3,7 @@
 
 #include "source/system/SteamShortcutInstaller.h"
 
+#include "Util/LocalizedCopy.h"
 #include "Util/Sandbox.h"
 #include "core/steam/SteamShortcutVdf.h"
 
@@ -121,14 +122,9 @@ SteamShortcutInstallResult installDishSteamShortcut(const QString& steamRootOver
         const bool inFlatpak = steamRootOverride.isEmpty() && util::runningInFlatpak();
         result.error = classifySteamShortcutMissingError(inFlatpak);
         if (result.error == SteamShortcutError::SandboxPermissionRequired) {
-            result.detail = QCoreApplication::translate(
-                "dish::source::system::SteamShortcutInstaller",
-                "Flatpak sandbox blocked Steam access. Run: flatpak override --user "
-                "--filesystem=xdg-data/Steam:rw com.tinkernorth.Dish");
+            result.detail = util::localizedCopy(util::CopyKey::SteamShortcutFlatpakBlocked);
         } else {
-            result.detail =
-                QCoreApplication::translate("dish::source::system::SteamShortcutInstaller",
-                                            "No local Steam profile was found.");
+            result.detail = util::localizedCopy(util::CopyKey::SteamShortcutNoProfile);
         }
         return result;
     }
@@ -197,18 +193,12 @@ SteamShortcutInstallResult installDishSteamShortcut(const QString& steamRootOver
     result.ok = result.profilesUpdated > 0;
     result.alreadyPresent = result.ok && !anyAdded;
     if (result.ok) {
-        result.detail =
-            result.alreadyPresent
-                ? QCoreApplication::translate(
-                      "dish::source::system::SteamShortcutInstaller",
-                      "Dish shortcut updated. Restart Steam to see changes in Gaming Mode.")
-                : QCoreApplication::translate(
-                      "dish::source::system::SteamShortcutInstaller",
-                      "Dish added to Steam. Restart Steam to launch it from Gaming Mode.");
+        result.detail = result.alreadyPresent
+                            ? util::localizedCopy(util::CopyKey::SteamShortcutUpdated)
+                            : util::localizedCopy(util::CopyKey::SteamShortcutAdded);
     } else {
         result.error = SteamShortcutError::WriteFailed;
-        result.detail = QCoreApplication::translate("dish::source::system::SteamShortcutInstaller",
-                                                    "Couldn’t write to Steam’s shortcuts file.");
+        result.detail = util::localizedCopy(util::CopyKey::SteamShortcutWriteFailed);
     }
     return result;
 }

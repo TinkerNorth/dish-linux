@@ -3,6 +3,7 @@
 
 #include "source/tray/StatusNotifierTrayIcon.h"
 
+#include "Util/LocalizedCopy.h"
 #include "source/tray/SniIcon.h"
 
 #include <QCoreApplication>
@@ -309,18 +310,21 @@ SniToolTip StatusNotifierTrayIcon::toolTip() const {
     switch (presentation_.activity) {
     case reducer::TrayActivity::Idle:
         if (!presentation_.soundAlonePcName.empty()) {
-            tip.description =
-                tr("Sound on %1").arg(QString::fromStdString(presentation_.soundAlonePcName));
+            tip.description = util::localizedCopy(
+                util::CopyKey::TraySoundOn, QString::fromStdString(presentation_.soundAlonePcName));
         } else if (presentation_.troublePcs > 0) {
-            tip.description = tr("%n PC(s) need attention", "", presentation_.troublePcs);
+            tip.description = util::localizedCopy(util::CopyKey::TrayPcsNeedAttention, {}, {},
+                                                  presentation_.troublePcs);
         } else if (presentation_.onlinePcs > 0) {
-            tip.description = tr("%n PC(s) online", "", presentation_.onlinePcs);
+            tip.description =
+                util::localizedCopy(util::CopyKey::TrayPcsOnline, {}, {}, presentation_.onlinePcs);
         } else {
-            tip.description = tr("Idle");
+            tip.description = util::localizedCopy(util::CopyKey::TrayIdle);
         }
         return tip;
     case reducer::TrayActivity::Streaming:
-        tip.description = tr("Streaming %n controller(s)", "", presentation_.streamingSlots);
+        tip.description = util::localizedCopy(util::CopyKey::TrayStreamingTooltip, {}, {},
+                                              presentation_.streamingSlots);
         return tip;
     }
     return tip;
@@ -328,10 +332,13 @@ SniToolTip StatusNotifierTrayIcon::toolTip() const {
 
 QString StatusNotifierTrayIcon::menuStatusLabel() const {
     if (presentation_.activity == reducer::TrayActivity::Streaming) {
-        return tr("Streaming · %n controller(s)", "", presentation_.streamingSlots);
+        return util::localizedCopy(util::CopyKey::TrayStreamingStatus, {}, {},
+                                   presentation_.streamingSlots);
     }
-    if (presentation_.onlinePcs > 0) { return tr("%n PC(s) online", "", presentation_.onlinePcs); }
-    return tr("Idle");
+    if (presentation_.onlinePcs > 0) {
+        return util::localizedCopy(util::CopyKey::TrayPcsOnline, {}, {}, presentation_.onlinePcs);
+    }
+    return util::localizedCopy(util::CopyKey::TrayIdle);
 }
 
 QList<int> StatusNotifierTrayIcon::menuChildIds() const {
@@ -363,14 +370,16 @@ QVariantMap StatusNotifierTrayIcon::menuItemProperties(int id) const {
         const bool active = !presentation_.soundAlonePcName.empty();
         properties.insert(
             QStringLiteral("label"),
-            active ? tr("Sound on %1").arg(QString::fromStdString(presentation_.soundAlonePcName))
+            active ? util::localizedCopy(util::CopyKey::TraySoundOn,
+                                         QString::fromStdString(presentation_.soundAlonePcName))
                    : QString());
         properties.insert(QStringLiteral("enabled"), false);
         properties.insert(QStringLiteral("visible"), active);
         return properties;
     }
     case kStopSoundItemId:
-        properties.insert(QStringLiteral("label"), tr("Stop playing the sound"));
+        properties.insert(QStringLiteral("label"),
+                          util::localizedCopy(util::CopyKey::TrayStopSound));
         properties.insert(QStringLiteral("enabled"), !presentation_.soundAlonePcName.empty());
         properties.insert(QStringLiteral("visible"), !presentation_.soundAlonePcName.empty());
         return properties;
@@ -380,7 +389,7 @@ QVariantMap StatusNotifierTrayIcon::menuItemProperties(int id) const {
         properties.insert(QStringLiteral("visible"), true);
         return properties;
     case kShowItemId:
-        properties.insert(QStringLiteral("label"), tr("Show Dish"));
+        properties.insert(QStringLiteral("label"), util::localizedCopy(util::CopyKey::ShowDish));
         properties.insert(QStringLiteral("enabled"), true);
         properties.insert(QStringLiteral("visible"), true);
         return properties;
@@ -388,35 +397,41 @@ QVariantMap StatusNotifierTrayIcon::menuItemProperties(int id) const {
         const bool muted = presentation_.micState == reducer::MicIndicatorState::Muted;
         const bool armed = presentation_.micState != reducer::MicIndicatorState::Hidden;
         properties.insert(QStringLiteral("label"),
-                          muted ? tr("Unmute microphone") : tr("Mute microphone"));
+                          muted ? util::localizedCopy(util::CopyKey::TrayUnmuteMic)
+                                : util::localizedCopy(util::CopyKey::TrayMuteMic));
         properties.insert(QStringLiteral("enabled"), armed);
         properties.insert(QStringLiteral("visible"), armed);
         return properties;
     }
     case kStopStreamingItemId:
-        properties.insert(QStringLiteral("label"), tr("Stop streaming"));
+        properties.insert(QStringLiteral("label"),
+                          util::localizedCopy(util::CopyKey::TrayStopStreaming));
         properties.insert(QStringLiteral("enabled"), true);
         properties.insert(QStringLiteral("visible"),
                           presentation_.activity == reducer::TrayActivity::Streaming);
         return properties;
     case kScanAgainItemId:
         properties.insert(QStringLiteral("label"),
-                          presentation_.scanning ? tr("Scanning…") : tr("Scan again"));
+                          presentation_.scanning
+                              ? util::localizedCopy(util::CopyKey::TrayScanning)
+                              : util::localizedCopy(util::CopyKey::TrayScanAgain));
         properties.insert(QStringLiteral("enabled"), !presentation_.scanning);
         properties.insert(QStringLiteral("visible"), true);
         return properties;
     case kDiagnosticsItemId:
-        properties.insert(QStringLiteral("label"), tr("Diagnostics"));
+        properties.insert(QStringLiteral("label"),
+                          util::localizedCopy(util::CopyKey::TrayDiagnostics));
         properties.insert(QStringLiteral("enabled"), true);
         properties.insert(QStringLiteral("visible"), true);
         return properties;
     case kSettingsItemId:
-        properties.insert(QStringLiteral("label"), tr("Settings"));
+        properties.insert(QStringLiteral("label"),
+                          util::localizedCopy(util::CopyKey::TraySettings));
         properties.insert(QStringLiteral("enabled"), true);
         properties.insert(QStringLiteral("visible"), true);
         return properties;
     case kQuitItemId:
-        properties.insert(QStringLiteral("label"), tr("Quit"));
+        properties.insert(QStringLiteral("label"), util::localizedCopy(util::CopyKey::TrayQuit));
         properties.insert(QStringLiteral("enabled"), true);
         properties.insert(QStringLiteral("visible"), true);
         return properties;

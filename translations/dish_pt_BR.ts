@@ -3340,17 +3340,6 @@
     </message>
 </context>
 <context>
-    <name>FeatureSettings</name>
-    <message>
-        <source>Off</source>
-        <translation>Desligado</translation>
-    </message>
-    <message>
-        <source>Follow game</source>
-        <translation>Seguir o jogo</translation>
-    </message>
-</context>
-<context>
     <name>HandheldPromptBar</name>
     <message>
         <source>Select</source>
@@ -6776,17 +6765,6 @@
     </message>
 </context>
 <context>
-    <name>ScreenMpris</name>
-    <message>
-        <source>Dish</source>
-        <translation>Dish</translation>
-    </message>
-    <message>
-        <source>PC sound</source>
-        <translation>Som do PC</translation>
-    </message>
-</context>
-<context>
     <name>ScreenPlayWindow</name>
     <message>
         <source>PC</source>
@@ -8856,215 +8834,10 @@
     </message>
 </context>
 <context>
-    <name>dish::AppModel</name>
-    <message>
-        <source>Controller</source>
-        <translation>Controle</translation>
-    </message>
-    <message>
-        <source>%1 needs to be unplugged and reconnected.</source>
-        <translation>%1 precisa ser desconectado e reconectado.</translation>
-    </message>
-    <message>
-        <source>%1 stayed on Direct mode.</source>
-        <translation>%1 continuou no Modo direto.</translation>
-    </message>
-    <message>
-        <source>The Moonlight session ended.</source>
-        <translation>A sessão do Moonlight terminou.</translation>
-    </message>
-    <message>
-        <source>That connection is no longer saved.</source>
-        <translation>Essa conexão não está mais salva.</translation>
-    </message>
-    <message>
-        <source>The satellite wouldn’t accept that controller. Binding undone.</source>
-        <translation>O Satellite não aceitou esse controle. Vínculo desfeito.</translation>
-    </message>
-    <message>
-        <source>That PC is already running an app. Stop it on the PC, then try again.</source>
-        <translation>Esse PC já está executando um aplicativo. Feche-o no PC e tente novamente.</translation>
-    </message>
-    <message>
-        <source>Couldn’t switch %1 to Direct mode. Keeping it on Standard.</source>
-        <translation>Não foi possível mudar %1 para o modo Direto. Mantendo no modo Padrão.</translation>
-    </message>
-    <message>
-        <source>Couldn’t return %1 to Standard mode.</source>
-        <translation>Não foi possível retornar %1 ao Modo padrão.</translation>
-    </message>
-    <message>
-        <source>This Steam Deck&apos;s controls</source>
-        <translation>Os controles deste Steam Deck</translation>
-    </message>
-    <message>
-        <source>Built-in controls</source>
-        <translation>Controles integrados</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>Automático</translation>
-    </message>
-    <message>
-        <source>PlayStation</source>
-        <translation>PlayStation</translation>
-    </message>
-    <message>
-        <source>Nintendo</source>
-        <translation>Nintendo</translation>
-    </message>
-    <message>
-        <source>Xbox</source>
-        <translation>Xbox</translation>
-    </message>
-    <message>
-        <source>Controller disconnected. Its binding was removed.</source>
-        <translation>Controle desconectado. Seu vínculo foi removido.</translation>
-    </message>
-    <message>
-        <source>Controller disconnected. Unbound from %1.</source>
-        <translation>Controle desconectado. Desvinculado de %1.</translation>
-    </message>
-</context>
-<context>
-    <name>dish::net::PairingOutcome</name>
-    <message>
-        <source>Server unreachable</source>
-        <translation>Servidor inacessível</translation>
-    </message>
-</context>
-<context>
-    <name>dish::net::WifiConnectionManager</name>
-    <message>
-        <source>Server unreachable. Check it&apos;s powered on and on the same Wi-Fi.</source>
-        <translation>Servidor inacessível. Verifique se está ligado e no mesmo Wi-Fi.</translation>
-    </message>
-    <message>
-        <source>That machine is reachable, but no satellite is listening on it. Start Satellite there, then try again.</source>
-        <translation>Essa máquina está acessível, mas nenhum satélite está escutando nela. Inicie o Satellite lá e tente novamente.</translation>
-    </message>
-    <message>
-        <source>The satellite stopped responding. It may have gone to sleep or left the network.</source>
-        <translation>O satélite parou de responder. Ele pode ter entrado em suspensão ou saído da rede.</translation>
-    </message>
-    <message>
-        <source>Could not set up a secure connection to the satellite.</source>
-        <translation>Não foi possível estabelecer uma conexão segura com o satélite.</translation>
-    </message>
-    <message>
-        <source>The satellite accepted, but the controller link would not open. Try again.</source>
-        <translation>O satélite aceitou, mas o link do controle não abriu. Tente novamente.</translation>
-    </message>
-    <message>
-        <source>This satellite&apos;s address is IPv6, and a satellite can only be reached over IPv4.</source>
-        <translation>O endereço deste satélite é IPv6, e um satélite só pode ser alcançado por IPv4.</translation>
-    </message>
-    <message>
-        <source>This satellite no longer recognizes this device. Re-pair needed.</source>
-        <translation>Este satélite não reconhece mais este dispositivo. É preciso parear de novo.</translation>
-    </message>
-    <message>
-        <source>This app and the satellite speak different protocol versions.</source>
-        <translation>Este app e o satélite falam versões diferentes do protocolo.</translation>
-    </message>
-    <message>
-        <source>This satellite needs a newer version of Dish. Update the app and retry.</source>
-        <translation>Este satélite precisa de uma versão mais recente do Dish. Atualize o aplicativo e tente novamente.</translation>
-    </message>
-    <message>
-        <source>This satellite is too old for this version of Dish. Update the satellite.</source>
-        <translation>Este satélite é antigo demais para esta versão do Dish. Atualize o satélite.</translation>
-    </message>
-    <message>
-        <source>This satellite&apos;s security identity changed. If it was reinstalled, forget it here and pair again.</source>
-        <translation>A identidade de segurança deste satélite mudou. Se ele foi reinstalado, esqueça-o aqui e pareie de novo.</translation>
-    </message>
-    <message>
-        <source>That PIN wasn&apos;t accepted. Check the code on the satellite and try again.</source>
-        <translation>Esse PIN não foi aceito. Confira o código no satélite e tente novamente.</translation>
-    </message>
-    <message>
-        <source>The satellite hasn&apos;t confirmed pairing yet. Try again in a moment.</source>
-        <translation>O satélite ainda não confirmou o pareamento. Tente de novo em instantes.</translation>
-    </message>
-    <message>
-        <source>The satellite declined this device. Pairing was not approved.</source>
-        <translation>O satélite recusou este dispositivo. O pareamento não foi aprovado.</translation>
-    </message>
-    <message>
-        <source>Timed out waiting for approval on the satellite. Try again.</source>
-        <translation>Tempo esgotado aguardando a aprovação no satélite. Tente novamente.</translation>
-    </message>
-    <message>
-        <source>Refusing to connect to a non-local address (%1).</source>
-        <translation>Recusando conectar a um endereço não local (%1).</translation>
-    </message>
-    <message>
-        <source>%1 resolved only to IPv6, and a satellite can only be reached over IPv4.</source>
-        <translation>%1 foi resolvido apenas para IPv6, e um satélite só pode ser alcançado por IPv4.</translation>
-    </message>
-    <message>
-        <source>Could not resolve %1. Check the hostname and your network.</source>
-        <translation>Não foi possível resolver %1. Verifique o nome do host e sua rede.</translation>
-    </message>
-    <message>
-        <source>That connection is no longer saved.</source>
-        <translation>Essa conexão não está mais salva.</translation>
-    </message>
-    <message>
-        <source>Another saved connection already uses that address.</source>
-        <translation>Outra conexão salva já usa esse endereço.</translation>
-    </message>
-    <message>
-        <source>Another saved PC already uses a different security certificate at that address.</source>
-        <translation>Outro PC salvo já usa um certificado de segurança diferente nesse endereço.</translation>
-    </message>
-    <message>
-        <source>Too many pairing attempts. Generate a new code on the PC in %1 s.</source>
-        <translation>Muitas tentativas de pareamento. Gere um novo código no PC em %1 s.</translation>
-    </message>
-    <message>
-        <source>Too many pairing attempts. Generate a new code on the PC.</source>
-        <translation>Muitas tentativas de pareamento. Gere um novo código no PC.</translation>
-    </message>
-    <message>
-        <source>Open Pair a device on the PC first, or enter the PC&apos;s PIN.</source>
-        <translation>Abra Parear um dispositivo no PC primeiro ou digite o PIN do PC.</translation>
-    </message>
-    <message>
-        <source>Too many pairing requests. Wait %1 s, then try again.</source>
-        <translation>Muitas solicitações de pareamento. Aguarde %1 s e tente novamente.</translation>
-    </message>
-    <message>
-        <source>Too many pairing requests. Wait a moment, then try again.</source>
-        <translation>Muitas solicitações de pareamento. Aguarde um momento e tente novamente.</translation>
-    </message>
-    <message>
-        <source>Disconnected on %1.</source>
-        <translation>Desconectado em %1.</translation>
-    </message>
-</context>
-<context>
     <name>dish::qml::AppViewModel</name>
     <message>
         <source>No connections yet</source>
         <translation>Nenhuma conexão ainda</translation>
-    </message>
-    <message>
-        <source>The satellite sent an unreadable controller-type list.</source>
-        <translation>O satélite enviou uma lista de tipos de controle ilegível.</translation>
-    </message>
-    <message>
-        <source>https://github.com/sponsors/TinkerNorth</source>
-        <translation>https://github.com/sponsors/TinkerNorth</translation>
-    </message>
-    <message>
-        <source>https://ko-fi.com/tinkernorth</source>
-        <translation>https://ko-fi.com/tinkernorth</translation>
-    </message>
-    <message>
-        <source>https://buymeacoffee.com/tinkernorth</source>
-        <translation>https://buymeacoffee.com/tinkernorth</translation>
     </message>
     <message numerus="yes">
         <source>%n paired</source>
@@ -9092,6 +8865,21 @@
         </translation>
     </message>
     <message>
+        <source>Couldn’t open browser</source>
+        <translation>Não foi possível abrir o navegador</translation>
+    </message>
+    <message>
+        <source>No PCs yet</source>
+        <translation>Nenhum PC ainda</translation>
+    </message>
+</context>
+<context>
+    <name>dish::qml::BindingSetupViewModel</name>
+    <message>
+        <source>The satellite sent an unreadable controller-type list.</source>
+        <translation>O satélite enviou uma lista de tipos de controle ilegível.</translation>
+    </message>
+    <message>
         <source>Couldn’t reach the satellite to load controller types.</source>
         <translation>Não foi possível alcançar o satélite para carregar os tipos de controle.</translation>
     </message>
@@ -9099,6 +8887,17 @@
         <source>The satellite couldn’t provide controller types right now.</source>
         <translation>O satélite não conseguiu fornecer os tipos de controle agora.</translation>
     </message>
+    <message>
+        <source>Open your desktop Bluetooth settings to turn Bluetooth on.</source>
+        <translation>Abra as configurações de Bluetooth do seu ambiente para ativar o Bluetooth.</translation>
+    </message>
+    <message>
+        <source>Flatpak apps cannot open system Bluetooth settings directly. Open your desktop Bluetooth settings to turn Bluetooth on.</source>
+        <translation>Aplicativos Flatpak não podem abrir diretamente as configurações de Bluetooth do sistema. Abra as configurações de Bluetooth da sua área de trabalho para ativar o Bluetooth.</translation>
+    </message>
+</context>
+<context>
+    <name>dish::qml::ConnectionsViewModel</name>
     <message>
         <source>Enter an address or hostname without http:// or https://.</source>
         <translation>Digite um endereço ou hostname sem http:// ou https://.</translation>
@@ -9110,10 +8909,6 @@
     <message>
         <source>Enter an address or hostname.</source>
         <translation>Digite um endereço ou nome de host.</translation>
-    </message>
-    <message>
-        <source>Couldn’t open browser</source>
-        <translation>Não foi possível abrir o navegador</translation>
     </message>
     <message>
         <source>Moonlight host</source>
@@ -9140,16 +8935,8 @@
         <translation>O Satellite aceita apenas endereços IPv4. Coloque hosts IPv6 entre colchetes para o Moonlight.</translation>
     </message>
     <message>
-        <source>Open your desktop Bluetooth settings to turn Bluetooth on.</source>
-        <translation>Abra as configurações de Bluetooth do seu ambiente para ativar o Bluetooth.</translation>
-    </message>
-    <message>
         <source>Satellite only accepts IPv4 addresses or hostnames.</source>
         <translation>O Satellite aceita apenas endereços IPv4 ou nomes de host.</translation>
-    </message>
-    <message>
-        <source>No PCs yet</source>
-        <translation>Nenhum PC ainda</translation>
     </message>
     <message>
         <source>That machine is reachable, but no Moonlight host is listening on port %1.</source>
@@ -9167,13 +8954,9 @@
         <source>Could not reach %1:%2. Check the address and make sure Sunshine, Apollo, or Wolf is running.</source>
         <translation>Não foi possível alcançar %1:%2. Verifique o endereço e certifique-se de que Sunshine, Apollo ou Wolf esteja em execução.</translation>
     </message>
-    <message>
-        <source>Flatpak apps cannot open system Bluetooth settings directly. Open your desktop Bluetooth settings to turn Bluetooth on.</source>
-        <translation>Aplicativos Flatpak não podem abrir diretamente as configurações de Bluetooth do sistema. Abra as configurações de Bluetooth da sua área de trabalho para ativar o Bluetooth.</translation>
-    </message>
 </context>
 <context>
-    <name>dish::qml::PlayUiController</name>
+    <name>dish::qml::PlayViewModel</name>
     <message>
         <source>Desktop</source>
         <translation>Área de trabalho</translation>
@@ -9475,31 +9258,24 @@
     </message>
 </context>
 <context>
-    <name>dish::source::FreedesktopNotifier</name>
+    <name>dish::ui::DesktopShellCopy</name>
     <message>
-        <source>Show Dish</source>
-        <translation>Mostrar o Dish</translation>
-    </message>
-</context>
-<context>
-    <name>dish::source::StatusNotifierTrayIcon</name>
-    <message>
-        <source>Idle</source>
-        <translation>Inativo</translation>
+        <source>Dish is still running</source>
+        <translation>O Dish continua em execução</translation>
     </message>
     <message>
-        <source>Show Dish</source>
-        <translation>Mostrar o Dish</translation>
+        <source>Controllers keep streaming. Quit from the tray icon.</source>
+        <translation>Os controles continuam transmitindo. Saia pelo ícone da bandeja.</translation>
     </message>
     <message>
-        <source>Quit</source>
-        <translation>Sair</translation>
+        <source>Start Dish in the background when you sign in so controllers can stream without opening the window.</source>
+        <translation>Iniciar o Dish em segundo plano ao entrar para que os controles transmitam sem abrir a janela.</translation>
     </message>
     <message numerus="yes">
-        <source>%n PC(s) need attention</source>
+        <source>Streaming · %n controller(s)</source>
         <translation>
-            <numerusform>%n PC precisa de atenção</numerusform>
-            <numerusform>%n PCs precisam de atenção</numerusform>
+            <numerusform>Transmitindo · %n controle</numerusform>
+            <numerusform>Transmitindo · %n controles</numerusform>
         </translation>
     </message>
     <message>
@@ -9513,11 +9289,255 @@
             <numerusform>%n PCs online</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Running in background</source>
+        <translation>Em execução em segundo plano</translation>
+    </message>
+    <message>
+        <source>Server unreachable</source>
+        <translation>Servidor inacessível</translation>
+    </message>
+    <message>
+        <source>Server unreachable. Check it&apos;s powered on and on the same Wi-Fi.</source>
+        <translation>Servidor inacessível. Verifique se está ligado e no mesmo Wi-Fi.</translation>
+    </message>
+    <message>
+        <source>That machine is reachable, but no satellite is listening on it. Start Satellite there, then try again.</source>
+        <translation>Essa máquina está acessível, mas nenhum satélite está escutando nela. Inicie o Satellite lá e tente novamente.</translation>
+    </message>
+    <message>
+        <source>The satellite stopped responding. It may have gone to sleep or left the network.</source>
+        <translation>O satélite parou de responder. Ele pode ter entrado em suspensão ou saído da rede.</translation>
+    </message>
+    <message>
+        <source>Could not set up a secure connection to the satellite.</source>
+        <translation>Não foi possível estabelecer uma conexão segura com o satélite.</translation>
+    </message>
+    <message>
+        <source>The satellite accepted, but the controller link would not open. Try again.</source>
+        <translation>O satélite aceitou, mas o link do controle não abriu. Tente novamente.</translation>
+    </message>
+    <message>
+        <source>This satellite&apos;s address is IPv6, and a satellite can only be reached over IPv4.</source>
+        <translation>O endereço deste satélite é IPv6, e um satélite só pode ser alcançado por IPv4.</translation>
+    </message>
+    <message>
+        <source>This satellite no longer recognizes this device. Re-pair needed.</source>
+        <translation>Este satélite não reconhece mais este dispositivo. É preciso parear de novo.</translation>
+    </message>
+    <message>
+        <source>This app and the satellite speak different protocol versions.</source>
+        <translation>Este app e o satélite falam versões diferentes do protocolo.</translation>
+    </message>
+    <message>
+        <source>This satellite needs a newer version of Dish. Update the app and retry.</source>
+        <translation>Este satélite precisa de uma versão mais recente do Dish. Atualize o aplicativo e tente novamente.</translation>
+    </message>
+    <message>
+        <source>This satellite is too old for this version of Dish. Update the satellite.</source>
+        <translation>Este satélite é antigo demais para esta versão do Dish. Atualize o satélite.</translation>
+    </message>
+    <message>
+        <source>This satellite&apos;s security identity changed. If it was reinstalled, forget it here and pair again.</source>
+        <translation>A identidade de segurança deste satélite mudou. Se ele foi reinstalado, esqueça-o aqui e pareie de novo.</translation>
+    </message>
+    <message>
+        <source>That PIN wasn&apos;t accepted. Check the code on the satellite and try again.</source>
+        <translation>Esse PIN não foi aceito. Confira o código no satélite e tente novamente.</translation>
+    </message>
+    <message>
+        <source>The satellite hasn&apos;t confirmed pairing yet. Try again in a moment.</source>
+        <translation>O satélite ainda não confirmou o pareamento. Tente de novo em instantes.</translation>
+    </message>
+    <message>
+        <source>The satellite declined this device. Pairing was not approved.</source>
+        <translation>O satélite recusou este dispositivo. O pareamento não foi aprovado.</translation>
+    </message>
+    <message>
+        <source>Timed out waiting for approval on the satellite. Try again.</source>
+        <translation>Tempo esgotado aguardando a aprovação no satélite. Tente novamente.</translation>
+    </message>
+    <message>
+        <source>Refusing to connect to a non-local address (%1).</source>
+        <translation>Recusando conectar a um endereço não local (%1).</translation>
+    </message>
+    <message>
+        <source>%1 resolved only to IPv6, and a satellite can only be reached over IPv4.</source>
+        <translation>%1 foi resolvido apenas para IPv6, e um satélite só pode ser alcançado por IPv4.</translation>
+    </message>
+    <message>
+        <source>Could not resolve %1. Check the hostname and your network.</source>
+        <translation>Não foi possível resolver %1. Verifique o nome do host e sua rede.</translation>
+    </message>
+    <message>
+        <source>That connection is no longer saved.</source>
+        <translation>Essa conexão não está mais salva.</translation>
+    </message>
+    <message>
+        <source>Another saved connection already uses that address.</source>
+        <translation>Outra conexão salva já usa esse endereço.</translation>
+    </message>
+    <message>
+        <source>Another saved PC already uses a different security certificate at that address.</source>
+        <translation>Outro PC salvo já usa um certificado de segurança diferente nesse endereço.</translation>
+    </message>
+    <message>
+        <source>Too many pairing attempts. Generate a new code on the PC in %1 s.</source>
+        <translation>Muitas tentativas de pareamento. Gere um novo código no PC em %1 s.</translation>
+    </message>
+    <message>
+        <source>Too many pairing attempts. Generate a new code on the PC.</source>
+        <translation>Muitas tentativas de pareamento. Gere um novo código no PC.</translation>
+    </message>
+    <message>
+        <source>Open Pair a device on the PC first, or enter the PC&apos;s PIN.</source>
+        <translation>Abra Parear um dispositivo no PC primeiro ou digite o PIN do PC.</translation>
+    </message>
+    <message>
+        <source>Too many pairing requests. Wait %1 s, then try again.</source>
+        <translation>Muitas solicitações de pareamento. Aguarde %1 s e tente novamente.</translation>
+    </message>
+    <message>
+        <source>Too many pairing requests. Wait a moment, then try again.</source>
+        <translation>Muitas solicitações de pareamento. Aguarde um momento e tente novamente.</translation>
+    </message>
+    <message>
+        <source>Disconnected on %1.</source>
+        <translation>Desconectado em %1.</translation>
+    </message>
+    <message>
+        <source>Controller</source>
+        <translation>Controle</translation>
+    </message>
+    <message>
+        <source>%1 needs to be unplugged and reconnected.</source>
+        <translation>%1 precisa ser desconectado e reconectado.</translation>
+    </message>
+    <message>
+        <source>%1 stayed on Direct mode.</source>
+        <translation>%1 continuou no Modo direto.</translation>
+    </message>
+    <message>
+        <source>The Moonlight session ended.</source>
+        <translation>A sessão do Moonlight terminou.</translation>
+    </message>
+    <message>
+        <source>The satellite wouldn’t accept that controller. Binding undone.</source>
+        <translation>O Satellite não aceitou esse controle. Vínculo desfeito.</translation>
+    </message>
+    <message>
+        <source>That PC is already running an app. Stop it on the PC, then try again.</source>
+        <translation>Esse PC já está executando um aplicativo. Feche-o no PC e tente novamente.</translation>
+    </message>
+    <message>
+        <source>Couldn’t switch %1 to Direct mode. Keeping it on Standard.</source>
+        <translation>Não foi possível mudar %1 para o modo Direto. Mantendo no modo Padrão.</translation>
+    </message>
+    <message>
+        <source>Couldn’t return %1 to Standard mode.</source>
+        <translation>Não foi possível retornar %1 ao Modo padrão.</translation>
+    </message>
+    <message>
+        <source>This Steam Deck&apos;s controls</source>
+        <translation>Os controles deste Steam Deck</translation>
+    </message>
+    <message>
+        <source>Built-in controls</source>
+        <translation>Controles integrados</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Automático</translation>
+    </message>
+    <message>
+        <source>PlayStation</source>
+        <translation>PlayStation</translation>
+    </message>
+    <message>
+        <source>Nintendo</source>
+        <translation>Nintendo</translation>
+    </message>
+    <message>
+        <source>Xbox</source>
+        <translation>Xbox</translation>
+    </message>
+    <message>
+        <source>Controller disconnected. Its binding was removed.</source>
+        <translation>Controle desconectado. Seu vínculo foi removido.</translation>
+    </message>
+    <message>
+        <source>Controller disconnected. Unbound from %1.</source>
+        <translation>Controle desconectado. Desvinculado de %1.</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Desligado</translation>
+    </message>
+    <message>
+        <source>Follow game</source>
+        <translation>Seguir o jogo</translation>
+    </message>
+    <message>
+        <source>Enter an address or hostname.</source>
+        <translation>Digite um endereço ou nome de host.</translation>
+    </message>
+    <message>
+        <source>Show Dish</source>
+        <translation>Mostrar o Dish</translation>
+    </message>
+    <message>
+        <source>Dish</source>
+        <translation>Dish</translation>
+    </message>
+    <message>
+        <source>PC sound</source>
+        <translation>Som do PC</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Claro</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Escuro</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>Sistema</translation>
+    </message>
+    <message>
+        <source>No local Steam profile was found.</source>
+        <translation>Nenhum perfil local do Steam foi encontrado.</translation>
+    </message>
+    <message>
+        <source>Dish shortcut updated. Restart Steam to see changes in Gaming Mode.</source>
+        <translation>Atalho do Dish atualizado. Reinicie o Steam para ver as mudanças no Modo Jogo.</translation>
+    </message>
+    <message>
+        <source>Dish added to Steam. Restart Steam to launch it from Gaming Mode.</source>
+        <translation>Dish adicionado ao Steam. Reinicie o Steam para iniciá-lo pelo Modo Jogo.</translation>
+    </message>
+    <message>
+        <source>Couldn’t write to Steam’s shortcuts file.</source>
+        <translation>Não foi possível gravar no arquivo de atalhos do Steam.</translation>
+    </message>
+    <message>
+        <source>Flatpak sandbox blocked Steam access. Run: flatpak override --user --filesystem=xdg-data/Steam:rw com.tinkernorth.Dish</source>
+        <translation>A sandbox do Flatpak bloqueou o acesso ao Steam. Execute: flatpak override --user --filesystem=xdg-data/Steam:rw com.tinkernorth.Dish</translation>
+    </message>
+    <message>
+        <source>Idle</source>
+        <translation>Inativo</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>Sair</translation>
+    </message>
     <message numerus="yes">
-        <source>Streaming · %n controller(s)</source>
+        <source>%n PC(s) need attention</source>
         <translation>
-            <numerusform>Transmitindo · %n controle</numerusform>
-            <numerusform>Transmitindo · %n controles</numerusform>
+            <numerusform>%n PC precisa de atenção</numerusform>
+            <numerusform>%n PCs precisam de atenção</numerusform>
         </translation>
     </message>
     <message>
@@ -9558,96 +9578,6 @@
             <numerusform>Transmitindo %n controle</numerusform>
             <numerusform>Transmitindo %n controles</numerusform>
         </translation>
-    </message>
-</context>
-<context>
-    <name>dish::source::ThemePreferenceStore</name>
-    <message>
-        <source>Light</source>
-        <translation>Claro</translation>
-    </message>
-    <message>
-        <source>Dark</source>
-        <translation>Escuro</translation>
-    </message>
-    <message>
-        <source>System</source>
-        <translation>Sistema</translation>
-    </message>
-</context>
-<context>
-    <name>dish::source::moon::MoonlightManager</name>
-    <message>
-        <source>That connection is no longer saved.</source>
-        <translation>Essa conexão não está mais salva.</translation>
-    </message>
-    <message>
-        <source>Enter an address or hostname.</source>
-        <translation>Digite um endereço ou nome de host.</translation>
-    </message>
-    <message>
-        <source>Another saved connection already uses that address.</source>
-        <translation>Outra conexão salva já usa esse endereço.</translation>
-    </message>
-</context>
-<context>
-    <name>dish::source::system::SteamShortcutInstaller</name>
-    <message>
-        <source>No local Steam profile was found.</source>
-        <translation>Nenhum perfil local do Steam foi encontrado.</translation>
-    </message>
-    <message>
-        <source>Dish shortcut updated. Restart Steam to see changes in Gaming Mode.</source>
-        <translation>Atalho do Dish atualizado. Reinicie o Steam para ver as mudanças no Modo Jogo.</translation>
-    </message>
-    <message>
-        <source>Dish added to Steam. Restart Steam to launch it from Gaming Mode.</source>
-        <translation>Dish adicionado ao Steam. Reinicie o Steam para iniciá-lo pelo Modo Jogo.</translation>
-    </message>
-    <message>
-        <source>Couldn’t write to Steam’s shortcuts file.</source>
-        <translation>Não foi possível gravar no arquivo de atalhos do Steam.</translation>
-    </message>
-    <message>
-        <source>Flatpak sandbox blocked Steam access. Run: flatpak override --user --filesystem=xdg-data/Steam:rw com.tinkernorth.Dish</source>
-        <translation>A sandbox do Flatpak bloqueou o acesso ao Steam. Execute: flatpak override --user --filesystem=xdg-data/Steam:rw com.tinkernorth.Dish</translation>
-    </message>
-</context>
-<context>
-    <name>dish::ui::DesktopShellCopy</name>
-    <message>
-        <source>Dish is still running</source>
-        <translation>O Dish continua em execução</translation>
-    </message>
-    <message>
-        <source>Controllers keep streaming. Quit from the tray icon.</source>
-        <translation>Os controles continuam transmitindo. Saia pelo ícone da bandeja.</translation>
-    </message>
-    <message>
-        <source>Start Dish in the background when you sign in so controllers can stream without opening the window.</source>
-        <translation>Iniciar o Dish em segundo plano ao entrar para que os controles transmitam sem abrir a janela.</translation>
-    </message>
-    <message numerus="yes">
-        <source>Streaming · %n controller(s)</source>
-        <translation>
-            <numerusform>Transmitindo · %n controle</numerusform>
-            <numerusform>Transmitindo · %n controles</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Sound on %1</source>
-        <translation>Som em %1</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n PC(s) online</source>
-        <translation>
-            <numerusform>%n PC online</numerusform>
-            <numerusform>%n PCs online</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Running in background</source>
-        <translation>Em execução em segundo plano</translation>
     </message>
 </context>
 </TS>

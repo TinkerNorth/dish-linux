@@ -69,9 +69,9 @@ ApplicationWindow {
         App.prepareQuit();
     }
 
-    readonly property bool hasActiveSessionForQuit: App.streamingSlotCount > 0
-                                                    || App.playSurfaceOpen
-                                                    || App.hasActiveScreenOrSound
+    readonly property bool hasActiveSessionForQuit: App.controllers.streamingSlotCount > 0
+                                                    || App.play.playSurfaceOpen
+                                                    || App.play.hasActiveScreenOrSound
 
     function requestQuit() {
         shell.requestNavigation(function () {
@@ -94,7 +94,7 @@ ApplicationWindow {
         interval: 2500
         repeat: false
         onTriggered: {
-            if (!App.trayAvailable && !root.visible)
+            if (!App.settings.trayAvailable && !root.visible)
                 root.presentWindow("");
         }
     }
@@ -128,7 +128,7 @@ ApplicationWindow {
 
     Shortcut {
         sequence: "Ctrl+Q"
-        enabled: !root.inlineDesktopInputActive && !App.playSurfaceOpen
+        enabled: !root.inlineDesktopInputActive && !App.play.playSurfaceOpen
         onActivated: root.requestQuit()
     }
 
@@ -145,11 +145,9 @@ ApplicationWindow {
 
     Connections {
         target: App
-
         function onShowWindowRequested(activationToken) {
             root.presentWindow(activationToken);
         }
-
         function onQuitRequested(activationToken) {
             if (root.hasActiveSessionForQuit || shell.currentPageBlocksLeave) {
                 root.presentWindow(activationToken);
@@ -158,11 +156,9 @@ ApplicationWindow {
                 root.approveClose();
             }
         }
-
         function onDeepLinkRequested(route, activationToken) {
             root.routeDeepLink(route, activationToken);
         }
-
         function onQuitReady() {
             // Qt.quit(), not close(): quitOnLastWindowClosed is false so the
             // process outlives its window, and closing one would only hide it.
@@ -180,8 +176,8 @@ ApplicationWindow {
                 Tokens.refreshDesktopPreferences();
             if (!Theme.portalSubscribed)
                 Theme.refreshDesktopPreferences();
-            App.refreshBluetoothState();
-            App.refreshUdevRuleState();
+            App.setup.refreshBluetoothState();
+            App.setup.refreshUdevRuleState();
         }
     }
 
@@ -266,7 +262,7 @@ ApplicationWindow {
 
         TapHandler {
             acceptedButtons: Qt.BackButton
-            enabled: appRoot.depth === 1 && !App.playSurfaceOpen
+            enabled: appRoot.depth === 1 && !App.play.playSurfaceOpen
             onTapped: shell.handleBack()
         }
 
@@ -287,13 +283,13 @@ ApplicationWindow {
         id: inlinePlayLoader
         anchors.fill: parent
         z: 50
-        active: App.singleWindowPlay && App.playSurfaceOpen
+        active: App.play.singleWindowPlay && App.play.playSurfaceOpen
         visible: active
         onActiveChanged: {
-            if (App.singleWindowPlay) {
+            if (App.play.singleWindowPlay) {
                 const vis = inlinePlayLoader.active && root.foregroundVisible;
-                App.setPlaySurfaceVisible(vis);
-                App.setPlayWindowIdleInhibit(root, vis);
+                App.play.setPlaySurfaceVisible(vis);
+                App.play.setPlayWindowIdleInhibit(root, vis);
             }
             if (inlinePlayLoader.active) {
                 const playItem = inlinePlayLoader.item as Item;
@@ -301,9 +297,9 @@ ApplicationWindow {
                     playItem.forceActiveFocus(Qt.OtherFocusReason);
             } else {
                 root.inlineDesktopInputActive = false;
-                App.releasePlayPointerLock();
-                App.play.dismissAll(false);
-                App.preparePlayWindowFormat(root, false);
+                App.play.input.releasePlayPointerLock();
+                App.play.overlay.dismissAll(false);
+                App.play.preparePlayWindowFormat(root, false);
             }
         }
         sourceComponent: PlaySurfaceHost {
@@ -325,22 +321,22 @@ ApplicationWindow {
         eyebrow: qsTr("Streaming")
         heading: qsTr("Quit while streaming?")
         bodyText: {
-            const pcPart = (App.playSurfaceOpen || App.hasActiveScreenOrSound) && App.streamingSlotCount > 0
+            const pcPart = (App.play.playSurfaceOpen || App.play.hasActiveScreenOrSound) && App.controllers.streamingSlotCount > 0
                 ? qsTr("Your active screen, sound, and controller streams will stop.")
-                : App.playSurfaceOpen
+                : App.play.playSurfaceOpen
                   ? qsTr("Your active screen stream will stop.")
-                  : App.hasActiveScreenOrSound
+                  : App.play.hasActiveScreenOrSound
                     ? qsTr("Your active screen or sound stream will stop.")
-                    : App.onlineCount === 1 && App.firstOnlineName.length > 0
-                      ? qsTr("Streaming to %1 will stop.").arg(App.firstOnlineName)
-                      : App.onlineCount > 1
-                        ? qsTr("Streaming to %n PC(s) will stop.", "", App.onlineCount)
+                    : App.connections.onlineCount === 1 && App.connections.firstOnlineName.length > 0
+                      ? qsTr("Streaming to %1 will stop.").arg(App.connections.firstOnlineName)
+                      : App.connections.onlineCount > 1
+                        ? qsTr("Streaming to %n PC(s) will stop.", "", App.connections.onlineCount)
                         : qsTr("Your active controller stream will stop.");
-            const wakePart = App.keepAwakeLid
+            const wakePart = App.settings.keepAwakeLid
                 ? qsTr(" This machine will no longer stay awake with the lid closed.")
-                : App.keepAwakeReach === "display"
+                : App.settings.keepAwakeReach === "display"
                   ? qsTr(" The display will no longer be kept awake.")
-                  : App.keepAwakeReach === "system"
+                  : App.settings.keepAwakeReach === "system"
                     ? qsTr(" The computer will no longer be kept awake.")
                     : "";
             return pcPart + wakePart;
@@ -383,11 +379,11 @@ ApplicationWindow {
             root.restoreMaximizedOnFirstShow = false;
             root.showFullScreen();
         } else if (App.startInBackground) {
-            const keepHidden = App.runInBackground && !App.onboardingNeeded
-                               && (App.trayAvailable || App.trayWatcherPresent);
+            const keepHidden = App.settings.runInBackground && !App.onboardingNeeded
+                               && (App.settings.trayAvailable || App.settings.trayWatcherPresent);
             if (!keepHidden)
                 root.presentWindow("");
-            else if (!App.trayAvailable)
+            else if (!App.settings.trayAvailable)
                 backgroundRescueTimer.start();
         } else if (App.windowMaximized) {
             root.restoreMaximizedOnFirstShow = false;

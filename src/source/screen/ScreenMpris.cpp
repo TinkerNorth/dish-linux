@@ -3,7 +3,8 @@
 
 #include "source/screen/ScreenMpris.h"
 
-#include <QCoreApplication>
+#include "Util/LocalizedCopy.h"
+
 #include <QDBusAbstractAdaptor>
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -39,7 +40,7 @@ class MprisRootAdaptor final : public QDBusAbstractAdaptor {
     bool canQuit() const { return false; }
     bool canRaise() const { return true; }
     bool hasTrackList() const { return false; }
-    QString identity() const { return QCoreApplication::translate("ScreenMpris", "Dish"); }
+    QString identity() const { return util::localizedCopy(util::CopyKey::MprisIdentity); }
     QString desktopEntry() const { return QStringLiteral("com.tinkernorth.Dish"); }
     QStringList supportedUriSchemes() const { return {}; }
     QStringList supportedMimeTypes() const { return {}; }
@@ -122,10 +123,9 @@ QVariantMap ScreenMpris::buildMetadata() {
     meta.insert(
         QStringLiteral("mpris:trackid"),
         QVariant::fromValue(QDBusObjectPath(QStringLiteral("/com/tinkernorth/Dish/sound"))));
-    meta.insert(QStringLiteral("xesam:title"),
-                QCoreApplication::translate("ScreenMpris", "PC sound"));
+    meta.insert(QStringLiteral("xesam:title"), util::localizedCopy(util::CopyKey::MprisPcSound));
     meta.insert(QStringLiteral("xesam:artist"),
-                QStringList{QCoreApplication::translate("ScreenMpris", "Dish")});
+                QStringList{util::localizedCopy(util::CopyKey::MprisIdentity)});
     return meta;
 }
 

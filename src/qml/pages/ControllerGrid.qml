@@ -106,7 +106,7 @@ Kit.CardGrid {
 
     function runHardwareFix(row) {
         if (row.statusInfo.action === "switchDirect") {
-            App.setSlotPath(row.slotId, "direct");
+            App.controllers.setSlotPath(row.slotId, "direct");
             return;
         }
         page.openController(row.slotId, row.name);
@@ -118,7 +118,7 @@ Kit.CardGrid {
 
 
     Kit.ControllerCard {
-        visible: !page.availableOnly && App.slotCount === 0
+        visible: !page.availableOnly && App.controllers.slotCount === 0
         empty: true
         width: page.width > 0
                ? Math.min(Tokens.cardWidth, page.width) : Tokens.cardWidth
@@ -126,7 +126,7 @@ Kit.CardGrid {
     }
 
     Repeater {
-        model: App.slotModel
+        model: App.controllers.slotModel
         delegate: Item {
             id: ctrlCell
             visible: !page.availableOnly || (!ctrlCell.bound && ctrlCell.bindable && !ctrlCell.waitingForController)

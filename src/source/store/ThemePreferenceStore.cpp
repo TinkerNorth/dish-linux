@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+#include "Util/LocalizedCopy.h"
 #include "repository/AppSettings.h"
 #include "source/store/ThemePreferenceStore.h"
 
-#include <QCoreApplication>
 #include <QSettings>
 
 namespace dish::source {
@@ -38,18 +38,15 @@ ThemeMode themeModeFromStorage(const QString& value) {
 }
 
 QString themeModeLabel(ThemeMode mode) {
-    // Locale-aware: routed through translate so a localized run picks the bundled
-    // form. The context literal must be passed inline (lupdate cannot resolve a
-    // context held in a variable). Mirrors android's settings_appearance_* ids.
     switch (mode) {
     case ThemeMode::Light:
-        return QCoreApplication::translate("dish::source::ThemePreferenceStore", "Light");
+        return util::localizedCopy(util::CopyKey::ThemeLight);
     case ThemeMode::Dark:
-        return QCoreApplication::translate("dish::source::ThemePreferenceStore", "Dark");
+        return util::localizedCopy(util::CopyKey::ThemeDark);
     case ThemeMode::System:
         break;
     }
-    return QCoreApplication::translate("dish::source::ThemePreferenceStore", "System");
+    return util::localizedCopy(util::CopyKey::ThemeSystem);
 }
 
 ThemeMode ThemePreferenceStore::readInitial(QSettings& settings) {

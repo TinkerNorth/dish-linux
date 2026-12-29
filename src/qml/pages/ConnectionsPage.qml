@@ -21,8 +21,8 @@ Kit.Page {
     readonly property int savedCount: savedGrid.count
     readonly property int foundCount: foundSatelliteModel.count + foundMoonlightModel.count
     readonly property int totalPcCount: page.savedCount + page.foundCount
-    readonly property bool scanningAny: App.scanning || App.moonlightScanning
-    readonly property bool discoveryLive: App.discoveryActive || page.scanningAny
+    readonly property bool scanningAny: App.connections.scanning || App.connections.moonlightScanning
+    readonly property bool discoveryLive: App.connections.discoveryActive || page.scanningAny
     readonly property bool emptyEverywhere: page.savedCount === 0 && page.foundCount === 0
     readonly property string headerTitle: qsTr("Connections")
     readonly property string headerProgress: page.discoveryLive
@@ -30,10 +30,10 @@ Kit.Page {
         : ""
     readonly property string headerSub: page.savedCount === 0
         ? (page.discoveryLive ? "" : qsTr("%n found", "", page.foundCount))
-        : qsTr("%n online", "", App.onlineCount) + " · "
+        : qsTr("%n online", "", App.connections.onlineCount) + " · "
           + qsTr("%n paired", "", page.savedCount)
     readonly property string headerDot: page.savedCount === 0 ? "muted"
-                                        : App.onlineCount > 0 ? "success" : "warning"
+                                        : App.connections.onlineCount > 0 ? "success" : "warning"
 
     readonly property string satelliteUrl: "https://dish.tinkernorth.com/downloads/satellite"
     readonly property var shellView: StackView.view
@@ -79,7 +79,7 @@ Kit.Page {
     }
 
     function syncMoonlightPcs() {
-        const raw = App.moonlightHosts;
+        const raw = App.connections.moonlightHosts;
         const foundRows = [];
         for (let i = 0; i < raw.length; ++i) {
             const h = raw[i];
@@ -94,7 +94,7 @@ Kit.Page {
                 pcDiscovered: Boolean(h.discovered),
                 pcLink: String(h.link || ""),
                 pcAppName: String(h.appName || ""),
-                pcBoundYours: App.hostBoundSlotCount(id)
+                pcBoundYours: App.setup.hostBoundSlotCount(id)
             };
             if (!entry.pcPaired)
                 foundRows.push(entry);
@@ -103,7 +103,7 @@ Kit.Page {
     }
 
     function syncFoundSatellites() {
-        const raw = App.discoveredServers;
+        const raw = App.connections.discoveredServers;
         const rows = [];
         for (let i = 0; i < raw.length; ++i) {
             const s = raw[i];
@@ -125,11 +125,11 @@ Kit.Page {
     Component.onCompleted: {
         page.syncMoonlightPcs();
         page.syncFoundSatellites();
-        App.rescanAll();
+        App.connections.rescanAll();
     }
 
     Connections {
-        target: App
+        target: App.connections
         function onMoonlightChanged() { page.syncMoonlightPcs(); }
         function onDiscoveredChanged() { page.syncFoundSatellites(); }
     }
@@ -143,7 +143,7 @@ Kit.Page {
 
         // ── Active Moonlight pairing PIN notice ──────────────────────────────
         Kit.Card {
-            visible: App.moonlightPairingActive
+            visible: App.connections.moonlightPairing.active
                      && !(page.shellApi && page.shellApi.pairingDialogOpen)
             Layout.fillWidth: true
             Layout.maximumWidth: Tokens.contentMaxReading
@@ -165,7 +165,7 @@ Kit.Page {
                         wrapMode: Text.WordWrap
                     }
                     Label {
-                        text: App.moonlightPairingPin
+                        text: App.connections.moonlightPairing.pin
                         color: Theme.primary
                         font.family: Tokens.monoFamily
                         font.pixelSize: Tokens.textTitle
@@ -175,7 +175,7 @@ Kit.Page {
 
                 Kit.OutlineButton {
                     text: qsTr("Cancel")
-                    onClicked: App.cancelMoonlightPairing()
+                    onClicked: App.connections.cancelMoonlightPairing()
                 }
             }
         }
@@ -192,7 +192,7 @@ Kit.Page {
             Kit.OutlineButton {
                 text: qsTr("Scan again")
                 enabled: !page.scanningAny
-                onClicked: App.rescanAll()
+                onClicked: App.connections.rescanAll()
             }
         }
 
@@ -324,8 +324,8 @@ Kit.Page {
                         required property string pcSource
 
                         readonly property bool isPairing:
-                            App.reversePairingPhase === "awaiting"
-                            && App.reversePairingServerId === satFoundCell.pcId
+                            App.connections.reversePairing.phase === "awaiting"
+                            && App.connections.reversePairing.serverId === satFoundCell.pcId
 
                         width: foundFlow.width > 0
                                ? Math.min(Tokens.cardWidth, foundFlow.width) : Tokens.cardWidth
@@ -339,8 +339,8 @@ Kit.Page {
                             address: satFoundCell.pcIp
                             glyphName: "satellite"
                             statusTone: satFoundCell.isPairing ? "warning" : "primary"
-                            statusText: satFoundCell.isPairing && App.reversePairingPin.length > 0
-                                        ? qsTr("Pairing… · %1").arg(App.reversePairingPin)
+                            statusText: satFoundCell.isPairing && App.connections.reversePairing.pin.length > 0
+                                        ? qsTr("Pairing… · %1").arg(App.connections.reversePairing.pin)
                                         : (satFoundCell.isPairing ? qsTr("Pairing…") : qsTr("Found"))
                             latencyText: ""
                             updateReady: false
@@ -420,7 +420,7 @@ Kit.Page {
                             onCardActivated: savedGrid.openPc(moonFoundCell.pcUuid, moonFoundCell.pcLabel)
                             onActionClicked: {
                                 if (moonFoundCell.pcLink === "linking")
-                                    App.disconnectConnection(moonFoundCell.pcUuid);
+                                    App.connections.disconnectConnection(moonFoundCell.pcUuid);
                                 else if (page.shellApi)
                                     page.shellApi.openMoonlightPairing(moonFoundCell.pcUuid, moonFoundCell.pcLabel);
                             }
@@ -457,8 +457,8 @@ Kit.Page {
             spacing: Tokens.s6
 
             Kit.LiveStat {
-                text: qsTr("%n online", "", App.onlineCount) + " · "
-                      + qsTr("%n binding(s)", "", App.boundSlotCount)
+                text: qsTr("%n online", "", App.connections.onlineCount) + " · "
+                      + qsTr("%n binding(s)", "", App.controllers.boundSlotCount)
             }
             Kit.LiveStat {
                 text: qsTr("%n paired", "", page.savedCount)
@@ -483,7 +483,7 @@ Kit.Page {
         id: customDialog
         onSubmitted: function (transport, pairingStarted) {
             if (transport === "moonlight" && !pairingStarted && page.shellApi) {
-                const hosts = App.moonlightHosts();
+                const hosts = App.connections.moonlightHosts;
                 for (let i = hosts.length - 1; i >= 0; --i) {
                     if (!Boolean(hosts[i].paired)) {
                         page.shellApi.openMoonlightPairing(String(hosts[i].uuid || ""),

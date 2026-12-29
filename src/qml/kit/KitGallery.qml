@@ -122,8 +122,8 @@ Item {
 
             SegmentedControl {
                 options: gallery.themeOptions
-                value: gallery.themeOptions[Math.max(0, Math.min(2, App.themeMode))]
-                onPicked: (option) => App.setThemeMode(gallery.themeOptions.indexOf(option))
+                value: gallery.themeOptions[Math.max(0, Math.min(2, App.settings.themeMode))]
+                onPicked: (option) => App.settings.setThemeMode(gallery.themeOptions.indexOf(option))
             }
 
             Flow {

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 //
 // Open-source licenses detail sub-page, pushed from Settings ▸ About. Rows come
-// from App.licenses() (the bundled manifest); links route through
+// from App.settings.licenses() (the bundled manifest); links route through
 // App.openExternalUrl so a failure raises the shared toast.
 
 // Bound: the license-row delegate references the outer `licensesPage` id.
@@ -22,7 +22,7 @@ Kit.Page {
     readonly property string headerSub: qsTr("Acknowledgements for the libraries Dish is built on.")
 
     // Read once: the manifest is a static resource, so there is nothing to notify on.
-    readonly property var entries: App.licenses()
+    readonly property var entries: App.settings.licenses()
 
     // `·` is the app's one separator outside the contract's "<ip> • UDP <port>".
     function metaLine(entry) {

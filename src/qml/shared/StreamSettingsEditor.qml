@@ -31,7 +31,7 @@ ColumnLayout {
     readonly property var customFields: editor.settings && editor.settings.customFields
                                         ? editor.settings.customFields : ({})
     readonly property bool isMoonlight: Boolean(editor.settings && editor.settings.isMoonlight)
-    readonly property bool pyrowaveSupported: Boolean(App.displayCapabilities.pyrowaveSupported)
+    readonly property bool pyrowaveSupported: Boolean(App.streamSettings.displayCapabilities.pyrowaveSupported)
 
     readonly property color headingColor: editor.darkOverlay ? Theme.playPillText : Theme.onSurface
     readonly property color mutedColor: editor.darkOverlay ? Theme.playPillMuted : Theme.muted
@@ -402,57 +402,12 @@ ColumnLayout {
             activeState: editor.bitrateGuideExpanded
             onClicked: editor.bitrateGuideExpanded = !editor.bitrateGuideExpanded
         }
-        Rectangle {
+        StreamSettingsBitrateGuide {
             visible: editor.bitrateGuideExpanded
-            Layout.fillWidth: true
-            implicitHeight: guideCol.implicitHeight + Tokens.s6
-            radius: Tokens.radiusButton
-            color: editor.guideBgColor
-            border.width: 1
-            border.color: editor.borderColor
-
-            ColumnLayout {
-                id: guideCol
-                anchors.fill: parent
-                anchors.margins: Tokens.s3
-                spacing: Tokens.s1
-
-                Text {
-                    text: qsTr("Auto: Adapts live from 2 to 150 Mbps based on resolution, frame rate, codec, and network headroom (Moonlight picks a fixed target).")
-                    font.pixelSize: Tokens.textCaption
-                    color: editor.headingColor
-                    wrapMode: Text.WordWrap
-                    Layout.fillWidth: true
-                }
-                Text {
-                    text: qsTr("5 to 20 Mbps: Weak or busy Wi-Fi and cellular links (720p to 1080p at 60 Hz).")
-                    font.pixelSize: Tokens.textCaption
-                    color: editor.mutedColor
-                    wrapMode: Text.WordWrap
-                    Layout.fillWidth: true
-                }
-                Text {
-                    text: qsTr("35 to 80 Mbps: Everyday to fast Wi-Fi 6 (1080p at 120 Hz or 1440p at 60 to 120 Hz).")
-                    font.pixelSize: Tokens.textCaption
-                    color: editor.mutedColor
-                    wrapMode: Text.WordWrap
-                    Layout.fillWidth: true
-                }
-                Text {
-                    text: qsTr("100 to 150 Mbps: Fast Wi-Fi or Gigabit Ethernet (1440p at 144 Hz or 4K at 60 to 120 Hz HDR).")
-                    font.pixelSize: Tokens.textCaption
-                    color: editor.mutedColor
-                    wrapMode: Text.WordWrap
-                    Layout.fillWidth: true
-                }
-                Text {
-                    text: qsTr("200 to 250 Mbps: Wired LAN headroom above Auto's 150 Mbps cap for 4K at 120 to 240 Hz, HDR, or 4:4:4.")
-                    font.pixelSize: Tokens.textCaption
-                    color: editor.mutedColor
-                    wrapMode: Text.WordWrap
-                    Layout.fillWidth: true
-                }
-            }
+            guideBgColor: editor.guideBgColor
+            borderColor: editor.borderColor
+            headingColor: editor.headingColor
+            mutedColor: editor.mutedColor
         }
     }
 
@@ -560,62 +515,23 @@ ColumnLayout {
         }
     }
 
-    // Audio section (persistent Global / PC / Game editors only; live sessions use PlayAudioStreamDrawer)
-    Rectangle {
-        visible: editor.showAudioSection
+    StreamSettingsAudioSection {
         Layout.fillWidth: true
-        implicitHeight: 1
-        color: editor.borderColor
-    }
-
-    Text {
-        visible: editor.showAudioSection
-        text: qsTr("Audio")
-        font.pixelSize: Tokens.textCaption
-        font.weight: Font.DemiBold
-        color: editor.mutedColor
-        Layout.fillWidth: true
-    }
-
-    // 10. Sound format
-    ColumnLayout {
-        visible: editor.showAudioSection
-        Layout.fillWidth: true
-        spacing: Tokens.s2
-        KnobHeading { label: qsTr("Sound format"); fieldKey: "audioChannels" }
-        Flow {
-            Layout.fillWidth: true
-            spacing: Tokens.s2
-            Repeater {
-                model: editor.soundFormatOptions
-                delegate: PillChoice {
-                    required property var modelData
-                    text: modelData.label
-                    activeState: Number(editor.settings.audioChannels || 0) === modelData.ch
-                    onClicked: editor.settingChanged({ audioChannels: modelData.ch })
-                }
-            }
-        }
-    }
-
-    // 11. PC sound capture strategy (Satellite only)
-    ColumnLayout {
-        visible: editor.showAudioSection && !editor.isMoonlight
-        Layout.fillWidth: true
-        spacing: Tokens.s2
-        KnobHeading { label: qsTr("PC sound capture"); fieldKey: "soundStrategy" }
-        Flow {
-            Layout.fillWidth: true
-            spacing: Tokens.s2
-            Repeater {
-                model: editor.soundStrategyOptions
-                delegate: PillChoice {
-                    required property var modelData
-                    text: modelData.label
-                    activeState: String(editor.settings.soundStrategy || "auto") === modelData.value
-                    onClicked: editor.settingChanged({ soundStrategy: modelData.value })
-                }
-            }
-        }
+        showAudioSection: editor.showAudioSection
+        isMoonlight: editor.isMoonlight
+        showProvenance: editor.showProvenance
+        settings: editor.settings
+        customFields: editor.customFields
+        soundFormatOptions: editor.soundFormatOptions
+        soundStrategyOptions: editor.soundStrategyOptions
+        headingColor: editor.headingColor
+        mutedColor: editor.mutedColor
+        primaryColor: editor.primaryColor
+        activeFillColor: editor.activeFillColor
+        hoverFillColor: editor.hoverFillColor
+        borderColor: editor.borderColor
+        disabledTextColor: editor.disabledTextColor
+        onSettingChanged: function (patch) { editor.settingChanged(patch); }
+        onFieldReset: function (fieldKey) { editor.fieldReset(fieldKey); }
     }
 }

@@ -341,6 +341,8 @@ set(DISH_TEST_SOURCES
     test_capture_mode_coordinator.cpp
     test_diagnostics_session_coordinator.cpp
     test_slot_identity_tracker.cpp
+    test_binding_draft_reducer.cpp
+    test_qml_facades_direct.cpp
     test_multi_stream_session_reducer.cpp
     test_play_overlay_stack.cpp
     test_audio_video_settings_reducer.cpp
@@ -542,7 +544,8 @@ add_executable(DishCoreTests
     test_capture_mode.cpp
     test_sdl_motion_convert.cpp
     test_screen_transient_clock.cpp
-    test_multi_stream_session_reducer.cpp)
+    test_multi_stream_session_reducer.cpp
+    test_binding_draft_reducer.cpp)
 set_target_properties(DishCoreTests PROPERTIES AUTOMOC OFF AUTORCC OFF)
 target_link_libraries(DishCoreTests
     PRIVATE

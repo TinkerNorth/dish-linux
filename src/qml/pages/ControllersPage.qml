@@ -19,9 +19,9 @@ Kit.Page {
     title: qsTr("Controllers")
 
     readonly property string headerTitle: qsTr("Controllers")
-    readonly property string headerSub: qsTr("%n connected", "", App.slotCount)
-                                        + " · " + qsTr("%n bound", "", App.boundSlotCount)
-    readonly property string headerDot: App.slotCount > 0 ? "success" : "muted"
+    readonly property string headerSub: qsTr("%n connected", "", App.controllers.slotCount)
+                                        + " · " + qsTr("%n bound", "", App.controllers.boundSlotCount)
+    readonly property string headerDot: App.controllers.slotCount > 0 ? "success" : "muted"
 
     readonly property var shellStack: StackView.view
     readonly property var shellApi: page.shellStack ? page.shellStack.shellApi : null
@@ -32,7 +32,7 @@ Kit.Page {
     property string directOfferFailure: ""
 
     function refreshDirectOffer() {
-        const offer = App.directOffer();
+        const offer = App.controllers.directOffer();
         page.directOfferSlotId = offer.slotId || "";
         page.directOfferName = offer.name || "";
         page.directOfferFailure = offer.failure || "";
@@ -68,7 +68,7 @@ Kit.Page {
                     Layout.fillWidth: true
                 }
                 Kit.LiveStat {
-                    text: qsTr("%n connected", "", App.slotCount)
+                    text: qsTr("%n connected", "", App.controllers.slotCount)
                     Layout.alignment: bodyColumn.compactHeader ? Qt.AlignLeft : Qt.AlignRight
                 }
             }
@@ -91,7 +91,7 @@ Kit.Page {
                        ? qsTr("Direct mode couldn’t claim %1").arg(page.directOfferName)
                        : qsTr("Unlock full Direct USB mode for %1").arg(page.directOfferName)
             body: page.directOfferFailure === "permissionDenied"
-                  ? (App.runningInFlatpak
+                  ? (App.settings.runningInFlatpak
                      ? qsTr("This Flatpak carries the hidraw rule at /app/share/dish/70-dish-hidraw.rules. Copy it to /etc/udev/rules.d on the host, run udevadm control --reload-rules && udevadm trigger, then replug the controller.")
                      : qsTr("Install packaging/udev/70-dish-hidraw.rules into /etc/udev/rules.d, run udevadm control --reload-rules && udevadm trigger, then replug the controller."))
                   : page.directOfferFailure === "busy"
@@ -109,7 +109,7 @@ Kit.Page {
                 if (page.directOfferFailure === "permissionDenied")
                     controllers.openController(page.directOfferSlotId, page.directOfferName);
                 else
-                    App.setSlotPath(page.directOfferSlotId, "direct");
+                    App.controllers.setSlotPath(page.directOfferSlotId, "direct");
             }
             onSecondaryActionClicked: controllers.openController(page.directOfferSlotId, page.directOfferName)
         }
@@ -128,15 +128,15 @@ Kit.Page {
             spacing: Tokens.s6
 
             Kit.LiveStat {
-                text: qsTr("%n connected", "", App.slotCount)
-                      + " · " + qsTr("%n bound", "", App.boundSlotCount)
+                text: qsTr("%n connected", "", App.controllers.slotCount)
+                      + " · " + qsTr("%n bound", "", App.controllers.boundSlotCount)
             }
             Kit.LiveStat {
                 text: qsTr("events/s %1   sends/s %2")
-                          .arg(App.eventsPerSec).arg(App.sendsPerSec)
+                          .arg(App.diagnostics.eventsPerSec).arg(App.diagnostics.sendsPerSec)
             }
             Kit.LiveStat {
-                text: qsTr("total %1").arg(App.totalSent)
+                text: qsTr("total %1").arg(App.diagnostics.totalSent)
             }
         }
     }

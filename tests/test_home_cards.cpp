@@ -21,12 +21,14 @@ QString qmlSource(const QString& path) {
 TEST_CASE("Home shares both inventories and pins creation outside the scroll view",
           "[home][inventory]") {
     const auto home = qmlSource(QStringLiteral("pages/HomePage.qml"));
+    const auto homeBindings = qmlSource(QStringLiteral("pages/HomeBindingsSection.qml"));
     const auto controllers = qmlSource(QStringLiteral("pages/ControllersPage.qml"));
     const auto connections = qmlSource(QStringLiteral("pages/ConnectionsPage.qml"));
-    const auto bindings = home.indexOf(QStringLiteral("Active bindings"));
+    const auto bindings = home.indexOf(QStringLiteral("HomeBindingsSection {"));
     const auto pads = home.indexOf(QStringLiteral("Available controllers"));
     const auto pcs = home.indexOf(QStringLiteral("Available connections"));
     CHECK(bindings >= 0);
+    CHECK(homeBindings.contains(QStringLiteral("Active bindings")));
     CHECK(pads > bindings);
     CHECK(pcs > pads);
     CHECK(home.contains(QStringLiteral("ControllerGrid {")));
@@ -47,28 +49,30 @@ TEST_CASE("Home shares both inventories and pins creation outside the scroll vie
 TEST_CASE("Home creation stays in the title row with a keyboard target and a compact label",
           "[home][header]") {
     const auto shell = qmlSource(QStringLiteral("AppShell.qml"));
-    const auto title = shell.indexOf(QStringLiteral("text: shell.headerTitle"));
-    const auto action = shell.indexOf(QStringLiteral("id: addBinding"));
-    const auto sub = shell.indexOf(QStringLiteral("text: shell.headerSub"));
+    const auto header = qmlSource(QStringLiteral("AppShellHeader.qml"));
+    const auto title = header.indexOf(QStringLiteral("text: hdr.headerTitle"));
+    const auto action = header.indexOf(QStringLiteral("id: addBinding"));
+    const auto sub = header.indexOf(QStringLiteral("text: hdr.headerSub"));
     CHECK(title >= 0);
     CHECK(action > title);
     CHECK(sub > action);
     CHECK(shell.contains(QStringLiteral("shell._cur.headerAddBinding")));
-    CHECK(shell.contains(QStringLiteral("addBinding.activeFocus")));
-    CHECK(shell.contains(QStringLiteral("addBinding.visible && addBinding.enabled")));
-    CHECK(shell.contains(QStringLiteral("Accessible.name: addBinding.label")));
-    CHECK(shell.contains(QStringLiteral("addBinding.plusOnly")));
+    CHECK(header.contains(QStringLiteral("addBinding.activeFocus")));
+    CHECK(header.contains(QStringLiteral("addBinding.visible && addBinding.enabled")));
+    CHECK(header.contains(QStringLiteral("Accessible.name: addBinding.label")));
+    CHECK(header.contains(QStringLiteral("addBinding.plusOnly")));
 }
 
 TEST_CASE("One labelled discovery indicator stays above Connections and the destination list",
           "[home][discovery][header]") {
-    const auto shell = qmlSource(QStringLiteral("AppShell.qml"));
+    const auto shell =
+        qmlSource(QStringLiteral("AppShell.qml")) + qmlSource(QStringLiteral("AppShellHeader.qml"));
     const auto connections = qmlSource(QStringLiteral("pages/ConnectionsPage.qml"));
     const auto wizard = qmlSource(QStringLiteral("wizard/SetupWizardPage.qml"));
     const auto destination = qmlSource(QStringLiteral("wizard/WizardDestinationPage.qml"));
     CHECK(shell.count(QStringLiteral("Kit.DishProgressBar {")) == 1);
-    CHECK(shell.contains(QStringLiteral("Accessible.name: shell.headerProgress")));
-    CHECK(shell.contains(QStringLiteral("text: shell.headerProgress")));
+    CHECK(shell.contains(QStringLiteral("Accessible.name: hdr.headerProgress")));
+    CHECK(shell.contains(QStringLiteral("text: hdr.headerProgress")));
     CHECK(connections.contains(QStringLiteral("headerProgress: page.discoveryLive")));
     CHECK_FALSE(connections.contains(QStringLiteral("Kit.DishProgressBar {")));
     CHECK(wizard.contains(QStringLiteral("wizard.step === 1 && destinationPage.discoveryLive")));
@@ -99,11 +103,12 @@ TEST_CASE("A late Satellite or Moonlight PC still has all its card roles", "[hom
 
 TEST_CASE("The binding surface only edits and keeps both directions and the two measured rates",
           "[home][binding]") {
-    const auto home = qmlSource(QStringLiteral("pages/HomePage.qml"));
+    const auto home = qmlSource(QStringLiteral("pages/HomePage.qml")) +
+                      qmlSource(QStringLiteral("pages/HomeBindingsSection.qml"));
     const auto card = qmlSource(QStringLiteral("kit/BindingCard.qml"));
     CHECK(home.contains(QStringLiteral("motionHz")));
     CHECK(home.contains(QStringLiteral("gamepadHz")));
-    CHECK(home.contains(QStringLiteral("App.bindingFeatures(")));
+    CHECK(home.contains(QStringLiteral("App.controllers.bindingFeatures(")));
     CHECK(card.contains(QStringLiteral("To PC")));
     CHECK(card.contains(QStringLiteral("From PC")));
     CHECK(card.contains(QStringLiteral("Edit binding")));
@@ -118,7 +123,8 @@ TEST_CASE("The binding surface only edits and keeps both directions and the two 
 
 TEST_CASE("Compact session controls keep disclosure and microphone without a readiness pill",
           "[home][sessions]") {
-    const auto shell = qmlSource(QStringLiteral("AppShell.qml"));
+    const auto shell =
+        qmlSource(QStringLiteral("AppShell.qml")) + qmlSource(QStringLiteral("AppShellHeader.qml"));
     CHECK_FALSE(shell.contains(QStringLiteral("readyPcPill")));
     CHECK_FALSE(shell.contains(QStringLiteral("idlePcReadyPill")));
     CHECK(shell.contains(QStringLiteral("SessionDisclosure {")));

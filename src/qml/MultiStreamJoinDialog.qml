@@ -26,7 +26,7 @@ Kit.ContentDialog {
 
     readonly property var msState: {
         void dlg.stateRevision;
-        return dlg.pcId.length > 0 ? App.multiStreamStateFor(dlg.pcId) : ({});
+        return dlg.pcId.length > 0 ? App.play.multiStreamStateFor(dlg.pcId) : ({});
     }
     readonly property var streams: dlg.msState && dlg.msState.streams ? dlg.msState.streams : []
     readonly property var unusedPhysicalDisplays: dlg.msState && dlg.msState.unusedPhysicalDisplays
@@ -74,12 +74,12 @@ Kit.ContentDialog {
         dlg.appId = String(appId || "");
         ++dlg.stateRevision;
         if (dlg.pcId.length > 0)
-            App.refreshMultiStreamState(dlg.pcId);
+            App.play.refreshMultiStreamState(dlg.pcId);
         dlg.open();
     }
 
     Connections {
-        target: App
+        target: App.play
         function onScreenStateChanged() { ++dlg.stateRevision; }
     }
 
@@ -101,7 +101,7 @@ Kit.ContentDialog {
             onClicked: {
                 const target = dlg.primaryStreamId.length > 0
                                ? dlg.primaryStreamId : dlg.activeDisplayId;
-                App.joinExistingStream(dlg.pcId, target);
+                App.play.joinExistingStream(dlg.pcId, target);
                 dlg.close();
             }
         },
@@ -117,7 +117,7 @@ Kit.ContentDialog {
                 title: qsTr("Start on %1").arg(physCard.dispLabel)
                 subtitle: qsTr("Use this unused physical monitor without interrupting other viewers.")
                 onClicked: {
-                    App.createStreamOnPhysicalDisplay(dlg.pcId, physCard.dispId, dlg.appId);
+                    App.play.createStreamOnPhysicalDisplay(dlg.pcId, physCard.dispId, dlg.appId);
                     dlg.close();
                 }
             }
@@ -132,7 +132,7 @@ Kit.ContentDialog {
                       : dlg.virtualUnavailableSubtitle
             enabled: dlg.virtualAvailable
             onClicked: {
-                App.createVirtualStream(dlg.pcId, dlg.appId);
+                App.play.createVirtualStream(dlg.pcId, dlg.appId);
                 dlg.close();
             }
         },
@@ -144,7 +144,7 @@ Kit.ContentDialog {
             text: qsTr("Take over")
             Layout.fillWidth: true
             onClicked: {
-                App.takeOverStream(dlg.pcId, dlg.primaryStreamId, dlg.appId);
+                App.play.takeOverStream(dlg.pcId, dlg.primaryStreamId, dlg.appId);
                 dlg.close();
             }
         }

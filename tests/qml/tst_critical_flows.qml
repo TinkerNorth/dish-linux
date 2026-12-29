@@ -186,8 +186,8 @@ Item {
             // 1. Navigate to Connections: unpaired PC is in Found, NOT Paired.
             shell.selectDestination(2);
             tryVerify(function () { return shell.currentIndex === 2; });
-            compare(App.connectionCount, 0);
-            compare(App.foundCount, 1);
+            compare(App.connections.connectionCount, 0);
+            compare(App.connections.foundCount, 1);
 
             // 2. Open single shell-owned PairingDialog.
             shell.openSatellitePairing("mid:studio-1", "Studio PC");
@@ -197,10 +197,10 @@ Item {
             verify(dialog !== null);
             verify(dialog.visible);
 
-            const firstPin = App.reversePairingPin;
+            const firstPin = App.connections.reversePairing.pin;
             compare(firstPin.length, 4);
-            compare(App.reversePairingPhase, "awaiting");
-            compare(App.reversePairingRemainingSec, 120);
+            compare(App.connections.reversePairing.phase, "awaiting");
+            compare(App.connections.reversePairing.remainingSec, 120);
 
             const countdownLabel = root.findObject(dialog, "pairingCountdownLabel");
             verify(countdownLabel !== null);
@@ -209,19 +209,19 @@ Item {
             // 3. Countdown ticks down live at 1 Hz; PC stays in Found (not Paired).
             App.testTickReverseCountdown(15);
             tryVerify(function () { return countdownLabel.text.indexOf("1:45") >= 0; });
-            compare(App.connectionCount, 0);
-            compare(App.foundCount, 1);
+            compare(App.connections.connectionCount, 0);
+            compare(App.connections.foundCount, 1);
 
             // 4. Wrong Path A PIN marks inline error WITHOUT cancelling Path B code/countdown.
-            App.pairByServerId("mid:studio-1", "0000");
+            App.connections.pairByServerId("mid:studio-1", "0000");
             const pinErr = root.findObject(dialog, "pairingPinErrorLabel");
             verify(pinErr !== null);
             tryVerify(function () { return pinErr.visible; });
-            compare(App.reversePairingPhase, "awaiting");
-            compare(App.reversePairingPin, firstPin);
-            compare(App.reversePairingRemainingSec, 105);
+            compare(App.connections.reversePairing.phase, "awaiting");
+            compare(App.connections.reversePairing.pin, firstPin);
+            compare(App.connections.reversePairing.remainingSec, 105);
 
-            // 5. Inline "Rename this PC" updates App.deviceName without closing dialog.
+            // 5. Inline "Rename this PC" updates App.settings.deviceName without closing dialog.
             const renameToggle = root.findObject(dialog, "pairingRenameToggle");
             verify(renameToggle !== null);
             renameToggle.clicked();
@@ -231,16 +231,16 @@ Item {
             verify(renameSave !== null);
             renameField.text = "Living Room Linux";
             renameSave.clicked();
-            compare(App.deviceName, "Living Room Linux");
+            compare(App.settings.deviceName, "Living Room Linux");
             verify(dialog.visible);
-            compare(App.reversePairingPin, firstPin);
+            compare(App.connections.reversePairing.pin, firstPin);
 
             // 6. Navigating to PcDetailPage while pairing is active preserves code and
             //    shows the live active-pairing banner on PcDetailPage.
             shell.pushDetail("pages/PcDetailPage.qml", "Studio PC",
                              { connectionId: "mid:studio-1" });
             tryVerify(function () { return shell.headerTitle === "Studio PC"; });
-            compare(App.reversePairingPin, firstPin);
+            compare(App.connections.reversePairing.pin, firstPin);
             const detailBanner = root.findObject(shell, "pcDetailActivePairingBanner");
             verify(detailBanner !== null);
             tryVerify(function () { return detailBanner.visible; });
@@ -271,16 +271,16 @@ Item {
             App.testSetReverseDeclined();
             tryVerify(function () { return retryBtn.visible; });
             retryBtn.clicked();
-            const secondPin = App.reversePairingPin;
+            const secondPin = App.connections.reversePairing.pin;
             compare(secondPin.length, 4);
             verify(secondPin !== firstPin);
-            compare(App.reversePairingPhase, "awaiting");
+            compare(App.connections.reversePairing.phase, "awaiting");
 
             // 9. Approval closes dialog and moves PC into Paired (out of Found).
             App.testApproveReversePairing();
             tryVerify(function () { return !dialog.visible; });
-            compare(App.connectionCount, 1);
-            compare(App.foundCount, 0);
+            compare(App.connections.connectionCount, 1);
+            compare(App.connections.foundCount, 0);
         }
 
         function test_d96_play_window_zero_chrome_overlay_telemetry_escape_leave_and_force_close() {
@@ -327,10 +327,10 @@ Item {
             compare(App.leaveStreamCalls, 0);
 
             // 4. Full 4-level Escape precedence.
-            compare(App.resolvePlayEscapeAction(true, true, true), "closeDialog");
-            compare(App.resolvePlayEscapeAction(false, true, true), "dismissOverlay");
-            compare(App.resolvePlayEscapeAction(false, false, true), "exitFullScreen");
-            compare(App.resolvePlayEscapeAction(false, false, false), "summonOverlay");
+            compare(App.play.resolvePlayEscapeAction(true, true, true), "closeDialog");
+            compare(App.play.resolvePlayEscapeAction(false, true, true), "dismissOverlay");
+            compare(App.play.resolvePlayEscapeAction(false, false, true), "exitFullScreen");
+            compare(App.play.resolvePlayEscapeAction(false, false, false), "summonOverlay");
 
             // 5. Telemetry toggle cycles Off -> Compact -> Full -> Off, displaying
             //    pointer-passthrough 1-line compact and 4-line full HUDs (D-101).
@@ -339,8 +339,8 @@ Item {
             const telemetryBtn = root.findObject(win.contentItem, "playOverlayTelemetryButton");
             verify(telemetryBtn !== null);
             telemetryBtn.clicked();
-            compare(App.playTelemetryHudEnabled, true);
-            compare(App.playTelemetryHudMode, "compact");
+            compare(App.settings.playTelemetryHudEnabled, true);
+            compare(App.settings.playTelemetryHudMode, "compact");
             tryVerify(function () { return hud.visible; });
             compare(hud.enabled, false);
             const line1 = root.findObject(hud, "playTelemetryLine1");
@@ -351,7 +351,7 @@ Item {
             verify(line2 !== null && !line2.visible);
 
             telemetryBtn.clicked();
-            compare(App.playTelemetryHudMode, "full");
+            compare(App.settings.playTelemetryHudMode, "full");
             verify(line1 !== null && line1.visible && line1.text === "1920x1080 \u00B7 60 fps");
             verify(line2 !== null && line2.visible && line2.text === "HEVC \u00B7 Virtual");
             verify(line3 !== null && line3.visible && line3.text.indexOf("RTT 2 ms") >= 0);
@@ -368,7 +368,7 @@ Item {
             tryVerify(function () { return !win.anyConfirmOpen; });
             verify(win.overlayVisible);
 
-            App.closeScreenApp("mid:den-1", "steam");
+            App.play.closeScreenApp("mid:den-1", "steam");
             compare(App.closeAppCalls, 1);
             compare(App.lastCloseAppId, "steam");
 
@@ -384,7 +384,7 @@ Item {
             forceBtn.clicked();
             tryVerify(function () { return win.anyConfirmOpen; });
 
-            App.forceCloseScreenApp("mid:den-1", "steam");
+            App.play.forceCloseScreenApp("mid:den-1", "steam");
             compare(App.forceCloseAppCalls, 1);
             compare(App.lastForceCloseAppId, "steam");
             tryVerify(function () { return !win.visible && !win.anyConfirmOpen; });
@@ -420,32 +420,32 @@ Item {
             verify(summaryLabel.text.indexOf("HDR10") >= 0);
 
             // Mutate global setting and verify reset button restores Auto.
-            App.setGlobalStreamSettings({ resolution: "1440p", maxFps: 120, hdr: "off" });
-            compare(App.globalStreamSettings.resolution, "1440p");
-            compare(App.globalStreamSettings.maxFps, 120);
-            compare(App.globalStreamSettings.hdr, "sdr");
+            App.streamSettings.setGlobalStreamSettings({ resolution: "1440p", maxFps: 120, hdr: "off" });
+            compare(App.streamSettings.globalStreamSettings.resolution, "1440p");
+            compare(App.streamSettings.globalStreamSettings.maxFps, 120);
+            compare(App.streamSettings.globalStreamSettings.hdr, "sdr");
 
             const resetGlobalBtn = root.findObject(shell, "settingsStreamingResetButton");
             verify(resetGlobalBtn !== null);
             tryVerify(function () { return resetGlobalBtn.visible; });
             resetGlobalBtn.clicked();
-            compare(App.globalStreamSettings.resolution, "auto");
-            compare(App.globalStreamSettings.maxFps, 0);
-            compare(App.globalStreamSettings.hdr, "auto");
+            compare(App.streamSettings.globalStreamSettings.resolution, "auto");
+            compare(App.streamSettings.globalStreamSettings.maxFps, 0);
+            compare(App.streamSettings.globalStreamSettings.hdr, "auto");
 
             // 2. Per-PC drawer via shell.openPcStreamSettings("mid:den-1", "Den PC")
             shell.openPcStreamSettings("mid:den-1", "Den PC");
             const drawerPanel = root.findObject(shell, "playQuickSettingsPanel");
             verify(drawerPanel !== null);
             tryVerify(function () { return drawerPanel.visible; });
-            App.setPcStreamSettings("mid:den-1", { codec: "av1", maxBitrateKbps: 100000 });
-            verify(App.hasPcStreamOverrides("mid:den-1"));
-            compare(App.pcStreamSettings("mid:den-1").codec, "av1");
+            App.streamSettings.setPcStreamSettings("mid:den-1", { codec: "av1", maxBitrateKbps: 100000 });
+            verify(App.streamSettings.hasPcStreamOverrides("mid:den-1"));
+            compare(App.streamSettings.pcStreamSettings("mid:den-1").codec, "av1");
 
             const resetDrawerBtn = root.findObject(shell, "playQuickSettingsResetButton");
             verify(resetDrawerBtn !== null);
             resetDrawerBtn.clicked();
-            compare(App.hasPcStreamOverrides("mid:den-1"), false);
+            compare(App.streamSettings.hasPcStreamOverrides("mid:den-1"), false);
 
             // 3. Live mid-stream PlayStatusBanner pills & PlayQuickSettingsDrawer promotion buttons
             const win = createTemporaryObject(playWindowComponent, root);
@@ -465,12 +465,12 @@ Item {
             App.testSetReconfigureState("", "");
 
             // Live override + Save for this game / Save for this PC
-            App.setLiveStreamSettings({ pacing: "lowest_latency", maxFps: 90 });
-            compare(App.liveStreamSettings.pacing, "lowest_latency");
-            compare(App.liveStreamSettings.maxFps, 90);
-            verify(App.saveLiveSettingsForGame());
+            App.streamSettings.setLiveStreamSettings({ pacing: "lowest_latency", maxFps: 90 });
+            compare(App.streamSettings.liveStreamSettings.pacing, "lowest_latency");
+            compare(App.streamSettings.liveStreamSettings.maxFps, 90);
+            verify(App.streamSettings.saveLiveSettingsForGame());
             compare(App.saveForGameCalls, 1);
-            verify(App.hasGameStreamOverrides("mid:den-1", "steam:1091500"));
+            verify(App.streamSettings.hasGameStreamOverrides("mid:den-1", "steam:1091500"));
         }
 
         function test_d104_full_page_app_library_search_filter_and_gamepad_drawer() {
@@ -547,13 +547,13 @@ Item {
             tryVerify(function () { return detailDrawer.width === 340; });
 
             // Per-game settings override inside drawer + Reset to default
-            App.setGameStreamSettings("mid:den-1", "gog:witcher3", { hdr: "on", maxFps: 90 });
-            verify(App.hasGameStreamOverrides("mid:den-1", "gog:witcher3"));
+            App.streamSettings.setGameStreamSettings("mid:den-1", "gog:witcher3", { hdr: "on", maxFps: 90 });
+            verify(App.streamSettings.hasGameStreamOverrides("mid:den-1", "gog:witcher3"));
             const resetGameBtn = root.findObject(shell, "appLibraryResetGameSettingsButton");
             verify(resetGameBtn !== null);
             tryVerify(function () { return resetGameBtn.visible; });
             resetGameBtn.clicked();
-            compare(App.hasGameStreamOverrides("mid:den-1", "gog:witcher3"), false);
+            compare(App.streamSettings.hasGameStreamOverrides("mid:den-1", "gog:witcher3"), false);
 
             // Desktop mode ignores Gamepad B on AppShell (LH-XPLAT-05 Tier-1 purity),
             // whereas Handheld Mode unwinds the detail drawer cleanly without popping AppLibraryPage!
@@ -579,37 +579,37 @@ Item {
             verify(inlineHost !== null);
             waitForRendering(inlineHost);
 
-            compare(App.play.chromeInteractive, false);
+            compare(App.play.overlay.chromeInteractive, false);
             App.testTriggerPlayOverlayChord();
-            compare(App.play.commandOverlayOpen, true);
+            compare(App.play.overlay.commandOverlayOpen, true);
 
-            App.play.openSubDrawer("videoStream", "videoBtn");
-            compare(App.play.activeSubDrawer, "videoStream");
-            compare(App.play.commandOverlayOpen, false);
+            App.play.overlay.openSubDrawer("videoStream", "videoBtn");
+            compare(App.play.overlay.activeSubDrawer, "videoStream");
+            compare(App.play.overlay.commandOverlayOpen, false);
 
             // Atomic chord closes ALL chrome even from inside a sub-drawer.
             App.testTriggerPlayOverlayChord();
-            compare(App.play.chromeInteractive, false);
-            compare(App.play.activeSubDrawer, "none");
+            compare(App.play.overlay.chromeInteractive, false);
+            compare(App.play.overlay.activeSubDrawer, "none");
 
             // Close app confirm unwinds cleanly on Gamepad B without leaving stream.
-            App.play.summonOverlay("");
-            App.play.openConfirm("closeApp", "closeAppBtn");
-            compare(App.play.activeConfirm, "closeApp");
+            App.play.overlay.summonOverlay("");
+            App.play.overlay.openConfirm("closeApp", "closeAppBtn");
+            compare(App.play.overlay.activeConfirm, "closeApp");
             App.testTriggerGamepadBack();
-            compare(App.play.activeConfirm, "none");
-            compare(App.play.commandOverlayOpen, true);
+            compare(App.play.overlay.activeConfirm, "none");
+            compare(App.play.overlay.commandOverlayOpen, true);
 
             // 2. FPS Pointer Lock in Game Mode (DESK-EDGE-21): forwardPointer activates
             //    and picture single-click NEVER summons Play chrome while locked.
-            App.play.dismissAll(true);
+            App.play.overlay.dismissAll(true);
             const surface = root.findObject(inlineHost, "playSurface");
             verify(surface !== null);
             compare(surface.forwardPointer, false);
             App.testSetPointerLocked(true);
             compare(surface.forwardPointer, true);
             surface.pictureSingleClicked();
-            compare(App.play.chromeInteractive, false);
+            compare(App.play.overlay.chromeInteractive, false);
             App.testSetPointerLocked(false);
 
             // 3. Guest MultiStreamJoinDialog (MS-LIN-04): enabled Join stream even when
@@ -643,6 +643,20 @@ Item {
             verify(Theme.playPillKeySurface.r < 0.25 && Theme.playPillKeySurface.g < 0.25);
             App.testSetLightAppearance(false);
             Theme.refresh();
+        }
+
+        function test_setup_wizard_loads_cleanly() {
+            App.testAddPairedPc("mid:den-1", "Den PC", "10.0.0.10");
+
+            const shell = createTemporaryObject(shellComponent, root);
+            verify(shell !== null);
+            waitForRendering(shell);
+
+            shell.openSetupWizard("");
+            tryVerify(function () { return shell.headerTitle === "Set up Dish"; });
+
+            shell.navigateBack();
+            tryVerify(function () { return shell.headerTitle !== "Set up Dish"; });
         }
     }
 }

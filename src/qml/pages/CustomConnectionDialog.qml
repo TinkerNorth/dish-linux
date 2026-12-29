@@ -28,8 +28,8 @@ Kit.ContentDialog {
     readonly property bool satelliteApplicable: dialog.selectedTransport === "auto"
                                                 || dialog.selectedTransport === "satellite"
     readonly property bool udpPortActive: dialog.satelliteApplicable && dialog.advancedExpanded
-    readonly property bool probing: App.customConnectionBusy
-    readonly property string errorText: App.customConnectionError
+    readonly property bool probing: App.connections.customConnectionBusy
+    readonly property string errorText: App.connections.customConnectionError
     readonly property string udpPortText: udpPortField.text.trim()
     readonly property int parsedUdpPort: {
         if (!dialog.udpPortActive || dialog.udpPortText.length === 0)
@@ -78,10 +78,10 @@ Kit.ContentDialog {
     }
 
     function openPrefilled(address, transport, name, udpPort) {
-        if (App.customConnectionBusy)
-            App.cancelCustomConnection();
+        if (App.connections.customConnectionBusy)
+            App.connections.cancelCustomConnection();
         else
-            App.clearCustomConnectionState();
+            App.connections.clearCustomConnectionState();
         const t = String(transport || "auto").toLowerCase();
         dialog.selectedTransport = (t === "satellite" || t === "moonlight" || t === "punktfunk")
                                    ? t : "auto";
@@ -106,30 +106,30 @@ Kit.ContentDialog {
             return;
         const udp = dialog.udpPortActive ? dialog.parsedUdpPort : 0;
         if (dialog.selectedTransport === "auto" && udp === 0)
-            App.probeAndConnectAddress(raw, "auto", 0, nameField.text.trim());
+            App.connections.probeAndConnectAddress(raw, "auto", 0, nameField.text.trim());
         else if (dialog.selectedTransport === "punktfunk")
-            App.probeAndConnectAddress(raw, "punktfunk", 0, nameField.text.trim());
+            App.connections.probeAndConnectAddress(raw, "punktfunk", 0, nameField.text.trim());
         else
-            App.addCustomConnection(raw, dialog.selectedTransport, nameField.text.trim(), udp);
+            App.connections.addCustomConnection(raw, dialog.selectedTransport, nameField.text.trim(), udp);
     }
 
     onOpened: {
-        App.clearCustomConnectionState();
+        App.connections.clearCustomConnectionState();
         addressField.forceActiveFocus();
     }
 
     onAccepted: dialog.submitConnection()
 
     onRejected: {
-        if (App.customConnectionBusy)
-            App.cancelCustomConnection();
+        if (App.connections.customConnectionBusy)
+            App.connections.cancelCustomConnection();
     }
 
     onClosed: {
-        if (App.customConnectionBusy)
-            App.cancelCustomConnection();
+        if (App.connections.customConnectionBusy)
+            App.connections.cancelCustomConnection();
         else
-            App.clearCustomConnectionState();
+            App.connections.clearCustomConnectionState();
         addressField.clear();
         nameField.clear();
         udpPortField.clear();
@@ -138,7 +138,7 @@ Kit.ContentDialog {
     }
 
     Connections {
-        target: App
+        target: App.connections
         enabled: dialog.visible
 
         function onCustomConnectionSucceeded(transport, pairingStarted) {
@@ -170,7 +170,7 @@ Kit.ContentDialog {
             Accessible.name: qsTr("PC address")
             onTextChanged: {
                 if (!dialog.probing && dialog.errorText.length > 0)
-                    App.clearCustomConnectionState();
+                    App.connections.clearCustomConnectionState();
             }
             onAccepted: dialog.submitConnection()
         },
@@ -224,7 +224,7 @@ Kit.ContentDialog {
                     onPicked: function (option) {
                         if (dialog.probing)
                             return;
-                        App.clearCustomConnectionState();
+                        App.connections.clearCustomConnectionState();
                         dialog.selectedTransport = dialog.protocolTokenFor(option);
                         if (!dialog.satelliteApplicable)
                             udpPortField.clear();
@@ -257,7 +257,7 @@ Kit.ContentDialog {
                     Accessible.name: qsTr("UDP streaming port")
                     onTextChanged: {
                         if (!dialog.probing && dialog.errorText.length > 0)
-                            App.clearCustomConnectionState();
+                            App.connections.clearCustomConnectionState();
                     }
                     onAccepted: dialog.submitConnection()
                 }
