@@ -323,10 +323,9 @@ bool GamepadNavBridge::processGamepadState(std::uint16_t buttons, std::int16_t l
                 (lastVmTickMs_ > 0 && nowMs > lastVmTickMs_) ? (nowMs - lastVmTickMs_) : 8;
             lastVmTickMs_ = nowMs;
             const float dtSec = static_cast<float>(dtMs) * 0.001F;
-            dish::input::VirtualMouseConfig vmCfg{};
-            vmCfg.swapSticks = vmSwapSticks_.load(std::memory_order_acquire);
+            virtualMouse_.setSwapSticks(vmSwapSticks_.load(std::memory_order_acquire));
             const dish::input::VirtualMouseOutput vm =
-                virtualMouse_.step(lx, ly, rx, ry, lt, rt, buttons, dtSec, vmCfg);
+                virtualMouse_.step(lx, ly, rx, ry, lt, rt, buttons, dtSec);
             if (vm.oskRequested) { postEvent(NavEventKind::OskRequested); }
             if (vm.anyActivity) {
                 if (vm.dx != 0) { vmDx_.fetch_add(vm.dx, std::memory_order_relaxed); }
