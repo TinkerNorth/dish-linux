@@ -69,14 +69,15 @@ pacer and does the GUI's work there.
 | scenario | what runs |
 |---|---|
 | S1 | pad A at `--rate` (1000 Hz), nothing else |
-| S2 | S1 plus pad B at 250 Hz, published by the same SdlInput thread, as the one SDL thread serves every pad. A dish binds one pad per satellite session (`ConnectionHub::bind` evicts the slot already bound to the connection, and `WifiConnection::sendTarget` names only its bound slot), so pad B streams to a second session |
+| S2 | S1 plus pad B at 250 Hz on a session of its own, published by the same SdlInput thread, as the one SDL thread serves every pad |
 | S3 | S2 plus the GUI while a pad plays: routing republish every 100 ms, `devices()` every 100 ms, `inspect()` at 30 Hz, `inputCounters()` at 1 Hz |
 | S4 | S3 plus 100 rumbles and 10 light-bar colours a second from pad A's satellite to the receive thread, which routes them to the SDL output queue ("queued for SDL") |
 | S5 | S4 plus the session's heartbeat thread (a ping every 2 s, acked) and an AudioCapture thread sending mic frames at `--mic-hz` (50) through pad A's mic sender (the hub's in 2.5.0, `SlotRouter`'s now) on pad A's session; `S5 (mic 1000 Hz)` is the `--mic-hz 1000` run |
 | S6 | a Direct DualSense alone: a UsbReader thread hands `UsbGamepadManager`'s report sink a full USB DualSense report (input, motion, touchpad and battery valid, as the decoder leaves them) at `--rate`, on a third session |
 | S7 | S4 plus the GUI binding and unbinding pad C on a fourth session every 200 ms, the desktop's equivalent of the satellite's 200 ms plug |
+| S8 | three threads on one session: pad D at `--rate` on the SdlInput thread, the Direct DualSense at `--rate` on its UsbReader thread, and the AudioCapture thread's mic frames, with the session's heartbeats. All are due at the same instants, so nearly every report meets another thread sending |
 
-The heartbeat threads are stopped outside S5, so S5 is the only scenario with heartbeat traffic.
+The heartbeat threads are stopped outside S5 and S8, so only those two carry heartbeat traffic.
 Each scenario runs `--secs` (3) seconds, `--reps` (3) times, interleaved after a discarded warm-up
 pass of at most a second each, and the table shows the rep whose p99.9 of its first producer is the
 median. `frames` counts the reports that arrived; `over 1 ms` counts those slower than 1 ms;

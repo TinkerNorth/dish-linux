@@ -56,6 +56,7 @@
 
 #include <array>
 #include <atomic>
+#include <bit>
 #include <chrono>
 #include <cstdint>
 #include <cstring>
@@ -84,10 +85,10 @@ inline constexpr std::size_t kHeaderBytes = 8;
 inline constexpr std::size_t kInnerHeaderBytes = 4;
 inline constexpr std::size_t kTagBytes = 16;
 inline constexpr std::uint16_t kAckEpoch = 1;
-inline constexpr std::uint16_t kAckBitmap = 1;
+inline constexpr std::uint16_t kFirstControllerOnly = 1;
 
 inline QString sessionsPath() { return QStringLiteral("/api/connections"); }
-inline QString controllerPath() { return QStringLiteral("/api/connections/conn_1/controllers/0"); }
+inline QString controllersPath() { return QStringLiteral("/api/connections/conn_1/controllers/"); }
 
 inline QJsonObject grantJson() {
     return QJsonObject{{QStringLiteral("connectionId"), QStringLiteral("conn_1")},
@@ -97,10 +98,10 @@ inline QJsonObject grantJson() {
                        {QStringLiteral("protocolVersion"), proto::kProtocolVersion}};
 }
 
-inline QJsonObject controllerAppliedJson() {
+inline QJsonObject controllerAppliedJson(int index) {
     return QJsonObject{{QStringLiteral("epoch"), 1},
                        {QStringLiteral("controller"),
-                        QJsonObject{{QStringLiteral("ctrlIdx"), 0},
+                        QJsonObject{{QStringLiteral("ctrlIdx"), index},
                                     {QStringLiteral("result"), QStringLiteral("ok")}}}};
 }
 
@@ -110,8 +111,9 @@ inline PairingAnswer answerRest(const SeenRequest& request) {
     if (request.method == "PUT" && request.path == sessionsPath()) {
         return PairingAnswer{200, grantJson()};
     }
-    if (request.method == "PUT" && request.path == controllerPath()) {
-        return PairingAnswer{200, controllerAppliedJson()};
+    if (request.method == "PUT" && request.path.startsWith(controllersPath())) {
+        const int index = request.path.mid(controllersPath().size()).toInt();
+        return PairingAnswer{200, controllerAppliedJson(index)};
     }
     return PairingAnswer{200, QJsonObject{}};
 }
@@ -226,6 +228,12 @@ class LoopbackSatellite {
     // Spinning on a non-blocking receive, as the satellite's own receive loop does, keeps this
     // thread's wake-up out of what a datagram's arrival stamp measures.
     void setSpinning(bool spinning) { spinning_.store(spinning, std::memory_order_relaxed); }
+
+    // The controllers its acks report, a bit each: one the dish registered and does not find there
+    // it applies again.
+    void setActiveControllers(std::uint16_t bitmap) {
+        activeControllers_.store(bitmap, std::memory_order_relaxed);
+    }
     std::uint16_t port() const { return bound_.port; }
     bool knowsDish() const { return dish_.load(std::memory_order_acquire) != 0; }
     std::uint64_t rejected() const { return rejected_.load(std::memory_order_relaxed); }
@@ -306,11 +314,12 @@ class LoopbackSatellite {
     }
 
     void sendAck() {
+        const std::uint16_t active = activeControllers_.load(std::memory_order_relaxed);
         std::array<std::uint8_t, proto::kHeartbeatAckPayloadBytes> ack{};
         ack[0] = 1;
-        ack[1] = 1;
+        ack[1] = static_cast<std::uint8_t>(std::popcount(active));
         writeBe16(ack.data() + 2, kAckEpoch);
-        writeBe16(ack.data() + 4, kAckBitmap);
+        writeBe16(ack.data() + 4, active);
         if (sendToDish(proto::kMsgHeartbeatAck, ack.data(), ack.size())) {
             acksSent_.fetch_add(1, std::memory_order_relaxed);
         }
@@ -336,6 +345,7 @@ class LoopbackSatellite {
     std::atomic<std::uint64_t> dish_{0};
     std::atomic<std::uint64_t> rejected_{0};
     std::atomic<std::uint64_t> acksSent_{0};
+    std::atomic<std::uint16_t> activeControllers_{kFirstControllerOnly};
     std::mutex sendMtx_;
     std::uint32_t sendCounter_ = 0;
     std::atomic<bool> spinning_{false};
@@ -608,7 +618,9 @@ class HotPathRig {
     // Binds a slot through the hub and waits for the satellite to have applied it.
     bool bind(const QString& slotId, int session) {
         hub_->bind(slotId, connectionId(session));
-        return pumpUntil([this, session] { return connection(session)->registeredBitmap() == 1; });
+        return pumpUntil([this, &slotId, session] {
+            return connection(session)->sendTarget(slotId).has_value();
+        });
     }
 
     void unbind(const QString& slotId) { hub_->unbind(slotId); }
