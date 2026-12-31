@@ -6,6 +6,11 @@ name: Measurements
 # scripts/measurements-report.py. release.yml calls it between the draft and
 # the publish and attaches both files to the release; the next release's run
 # compares against them.
+#
+# On a pull request the merge base's bench and the head's also take turns on one
+# runner, and a median latency that rose fails the run
+# (scripts/measurements-compare.py). Two runs on two runners cannot tell: their
+# processors alone differ by more than a report costs.
 
 on:
   workflow_call:
@@ -51,6 +56,11 @@ on:
         type: boolean
         required: false
         default: true
+      compare_with:
+        description: "Also compare the latencies with this commit's, in turns on one runner"
+        type: string
+        required: false
+        default: ""
   pull_request:
     branches: [main]
     paths:
@@ -58,8 +68,8 @@ on:
       - "tools/bench/**"
       - "tests/HotPathRig.h"
       - "tests/test_lock_laws.cpp"
-      - "tests/test_measurements_report.py"
-      - "scripts/measurements-report.py"
+      - "tests/test_measurements_*.py"
+      - "scripts/measurements-*.py"
       - "CMakeLists.txt"
       - ".github/workflows/measurements.yml"
 
@@ -224,6 +234,74 @@ jobs:
           path: measurements-raw/*.json
           retention-days: 1
           if-no-files-found: error
+
+  compare:
+    name: Compare with the merge base (ubuntu-24.04)
+    if: ${{ github.event_name == 'pull_request' || inputs.compare_with != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check out the commit to compare with
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          COMPARE_WITH: ${{ inputs.compare_with }}
+        run: |
+          set -euo pipefail
+          base="$(git merge-base "${COMPARE_WITH:-origin/$BASE_REF}" HEAD)"
+          git worktree add --detach ../base "$base"
+          git log -1 --format='base %h %s' "$base"
+          git log -1 --format='head %h %s'
+
+      - name: Test the comparison
+        run: python3 -m unittest discover -s tests -p 'test_measurements_compare.py'
+
+      - name: Set up build dependencies
+        uses: ./.github/actions/setup-build-deps
+        with:
+          cache-key: measurements-compare
+          max-size: "300M"
+
+      - name: Set up Qt
+        uses: ./.github/actions/setup-qt
+
+      # The configuration that ships, as for the plain bench. CCACHE_BASEDIR makes the two trees'
+      # paths alike, so the second compiles only what differs.
+      - name: Build both benches
+        run: |
+          set -euo pipefail
+          for tree in ../base "$PWD"; do
+            cd "$tree"
+            export CCACHE_BASEDIR="$PWD"
+            cmake --preset release -B build-compare \
+              -DDISH_BUILD_BENCH=ON -DDISH_BUILD_TESTS=OFF -DDISH_LOCK_STATS=OFF
+            cmake --build build-compare --parallel --target bench_input_path
+          done
+          ccache --show-stats
+
+      - name: Run them in turns
+        run: |
+          python3 scripts/measurements-compare.py run --turns turns \
+            --base ../base/build-compare/tools/bench/bench_input_path \
+            --head build-compare/tools/bench/bench_input_path
+
+      - name: Judge the medians
+        run: python3 scripts/measurements-compare.py judge --turns turns
+
+      - name: Upload the turns
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: measurements-turns
+          path: turns/*.json
+          retention-days: 90
+          if-no-files-found: warn
 
   measure:
     name: Measure (Release, ubuntu-24.04)

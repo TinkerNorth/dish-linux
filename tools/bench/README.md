@@ -106,6 +106,25 @@ at or after its deadline with the median within 1 ms (streams of 8 frames or mor
 ran, feedback reached the SDL queue, mic frames, the DualSense's motion and touchpad, and the
 toggles happened, every datagram decrypted, and the results were written.
 
+### Against the merge base
+
+A number from another run says little: the processors GitHub's runners have
+differ by more than a report costs. So on a pull request `measurements.yml`
+builds the merge base's bench and the head's on one runner and has them take
+turns, fifteen each (`scripts/measurements-compare.py run`), and compares each
+row's medians (`judge`): a row fails when the middle half of the head's rounds
+lies above the middle half of the base's, by 10 % or more. Both hold for the
+hand-over of #142, whose medians tripled. What the rule lets through is a rise
+inside the runner's own spread. The same two commands work on any machine:
+
+```sh
+scripts/measurements-compare.py run --base <bench> --head <bench> --turns turns
+scripts/measurements-compare.py judge --turns turns
+```
+
+`gh workflow run measurements.yml --ref <branch> -f compare_with=<commit>`
+compares a branch with any commit it holds.
+
 ## Caveats
 
 - **One machine, loopback.** The satellite is a thread on the same CPU, so the figure includes the
