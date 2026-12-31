@@ -343,6 +343,7 @@ between the two desktop clients keeps its shape.
 |---|---|---|
 | `tests/` (`DishTests`, Catch2) | the core, the composers, the sources against real loopback listeners, the QML-facing models | every lane: Debug and Release, gcc and clang, both sanitizers, coverage |
 | `tests/test_lock_laws.cpp` (`DishLockLawTests`) | that no hot-path thread takes a tracked lock | the `DISH_LOCK_STATS` lanes, plain and under both sanitizers |
+| `tests/test_allocation_laws.cpp`, `tests/test_syscall_laws.cpp` (`DishAllocLawTests`) | that a hot path allocates nothing, and that a report costs the thread that made it one `sendto` and no other system call | every lane but the sanitizers and the lock statistics |
 | `tests/test_measurements_report.py` | the release measurements report | the gcc `ci` leg |
 | `tools/bench` | the input path's latency and its locks | `ctest`'s `--smoke` in the Release leg; the full run in `measurements.yml` |
 | `scripts/check-version-consistency.sh` | every fact the documents repeat from code: the version, the Qt and SDL2 floors, the pins, the KDE runtime branch, the containers, the protocol number, `README.md`'s links, versions and shared blocks, and CodeQL's upload scope | `version-consistency.yml`, first in `scripts/ci-local.sh` |
@@ -622,8 +623,8 @@ thread, a Direct pad's raw-HID read thread, and each session's receive thread.
 None of them takes a lock, allocates per report, or waits on the network, the
 GUI or a pad, and a mic capture thread sends its frames without a lock too. If
 you are modifying `SDLGamepadBridge`, `GamepadInputProcessor`,
-`SlotRouter`, `UsbGamepadManager`'s publisher or its output worker, or
-`SatelliteClient`:
+`SlotRouter`, `UsbGamepadManager`'s publisher or its output worker,
+`SatelliteClient` or `SatelliteSender`:
 
 - State another thread changes reaches these threads as an immutable snapshot
   (`SlotRouter`'s table, read inside a grace epoch; the bridge's inputs through
@@ -638,6 +639,10 @@ you are modifying `SDLGamepadBridge`, `GamepadInputProcessor`,
   waits on a reader. It is not a `TrackedMutex`, so the lock laws do not
   count it; a new one names itself here and gets a test that its reader
   takes no turn.
+- A report is sent by the thread that made it. Handing it to another thread
+  costs a wake-up, which is dearer than the send itself. Where only one thread
+  at a time may do something, the one that is doing it does it for the others
+  too, and they go on (`TurnQueue`, as `SatelliteSender` uses it).
 - Buffers live on the stack or in fixed records; nothing on the path allocates.
 - No `QObject::connect` cross-thread signals on the send path.
 - Both rules are enforced, not hoped for: `tests/test_lock_laws.cpp`

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// The send path takes no lock: senders on several threads share the session through a seqlock
-// on the material and a gate around the counter draw and sendto. Asserted on the wire over
-// loopback UDP: counter order is wire order, a re-key never pairs a key with the other key's
-// counters, and a receiver that never reads never blocks a sender. Linux caps a socket's receive
-// buffer (net.core.rmem_max), so a reader drains while the senders send, and a datagram the
-// receiver had no room for is a gap, never a reordering.
+// The send path over a real socket: several threads send, each datagram leaves on whichever has the
+// turn (test_satellite_sender.cpp has who and when). Asserted on the wire over loopback UDP:
+// counter order is wire order, a re-key never pairs a key with the other key's counters, and a
+// receiver that never reads never blocks a sender. Linux caps a socket's receive buffer
+// (net.core.rmem_max), so a reader drains while the senders send, and a datagram the receiver had
+// no room for is a gap, never a reordering.
 
 #include "Network/SatelliteClient.h"
 #include "core/model/Protocol.h"
@@ -137,7 +137,7 @@ void sendFrom(SatelliteClient& client, int threads, int reportsEach) {
 } // namespace
 
 TEST_CASE("senders on several threads put their counters on the wire in order",
-          "[satellite-client][send-gate]") {
+          "[satellite-client][send-path]") {
     const Receiver receiver;
     SatelliteClient client;
     REQUIRE(client.openSocket("127.0.0.1", receiver.port));
@@ -162,7 +162,7 @@ TEST_CASE("senders on several threads put their counters on the wire in order",
 }
 
 TEST_CASE("a re-key during sends never pairs one key with the other key's counters",
-          "[satellite-client][send-gate]") {
+          "[satellite-client][send-path]") {
     const Receiver receiver;
     SatelliteClient client;
     REQUIRE(client.openSocket("127.0.0.1", receiver.port));
@@ -220,7 +220,7 @@ TEST_CASE("a re-key during sends never pairs one key with the other key's counte
 }
 
 TEST_CASE("a send buffer the receiver never drains drops datagrams instead of blocking",
-          "[satellite-client][send-gate]") {
+          "[satellite-client][send-path]") {
     const Receiver paused;
     SatelliteClient client;
     REQUIRE(client.openSocket("127.0.0.1", paused.port));

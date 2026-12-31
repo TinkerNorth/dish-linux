@@ -69,8 +69,8 @@ bool SatelliteClient::openSocket(const std::string& ip, int port) {
     ::setsockopt(s, SOL_SOCKET, SO_BUSY_POLL, &busyPoll, sizeof(busyPoll));
 
     // A sender never blocks: every sendto passes MSG_DONTWAIT, and a datagram the send buffer
-    // cannot take is dropped (softDrops). The socket itself stays blocking, so the receive thread
-    // waits in recvfrom, where SO_BUSY_POLL applies, for at most kReceivePollUs.
+    // cannot take is dropped. The socket itself stays blocking, so the receive thread waits in
+    // recvfrom, where SO_BUSY_POLL applies, for at most kReceivePollUs.
     const int sendBuffer = kSendBufferBytes;
     ::setsockopt(s, SOL_SOCKET, SO_SNDBUF, &sendBuffer, sizeof(sendBuffer));
     timeval rtv{};
@@ -87,21 +87,17 @@ bool SatelliteClient::openSocket(const std::string& ip, int port) {
     }
 
     closeSocket();
-    dest_ = addr;
-    // Drain any stale queued entries from a previous socket while txThread_ is stopped.
-    TxPacket stale;
-    while (txQueue_ != nullptr && txQueue_->pop(stale)) {}
     sock_.store(s, std::memory_order_release);
-    startTxLoop();
+    sender_.open(s, addr);
     return true;
 }
 
-// The sender thread is joined BEFORE closing the socket descriptor so no sendto()
-// can ever target a closed or kernel-recycled fd.
+// The descriptor closes only after the receive loop and the sender have let go of it, so nothing
+// reads or sends on one the kernel has handed out again.
 void SatelliteClient::closeSocket() {
     stopHeartbeat();
     stopReceiveLoop();
-    stopTxLoop();
+    sender_.close();
     latestAck_.store(0, std::memory_order_release);
     latestScreenEpoch_.store(0, std::memory_order_release);
     screenGrantActive_.store(false, std::memory_order_release);
@@ -125,12 +121,12 @@ void SatelliteClient::setConnectionParams(const std::array<std::uint8_t, 4>& tok
         const std::uint32_t written = materialSeq_.generation() + 2;
         materialSeq_.beginWrite();
         material_.store(Material{token, key});
-        // Safe to restart only because the key rotated with the token; the recv
-        // guard resets so the first server packet is accepted.
-        sendCounter_.store(1, std::memory_order_release);
+        // The replay guard resets so the first server packet is accepted.
         recvMark_.store(std::uint64_t{written} << 32U, std::memory_order_release);
         materialSeq_.endWrite();
     }
+    // After the receive side, so an answer to the first datagram under the new key can be read.
+    sender_.rekey(token, key);
     missedAcks_.store(0, std::memory_order_relaxed);
     connectionAlive_.store(true, std::memory_order_relaxed);
     latestAck_.store(0, std::memory_order_release);
@@ -546,103 +542,6 @@ bool SatelliteClient::readMaterial(Material& out, std::uint32_t& generation) con
     return true;
 }
 
-void SatelliteClient::startTxLoop() {
-    if (txRunning_.exchange(true, std::memory_order_acq_rel)) { return; }
-    txStopping_.store(false, std::memory_order_release);
-    txThread_ = std::thread([this] { txLoop(); });
-}
-
-void SatelliteClient::stopTxLoop() {
-    if (!txRunning_.exchange(false, std::memory_order_acq_rel)) { return; }
-    txStopping_.store(true, std::memory_order_seq_cst);
-    txWake_.notify();
-    if (txThread_.joinable()) { txThread_.join(); }
-}
-
-void SatelliteClient::txLoop() {
-    // Dedicated sender thread: takes zero TrackedMutexes (verified by Law 3) and
-    // serializes counter draws, ChaCha20-Poly1305 AEAD, and non-blocking sendto()
-    // with zero cross-thread spinlock contention or priority inversion.
-    const thread::ScopedThreadRole role(thread::ThreadRole::Receive);
-    if (priority_ != nullptr) { priority_->request(thread::ThreadRole::Receive); }
-    TxPacket pkt;
-    for (;;) {
-        txWake_.sleepUnless([this] {
-            return txStopping_.load(std::memory_order_seq_cst) ||
-                   (txQueue_ != nullptr && !txQueue_->empty());
-        });
-        while (txQueue_ != nullptr && txQueue_->pop(pkt)) {
-            sealAndSendOnTx(pkt.msgType, pkt.payload.data(), pkt.len, pkt.generation);
-        }
-        if (txStopping_.load(std::memory_order_seq_cst) &&
-            (txQueue_ == nullptr || txQueue_->empty())) {
-            return;
-        }
-    }
-}
-
-void SatelliteClient::sealAndSendOnTx(std::uint16_t msgType, const std::uint8_t* payload,
-                                      std::size_t len, std::uint32_t generation) {
-    const int sock = sock_.load(std::memory_order_acquire);
-    if (sock < 0) { return; }
-
-    Material m;
-    std::optional<std::uint32_t> ctr;
-    for (int attempt = 0; attempt < 4; ++attempt) {
-        std::uint32_t curGen = 0;
-        if (!readMaterial(m, curGen)) { continue; }
-        // Drop packets queued before a session re-key so stale pre-rekey frames
-        // are never sealed under the new session key.
-        if (curGen != generation) { return; }
-        // Must never wrap: a second plaintext under one (key, nonce) leaks
-        // keystream, so past 2^32-1 the session goes silent instead. The
-        // proactive re-key re-PUTs long before that.
-        const auto candidate =
-            reducer::wireSendCounter(sendCounter_.fetch_add(1, std::memory_order_acq_rel));
-        if (!candidate.has_value()) { return; }
-        if (materialSeq_.generation() == curGen) {
-            ctr = candidate;
-            break;
-        }
-    }
-    if (!ctr.has_value()) { return; }
-
-    constexpr std::size_t kSmallInnerPayloadMax = 64;
-    constexpr std::size_t kSmallPacketBytes =
-        kHeaderSize + kInnerHeaderSize + kSmallInnerPayloadMax + kAuthTag;
-    const std::uint32_t tokenBe = loadBe32(m.token.data());
-
-    auto sealAndSend = [&](std::uint8_t* packetData) {
-        std::uint8_t* const inner = packetData + kHeaderSize;
-        const std::size_t innerLen = kInnerHeaderSize + len;
-        storeBe16(inner, msgType);
-        storeBe16(inner + 2, static_cast<std::uint16_t>(len));
-        if (len > 0) { std::memcpy(inner + kInnerHeaderSize, payload, len); }
-        std::memcpy(packetData, m.token.data(), m.token.size());
-        storeBe32(packetData + 4, *ctr);
-        unsigned long long cipherLen = 0;
-        if (wire::encryptPacket(m.key.data(), wire::kDirClientToServer, *ctr, tokenBe, inner,
-                                innerLen, inner, &cipherLen)) {
-            const std::size_t packetLen = kHeaderSize + static_cast<std::size_t>(cipherLen);
-            // MSG_DONTWAIT: a blocking sendto was observed to stall 1.5 s
-            // across a Wi-Fi power-save transition.
-            const ssize_t rc = ::sendto(sock, packetData, packetLen, MSG_NOSIGNAL | MSG_DONTWAIT,
-                                        reinterpret_cast<const sockaddr*>(&dest_), sizeof(dest_));
-            if (rc < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-                softDrops_.fetch_add(1, std::memory_order_relaxed);
-            }
-        }
-    };
-
-    if (len <= kSmallInnerPayloadMax) {
-        std::array<std::uint8_t, kSmallPacketBytes> smallPacket;
-        sealAndSend(smallPacket.data());
-        return;
-    }
-    std::array<std::uint8_t, proto::kUdpDatagramMaxBytes> largePacket;
-    sealAndSend(largePacket.data());
-}
-
 bool SatelliteClient::sendEncrypted(std::uint16_t msgType, const std::uint8_t* payload,
                                     std::size_t len) {
     return sendEncryptedParts(msgType, nullptr, 0, payload, len);
@@ -651,54 +550,7 @@ bool SatelliteClient::sendEncrypted(std::uint16_t msgType, const std::uint8_t* p
 bool SatelliteClient::sendEncryptedParts(std::uint16_t msgType, const std::uint8_t* prefix,
                                          std::size_t prefixLen, const std::uint8_t* payload,
                                          std::size_t payloadLen) {
-    if (sock_.load(std::memory_order_acquire) < 0 || !txRunning_.load(std::memory_order_acquire) ||
-        txQueue_ == nullptr) {
-        return false;
-    }
-    if ((prefix == nullptr && prefixLen > 0) || (payload == nullptr && payloadLen > 0)) {
-        return false;
-    }
-    // Datagram ceiling (overflow-safe before summing prefixLen + payloadLen).
-    // Nothing legitimate approaches it — everything but audio sits under 30 bytes,
-    // and a real 20 ms Opus packet is ~80-240 — so an oversize payload is a caller
-    // bug: refuse it here rather than emit a fragmented datagram the satellite
-    // would truncate and fail the AEAD on. Logged once per client, not per frame
-    // (see oversizeSendLogged_).
-    if (prefixLen > proto::kUdpMaxInnerPayloadBytes ||
-        payloadLen > proto::kUdpMaxInnerPayloadBytes - prefixLen) {
-        if (!oversizeSendLogged_.exchange(true, std::memory_order_relaxed)) {
-            qWarning("SatelliteClient: refusing oversize payload (%zu+%zu > %zu bytes, "
-                     "msgType 0x%04X)",
-                     prefixLen, payloadLen, proto::kUdpMaxInnerPayloadBytes, msgType);
-        }
-        return false;
-    }
-    if (!reducer::wireSendCounter(sendCounter_.load(std::memory_order_relaxed)).has_value()) {
-        return false;
-    }
-
-    const std::uint32_t enqueueGen = materialSeq_.generation();
-    if ((enqueueGen & 1U) != 0U) { return false; }
-
-    const std::size_t len = prefixLen + payloadLen;
-    const bool queued = txQueue_->push([&](TxPacket& pkt) {
-        pkt.msgType = msgType;
-        pkt.len = static_cast<std::uint16_t>(len);
-        pkt.generation = enqueueGen;
-        if (prefix != nullptr && prefixLen > 0) {
-            std::memcpy(pkt.payload.data(), prefix, prefixLen);
-        }
-        if (payload != nullptr && payloadLen > 0) {
-            std::memcpy(pkt.payload.data() + prefixLen, payload, payloadLen);
-        }
-    });
-    if (!queued) {
-        softDrops_.fetch_add(1, std::memory_order_relaxed);
-        return false;
-    }
-    wireCounters_.countSent(msgType);
-    txWake_.notify();
-    return true;
+    return sender_.send(sender_.session(), msgType, prefix, prefixLen, payload, payloadLen);
 }
 
 void SatelliteClient::startHeartbeat() {

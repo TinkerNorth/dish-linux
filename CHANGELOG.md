@@ -82,6 +82,9 @@ the repos share a version number.
 - Renewing a connection while sending input no longer risks reusing a
   packet counter.
 
+- A controller no longer waits when the microphone, or another controller,
+  sends to the same PC at the same moment.
+
 - A connected PC with no active controllers now reports an idle virtual
   controller bus. Dish still reports a missing driver or a closed bus with
   active controllers. Late replies from a previous connection can no longer

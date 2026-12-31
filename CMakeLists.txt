@@ -701,6 +701,7 @@ set(DISH_IO_SOURCES
     resources/tray.qrc
     src/Network/SatelliteClient.h
     src/Network/SatelliteClient.cpp
+    src/Network/SatelliteSender.cpp
     src/Network/PairingOutcome.h
     src/Network/PairingOutcome.cpp
     src/Network/HTTPClient.h

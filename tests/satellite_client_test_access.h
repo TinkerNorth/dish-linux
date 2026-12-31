@@ -14,9 +14,9 @@ namespace dish::net {
 class SatelliteClientTestAccess {
   public:
     // Parks the send counter so nonce exhaustion is reachable without 2^64 sends.
-    // `next` is the value sendEncrypted draws next.
+    // `next` is the value the next datagram takes.
     static void seedSendCounter(SatelliteClient& client, std::uint64_t next) {
-        client.sendCounter_.store(next, std::memory_order_relaxed);
+        client.sender_.nextCounter_.store(next, std::memory_order_relaxed);
     }
 
     // Parks the missed-ack count where heartbeats the satellite never answered would leave it.
