@@ -42,10 +42,10 @@ class PriorityRequester;
 
 namespace dish::net {
 
-// sendReport() runs on the SDL input thread. Every other public call is expected
-// on one owner thread (Qt main), but setConnectionParams MAY land on a live
-// session for a proactive re-key, so materialMtx_ makes the swap atomic against
-// both loops.
+// The send calls may come from any thread: a pad's, the microphone's, the heartbeat's, the GUI's.
+// Every other public call is expected on one owner thread (Qt main), but setConnectionParams MAY
+// land on a live session for a proactive re-key, which the sender takes between two datagrams and
+// the receive loop through a seqlock.
 class SatelliteClient {
   public:
     // Aliases of core/model/Protocol.h, the single Qt-free source.
@@ -283,7 +283,7 @@ class SatelliteClient {
     // late-drop; the caller advances it once per encoded frame. An empty packet
     // is malformed by contract (a DTX silence frame is a 1-byte packet, not an
     // empty one) and is refused here, as is a packet the datagram ceiling
-    // cannot carry. Returns false when nothing was sent.
+    // cannot carry. Returns false when it was refused.
     bool sendMicAudio(int controllerIndex, std::uint16_t seq, const std::uint8_t* opus,
                       std::size_t opusLen);
 
@@ -608,9 +608,8 @@ class SatelliteClient {
     // Test-only seam to park the send counter near exhaustion.
     friend class SatelliteClientTestAccess;
 
-    // False when nothing went on the wire: no socket, counter exhausted, a re-key
-    // under way, the AEAD refused, a full send buffer, or the payload is over the
-    // datagram ceiling (the one-time logged refusal — see the guard in the definition).
+    // Sent by this thread, or by the one that is sending already. False when it was refused
+    // (SatelliteSender::send).
     bool sendEncrypted(std::uint16_t msgType, const std::uint8_t* payload, std::size_t len);
     bool sendEncryptedParts(std::uint16_t msgType, const std::uint8_t* prefix,
                             std::size_t prefixLen, const std::uint8_t* payload,
