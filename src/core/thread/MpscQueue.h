@@ -56,26 +56,27 @@ template <typename T, std::size_t Capacity> class MpscQueue {
         }
     }
 
-    // The oldest item, copied out before its cell is freed; false when the queue is empty.
-    bool pop(T& out) noexcept {
+    // The oldest item, used where it lies and its cell freed after; false when the queue is empty.
+    template <typename Use> bool consume(Use&& use) noexcept {
         const std::uint64_t pos = dequeuePos_.value.load(std::memory_order_relaxed);
         Cell& cell = cells_[static_cast<std::size_t>(pos & kMask)];
         if (cell.sequence.load(std::memory_order_acquire) != pos + 1) { return false; }
-        out = cell.item;
+        use(cell.item);
         cell.sequence.store(pos + Capacity, std::memory_order_release);
         dequeuePos_.value.store(pos + 1, std::memory_order_release);
         return true;
     }
 
+    // The oldest item, copied out; false when the queue is empty.
+    bool pop(T& out) noexcept {
+        return consume([&out](const T& item) { out = item; });
+    }
+
     // The oldest item, returned by value; std::nullopt when the queue is empty.
     std::optional<T> tryPop() noexcept {
-        const std::uint64_t pos = dequeuePos_.value.load(std::memory_order_relaxed);
-        Cell& cell = cells_[static_cast<std::size_t>(pos & kMask)];
-        if (cell.sequence.load(std::memory_order_acquire) != pos + 1) { return std::nullopt; }
-        T item = cell.item;
-        cell.sequence.store(pos + Capacity, std::memory_order_release);
-        dequeuePos_.value.store(pos + 1, std::memory_order_release);
-        return item;
+        std::optional<T> out;
+        consume([&out](const T& item) { out = item; });
+        return out;
     }
 
     bool empty() const noexcept {

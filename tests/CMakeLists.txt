@@ -191,6 +191,7 @@ set(DISH_TEST_SOURCES
     test_dirty_set.cpp
     test_touch_gate.cpp
     test_thread_primitives.cpp
+    test_turn_queue.cpp
     test_satellite_client_send_gate.cpp
     test_path_choice.cpp
     test_transport_failure.cpp
@@ -541,7 +542,8 @@ add_executable(DishCoreTests
     test_sdl_motion_convert.cpp
     test_screen_transient_clock.cpp
     test_multi_stream_session_reducer.cpp
-    test_binding_draft_reducer.cpp)
+    test_binding_draft_reducer.cpp
+    test_turn_queue.cpp)
 set_target_properties(DishCoreTests PROPERTIES AUTOMOC OFF AUTORCC OFF)
 target_link_libraries(DishCoreTests
     PRIVATE
