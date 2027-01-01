@@ -102,6 +102,8 @@ class SatelliteClient {
     static constexpr int kHeartbeatMissMax = 5;
 
     SatelliteClient();
+    // For a test, which stands in for the system call.
+    explicit SatelliteClient(SatelliteSender::SendDatagram sendDatagram);
     ~SatelliteClient();
 
     SatelliteClient(const SatelliteClient&) = delete;

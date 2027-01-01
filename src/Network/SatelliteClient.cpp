@@ -18,6 +18,7 @@
 #include <chrono>
 #include <cstring>
 #include <thread>
+#include <utility>
 
 namespace dish::net {
 
@@ -49,6 +50,9 @@ std::int64_t nowSteadyUs() {
 // libsodium is initialised by the process's main before anything constructs this, and a failure
 // ends the process there.
 SatelliteClient::SatelliteClient() = default;
+
+SatelliteClient::SatelliteClient(SatelliteSender::SendDatagram sendDatagram)
+    : sender_(wireCounters_, std::move(sendDatagram)) {}
 
 SatelliteClient::~SatelliteClient() { closeSocket(); }
 
@@ -569,15 +573,6 @@ void SatelliteClient::heartbeatLoop() {
     const thread::ScopedThreadRole role(thread::ThreadRole::Heartbeat);
     using namespace std::chrono;
     while (heartbeatRunning_.load(std::memory_order_relaxed)) {
-        const int settled = settledProtocolVersion_.load(std::memory_order_relaxed);
-        if (proto::settledSpeaksScreen(settled) &&
-            screenGrantActive_.load(std::memory_order_acquire)) {
-            std::array<std::uint8_t, proto::kHeartbeatScreenEpochBytes> epochBuf{};
-            bits::storeBe32(epochBuf.data(), clientScreenEpoch_.load(std::memory_order_relaxed));
-            sendEncrypted(kMsgHeartbeatPing, epochBuf.data(), epochBuf.size());
-        } else {
-            sendEncrypted(kMsgHeartbeatPing, nullptr, 0);
-        }
         // Arm only when no ping is outstanding, or the outstanding one aged past
         // the loss cap. Overwriting would pair a late ack with the newer ping's
         // stamp and read artificially low.
@@ -588,6 +583,15 @@ void SatelliteClient::heartbeatLoop() {
         const int missed = missedAcks_.fetch_add(1, std::memory_order_relaxed) + 1;
         if (missed >= kHeartbeatMissMax) {
             connectionAlive_.store(false, std::memory_order_relaxed);
+        }
+        const int settled = settledProtocolVersion_.load(std::memory_order_relaxed);
+        if (proto::settledSpeaksScreen(settled) &&
+            screenGrantActive_.load(std::memory_order_acquire)) {
+            std::array<std::uint8_t, proto::kHeartbeatScreenEpochBytes> epochBuf{};
+            bits::storeBe32(epochBuf.data(), clientScreenEpoch_.load(std::memory_order_relaxed));
+            sendEncrypted(kMsgHeartbeatPing, epochBuf.data(), epochBuf.size());
+        } else {
+            sendEncrypted(kMsgHeartbeatPing, nullptr, 0);
         }
         // Chunked so stopHeartbeat() returns promptly.
         auto slept = 0U;
