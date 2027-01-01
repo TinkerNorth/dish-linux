@@ -24,8 +24,11 @@
 
 #include <array>
 #include <atomic>
+#include <cerrno>
 #include <cstdint>
+#include <cstdlib>
 #include <functional>
+#include <latch>
 #include <optional>
 #include <set>
 #include <thread>
@@ -63,25 +66,55 @@ std::optional<Calls> systemCallsOf(const std::function<void()>& work) {
     });
     while (listener.load() == kNotYet) { std::this_thread::yield(); }
     const int fd = listener.load();
+    if (fd < 0) {
+        worker.join();
+        return std::nullopt;
+    }
     Calls calls;
-    pollfd next{fd, POLLIN, 0};
+    bool failed = false;
     // The descriptor hangs up once the thread has ended.
-    while (fd >= 0 && ::poll(&next, 1, -1) > 0 &&
-           (static_cast<unsigned>(next.revents) & static_cast<unsigned>(POLLIN)) != 0U) {
+    for (;;) {
+        pollfd next{fd, POLLIN, 0};
+        const int ready = ::poll(&next, 1, -1);
+        if (ready < 0) {
+            if (errno == EINTR) { continue; }
+            failed = true;
+            break;
+        }
+        if (ready == 0) { continue; }
+        const auto revents = static_cast<unsigned>(next.revents);
+        if ((revents & static_cast<unsigned>(POLLIN)) == 0U) { break; }
         seccomp_notif call{};
-        if (::ioctl(fd, SECCOMP_IOCTL_NOTIF_RECV, &call) != 0) { continue; }
+        if (::ioctl(fd, SECCOMP_IOCTL_NOTIF_RECV, &call) != 0) {
+            if (errno == EINTR || errno == ENOENT) { continue; }
+            failed = true;
+            break;
+        }
         const bool isSendto = call.data.nr == __NR_sendto;
         if (working.load() && isSendto) { ++calls.sendto; }
         if (working.load() && !isSendto) { calls.others.insert(call.data.nr); }
         seccomp_notif_resp goOn{};
         goOn.id = call.id;
         goOn.flags = SECCOMP_USER_NOTIF_FLAG_CONTINUE;
-        ::ioctl(fd, SECCOMP_IOCTL_NOTIF_SEND, &goOn);
+        if (::ioctl(fd, SECCOMP_IOCTL_NOTIF_SEND, &goOn) != 0 && errno != ENOENT) {
+            failed = true;
+            break;
+        }
     }
-    worker.join();
-    if (fd < 0) { return std::nullopt; }
+    // Close the listener before joining so any worker still paused in SECCOMP_RET_USER_NOTIF on
+    // early exit is unblocked by the kernel instead of deadlocking worker.join().
     ::close(fd);
+    worker.join();
+    if (failed) { return std::nullopt; }
     return calls;
+}
+
+Calls requireCalls(const std::optional<Calls>& calls) {
+    if (!calls.has_value()) {
+        if (std::getenv("CI") != nullptr) { REQUIRE(calls.has_value()); }
+        SKIP("this kernel does not report system calls to a test");
+    }
+    return *calls;
 }
 
 int loopbackSocket(std::uint16_t& port) {
@@ -125,7 +158,56 @@ TEST_CASE("syscall law 1: a report costs the thread that made it one sendto and 
     client.closeSocket();
     ::close(receiver);
 
-    if (!calls.has_value()) { SKIP("this kernel does not report system calls to a test"); }
-    CHECK(calls->others == std::set<int>{});
-    CHECK(calls->sendto == kRounds * kReportsARound);
+    const Calls observed = requireCalls(calls);
+    CHECK(observed.others == std::set<int>{});
+    CHECK(observed.sendto == kRounds * kReportsARound);
+}
+
+TEST_CASE("syscall law 2: a report left while another thread has the turn makes zero system calls",
+          "[syscall][laws][net]") {
+    REQUIRE(sodium_init() >= 0);
+    std::latch holderInside{1};
+    std::latch releaseHolder{1};
+    std::atomic<bool> holdFirst{true};
+    std::atomic<int> delivered{0};
+
+    dish::net::SatelliteClient client(
+        [&](int, const std::uint8_t*, std::size_t size, const sockaddr_in&) -> ssize_t {
+            delivered.fetch_add(1, std::memory_order_relaxed);
+            if (holdFirst.exchange(false, std::memory_order_acq_rel)) {
+                holderInside.count_down();
+                releaseHolder.wait();
+            }
+            return static_cast<ssize_t>(size);
+        });
+    REQUIRE(client.openSocket("127.0.0.1", 9));
+    std::array<std::uint8_t, 32> key{};
+    key.fill(0x42U);
+    client.setConnectionParams({1, 2, 3, 4}, key, dish::proto::kProtocolVersion);
+
+    // Park a thread inside sendDatagram so taken_ stays true for the entire producer burst.
+    std::thread holder([&client] { client.sendReport(0, 0x1000U, 0, 0, 1, 0, 0, 0, 0); });
+    holderInside.wait();
+
+    constexpr int kRounds = 50;
+    constexpr int kReportsARound = 4;
+    const auto calls = systemCallsOf([&client] {
+        const std::array<std::uint8_t, 60> opus{0xF8U};
+        for (int i = 0; i < kRounds; ++i) {
+            const auto n = static_cast<std::int16_t>(i);
+            client.sendReport(0, 0x1000U, 0, 0, n, 0, 0, 0, 0);
+            client.sendMotion(0, n, 0, 0, 0, 0, 0, 1000U);
+            client.sendTouchpad(0, true, 1, n, 0, false, 0, 0, 0, false, 1U);
+            client.sendMicAudio(0, static_cast<std::uint16_t>(i), opus.data(), opus.size());
+        }
+    });
+
+    releaseHolder.count_down();
+    holder.join();
+    client.closeSocket();
+
+    const Calls observed = requireCalls(calls);
+    CHECK(observed.sendto == 0);
+    CHECK(observed.others == std::set<int>{});
+    CHECK(delivered.load() == 1 + kRounds * kReportsARound);
 }
