@@ -33,7 +33,7 @@ DEFAULT_SECS = 1.0
 # S5 holds S2 to S4, so the five cover every kind of traffic.
 DEFAULT_SCENARIOS = "S1,S5,S6,S7,S8"
 DEFAULT_MIN_RISE = 0.10
-MIN_ROUNDS = 5
+MIN_ROUNDS = 10
 RUN_TIMEOUT_S = 300
 
 
@@ -58,6 +58,19 @@ def run_turns(benches: dict[str, Path], turns: Path, rounds: int, secs: float,
         print(f"round {number + 1} of {rounds} done", flush=True)
 
 
+def reject_non_finite(token: str) -> None:
+    raise ValueError(f"non-finite JSON constant: {token}")
+
+
+def positive_latency(raw: object, field: str) -> float:
+    if isinstance(raw, bool):
+        raise ValueError(f"{field} must be a number, not bool")
+    value = float(raw)
+    if not math.isfinite(value) or value <= 0.0:
+        raise ValueError(f"{field} must be finite and > 0, got {raw!r}")
+    return value
+
+
 def read_side(turns: Path, side: str) -> dict[tuple[str, str], list[dict]]:
     files = sorted(turns.glob(f"{side}-*.json"))
     if len(files) < MIN_ROUNDS:
@@ -65,13 +78,33 @@ def read_side(turns: Path, side: str) -> dict[tuple[str, str], list[dict]]:
     rows: dict[tuple[str, str], list[dict]] = {}
     for path in files:
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8"), parse_constant=reject_non_finite)
+            if not isinstance(data, dict) or not isinstance(data["rows"], list):
+                raise TypeError("rows must be a list")
+            seen_in_file: set[tuple[str, str]] = set()
             for row in data["rows"]:
-                rows.setdefault((row["scenario"], row["producer"]), []).append(
-                    {"p50": float(row["p50Us"]), "p99": float(row["p99Us"])})
+                scenario, producer = row["scenario"], row["producer"]
+                if not isinstance(scenario, str) or not isinstance(producer, str):
+                    raise TypeError("scenario and producer must be strings")
+                key = (scenario, producer)
+                if key in seen_in_file:
+                    raise ValueError(f"duplicate row {' '.join(key)}")
+                seen_in_file.add(key)
+                rows.setdefault(key, []).append({
+                    "p50": positive_latency(row["p50Us"], "p50Us"),
+                    "p99": positive_latency(row["p99Us"], "p99Us"),
+                })
         except (OSError, ValueError, KeyError, TypeError) as error:
             raise CompareError(f"{path.name} is not bench output: {error!r}") from error
-    return {key: found for key, found in rows.items() if len(found) == len(files)}
+    if not rows:
+        raise CompareError(f"{side} rounds in {turns} contain no rows")
+    partial = sorted(" ".join(key) for key, found in rows.items() if len(found) != len(files))
+    if partial:
+        raise CompareError(
+            f"{side} rounds in {turns} are missing rows in one or more rounds: "
+            f"{', '.join(partial)}"
+        )
+    return rows
 
 
 def quarter(values: list[float], share: float) -> float:
@@ -94,12 +127,16 @@ def judge_row(base: list[dict], head: list[dict], min_rise: float) -> dict:
             "change": now["median"] / was["median"] - 1 if was["median"] > 0 else 0.0}
 
 
-def compare(turns: Path, min_rise: float) -> tuple[dict[tuple[str, str], dict], list[str]]:
+def compare(turns: Path, min_rise: float,
+            allow_removed: bool = False) -> tuple[dict[tuple[str, str], dict], list[str]]:
     base, head = read_side(turns, "base"), read_side(turns, "head")
+    missing = sorted(" ".join(key) for key in set(base) - set(head))
+    if missing and not allow_removed:
+        raise CompareError(f"head is missing base row(s) in {turns}: {', '.join(missing)}")
     shared = sorted(set(base) & set(head))
     if not shared:
         raise CompareError(f"the two benches in {turns} share no row")
-    apart = sorted({" ".join(key) for key in set(base) ^ set(head)})
+    apart = sorted(" ".join(key) for key in set(base) ^ set(head))
     return {key: judge_row(base[key], head[key], min_rise) for key in shared}, apart
 
 
@@ -126,8 +163,8 @@ def markdown(rows: dict[tuple[str, str], dict], apart: list[str], min_rise: floa
     return "\n".join(lines) + "\n"
 
 
-def judge(turns: Path, min_rise: float) -> int:
-    rows, apart = compare(turns, min_rise)
+def judge(turns: Path, min_rise: float, allow_removed: bool = False) -> int:
+    rows, apart = compare(turns, min_rise, allow_removed=allow_removed)
     text = markdown(rows, apart, min_rise)
     print(text)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
@@ -154,6 +191,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     verdict = commands.add_parser("judge")
     verdict.add_argument("--turns", type=Path, required=True)
     verdict.add_argument("--min-rise", type=float, default=DEFAULT_MIN_RISE)
+    verdict.add_argument("--allow-removed", action="store_true")
     return parser.parse_args(argv)
 
 
@@ -161,7 +199,7 @@ def main(argv: list[str]) -> int:
     args = parse_args(argv)
     try:
         if args.command == "judge":
-            return judge(args.turns, args.min_rise)
+            return judge(args.turns, args.min_rise, allow_removed=args.allow_removed)
         run_turns({"base": args.base, "head": args.head}, args.turns, args.rounds, args.secs,
                   args.scenarios)
         return 0

@@ -126,16 +126,81 @@ class MeasurementsCompareTest(unittest.TestCase):
         self.assertIn("Only one of the two benches has: S8 D.", out)
 
     def test_too_few_rounds_are_an_error_not_a_pass(self) -> None:
-        self.write(QUIET[:4], QUIET[:4])
+        self.write(QUIET[:9], QUIET[:9])
         code, out = self.judge()
         self.assertEqual(code, 2)
-        self.assertIn("4 base rounds", out)
+        self.assertIn("9 base rounds", out)
+        self.assertIn("takes 10", out)
+
+    def test_dropped_or_renamed_base_row_is_an_error(self) -> None:
+        for number, p50 in enumerate(QUIET):
+            write_round(self.turns, "base", number, [row("S1", "A", p50), row("S8", "D", p50)])
+            write_round(self.turns, "head", number, [row("S1", "A", p50)])
+        code, out = self.judge()
+        self.assertEqual(code, 2)
+        self.assertIn("missing base row", out)
+        self.assertIn("S8 D", out)
+        # Explicit retirement flag still allows intentional removals.
+        self.assertEqual(self.judge("--allow-removed")[0], 0)
+
+    def test_renamed_base_row_is_an_error(self) -> None:
+        for number, p50 in enumerate(QUIET):
+            write_round(self.turns, "base", number, [row("S1", "A", p50), row("S8", "D", p50)])
+            write_round(self.turns, "head", number, [row("S1", "A", p50), row("S8", "X", p50)])
+        code, out = self.judge()
+        self.assertEqual(code, 2)
+        self.assertIn("S8 D", out)
+
+    def test_partial_round_missing_a_row_is_an_error(self) -> None:
+        for number, p50 in enumerate(QUIET):
+            write_round(self.turns, "base", number, [row("S1", "A", p50), row("S6", "D", p50)])
+            head_rows = [row("S1", "A", p50)] if number == 7 else [
+                row("S1", "A", p50), row("S6", "D", p50)
+            ]
+            write_round(self.turns, "head", number, head_rows)
+        code, out = self.judge()
+        self.assertEqual(code, 2)
+        self.assertIn("missing rows in one or more rounds", out)
+        self.assertIn("S6 D", out)
+
+    def test_duplicate_row_in_one_round_cannot_mask_a_missing_round(self) -> None:
+        for number, p50 in enumerate(QUIET):
+            write_round(self.turns, "base", number, [row("S1", "A", p50), row("S6", "D", p50)])
+            if number == 0:
+                head_rows = [row("S1", "A", p50), row("S6", "D", p50), row("S6", "D", p50)]
+            elif number == 1:
+                head_rows = [row("S1", "A", p50)]
+            else:
+                head_rows = [row("S1", "A", p50), row("S6", "D", p50)]
+            write_round(self.turns, "head", number, head_rows)
+        code, out = self.judge()
+        self.assertEqual(code, 2)
+        self.assertIn("duplicate row S6 D", out)
+
+    def test_non_finite_and_non_positive_latencies_are_an_error(self) -> None:
+        bad_payloads = [
+            '{"rows": [{"scenario": "S1", "producer": "A", "p50Us": NaN, "p99Us": 10.0}]}',
+            '{"rows": [{"scenario": "S1", "producer": "A", "p50Us": Infinity, "p99Us": 10.0}]}',
+            '{"rows": [{"scenario": "S1", "producer": "A", "p50Us": 5.0, "p99Us": -Infinity}]}',
+            '{"rows": [{"scenario": "S1", "producer": "A", "p50Us": 0.0, "p99Us": 10.0}]}',
+            '{"rows": [{"scenario": "S1", "producer": "A", "p50Us": -1.5, "p99Us": 10.0}]}',
+            '{"rows": [{"scenario": "S1", "producer": "A", "p50Us": 5.0, "p99Us": 0.0}]}',
+            '{"rows": [{"scenario": "S1", "producer": "A", "p50Us": true, "p99Us": 10.0}]}',
+        ]
+        for payload in bad_payloads:
+            with self.subTest(payload=payload):
+                self.write(QUIET, QUIET)
+                (self.turns / "head-04.json").write_text(payload, encoding="utf-8")
+                code, out = self.judge()
+                self.assertEqual(code, 2)
+                self.assertIn("head-04.json", out)
 
     def test_benches_without_a_shared_row_are_an_error(self) -> None:
         for number, p50 in enumerate(QUIET):
             write_round(self.turns, "base", number, [row("S1", "A", p50)])
             write_round(self.turns, "head", number, [row("S2", "A", p50)])
         self.assertEqual(self.judge()[0], 2)
+        self.assertEqual(self.judge("--allow-removed")[0], 2)
 
     def test_a_file_that_is_not_bench_output_is_an_error(self) -> None:
         self.write(QUIET, QUIET)
@@ -166,10 +231,10 @@ class MeasurementsCompareTest(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "the stand-in bench is a script with a shebang")
     def test_the_two_benches_take_turns_in_alternating_order(self) -> None:
-        code, _ = self.turns_of(self.fake("base", 5.0), self.fake("head", 15.0), 6)
+        code, _ = self.turns_of(self.fake("base", 5.0), self.fake("head", 15.0), 10)
         self.assertEqual(code, 0)
         turns = [line.split() for line in (self.root / "log").read_text().splitlines()]
-        self.assertEqual([side for side, _ in turns], ["base", "head", "head", "base"] * 3)
+        self.assertEqual([side for side, _ in turns], ["base", "head", "head", "base"] * 5)
         self.assertEqual({scenarios for _, scenarios in turns}, {compare.DEFAULT_SCENARIOS})
         self.assertEqual(self.judge()[0], 1)
 
