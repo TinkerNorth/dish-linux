@@ -166,6 +166,23 @@ TEST_CASE("the limit holds over items that keep arriving while the call has the 
     CHECK(taken == 4);
 }
 
+TEST_CASE("the limit holds over all the turns one call takes", "[turn-queue]") {
+    TurnQueue<RingWithALateArrival> queue;
+    int left = 0;
+    int taken = 0;
+    const auto takeOut = [&](const ItemWithAFollower&) { ++taken; };
+    // Each item comes after the last look of the turn that took the one before it out, so each is
+    // taken out in a turn of its own.
+    std::function<void()> another = [&] {
+        if (++left > 10) { return; }
+        CHECK(queue.leave([&](ItemWithAFollower& item) { item.followedBy = another; }));
+        queue.takeTurn(kNoLimit, takeOut);
+    };
+    REQUIRE(queue.leave([&](ItemWithAFollower& item) { item.followedBy = another; }));
+    queue.takeTurn(3, takeOut);
+    CHECK(taken == 3);
+}
+
 TEST_CASE("a full ring refuses the item and keeps the ones it holds", "[turn-queue]") {
     Queue queue;
     for (int i = 0; i < static_cast<int>(kCapacity); ++i) { REQUIRE(queue.leave(writing(i))); }
