@@ -31,7 +31,8 @@ template <typename Ring> class TurnQueue {
 
     // Takes out what the ring holds, oldest first, unless another thread is doing it. False when it
     // stopped at `most` items with more there: those are the caller's to have taken out elsewhere.
-    template <typename TakeOut> bool takeTurn(std::size_t most, TakeOut&& takeOut) noexcept {
+    template <typename TakeOut>
+    [[nodiscard]] bool takeTurn(std::size_t most, TakeOut&& takeOut) noexcept {
         std::size_t out = 0;
         while (!taken_.exchange(true, std::memory_order_acq_rel)) {
             while (out < most && ring_.consume(takeOut)) { ++out; }
@@ -42,12 +43,16 @@ template <typename Ring> class TurnQueue {
         return true;
     }
 
-    // Waits for the turn and runs `change` with the ring to itself: nobody else takes anything out
-    // while it runs. For the cold paths. takeTurn() has to follow, for what was left meanwhile.
-    template <typename Change> void alone(Change&& change) {
+    // Waits for the turn, runs `change` with the ring to itself, gives the turn back, and then
+    // takes out up to `most` items that were left meanwhile (returning false when it stopped at
+    // `most` with more left, just as takeTurn() does). For the cold paths.
+    template <typename Change, typename TakeOut>
+    [[nodiscard]] bool alone(Change&& change, std::size_t most, TakeOut&& takeOut) {
         while (taken_.exchange(true, std::memory_order_acq_rel)) { std::this_thread::yield(); }
         change(ring_);
         taken_.exchange(false, std::memory_order_acq_rel);
+        if (ring_.empty()) { return true; }
+        return takeTurn(most, std::forward<TakeOut>(takeOut));
     }
 
   private:

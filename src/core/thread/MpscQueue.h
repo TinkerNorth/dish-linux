@@ -13,7 +13,7 @@ namespace dish::thread {
 
 // The satellite's bounded multi-producer, single-consumer queue (Vyukov's): each cell carries a
 // sequence that says whose turn it is, a producer claims a position with a compare-and-swap, and a
-// full queue refuses the push, which the producer counts as a drop. Neither side waits or locks.
+// full queue refuses the push. Neither side waits or locks.
 template <typename T, std::size_t Capacity> class MpscQueue {
     static_assert(Capacity >= 2 && (Capacity & (Capacity - 1)) == 0, "a power of two");
 
@@ -48,7 +48,6 @@ template <typename T, std::size_t Capacity> class MpscQueue {
                     return true;
                 }
             } else if (lag < 0) {
-                dropped_.value.fetch_add(1, std::memory_order_relaxed);
                 return false;
             } else {
                 pos = enqueuePos_.value.load(std::memory_order_relaxed);
@@ -85,17 +84,6 @@ template <typename T, std::size_t Capacity> class MpscQueue {
         return cell.sequence.load(std::memory_order_seq_cst) != pos + 1;
     }
 
-    // True when at least one producer has claimed a slot (possibly mid-fill)
-    // that the consumer has not yet dequeued.
-    bool hasPending() const noexcept {
-        return enqueuePos_.value.load(std::memory_order_acquire) !=
-               dequeuePos_.value.load(std::memory_order_relaxed);
-    }
-
-    std::uint64_t dropped() const noexcept {
-        return dropped_.value.load(std::memory_order_relaxed);
-    }
-
   private:
     static constexpr std::uint64_t kMask = Capacity - 1;
     static constexpr std::size_t kLineBytes = 64;
@@ -114,7 +102,6 @@ template <typename T, std::size_t Capacity> class MpscQueue {
     std::array<Cell, Capacity> cells_{};
     Position enqueuePos_{};
     Position dequeuePos_{};
-    Position dropped_{};
 };
 
 } // namespace dish::thread

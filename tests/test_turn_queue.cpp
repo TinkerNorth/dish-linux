@@ -112,8 +112,9 @@ TEST_CASE("an item left after the last look and before the turn is given back is
     std::vector<int> outByTheSecond;
     const auto theSecondThread = [&] {
         queue.leave([](ItemWithAFollower& item) { item.value = 2; });
-        queue.takeTurn(
-            kNoLimit, [&](const ItemWithAFollower& item) { outByTheSecond.push_back(item.value); });
+        CHECK(queue.takeTurn(kNoLimit, [&](const ItemWithAFollower& item) {
+            outByTheSecond.push_back(item.value);
+        }));
     };
     REQUIRE(queue.leave([&](ItemWithAFollower& item) { item = {1, theSecondThread}; }));
     CHECK(queue.takeTurn(kNoLimit,
@@ -176,10 +177,10 @@ TEST_CASE("the limit holds over all the turns one call takes", "[turn-queue]") {
     std::function<void()> another = [&] {
         if (++left > 10) { return; }
         CHECK(queue.leave([&](ItemWithAFollower& item) { item.followedBy = another; }));
-        queue.takeTurn(kNoLimit, takeOut);
+        CHECK(queue.takeTurn(kNoLimit, takeOut));
     };
     REQUIRE(queue.leave([&](ItemWithAFollower& item) { item.followedBy = another; }));
-    queue.takeTurn(3, takeOut);
+    CHECK(queue.takeTurn(3, takeOut));
     CHECK(taken == 3);
 }
 
@@ -197,25 +198,43 @@ TEST_CASE("a change has the ring to itself, and what is left meanwhile is taken 
     Queue queue;
     std::vector<int> out;
     REQUIRE(queue.leave(writing(1)));
-    queue.alone([&](auto& ring) {
-        CHECK(queue.leave(writing(2)));
-        CHECK(queue.takeTurn(kNoLimit, into(out)));
-        CHECK(out.empty());
-        CHECK(ring.consume(into(out)));
-        CHECK(out == std::vector<int>{1});
-    });
-    CHECK(queue.takeTurn(kNoLimit, into(out)));
+    CHECK(queue.alone(
+        [&](auto& ring) {
+            CHECK(queue.leave(writing(2)));
+            CHECK(queue.takeTurn(kNoLimit, into(out)));
+            CHECK(out.empty());
+            CHECK(ring.consume(into(out)));
+            CHECK(out == std::vector<int>{1});
+        },
+        kNoLimit, into(out)));
     CHECK(out == std::vector<int>{1, 2});
+}
+
+TEST_CASE("a change enforces the trailing drain bound and reports remaining items",
+          "[turn-queue]") {
+    Queue queue;
+    std::vector<int> out;
+    CHECK_FALSE(queue.alone(
+        [&](auto&) {
+            for (int i = 1; i <= 5; ++i) { CHECK(queue.leave(writing(i))); }
+        },
+        3, into(out)));
+    CHECK(out == std::vector<int>{1, 2, 3});
+    CHECK(queue.takeTurn(kNoLimit, into(out)));
+    CHECK(out == std::vector<int>{1, 2, 3, 4, 5});
 }
 
 TEST_CASE("a change waits for the thread that has the turn", "[turn-queue]") {
     Queue queue;
     std::vector<int> out;
+    std::vector<int> outByOwner;
     std::atomic<bool> changed{false};
     bool changedTooEarly = false;
     std::thread owner;
     const auto takeOut = [&](const int& item) {
-        owner = std::thread([&] { queue.alone([&](auto&) { changed.store(true); }); });
+        owner = std::thread([&] {
+            CHECK(queue.alone([&](auto&) { changed.store(true); }, kNoLimit, into(outByOwner)));
+        });
         std::this_thread::sleep_for(20ms);
         changedTooEarly = changed.load();
         out.push_back(item);
@@ -226,6 +245,7 @@ TEST_CASE("a change waits for the thread that has the turn", "[turn-queue]") {
     CHECK_FALSE(changedTooEarly);
     CHECK(changed.load());
     CHECK(out == std::vector<int>{1});
+    CHECK(outByOwner.empty());
 }
 
 namespace {
@@ -269,10 +289,12 @@ class TwoThreads {
 
     void call(std::size_t thread, int number) {
         queue_.leave([=](Numbered& item) { item = {thread, number}; });
-        queue_.takeTurn(kNoLimit, [this](const Numbered& item) {
-            inOrder_ = inOrder_ && item.number == out_[item.thread];
-            ++out_[item.thread];
-        });
+        if (!queue_.takeTurn(kNoLimit, [this](const Numbered& item) {
+                inOrder_ = inOrder_ && item.number == out_[item.thread];
+                ++out_[item.thread];
+            })) {
+            inOrder_ = false;
+        }
     }
 
     TurnQueue<MpscQueue<Numbered, kCapacity>> queue_;

@@ -286,23 +286,21 @@ TEST_CASE("a reader that keeps opening brackets cannot starve the grace wait",
     SUCCEED("every wait returned");
 }
 
-TEST_CASE("a full multi-producer queue refuses the push and counts the drop",
+TEST_CASE("a full multi-producer queue refuses the push and keeps the items it holds",
           "[thread-primitives][mpsc]") {
     dish::thread::MpscQueue<int, 4> queue;
-    CHECK_FALSE(queue.hasPending());
+    CHECK(queue.empty());
     for (int i = 0; i < 4; ++i) {
         CHECK(queue.push([i](int& cell) { cell = i; }));
     }
-    CHECK(queue.hasPending());
+    CHECK_FALSE(queue.empty());
     CHECK_FALSE(queue.push([](int& cell) { cell = 99; }));
-    CHECK(queue.dropped() == 1U);
     int out = -1;
     for (int i = 0; i < 4; ++i) {
         REQUIRE(queue.pop(out));
         CHECK(out == i);
     }
     CHECK(queue.empty());
-    CHECK_FALSE(queue.hasPending());
     CHECK_FALSE(queue.pop(out));
 }
 

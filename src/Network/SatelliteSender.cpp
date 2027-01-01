@@ -75,8 +75,10 @@ void SatelliteSender::rekey(const std::array<std::uint8_t, 4>& token,
 }
 
 template <typename Change> void SatelliteSender::betweenDatagrams(Change&& change) {
-    outbound_->alone(std::forward<Change>(change));
-    sendOnThisThread();
+    if (!outbound_->alone(std::forward<Change>(change), kMostPerCall,
+                          [this](Datagram& datagram) { sealAndSend(datagram); })) {
+        handedOver_.release();
+    }
 }
 
 // No more than it can hold, as others may go on leaving some.
