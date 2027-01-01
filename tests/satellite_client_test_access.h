@@ -43,6 +43,24 @@ class SatelliteClientTestAccess {
     static void armPing(SatelliteClient& client, std::int64_t sentUs) {
         client.pingSentUs_.store(sentUs, std::memory_order_relaxed);
     }
+
+    // Places a framed datagram directly into the sender's ring without taking the turn:
+    // deterministically reproduces the race window where producers finished leave() (or passed
+    // open_.load() before close()) and were preempted before takeTurn().
+    static bool leaveInRing(SatelliteSender& sender, std::uint32_t session, std::uint16_t msgType,
+                            const std::uint8_t* body, std::size_t bodySize) {
+        return sender.writeToRing(session, msgType, nullptr, 0, body, bodySize);
+    }
+
+    // Inspects whether any leftover token remains on the handover semaphore after close().
+    static bool tryAcquireHandover(SatelliteSender& sender) {
+        return sender.handedOver_.try_acquire();
+    }
+
+    // Inspects whether an oversize refusal has already been logged in the current session.
+    static bool oversizeLogged(const SatelliteSender& sender) {
+        return sender.oversizeLogged_.load(std::memory_order_relaxed);
+    }
 };
 
 } // namespace dish::net

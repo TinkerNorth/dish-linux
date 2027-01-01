@@ -61,14 +61,22 @@ class SatelliteSender {
     void close();
     void rekey(const std::array<std::uint8_t, 4>& token, const std::array<std::uint8_t, 32>& key);
 
-    // Any thread. The session a report is made in: one that a re-key has ended since is dropped, as
-    // its controller index may be another controller's now.
-    std::uint32_t session() const { return session_.load(std::memory_order_relaxed); }
+    // Any thread. The session a report is made in (0 until the first re-key): a queued or
+    // in-flight datagram whose session has since been ended by a re-key or close is dropped, so it
+    // is never sealed under a new key or sent on a later socket.
+    std::uint32_t session() const { return session_.load(std::memory_order_acquire); }
 
-    // Any thread. The payload is `head` and then `body`. False when the datagram was refused: no
-    // socket, over the datagram ceiling, counters exhausted, or a full ring.
+    // Any thread. The payload is `head` and then `body`. False when the datagram was refused:
+    // unkeyed (session 0), no socket, over the datagram ceiling, counters exhausted, or a full
+    // ring.
     bool send(std::uint32_t session, std::uint16_t msgType, const std::uint8_t* head,
               std::size_t headSize, const std::uint8_t* body, std::size_t bodySize);
+
+    // Any thread. Same refusal rules as send(), but hands the datagram straight to the sender
+    // thread without taking the turn: for low-priority callers (e.g. heartbeat) that must never
+    // hold the turn across a sendto ahead of elevated input threads.
+    bool sendDeferred(std::uint32_t session, std::uint16_t msgType, const std::uint8_t* head,
+                      std::size_t headSize, const std::uint8_t* body, std::size_t bodySize);
 
     // The next counter value, for the proactive re-PUT guard. Clamped rather than truncated so that
     // past exhaustion the poll keeps reading "re-PUT needed" instead of wrapping back under the
@@ -95,11 +103,17 @@ class SatelliteSender {
     using Ring = thread::MpscQueue<Datagram, kRingCapacity>;
 
     bool fits(std::uint16_t msgType, std::size_t headSize, std::size_t bodySize);
+    bool writeToRing(std::uint32_t session, std::uint16_t msgType, const std::uint8_t* head,
+                     std::size_t headSize, const std::uint8_t* body, std::size_t bodySize);
+    bool enqueue(std::uint32_t session, std::uint16_t msgType, const std::uint8_t* head,
+                 std::size_t headSize, const std::uint8_t* body, std::size_t bodySize);
     bool sendWhatIsLeft();
     void sendOnThisThread();
     void sealAndSend(Datagram& datagram);
     template <typename Change> void betweenDatagrams(Change&& change);
+    void advanceSession();
     void sendAllThatIsIn(Ring& ring);
+    static void discardAllThatIsIn(Ring& ring);
     void runSenderThread();
 
     diagnostics::WireCounters& counters_;

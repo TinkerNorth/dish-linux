@@ -10,6 +10,7 @@
 #include "core/diagnostics/WireCounters.h"
 #include "core/model/Protocol.h"
 #include "core/wire/SessionCrypto.h"
+#include "satellite_client_test_access.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -28,6 +29,7 @@
 #include <functional>
 #include <latch>
 #include <mutex>
+#include <new>
 #include <optional>
 #include <set>
 #include <string>
@@ -121,6 +123,10 @@ class System {
         return handed_;
     }
     std::size_t count() const { return handed().size(); }
+    void clear() {
+        const std::lock_guard lock(mtx_);
+        handed_.clear();
+    }
 
   private:
     ssize_t take(int socket, const std::uint8_t* datagram, std::size_t size,
@@ -447,6 +453,226 @@ TEST_CASE("the sender thread sleeps until a thread leaves it something past its 
     for (std::uint32_t n = 1; n <= 1000; ++n) { rig.report(n); }
     std::this_thread::sleep_for(kLongEnoughToMisbehave * 10);
     CHECK(timesSwitchedOut(senderThread) == asleepAt);
+}
+
+TEST_CASE("open without rekey refuses sends and transmits nothing under the all-zeros key",
+          "[satellite-sender]") {
+    System system;
+    dish::diagnostics::WireCounters counters;
+    SatelliteSender sender{counters, system.sendto()};
+    sender.open(kSocket, addressOf(kPort));
+
+    CHECK(sender.session() == 0U);
+    std::array<std::uint8_t, 4> body{};
+    bits::storeBe32(body.data(), 1U);
+    CHECK_FALSE(
+        sender.send(sender.session(), proto::kMsgInput, nullptr, 0, body.data(), body.size()));
+    CHECK_FALSE(sender.sendDeferred(sender.session(), proto::kMsgInput, nullptr, 0, body.data(),
+                                    body.size()));
+    // Defense in depth: even a fabricated non-zero session before the first rekey must never seal
+    // or transmit under the all-zeros key.
+    CHECK(sender.send(1U, proto::kMsgInput, nullptr, 0, body.data(), body.size()));
+    CHECK(system.count() == 0);
+    CHECK(sender.nextCounter() == 1U);
+
+    sender.rekey(kToken, keyOf(1));
+    CHECK(sender.session() != 0U);
+    CHECK(sender.send(sender.session(), proto::kMsgInput, nullptr, 0, body.data(), body.size()));
+    const auto handed = system.handed();
+    REQUIRE(handed.size() == 1);
+    const auto opened = openWith(keyOf(1), handed[0].datagram);
+    REQUIRE(opened.has_value());
+    CHECK(*opened == Opened{1, 1});
+}
+
+TEST_CASE("destroying a sender wipes its session key from memory", "[satellite-sender]") {
+    System system;
+    dish::diagnostics::WireCounters counters;
+    Key secret{};
+    for (std::size_t i = 0; i < secret.size(); ++i) {
+        secret[i] = static_cast<std::uint8_t>(0xA1U + i);
+    }
+
+    alignas(SatelliteSender) std::array<unsigned char, sizeof(SatelliteSender)> storage{};
+    auto* sender = new (storage.data()) SatelliteSender(counters, system.sendto());
+    sender->rekey(kToken, secret);
+
+    const auto found = std::search(storage.begin(), storage.end(), secret.begin(), secret.end());
+    REQUIRE(found != storage.end());
+    const auto keyOffset = static_cast<std::size_t>(found - storage.begin());
+
+    // close() preserves the key across socket re-opens; only destruction wipes it.
+    sender->close();
+    CHECK(std::equal(secret.begin(), secret.end(),
+                     storage.begin() + static_cast<std::ptrdiff_t>(keyOffset)));
+
+    sender->~SatelliteSender();
+    const bool allZero =
+        std::all_of(storage.begin() + static_cast<std::ptrdiff_t>(keyOffset),
+                    storage.begin() + static_cast<std::ptrdiff_t>(keyOffset + secret.size()),
+                    [](unsigned char b) { return b == 0U; });
+    CHECK(allZero);
+}
+
+TEST_CASE("pre-close stragglers and >8 residual items across close then open transmit nothing",
+          "[satellite-sender]") {
+    Rig rig;
+    const std::uint32_t beforeClose = rig.sender.session();
+    rig.sender.close();
+
+    // Simulate >kMostPerCall pre-close stragglers that passed open_.load() before close() and
+    // finished leave() into the ring after close() returned.
+    constexpr std::uint32_t kStale = kMost * 3;
+    for (std::uint32_t n = 1; n <= kStale; ++n) {
+        std::array<std::uint8_t, 4> body{};
+        bits::storeBe32(body.data(), n);
+        REQUIRE(dish::net::SatelliteClientTestAccess::leaveInRing(
+            rig.sender, beforeClose, proto::kMsgInput, body.data(), body.size()));
+    }
+
+    // Re-open on a new socket without rekey(): residual ring items must be discarded, and any late
+    // straggler still carrying the pre-close session must also be dropped.
+    rig.sender.open(kOtherSocket, addressOf(kOtherPort));
+    CHECK(rig.system.count() == 0);
+    CHECK(rig.reportIn(beforeClose, kStale + 1));
+    CHECK(rig.system.count() == 0);
+
+    REQUIRE(rig.report(99));
+    const auto handed = rig.system.handed();
+    REQUIRE(handed.size() == 1);
+    CHECK(handed[0].socket == kOtherSocket);
+    CHECK(handed[0].port == kOtherPort);
+    CHECK(rig.openedWith(keyOf(1)) == std::vector<Opened>{{1, 99}});
+}
+
+TEST_CASE("repeated open/close cycles after bursts drain handover tokens and avoid spurious wakes",
+          "[satellite-sender]") {
+    Rig rig;
+    for (int cycle = 0; cycle < 5; ++cycle) {
+        rig.system.clear();
+        rig.system.duringTheFirst = [&rig] {
+            for (std::uint32_t n = 2; n <= kMost * 3; ++n) {
+                std::array<std::uint8_t, 4> body{};
+                bits::storeBe32(body.data(), n);
+                static_cast<void>(rig.sender.sendDeferred(rig.sender.session(), proto::kMsgInput,
+                                                          nullptr, 0, body.data(), body.size()));
+            }
+        };
+        REQUIRE(rig.report(1));
+        rig.sender.close();
+        CHECK_FALSE(dish::net::SatelliteClientTestAccess::tryAcquireHandover(rig.sender));
+        rig.system.duringTheFirst = nullptr;
+        rig.sender.open(kSocket, addressOf(kPort));
+    }
+
+    rig.sender.close();
+    CHECK_FALSE(dish::net::SatelliteClientTestAccess::tryAcquireHandover(rig.sender));
+    const auto before = threadsNow();
+    rig.sender.open(kSocket, addressOf(kPort));
+    std::string senderThread;
+    for (const std::string& id : threadsNow()) {
+        if (before.count(id) == 0) { senderThread = id; }
+    }
+    REQUIRE_FALSE(senderThread.empty());
+    long asleepAt = -1;
+    REQUIRE(soon([&] {
+        const long last = std::exchange(asleepAt, timesSwitchedOut(senderThread));
+        std::this_thread::sleep_for(kLongEnoughToMisbehave);
+        return asleepAt > 0 && asleepAt == last;
+    }));
+
+    for (std::uint32_t n = 1; n <= 500; ++n) { REQUIRE(rig.report(n)); }
+    std::this_thread::sleep_for(kLongEnoughToMisbehave * 10);
+    CHECK(timesSwitchedOut(senderThread) == asleepAt);
+}
+
+TEST_CASE("rekey discards >8 queued old-session items immediately without waking the sender thread",
+          "[satellite-sender]") {
+    Rig rig;
+    rig.sender.close();
+    const auto before = threadsNow();
+    rig.sender.open(kSocket, addressOf(kPort));
+    std::string senderThread;
+    for (const std::string& id : threadsNow()) {
+        if (before.count(id) == 0) { senderThread = id; }
+    }
+    REQUIRE_FALSE(senderThread.empty());
+    long asleepAt = -1;
+    REQUIRE(soon([&] {
+        const long last = std::exchange(asleepAt, timesSwitchedOut(senderThread));
+        std::this_thread::sleep_for(kLongEnoughToMisbehave);
+        return asleepAt > 0 && asleepAt == last;
+    }));
+
+    const std::uint32_t oldSession = rig.sender.session();
+    constexpr std::uint32_t kStale = kMost * 3;
+    for (std::uint32_t n = 1; n <= kStale; ++n) {
+        std::array<std::uint8_t, 4> body{};
+        bits::storeBe32(body.data(), n);
+        REQUIRE(dish::net::SatelliteClientTestAccess::leaveInRing(
+            rig.sender, oldSession, proto::kMsgInput, body.data(), body.size()));
+    }
+
+    rig.sender.rekey(kToken, keyOf(2));
+    std::this_thread::sleep_for(kLongEnoughToMisbehave * 5);
+    CHECK(rig.system.count() == 0);
+    CHECK(timesSwitchedOut(senderThread) == asleepAt);
+
+    REQUIRE(rig.report(1));
+    CHECK(rig.openedWith(keyOf(1)).empty());
+    CHECK(rig.openedWith(keyOf(2)) == std::vector<Opened>{{1, 1}});
+    CHECK(timesSwitchedOut(senderThread) == asleepAt);
+}
+
+TEST_CASE("sendDeferred hands off to the sender thread without taking the turn on the caller",
+          "[satellite-sender]") {
+    SECTION("on an idle sender, the sender thread seals and sends the datagram") {
+        Rig rig;
+        const auto callerId = std::this_thread::get_id();
+        std::array<std::uint8_t, 4> body{};
+        bits::storeBe32(body.data(), 1U);
+        REQUIRE(rig.sender.sendDeferred(rig.sender.session(), proto::kMsgInput, nullptr, 0,
+                                        body.data(), body.size()));
+        REQUIRE(soon([&rig] { return rig.system.count() == 1; }));
+        const auto handed = rig.system.handed();
+        REQUIRE(handed.size() == 1);
+        CHECK(handed[0].by != callerId);
+        CHECK(rig.openedWith(keyOf(1)) == numbered(1, 1));
+    }
+
+    SECTION("under contention, sendDeferred returns immediately and the datagram leaves in order") {
+        Rig rig;
+        HeldInItsSystemCall holder(rig);
+        std::array<std::uint8_t, 4> body{};
+        bits::storeBe32(body.data(), 2U);
+        {
+            const Call deferred([&rig, body] {
+                CHECK(rig.sender.sendDeferred(rig.sender.session(), proto::kMsgInput, nullptr, 0,
+                                              body.data(), body.size()));
+            });
+            CHECK(deferred.returnsSoon());
+            holder.letGo();
+        }
+        REQUIRE(soon([&rig] { return rig.system.count() == 2; }));
+        CHECK(rig.openedWith(keyOf(1)) == numbered(1, 2));
+    }
+}
+
+TEST_CASE("oversize payloads and null buffers are refused, and rekey resets the log latch",
+          "[satellite-sender]") {
+    Rig rig;
+    CHECK_FALSE(rig.sender.send(rig.sender.session(), proto::kMsgInput, nullptr, 1, nullptr, 0));
+    CHECK_FALSE(rig.sender.send(rig.sender.session(), proto::kMsgInput, nullptr, 0, nullptr, 1));
+
+    const std::vector<std::uint8_t> huge(proto::kUdpMaxInnerPayloadBytes + 1U, 0xABU);
+    CHECK_FALSE(dish::net::SatelliteClientTestAccess::oversizeLogged(rig.sender));
+    CHECK_FALSE(rig.sender.send(rig.sender.session(), proto::kMsgInput, nullptr, 0, huge.data(),
+                                huge.size()));
+    CHECK(dish::net::SatelliteClientTestAccess::oversizeLogged(rig.sender));
+    CHECK(rig.system.count() == 0);
+
+    rig.sender.rekey(kToken, keyOf(2));
+    CHECK_FALSE(dish::net::SatelliteClientTestAccess::oversizeLogged(rig.sender));
 }
 
 namespace {

@@ -551,6 +551,11 @@ bool SatelliteClient::sendEncrypted(std::uint16_t msgType, const std::uint8_t* p
     return sendEncryptedParts(msgType, nullptr, 0, payload, len);
 }
 
+bool SatelliteClient::sendEncryptedDeferred(std::uint16_t msgType, const std::uint8_t* payload,
+                                            std::size_t len) {
+    return sender_.sendDeferred(sender_.session(), msgType, nullptr, 0, payload, len);
+}
+
 bool SatelliteClient::sendEncryptedParts(std::uint16_t msgType, const std::uint8_t* prefix,
                                          std::size_t prefixLen, const std::uint8_t* payload,
                                          std::size_t payloadLen) {
@@ -589,9 +594,9 @@ void SatelliteClient::heartbeatLoop() {
             screenGrantActive_.load(std::memory_order_acquire)) {
             std::array<std::uint8_t, proto::kHeartbeatScreenEpochBytes> epochBuf{};
             bits::storeBe32(epochBuf.data(), clientScreenEpoch_.load(std::memory_order_relaxed));
-            sendEncrypted(kMsgHeartbeatPing, epochBuf.data(), epochBuf.size());
+            sendEncryptedDeferred(kMsgHeartbeatPing, epochBuf.data(), epochBuf.size());
         } else {
-            sendEncrypted(kMsgHeartbeatPing, nullptr, 0);
+            sendEncryptedDeferred(kMsgHeartbeatPing, nullptr, 0);
         }
         // Chunked so stopHeartbeat() returns promptly.
         auto slept = 0U;

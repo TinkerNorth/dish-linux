@@ -10,6 +10,8 @@
 
 #include <QtGlobal>
 
+#include <sodium.h>
+
 #include <sys/socket.h>
 
 #include <cstring>
@@ -38,15 +40,21 @@ SatelliteSender::SatelliteSender(diagnostics::WireCounters& counters)
 SatelliteSender::SatelliteSender(diagnostics::WireCounters& counters, SendDatagram sendDatagram)
     : counters_(counters), sendDatagram_(std::move(sendDatagram)) {}
 
-SatelliteSender::~SatelliteSender() { close(); }
+SatelliteSender::~SatelliteSender() {
+    close();
+    // Wipe the session key only on destruction, not inside close(): open() calls close() and
+    // preserves the session key across socket re-opens.
+    sodium_memzero(key_.data(), key_.size());
+}
 
 void SatelliteSender::open(int socket, const sockaddr_in& to) {
     close();
-    betweenDatagrams([this, socket, &to](Ring&) {
+    betweenDatagrams([this, socket, &to](Ring& ring) {
+        discardAllThatIsIn(ring);
         socket_ = socket;
         to_ = to;
     });
-    stopping_.store(false, std::memory_order_relaxed);
+    stopping_.store(false, std::memory_order_release);
     thread_ = std::thread(&SatelliteSender::runSenderThread, this);
     open_.store(true, std::memory_order_release);
 }
@@ -55,22 +63,31 @@ void SatelliteSender::close() {
     open_.store(false, std::memory_order_release);
     betweenDatagrams([this](Ring& ring) {
         sendAllThatIsIn(ring);
+        const bool wasOpen = socket_ >= 0;
         socket_ = -1;
+        if (wasOpen && session_.load(std::memory_order_relaxed) != 0U) { advanceSession(); }
+        discardAllThatIsIn(ring);
     });
-    if (!thread_.joinable()) { return; }
-    stopping_.store(true, std::memory_order_relaxed);
-    handedOver_.release();
-    thread_.join();
+    if (thread_.joinable()) {
+        stopping_.store(true, std::memory_order_release);
+        handedOver_.release();
+        thread_.join();
+    }
+    while (handedOver_.try_acquire()) {}
 }
 
 void SatelliteSender::rekey(const std::array<std::uint8_t, 4>& token,
                             const std::array<std::uint8_t, 32>& key) {
-    betweenDatagrams([this, &token, &key](Ring&) {
+    betweenDatagrams([this, &token, &key](Ring& ring) {
         token_ = token;
         key_ = key;
         // Safe to restart only because the key rotated with the token.
         nextCounter_.store(1, std::memory_order_relaxed);
-        session_.fetch_add(1, std::memory_order_relaxed);
+        oversizeLogged_.store(false, std::memory_order_relaxed);
+        // Discard queued old-session datagrams before bumping session_ so >kMostPerCall stale items
+        // never wake the sender thread needlessly while new-session items remain untouched.
+        discardAllThatIsIn(ring);
+        advanceSession();
     });
 }
 
@@ -81,10 +98,20 @@ template <typename Change> void SatelliteSender::betweenDatagrams(Change&& chang
     }
 }
 
+void SatelliteSender::advanceSession() {
+    std::uint32_t next = session_.load(std::memory_order_relaxed) + 1U;
+    if (next == 0U) { next = 1U; }
+    session_.store(next, std::memory_order_release);
+}
+
 // No more than it can hold, as others may go on leaving some.
 void SatelliteSender::sendAllThatIsIn(Ring& ring) {
     const auto send = [this](Datagram& datagram) { sealAndSend(datagram); };
     for (std::size_t n = 0; n < kRingCapacity && ring.consume(send); ++n) {}
+}
+
+void SatelliteSender::discardAllThatIsIn(Ring& ring) {
+    for (std::size_t n = 0; n < kRingCapacity && ring.consume([](const Datagram&) {}); ++n) {}
 }
 
 // Nothing legitimate approaches the ceiling: everything but audio sits under 30 bytes, and a real
@@ -103,16 +130,11 @@ bool SatelliteSender::fits(std::uint16_t msgType, std::size_t headSize, std::siz
     return false;
 }
 
-bool SatelliteSender::send(std::uint32_t session, std::uint16_t msgType, const std::uint8_t* head,
-                           std::size_t headSize, const std::uint8_t* body, std::size_t bodySize) {
-    if (!open_.load(std::memory_order_acquire)) { return false; }
-    if ((head == nullptr && headSize > 0) || (body == nullptr && bodySize > 0)) { return false; }
-    if (!fits(msgType, headSize, bodySize)) { return false; }
-    const std::uint64_t next = nextCounter_.load(std::memory_order_relaxed);
-    if (!reducer::wireSendCounter(next).has_value()) { return false; }
-
+bool SatelliteSender::writeToRing(std::uint32_t session, std::uint16_t msgType,
+                                  const std::uint8_t* head, std::size_t headSize,
+                                  const std::uint8_t* body, std::size_t bodySize) {
     const std::size_t payloadSize = headSize + bodySize;
-    const bool left = outbound_->leave([&](Datagram& datagram) {
+    return outbound_->leave([&](Datagram& datagram) {
         datagram.msgType = msgType;
         datagram.innerSize = static_cast<std::uint16_t>(kInnerHeaderSize + payloadSize);
         datagram.session = session;
@@ -122,8 +144,31 @@ bool SatelliteSender::send(std::uint32_t session, std::uint16_t msgType, const s
         if (headSize > 0) { std::memcpy(inner + kInnerHeaderSize, head, headSize); }
         if (bodySize > 0) { std::memcpy(inner + kInnerHeaderSize + headSize, body, bodySize); }
     });
-    if (!left) { return false; }
+}
+
+bool SatelliteSender::enqueue(std::uint32_t session, std::uint16_t msgType,
+                              const std::uint8_t* head, std::size_t headSize,
+                              const std::uint8_t* body, std::size_t bodySize) {
+    if (session == 0U || !open_.load(std::memory_order_acquire)) { return false; }
+    if ((head == nullptr && headSize > 0) || (body == nullptr && bodySize > 0)) { return false; }
+    if (!fits(msgType, headSize, bodySize)) { return false; }
+    const std::uint64_t next = nextCounter_.load(std::memory_order_relaxed);
+    if (!reducer::wireSendCounter(next).has_value()) { return false; }
+    return writeToRing(session, msgType, head, headSize, body, bodySize);
+}
+
+bool SatelliteSender::send(std::uint32_t session, std::uint16_t msgType, const std::uint8_t* head,
+                           std::size_t headSize, const std::uint8_t* body, std::size_t bodySize) {
+    if (!enqueue(session, msgType, head, headSize, body, bodySize)) { return false; }
     sendOnThisThread();
+    return true;
+}
+
+bool SatelliteSender::sendDeferred(std::uint32_t session, std::uint16_t msgType,
+                                   const std::uint8_t* head, std::size_t headSize,
+                                   const std::uint8_t* body, std::size_t bodySize) {
+    if (!enqueue(session, msgType, head, headSize, body, bodySize)) { return false; }
+    handedOver_.release();
     return true;
 }
 
@@ -138,8 +183,8 @@ void SatelliteSender::sendOnThisThread() {
 // With the turn. A counter value is spent on every attempt, whether or not the datagram leaves: a
 // value used twice would repeat a nonce under the key.
 void SatelliteSender::sealAndSend(Datagram& datagram) {
-    const bool isOfThisSession = datagram.session == session_.load(std::memory_order_relaxed);
-    if (socket_ < 0 || !isOfThisSession) { return; }
+    const std::uint32_t current = session_.load(std::memory_order_relaxed);
+    if (socket_ < 0 || current == 0U || datagram.session != current) { return; }
     const std::uint64_t next = nextCounter_.load(std::memory_order_relaxed);
     const auto counter = reducer::wireSendCounter(next);
     if (!counter.has_value()) { return; }
@@ -166,7 +211,7 @@ void SatelliteSender::runSenderThread() {
     if (priority_ != nullptr) { priority_->request(thread::ThreadRole::Receive); }
     for (;;) {
         handedOver_.acquire();
-        if (stopping_.load(std::memory_order_relaxed)) { return; }
+        if (stopping_.load(std::memory_order_acquire)) { return; }
         while (!sendWhatIsLeft()) {}
     }
 }

@@ -613,6 +613,7 @@ class SatelliteClient {
     // Sent by this thread, or by the one that is sending already. False when it was refused
     // (SatelliteSender::send).
     bool sendEncrypted(std::uint16_t msgType, const std::uint8_t* payload, std::size_t len);
+    bool sendEncryptedDeferred(std::uint16_t msgType, const std::uint8_t* payload, std::size_t len);
     bool sendEncryptedParts(std::uint16_t msgType, const std::uint8_t* prefix,
                             std::size_t prefixLen, const std::uint8_t* payload,
                             std::size_t payloadLen);
