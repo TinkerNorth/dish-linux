@@ -399,7 +399,8 @@ them falls inside a send, and a report made before a re-key is dropped rather
 than sealed under the key that followed. Every `sendto` is `MSG_DONTWAIT`.
 
 Between #142 and this design every report was handed to the sender thread, and
-the wake-up tripled the time from a report in hand to its datagram sent
+the wake-up more than doubled the time from a report in hand to its datagram
+sent; beside busy threads it made milliseconds of it
 ([`tools/bench`](../tools/bench/README.md) has the numbers).
 [`tests/test_turn_queue.cpp`](../tests/test_turn_queue.cpp) and
 [`tests/test_satellite_sender.cpp`](../tests/test_satellite_sender.cpp) pin each
