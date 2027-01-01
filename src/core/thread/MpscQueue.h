@@ -100,7 +100,9 @@ template <typename T, std::size_t Capacity> class MpscQueue {
     static constexpr std::uint64_t kMask = Capacity - 1;
     static constexpr std::size_t kLineBytes = 64;
 
-    struct Cell {
+    // On a cache line of its own, so a controller report lies in the one line that empty() has read
+    // by the time the report comes, and needs none from memory.
+    struct alignas(kLineBytes) Cell {
         std::atomic<std::uint64_t> sequence{0};
         T item{};
     };

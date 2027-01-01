@@ -321,6 +321,22 @@ TEST_CASE("MpscQueue tryPop returns std::nullopt when empty and preserves FIFO v
     CHECK_FALSE(queue.tryPop().has_value());
 }
 
+TEST_CASE("every cell of a multi-producer queue starts a cache line", "[thread-primitives][mpsc]") {
+    using Report = std::array<std::uint8_t, 50>;
+    constexpr std::uintptr_t kLine = 64;
+    dish::thread::MpscQueue<Report, 4> queue;
+    std::vector<std::uintptr_t> places;
+    for (int i = 0; i < 4; ++i) {
+        REQUIRE(queue.push([&](Report& item) {
+            places.push_back(reinterpret_cast<std::uintptr_t>(item.data()));
+        }));
+    }
+    for (const std::uintptr_t at : places) {
+        CHECK(at % kLine == places.front() % kLine);
+        CHECK(at % kLine + sizeof(Report) <= kLine);
+    }
+}
+
 TEST_CASE("producers on several threads each keep their own order through the queue",
           "[thread-primitives][mpsc]") {
     constexpr int kProducers = 3;
