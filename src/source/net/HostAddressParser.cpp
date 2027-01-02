@@ -179,19 +179,6 @@ std::optional<int> parseStrictPort(std::string_view sv) noexcept {
     return value;
 }
 
-bool parseOptionalPort(const std::string& rawText, int defaultPort, int& outPort) {
-    const std::string_view trimmed = trimAscii(rawText);
-    if (trimmed.empty()) {
-        if (defaultPort < 1 || defaultPort > 65535) { return false; }
-        outPort = defaultPort;
-        return true;
-    }
-    const auto port = parseStrictPort(trimmed);
-    if (!port.has_value()) { return false; }
-    outPort = *port;
-    return true;
-}
-
 ParsedCustomConnection parseCustomConnection(const std::string& rawAddress,
                                              CustomTransport requested) {
     const std::string_view trimmed = trimAscii(rawAddress);

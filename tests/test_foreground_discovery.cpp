@@ -22,7 +22,6 @@ using dish::net::CustomAddressError;
 using dish::net::CustomTransport;
 using dish::net::isIpv4Literal;
 using dish::net::parseCustomConnection;
-using dish::net::parseOptionalPort;
 using dish::net::ResolvedAddressVerdict;
 using dish::net::selectResolvedSatelliteIpv4;
 using dish::reducer::advanceDiscoveryGrace;
@@ -410,6 +409,9 @@ TEST_CASE("Custom connection parser handles Auto, Satellite, Moonlight, ports, a
     CHECK(parseCustomConnection("192.168.1.50:0").error == CustomAddressError::InvalidPort);
     CHECK(parseCustomConnection("192.168.1.50:70000").error == CustomAddressError::InvalidPort);
     CHECK(parseCustomConnection("192.168.1.50:abc").error == CustomAddressError::InvalidPort);
+    CHECK(parseCustomConnection("192.168.1.50:80x").error == CustomAddressError::InvalidPort);
+    CHECK(parseCustomConnection("192.168.1.50:000080").error == CustomAddressError::InvalidPort);
+    CHECK(parseCustomConnection("[fe80::1]:0").error == CustomAddressError::InvalidPort);
     CHECK(parseCustomConnection("[").error == CustomAddressError::MalformedBrackets);
     CHECK(parseCustomConnection("[]").error == CustomAddressError::MalformedBrackets);
     CHECK(parseCustomConnection("[fd00::1]foo").error == CustomAddressError::MalformedBrackets);
@@ -442,26 +444,6 @@ TEST_CASE("Custom connection parser handles Auto, Satellite, Moonlight, ports, a
         CHECK(p.transport == CustomTransport::Satellite);
         CHECK(p.host == "gaming-pc.ts.net");
         CHECK(p.port == 0);
-    }
-
-    // Optional UDP streaming port validation (default 9876, range 1..65535).
-    {
-        int port = 0;
-        CHECK(parseOptionalPort("", 9876, port));
-        CHECK(port == 9876);
-        CHECK(parseOptionalPort("   ", 9876, port));
-        CHECK(port == 9876);
-        CHECK(parseOptionalPort("1", 9876, port));
-        CHECK(port == 1);
-        CHECK(parseOptionalPort(" 9900 ", 9876, port));
-        CHECK(port == 9900);
-        CHECK(parseOptionalPort("65535", 9876, port));
-        CHECK(port == 65535);
-        CHECK_FALSE(parseOptionalPort("0", 9876, port));
-        CHECK_FALSE(parseOptionalPort("65536", 9876, port));
-        CHECK_FALSE(parseOptionalPort("-1", 9876, port));
-        CHECK_FALSE(parseOptionalPort("abc", 9876, port));
-        CHECK_FALSE(parseOptionalPort("100000", 9876, port));
     }
 }
 
