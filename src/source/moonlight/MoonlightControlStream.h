@@ -2,23 +2,30 @@
 // Copyright (C) 2026 Dish contributors.
 //
 // The Moonlight control-stream link: an ENet client connection carrying
-// AES-GCM-sealed control messages both ways. Owns the service thread that
-// waits for the host, pumps ENet, decrypts host events (rumble, trigger rumble,
-// motion requests, RGB LED, termination) and sends the periodic keep-alive ping.
+// AES-GCM-sealed control messages both ways.
 //
-// Hot path: sendControllerMulti / Motion / Battery / Touch run on the SDL or
-// raw-HID input threads without acquiring ANY mutex or calling ENet/sendto.
-// They push a compact command into a bounded lock-free MPSC ring and signal
-// an eventfd only when the MoonlightRx transport thread is asleep in poll().
-// The MoonlightRx thread exclusively owns ENetHost, ENetPeer, the AES-GCM seal
-// context, sequence counter, and preallocated NO_ALLOCATE ring slots, sealing
-// and flushing every outbound batch alongside inbound host events.
+// Hot path: TurnQueue's turn token guards the bidirectional ENet engine
+// (ENetHost, ENetPeer, seal cipher context, sequence counter, and preallocated
+// NO_ALLOCATE slots) with zero locks, zero heap allocations (via a lock-free
+// slab allocator installed on ENetCallbacks), and zero waiting:
+//   - Elevated input threads (SdlInput, UsbReader) leave a command in the
+//     bounded MPSC ring and call takeTurn(kMostPerCall). When the turn is free
+//     they seal, queue, and issue one enet_host_flush() on the calling thread
+//     without waking MoonlightRx; when another thread holds the turn they
+//     return immediately with zero syscalls and the holder drains their item.
+//   - Cold / low-priority callers (battery, arrival, replug, IDR/FEC control)
+//     defer via leave() + wakeFd_ without taking the turn ahead of input.
+//   - MoonlightRx sleeps in poll() strictly outside the turn, takes the turn
+//     via alone() to pump enet_host_service(..., 0) and drain outbound items,
+//     and runs inbound decryption (dedicated decCtx_) plus eventHandler_ /
+//     linkHandler_ strictly outside the turn.
 
 #pragma once
 
 #include "core/moonlight/MoonlightControlCipher.h"
 #include "core/moonlight/MoonlightWire.h"
 #include "core/thread/MpscQueue.h"
+#include "core/thread/TurnQueue.h"
 
 #include <array>
 #include <atomic>
@@ -35,9 +42,23 @@ class PriorityRequester;
 
 namespace dish::source::moon {
 
+// Process-wide ENet initialization with the lock-free hot-path slab allocator
+// callbacks installed via std::call_once. Safe to call from any thread before
+// creating an ENetHost (including test fixtures).
+bool ensureEnetInitialized();
+
+// Diagnostic counters for the process-wide ENet slab allocator (used by zero-
+// allocation law tests to prove zero fallback mallocs on the hot path).
+std::uint64_t enetSlabFallbackAllocations() noexcept;
+std::size_t enetSlabInUse() noexcept;
+
 class MoonlightControlStream {
   public:
-    // Both handlers run on the service thread; marshal in the owner.
+    // Maximum weighted commands drained by one calling thread per turn before
+    // handing the remainder off to MoonlightRx via wakeFd_.
+    static constexpr std::size_t kMostPerCall = 8U;
+
+    // Both handlers run on the service thread outside the turn; marshal in the owner.
     using EventHandler = std::function<void(const moonwire::HostEvent&)>;
     // true once the ENet connect completes; false when the link is lost (a
     // failed connect, a disconnect event, or a service error).
@@ -62,8 +83,9 @@ class MoonlightControlStream {
     bool start(const std::string& hostAddress, std::uint16_t port, std::uint32_t connectData,
                const std::array<std::uint8_t, 16>& rikey);
 
-    // Graceful teardown: optionally sends TERMINATION, then disconnects and
-    // joins the service thread. Idempotent.
+    // Graceful teardown: drains queued items, optionally sends TERMINATION,
+    // disconnects, joins MoonlightRx, destroys ENetHost, and wipes cipher keys.
+    // Idempotent.
     void stop(bool sendTermination);
 
     // Optional non-blocking UDP sockets (RTP video/audio hole-punch sockets) to
@@ -71,31 +93,19 @@ class MoonlightControlStream {
     // Call stop() before closing fds passed here.
     void setDiscardSockets(int fd0, int fd1) noexcept;
 
-    bool isConnected() const { return connected_.load(std::memory_order_acquire); }
+    bool isConnected() const noexcept { return connected_.load(std::memory_order_acquire); }
 
-    // ── Senders (any thread; lock-free; dropped silently while unconnected) ─
+    // ── Hot input senders (direct via TurnQueue; zero wait, zero alloc) ─────
     void sendControllerMulti(std::uint8_t controllerNumber, std::uint16_t activeMask,
                              std::uint32_t buttonFlags, std::uint8_t leftTrigger,
                              std::uint8_t rightTrigger, std::int16_t leftX, std::int16_t leftY,
                              std::int16_t rightX, std::int16_t rightY);
-    void sendControllerArrival(std::uint8_t controllerNumber, std::uint8_t controllerType,
-                               std::uint8_t capabilities, std::uint32_t supportedButtons);
-    // The CONTROLLER_MULTI that names `controllerNumber` with its bit cleared (the unplug), then
-    // the arrival that plugs it back in as another pad. Processed atomically as one command on
-    // MoonlightRx so nothing can be sealed between them.
-    void sendControllerReplug(std::uint8_t controllerNumber, std::uint16_t otherPadsMask,
-                              std::uint8_t controllerType, std::uint8_t capabilities,
-                              std::uint32_t supportedButtons);
     void sendControllerMotion(std::uint8_t controllerNumber, std::uint8_t motionType, float x,
                               float y, float z);
-    void sendControllerBattery(std::uint8_t controllerNumber, std::uint8_t state,
-                               std::uint8_t percentage);
     // One CONTROLLER_TOUCH event. Already diffed by the caller: the wire wants
     // transitions, not the pad's full-state frame.
     void sendControllerTouch(std::uint8_t controllerNumber, std::uint8_t eventType,
                              std::uint32_t pointerId, float x, float y, float pressure);
-
-    // ── Desktop input, touch/pen, and video FEC/IDR control (lock-free) ──────
     void sendKeyboard(bool pressed, std::uint16_t winVk, std::uint8_t modifiers);
     void sendMouseMoveAbs(std::int16_t x, std::int16_t y, std::int16_t refWidth,
                           std::int16_t refHeight);
@@ -104,6 +114,18 @@ class MoonlightControlStream {
     void sendMouseScroll(std::int16_t amount);
     void sendMouseHScroll(std::int16_t amount);
     void sendUtf8Text(const char* utf8, std::size_t utf8Len);
+
+    // ── Cold / control senders (deferred to MoonlightRx; never steal turn) ──
+    void sendControllerArrival(std::uint8_t controllerNumber, std::uint8_t controllerType,
+                               std::uint8_t capabilities, std::uint32_t supportedButtons);
+    // The CONTROLLER_MULTI that names `controllerNumber` with its bit cleared (the unplug), then
+    // the arrival that plugs it back in as another pad. Processed atomically as one command inside
+    // a single turn step (weight 2) so nothing can be sealed between them.
+    void sendControllerReplug(std::uint8_t controllerNumber, std::uint16_t otherPadsMask,
+                              std::uint8_t controllerType, std::uint8_t capabilities,
+                              std::uint32_t supportedButtons);
+    void sendControllerBattery(std::uint8_t controllerNumber, std::uint8_t state,
+                               std::uint8_t percentage);
     void sendRequestIdr();
     void sendInvalidateRefFrames(std::int64_t firstFrame, std::int64_t lastFrame);
     void sendFrameFecStatus(std::uint32_t frameIndex, std::uint16_t highestRcvdSeq,
@@ -113,6 +135,8 @@ class MoonlightControlStream {
                             std::uint8_t fecPct, std::uint8_t blockIdx, std::uint8_t blockCount);
 
   private:
+    friend class MoonlightControlStreamTestAccess;
+
     enum class CmdKind : std::uint8_t {
         Multi,
         Arrival,
@@ -156,7 +180,14 @@ class MoonlightControlStream {
         std::uint8_t textLen = 0;
         std::array<char, moonwire::kUtf8TextMaxBytes> text{};
     };
-    static constexpr std::size_t kOutboundQueueCapacity = 512;
+
+    struct QueuedCmd {
+        std::uint32_t session = 0;
+        OutboundCmd cmd{};
+    };
+
+    static constexpr std::size_t kOutboundQueueCapacity = 512U;
+    using OutboundRing = thread::MpscQueue<QueuedCmd, kOutboundQueueCapacity>;
 
     // A sealed-packet slot ENet borrows until delivery. Sized for the largest
     // plaintext plus the GCM framing.
@@ -164,50 +195,66 @@ class MoonlightControlStream {
         std::array<std::uint8_t, 128> buffer{};
         bool inUse = false;
     };
-    static constexpr std::size_t kSlotCount = 128;
+    static_assert(moonwire::kMaxPlaintextSize + mooncrypto::ControlCipher::kOverhead <=
+                  sizeof(Slot::buffer));
+    static constexpr std::size_t kSlotCount = 256U;
 
     // The ENet host and peer handles. Defined in the .cpp so <enet/enet.h>
-    // stays out of this header: dish_enet is linked PRIVATE to dish_core.
+    // stays out of this header: dish_enet is linked PRIVATE to dish_io.
     struct Link;
 
-    void enqueue(const OutboundCmd& cmd);
+    using FlushHookFn = void (*)(void*) noexcept;
+
+    void enqueueDirect(const OutboundCmd& cmd) noexcept;
+    void enqueueDeferred(const OutboundCmd& cmd) noexcept;
+    bool leaveWithSession(std::uint32_t session, const OutboundCmd& cmd) noexcept;
+    [[nodiscard]] bool takeOutboundTurn() noexcept;
+    template <typename Change> void betweenCommands(Change&& change);
     void signalWake() const noexcept;
     void drainWakeFd() const noexcept;
     void drainDiscardSockets() const noexcept;
 
     void serviceLoop(int socket);
-    void drainOutbound();
-    void encodeAndQueue(const OutboundCmd& cmd, bool& queuedAny);
-    void waitForWork(int socket, std::uint64_t seenSeq);
-    void pingIfDue();
+    void waitForWork(int socket, bool awaitingAck) const noexcept;
+    void drainAllInRing(OutboundRing& ring) noexcept;
+    static void discardAllThatIsIn(OutboundRing& ring) noexcept;
+    std::size_t encodeAndQueue(const QueuedCmd& item, bool& queuedAny) noexcept;
+    void pingIfDue() noexcept;
     void dispatchReceived(const std::uint8_t* data, std::size_t len);
     void notifyLink(bool connected);
-    bool linkUp() const;
-    bool sealAndQueue(const std::uint8_t* plaintext, std::size_t len);
-    bool queuePacket(const std::uint8_t* sealed, std::size_t sealedLen, Slot* slot);
-    void flushLink();
+    bool canSendOnLink() const noexcept;
+    bool sealAndQueue(const std::uint8_t* plaintext, std::size_t len) noexcept;
+    bool queuePacket(const std::uint8_t* sealed, std::size_t sealedLen, Slot* slot) noexcept;
+    void flushLink() noexcept;
 
     const PriorityRequester* const priority_;
     EventHandler eventHandler_;
     LinkHandler linkHandler_;
 
-    // Exclusively accessed by MoonlightRx while thread_ is running; initialized
-    // before thread_ starts and destroyed only after thread_.join().
+    // TurnQueue guards the bidirectional ENet engine (link_, cipher_ encCtx_,
+    // seq_, slots_, nextSlot_) across input producers and MoonlightRx.
+    const std::unique_ptr<thread::TurnQueue<OutboundRing>> outbound_ =
+        std::make_unique<thread::TurnQueue<OutboundRing>>();
+
     std::unique_ptr<Link> link_;
     mooncrypto::ControlCipher cipher_;
-    std::uint32_t seq_ = 0;
+    std::uint32_t seq_ = 0U;
     std::array<Slot, kSlotCount> slots_{};
-    std::size_t nextSlot_ = 0;
+    std::size_t nextSlot_ = 0U;
 
-    // Lock-free outbound command channel from input/GUI threads to MoonlightRx.
-    thread::MpscQueue<OutboundCmd, kOutboundQueueCapacity> outbound_;
-    std::atomic<std::uint64_t> outboundSeq_{0};
-    std::atomic<bool> waiting_{false};
+    // Session generation stamped on every queued command (0 while unkeyed or
+    // stopped). Advances strictly monotonically across start() calls so no
+    // straggler from an earlier session can ever transmit on a later one.
+    std::uint32_t nextSession_ = 1U;
+    std::atomic<std::uint32_t> session_{0U};
+
+    // Overflow / deferred / stop wakeup descriptor polled by MoonlightRx.
     int wakeFd_ = -1;
     std::atomic<int> discardFd0_{-1};
     std::atomic<int> discardFd1_{-1};
 
-    // The service thread's own once start() has set them.
+    // Service-thread timing state (written under turn in start(), read/updated
+    // on MoonlightRx).
     std::int64_t lastPingMs_ = 0;
     std::int64_t connectDeadlineMs_ = 0;
 
@@ -215,8 +262,10 @@ class MoonlightControlStream {
     std::atomic<bool> running_{false};
     std::atomic<bool> connected_{false};
     std::atomic<bool> stopRequested_{false};
-    std::atomic<bool> sendTerminationOnStop_{false};
-    bool awaitingAck_ = false;
+
+    // Test-only seam installed before start(); nullptr in production.
+    FlushHookFn flushHook_ = nullptr;
+    void* flushHookCtx_ = nullptr;
 };
 
 } // namespace dish::source::moon

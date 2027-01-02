@@ -324,7 +324,7 @@ The threads in the app:
 | Receive | `SatelliteClient` | Ack decode, RTT sampling, the feedback callbacks (rumble, lightbar, trigger effects, player LEDs, mic LED), the hand-off of speaker and haptics frames to the playout thread, close-notify |
 | Playout | [`SpeakerPlayoutEngine`](../src/source/audio/SpeakerPlayoutEngine.h) | The reorder window, the Opus decode and the capped queue to the pad's own endpoint, off the receive thread |
 | Session reaper | [`ClientReaper`](../src/Network/ClientReaper.h), one per `WifiConnectionManager` | Closing a session client the GUI let go of, which joins its heartbeat, receive and sender threads |
-| Moonlight control | [`MoonlightControlStream`](../src/source/moonlight/MoonlightControlStream.h), one per host session | Everything ENet, which it alone owns: the reports the input threads leave in its queue, sealed and sent; the wait for the host and the open of its packets; the host's rumble, LED and motion requests, routed through `SlotRouter` without the GUI thread; and the discard of the picture and sound nobody watches |
+| Moonlight control | [`MoonlightControlStream`](../src/source/moonlight/MoonlightControlStream.h), one per host session | Sleeps in `poll()` outside the `TurnQueue` turn, enters `alone()` to pump `enet_host_service(..., 0)`, periodic keepalives, and overflow/deferred outbound items, then decrypts inbound packets (dedicated `decCtx_`) and dispatches host rumble, LED, and motion requests through `SlotRouter` strictly outside the turn, plus discards unused RTP sockets |
 | Mic capture | [`SdlAudioGateway`](../src/source/audio/SdlAudioGateway.h), one per open capture | The 20 ms window, the Opus encode and the send through the slot's mic sender, which reads the published table |
 
 The SDL input, USB direct, receive and sender threads ask rtkit for nice -10 as
@@ -408,9 +408,23 @@ sentence above, and
 [`tests/test_syscall_laws.cpp`](../tests/test_syscall_laws.cpp) that a report
 makes no system call but its `sendto`.
 
-A report for a Moonlight host takes no lock either, but it does not leave on the
-thread that made it: the input thread copies it into the host's queue and wakes
-the control thread, which is the only one that may call ENet.
+A report for a Moonlight host uses the same [`TurnQueue`](../src/core/thread/TurnQueue.h)
+protocol over its bidirectional ENet engine: input threads (`SdlInput`,
+`UsbReader`, desktop input) leave a command in the ring, take the turn when it
+is free, seal with `ControlCipher`, allocate ENet command/packet structs from
+the lock-free [`FixedSlabPool`](../src/core/thread/FixedSlabPool.h) installed on
+`ENetCallbacks` (zero steady-state heap allocations), and issue one coalesced
+`enet_host_flush` per turn (`sendmsg` on ENet's non-blocking UDP socket) with no
+`wakeFd_` write. When another thread or `MoonlightRx` holds the turn, the
+producer returns immediately with zero syscalls. Overflow past `kMostPerCall`
+and cold/low-priority callers (battery, arrival, replug, IDR/FEC control) wake
+`MoonlightRx` through `wakeFd_` without stealing the turn from input threads.
+`MoonlightRx` polls strictly outside the turn, enters `alone()` to service ENet
+and drain outbound work, and runs inbound decryption and callbacks strictly
+outside the turn. [`tests/test_syscall_laws.cpp`](../tests/test_syscall_laws.cpp)
+and [`tests/test_allocation_laws.cpp`](../tests/test_allocation_laws.cpp) pin
+both the zero-allocation and syscall contracts for Moonlight alongside
+Satellite.
 
 ### The feedback path: one owner for "may I" and "where to"
 

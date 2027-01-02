@@ -3,10 +3,15 @@
 
 #include "HotPathRig.h"
 #include "Input/PumpWaiter.h"
+#include "MoonlightLoopbackPeer.h"
 
 #include "bench_support.h"
+#include "core/Bits.h"
 #include "core/model/Protocol.h"
+#include "core/moonlight/MoonlightButtonMap.h"
+#include "core/moonlight/MoonlightProtocol.h"
 #include "architecture/TrackedMutex.h"
+#include "source/moonlight/MoonlightControlStream.h"
 
 #include <QCommandLineOption>
 #include <QCommandLineParser>
@@ -170,7 +175,7 @@ std::optional<Options> parseOptions(const QStringList& args, QString& helpOut) {
     const QCommandLineOption micOpt(QStringLiteral("mic-hz"), QStringLiteral("S5 mic frames/sec"),
                                     QStringLiteral("hz"));
     const QCommandLineOption scenOpt(QStringLiteral("scenarios"),
-                                     QStringLiteral("comma-separated subset of S1..S8"),
+                                     QStringLiteral("comma-separated subset of S1..S10"),
                                      QStringLiteral("list"));
     const QCommandLineOption recvOpt(QStringLiteral("receiver"), QStringLiteral("spin or block"),
                                      QStringLiteral("spin|block"));
@@ -354,6 +359,49 @@ class SessionTap {
     std::array<StreamTap*, kPadsPerSession> streams_{};
 };
 
+// Moonlight loopback host tap: mirrors SessionTap for ENet-sealed CONTROLLER_MULTI packets.
+class MoonlightTap {
+  public:
+    void onInput(std::uint32_t /*seq*/, std::uint32_t inputType, const std::uint8_t* plaintext,
+                 std::size_t len, Clock::time_point arrived) {
+        if (!gate_.enter()) { return; }
+        std::size_t controller = 0U;
+        if (inputType == dish::moonproto::kInputControllerMulti && len >= 30U) {
+            const std::uint16_t rawCtrl = dish::bits::loadLe16(plaintext + 14U);
+            controller = rawCtrl < kPadsPerSession ? rawCtrl : 0U;
+            ++packets_[controller];
+            StreamTap* const stream = streams_[controller];
+            if (stream != nullptr) {
+                const std::int16_t rx = dish::bits::asInt16(dish::bits::loadLe16(plaintext + 28U));
+                if (const auto sequence = bench::decodeSequence(rx)) {
+                    stream->arrived(*sequence, nanosOf(arrived));
+                }
+            }
+        } else if (len >= 13U) {
+            controller = plaintext[12] < kPadsPerSession ? plaintext[12] : 0U;
+            ++packets_[controller];
+        }
+        gate_.leave();
+    }
+
+    void arm(StreamTap* first, StreamTap* second = nullptr) {
+        packets_ = {};
+        streams_ = {first, second};
+    }
+
+    void open() { gate_.open(); }
+    void close() { gate_.close(); }
+
+    std::uint64_t reportDatagrams(std::size_t controller = 0U) const {
+        return packets_[controller];
+    }
+
+  private:
+    bench::RecordingGate gate_;
+    std::array<std::uint64_t, kPadsPerSession> packets_{};
+    std::array<StreamTap*, kPadsPerSession> streams_{};
+};
+
 struct StreamResult {
     std::string producer;
     double rateHz = 0.0;
@@ -463,6 +511,8 @@ struct Scenario {
     bool direct = false;
     bool toggle = false;
     bool padD = false;
+    bool moonlight = false;
+    bool moonlightContended = false;
 };
 
 constexpr std::array kScenarios{
@@ -474,7 +524,12 @@ constexpr std::array kScenarios{
     Scenario{.id = "S6", .direct = true},
     Scenario{.id = "S7", .padB = true, .gui = true, .feedback = true, .toggle = true},
     Scenario{.id = "S8", .heartbeatAndMic = true, .direct = true, .padD = true},
+    Scenario{.id = "S9", .moonlight = true},
+    Scenario{.id = "S10", .feedback = true, .moonlight = true, .moonlightContended = true},
 };
+
+constexpr std::array<std::uint8_t, 16> kMoonlightBenchKey = {
+    0x31, 0x42, 0x53, 0x64, 0x75, 0x86, 0x97, 0xA8, 0xB9, 0xCA, 0xDB, 0xEC, 0xFD, 0x0E, 0x1F, 0x20};
 
 std::string scenarioLabel(const Scenario& sc, const Options& o) {
     if (sc.heartbeatAndMic && o.micHz != kDefaultMicHz) {
@@ -561,7 +616,8 @@ class SyntheticBench {
     explicit SyntheticBench(const Options& options)
         : options_(options), rig_(static_cast<int>(kSessions), tapHandlers(taps_)),
           padA_("A", options.rateHz), padB_("B", kPadBRateHz), direct_("DualSense", options.rateHz),
-          padD_("D", options.rateHz) {
+          padD_("D", options.rateHz), moonA_("MoonA", options.rateHz),
+          moonB_("MoonB", options.rateHz) {
         // What each satellite's acks report has to be what the dish registers there, or the dish
         // reconnects the session at its next look.
         rig_.satellite(kDirectSession).setActiveControllers(kBothControllers);
@@ -575,6 +631,8 @@ class SyntheticBench {
 
     // The virtual pads leave while SDL is still up, before the rig stops the bridge.
     ~SyntheticBench() {
+        virtualMoonB_.reset();
+        virtualMoonA_.reset();
         virtualD_.reset();
         virtualC_.reset();
         virtualB_.reset();
@@ -588,15 +646,20 @@ class SyntheticBench {
         virtualB_.emplace("Bench pad B");
         virtualC_.emplace("Bench pad C");
         virtualD_.emplace("Bench pad D");
+        virtualMoonA_.emplace("Bench Moonlight pad A");
+        virtualMoonB_.emplace("Bench Moonlight pad B");
         slotA_ = virtualA_->deviceId();
         slotB_ = virtualB_->deviceId();
         slotC_ = virtualC_->deviceId();
         slotD_ = virtualD_->deviceId();
+        slotMoonA_ = virtualMoonA_->deviceId();
+        slotMoonB_ = virtualMoonB_->deviceId();
         const bool opened = hp::pumpUntil(
             [this] {
                 const auto devices = rig_.bridge().devices();
                 return hasDevice(devices, slotA_) && hasDevice(devices, slotB_) &&
-                       hasDevice(devices, slotC_) && hasDevice(devices, slotD_);
+                       hasDevice(devices, slotC_) && hasDevice(devices, slotD_) &&
+                       hasDevice(devices, slotMoonA_) && hasDevice(devices, slotMoonB_);
             },
             kSetupTimeoutMs);
         if (!opened) { return "the bridge never opened the virtual pads"; }
@@ -618,6 +681,7 @@ class SyntheticBench {
     }
 
     ScenarioRun run(const Scenario& sc, double secs) {
+        if (sc.moonlight) { return runMoonlight(sc, secs); }
         // Whose session the microphone and the heartbeats join: pad A's, or the one two pads share.
         const int shared = sc.padD ? kDirectSession : kPadASession;
         const bool padA = !sc.direct;
@@ -684,6 +748,133 @@ class SyntheticBench {
     }
 
   private:
+    ScenarioRun runMoonlight(const Scenario& sc, double secs) {
+        ScenarioRun out;
+        out.scenario = scenarioLabel(sc, options_);
+
+        MoonlightTap moonTap;
+        dish::test::MoonlightLoopbackPeer peer(
+            kMoonlightBenchKey,
+            [&moonTap](std::uint32_t seq, std::uint32_t inputType, const std::uint8_t* plaintext,
+                       std::size_t len, Clock::time_point arrived) {
+                moonTap.onInput(seq, inputType, plaintext, len, arrived);
+            });
+        if (!peer.listening()) {
+            out.problems.push_back(out.scenario + ": Moonlight loopback peer failed to bind");
+            return out;
+        }
+
+        std::atomic<std::uint64_t> rumblesReceived{0};
+        dish::source::moon::MoonlightControlStream stream;
+        stream.setEventHandler([&rumblesReceived](const dish::moonwire::HostEvent& ev) {
+            if (ev.type == dish::moonwire::HostEventType::Rumble) {
+                rumblesReceived.fetch_add(1U, std::memory_order_relaxed);
+            }
+        });
+        if (!stream.start("127.0.0.1", peer.port(), 0U, kMoonlightBenchKey)) {
+            out.problems.push_back(out.scenario + ": Moonlight control stream failed to start");
+            return out;
+        }
+        const bool connected = hp::pumpUntil(
+            [&stream, &peer] { return stream.isConnected() && peer.connected(); }, kSetupTimeoutMs);
+        if (!connected) {
+            stream.stop(false);
+            out.problems.push_back(out.scenario + ": Moonlight control stream never connected");
+            return out;
+        }
+
+        const std::uint16_t mask = sc.moonlightContended ? kBothControllers : 0b01U;
+        auto routeFor = [&stream, mask](std::uint8_t pad) {
+            dish::SlotRouter::MoonlightRoutes routes;
+            routes.hostUuid = "bench-moonlight-host";
+            routes.controllerNumber = pad;
+            routes.report = [&stream, pad, mask](const DeviceState& s) {
+                stream.sendControllerMulti(pad, mask, dish::moonmap::toMoonlightButtons(s.wButtons),
+                                           s.lt, s.rt, s.lx, s.ly, s.rx, s.ry);
+            };
+            return routes;
+        };
+        rig_.router().setMoonlightRoutes(slotMoonA_, routeFor(0U));
+        if (sc.moonlightContended) { rig_.router().setMoonlightRoutes(slotMoonB_, routeFor(1U)); }
+        QStringList slotIds = boundSlots();
+        slotIds.append(slotMoonA_);
+        if (sc.moonlightContended) { slotIds.append(slotMoonB_); }
+        rig_.router().republish(slotIds);
+
+        moonA_.reset(expectedFrames(options_.rateHz, secs));
+        moonB_.reset(expectedFrames(options_.rateHz, secs));
+        moonTap.arm(&moonA_, sc.moonlightContended ? &moonB_ : nullptr);
+        peer.setSpinning(options_.spinReceivers);
+
+        std::atomic<std::uint64_t> rumblesSent{0};
+        startLockWindow();
+        moonTap.open();
+        const std::int64_t start = nowNs() + kStartDelayNs;
+        const std::int64_t end = windowEnd(start, secs);
+
+        std::vector<std::thread> producers;
+        producers.emplace_back(runPaced, dt::ThreadRole::SdlInput,
+                               std::vector<Paced>{padStream(moonA_, slotMoonA_.toStdString())},
+                               start, end);
+        if (sc.moonlightContended) {
+            producers.emplace_back(runPaced, dt::ThreadRole::UsbReader,
+                                   std::vector<Paced>{padStream(moonB_, slotMoonB_.toStdString())},
+                                   start, end);
+        }
+        if (sc.feedback) {
+            producers.emplace_back(
+                runPaced, dt::ThreadRole::Other,
+                std::vector<Paced>{Paced{
+                    bench::Cadence(kRumbleHz),
+                    [&peer, &rumblesSent](std::uint64_t frame, std::int64_t) {
+                        peer.sendRumble(
+                            0U, static_cast<std::uint16_t>(kRumbleBase + (frame % kRumbleSteps)),
+                            0x2000U);
+                        rumblesSent.fetch_add(1U, std::memory_order_relaxed);
+                    }}},
+                start, end);
+        }
+        pumpBetween(start, end);
+        for (std::thread& t : producers) { t.join(); }
+        pumpBetween(end, end + kSettleNs);
+        moonTap.close();
+        peer.setSpinning(false);
+
+        out.locks = endLockWindow();
+        rig_.router().setMoonlightRoutes(slotMoonA_, {});
+        rig_.router().setMoonlightRoutes(slotMoonB_, {});
+        republish();
+        stream.stop(false);
+
+        out.streams.push_back(
+            resultOf(moonA_, moonA_.name(), moonA_.latency(), moonTap.reportDatagrams(0U)));
+        if (sc.moonlightContended) {
+            out.streams.push_back(
+                resultOf(moonB_, moonB_.name(), moonB_.latency(), moonTap.reportDatagrams(1U)));
+        }
+        out.extras.rumblesSent = rumblesSent.load();
+        out.extras.feedbackRouted = rumblesReceived.load();
+        for (const StreamResult& s : out.streams) {
+            if (s.sent == 0U) {
+                out.problems.push_back(out.scenario + ": " + s.producer + " sent nothing");
+            }
+            if (s.latency.frames == 0U) {
+                out.problems.push_back(out.scenario + ": " + s.producer +
+                                       "'s reports never arrived");
+            }
+            if (options_.smoke && !s.pacing.ok) {
+                out.problems.push_back(out.scenario + ": " + s.producer + " missed its deadlines");
+            }
+        }
+        if (sc.feedback && out.extras.feedbackRouted == 0U) {
+            out.problems.push_back(out.scenario + ": no Moonlight rumble reached eventHandler");
+        }
+        if (peer.rejected() != 0U) {
+            out.problems.push_back(out.scenario + ": Moonlight loopback rejected a packet");
+        }
+        return out;
+    }
+
     SessionTap& tap(int session) { return taps_[static_cast<std::size_t>(session)]; }
     const SessionTap& tap(int session) const { return taps_[static_cast<std::size_t>(session)]; }
 
@@ -870,14 +1061,20 @@ class SyntheticBench {
     std::optional<hp::VirtualPad> virtualB_;
     std::optional<hp::VirtualPad> virtualC_;
     std::optional<hp::VirtualPad> virtualD_;
+    std::optional<hp::VirtualPad> virtualMoonA_;
+    std::optional<hp::VirtualPad> virtualMoonB_;
     QString slotA_;
     QString slotB_;
     QString slotC_;
     QString slotD_;
+    QString slotMoonA_;
+    QString slotMoonB_;
     StreamTap padA_;
     StreamTap padB_;
     StreamTap direct_;
     StreamTap padD_;
+    StreamTap moonA_;
+    StreamTap moonB_;
     MicSender mic_;
     MicSender micD_;
     bool toggleBound_ = false;

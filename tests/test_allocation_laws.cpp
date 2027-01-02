@@ -14,6 +14,7 @@
 //   8. SatelliteClient seal and send (sendReport / sendMotion / sendMicAudio)
 
 #include "Network/SatelliteClient.h"
+#include "MoonlightLoopbackPeer.h"
 #include "core/audio/AudioCodec.h"
 #include "core/audio/AudioJitter.h"
 #include "core/input/UsbOutputReports.h"
@@ -1001,4 +1002,61 @@ TEST_CASE("alloc law 10: PlaybackBuffer (2.0/5.1/7.1 drift resampling), CursorMa
     }
     CHECK(allocs == 0U);
     CHECK(cursorSnap.active);
+}
+
+TEST_CASE("alloc law 11: MoonlightControlStream direct sends perform zero heap allocations and "
+          "zero ENet slab fallbacks across all threads",
+          "[alloc][laws][moonlight]") {
+    constexpr std::array<std::uint8_t, 16> kKey = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88,
+                                                   0x99, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF, 0x01};
+    dish::test::MoonlightLoopbackPeer peer(kKey);
+    REQUIRE(peer.listening());
+
+    dish::source::moon::MoonlightControlStream stream;
+    REQUIRE(stream.start("127.0.0.1", peer.port(), 0U, kKey));
+    const auto connectDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while ((!stream.isConnected() || !peer.connected()) &&
+           std::chrono::steady_clock::now() < connectDeadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    REQUIRE(stream.isConnected());
+    REQUIRE(peer.connected());
+
+    // Warm up one direct send + ACK cycle outside the allocation guard.
+    stream.sendControllerMulti(0, 1, 0, 0, 0, 0, 0, 100, 0);
+    const auto warmDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (peer.receivedInput() < 1U && std::chrono::steady_clock::now() < warmDeadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    REQUIRE(peer.receivedInput() >= 1U);
+    peer.resetCounters();
+
+    const std::uint64_t fallbackBefore = dish::source::moon::enetSlabFallbackAllocations();
+    std::uint64_t allocs = 0U;
+    constexpr std::uint64_t kRounds = 80U;
+    constexpr std::uint64_t kExpected = kRounds * 3U;
+    {
+        const ProcessZeroAllocScope guard;
+        for (std::uint64_t i = 0U; i < kRounds; ++i) {
+            stream.sendControllerMulti(0, 1, 0x1000U, 0, 0, static_cast<std::int16_t>(i * 10U), 0,
+                                       static_cast<std::int16_t>(i), 0);
+            stream.sendControllerMotion(0, dish::moonproto::kMotionGyroscope, 0.1F, -0.2F, 0.3F);
+            stream.sendControllerTouch(0, dish::moonproto::kTouchEventMove, 1U, 0.5F, 0.5F, 1.0F);
+            std::this_thread::sleep_for(std::chrono::microseconds(250));
+        }
+        const auto rxDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (peer.receivedInput() < kExpected && std::chrono::steady_clock::now() < rxDeadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        allocs = guard.count();
+    }
+    const std::uint64_t fallbackAfter = dish::source::moon::enetSlabFallbackAllocations();
+
+    stream.stop(false);
+    peer.stop();
+
+    CHECK(allocs == 0U);
+    CHECK(fallbackAfter == fallbackBefore);
+    CHECK(peer.receivedInput() == kExpected);
+    CHECK(peer.rejected() == 0U);
 }

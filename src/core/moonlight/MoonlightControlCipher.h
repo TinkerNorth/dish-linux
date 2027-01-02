@@ -47,7 +47,10 @@ class ControlCipher {
     // Installs the 16-byte rikey and prepares both directions. Must succeed
     // before seal/open; returns false on an OpenSSL failure.
     bool setKey(const std::array<std::uint8_t, 16>& key);
-    bool hasKey() const { return keySet_; }
+    // Wipes the key material and resets both EVP contexts so subsequent seal/open
+    // calls are rejected until the next setKey().
+    void clearKey() noexcept;
+    bool hasKey() const noexcept { return keySet_; }
 
     // Seals `plaintext` into a full ENCRYPTED packet at `out`, which must have
     // room for ptLen + kOverhead bytes. Returns the total packet length, or 0

@@ -644,7 +644,8 @@ you are modifying `SDLGamepadBridge`, `GamepadInputProcessor`,
 - A report is sent by the thread that made it. Handing it to another thread
   costs a wake-up, which is dearer than the send itself. Where only one thread
   at a time may do something, the one that is doing it does it for the others
-  too, and they go on (`TurnQueue`, as `SatelliteSender` uses it).
+  too, and they go on (`TurnQueue`, as `SatelliteSender` and
+  `MoonlightControlStream` use it).
 - Buffers live on the stack or in fixed records; nothing on the path allocates.
 - No `QObject::connect` cross-thread signals on the send path.
 - Both rules are enforced, not hoped for: `tests/test_lock_laws.cpp`

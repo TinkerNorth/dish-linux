@@ -70,6 +70,7 @@ on:
       - "tests/Fake*.h"
       - "tests/FixtureIdentity.h"
       - "tests/MoonlightFakeHost.h"
+      - "tests/MoonlightLoopbackPeer.h"
       - "tests/PinnedModels.h"
       - "tests/QSettingsFixture.h"
       - "tests/TestEventLoop.h"

@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cstddef>
 #include <thread>
+#include <type_traits>
 #include <utility>
 
 namespace dish::thread {
@@ -29,30 +30,58 @@ template <typename Ring> class TurnQueue {
         return ring_.push(std::forward<Fill>(fill));
     }
 
-    // Takes out what the ring holds, oldest first, unless another thread is doing it. False when it
-    // stopped at `most` items with more there: those are the caller's to have taken out elsewhere.
-    template <typename TakeOut>
-    [[nodiscard]] bool takeTurn(std::size_t most, TakeOut&& takeOut) noexcept {
-        std::size_t out = 0;
+    // Takes out what the ring holds, oldest first, unless another thread is doing it. Runs
+    // `finish` once at the end of each acquired turn that consumed at least one item, while the
+    // turn is still held (for batch flushing, e.g. a single enet_host_flush per turn). `takeOut`
+    // may return void (cost 1) or a std::size_t weight (clamped to >= 1, e.g. 2 for an atomic
+    // two-packet command). False when it reached `most` with more items still in the ring: those
+    // are the caller's to have taken out elsewhere.
+    template <typename TakeOut, typename Finish>
+    [[nodiscard]] bool takeTurn(std::size_t most, TakeOut&& takeOut, Finish&& finish) noexcept {
+        std::size_t out = 0U;
         while (!taken_.exchange(true, std::memory_order_acq_rel)) {
-            while (out < most && ring_.consume(takeOut)) { ++out; }
+            const std::size_t before = out;
+            auto consumeOne = [&](auto& item) noexcept {
+                if constexpr (std::is_void_v<decltype(takeOut(item))>) {
+                    takeOut(item);
+                    ++out;
+                } else {
+                    const std::size_t weight = takeOut(item);
+                    out += weight == 0U ? 1U : weight;
+                }
+            };
+            while (out < most && ring_.consume(consumeOne)) {}
+            if (out > before) { finish(); }
             taken_.exchange(false, std::memory_order_acq_rel);
             if (ring_.empty()) { return true; }
-            if (out == most) { return false; }
+            if (out >= most) { return false; }
         }
         return true;
     }
 
+    template <typename TakeOut>
+    [[nodiscard]] bool takeTurn(std::size_t most, TakeOut&& takeOut) noexcept {
+        return takeTurn(most, std::forward<TakeOut>(takeOut), []() noexcept {});
+    }
+
     // Waits for the turn, runs `change` with the ring to itself, gives the turn back, and then
-    // takes out up to `most` items that were left meanwhile (returning false when it stopped at
-    // `most` with more left, just as takeTurn() does). For the cold paths.
-    template <typename Change, typename TakeOut>
-    [[nodiscard]] bool alone(Change&& change, std::size_t most, TakeOut&& takeOut) {
+    // takes out up to `most` items that were left meanwhile (running `finish` once per turn that
+    // consumed items, and returning false when it reached `most` with more left, just as
+    // takeTurn() does). For the cold paths and background service threads.
+    template <typename Change, typename TakeOut, typename Finish>
+    [[nodiscard]] bool alone(Change&& change, std::size_t most, TakeOut&& takeOut,
+                             Finish&& finish) {
         while (taken_.exchange(true, std::memory_order_acq_rel)) { std::this_thread::yield(); }
         change(ring_);
         taken_.exchange(false, std::memory_order_acq_rel);
         if (ring_.empty()) { return true; }
-        return takeTurn(most, std::forward<TakeOut>(takeOut));
+        return takeTurn(most, std::forward<TakeOut>(takeOut), std::forward<Finish>(finish));
+    }
+
+    template <typename Change, typename TakeOut>
+    [[nodiscard]] bool alone(Change&& change, std::size_t most, TakeOut&& takeOut) {
+        return alone(std::forward<Change>(change), most, std::forward<TakeOut>(takeOut),
+                     []() noexcept {});
     }
 
   private:

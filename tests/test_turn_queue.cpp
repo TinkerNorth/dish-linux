@@ -316,3 +316,53 @@ TEST_CASE("nothing is left lying once every call has returned", "[turn-queue]") 
     CHECK(threads.roundsWithAnItemLeft() == 0);
     CHECK(threads.eachInItsOwnOrder());
 }
+
+TEST_CASE("takeTurn calls finish once per acquired batch that consumed items", "[turn-queue]") {
+    Queue queue;
+    int flushes = 0;
+    std::vector<int> out;
+
+    // Empty ring: finish is not invoked.
+    CHECK(queue.takeTurn(kNoLimit, into(out), [&flushes]() noexcept { ++flushes; }));
+    CHECK(flushes == 0);
+    CHECK(out.empty());
+
+    // Batch of 5 items coalesces into exactly one finish call.
+    for (int i = 1; i <= 5; ++i) { REQUIRE(queue.leave(writing(i))); }
+    CHECK(queue.takeTurn(kNoLimit, into(out), [&flushes]() noexcept { ++flushes; }));
+    CHECK(flushes == 1);
+    CHECK(out == std::vector<int>{1, 2, 3, 4, 5});
+}
+
+TEST_CASE("takeTurn accounts weighted items against the turn bound", "[turn-queue]") {
+    Queue queue;
+    // Negative values represent a 2-packet atomic command (like Moonlight Replug).
+    REQUIRE(queue.leave(writing(1)));
+    REQUIRE(queue.leave(writing(-2)));
+    REQUIRE(queue.leave(writing(3)));
+    REQUIRE(queue.leave(writing(4)));
+
+    std::vector<int> out;
+    int flushes = 0;
+    // Bound of 3: item 1 (weight 1 -> total 1) + item -2 (weight 2 -> total 3) stops at 3,
+    // flushes once, and reports that items 3 and 4 remain.
+    CHECK_FALSE(queue.takeTurn(
+        3,
+        [&out](const int& v) noexcept -> std::size_t {
+            out.push_back(v);
+            return v < 0 ? 2U : 1U;
+        },
+        [&flushes]() noexcept { ++flushes; }));
+    CHECK(flushes == 1);
+    CHECK(out == std::vector<int>{1, -2});
+
+    CHECK(queue.takeTurn(
+        3,
+        [&out](const int& v) noexcept -> std::size_t {
+            out.push_back(v);
+            return v < 0 ? 2U : 1U;
+        },
+        [&flushes]() noexcept { ++flushes; }));
+    CHECK(flushes == 2);
+    CHECK(out == std::vector<int>{1, -2, 3, 4});
+}

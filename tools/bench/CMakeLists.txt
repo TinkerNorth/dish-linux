@@ -12,7 +12,8 @@ endif()
 add_executable(${DISH_INPUT_PATH_BENCH} input_path_bench.cpp)
 target_include_directories(${DISH_INPUT_PATH_BENCH} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
-    ${PROJECT_SOURCE_DIR}/tests)
+    ${PROJECT_SOURCE_DIR}/tests
+    ${PROJECT_SOURCE_DIR}/third_party/enet/include)
 target_link_libraries(${DISH_INPUT_PATH_BENCH}
     PRIVATE
         dish_app_qml
