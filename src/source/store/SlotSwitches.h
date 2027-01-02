@@ -8,9 +8,7 @@
 
 #pragma once
 
-#include "source/store/AudioEnabledStore.h"
-#include "source/store/MotionEnabledStore.h"
-#include "source/store/RumbleEnabledStore.h"
+#include "source/store/SlotToggleStore.h"
 
 #include <string>
 

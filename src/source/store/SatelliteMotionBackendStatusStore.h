@@ -68,10 +68,11 @@ class SatelliteMotionBackendStatusStore
     // The status for a (connection, slot), or nullopt when none observed.
     std::optional<SatelliteMotionBackendStatus> statusFor(const std::string& connectionId,
                                                           const std::string& slotId) const {
-        const auto& snapshot = state().value();
-        const auto it = snapshot.find({connectionId, slotId});
-        if (it == snapshot.end()) { return std::nullopt; }
-        return it->second;
+        return state().read([&connectionId, &slotId](const SatelliteMotionBackendStatusMap& snap) {
+            const auto it = snap.find({connectionId, slotId});
+            return it == snap.end() ? std::nullopt
+                                    : std::optional<SatelliteMotionBackendStatus>(it->second);
+        });
     }
 
     // Record (overwrite) the status for a (connection, slot).

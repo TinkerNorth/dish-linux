@@ -4,7 +4,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import "../kit" as Kit
 import Dish.Chrome
 
@@ -41,42 +40,45 @@ Item {
         return false;
     }
 
-    Kit.ContextMenu {
+    Kit.DishContextMenu {
         id: cardContextMenu
         property var appData: ({})
 
-        MenuItem {
-            text: qsTranslate("AppLibraryPage", "Play")
-            onTriggered: dialogs.launchRequested(String(cardContextMenu.appData.appId || ""),
-                                                 String(cardContextMenu.appData.name || ""))
+        itemsProvider: function () {
+            const d = cardContextMenu.appData || ({});
+            const list = [
+                { id: "play", label: qsTranslate("AppLibraryPage", "Play"), group: 0, destructive: false },
+                { id: "settings", label: qsTranslate("AppLibraryPage", "Game settings"), group: 1, destructive: false },
+                {
+                    id: "favorite",
+                    label: Boolean(d.favorite)
+                           ? qsTranslate("AppLibraryPage", "Remove favorite")
+                           : qsTranslate("AppLibraryPage", "Add to favorites"),
+                    group: 1,
+                    destructive: false
+                }
+            ];
+            if (Boolean(d.running) && Boolean(d.closable)) {
+                list.push({ id: "close", label: qsTranslate("AppLibraryPage", "Close app"), group: 2, destructive: false });
+                list.push({ id: "forceClose", label: qsTranslate("AppLibraryPage", "Force close"), group: 2, destructive: true });
+            }
+            return list;
         }
-        MenuItem {
-            text: qsTranslate("AppLibraryPage", "Game settings")
-            onTriggered: dialogs.detailRequested(String(cardContextMenu.appData.appId || ""))
-        }
-        MenuItem {
-            text: Boolean(cardContextMenu.appData.favorite)
-                  ? qsTranslate("AppLibraryPage", "Remove favorite")
-                  : qsTranslate("AppLibraryPage", "Add to favorites")
-            onTriggered: dialogs.favoriteToggled(String(cardContextMenu.appData.appId || ""))
-        }
-        MenuItem {
-            visible: Boolean(cardContextMenu.appData.running)
-                     && Boolean(cardContextMenu.appData.closable)
-            height: visible ? implicitHeight : 0
-            text: qsTranslate("AppLibraryPage", "Close app")
-            onTriggered: dialogs.closeConfirmRequested(
-                String(cardContextMenu.appData.appId || ""),
-                String(cardContextMenu.appData.name || ""))
-        }
-        MenuItem {
-            visible: Boolean(cardContextMenu.appData.running)
-                     && Boolean(cardContextMenu.appData.closable)
-            height: visible ? implicitHeight : 0
-            text: qsTranslate("AppLibraryPage", "Force close")
-            onTriggered: dialogs.forceCloseConfirmRequested(
-                String(cardContextMenu.appData.appId || ""),
-                String(cardContextMenu.appData.name || ""))
+
+        onActionTriggered: function (actionId) {
+            const d = cardContextMenu.appData || ({});
+            const aid = String(d.appId || "");
+            const name = String(d.name || "");
+            if (actionId === "play")
+                dialogs.launchRequested(aid, name);
+            else if (actionId === "settings")
+                dialogs.detailRequested(aid);
+            else if (actionId === "favorite")
+                dialogs.favoriteToggled(aid);
+            else if (actionId === "close")
+                dialogs.closeConfirmRequested(aid, name);
+            else if (actionId === "forceClose")
+                dialogs.forceCloseConfirmRequested(aid, name);
         }
     }
 

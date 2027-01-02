@@ -36,9 +36,9 @@ pixels, and a token defined in terms of itself is not a token.
 
 **qmllint.** The module declares `DEPENDENCIES QtQuick Dish.Kit.Face`, so `Theme`'s `QColor`
 properties and `Face.*` components resolve statically and `unresolved-type` is a real error again. Keep
-QML warning-clean: every category gates CI at its default level, nothing is
-downgraded, so `missing-property`, `unused-imports`, `unresolved-type` and
-`unqualified` are all errors. A file that reads `App`, `Theme` or `Tokens` has
+QML warning-clean: `scripts/check-qml.sh` enforces `qmllint --max-warnings 0` with every category at
+its default level, nothing downgraded, so `missing-property`, `unused-imports`, `unresolved-type` and
+`unqualified` all fail CI. A file that reads `App`, `Theme` or `Tokens` has
 to `import Dish.Chrome`; see [`QML_CONTRACT.md`](QML_CONTRACT.md).
 
 ## Library rules
@@ -84,6 +84,10 @@ Components live in `src/qml/kit/`.
 | Component | Base | Key API |
 |---|---|---|
 | `DishButton` | `Button` | `variant: Primary \| Outline \| Destructive` (default `Outline`), `size: Normal \| Small`. The one button type; new code uses this. |
+| `DarkCinemaButton` | `AbstractButton` | Unified dark-cinema chip/key/ghost button (`surface: "chip" \| "filled" \| "key" \| "ghost"`, `active`, `destructive`, `shortcutHint`, `radioRole`) for Play overlays, drawers, status banners, and on-screen keyboard. |
+| `DashedFrame` | `Shape` | Qt 6.7-compatible GPU-rendered rounded dashed/solid border (`PathLine` + `PathArc`, `QtQuick.Shapes`). |
+| `DishContextMenu` | `Item` | Lazy-loaded (`Loader`) card context menu with native `MenuSeparator` group dividers, `items` / `itemsProvider`, `popup()` / `popupAt()`, and `actionTriggered(actionId)`. |
+| `PlaySideDrawer` | `Popup` | Modal dark-cinema drawer (`modal`, `dim`, `focus`, `Popup.NoAutoClose`, `dockBottom`, `Overlay.onReleased`, Qt 6.7-safe) shared by Play drawers and `OnScreenKeyboard`. |
 | `KitButton` | `DishButton` | Alias for `variant: Primary`, kept so existing call sites keep working. |
 | `OutlineButton` | `DishButton` | Alias for `variant: Outline`. |
 | `RowButton` | `AbstractButton` | `title`, `subtitle`. A full-width, focusable, keyboard-activatable list row. Donation rails and license rows are these, never cursor-pointer divs. |

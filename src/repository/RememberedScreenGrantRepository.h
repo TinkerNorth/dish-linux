@@ -23,7 +23,8 @@ namespace dish::repository {
 class RememberedScreenGrantRepository
     : public arch::KeyedRepository<QString, models::RememberedScreenGrant> {
   public:
-    explicit RememberedScreenGrantRepository(std::shared_ptr<QSettings> settings = nullptr);
+    explicit RememberedScreenGrantRepository(std::shared_ptr<QSettings> settings = nullptr,
+                                             bool mixedStanding = false);
 
     QString keyOf(const models::RememberedScreenGrant& value) const override { return value.id; }
 
@@ -41,6 +42,7 @@ class RememberedScreenGrantRepository
     void writeEntries(const QMap<QString, models::RememberedScreenGrant>& entries);
 
     std::shared_ptr<QSettings> settings_;
+    bool mixedStanding_ = false;
     mutable std::mutex mutex_;
 };
 

@@ -74,6 +74,7 @@ no keyring is present.
 | `moonlight_binding_list` | JSON array of standing Moonlight controller bindings (pad identity, host id, emulated controller type) | Restoring your controller-to-host bindings across restarts |
 | `moonlight_identity_cert`, `moonlight_identity_key`, `moonlight_identity_uniqueid` | **This install's Moonlight client identity: a self-signed certificate, its private key, and a random client id** | Proving to a Moonlight host that this is the machine it paired with. Secret material, like the pairing key above. Sent **only** to Moonlight hosts you pair with, never to us. |
 | `deviceId` | A random UUID generated on first run, with the dashes stripped | A stable per-install identifier the satellite uses to recognise this client across restarts and IP changes. It is sent **only** to satellites you pair with, never to us. |
+| `install_machine_anchor` | A 64-character keyed HMAC-SHA256 tag derived locally from `/etc/machine-id` (or `/var/lib/dbus/machine-id`) and `deviceId` | Detecting when `~/.config/com.tinkernorth.Dish/dish.conf` has been copied or restored onto a different Linux PC so Dish rotates `deviceId` and clears copied pairing secrets rather than sharing one identity across two machines. The raw machine id is never stored, logged, or sent over any network. |
 | `deadzone:<deviceId>` | Per-controller stick and trigger deadzone profile | Restoring your calibration |
 | `motion_preferences`, `rumble_preferences`, `mic_preferences`, `speaker_preferences`, `touchpad_mode_preferences`, `trackpad_pick_preferences` | Per-slot or per-PC motion, rumble, controller audio, touchpad routing, and Steam trackpad preferences | Restoring your controller setup |
 | `controller_type_memory` | Per-PC / per-slot remembered emulated controller type picks | Restoring which virtual controller type each pad emulates |
@@ -131,7 +132,10 @@ send is kept under `~/.local/share/TinkerNorth/Dish/diagnostics/` until you
 delete it (section 2.6).
 
 The app also **reads** (never writes) the XDG desktop portals for your
-light/dark preference and your reduced-motion preference, and reads
+light/dark preference and your reduced-motion preference, reads
+`/etc/machine-id` (falling back to `/var/lib/dbus/machine-id`) locally in
+memory solely to verify `install_machine_anchor` (never storing, logging, or
+transmitting the raw machine id), and reads
 `/sys/class/bluetooth` and BlueZ over the system bus to tell "no Bluetooth
 adapter" from "adapter switched off", and, for a Bluetooth controller in a
 diagnostics file, to ask BlueZ which HID service the paired controller lists
@@ -581,6 +585,7 @@ do, so this is the equivalent list of what the app touches.
 | `org.mpris.MediaPlayer2.dish` on the session bus (MPRIS2) | Registered exclusively while playing a paired PC's sound alone (*Sound here* with no picture showing here) so desktop media controls and lock screens can pause or resume it. Publishes only generic title `PC sound` and artist `Dish` — never your PC's name. |
 | `org.freedesktop.ScreenSaver.Inhibit` on the session bus | Preventing sleep while a controller is actively streaming (when enabled) or while the dedicated Play window is actively visible and receiving changing pictures (lapses after 10 minutes of a still picture, suspends when minimized, and is never held for sound alone). Released when streaming and viewing stop. |
 | XDG desktop portals (appearance, settings) | Following your light/dark and reduced-motion preferences. Read only. |
+| `/etc/machine-id` (fallback `/var/lib/dbus/machine-id`) | Read locally in memory solely to verify `install_machine_anchor` so a copied config file rotates its `deviceId` and clears copied pairing secrets. Read only; the raw machine id is never stored, logged, or sent on any network (section 2.1). |
 | `/sys/class/bluetooth` and BlueZ on the system bus | Telling "no Bluetooth adapter" from "adapter switched off" in the setup wizard, and asking which HID service (classic HID or HID over GATT) a paired Bluetooth controller lists, for a diagnostics file (section 2.6). Read only. |
 | sysfs reads for a diagnostics file | This PC's model (`/sys/class/dmi/id`), its battery (`/sys/class/power_supply`), its thermal state (`/sys/class/thermal`) and power profile (`/sys/firmware/acpi/platform_profile`), whether it has a USB host controller (`/sys/bus/usb/devices`), and for each controller its USB descriptors (`descriptors`), release number and strings, and its HID report descriptor (`report_descriptor`). Read only, and only into the file described in section 2.6. |
 | Running `xdg-email`, opening a `mailto:` link and a folder | Handing a diagnostics file to your own mail app, and showing the folder that holds it, only when you click *Continue in your mail app* or *Save diagnostics* (section 2.6). The folder and the link open through your desktop's default handler (`xdg-open`, or the desktop portal in the Flatpak). |

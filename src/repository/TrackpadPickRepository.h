@@ -18,9 +18,9 @@
 #include "architecture/Repository.h"
 #include "core/reducer/TrackpadPickResolve.h"
 #include "repository/AppSettings.h"
+#include "repository/QSettingsJsonRows.h"
 
 #include <QJsonArray>
-#include <QJsonDocument>
 #include <QJsonObject>
 #include <QSettings>
 #include <QString>
@@ -56,6 +56,11 @@ class TrackpadPickRepository : public arch::KeyedRepository<QString, TrackpadPic
         : settings_(settings ? std::move(settings) : std::shared_ptr<QSettings>(makeSettings())) {}
 
     QString keyOf(const TrackpadPickPreference& value) const override { return value.slotId; }
+
+    bool isCorrupt() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return loadJsonArray(*settings_, QLatin1String(kTrackpadPickListKey)).isCorrupt();
+    }
 
     std::optional<TrackpadPickPreference> get(const QString& slotId) const override {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -117,14 +122,10 @@ class TrackpadPickRepository : public arch::KeyedRepository<QString, TrackpadPic
     // Both assume mutex_ is held. Returns std::nullopt on unreadable store or corrupt JSON so
     // writes refuse to overwrite the on-disk blob.
     std::optional<std::vector<Row>> readRows() const {
-        if (settings_->status() != QSettings::NoError) { return std::nullopt; }
-        const auto raw = settings_->value(QLatin1String(kTrackpadPickListKey)).toByteArray();
-        if (raw.isEmpty()) { return std::vector<Row>{}; }
-        QJsonParseError err{};
-        const auto doc = QJsonDocument::fromJson(raw, &err);
-        if (err.error != QJsonParseError::NoError || !doc.isArray()) { return std::nullopt; }
+        const auto loaded = loadJsonArray(*settings_, QLatin1String(kTrackpadPickListKey));
+        if (loaded.isCorrupt()) { return std::nullopt; }
         std::vector<Row> out;
-        for (const auto& v : doc.array()) {
+        for (const auto& v : loaded.array) {
             if (!v.isObject()) { continue; }
             const auto obj = v.toObject();
             const QString key = obj.value(QLatin1String("k")).toString();
@@ -145,8 +146,7 @@ class TrackpadPickRepository : public arch::KeyedRepository<QString, TrackpadPic
                                    {QLatin1String("slot"), r.value.slotId},
                                    {QLatin1String("pick"), r.value.pick}});
         }
-        settings_->setValue(QLatin1String(kTrackpadPickListKey), QJsonDocument(arr).toJson());
-        settings_->sync();
+        writeJsonArray(*settings_, QLatin1String(kTrackpadPickListKey), arr);
     }
 
     std::shared_ptr<QSettings> settings_;

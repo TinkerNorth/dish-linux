@@ -8,7 +8,6 @@
 
 #include <QSet>
 #include <QStringList>
-#include <QUuid>
 #include <utility>
 
 namespace dish::repository {
@@ -27,10 +26,12 @@ bool isBlank(const QString& s) { return s.trimmed().isEmpty(); }
 // Idempotent: skips once the new keys exist.
 void migrateLegacyNamespaces(QSettings& settings) {
     if (settings.status() != QSettings::NoError) { return; }
+    bool changed = false;
     if (!settings.contains(QLatin1String(keys::kSatelliteListKey)) &&
         settings.contains(QLatin1String(keys::kLegacyWifiListKey))) {
         settings.setValue(QLatin1String(keys::kSatelliteListKey),
                           settings.value(QLatin1String(keys::kLegacyWifiListKey)));
+        changed = true;
     }
     const QString legacyPrefix = QLatin1String(keys::kLegacySharedKeyPrefix);
     QStringList legacyKeys;
@@ -46,40 +47,39 @@ void migrateLegacyNamespaces(QSettings& settings) {
         // to the keyring it is the difference between a secret leaving the disk
         // and a forgotten second copy of it staying there forever.
         settings.remove(legacyKey);
+        changed = true;
     }
-    settings.sync();
+    if (changed) { settings.sync(); }
 }
 
 } // namespace
 
 ConnectionStore::ConnectionStore(std::shared_ptr<QSettings> settings,
-                                 std::shared_ptr<SecretStorePort> secrets)
-    : settings_(settings ? std::move(settings) : repository::makeSettings()), satellites_(nullptr),
-      keys_(nullptr), pins_(nullptr), screenGrants_(nullptr) {
-    migrateLegacyNamespaces(*settings_);
+                                 std::shared_ptr<SecretStorePort> secrets,
+                                 std::shared_ptr<IMachineAnchorPort> machineAnchor)
+    : settings_(settings ? std::move(settings) : repository::makeSettings()),
+      installIdentity_(
+          std::make_unique<InstallIdentity>(settings_, secrets, std::move(machineAnchor))),
+      satellites_(nullptr), keys_(nullptr), pins_(nullptr), screenGrants_(nullptr) {
+    const InstallSettleResult settled = installIdentity_->settle();
+    const bool allowLegacyMigration =
+        settled.standing == InstallStanding::Own && !installIdentity_->isDeferringPersistence() &&
+        (settled.verdict == reducer::InstallIdentityVerdict::Keep ||
+         settled.verdict == reducer::InstallIdentityVerdict::Adopt ||
+         settled.verdict == reducer::InstallIdentityVerdict::FirstRun);
+    if (allowLegacyMigration) { migrateLegacyNamespaces(*settings_); }
+
+    const bool mixed = settled.standing == InstallStanding::Mixed;
+    auto effectiveSecrets =
+        InstallIdentity::effectiveSecretStore(settled.standing, std::move(secrets));
     satellites_ = std::make_unique<RememberedSatelliteRepository>(settings_);
-    keys_ = std::make_unique<SatelliteSharedKeyRepository>(settings_, std::move(secrets));
+    keys_ = std::make_unique<SatelliteSharedKeyRepository>(settings_, std::move(effectiveSecrets),
+                                                           mixed);
     pins_ = std::make_unique<SatellitePinRepository>(settings_);
-    screenGrants_ = std::make_unique<RememberedScreenGrantRepository>(settings_);
+    screenGrants_ = std::make_unique<RememberedScreenGrantRepository>(settings_, mixed);
 }
 
-QString ConnectionStore::getOrCreateDeviceId() {
-    // Non-const on purpose: const blocks the implicit move on the return below
-    // and costs a QString copy on the common hit path.
-    if (settings_->status() != QSettings::NoError) {
-        // Never overwrite an unreadable settings file with a newly minted device id.
-        return QUuid::createUuid()
-            .toString(QUuid::WithoutBraces)
-            .remove(QLatin1Char('-'))
-            .toLower();
-    }
-    auto existing = settings_->value(QLatin1String(keys::kDeviceIdKey)).toString();
-    if (!existing.isEmpty()) { return existing; }
-    const auto fresh =
-        QUuid::createUuid().toString(QUuid::WithoutBraces).remove(QLatin1Char('-')).toLower();
-    settings_->setValue(QLatin1String(keys::kDeviceIdKey), fresh);
-    return fresh;
-}
+QString ConnectionStore::getOrCreateDeviceId() { return installIdentity_->deviceId(); }
 
 QList<models::RememberedWifi> ConnectionStore::remembered() const {
     const auto all = satellites_->all();
@@ -341,16 +341,22 @@ void ConnectionStore::forgetSatellite(const QString& id, bool preservePin) {
 }
 
 std::optional<QString> ConnectionStore::satelliteSharedKey(const QString& id) const {
+    if (installIdentity_->isMixedStanding()) { return std::nullopt; }
     return keys_->get(id);
 }
 
 void ConnectionStore::setSatelliteSharedKey(const QString& id, const QString& keyHex) {
+    if (installIdentity_->isMixedStanding()) { return; }
     keys_->put(id, keyHex);
 }
 
-void ConnectionStore::refuseSatelliteSharedKey(const QString& id) { keys_->refuse(id); }
+void ConnectionStore::refuseSatelliteSharedKey(const QString& id) {
+    if (installIdentity_->isMixedStanding()) { return; }
+    keys_->refuse(id);
+}
 
 bool ConnectionStore::isSatelliteSharedKeyRefused(const QString& id) const {
+    if (installIdentity_->isMixedStanding()) { return false; }
     return keys_->isRefused(id);
 }
 

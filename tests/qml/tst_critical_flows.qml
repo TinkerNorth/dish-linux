@@ -48,7 +48,7 @@ Item {
                     return hit;
             }
         }
-        const singles = [item.contentItem, item.currentItem, item.header, item.footer];
+        const singles = [item.contentItem, item.background, item.item, item.currentItem, item.header, item.footer];
         for (let s = 0; s < singles.length; ++s) {
             if (singles[s] && singles[s] !== item) {
                 const hit = findObject(singles[s], name, seen);
@@ -107,8 +107,27 @@ Item {
 
     Component {
         id: oskComponent
-        OnScreenKeyboard {
-            anchors.fill: parent
+        OnScreenKeyboard {}
+    }
+
+    Component {
+        id: contextMenuComponent
+        Kit.DishContextMenu {
+            items: [
+                { id: "open", label: "Open", group: 0, destructive: false },
+                { id: "edit", label: "Edit binding", group: 1, destructive: false },
+                { id: "unbind", label: "Unbind", group: 2, destructive: true }
+            ]
+        }
+    }
+
+    Component {
+        id: actionCardComponent
+        Kit.ActionCard {
+            width: 320
+            title: "Add a controller"
+            subtitle: "Connect a controller to begin"
+            showPlus: true
         }
     }
 
@@ -638,11 +657,80 @@ Item {
             //    Theme.playPillKeySurface stays dark cinema even in Light appearance!
             App.testSetLightAppearance(true);
             Theme.refresh();
-            const osk = createTemporaryObject(oskComponent, root);
+            const osk = createTemporaryObject(oskComponent, root, { keyboardOpen: true });
             verify(osk !== null);
+            tryVerify(function () { return osk.opened; });
             verify(Theme.playPillKeySurface.r < 0.25 && Theme.playPillKeySurface.g < 0.25);
+            osk.keyboardOpen = false;
+            tryVerify(function () { return !osk.visible; });
             App.testSetLightAppearance(false);
             Theme.refresh();
+        }
+
+        function test_wave_b2_play_side_drawer_scrim_escape_context_menu_shapes_and_brand_provider() {
+            // 1. PlaySideDrawer scrim click (Overlay.onReleased) and Escape key.
+            App.testOpenPlayWindow("steam:1091500", "Cyberpunk 2077", false);
+            const inlineHost = createTemporaryObject(playHostComponent, root);
+            verify(inlineHost !== null);
+            waitForRendering(inlineHost);
+
+            App.play.overlay.summonOverlay("");
+            App.play.overlay.openSubDrawer("videoStream", "videoBtn");
+            compare(App.play.overlay.activeSubDrawer, "videoStream");
+            const drawerPanel = root.findObject(inlineHost, "playQuickSettingsPanel");
+            verify(drawerPanel !== null);
+            tryVerify(function () { return drawerPanel.visible; });
+
+            const scrim = root.findObject(root.Window.window.Overlay.overlay, "playSubDrawerScrim");
+            verify(scrim !== null);
+            mouseClick(scrim, 24, 24);
+            tryVerify(function () { return App.play.overlay.activeSubDrawer === "none"; });
+            compare(App.play.overlay.commandOverlayOpen, true);
+
+            // Re-open audio drawer and dismiss via Escape inside Popup FocusScope.
+            App.play.overlay.openSubDrawer("audioStream", "soundBtn");
+            compare(App.play.overlay.activeSubDrawer, "audioStream");
+            const audioPanel = root.findObject(inlineHost, "playAudioStreamPanel");
+            verify(audioPanel !== null);
+            tryVerify(function () { return audioPanel.visible; });
+            keyClick(Qt.Key_Escape);
+            tryVerify(function () { return App.play.overlay.activeSubDrawer === "none"; });
+            compare(App.play.overlay.commandOverlayOpen, true);
+            App.play.overlay.dismissAll(false);
+
+            // 2. DishContextMenu lazy instantiation + native MenuSeparator + dispatch.
+            const menu = createTemporaryObject(contextMenuComponent, root);
+            verify(menu !== null);
+            compare(root.findObject(menu, "dishContextMenuPopup"), null);
+            let triggeredAction = "";
+            menu.actionTriggered.connect(function (actionId) { triggeredAction = actionId; });
+            verify(menu.popupAt(root, 40, 40));
+            const popup = root.findObject(menu, "dishContextMenuPopup");
+            verify(popup !== null);
+            tryVerify(function () { return popup.opened; });
+            // 3 items + 2 group separators = 5 menu entries.
+            compare(popup.count, 5);
+            verify(popup.itemAt(1) instanceof MenuSeparator);
+            verify(popup.itemAt(3) instanceof MenuSeparator);
+            popup.itemAt(4).triggered();
+            compare(triggeredAction, "unbind");
+            menu.close();
+
+            // 3. ActionCard with QtQuick.Shapes DashedFrame renders cleanly without Canvas.
+            const actionCard = createTemporaryObject(actionCardComponent, root);
+            verify(actionCard !== null);
+            waitForRendering(actionCard);
+            verify(actionCard.width === 320);
+
+            // 4. H08 BrandGlyphImageProvider: async loading, cache hit, 512px clamp, traversal reject.
+            const probe = App.testVerifyBrandGlyphProvider();
+            compare(probe.asyncFlag, true);
+            compare(probe.validOk, true);
+            compare(probe.cachedOk, true);
+            compare(probe.clampedWidth, probe.maxExtent);
+            compare(probe.clampedHeight, probe.maxExtent);
+            compare(probe.rejectsTraversal, true);
+            compare(probe.rejectsMissing, true);
         }
 
         function test_pc_card_d116_waking_p31() {

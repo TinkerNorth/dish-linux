@@ -4,10 +4,9 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
-import Dish.Kit.Face as Face
+import "kit" as Kit
 
 ColumnLayout {
     id: ctrl
@@ -31,55 +30,6 @@ ColumnLayout {
     signal settingUpdated(var patch)
 
     spacing: Tokens.s4
-
-    component AudioControlPill: AbstractButton {
-        id: pill
-        property bool activeState: false
-
-        leftPadding: Tokens.s4
-        rightPadding: Tokens.s4
-        topPadding: Tokens.s2
-        bottomPadding: Tokens.s2
-        implicitHeight: Math.max(Tokens.minTouch,
-                                 pillText.implicitHeight + pill.topPadding + pill.bottomPadding)
-        hoverEnabled: true
-        focusPolicy: Qt.StrongFocus
-        opacity: pill.enabled ? 1.0 : Tokens.disabledOpacity
-
-        Accessible.role: Accessible.RadioButton
-        Accessible.name: pill.text
-        Accessible.checkable: true
-        Accessible.checked: pill.activeState
-
-        background: Item {
-            Rectangle {
-                anchors.fill: parent
-                radius: Tokens.radiusButton
-                color: pill.activeState ? Theme.playPillActiveFill
-                     : pill.hovered ? Theme.playPillHover
-                     : "transparent"
-                border.width: 1
-                border.color: pill.activeState ? Theme.playPillPrimary : Theme.playPillBorder
-            }
-            Face.FocusFace {
-                active: pill.visualFocus
-                cornerRadius: Tokens.radiusButton
-                ringColor: Theme.playPillPrimary
-            }
-        }
-
-        contentItem: Text {
-            id: pillText
-            text: pill.text
-            font.pixelSize: Tokens.textDetail
-            font.weight: pill.activeState ? Font.DemiBold : Font.Normal
-            color: !pill.enabled ? Theme.playPillDisabled
-                 : pill.activeState ? Theme.playPillPrimary
-                 : Theme.playPillText
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
-    }
 
     // OS-neutral capturedChannels mismatch notice
     Rectangle {
@@ -109,10 +59,10 @@ ColumnLayout {
                 Layout.fillWidth: true
             }
 
-            AudioControlPill {
+            Kit.DarkCinemaButton {
                 visible: !ctrl.soundStrategyLockedByHost
                 text: qsTranslate("PlayAudioStreamDrawer", "Switch to Virtual sound")
-                activeState: true
+                active: true
                 onClicked: ctrl.settingUpdated({ soundStrategy: "virtual_sink" })
             }
         }
@@ -129,11 +79,11 @@ ColumnLayout {
             font.weight: Font.DemiBold
             color: Theme.playPillText
         }
-        AudioControlPill {
+        Kit.DarkCinemaButton {
             objectName: "audioStreamBringSoundHereButton"
             visible: ctrl.soundElsewhere
             text: qsTranslate("PlayAudioStreamDrawer", "Bring sound here")
-            activeState: true
+            active: true
             onClicked: {
                 if (ctrl.pcId.length > 0)
                     App.play.setScreenSoundRoute(ctrl.pcId, "with_stream");
@@ -142,14 +92,15 @@ ColumnLayout {
         Flow {
             Layout.fillWidth: true
             spacing: Tokens.s2
-            AudioControlPill {
+            Kit.DarkCinemaButton {
                 objectName: "audioStreamRouteDeviceOnly"
+                radioRole: true
                 text: qsTranslate("PlayAudioStreamDrawer", "This device only")
                 enabled: ctrl.hostSoundSupported
-                activeState: (ctrl.audioRoute === "with_stream"
-                              || ctrl.audioRoute === "device_only"
-                              || ctrl.audioRoute === "picture")
-                             && ctrl.selectedSoundStrategy !== "loopback_shared"
+                active: (ctrl.audioRoute === "with_stream"
+                         || ctrl.audioRoute === "device_only"
+                         || ctrl.audioRoute === "picture")
+                        && ctrl.selectedSoundStrategy !== "loopback_shared"
                 onClicked: {
                     if (ctrl.pcId.length > 0)
                         App.play.setScreenSoundRoute(ctrl.pcId, "with_stream");
@@ -158,14 +109,15 @@ ColumnLayout {
                         ctrl.settingUpdated({ soundStrategy: "virtual_sink" });
                 }
             }
-            AudioControlPill {
+            Kit.DarkCinemaButton {
                 objectName: "audioStreamRouteBoth"
+                radioRole: true
                 text: qsTranslate("PlayAudioStreamDrawer", "Here + PC speakers")
                 enabled: ctrl.hostSoundSupported && !ctrl.soundStrategyLockedByHost
-                activeState: ctrl.audioRoute === "both"
-                             || ((ctrl.audioRoute === "with_stream"
-                                  || ctrl.audioRoute === "picture")
-                                 && ctrl.selectedSoundStrategy === "loopback_shared")
+                active: ctrl.audioRoute === "both"
+                        || ((ctrl.audioRoute === "with_stream"
+                             || ctrl.audioRoute === "picture")
+                            && ctrl.selectedSoundStrategy === "loopback_shared")
                 onClicked: {
                     if (ctrl.pcId.length > 0)
                         App.play.setScreenSoundRoute(ctrl.pcId, "both");
@@ -173,21 +125,23 @@ ColumnLayout {
                         ctrl.settingUpdated({ soundStrategy: "loopback_shared" });
                 }
             }
-            AudioControlPill {
+            Kit.DarkCinemaButton {
                 objectName: "audioStreamRoutePcOnly"
+                radioRole: true
                 text: qsTranslate("PlayAudioStreamDrawer", "PC speakers only")
                 enabled: ctrl.hostSoundSupported
-                activeState: ctrl.audioRoute === "pc_only"
+                active: ctrl.audioRoute === "pc_only"
                 onClicked: {
                     if (ctrl.pcId.length > 0)
                         App.play.setScreenSoundRoute(ctrl.pcId, "pc_only");
                 }
             }
-            AudioControlPill {
+            Kit.DarkCinemaButton {
                 objectName: "audioStreamRouteOff"
+                radioRole: true
                 text: qsTranslate("PlayAudioStreamDrawer", "Off")
                 enabled: ctrl.hostSoundSupported
-                activeState: ctrl.audioRoute === "off" || ctrl.audioRoute === "none"
+                active: ctrl.audioRoute === "off" || ctrl.audioRoute === "none"
                 onClicked: {
                     if (ctrl.pcId.length > 0)
                         App.play.setScreenSoundRoute(ctrl.pcId, "off");
@@ -209,21 +163,23 @@ ColumnLayout {
         Flow {
             Layout.fillWidth: true
             spacing: Tokens.s2
-            AudioControlPill {
+            Kit.DarkCinemaButton {
                 objectName: "audioStreamLocalActive"
+                radioRole: true
                 text: qsTranslate("PlayAudioStreamDrawer", "Active")
                 enabled: ctrl.audioReceiving
-                activeState: !ctrl.userLocalSoundMuted
+                active: !ctrl.userLocalSoundMuted
                 onClicked: {
                     if (ctrl.pcId.length > 0)
                         App.play.setScreenSoundLocalMuted(ctrl.pcId, false);
                 }
             }
-            AudioControlPill {
+            Kit.DarkCinemaButton {
                 objectName: "audioStreamLocalMuted"
+                radioRole: true
                 text: qsTranslate("PlayAudioStreamDrawer", "Muted locally")
                 enabled: ctrl.audioReceiving
-                activeState: ctrl.userLocalSoundMuted
+                active: ctrl.userLocalSoundMuted
                 onClicked: {
                     if (ctrl.pcId.length > 0)
                         App.play.setScreenSoundLocalMuted(ctrl.pcId, true);
@@ -261,28 +217,32 @@ ColumnLayout {
         Flow {
             Layout.fillWidth: true
             spacing: Tokens.s2
-            AudioControlPill {
+            Kit.DarkCinemaButton {
+                radioRole: true
                 text: qsTranslate("PlayAudioStreamDrawer", "Auto")
                 enabled: ctrl.hostSoundSupported
-                activeState: ctrl.selectedAudioChannels === 0
+                active: ctrl.selectedAudioChannels === 0
                 onClicked: ctrl.settingUpdated({ audioChannels: 0 })
             }
-            AudioControlPill {
+            Kit.DarkCinemaButton {
+                radioRole: true
                 text: qsTranslate("PlayAudioStreamDrawer", "Stereo")
                 enabled: ctrl.hostSoundSupported
-                activeState: ctrl.selectedAudioChannels === 2
+                active: ctrl.selectedAudioChannels === 2
                 onClicked: ctrl.settingUpdated({ audioChannels: 2 })
             }
-            AudioControlPill {
+            Kit.DarkCinemaButton {
+                radioRole: true
                 text: qsTranslate("PlayAudioStreamDrawer", "5.1 surround")
                 enabled: ctrl.hostSoundSupported
-                activeState: ctrl.selectedAudioChannels === 6
+                active: ctrl.selectedAudioChannels === 6
                 onClicked: ctrl.settingUpdated({ audioChannels: 6 })
             }
-            AudioControlPill {
+            Kit.DarkCinemaButton {
+                radioRole: true
                 text: qsTranslate("PlayAudioStreamDrawer", "7.1 surround")
                 enabled: ctrl.hostSoundSupported
-                activeState: ctrl.selectedAudioChannels === 8
+                active: ctrl.selectedAudioChannels === 8
                 onClicked: ctrl.settingUpdated({ audioChannels: 8 })
             }
         }
@@ -321,22 +281,25 @@ ColumnLayout {
         Flow {
             Layout.fillWidth: true
             spacing: Tokens.s2
-            AudioControlPill {
+            Kit.DarkCinemaButton {
+                radioRole: true
                 text: qsTranslate("PlayAudioStreamDrawer", "Auto")
                 enabled: ctrl.hostSoundSupported && !ctrl.soundStrategyLockedByHost
-                activeState: ctrl.selectedSoundStrategy === "auto"
+                active: ctrl.selectedSoundStrategy === "auto"
                 onClicked: ctrl.settingUpdated({ soundStrategy: "auto" })
             }
-            AudioControlPill {
+            Kit.DarkCinemaButton {
+                radioRole: true
                 text: qsTranslate("PlayAudioStreamDrawer", "Virtual")
                 enabled: ctrl.hostSoundSupported && !ctrl.soundStrategyLockedByHost
-                activeState: ctrl.selectedSoundStrategy === "virtual_sink"
+                active: ctrl.selectedSoundStrategy === "virtual_sink"
                 onClicked: ctrl.settingUpdated({ soundStrategy: "virtual_sink" })
             }
-            AudioControlPill {
+            Kit.DarkCinemaButton {
+                radioRole: true
                 text: qsTranslate("PlayAudioStreamDrawer", "Shared")
                 enabled: ctrl.hostSoundSupported && !ctrl.soundStrategyLockedByHost
-                activeState: ctrl.selectedSoundStrategy === "loopback_shared"
+                active: ctrl.selectedSoundStrategy === "loopback_shared"
                 onClicked: ctrl.settingUpdated({ soundStrategy: "loopback_shared" })
             }
         }

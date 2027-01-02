@@ -8,6 +8,7 @@
 #include "core/reducer/HandheldEnvironment.h"
 #include "repository/AppSettings.h"
 #include "source/screen/ScreenAudioOutput.h"
+#include "source/system/LinuxMachineAnchor.h"
 #include "source/usb/HidrawGateway.h"
 
 #include <QDateTime>
@@ -47,6 +48,7 @@ AppModel::Surroundings AppModel::Surroundings::ofThisPc() {
     s.backgroundPortal = std::make_unique<source::BackgroundPortal>();
     s.bluetoothRadio = std::make_unique<source::system::BluezRadioSource>(nullptr);
     s.displayTopology = std::make_unique<source::system::DisplayTopologySource>(nullptr);
+    s.machineAnchor = std::make_shared<source::system::LinuxMachineAnchor>();
     s.usb = [](const source::PriorityRequester* priority,
                const controllerdb::PadModelResolver& models) {
         return std::make_unique<source::usb::HidrawGateway>(models, priority);
@@ -56,7 +58,8 @@ AppModel::Surroundings AppModel::Surroundings::ofThisPc() {
 
 AppModel::AppModel(Surroundings surroundings, QObject* parent, PlatformHooks hooks)
     : QObject(parent), priorityBus_(std::move(surroundings.priorityBus)),
-      store_(std::make_unique<net::ConnectionStore>()),
+      store_(
+          std::make_unique<net::ConnectionStore>(nullptr, std::move(surroundings.machineAnchor))),
       featureSettings_(std::make_unique<FeatureSettings>(nullptr)),
       inhibitor_(std::move(surroundings.inhibitor)),
       themeController_(themeStore_.state(), std::move(hooks.detectSystemAppearance),
@@ -80,7 +83,8 @@ AppModel::AppModel(Surroundings surroundings, QObject* parent, PlatformHooks hoo
       bridge_(
           std::make_unique<input::SDLGamepadBridge>(&processor_, padModels_, &priority_, nullptr)),
       usbObserver_(this), moonlight_(std::make_unique<source::moon::MoonlightManager>(
-                              nullptr, nullptr, &priority_, std::move(surroundings.moonlightScan))),
+                              nullptr, nullptr, &priority_, std::move(surroundings.moonlightScan),
+                              store_->facade().installIdentity().isMixedStanding())),
       connections_(
           std::make_unique<composer::ConnectionCoordinator>(wifi_.get(), hub_.get(), nullptr)),
       diagnosticsRecorder_(connections_->connections(), &diagnosticsLog_, &wallClockMs),
@@ -203,7 +207,13 @@ AppModel::AppModel(Surroundings surroundings, QObject* parent, PlatformHooks hoo
     // them.
     QObject::connect(moonlight_.get(), &source::moon::MoonlightManager::pairingFinished, this,
                      [this](const QString& uuid, bool ok, const QString&) {
-                         if (!ok) { return; }
+                         if (!ok) {
+                             if (identityMixed()) {
+                                 emit errorMessage(util::localizedCopy(
+                                     util::CopyKey::InstallIdentityResetIncomplete));
+                             }
+                             return;
+                         }
                          for (const auto& slotId : moonlight_->boundSlots(uuid)) {
                              bindMoonlightSlot(slotId, uuid);
                          }

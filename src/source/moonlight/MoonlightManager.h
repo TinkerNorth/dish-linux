@@ -106,7 +106,8 @@ class MoonlightManager : public QObject {
     // `scan` replaces mDNS discovery in tests; empty runs MoonlightDiscovery::discover.
     explicit MoonlightManager(const std::shared_ptr<QSettings>& settings = nullptr,
                               QObject* parent = nullptr,
-                              const PriorityRequester* priority = nullptr, ScanFn scan = {});
+                              const PriorityRequester* priority = nullptr, ScanFn scan = {},
+                              bool mixedStanding = false);
     ~MoonlightManager() override;
 
     QList<MoonlightRow> rows() const;
@@ -395,6 +396,7 @@ class MoonlightManager : public QObject {
 
     QString deviceName_;
     bool identityReady_ = false;
+    bool mixedStanding_ = false;
 
     bool scanning_ = false;
     std::uint64_t discoveryGeneration_ = 0;

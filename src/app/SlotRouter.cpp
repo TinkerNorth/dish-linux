@@ -17,8 +17,7 @@
 #include "core/reducer/SlotPathFields.h"
 #include "core/reducer/TouchpadRouting.h"
 #include "source/audio/SpeakerPlayoutEngine.h"
-#include "source/store/MotionEnabledStore.h"
-#include "source/store/RumbleEnabledStore.h"
+#include "source/store/SlotToggleStore.h"
 
 #include <bit>
 #include <chrono>

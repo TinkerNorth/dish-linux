@@ -22,6 +22,9 @@ class SecretStorePort {
     virtual bool write(const QString& id, const QString& secretHex) = 0;
     virtual bool erase(const QString& id) = 0;
     [[nodiscard]] virtual std::vector<QString> ids() const = 0;
+    // Distinguishes a real empty keyring (empty vector) from a transient D-Bus
+    // or keyring query error (std::nullopt) so InstallIdentity stays X-15 safe.
+    [[nodiscard]] virtual std::optional<std::vector<QString>> tryIds() const { return ids(); }
 };
 
 } // namespace dish::repository

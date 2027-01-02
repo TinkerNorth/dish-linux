@@ -7,7 +7,8 @@
 
 namespace dish::net {
 
-ConnectionStore::ConnectionStore(std::unique_ptr<QSettings> settings) {
+ConnectionStore::ConnectionStore(std::unique_ptr<QSettings> settings,
+                                 std::shared_ptr<repository::IMachineAnchorPort> machineAnchor) {
     // An injected QSettings becomes the shared backing store for all three
     // repositories; otherwise the facade opens the app's own config file.
     std::shared_ptr<QSettings> shared =
@@ -20,7 +21,8 @@ ConnectionStore::ConnectionStore(std::unique_ptr<QSettings> settings) {
     std::shared_ptr<source::SecretServiceStore> secrets;
     if (!shared) { secrets = std::make_shared<source::SecretServiceStore>(); }
 
-    facade_ = std::make_unique<repository::ConnectionStore>(std::move(shared), std::move(secrets));
+    facade_ = std::make_unique<repository::ConnectionStore>(std::move(shared), std::move(secrets),
+                                                            std::move(machineAnchor));
 }
 
 } // namespace dish::net

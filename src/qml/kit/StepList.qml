@@ -13,6 +13,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Shapes
 import Dish.Chrome
 
 Column {
@@ -93,28 +94,42 @@ Column {
                     font.pixelSize: Tokens.textSummary
                 }
 
-                Canvas {
+                Shape {
                     id: ring
                     visible: stepRow.stepState === "active"
                     anchors.centerIn: parent
                     width: 12
                     height: 12
+                    antialiasing: true
+                    preferredRendererType: Shape.CurveRenderer
 
-                    onPaint: {
-                        const ctx = getContext("2d");
-                        ctx.reset();
-                        const r = width / 2 - 1;
-                        ctx.lineWidth = 2;
-                        const o = Theme.outline;
-                        ctx.strokeStyle = Qt.rgba(o.r, o.g, o.b, o.a);
-                        ctx.beginPath();
-                        ctx.arc(width / 2, height / 2, r, 0, Math.PI * 2);
-                        ctx.stroke();
-                        const p = Theme.primary;
-                        ctx.strokeStyle = Qt.rgba(p.r, p.g, p.b, p.a);
-                        ctx.beginPath();
-                        ctx.arc(width / 2, height / 2, r, -Math.PI / 2, 0);
-                        ctx.stroke();
+                    ShapePath {
+                        fillColor: "transparent"
+                        strokeColor: Theme.outline
+                        strokeWidth: 2
+                        PathAngleArc {
+                            centerX: ring.width / 2
+                            centerY: ring.height / 2
+                            radiusX: ring.width / 2 - 1
+                            radiusY: ring.height / 2 - 1
+                            startAngle: 0
+                            sweepAngle: 360
+                        }
+                    }
+
+                    ShapePath {
+                        fillColor: "transparent"
+                        strokeColor: Theme.primary
+                        strokeWidth: 2
+                        capStyle: ShapePath.RoundCap
+                        PathAngleArc {
+                            centerX: ring.width / 2
+                            centerY: ring.height / 2
+                            radiusX: ring.width / 2 - 1
+                            radiusY: ring.height / 2 - 1
+                            startAngle: -90
+                            sweepAngle: 90
+                        }
                     }
 
                     RotationAnimator on rotation {
@@ -123,11 +138,6 @@ Column {
                         from: 0
                         to: 360
                         duration: Tokens.durBusy
-                    }
-
-                    Connections {
-                        target: Theme
-                        function onPaletteChanged() { ring.requestPaint(); }
                     }
                 }
 

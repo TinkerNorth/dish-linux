@@ -27,8 +27,11 @@ inline constexpr const char* kSatelliteListKey = "satellite_list";
 // Per-device deadzone profiles: "deadzone:<deviceId>" -> {s,t} JSON.
 inline constexpr const char* kDeadzonePrefix = "deadzone:";
 
-// Stable per-install device id (machineId source for X-Device-Id). One owner.
+// Stable per-install device id (machineId source for X-Device-Id) and its
+// machine-bound HMAC anchor. Accessed solely by repository::InstallIdentity
+// (enforced by ARCH-12).
 inline constexpr const char* kDeviceIdKey = "deviceId";
+inline constexpr const char* kInstallAnchorKey = "install_machine_anchor";
 
 // The Moonlight client identity: one self-signed cert + key pair per install,
 // plus the uniqueid every GameStream HTTP call carries. Generated once;

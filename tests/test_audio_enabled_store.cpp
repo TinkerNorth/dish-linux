@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// MicEnabledStore / SpeakerEnabledStore (source/store/AudioEnabledStore.h): the
+// MicEnabledStore / SpeakerEnabledStore (source/store/SlotToggleStore.h): the
 // same behaviour contract as MotionEnabledStore, plus the pair's one load-
 // bearing difference — the defaults. Mic OFF is the privacy stance (capture is
 // opt-in per binding), speaker ON is the working default, and both are asserted
 // here so neither can be "tidied" into the other.
 
-#include "repository/AudioPreferenceRepository.h"
-#include "source/store/AudioEnabledStore.h"
+#include "repository/SlotToggleRepository.h"
+#include "source/store/SlotToggleStore.h"
 
 #include "QSettingsFixture.h"
 
@@ -16,17 +16,17 @@
 
 #include <memory>
 
-using dish::repository::AudioPreference;
-using dish::repository::AudioPreferenceRepository;
+using dish::repository::SlotToggle;
+using dish::repository::SlotToggleRepository;
 using dish::source::MicEnabledStore;
 using dish::source::SpeakerEnabledStore;
 using dish::test::makeSharedSettings;
 
 namespace {
 
-std::unique_ptr<AudioPreferenceRepository>
-seededRepo(const QString& listKey, std::initializer_list<AudioPreference> prefs) {
-    auto repo = std::make_unique<AudioPreferenceRepository>(listKey, makeSharedSettings());
+std::unique_ptr<SlotToggleRepository> seededRepo(const QString& listKey,
+                                                 std::initializer_list<SlotToggle> prefs) {
+    auto repo = std::make_unique<SlotToggleRepository>(listKey, makeSharedSettings());
     for (const auto& p : prefs) { repo->put(p); }
     return repo;
 }
@@ -50,7 +50,7 @@ TEST_CASE("mic defaults OFF and speaker ON for an unwritten slot", "[audio-store
 
 TEST_CASE("hydrates state from the repository on construction", "[audio-store]") {
     auto repo = seededRepo(QStringLiteral("mic_preferences"),
-                           {AudioPreference{"sdl:1", true}, AudioPreference{"9", false}});
+                           {SlotToggle{"sdl:1", true}, SlotToggle{"9", false}});
     MicEnabledStore store(repo.get());
 
     const auto& snapshot = store.state().value();
@@ -72,14 +72,14 @@ TEST_CASE("setEnabled persists to the repository AND republishes state", "[audio
 }
 
 TEST_CASE("an explicit off survives even where the default is on", "[audio-store]") {
-    auto repo = seededRepo(QStringLiteral("speaker_preferences"), {AudioPreference{"9", false}});
+    auto repo = seededRepo(QStringLiteral("speaker_preferences"), {SlotToggle{"9", false}});
     SpeakerEnabledStore store(repo.get());
     CHECK_FALSE(store.isEnabled("9"));
     CHECK(store.isEnabled("other")); // the default still answers for the rest
 }
 
 TEST_CASE("forget removes the entry from state AND from the repository", "[audio-store]") {
-    auto repo = seededRepo(QStringLiteral("mic_preferences"), {AudioPreference{"9", true}});
+    auto repo = seededRepo(QStringLiteral("mic_preferences"), {SlotToggle{"9", true}});
     MicEnabledStore store(repo.get());
     CHECK(store.isEnabled("9"));
 
@@ -97,8 +97,8 @@ TEST_CASE("the two directions never share state through their repos", "[audio-st
     // Same slot id, same QSettings file, different list keys: a mic toggle
     // must not move the speaker's answer.
     const auto settings = makeSharedSettings();
-    AudioPreferenceRepository micRepo(QStringLiteral("mic_preferences"), settings);
-    AudioPreferenceRepository spkRepo(QStringLiteral("speaker_preferences"), settings);
+    SlotToggleRepository micRepo(QStringLiteral("mic_preferences"), settings);
+    SlotToggleRepository spkRepo(QStringLiteral("speaker_preferences"), settings);
     MicEnabledStore mic(&micRepo);
     SpeakerEnabledStore speaker(&spkRepo);
 

@@ -7,7 +7,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import "../kit" as Kit
 import Dish.Chrome
 
@@ -29,9 +28,6 @@ Item {
     property string pendingUnbindName: ""
     property string pendingUnbindHostLabel: ""
 
-    readonly property bool showGroup2: root.menuCanSwitchDirect || root.menuSlotBound
-                                       || root.menuSlotBindable || root.menuSlotRemappable
-
     function openFor(cardItem, menuX, menuY, slotData) {
         if (!slotData)
             return;
@@ -42,6 +38,25 @@ Item {
         root.menuSlotBindable = slotData.bindable !== undefined ? Boolean(slotData.bindable) : true;
         root.menuCanSwitchDirect = Boolean(slotData.canSwitchDirect);
         menu.popupAt(cardItem, menuX, menuY);
+    }
+
+    function buildMenuItems() {
+        const list = [{ id: "open", label: qsTr("Open"), group: 0, destructive: false }];
+        if (root.menuCanSwitchDirect)
+            list.push({ id: "switchDirect", label: qsTr("Switch"), group: 1, destructive: false });
+        if (root.menuSlotBound || root.menuSlotBindable) {
+            list.push({
+                id: "bind",
+                label: root.menuSlotBound ? qsTr("Open binding") : qsTr("Bind"),
+                group: 1,
+                destructive: false
+            });
+        }
+        if (root.menuSlotRemappable)
+            list.push({ id: "remap", label: qsTr("Configure controls"), group: 1, destructive: false });
+        if (root.menuSlotBound)
+            list.push({ id: "unbind", label: qsTr("Unbind"), group: 2, destructive: true });
+        return list;
     }
 
     function openControllerPage(slotId, name) {
@@ -99,132 +114,25 @@ Item {
         }
     }
 
-    Kit.ContextMenu {
+    Kit.DishContextMenu {
         id: menu
+        itemsProvider: root.buildMenuItems
 
-        MenuItem {
-            id: openItem
-            text: qsTr("Open")
-            contentItem: Label {
-                text: openItem.text
-                font.pixelSize: Tokens.textDetail
-                color: Theme.onSurface
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: openItem.highlighted ? Theme.primaryHover : "transparent"
-                radius: Tokens.radiusChip
-            }
-            onTriggered: root.openControllerPage(root.menuSlotId, root.menuSlotName)
-        }
-
-        MenuSeparator {
-            id: actionSep
-            visible: root.showGroup2
-            height: actionSep.visible ? actionSep.implicitHeight : Tokens.s0
-            topPadding: actionSep.visible ? Tokens.s2 : Tokens.s0
-            bottomPadding: actionSep.visible ? Tokens.s2 : Tokens.s0
-            contentItem: Rectangle {
-                implicitWidth: Tokens.menuMinWidth
-                implicitHeight: actionSep.visible ? 1 : Tokens.s0
-                color: Theme.outlineSubtle
-            }
-        }
-
-        MenuItem {
-            id: switchDirectItem
-            visible: root.menuCanSwitchDirect
-            enabled: switchDirectItem.visible
-            height: switchDirectItem.visible ? switchDirectItem.implicitHeight : Tokens.s0
-            text: qsTr("Switch")
-            contentItem: Label {
-                text: switchDirectItem.text
-                font.pixelSize: Tokens.textDetail
-                color: Theme.onSurface
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: switchDirectItem.highlighted ? Theme.primaryHover : "transparent"
-                radius: Tokens.radiusChip
-            }
-            onTriggered: App.controllers.setSlotPath(root.menuSlotId, "direct")
-        }
-
-        MenuItem {
-            id: bindItem
-            visible: root.menuSlotBound || root.menuSlotBindable
-            enabled: bindItem.visible
-            height: bindItem.visible ? bindItem.implicitHeight : Tokens.s0
-            text: root.menuSlotBound ? qsTr("Open binding") : qsTr("Bind")
-            contentItem: Label {
-                text: bindItem.text
-                font.pixelSize: Tokens.textDetail
-                color: Theme.onSurface
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: bindItem.highlighted ? Theme.primaryHover : "transparent"
-                radius: Tokens.radiusChip
-            }
-            onTriggered: root.openBindingPage(root.menuSlotId, root.menuSlotName, root.menuSlotBound)
-        }
-
-        MenuItem {
-            id: remapItem
-            visible: root.menuSlotRemappable
-            enabled: remapItem.visible
-            height: remapItem.visible ? remapItem.implicitHeight : Tokens.s0
-            text: qsTr("Configure controls")
-            contentItem: Label {
-                text: remapItem.text
-                font.pixelSize: Tokens.textDetail
-                color: Theme.onSurface
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: remapItem.highlighted ? Theme.primaryHover : "transparent"
-                radius: Tokens.radiusChip
-            }
-            onTriggered: {
+        onActionTriggered: function (actionId) {
+            if (actionId === "open") {
+                root.openControllerPage(root.menuSlotId, root.menuSlotName);
+            } else if (actionId === "switchDirect") {
+                App.controllers.setSlotPath(root.menuSlotId, "direct");
+            } else if (actionId === "bind") {
+                root.openBindingPage(root.menuSlotId, root.menuSlotName, root.menuSlotBound);
+            } else if (actionId === "remap") {
                 if (root.shellApi) {
                     root.shellApi.pushDetail("pages/ControlsRemapPage.qml",
                                              qsTr("Configure controls"),
                                              { slotId: root.menuSlotId,
                                                slotName: root.menuSlotName });
                 }
-            }
-        }
-
-        MenuSeparator {
-            id: unbindSep
-            visible: root.menuSlotBound
-            height: unbindSep.visible ? unbindSep.implicitHeight : Tokens.s0
-            topPadding: unbindSep.visible ? Tokens.s2 : Tokens.s0
-            bottomPadding: unbindSep.visible ? Tokens.s2 : Tokens.s0
-            contentItem: Rectangle {
-                implicitWidth: Tokens.menuMinWidth
-                implicitHeight: unbindSep.visible ? 1 : Tokens.s0
-                color: Theme.outlineSubtle
-            }
-        }
-
-        MenuItem {
-            id: unbindItem
-            visible: root.menuSlotBound
-            enabled: unbindItem.visible
-            height: unbindItem.visible ? unbindItem.implicitHeight : Tokens.s0
-            text: qsTr("Unbind")
-            contentItem: Label {
-                text: unbindItem.text
-                font.pixelSize: Tokens.textDetail
-                color: Theme.error
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: unbindItem.highlighted ? Theme.primaryHover : "transparent"
-                radius: Tokens.radiusChip
-            }
-            onTriggered: {
+            } else if (actionId === "unbind") {
                 const det = App.controllers.slotDetail(root.menuSlotId);
                 if (det.streaming === true) {
                     root.pendingUnbindSlotId = root.menuSlotId;

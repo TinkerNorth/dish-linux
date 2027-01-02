@@ -31,15 +31,19 @@ class PadTestOutcomeStore : public arch::StateSource<PadTestOutcomeMap> {
     }
 
     diagnostics::OutcomeLog outcomesFor(const std::string& slotId) const {
-        const PadTestOutcomeMap all = state().value();
-        const auto it = all.find(slotId);
-        return it == all.end() ? diagnostics::OutcomeLog{} : it->second;
+        return state().read([&slotId](const PadTestOutcomeMap& all) {
+            const auto it = all.find(slotId);
+            return it == all.end() ? diagnostics::OutcomeLog{} : it->second;
+        });
     }
 
     std::optional<diagnostics::TestOutcome> lastFor(const std::string& slotId) const {
-        const diagnostics::OutcomeLog log = outcomesFor(slotId);
-        if (log.empty()) { return std::nullopt; }
-        return log.back();
+        return state().read(
+            [&slotId](const PadTestOutcomeMap& all) -> std::optional<diagnostics::TestOutcome> {
+                const auto it = all.find(slotId);
+                if (it == all.end() || it->second.empty()) { return std::nullopt; }
+                return it->second.back();
+            });
     }
 };
 

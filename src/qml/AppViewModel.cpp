@@ -6,6 +6,7 @@
 #include "source/net/DeepLinkCodec.h"
 
 #include "Network/WifiConnectionManager.h"
+#include "Util/LocalizedCopy.h"
 #include "Util/Sandbox.h"
 #include "app/AppModel.h"
 #include "composer/BackgroundCoordinator.h"
@@ -408,6 +409,21 @@ void AppViewModel::dispatchDesktopAction(const QString& actionName,
         return;
     }
     Q_EMIT deepLinkRequested(deepLinkToVariantMap(*parsed), activationToken);
+}
+
+void AppViewModel::announceStartupNotices() {
+    if (model_ == nullptr) { return; }
+    if (model_->identityRenewed()) {
+        models::DishNotification notice;
+        notice.severity = models::DishNotification::Severity::Warn;
+        notice.message = util::localizedCopy(util::CopyKey::InstallIdentityRenewed);
+        model_->notifications()->post(std::move(notice));
+    } else if (model_->identityMixed()) {
+        models::DishNotification notice;
+        notice.severity = models::DishNotification::Severity::Warn;
+        notice.message = util::localizedCopy(util::CopyKey::InstallIdentityResetIncomplete);
+        model_->notifications()->post(std::move(notice));
+    }
 }
 
 bool AppViewModel::requestWindowClose() {

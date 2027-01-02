@@ -29,11 +29,10 @@
 #include "composer/WakeStateComposer.h"
 #include "composer/WakeStateController.h"
 #include "repository/AppFavoritesRepository.h"
-#include "repository/AudioPreferenceRepository.h"
 #include "repository/DeadzoneRepository.h"
-#include "repository/MotionPreferenceRepository.h"
 #include "repository/OfflineAppLibraryRepository.h"
-#include "repository/RumblePreferenceRepository.h"
+#include "repository/MachineAnchorPort.h"
+#include "repository/SlotToggleRepository.h"
 #include "core/input/UsbReportParsers.h"
 #include "core/model/Protocol.h"
 #include "core/moonlight/MoonlightPadSlots.h"
@@ -75,11 +74,9 @@
 #include "source/store/CrashReportingStore.h"
 #include "source/store/JoystickRemapStore.h"
 #include "source/store/KeepAwakePreferenceStore.h"
-#include "source/store/AudioEnabledStore.h"
 #include "source/store/MicMuteStore.h"
-#include "source/store/MotionEnabledStore.h"
-#include "source/store/RumbleEnabledStore.h"
 #include "source/store/SlotSwitches.h"
+#include "source/store/SlotToggleStore.h"
 #include "source/store/OnboardingPreferenceStore.h"
 #include "source/store/PadTestOutcomeStore.h"
 #include "source/store/TouchpadModeStore.h"
@@ -158,6 +155,7 @@ class AppModel : public QObject {
         std::unique_ptr<source::BackgroundPortal> backgroundPortal;
         std::unique_ptr<source::system::IBluetoothRadioSource> bluetoothRadio;
         std::unique_ptr<source::system::IDisplayTopologyPort> displayTopology;
+        std::shared_ptr<repository::IMachineAnchorPort> machineAnchor;
         // Made by the model, which owns the priority requester and pad model resolver.
         std::function<std::unique_ptr<source::usb::UsbDeviceGateway>(
             const source::PriorityRequester*, const controllerdb::PadModelResolver&)>
@@ -174,6 +172,12 @@ class AppModel : public QObject {
     ~AppModel() override;
 
     net::ConnectionStore* store() { return store_.get(); }
+    bool identityRenewed() const noexcept {
+        return store_ != nullptr && store_->facade().installIdentity().renewed();
+    }
+    bool identityMixed() const noexcept {
+        return store_ != nullptr && store_->facade().installIdentity().isMixedStanding();
+    }
     net::WifiConnectionManager* wifi() { return wifi_.get(); }
     net::ConnectionHub* hub() { return hub_.get(); }
     // The reactive/command surface the UI binds to. Hot-path binding and
@@ -768,12 +772,12 @@ class AppModel : public QObject {
     source::ControllerTypeStore typeStore_;
 
     repository::DeadzoneRepository deadzoneRepo_;
-    repository::MotionPreferenceRepository motionPrefRepo_;
+    repository::SlotToggleRepository motionPrefRepo_{QStringLiteral("motion_preferences")};
     source::MotionEnabledStore motionEnabledStore_;
-    repository::RumblePreferenceRepository rumblePrefRepo_;
+    repository::SlotToggleRepository rumblePrefRepo_{QStringLiteral("rumble_preferences")};
     source::RumbleEnabledStore rumbleEnabledStore_{&rumblePrefRepo_};
-    repository::AudioPreferenceRepository micPrefRepo_{QStringLiteral("mic_preferences")};
-    repository::AudioPreferenceRepository speakerPrefRepo_{QStringLiteral("speaker_preferences")};
+    repository::SlotToggleRepository micPrefRepo_{QStringLiteral("mic_preferences")};
+    repository::SlotToggleRepository speakerPrefRepo_{QStringLiteral("speaker_preferences")};
     source::MicEnabledStore micEnabledStore_{&micPrefRepo_};
     source::SpeakerEnabledStore speakerEnabledStore_{&speakerPrefRepo_};
     source::SlotSwitchStores slotSwitches_{motionEnabledStore_, rumbleEnabledStore_,

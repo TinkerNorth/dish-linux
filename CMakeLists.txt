@@ -460,7 +460,9 @@ set(DISH_PURE_CORE_SOURCES
     src/core/reducer/UpdateMachine.cpp
     src/core/reducer/ScreenRestartBackoff.h
     src/core/reducer/ScreenSessionReducer.h
-    src/core/reducer/BluetoothRadioState.h)
+    src/core/reducer/BluetoothRadioState.h
+    src/core/reducer/InstallIdentity.h
+    src/core/reducer/InstallIdentity.cpp)
 
 set(DISH_IO_SOURCES
     src/Models/Models.h
@@ -480,6 +482,8 @@ set(DISH_IO_SOURCES
     src/Util/LocalizedCopy.cpp
     src/repository/AppSettings.h
     src/repository/AppSettings.cpp
+    src/repository/QSettingsJsonRows.h
+    src/repository/QSettingsJsonRows.cpp
     src/repository/SettingsKeys.h
     src/repository/SecretStorePort.h
     src/repository/RememberedWifiEq.h
@@ -495,16 +499,15 @@ set(DISH_IO_SOURCES
     src/repository/MoonlightIdentityRepository.cpp
     src/repository/MoonlightHostRepository.h
     src/repository/MoonlightHostRepository.cpp
+    src/repository/MachineAnchorPort.h
+    src/repository/InstallIdentity.h
+    src/repository/InstallIdentity.cpp
     src/repository/ConnectionStore.h
     src/repository/ConnectionStore.cpp
     src/repository/DeadzoneRepository.h
     src/repository/DeadzoneRepository.cpp
-    src/repository/MotionPreferenceRepository.h
-    src/repository/MotionPreferenceRepository.cpp
-    src/repository/RumblePreferenceRepository.h
-    src/repository/RumblePreferenceRepository.cpp
-    src/repository/AudioPreferenceRepository.h
-    src/repository/AudioPreferenceRepository.cpp
+    src/repository/SlotToggleRepository.h
+    src/repository/SlotToggleRepository.cpp
     src/repository/OfflineAppLibraryRepository.h
     src/repository/OfflineAppLibraryRepository.cpp
     src/repository/AppFavoritesRepository.h
@@ -523,6 +526,8 @@ set(DISH_IO_SOURCES
     src/source/store/PadTestOutcomeStore.h
     src/source/system/MachineIdentity.h
     src/source/system/MachineIdentity.cpp
+    src/source/system/LinuxMachineAnchor.h
+    src/source/system/LinuxMachineAnchor.cpp
     src/source/system/DiagnosticsHandoff.h
     src/source/system/DiagnosticsHandoff.cpp
     src/source/diagnostics/DiagnosticsBundleJson.h
@@ -591,14 +596,10 @@ set(DISH_IO_SOURCES
     src/source/http/SatelliteCatalogRepository.cpp
     src/source/store/ControllerTypeStore.h
     src/source/store/ControllerTypeStore.cpp
-    src/source/store/MotionEnabledStore.h
-    src/source/store/MotionEnabledStore.cpp
-    src/source/store/RumbleEnabledStore.h
-    src/source/store/RumbleEnabledStore.cpp
+    src/source/store/SlotToggleStore.h
+    src/source/store/SlotToggleStore.cpp
     src/source/store/SlotSwitches.h
     src/source/store/SlotSwitches.cpp
-    src/source/store/AudioEnabledStore.h
-    src/source/store/AudioEnabledStore.cpp
     src/source/store/MicMuteStore.h
     src/source/store/MicMuteStore.cpp
     src/source/store/SatelliteMotionBackendStatusStore.h
@@ -842,6 +843,7 @@ set(DISH_APP_QML_SOURCES
     # QObject/QAbstractListModel only, no Qml/Quick, so the tests link them
     # directly. Registration into QML happens in the exe's QmlEntryPoint.
     src/qml/RenderTokens.h
+    src/qml/ModelListDiff.h
     src/qml/SlotListModel.h
     src/qml/SlotListModel.cpp
     src/qml/ConnectionListModel.h
@@ -1578,8 +1580,8 @@ set(DISH_DEB_RUNTIME_DEPENDS
     "qml6-module-qtqml, qml6-module-qtqml-workerscript, qml6-module-qtquick, \
 qml6-module-qtquick-window, qml6-module-qtquick-controls, \
 qml6-module-qtquick-templates, qml6-module-qtquick-layouts, \
-qml6-module-qtquick-effects, libqt6svg6, qt6-svg-plugins, qt6-qpa-plugins, \
-hicolor-icon-theme"
+qml6-module-qtquick-effects, qml6-module-qtquick-shapes, libqt6svg6, \
+qt6-svg-plugins, qt6-qpa-plugins, hicolor-icon-theme"
     CACHE STRING "Runtime-loaded Qt pieces dpkg-shlibdeps cannot infer")
 set(CPACK_DEBIAN_PACKAGE_DEPENDS "${DISH_DEB_RUNTIME_DEPENDS}")
 # xdg-utils: xdg-email hands the diagnostics file to the mail app, and without it the report always

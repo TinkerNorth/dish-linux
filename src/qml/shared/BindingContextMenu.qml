@@ -7,7 +7,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import "../kit" as Kit
 import Dish.Chrome
 
@@ -62,6 +61,17 @@ Item {
         menu.popupAt(cardItem, menuX, menuY);
     }
 
+    function buildMenuItems() {
+        const list = [{ id: "open", label: qsTr("Open"), group: 0, destructive: false }];
+        if (root.menuFixText.length > 0)
+            list.push({ id: "fix", label: root.menuFixText, group: 1, destructive: false });
+        if (root.menuPrimaryText.length > 0)
+            list.push({ id: "primary", label: root.menuPrimaryText, group: 1, destructive: false });
+        list.push({ id: "edit", label: qsTr("Edit binding"), group: 1, destructive: false });
+        list.push({ id: "unbind", label: qsTr("Unbind"), group: 2, destructive: true });
+        return list;
+    }
+
     function openEditBindingPage(slotId, name) {
         if (!root.shellApi)
             return;
@@ -109,115 +119,18 @@ Item {
         }
     }
 
-    Kit.ContextMenu {
+    Kit.DishContextMenu {
         id: menu
+        itemsProvider: root.buildMenuItems
 
-        MenuItem {
-            id: openItem
-            text: qsTr("Open")
-            contentItem: Label {
-                text: openItem.text
-                font.pixelSize: Tokens.textDetail
-                color: Theme.onSurface
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: openItem.highlighted ? Theme.primaryHover : "transparent"
-                radius: Tokens.radiusChip
-            }
-            onTriggered: root.openEditBindingPage(root.menuSlotId, root.menuSlotName)
-        }
-
-        MenuSeparator {
-            id: actionSep
-            topPadding: Tokens.s2
-            bottomPadding: Tokens.s2
-            contentItem: Rectangle {
-                implicitWidth: Tokens.menuMinWidth
-                implicitHeight: 1
-                color: Theme.outlineSubtle
-            }
-        }
-
-        MenuItem {
-            id: fixItem
-            visible: root.menuFixText.length > 0
-            enabled: fixItem.visible
-            height: fixItem.visible ? fixItem.implicitHeight : Tokens.s0
-            text: root.menuFixText
-            contentItem: Label {
-                text: fixItem.text
-                font.pixelSize: Tokens.textDetail
-                color: Theme.onSurface
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: fixItem.highlighted ? Theme.primaryHover : "transparent"
-                radius: Tokens.radiusChip
-            }
-            onTriggered: root.fixRequested(root.currentActionData())
-        }
-
-        MenuItem {
-            id: primaryItem
-            visible: root.menuPrimaryText.length > 0
-            enabled: primaryItem.visible
-            height: primaryItem.visible ? primaryItem.implicitHeight : Tokens.s0
-            text: root.menuPrimaryText
-            contentItem: Label {
-                text: primaryItem.text
-                font.pixelSize: Tokens.textDetail
-                color: Theme.onSurface
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: primaryItem.highlighted ? Theme.primaryHover : "transparent"
-                radius: Tokens.radiusChip
-            }
-            onTriggered: root.primaryRequested(root.currentActionData())
-        }
-
-        MenuItem {
-            id: editItem
-            text: qsTr("Edit binding")
-            contentItem: Label {
-                text: editItem.text
-                font.pixelSize: Tokens.textDetail
-                color: Theme.onSurface
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: editItem.highlighted ? Theme.primaryHover : "transparent"
-                radius: Tokens.radiusChip
-            }
-            onTriggered: root.openEditBindingPage(root.menuSlotId, root.menuSlotName)
-        }
-
-        MenuSeparator {
-            id: unbindSep
-            topPadding: Tokens.s2
-            bottomPadding: Tokens.s2
-            contentItem: Rectangle {
-                implicitWidth: Tokens.menuMinWidth
-                implicitHeight: 1
-                color: Theme.outlineSubtle
-            }
-        }
-
-        MenuItem {
-            id: unbindItem
-            text: qsTr("Unbind")
-            contentItem: Label {
-                text: unbindItem.text
-                font.pixelSize: Tokens.textDetail
-                color: Theme.error
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: unbindItem.highlighted ? Theme.primaryHover : "transparent"
-                radius: Tokens.radiusChip
-            }
-            onTriggered: {
+        onActionTriggered: function (actionId) {
+            if (actionId === "open" || actionId === "edit") {
+                root.openEditBindingPage(root.menuSlotId, root.menuSlotName);
+            } else if (actionId === "fix") {
+                root.fixRequested(root.currentActionData());
+            } else if (actionId === "primary") {
+                root.primaryRequested(root.currentActionData());
+            } else if (actionId === "unbind") {
                 const det = App.controllers.slotDetail(root.menuSlotId);
                 if (det.streaming === true) {
                     root.pendingUnbindSlotId = root.menuSlotId;

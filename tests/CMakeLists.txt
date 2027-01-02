@@ -73,6 +73,8 @@ set(DISH_TEST_SOURCES
     test_remembered_satellite_repository.cpp
     test_privacy_and_forget.cpp
     test_store_corruption.cpp
+    test_install_identity_core.cpp
+    test_install_identity.cpp
     test_connection_store_identity.cpp
     test_remembered_reconnect.cpp
     test_gamepad_input_processor.cpp
@@ -85,9 +87,8 @@ set(DISH_TEST_SOURCES
     test_gamepad_button_layouts.cpp
     test_deadzones.cpp
     test_deadzone_repository.cpp
-    test_motion_preference_repository.cpp
+    test_slot_toggle_repository.cpp
     test_motion_enabled_store.cpp
-    test_rumble_preference_repository.cpp
     test_rumble_enabled_store.cpp
     test_slot_switch_carry.cpp
     test_motion_backend_status_store.cpp
@@ -243,7 +244,6 @@ set(DISH_TEST_SOURCES
     test_satellite_client_audio.cpp
     test_host_audio_verdict.cpp
     test_audio_enabled_store.cpp
-    test_audio_preference_repository.cpp
     test_wifi_connection_audio.cpp
     test_wifi_connection_descriptor.cpp
     test_pad_audio_matcher.cpp
@@ -499,10 +499,13 @@ if(DISH_SANITIZER STREQUAL "" AND NOT DISH_LOCK_STATS)
     if(Qt6QuickTest_FOUND)
         add_executable(DishQmlFlowTests
             qml/tst_qml_flows.cpp
+            ${CMAKE_SOURCE_DIR}/src/qml/ImageProviders.h
+            ${CMAKE_SOURCE_DIR}/src/qml/ImageProviders.cpp
             ${CMAKE_SOURCE_DIR}/src/qml/chrome/ThemeBridge.h
             ${CMAKE_SOURCE_DIR}/src/qml/chrome/ThemeBridge.cpp
             ${CMAKE_SOURCE_DIR}/src/qml/chrome/TokensBridge.h
-            ${CMAKE_SOURCE_DIR}/src/qml/chrome/TokensBridge.cpp)
+            ${CMAKE_SOURCE_DIR}/src/qml/chrome/TokensBridge.cpp
+            ${CMAKE_SOURCE_DIR}/resources/icons.qrc)
         target_include_directories(DishQmlFlowTests PRIVATE
             ${CMAKE_SOURCE_DIR}/src
             ${CMAKE_SOURCE_DIR}/src/qml
@@ -550,6 +553,7 @@ add_executable(DishCoreTests
     test_screen_transient_clock.cpp
     test_multi_stream_session_reducer.cpp
     test_binding_draft_reducer.cpp
+    test_install_identity_core.cpp
     test_fixed_slab_pool.cpp
     test_turn_queue.cpp)
 set_target_properties(DishCoreTests PROPERTIES AUTOMOC OFF AUTORCC OFF)

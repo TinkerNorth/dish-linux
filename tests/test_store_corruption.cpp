@@ -6,16 +6,15 @@
 // or ensureIdentity calls.
 
 #include "QSettingsFixture.h"
-#include "repository/AudioPreferenceRepository.h"
 #include "repository/DeadzoneRepository.h"
 #include "repository/MoonlightIdentityRepository.h"
-#include "repository/MotionPreferenceRepository.h"
 #include "repository/RememberedScreenGrantRepository.h"
-#include "repository/RumblePreferenceRepository.h"
 #include "repository/SettingsKeys.h"
+#include "repository/SlotToggleRepository.h"
 #include "repository/TouchpadModeRepository.h"
 #include "repository/TrackpadPickRepository.h"
 #include "source/store/JoystickRemapStore.h"
+#include "source/store/SlotToggleStore.h"
 #include "source/store/StreamQuickSettingsStore.h"
 #include "source/store/UsbPathPreferenceStore.h"
 
@@ -95,37 +94,24 @@ TEST_CASE("X-15: every JSON preference repository preserves corrupt blobs across
             kCorruptJson);
     }
 
-    SECTION("AudioPreferenceRepository") {
-        auto settings = makeSharedSettings();
-        const QString key = QStringLiteral("mic_preferences");
-        settings->setValue(key, kCorruptJson);
-        dish::repository::AudioPreferenceRepository repo(key, settings);
-        repo.put(QStringLiteral("sdl:0"),
-                 dish::repository::AudioPreference{QStringLiteral("sdl:0"), true});
-        repo.remove(QStringLiteral("sdl:0"));
-        CHECK(settings->value(key).toByteArray() == kCorruptJson);
-    }
+    SECTION("SlotToggleRepository (mic, motion, rumble)") {
+        for (const QString& key :
+             {QStringLiteral("mic_preferences"), QStringLiteral("motion_preferences"),
+              QStringLiteral("rumble_preferences")}) {
+            auto settings = makeSharedSettings();
+            settings->setValue(key, kCorruptJson);
+            dish::repository::SlotToggleRepository repo(key, settings);
+            CHECK(repo.isCorrupt());
+            repo.put(QStringLiteral("sdl:0"),
+                     dish::repository::SlotToggle{QStringLiteral("sdl:0"), true});
+            repo.remove(QStringLiteral("sdl:0"));
+            CHECK(settings->value(key).toByteArray() == kCorruptJson);
 
-    SECTION("MotionPreferenceRepository") {
-        auto settings = makeSharedSettings();
-        const QString key = QStringLiteral("motion_preferences");
-        settings->setValue(key, kCorruptJson);
-        dish::repository::MotionPreferenceRepository repo(settings);
-        repo.put(QStringLiteral("sdl:0"),
-                 dish::repository::MotionPreference{QStringLiteral("sdl:0"), true});
-        repo.remove(QStringLiteral("sdl:0"));
-        CHECK(settings->value(key).toByteArray() == kCorruptJson);
-    }
-
-    SECTION("RumblePreferenceRepository") {
-        auto settings = makeSharedSettings();
-        const QString key = QStringLiteral("rumble_preferences");
-        settings->setValue(key, kCorruptJson);
-        dish::repository::RumblePreferenceRepository repo(settings);
-        repo.put(QStringLiteral("sdl:0"),
-                 dish::repository::RumblePreference{QStringLiteral("sdl:0"), false});
-        repo.remove(QStringLiteral("sdl:0"));
-        CHECK(settings->value(key).toByteArray() == kCorruptJson);
+            dish::source::MotionEnabledStore store(&repo);
+            store.setEnabled("sdl:0", false);
+            store.forget("sdl:0");
+            CHECK(settings->value(key).toByteArray() == kCorruptJson);
+        }
     }
 
     SECTION("JoystickRemapRepository") {

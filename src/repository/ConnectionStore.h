@@ -16,6 +16,8 @@
 #pragma once
 
 #include "Models/Models.h"
+#include "repository/InstallIdentity.h"
+#include "repository/MachineAnchorPort.h"
 #include "repository/RememberedSatelliteRepository.h"
 #include "repository/RememberedScreenGrantRepository.h"
 #include "repository/SatellitePinRepository.h"
@@ -38,10 +40,12 @@ class ConnectionStore {
     // keeps keys in the config file, which is what every test wants; the
     // production wiring in net::ConnectionStore passes a real one.
     explicit ConnectionStore(std::shared_ptr<QSettings> settings = nullptr,
-                             std::shared_ptr<SecretStorePort> secrets = nullptr);
+                             std::shared_ptr<SecretStorePort> secrets = nullptr,
+                             std::shared_ptr<IMachineAnchorPort> machineAnchor = nullptr);
 
-    // The stable per-install device id (the X-Device-Id machineId). One owner.
+    // The stable per-install device id (the X-Device-Id machineId). Owned by InstallIdentity.
     QString getOrCreateDeviceId();
+    const InstallIdentity& installIdentity() const noexcept { return *installIdentity_; }
 
     SatellitePinRepository& pins() { return *pins_; }
     SatelliteSharedKeyRepository& sharedKeys() { return *keys_; }
@@ -101,6 +105,7 @@ class ConnectionStore {
                                    const QString& movingId, bool preserveOldPin);
 
     std::shared_ptr<QSettings> settings_;
+    std::unique_ptr<InstallIdentity> installIdentity_;
     std::unique_ptr<RememberedSatelliteRepository> satellites_;
     std::unique_ptr<SatelliteSharedKeyRepository> keys_;
     std::unique_ptr<SatellitePinRepository> pins_;

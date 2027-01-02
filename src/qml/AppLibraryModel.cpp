@@ -6,18 +6,30 @@
 #include "Util/FallbackMonogram.h"
 #include "core/library/FallbackArt.h"
 #include "core/screen/AppLibraryLogic.h"
+#include "qml/ModelListDiff.h"
 
+#include <QAbstractListModel>
+#include <QSignalBlocker>
 #include <QVariantMap>
 
 #include <algorithm>
-#include <functional>
+#include <utility>
+#include <vector>
 
 namespace dish::qml {
 
 namespace {
 
-AppLibraryRow rowFromVariantMap(const QVariantMap& m, const QSet<QString>& localFavs) {
-    AppLibraryRow r;
+struct SourceRowEntry {
+    AppLibraryRow row;
+    bool remoteFavorite = false;
+
+    bool operator==(const SourceRowEntry&) const = default;
+};
+
+SourceRowEntry entryFromVariantMap(const QVariantMap& m, const QSet<QString>& localFavs) {
+    SourceRowEntry entry;
+    AppLibraryRow& r = entry.row;
     r.appId = m.value(QStringLiteral("appId")).toString();
     r.name = m.value(QStringLiteral("name")).toString();
     r.sortTitle = m.value(QStringLiteral("sortTitle")).toString();
@@ -36,7 +48,8 @@ AppLibraryRow rowFromVariantMap(const QVariantMap& m, const QSet<QString>& local
     r.sizeOnDiskBytes = m.value(QStringLiteral("sizeOnDiskBytes"), quint64(0)).toULongLong();
     r.releaseYear = m.value(QStringLiteral("releaseYear"), 0).toInt();
     r.genres = m.value(QStringLiteral("genres")).toStringList();
-    r.favorite = m.value(QStringLiteral("favorite"), false).toBool() || localFavs.contains(r.appId);
+    entry.remoteFavorite = m.value(QStringLiteral("favorite"), false).toBool();
+    r.favorite = entry.remoteFavorite || localFavs.contains(r.appId);
     r.hdrSupported = m.value(QStringLiteral("hdrSupported"), false).toBool();
     r.hasCustomSettings = m.value(QStringLiteral("hasCustomSettings"), false).toBool();
     r.monogram = m.value(QStringLiteral("monogram")).toString();
@@ -55,7 +68,7 @@ AppLibraryRow rowFromVariantMap(const QVariantMap& m, const QSet<QString>& local
     r.heroArtUrl = m.value(QStringLiteral("heroArtUrl")).toString();
     r.hasLogoArt = m.value(QStringLiteral("hasLogoArt"), false).toBool();
     r.logoArtUrl = m.value(QStringLiteral("logoArtUrl")).toString();
-    return r;
+    return entry;
 }
 
 dish::screen::LibraryItemKey itemKeyOf(const AppLibraryRow& r) {
@@ -78,8 +91,251 @@ dish::screen::LibraryItemKey itemKeyOf(const AppLibraryRow& r) {
 
 } // namespace
 
+class AppLibrarySourceModel final : public QAbstractListModel {
+  public:
+    using ArtNotifyFn = std::function<void(const QList<int>&, const QList<int>&)>;
+
+    explicit AppLibrarySourceModel(ArtNotifyFn onArtRows, QObject* parentObj = nullptr)
+        : QAbstractListModel(parentObj), onArtRows_(std::move(onArtRows)) {}
+
+    int rowCount(const QModelIndex& parentIdx = QModelIndex()) const override {
+        if (parentIdx.isValid()) { return 0; }
+        return static_cast<int>(entries_.size());
+    }
+
+    int totalCount() const noexcept { return static_cast<int>(entries_.size()); }
+
+    const AppLibraryRow& rowAt(int rowIdx) const {
+        return entries_[static_cast<std::size_t>(rowIdx)].row;
+    }
+
+    QVariant data(const QModelIndex& modelIdx, int role = Qt::DisplayRole) const override {
+        if (!modelIdx.isValid() || modelIdx.row() < 0 ||
+            static_cast<std::size_t>(modelIdx.row()) >= entries_.size()) {
+            return {};
+        }
+        const AppLibraryRow& r = entries_[static_cast<std::size_t>(modelIdx.row())].row;
+        using R = AppLibraryModel::Role;
+        switch (role) {
+        case R::AppIdRole:
+            return r.appId;
+        case R::NameRole:
+            return r.name;
+        case R::SortTitleRole:
+            return r.sortTitle;
+        case R::KindRole:
+            return r.kind;
+        case R::CategoryRole:
+            return r.category;
+        case R::SourceRole:
+            return r.source;
+        case R::GlyphRole:
+            return r.glyph;
+        case R::InstalledRole:
+            return r.installed;
+        case R::RunningRole:
+            return r.running;
+        case R::ClosingRole:
+            return r.closing;
+        case R::StillRunningRole:
+            return r.stillRunning;
+        case R::ClosableRole:
+            return r.closable;
+        case R::LastPlayedRole:
+            return r.lastPlayed;
+        case R::PlaytimeMinutesRole:
+            return r.playtimeMinutes;
+        case R::SizeOnDiskBytesRole:
+            return r.sizeOnDiskBytes;
+        case R::ReleaseYearRole:
+            return r.releaseYear;
+        case R::FavoriteRole:
+            return r.favorite;
+        case R::HdrSupportedRole:
+            return r.hdrSupported;
+        case R::HasCustomSettingsRole:
+            return r.hasCustomSettings;
+        case R::MonogramRole:
+            return r.monogram;
+        case R::FallbackPaletteIdxRole:
+            return r.fallbackPaletteIdx;
+        case R::HasArtRole:
+            return r.hasArt;
+        case R::ArtAvailableRole:
+            return r.artAvailable;
+        case R::ArtAspectRole:
+            return r.artAspect;
+        case R::ArtUrlRole:
+            return r.artUrl;
+        case R::HasHeroArtRole:
+            return r.hasHeroArt;
+        case R::HeroArtUrlRole:
+            return r.heroArtUrl;
+        case R::HasLogoArtRole:
+            return r.hasLogoArt;
+        case R::LogoArtUrlRole:
+            return r.logoArtUrl;
+        default:
+            return {};
+        }
+    }
+
+    QHash<int, QByteArray> roleNames() const override {
+        using R = AppLibraryModel::Role;
+        return {
+            {R::AppIdRole, QByteArrayLiteral("appId")},
+            {R::NameRole, QByteArrayLiteral("name")},
+            {R::SortTitleRole, QByteArrayLiteral("sortTitle")},
+            {R::KindRole, QByteArrayLiteral("kind")},
+            {R::CategoryRole, QByteArrayLiteral("category")},
+            {R::SourceRole, QByteArrayLiteral("source")},
+            {R::GlyphRole, QByteArrayLiteral("glyph")},
+            {R::InstalledRole, QByteArrayLiteral("installed")},
+            {R::RunningRole, QByteArrayLiteral("running")},
+            {R::ClosingRole, QByteArrayLiteral("closing")},
+            {R::StillRunningRole, QByteArrayLiteral("stillRunning")},
+            {R::ClosableRole, QByteArrayLiteral("closable")},
+            {R::LastPlayedRole, QByteArrayLiteral("lastPlayed")},
+            {R::PlaytimeMinutesRole, QByteArrayLiteral("playtimeMinutes")},
+            {R::SizeOnDiskBytesRole, QByteArrayLiteral("sizeOnDiskBytes")},
+            {R::ReleaseYearRole, QByteArrayLiteral("releaseYear")},
+            {R::FavoriteRole, QByteArrayLiteral("favorite")},
+            {R::HdrSupportedRole, QByteArrayLiteral("hdrSupported")},
+            {R::HasCustomSettingsRole, QByteArrayLiteral("hasCustomSettings")},
+            {R::MonogramRole, QByteArrayLiteral("monogram")},
+            {R::FallbackPaletteIdxRole, QByteArrayLiteral("fallbackPaletteIdx")},
+            {R::HasArtRole, QByteArrayLiteral("hasArt")},
+            {R::ArtAvailableRole, QByteArrayLiteral("artAvailable")},
+            {R::ArtAspectRole, QByteArrayLiteral("artAspect")},
+            {R::ArtUrlRole, QByteArrayLiteral("artUrl")},
+            {R::HasHeroArtRole, QByteArrayLiteral("hasHeroArt")},
+            {R::HeroArtUrlRole, QByteArrayLiteral("heroArtUrl")},
+            {R::HasLogoArtRole, QByteArrayLiteral("hasLogoArt")},
+            {R::LogoArtUrlRole, QByteArrayLiteral("logoArtUrl")},
+        };
+    }
+
+    QVariantMap mapAt(int rowIdx) const {
+        const QModelIndex idx = index(rowIdx, 0);
+        if (!idx.isValid()) { return {}; }
+        QVariantMap out;
+        const auto roles = roleNames();
+        for (auto it = roles.cbegin(); it != roles.cend(); ++it) {
+            out.insert(QString::fromLatin1(it.value()), data(idx, it.key()));
+        }
+        return out;
+    }
+
+    void setLocalFavorites(const QSet<QString>& favoriteAppIds) {
+        if (localFavorites_ == favoriteAppIds) { return; }
+        localFavorites_ = favoriteAppIds;
+        for (int rowIdx = 0; rowIdx < static_cast<int>(entries_.size()); ++rowIdx) {
+            SourceRowEntry& entry = entries_[static_cast<std::size_t>(rowIdx)];
+            const bool nextFav = entry.remoteFavorite || localFavorites_.contains(entry.row.appId);
+            if (entry.row.favorite == nextFav) { continue; }
+            entry.row.favorite = nextFav;
+            const QModelIndex idx = index(rowIdx, 0);
+            emit dataChanged(idx, idx, {AppLibraryModel::FavoriteRole});
+        }
+    }
+
+    void setRawApps(const QVariantList& rawApps) {
+        std::vector<SourceRowEntry> next;
+        next.reserve(static_cast<std::size_t>(rawApps.size()));
+        for (const QVariant& v : rawApps) {
+            if (v.canConvert<QVariantMap>()) {
+                next.push_back(entryFromVariantMap(v.toMap(), localFavorites_));
+            }
+        }
+
+        detail::syncListById(
+            entries_, next, [](const SourceRowEntry& e) { return e.row.appId; },
+            [](const SourceRowEntry& cur, const SourceRowEntry& nxt) -> std::optional<QList<int>> {
+                if (cur == nxt) { return std::nullopt; }
+                return QList<int>{};
+            },
+            [this](int first, int last) {
+                beginRemoveRows(QModelIndex{}, first, last);
+                entries_.erase(entries_.begin() + first, entries_.begin() + last + 1);
+                endRemoveRows();
+            },
+            [this](int from, int to) {
+                beginMoveRows(QModelIndex{}, from, from, QModelIndex{}, to < from ? to : to + 1);
+                auto item = std::move(entries_[static_cast<std::size_t>(from)]);
+                entries_.erase(entries_.begin() + from);
+                entries_.insert(entries_.begin() + to, std::move(item));
+                endMoveRows();
+            },
+            [this, &next](int first, int last) {
+                beginInsertRows(QModelIndex{}, first, last);
+                entries_.insert(entries_.begin() + first, next.begin() + first,
+                                next.begin() + last + 1);
+                endInsertRows();
+            },
+            [this](int first, int last, const QList<int>& roles) {
+                emit dataChanged(index(first, 0), index(last, 0), roles);
+            });
+    }
+
+    void notifyArtReady(const QStringList& appIds,
+                        const std::function<void(AppLibraryRow&)>& updater) {
+        QSet<QString> targetSet(appIds.cbegin(), appIds.cend());
+        QList<int> updatedRows;
+        for (int rowIdx = 0; rowIdx < static_cast<int>(entries_.size()); ++rowIdx) {
+            AppLibraryRow& r = entries_[static_cast<std::size_t>(rowIdx)].row;
+            if (!targetSet.contains(r.appId)) { continue; }
+            updater(r);
+            updatedRows.push_back(rowIdx);
+        }
+        if (updatedRows.isEmpty() || !onArtRows_) { return; }
+        using R = AppLibraryModel::Role;
+        const QList<int> changedRoles{R::HasArtRole,     R::ArtAvailableRole, R::ArtUrlRole,
+                                      R::ArtAspectRole,  R::HasHeroArtRole,   R::HeroArtUrlRole,
+                                      R::HasLogoArtRole, R::LogoArtUrlRole};
+        onArtRows_(updatedRows, changedRoles);
+    }
+
+  private:
+    ArtNotifyFn onArtRows_;
+    QSet<QString> localFavorites_;
+    std::vector<SourceRowEntry> entries_;
+};
+
 AppLibraryModel::AppLibraryModel(QString sectionKind, QObject* parent)
-    : QAbstractListModel(parent), sectionKind_(std::move(sectionKind)) {}
+    : QSortFilterProxyModel(parent),
+      source_(std::make_unique<AppLibrarySourceModel>(
+          [this](const QList<int>& rows, const QList<int>& roles) { notifyArtRows(rows, roles); },
+          nullptr)),
+      sectionKind_(std::move(sectionKind)) {
+    setSourceModel(source_.get());
+    setDynamicSortFilter(true);
+    sort(0, Qt::AscendingOrder);
+
+    QObject::connect(this, &QAbstractItemModel::rowsInserted, this, &AppLibraryModel::countChanged);
+    QObject::connect(this, &QAbstractItemModel::rowsRemoved, this, &AppLibraryModel::countChanged);
+    QObject::connect(this, &QAbstractItemModel::modelReset, this, &AppLibraryModel::countChanged);
+    QObject::connect(source_.get(), &QAbstractItemModel::rowsInserted, this,
+                     &AppLibraryModel::countChanged);
+    QObject::connect(source_.get(), &QAbstractItemModel::rowsRemoved, this,
+                     &AppLibraryModel::countChanged);
+    QObject::connect(source_.get(), &QAbstractItemModel::modelReset, this,
+                     &AppLibraryModel::countChanged);
+}
+
+AppLibraryModel::~AppLibraryModel() {
+    const QSignalBlocker blocker(this);
+    QObject::disconnect(this, &QAbstractItemModel::rowsInserted, this,
+                        &AppLibraryModel::countChanged);
+    QObject::disconnect(this, &QAbstractItemModel::rowsRemoved, this,
+                        &AppLibraryModel::countChanged);
+    QObject::disconnect(this, &QAbstractItemModel::modelReset, this,
+                        &AppLibraryModel::countChanged);
+    if (source_) { QObject::disconnect(source_.get(), nullptr, this, nullptr); }
+    setSourceModel(nullptr);
+    source_.reset();
+}
+
+int AppLibraryModel::totalCount() const noexcept { return source_ ? source_->totalCount() : 0; }
 
 bool AppLibraryModel::isLauncherRow(const AppLibraryRow& row) noexcept {
     return row.category == QLatin1String("desktop") || row.category == QLatin1String("launcher") ||
@@ -88,113 +344,15 @@ bool AppLibraryModel::isLauncherRow(const AppLibraryRow& row) noexcept {
            row.kind == QLatin1String("library") || row.appId == QLatin1String("desktop");
 }
 
-int AppLibraryModel::rowCount(const QModelIndex& parent) const {
-    if (parent.isValid()) { return 0; }
-    return static_cast<int>(filtered_.size());
-}
-
-QVariant AppLibraryModel::data(const QModelIndex& index, int role) const {
-    if (!index.isValid() || index.row() < 0 ||
-        static_cast<std::size_t>(index.row()) >= filtered_.size()) {
-        return {};
-    }
-    const AppLibraryRow& r = filtered_[static_cast<std::size_t>(index.row())];
-    switch (role) {
-    case AppIdRole:
-        return r.appId;
-    case NameRole:
-        return r.name;
-    case SortTitleRole:
-        return r.sortTitle;
-    case KindRole:
-        return r.kind;
-    case CategoryRole:
-        return r.category;
-    case SourceRole:
-        return r.source;
-    case GlyphRole:
-        return r.glyph;
-    case InstalledRole:
-        return r.installed;
-    case RunningRole:
-        return r.running;
-    case ClosingRole:
-        return r.closing;
-    case StillRunningRole:
-        return r.stillRunning;
-    case ClosableRole:
-        return r.closable;
-    case LastPlayedRole:
-        return r.lastPlayed;
-    case PlaytimeMinutesRole:
-        return r.playtimeMinutes;
-    case SizeOnDiskBytesRole:
-        return r.sizeOnDiskBytes;
-    case ReleaseYearRole:
-        return r.releaseYear;
-    case FavoriteRole:
-        return r.favorite;
-    case HdrSupportedRole:
-        return r.hdrSupported;
-    case HasCustomSettingsRole:
-        return r.hasCustomSettings;
-    case MonogramRole:
-        return r.monogram;
-    case FallbackPaletteIdxRole:
-        return r.fallbackPaletteIdx;
-    case HasArtRole:
-        return r.hasArt;
-    case ArtAvailableRole:
-        return r.artAvailable;
-    case ArtAspectRole:
-        return r.artAspect;
-    case ArtUrlRole:
-        return r.artUrl;
-    case HasHeroArtRole:
-        return r.hasHeroArt;
-    case HeroArtUrlRole:
-        return r.heroArtUrl;
-    case HasLogoArtRole:
-        return r.hasLogoArt;
-    case LogoArtUrlRole:
-        return r.logoArtUrl;
-    default:
-        return {};
-    }
-}
-
-QHash<int, QByteArray> AppLibraryModel::roleNames() const {
-    return {
-        {AppIdRole, QByteArrayLiteral("appId")},
-        {NameRole, QByteArrayLiteral("name")},
-        {SortTitleRole, QByteArrayLiteral("sortTitle")},
-        {KindRole, QByteArrayLiteral("kind")},
-        {CategoryRole, QByteArrayLiteral("category")},
-        {SourceRole, QByteArrayLiteral("source")},
-        {GlyphRole, QByteArrayLiteral("glyph")},
-        {InstalledRole, QByteArrayLiteral("installed")},
-        {RunningRole, QByteArrayLiteral("running")},
-        {ClosingRole, QByteArrayLiteral("closing")},
-        {StillRunningRole, QByteArrayLiteral("stillRunning")},
-        {ClosableRole, QByteArrayLiteral("closable")},
-        {LastPlayedRole, QByteArrayLiteral("lastPlayed")},
-        {PlaytimeMinutesRole, QByteArrayLiteral("playtimeMinutes")},
-        {SizeOnDiskBytesRole, QByteArrayLiteral("sizeOnDiskBytes")},
-        {ReleaseYearRole, QByteArrayLiteral("releaseYear")},
-        {FavoriteRole, QByteArrayLiteral("favorite")},
-        {HdrSupportedRole, QByteArrayLiteral("hdrSupported")},
-        {HasCustomSettingsRole, QByteArrayLiteral("hasCustomSettings")},
-        {MonogramRole, QByteArrayLiteral("monogram")},
-        {FallbackPaletteIdxRole, QByteArrayLiteral("fallbackPaletteIdx")},
-        {HasArtRole, QByteArrayLiteral("hasArt")},
-        {ArtAvailableRole, QByteArrayLiteral("artAvailable")},
-        {ArtAspectRole, QByteArrayLiteral("artAspect")},
-        {ArtUrlRole, QByteArrayLiteral("artUrl")},
-        {HasHeroArtRole, QByteArrayLiteral("hasHeroArt")},
-        {HeroArtUrlRole, QByteArrayLiteral("heroArtUrl")},
-        {HasLogoArtRole, QByteArrayLiteral("hasLogoArt")},
-        {LogoArtUrlRole, QByteArrayLiteral("logoArtUrl")},
-    };
+template <typename MutateFn> void AppLibraryModel::applyFilterChange(MutateFn&& mutate) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    beginFilterChange();
+    std::forward<MutateFn>(mutate)();
+    endFilterChange(Direction::Rows);
+#else
+    std::forward<MutateFn>(mutate)();
+    invalidateRowsFilter();
+#endif
 }
 
 void AppLibraryModel::setConnectionId(const QString& connectionId) {
@@ -205,24 +363,21 @@ void AppLibraryModel::setConnectionId(const QString& connectionId) {
 
 void AppLibraryModel::setSearchQuery(const QString& query) {
     if (searchQuery_ == query) { return; }
-    searchQuery_ = query;
-    rebuildFiltered();
+    applyFilterChange([&] { searchQuery_ = query; });
     emit filterChanged();
 }
 
 void AppLibraryModel::setFilterMode(const QString& mode) {
     const QString norm = mode.trimmed().isEmpty() ? QStringLiteral("all") : mode.trimmed();
     if (filterMode_ == norm) { return; }
-    filterMode_ = norm;
-    rebuildFiltered();
+    applyFilterChange([&] { filterMode_ = norm; });
     emit filterChanged();
 }
 
 void AppLibraryModel::setSourceFilter(const QString& source) {
     const QString norm = source.trimmed().isEmpty() ? QStringLiteral("all") : source.trimmed();
     if (sourceFilter_ == norm) { return; }
-    sourceFilter_ = norm;
-    rebuildFiltered();
+    applyFilterChange([&] { sourceFilter_ = norm; });
     emit filterChanged();
 }
 
@@ -230,7 +385,7 @@ void AppLibraryModel::setSortMode(const QString& mode) {
     const QString norm = mode.trimmed().isEmpty() ? QStringLiteral("default") : mode.trimmed();
     if (sortMode_ == norm) { return; }
     sortMode_ = norm;
-    rebuildFiltered();
+    invalidate();
     emit filterChanged();
 }
 
@@ -238,102 +393,109 @@ void AppLibraryModel::setSectionKind(const QString& kind) {
     const QString norm = kind.trimmed().isEmpty() ? QStringLiteral("all") : kind.trimmed();
     if (sectionKind_ == norm) { return; }
     sectionKind_ = norm;
-    rebuildFiltered();
+    invalidate();
     emit filterChanged();
 }
 
 void AppLibraryModel::setLocalFavorites(const QSet<QString>& favoriteAppIds) {
-    if (localFavorites_ == favoriteAppIds) { return; }
-    localFavorites_ = favoriteAppIds;
-    for (AppLibraryRow& row : allRows_) { row.favorite = localFavorites_.contains(row.appId); }
-    rebuildFiltered();
+    if (source_) { source_->setLocalFavorites(favoriteAppIds); }
 }
 
 void AppLibraryModel::setSourceApps(const QString& connectionId, const QVariantList& rawApps) {
     const bool connMoved = connectionId_ != connectionId;
     connectionId_ = connectionId;
-    allRows_.clear();
-    allRows_.reserve(static_cast<std::size_t>(rawApps.size()));
-    for (const QVariant& v : rawApps) {
-        if (v.canConvert<QVariantMap>()) {
-            allRows_.push_back(rowFromVariantMap(v.toMap(), localFavorites_));
-        }
-    }
-    rebuildFiltered();
+    if (source_) { source_->setRawApps(rawApps); }
     if (connMoved) { emit filterChanged(); }
 }
 
 void AppLibraryModel::notifyArtReady(const QString& connectionId, const QStringList& appIds,
                                      const std::function<void(AppLibraryRow&)>& updater) {
-    if (connectionId != connectionId_ || appIds.isEmpty() || !updater) { return; }
-    QSet<QString> targetSet(appIds.cbegin(), appIds.cend());
-    for (AppLibraryRow& r : allRows_) {
-        if (targetSet.contains(r.appId)) { updater(r); }
-    }
-    const QList<int> changedRoles{HasArtRole,     ArtUrlRole,     ArtAspectRole, HasHeroArtRole,
-                                  HeroArtUrlRole, HasLogoArtRole, LogoArtUrlRole};
-    for (std::size_t i = 0U; i < filtered_.size(); ++i) {
-        if (targetSet.contains(filtered_[i].appId)) {
-            updater(filtered_[i]);
-            const QModelIndex idx = index(static_cast<int>(i), 0);
-            emit dataChanged(idx, idx, changedRoles);
-        }
-    }
+    if (connectionId != connectionId_ || appIds.isEmpty() || !updater || !source_) { return; }
+    source_->notifyArtReady(appIds, updater);
 }
 
-void AppLibraryModel::rebuildFiltered() {
-    std::vector<AppLibraryRow> next;
-    next.reserve(allRows_.size());
+QString AppLibraryModel::firstAppId() const {
+    if (rowCount() <= 0) { return {}; }
+    return data(index(0, 0), AppIdRole).toString();
+}
 
-    const QString q = searchQuery_.trimmed();
+QVariantMap AppLibraryModel::get(int row) const {
+    if (!source_) { return {}; }
+    const QModelIndex proxyIdx = index(row, 0);
+    if (!proxyIdx.isValid()) { return {}; }
+    return source_->mapAt(mapToSource(proxyIdx).row());
+}
+
+bool AppLibraryModel::filterAcceptsRow(int sourceRow, const QModelIndex& /*sourceParent*/) const {
+    if (!source_) { return false; }
+    const AppLibraryRow& row = source_->rowAt(sourceRow);
     const bool onlyLaunchers = sectionKind_ == QLatin1String("launchers");
     const bool onlyGames = sectionKind_ == QLatin1String("games");
+    const bool isLauncher = isLauncherRow(row);
+    if (onlyLaunchers && !isLauncher) { return false; }
+    if (onlyGames && isLauncher) { return false; }
 
-    for (const AppLibraryRow& row : allRows_) {
-        const bool isLauncher = isLauncherRow(row);
-        if (onlyLaunchers && !isLauncher) { continue; }
-        if (onlyGames && isLauncher) { continue; }
+    const QString q = searchQuery_.trimmed();
+    if (!q.isEmpty() && !row.name.contains(q, Qt::CaseInsensitive) &&
+        !row.source.contains(q, Qt::CaseInsensitive)) {
+        return false;
+    }
+    if (sourceFilter_ != QLatin1String("all") &&
+        row.source.compare(sourceFilter_, Qt::CaseInsensitive) != 0) {
+        return false;
+    }
+    if (filterMode_ == QLatin1String("running") && !row.running) { return false; }
+    if (filterMode_ == QLatin1String("recent") && row.lastPlayed <= 0 && !row.running) {
+        return false;
+    }
+    if (filterMode_ == QLatin1String("installed") && !row.installed) { return false; }
+    if (filterMode_ == QLatin1String("favorites") && !row.favorite) { return false; }
+    if (filterMode_ == QLatin1String("custom") && !row.hasCustomSettings) { return false; }
+    return true;
+}
 
-        if (!q.isEmpty() && !row.name.contains(q, Qt::CaseInsensitive) &&
-            !row.source.contains(q, Qt::CaseInsensitive)) {
-            continue;
-        }
-        if (sourceFilter_ != QLatin1String("all") &&
-            row.source.compare(sourceFilter_, Qt::CaseInsensitive) != 0) {
-            continue;
-        }
-        if (filterMode_ == QLatin1String("running") && !row.running) { continue; }
-        if (filterMode_ == QLatin1String("recent") && row.lastPlayed <= 0 && !row.running) {
-            continue;
-        }
-        if (filterMode_ == QLatin1String("installed") && !row.installed) { continue; }
-        if (filterMode_ == QLatin1String("favorites") && !row.favorite) { continue; }
-        if (filterMode_ == QLatin1String("custom") && !row.hasCustomSettings) { continue; }
-        next.push_back(row);
+bool AppLibraryModel::lessThan(const QModelIndex& sourceLeft,
+                               const QModelIndex& sourceRight) const {
+    if (!source_) { return sourceLeft.row() < sourceRight.row(); }
+    const AppLibraryRow& a = source_->rowAt(sourceLeft.row());
+    const AppLibraryRow& b = source_->rowAt(sourceRight.row());
+    const auto ka = itemKeyOf(a);
+    const auto kb = itemKeyOf(b);
+
+    auto strictOrder = [&](bool aBeforeB, bool bBeforeA) -> bool {
+        if (aBeforeB != bBeforeA) { return aBeforeB; }
+        return sourceLeft.row() < sourceRight.row();
+    };
+
+    if (sectionKind_ == QLatin1String("launchers")) {
+        return strictOrder(dish::screen::compareLauncherItems(ka, kb),
+                           dish::screen::compareLauncherItems(kb, ka));
     }
 
     const std::string sortStd = sortMode_.toStdString();
-    const dish::screen::LibrarySortMode sortModeEnum =
-        (sortStd == "az") ? dish::screen::LibrarySortMode::NameAsc
-                          : dish::screen::parseLibrarySortMode(sortStd);
-    std::sort(next.begin(), next.end(), [&](const AppLibraryRow& a, const AppLibraryRow& b) {
-        const auto ka = itemKeyOf(a);
-        const auto kb = itemKeyOf(b);
-        if (onlyLaunchers) { return dish::screen::compareLauncherItems(ka, kb); }
-        if (sortStd == "size") {
-            if (a.sizeOnDiskBytes != b.sizeOnDiskBytes) {
-                return a.sizeOnDiskBytes > b.sizeOnDiskBytes;
-            }
-            return dish::screen::compareLibraryItems(ka, kb,
-                                                     dish::screen::LibrarySortMode::NameAsc);
+    if (sortStd == "size") {
+        if (a.sizeOnDiskBytes != b.sizeOnDiskBytes) {
+            return a.sizeOnDiskBytes > b.sizeOnDiskBytes;
         }
-        return dish::screen::compareLibraryItems(ka, kb, sortModeEnum);
-    });
+        return strictOrder(
+            dish::screen::compareLibraryItems(ka, kb, dish::screen::LibrarySortMode::NameAsc),
+            dish::screen::compareLibraryItems(kb, ka, dish::screen::LibrarySortMode::NameAsc));
+    }
+    const dish::screen::LibrarySortMode mode = (sortStd == "az")
+                                                   ? dish::screen::LibrarySortMode::NameAsc
+                                                   : dish::screen::parseLibrarySortMode(sortStd);
+    return strictOrder(dish::screen::compareLibraryItems(ka, kb, mode),
+                       dish::screen::compareLibraryItems(kb, ka, mode));
+}
 
-    beginResetModel();
-    filtered_ = std::move(next);
-    endResetModel();
-    emit countChanged();
+void AppLibraryModel::notifyArtRows(const QList<int>& sourceRows, const QList<int>& roles) {
+    if (!source_) { return; }
+    // Emit art-only role changes straight on proxy indices so dynamicSortFilter
+    // never re-evaluates filterAcceptsRow()/lessThan() for artwork refreshes.
+    for (const int srcRow : sourceRows) {
+        const QModelIndex proxyIdx = mapFromSource(source_->index(srcRow, 0));
+        if (proxyIdx.isValid()) { emit dataChanged(proxyIdx, proxyIdx, roles); }
+    }
 }
 
 } // namespace dish::qml

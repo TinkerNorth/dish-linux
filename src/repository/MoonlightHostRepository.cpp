@@ -76,8 +76,10 @@ std::optional<MoonlightBinding> MoonlightBinding::fromJson(const QJsonObject& ob
     return binding;
 }
 
-MoonlightHostRepository::MoonlightHostRepository(std::shared_ptr<QSettings> settings)
-    : settings_(settings ? std::move(settings) : repository::makeSettings()) {}
+MoonlightHostRepository::MoonlightHostRepository(std::shared_ptr<QSettings> settings,
+                                                 bool mixedStanding)
+    : settings_(settings ? std::move(settings) : repository::makeSettings()),
+      mixedStanding_(mixedStanding) {}
 
 std::optional<QHash<QString, MoonlightHost>> MoonlightHostRepository::load() const {
     if (settings_->status() != QSettings::NoError) { return std::nullopt; }
@@ -124,7 +126,7 @@ void MoonlightHostRepository::store(const QHash<QString, MoonlightHost>& hosts) 
 }
 
 void MoonlightHostRepository::upsert(const MoonlightHost& host) {
-    if (host.uuid.isEmpty()) { return; }
+    if (mixedStanding_ || host.uuid.isEmpty()) { return; }
     std::lock_guard<std::mutex> lock(mutex_);
     auto hosts = load();
     if (!hosts.has_value()) {
@@ -158,7 +160,9 @@ std::optional<MoonlightHost> MoonlightHostRepository::get(const QString& uuid) c
     if (!hosts.has_value()) { return std::nullopt; }
     const auto it = hosts->constFind(uuid);
     if (it == hosts->constEnd()) { return std::nullopt; }
-    return *it;
+    MoonlightHost out = *it;
+    if (mixedStanding_) { out.serverCertPem.clear(); }
+    return out;
 }
 
 std::vector<MoonlightHost> MoonlightHostRepository::all() const {
@@ -167,11 +171,16 @@ std::vector<MoonlightHost> MoonlightHostRepository::all() const {
     if (!hosts.has_value()) { return {}; }
     std::vector<MoonlightHost> out;
     out.reserve(static_cast<std::size_t>(hosts->size()));
-    for (const auto& host : *hosts) { out.push_back(host); }
+    for (const auto& host : *hosts) {
+        MoonlightHost copy = host;
+        if (mixedStanding_) { copy.serverCertPem.clear(); }
+        out.push_back(std::move(copy));
+    }
     return out;
 }
 
 void MoonlightHostRepository::put(const QString& uuid, const MoonlightHost& host) {
+    if (mixedStanding_) { return; }
     std::lock_guard<std::mutex> lock(mutex_);
     auto hosts = load();
     if (!hosts.has_value()) {
@@ -199,6 +208,36 @@ void MoonlightHostRepository::clear() {
     std::lock_guard<std::mutex> lock(mutex_);
     settings_->remove(QLatin1String(keys::kMoonlightHostListKey));
     settings_->sync();
+}
+
+bool MoonlightHostRepository::hasPairedHosts() const {
+    if (mixedStanding_) { return false; }
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto hosts = load();
+    if (!hosts.has_value()) { return false; }
+    for (const auto& host : *hosts) {
+        if (host.paired()) { return true; }
+    }
+    return false;
+}
+
+bool MoonlightHostRepository::clearPairingTrust() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto hosts = load();
+    if (!hosts.has_value()) {
+        qWarning() << "MoonlightHostRepository: refusing to overwrite unreadable"
+                   << keys::kMoonlightHostListKey;
+        return false;
+    }
+    bool changed = false;
+    for (auto& host : *hosts) {
+        if (!host.serverCertPem.isEmpty()) {
+            host.serverCertPem.clear();
+            changed = true;
+        }
+    }
+    if (changed) { store(*hosts); }
+    return settings_->status() == QSettings::NoError;
 }
 
 std::optional<std::vector<MoonlightBinding>> MoonlightHostRepository::loadBindings() const {
@@ -242,6 +281,7 @@ std::optional<MoonlightBinding> MoonlightHostRepository::binding(const QString& 
 }
 
 void MoonlightHostRepository::dropPadNumbers() {
+    if (mixedStanding_) { return; }
     std::lock_guard<std::mutex> lock(mutex_);
     auto list = loadBindings();
     if (!list.has_value()) { return; }
@@ -259,7 +299,7 @@ void MoonlightHostRepository::dropPadNumbers() {
 }
 
 void MoonlightHostRepository::rememberBinding(const MoonlightBinding& binding) {
-    if (!binding.isValid()) { return; }
+    if (mixedStanding_ || !binding.isValid()) { return; }
     std::lock_guard<std::mutex> lock(mutex_);
     auto list = loadBindings();
     if (!list.has_value()) {

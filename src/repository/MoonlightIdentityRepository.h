@@ -31,7 +31,8 @@ class MoonlightIdentityRepository {
   public:
     // Production passes the shared connection-store QSettings; nullptr → the
     // default store (tests pass a scratch file).
-    explicit MoonlightIdentityRepository(std::shared_ptr<QSettings> settings = nullptr);
+    explicit MoonlightIdentityRepository(std::shared_ptr<QSettings> settings = nullptr,
+                                         bool mixedStanding = false);
 
     struct Identity {
         QString certPem;
@@ -52,6 +53,7 @@ class MoonlightIdentityRepository {
 
   private:
     std::shared_ptr<QSettings> settings_;
+    bool mixedStanding_ = false;
     mutable std::mutex mutex_;
 };
 

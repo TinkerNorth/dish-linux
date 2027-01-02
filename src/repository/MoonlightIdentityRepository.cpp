@@ -21,10 +21,13 @@ std::optional<QString> generateUniqueId() {
 
 } // namespace
 
-MoonlightIdentityRepository::MoonlightIdentityRepository(std::shared_ptr<QSettings> settings)
-    : settings_(settings ? std::move(settings) : repository::makeSettings()) {}
+MoonlightIdentityRepository::MoonlightIdentityRepository(std::shared_ptr<QSettings> settings,
+                                                         bool mixedStanding)
+    : settings_(settings ? std::move(settings) : repository::makeSettings()),
+      mixedStanding_(mixedStanding) {}
 
 std::optional<MoonlightIdentityRepository::Identity> MoonlightIdentityRepository::identity() const {
+    if (mixedStanding_) { return std::nullopt; }
     std::lock_guard<std::mutex> lock(mutex_);
     if (settings_->status() != QSettings::NoError) { return std::nullopt; }
     Identity id;
@@ -39,6 +42,7 @@ std::optional<MoonlightIdentityRepository::Identity> MoonlightIdentityRepository
 }
 
 std::optional<MoonlightIdentityRepository::Identity> MoonlightIdentityRepository::ensureIdentity() {
+    if (mixedStanding_) { return std::nullopt; }
     if (auto existing = identity()) { return existing; }
     {
         std::lock_guard<std::mutex> lock(mutex_);

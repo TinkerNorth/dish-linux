@@ -661,6 +661,12 @@ void WifiConnectionManager::connectTo(const models::DiscoveredServer& server,
 
 void WifiConnectionManager::pairAndConnect(WifiConnection* conn,
                                            const models::DiscoveredServer& server) {
+    if (store_->facade().installIdentity().isMixedStanding()) {
+        conn->markDisconnected();
+        const QString msg = installIdentityResetIncompleteMsg();
+        if (!finishCustomFailure(conn->id(), msg)) { emit connectionEvent(makeError(msg)); }
+        return;
+    }
     const QString id = conn->id();
     const auto sentOn = QPointer<WifiConnection>(conn);
     pairingInFlight_.insert(id);
@@ -698,6 +704,12 @@ void WifiConnectionManager::onConnectPairReply(const QString& id,
         [&](auto&& arm) {
             using T = std::decay_t<decltype(arm)>;
             if constexpr (std::is_same_v<T, PairingOutcome::Success>) {
+                if (store_->facade().installIdentity().isMixedStanding()) {
+                    conn->markDisconnected();
+                    const QString msg = installIdentityResetIncompleteMsg();
+                    if (!finishCustomFailure(id, msg)) { emit connectionEvent(makeError(msg)); }
+                    return;
+                }
                 const bool wasPaired = store_->sharedKey(id).has_value();
                 store_->setSharedKey(arm.sharedKeyHex, id);
                 transientCustomConnections_.remove(id);

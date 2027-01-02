@@ -40,7 +40,8 @@ namespace dish::repository {
 class SatelliteSharedKeyRepository : public arch::Repository<QString, QString> {
   public:
     explicit SatelliteSharedKeyRepository(std::shared_ptr<QSettings> settings = nullptr,
-                                          std::shared_ptr<SecretStorePort> secrets = nullptr);
+                                          std::shared_ptr<SecretStorePort> secrets = nullptr,
+                                          bool mixedStanding = false);
 
     std::optional<QString> get(const QString& id) const override;
     std::vector<QString> all() const override;
@@ -67,6 +68,7 @@ class SatelliteSharedKeyRepository : public arch::Repository<QString, QString> {
 
     std::shared_ptr<QSettings> settings_;
     std::shared_ptr<SecretStorePort> secrets_;
+    bool mixedStanding_ = false;
     mutable std::mutex mutex_;
 };
 

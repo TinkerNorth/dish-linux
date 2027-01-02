@@ -263,6 +263,8 @@ FocusScope {
         ++page.settingsRevision;
     }
 
+    signal focusSearchRequested()
+
     onConnectionIdChanged: {
         page.bindPc();
         if (page.connectionId.length > 0)
@@ -302,8 +304,7 @@ FocusScope {
                 return;
             if (page.detailOpen)
                 page.closeDetail();
-            if (posterGrid.headerItem)
-                posterGrid.headerItem.focusSearch();
+            page.focusSearchRequested();
         }
     }
     Connections {
@@ -366,7 +367,10 @@ FocusScope {
                 width: posterGrid.availW
                 height: headerCol.implicitHeight + Tokens.s4
 
-                function focusSearch() { headerBar.focusSearch(); }
+                Connections {
+                    target: page
+                    function onFocusSearchRequested() { headerBar.focusSearch(); }
+                }
 
                 ColumnLayout {
                     id: headerCol

@@ -1,26 +1,28 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// Typed virtualized QAbstractListModel for AppLibraryPage (Games & Launchers).
-// Replaces raw QVariantList Repeater instantiations so 500+ Steam/Playnite/
-// Heroic/Lutris libraries scroll at 60-120 Hz with O(viewport) delegate memory,
-// per-row 32 ms coalesced artwork updates (dataChanged without model resets),
-// deterministic FNV-1a 64-bit fallback palette indexing, and persistent
-// per-(pcId, appId) Favorites.
+// Typed virtualized QSortFilterProxyModel over a private diffed source model
+// for AppLibraryPage (Games & Launchers). Keeps GridView/ListView delegate
+// identity and scroll position intact across source refreshes, filter/sort
+// changes, and per-row artwork updates (zero modelReset, zero layoutChanged
+// on art notifications).
 
 #pragma once
 
-#include <QAbstractListModel>
-#include <QHash>
 #include <QSet>
+#include <QSortFilterProxyModel>
 #include <QString>
 #include <QStringList>
 #include <QVariantList>
+#include <QVariantMap>
 
 #include <cstdint>
-#include <vector>
+#include <functional>
+#include <memory>
 
 namespace dish::qml {
+
+class AppLibrarySourceModel;
 
 struct AppLibraryRow {
     QString appId;
@@ -53,9 +55,11 @@ struct AppLibraryRow {
     QString heroArtUrl;
     bool hasLogoArt = false;
     QString logoArtUrl;
+
+    bool operator==(const AppLibraryRow&) const = default;
 };
 
-class AppLibraryModel : public QAbstractListModel {
+class AppLibraryModel : public QSortFilterProxyModel {
     Q_OBJECT
 
     Q_PROPERTY(int count READ count NOTIFY countChanged)
@@ -102,13 +106,10 @@ class AppLibraryModel : public QAbstractListModel {
 
     explicit AppLibraryModel(QString sectionKind = QStringLiteral("all"),
                              QObject* parent = nullptr);
+    ~AppLibraryModel() override;
 
-    int rowCount(const QModelIndex& parent = QModelIndex()) const override;
-    QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
-    QHash<int, QByteArray> roleNames() const override;
-
-    int count() const noexcept { return static_cast<int>(filtered_.size()); }
-    int totalCount() const noexcept { return static_cast<int>(allRows_.size()); }
+    int count() const noexcept { return rowCount(); }
+    int totalCount() const noexcept;
     QString connectionId() const { return connectionId_; }
     QString searchQuery() const { return searchQuery_; }
     QString filterMode() const { return filterMode_; }
@@ -126,39 +127,40 @@ class AppLibraryModel : public QAbstractListModel {
     // Sets the local persisted favorites set (appIds) for the current PC.
     void setLocalFavorites(const QSet<QString>& favoriteAppIds);
 
-    // Replaces the backing catalog snapshot (typically from ScreenSessionManager::allAppsFor)
-    // and re-applies filtering/sorting with minimal row churn.
+    // Diff-replaces the backing catalog snapshot (typically from
+    // ScreenSessionManager::allAppsFor) without resetting the model.
     void setSourceApps(const QString& connectionId, const QVariantList& rawApps);
 
-    // Surgical O(batch) artwork notification: updates ONLY affected rows via
-    // dataChanged() so GridView never resets scroll position or destroys delegates.
+    // Surgical O(batch) artwork notification: emits dataChanged directly on
+    // proxy indices so GridView never resets scroll position or re-sorts.
     void notifyArtReady(const QString& connectionId, const QStringList& appIds,
                         const std::function<void(AppLibraryRow&)>& updater);
 
     // Pure helper exposed for unit testing section classification.
     static bool isLauncherRow(const AppLibraryRow& row) noexcept;
 
-    Q_INVOKABLE QString firstAppId() const {
-        return filtered_.empty() ? QString() : filtered_.front().appId;
-    }
+    Q_INVOKABLE QString firstAppId() const;
+    Q_INVOKABLE QVariantMap get(int row) const;
 
   Q_SIGNALS:
     void countChanged();
     void filterChanged();
 
-  private:
-    void rebuildFiltered();
+  protected:
+    bool filterAcceptsRow(int sourceRow, const QModelIndex& sourceParent) const override;
+    bool lessThan(const QModelIndex& sourceLeft, const QModelIndex& sourceRight) const override;
 
+  private:
+    template <typename MutateFn> void applyFilterChange(MutateFn&& mutate);
+    void notifyArtRows(const QList<int>& sourceRows, const QList<int>& roles);
+
+    std::unique_ptr<AppLibrarySourceModel> source_;
     QString connectionId_;
     QString searchQuery_;
     QString filterMode_ = QStringLiteral("all");
     QString sourceFilter_ = QStringLiteral("all");
     QString sortMode_ = QStringLiteral("default");
     QString sectionKind_ = QStringLiteral("all"); // "all" | "launchers" | "games"
-    QSet<QString> localFavorites_;
-
-    std::vector<AppLibraryRow> allRows_;
-    std::vector<AppLibraryRow> filtered_;
 };
 
 } // namespace dish::qml

@@ -132,6 +132,14 @@ QString fallbackAppCopy(CopyKey key, const QString& arg1) {
         return QStringLiteral("Enter an address or hostname.");
     case CopyKey::DuplicateSavedAddress:
         return QStringLiteral("Another saved connection already uses that address.");
+    case CopyKey::InstallIdentityRenewed:
+        return QStringLiteral(
+            "This PC was set up as a new device so it won’t conflict with another PC. "
+            "Pair your PCs again.");
+    case CopyKey::InstallIdentityResetIncomplete:
+        return QStringLiteral(
+            "Dish couldn’t finish resetting this PC’s device identity. Restart Dish "
+            "before pairing PCs.");
     default:
         return {};
     }

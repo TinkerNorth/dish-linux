@@ -8,7 +8,7 @@
 
 #include "source/screen/AppArtCache.h"
 
-#include <QByteArray>
+#include <QCache>
 #include <QHash>
 #include <QImage>
 #include <QQuickAsyncImageProvider>
@@ -19,19 +19,29 @@
 #include <memory>
 #include <mutex>
 
+class QSvgRenderer;
+
 namespace dish::qml {
 
 class BrandGlyphImageProvider final : public QQuickImageProvider {
   public:
+    static constexpr int kMaxGlyphExtentPx = 512;
+    static constexpr qsizetype kMaxImageCacheBytes = qsizetype{8} * 1024 * 1024;
+
     BrandGlyphImageProvider();
-    ~BrandGlyphImageProvider() override = default;
+    ~BrandGlyphImageProvider() override;
 
     QImage requestImage(const QString& id, QSize* size, const QSize& requestedSize) override;
 
   private:
+    struct CachedSvg {
+        std::mutex renderMtx;
+        std::unique_ptr<QSvgRenderer> renderer;
+    };
+
     std::mutex cacheMtx_;
-    QHash<QString, QByteArray> svgCache_;
-    QHash<QString, QImage> renderedCache_;
+    QHash<QString, std::shared_ptr<CachedSvg>> svgCache_;
+    QCache<QString, QImage> imageCache_{kMaxImageCacheBytes};
 };
 
 class AppArtImageProvider final : public QQuickAsyncImageProvider {

@@ -41,7 +41,7 @@ Item {
             return;
         shellMoonlightPairDialog.openFor(hostId, hostName);
     }
-    function openStreamQuickSettings() { shellQuickSettingsDrawer.open(); }
+    function openStreamQuickSettings() { shellQuickSettingsDrawer.openLive(); }
     function openPcStreamSettings(connectionId, pcName) {
         shellQuickSettingsDrawer.openForPc(connectionId, pcName);
     }
@@ -58,12 +58,15 @@ Item {
         if (shellPairDialog.opened) { shellPairDialog.close(); return true; }
         if (shellMoonlightPairDialog.opened) { shellMoonlightPairDialog.close(); return true; }
         if (deepLinkCustomDialog.opened) { deepLinkCustomDialog.close(); return true; }
-        if (shellQuickSettingsDrawer.drawerOpen) { shellQuickSettingsDrawer.close(); return true; }
+        if (shellQuickSettingsDrawer.drawerOpen) { shellQuickSettingsDrawer.dismissDrawer(); return true; }
         return false;
     }
 
     CustomConnectionDialog { id: deepLinkCustomDialog }
-    PlayQuickSettingsDrawer { id: shellQuickSettingsDrawer; anchors.fill: parent }
+    PlayQuickSettingsDrawer {
+        id: shellQuickSettingsDrawer
+        onCloseRequested: shellQuickSettingsDrawer.dismissDrawer()
+    }
 
     PairingDialog {
         id: shellPairDialog

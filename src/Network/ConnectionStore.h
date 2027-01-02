@@ -20,7 +20,9 @@ namespace dish::net {
 // depend on the facade directly and reach the cert-pin store via facade().pins().
 class ConnectionStore {
   public:
-    explicit ConnectionStore(std::unique_ptr<QSettings> settings = nullptr);
+    explicit ConnectionStore(
+        std::unique_ptr<QSettings> settings = nullptr,
+        std::shared_ptr<repository::IMachineAnchorPort> machineAnchor = nullptr);
 
     QString getOrCreateDeviceId() { return facade_->getOrCreateDeviceId(); }
 

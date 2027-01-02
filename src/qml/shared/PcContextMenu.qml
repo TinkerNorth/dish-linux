@@ -8,7 +8,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import "../kit" as Kit
 import Dish.Chrome
 
@@ -47,8 +46,6 @@ Item {
                                         && !root.menuPcConnecting && !root.menuPcLive
                                         && !root.menuPcNeedsPairing
     readonly property bool showCopyAddress: root.menuPcAddress.length > 0
-    readonly property bool showGroup2: root.showPair || root.showCancel || root.showDisconnect
-                                       || root.showConnect || root.showCopyAddress
     readonly property bool showForget: root.menuPcSaved
 
     function openFor(cardItem, menuX, menuY, pcData) {
@@ -66,180 +63,50 @@ Item {
         menu.popupAt(cardItem, menuX, menuY);
     }
 
-    Kit.ContextMenu {
-        id: menu
+    function buildMenuItems() {
+        const list = [];
+        if (root.showOpen)
+            list.push({ id: "open", label: qsTr("Open"), group: 0, destructive: false });
+        if (root.showPair)
+            list.push({ id: "pair", label: qsTr("Pair"), group: 1, destructive: false });
+        if (root.showCancel)
+            list.push({ id: "cancel", label: qsTr("Cancel"), group: 1, destructive: false });
+        if (root.showDisconnect)
+            list.push({ id: "disconnect", label: qsTr("Disconnect"), group: 1, destructive: false });
+        if (root.showConnect)
+            list.push({ id: "connect", label: qsTr("Connect"), group: 1, destructive: false });
+        if (root.showCopyAddress)
+            list.push({ id: "copyAddress", label: qsTr("Copy address"), group: 1, destructive: false });
+        if (root.showForget)
+            list.push({ id: "forget", label: qsTr("Forget PC…"), group: 2, destructive: true });
+        return list;
+    }
 
-        MenuItem {
-            id: openItem
-            visible: root.showOpen
-            enabled: openItem.visible
-            height: openItem.visible ? openItem.implicitHeight : Tokens.s0
-            text: qsTr("Open")
-            contentItem: Label {
-                text: openItem.text
-                font.pixelSize: Tokens.textDetail
-                color: Theme.onSurface
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: openItem.highlighted ? Theme.primaryHover : "transparent"
-                radius: Tokens.radiusChip
-            }
-            onTriggered: {
-                if (root.shellApi)
+    Kit.DishContextMenu {
+        id: menu
+        itemsProvider: root.buildMenuItems
+
+        onActionTriggered: function (actionId) {
+            if (actionId === "open") {
+                if (root.shellApi) {
                     root.shellApi.pushDetail("pages/PcDetailPage.qml",
                                              root.menuPcLabel.length > 0 ? root.menuPcLabel : qsTr("PC"),
                                              { connectionId: root.menuPcId });
-            }
-        }
-
-        MenuSeparator {
-            id: actionSep
-            visible: root.showOpen && root.showGroup2
-            height: actionSep.visible ? actionSep.implicitHeight : Tokens.s0
-            topPadding: actionSep.visible ? Tokens.s2 : Tokens.s0
-            bottomPadding: actionSep.visible ? Tokens.s2 : Tokens.s0
-            contentItem: Rectangle {
-                implicitWidth: Tokens.menuMinWidth
-                implicitHeight: actionSep.visible ? 1 : Tokens.s0
-                color: Theme.outlineSubtle
-            }
-        }
-
-        MenuItem {
-            id: pairItem
-            visible: root.showPair
-            enabled: pairItem.visible
-            height: pairItem.visible ? pairItem.implicitHeight : Tokens.s0
-            text: qsTr("Pair")
-            contentItem: Label {
-                text: pairItem.text
-                font.pixelSize: Tokens.textDetail
-                color: Theme.onSurface
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: pairItem.highlighted ? Theme.primaryHover : "transparent"
-                radius: Tokens.radiusChip
-            }
-            onTriggered: {
+                }
+            } else if (actionId === "pair") {
                 if (root.menuPcKind === "moonlight")
                     root.pairMoonlightRequested(root.menuPcId, root.menuPcLabel);
                 else
                     root.pairSatelliteRequested(root.menuPcId, root.menuPcLabel);
-            }
-        }
-
-        MenuItem {
-            id: cancelItem
-            visible: root.showCancel
-            enabled: cancelItem.visible
-            height: cancelItem.visible ? cancelItem.implicitHeight : Tokens.s0
-            text: qsTr("Cancel")
-            contentItem: Label {
-                text: cancelItem.text
-                font.pixelSize: Tokens.textDetail
-                color: Theme.onSurface
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: cancelItem.highlighted ? Theme.primaryHover : "transparent"
-                radius: Tokens.radiusChip
-            }
-            onTriggered: App.connections.disconnectConnection(root.menuPcId)
-        }
-
-        MenuItem {
-            id: disconnectItem
-            visible: root.showDisconnect
-            enabled: disconnectItem.visible
-            height: disconnectItem.visible ? disconnectItem.implicitHeight : Tokens.s0
-            text: qsTr("Disconnect")
-            contentItem: Label {
-                text: disconnectItem.text
-                font.pixelSize: Tokens.textDetail
-                color: Theme.onSurface
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: disconnectItem.highlighted ? Theme.primaryHover : "transparent"
-                radius: Tokens.radiusChip
-            }
-            onTriggered: App.connections.disconnectConnection(root.menuPcId)
-        }
-
-        MenuItem {
-            id: connectItem
-            visible: root.showConnect
-            enabled: connectItem.visible
-            height: connectItem.visible ? connectItem.implicitHeight : Tokens.s0
-            text: qsTr("Connect")
-            contentItem: Label {
-                text: connectItem.text
-                font.pixelSize: Tokens.textDetail
-                color: Theme.onSurface
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: connectItem.highlighted ? Theme.primaryHover : "transparent"
-                radius: Tokens.radiusChip
-            }
-            onTriggered: App.connections.reconnectConnection(root.menuPcId)
-        }
-
-        MenuItem {
-            id: copyAddressItem
-            visible: root.showCopyAddress
-            enabled: copyAddressItem.visible
-            height: copyAddressItem.visible ? copyAddressItem.implicitHeight : Tokens.s0
-            text: qsTr("Copy address")
-            contentItem: Label {
-                text: copyAddressItem.text
-                font.pixelSize: Tokens.textDetail
-                color: Theme.onSurface
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: copyAddressItem.highlighted ? Theme.primaryHover : "transparent"
-                radius: Tokens.radiusChip
-            }
-            onTriggered: {
+            } else if (actionId === "cancel" || actionId === "disconnect") {
+                App.connections.disconnectConnection(root.menuPcId);
+            } else if (actionId === "connect") {
+                App.connections.reconnectConnection(root.menuPcId);
+            } else if (actionId === "copyAddress") {
                 App.copyToClipboard(root.menuPcAddress);
                 if (root.shellApi)
                     root.shellApi.toast(qsTr("Address copied."), "success");
-            }
-        }
-
-        MenuSeparator {
-            id: forgetSep
-            visible: root.showForget
-            height: forgetSep.visible ? forgetSep.implicitHeight : Tokens.s0
-            topPadding: forgetSep.visible ? Tokens.s2 : Tokens.s0
-            bottomPadding: forgetSep.visible ? Tokens.s2 : Tokens.s0
-            contentItem: Rectangle {
-                implicitWidth: Tokens.menuMinWidth
-                implicitHeight: forgetSep.visible ? 1 : Tokens.s0
-                color: Theme.outlineSubtle
-            }
-        }
-
-        MenuItem {
-            id: forgetItem
-            visible: root.showForget
-            enabled: forgetItem.visible
-            height: forgetItem.visible ? forgetItem.implicitHeight : Tokens.s0
-            text: qsTr("Forget PC…")
-            contentItem: Label {
-                text: forgetItem.text
-                font.pixelSize: Tokens.textDetail
-                color: Theme.error
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                color: forgetItem.highlighted ? Theme.errorFill : "transparent"
-                radius: Tokens.radiusChip
-            }
-            onTriggered: {
+            } else if (actionId === "forget") {
                 const carried = App.controllers.carriedPads(root.menuPcId);
                 const names = [];
                 for (let i = 0; i < carried.length; ++i)

@@ -12,6 +12,7 @@
 #include "core/screen/StreamQuickSettings.h"
 #include "qml/AppLibraryModel.h"
 #include "qml/AppLibraryViewModel.h"
+#include "qml/ImageProviders.h"
 #include "qml/ApplyBindingViewModel.h"
 #include "qml/BindingSetupViewModel.h"
 #include "qml/ConnectionListModel.h"
@@ -443,6 +444,34 @@ class QmlTestAppRoot final : public QObject {
     Q_INVOKABLE void testTriggerGamepadSecondary() { Q_EMIT gamepadSecondary(); }
     Q_INVOKABLE void testTriggerPlayOverlayChord() { Q_EMIT playOverlayChordTriggered(); }
 
+    Q_INVOKABLE QVariantMap testVerifyBrandGlyphProvider() {
+        dish::qml::BrandGlyphImageProvider provider;
+        QSize sz;
+        const QImage valid =
+            provider.requestImage(QStringLiteral("satellite/ffffff"), &sz, QSize(32, 32));
+        QSize cachedSz;
+        const QImage cached =
+            provider.requestImage(QStringLiteral("satellite/ffffff"), &cachedSz, QSize(32, 32));
+        QSize clampedSz;
+        const QImage clamped = provider.requestImage(QStringLiteral("satellite/ffffff"), &clampedSz,
+                                                     QSize(4096, 2048));
+        const QImage badTraversal =
+            provider.requestImage(QStringLiteral("../etc/passwd"), nullptr, QSize(32, 32));
+        const QImage badMissing =
+            provider.requestImage(QStringLiteral("nonexistent-glyph"), nullptr, QSize(32, 32));
+        return QVariantMap{
+            {QStringLiteral("asyncFlag"),
+             provider.flags().testFlag(QQmlImageProviderBase::ForceAsynchronousImageLoading)},
+            {QStringLiteral("validOk"), !valid.isNull() && sz == QSize(32, 32)},
+            {QStringLiteral("cachedOk"), !cached.isNull() && cachedSz == QSize(32, 32)},
+            {QStringLiteral("clampedWidth"), clampedSz.width()},
+            {QStringLiteral("clampedHeight"), clampedSz.height()},
+            {QStringLiteral("maxExtent"), dish::qml::BrandGlyphImageProvider::kMaxGlyphExtentPx},
+            {QStringLiteral("rejectsTraversal"), badTraversal.isNull()},
+            {QStringLiteral("rejectsMissing"), badMissing.isNull()},
+        };
+    }
+
   Q_SIGNALS:
     void stateChanged();
     void onboardingNeededChanged();
@@ -686,7 +715,7 @@ class QuickFlowSetup final : public QObject {
             if (!importPaths.contains(path)) { importPaths.append(path); }
         }
         engine->setImportPathList(importPaths);
-        engine->addImageProvider(QStringLiteral("brand"), new DummyImageProvider);
+        engine->addImageProvider(QStringLiteral("brand"), new dish::qml::BrandGlyphImageProvider);
         engine->addImageProvider(QStringLiteral("dishart"), new DummyImageProvider);
     }
 

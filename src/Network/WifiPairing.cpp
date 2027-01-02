@@ -283,6 +283,11 @@ void WifiConnectionManager::connectCustomAddress(const QString& host, int httpPo
         }
     };
 
+    if (store_->facade().installIdentity().isMixedStanding()) {
+        failImmediate(installIdentityResetIncompleteMsg());
+        return;
+    }
+
     if (isIpv6Address(hostStd)) {
         failImmediate(ipv6Msg());
         return;
@@ -477,6 +482,10 @@ void WifiConnectionManager::updateConnectionAddress(const QString& oldId, const 
 
 void WifiConnectionManager::pairWithPin(const models::DiscoveredServer& server,
                                         const QString& pin) {
+    if (store_->facade().installIdentity().isMixedStanding()) {
+        emit connectionEvent(makeError(installIdentityResetIncompleteMsg()));
+        return;
+    }
     if (refusesAddress(server, ConnectIntent::UserInitiated)) {
         emit pairingFailed(WifiConnection::idFor(server), QStringLiteral("unreachable"));
         return;
@@ -551,6 +560,11 @@ void WifiConnectionManager::onPinPairReply(const QString& id,
         [&](auto&& arm) {
             using T = std::decay_t<decltype(arm)>;
             if constexpr (std::is_same_v<T, PairingOutcome::Success>) {
+                if (store_->facade().installIdentity().isMixedStanding()) {
+                    conn->markDisconnected();
+                    emit connectionEvent(makeError(installIdentityResetIncompleteMsg()));
+                    return;
+                }
                 const bool wasPaired = store_->sharedKey(id).has_value();
                 conn->applyPairingEvent(
                     reducer::pair_event::ReplyClassified{reducer::PairVerdict::Success});
@@ -688,6 +702,11 @@ void WifiConnectionManager::startReversePoll() {
 // Found or made by server rather than carried over, since a round trip lies behind either arm.
 void WifiConnectionManager::adoptReverseGrant(const models::DiscoveredServer& server,
                                               const QString& sharedKeyHex) {
+    if (store_->facade().installIdentity().isMixedStanding()) {
+        clearReversePairingState();
+        emit connectionEvent(makeError(installIdentityResetIncompleteMsg()));
+        return;
+    }
     const QString id = WifiConnection::idFor(server);
     const bool wasPaired = store_->sharedKey(id).has_value();
     auto* conn = ensureConnection(server);
@@ -761,6 +780,10 @@ void WifiConnectionManager::requestReversePairing(const models::DiscoveredServer
     const QString prevPin = (prevId == server.id()) ? reversePin_ : QString();
     clearReversePairingState();
     if (!prevId.isEmpty() && prevId != server.id()) { dropTransientConnectionIfUnpaired(prevId); }
+    if (store_->facade().installIdentity().isMixedStanding()) {
+        emit connectionEvent(makeError(installIdentityResetIncompleteMsg()));
+        return;
+    }
     if (refusesAddress(server, ConnectIntent::UserInitiated)) { return; }
 
     auto* conn = ensureConnection(server);

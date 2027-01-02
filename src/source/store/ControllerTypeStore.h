@@ -36,10 +36,10 @@ class ControllerTypeStore : public arch::StateSource<ControllerTypeMap> {
     // The override type for a (connection, slot), or nullopt when unset. nullopt
     // is the caller's cue to fall back to the hardware-classified type.
     std::optional<int> typeFor(const std::string& connectionId, const std::string& slotId) const {
-        const auto& snapshot = state().value();
-        const auto it = snapshot.find({connectionId, slotId});
-        if (it == snapshot.end()) { return std::nullopt; }
-        return it->second;
+        return state().read([&connectionId, &slotId](const ControllerTypeMap& snapshot) {
+            const auto it = snapshot.find({connectionId, slotId});
+            return it == snapshot.end() ? std::nullopt : std::optional<int>(it->second);
+        });
     }
 
     // Set (overwrite) the override for a (connection, slot).
@@ -77,11 +77,13 @@ class ControllerTypeStore : public arch::StateSource<ControllerTypeMap> {
 
     // Return every (slotId -> type) override currently stored under a connection.
     std::map<std::string, int> entriesForConnection(const std::string& connectionId) const {
-        std::map<std::string, int> out;
-        for (const auto& [key, type] : state().value()) {
-            if (key.first == connectionId) { out.emplace(key.second, type); }
-        }
-        return out;
+        return state().read([&connectionId](const ControllerTypeMap& snapshot) {
+            std::map<std::string, int> out;
+            for (const auto& [key, type] : snapshot) {
+                if (key.first == connectionId) { out.emplace(key.second, type); }
+            }
+            return out;
+        });
     }
 
     // Move every override under `oldId` to `newId` without clobbering any

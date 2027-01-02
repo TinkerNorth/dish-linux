@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
-#include "repository/MotionPreferenceRepository.h"
-#include "source/store/MotionEnabledStore.h"
+#include "repository/SlotToggleRepository.h"
+#include "source/store/SlotToggleStore.h"
 
 #include "QSettingsFixture.h"
 
@@ -10,16 +10,16 @@
 
 #include <memory>
 
-using dish::repository::MotionPreference;
-using dish::repository::MotionPreferenceRepository;
+using dish::repository::SlotToggle;
+using dish::repository::SlotToggleRepository;
 using dish::source::MotionEnabledStore;
 using dish::test::makeSharedSettings;
 
 namespace {
 
-std::unique_ptr<MotionPreferenceRepository>
-seededRepo(std::initializer_list<MotionPreference> prefs) {
-    auto repo = std::make_unique<MotionPreferenceRepository>(makeSharedSettings());
+std::unique_ptr<SlotToggleRepository> seededRepo(std::initializer_list<SlotToggle> prefs) {
+    auto repo = std::make_unique<SlotToggleRepository>(QStringLiteral("motion_preferences"),
+                                                       makeSharedSettings());
     for (const auto& p : prefs) { repo->put(p); }
     return repo;
 }
@@ -27,7 +27,7 @@ seededRepo(std::initializer_list<MotionPreference> prefs) {
 } // namespace
 
 TEST_CASE("hydrates state from the repository on construction", "[motion-store]") {
-    auto repo = seededRepo({MotionPreference{"virtual", true}, MotionPreference{"9", false}});
+    auto repo = seededRepo({SlotToggle{"virtual", true}, SlotToggle{"9", false}});
     MotionEnabledStore store(repo.get());
 
     const auto& snapshot = store.state().value();
@@ -68,7 +68,7 @@ TEST_CASE("setEnabled with opposite values flips both layers", "[motion-store]")
 }
 
 TEST_CASE("forget removes the entry from state AND from the repository", "[motion-store]") {
-    auto repo = seededRepo({MotionPreference{"9", false}});
+    auto repo = seededRepo({SlotToggle{"9", false}});
     MotionEnabledStore store(repo.get());
     CHECK_FALSE(store.isEnabled("9"));
 
@@ -96,7 +96,7 @@ TEST_CASE("setEnabled for slot A leaves slot B unchanged", "[motion-store]") {
 }
 
 TEST_CASE("isEnabled for an explicitly disabled slot returns false", "[motion-store]") {
-    auto repo = seededRepo({MotionPreference{"9", false}});
+    auto repo = seededRepo({SlotToggle{"9", false}});
     MotionEnabledStore store(repo.get());
     CHECK_FALSE(store.isEnabled("9"));
 }

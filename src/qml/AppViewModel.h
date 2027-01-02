@@ -126,6 +126,7 @@ class AppViewModel : public QObject {
     void dispatchActivate(const QString& activationToken);
     void dispatchDeepLinkUri(const QString& uri, const QString& activationToken);
     void dispatchDesktopAction(const QString& actionName, const QString& activationToken);
+    void announceStartupNotices();
 
     // ── Shell Q_INVOKABLE commands ───────────────────────────────────────────
     Q_INVOKABLE void setRailCollapsed(bool collapsed);

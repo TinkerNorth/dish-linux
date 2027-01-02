@@ -98,7 +98,8 @@ inline constexpr int kMoonlightControllerTypeAuto = moonproto::kControllerTypeAu
 
 class MoonlightHostRepository : public arch::Repository<QString, MoonlightHost> {
   public:
-    explicit MoonlightHostRepository(std::shared_ptr<QSettings> settings = nullptr);
+    explicit MoonlightHostRepository(std::shared_ptr<QSettings> settings = nullptr,
+                                     bool mixedStanding = false);
 
     // Insert-or-update keyed on uuid, preserving pairing/pick fields the caller
     // left empty (a re-discovery must not wipe the cert or the app choice).
@@ -109,6 +110,13 @@ class MoonlightHostRepository : public arch::Repository<QString, MoonlightHost> 
     void put(const QString& uuid, const MoonlightHost& host) override;
     void remove(const QString& uuid) override;
     void clear() override;
+
+    // True when any remembered host carries a pinned pairing certificate.
+    bool hasPairedHosts() const;
+    // Clears serverCertPem on every remembered host while preserving host
+    // metadata (name, address, MAC, picks). Returns false without modifying
+    // disk when QSettings is unreadable or holds corrupt JSON (X-15 safe).
+    bool clearPairingTrust();
 
     // The standing bindings: an intent to drive a host, so it outlives the host being unreachable.
     std::vector<MoonlightBinding> bindings() const;
@@ -131,6 +139,7 @@ class MoonlightHostRepository : public arch::Repository<QString, MoonlightHost> 
     void storeBindings(const std::vector<MoonlightBinding>& bindings);
 
     std::shared_ptr<QSettings> settings_;
+    bool mixedStanding_ = false;
     mutable std::mutex mutex_;
 };
 

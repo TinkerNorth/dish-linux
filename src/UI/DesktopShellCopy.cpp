@@ -136,6 +136,12 @@ QString DesktopShellCopy::resolveAppAndSteam(util::CopyKey key, const QString& a
         return tr("Enter an address or hostname.");
     case util::CopyKey::DuplicateSavedAddress:
         return tr("Another saved connection already uses that address.");
+    case util::CopyKey::InstallIdentityRenewed:
+        return tr("This PC was set up as a new device so it won’t conflict with another PC. "
+                  "Pair your PCs again.");
+    case util::CopyKey::InstallIdentityResetIncomplete:
+        return tr("Dish couldn’t finish resetting this PC’s device identity. Restart Dish "
+                  "before pairing PCs.");
     default:
         return {};
     }

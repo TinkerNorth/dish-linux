@@ -6,10 +6,10 @@
 namespace dish::source {
 
 bool MicMuteStore::isMuted(const std::string& slotId) const {
-    const auto& snapshot = state().value();
-    const auto it = snapshot.find(slotId);
-    if (it == snapshot.end()) { return kDefaultMuted; }
-    return it->second;
+    return state().read([&slotId](const MicMuteMap& snapshot) {
+        const auto it = snapshot.find(slotId);
+        return it == snapshot.end() ? kDefaultMuted : it->second;
+    });
 }
 
 void MicMuteStore::setMuted(const std::string& slotId, bool muted) {

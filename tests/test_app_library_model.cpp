@@ -23,6 +23,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <string_view>
 
 TEST_CASE("FNV-1a 64-bit unsigned ASCII-lowercase matches all 12 canonical golden vectors",
@@ -157,10 +158,14 @@ TEST_CASE("AppLibraryModel filters, sorts, tracks favorites, and updates art sur
     games.setFilterMode(QStringLiteral("all"));
     REQUIRE(games.count() == 2);
 
-    // Surgical notifyArtReady must emit dataChanged WITHOUT resetting the model.
+    // Surgical notifyArtReady must emit dataChanged WITHOUT resetting the model
+    // or churning proxy layout.
     int resetCount = 0;
+    int layoutChangedCount = 0;
     int dataCount = 0;
     QObject::connect(&games, &QAbstractItemModel::modelReset, [&resetCount] { ++resetCount; });
+    QObject::connect(&games, &QAbstractItemModel::layoutChanged,
+                     [&layoutChangedCount] { ++layoutChangedCount; });
     QObject::connect(
         &games, &QAbstractItemModel::dataChanged,
         [&dataCount](const QModelIndex&, const QModelIndex&, const QList<int>&) { ++dataCount; });
@@ -171,8 +176,72 @@ TEST_CASE("AppLibraryModel filters, sorts, tracks favorites, and updates art sur
                                  QStringLiteral("image://dishart/pc-1/steam:1091500/cover");
                          });
     CHECK(resetCount == 0);
+    CHECK(layoutChangedCount == 0);
     CHECK(dataCount == 1);
     CHECK(games.data(games.index(1, 0), dish::qml::AppLibraryModel::HasArtRole).toBool());
+
+    // Diffing a source refresh with an added game must not trigger modelReset,
+    // and get(row) exposes all role keys cleanly.
+    raw.append(QVariantMap{{QStringLiteral("appId"), QStringLiteral("steam:620")},
+                           {QStringLiteral("name"), QStringLiteral("Portal 2")},
+                           {QStringLiteral("source"), QStringLiteral("steam")},
+                           {QStringLiteral("lastPlayed"), 200}});
+    games.setSourceApps(QStringLiteral("pc-1"), raw);
+    CHECK(resetCount == 0);
+    REQUIRE(games.count() == 3);
+    CHECK(games.totalCount() == 4);
+    const QVariantMap firstRow = games.get(0);
+    CHECK(firstRow.value(QStringLiteral("appId")).toString() == QStringLiteral("steam:1145360"));
+    CHECK(firstRow.value(QStringLiteral("name")).toString() == QStringLiteral("Hades"));
+    CHECK(games.get(-1).isEmpty());
+    CHECK(games.get(99).isEmpty());
+
+    // Filtering out newly inserted source rows still notifies countChanged so
+    // QML bindings reading totalCount stay in sync.
+    games.setSearchQuery(QStringLiteral("Hades"));
+    REQUIRE(games.count() == 1);
+    int filteredCountChanges = 0;
+    QObject::connect(&games, &dish::qml::AppLibraryModel::countChanged,
+                     [&filteredCountChanges] { ++filteredCountChanges; });
+    raw.append(QVariantMap{{QStringLiteral("appId"), QStringLiteral("steam:400")},
+                           {QStringLiteral("name"), QStringLiteral("Portal")},
+                           {QStringLiteral("source"), QStringLiteral("steam")}});
+    games.setSourceApps(QStringLiteral("pc-1"), raw);
+    CHECK(resetCount == 0);
+    CHECK(games.count() == 1);
+    CHECK(games.totalCount() == 5);
+    CHECK(filteredCountChanges >= 1);
+}
+
+TEST_CASE("AppLibraryModel teardown emits destroyed once and zero reset/countChanged signals",
+          "[library][model][teardown]") {
+    int aboutToResetCount = 0;
+    int resetCount = 0;
+    int countChangedDuringTeardown = 0;
+    int destroyedCount = 0;
+
+    {
+        auto model = std::make_unique<dish::qml::AppLibraryModel>(QStringLiteral("games"));
+        QVariantList raw;
+        raw.append(QVariantMap{{QStringLiteral("appId"), QStringLiteral("steam:620")},
+                               {QStringLiteral("name"), QStringLiteral("Portal 2")},
+                               {QStringLiteral("source"), QStringLiteral("steam")}});
+        model->setSourceApps(QStringLiteral("pc-1"), raw);
+        REQUIRE(model->count() == 1);
+
+        QObject::connect(model.get(), &QAbstractItemModel::modelAboutToBeReset,
+                         [&aboutToResetCount] { ++aboutToResetCount; });
+        QObject::connect(model.get(), &QAbstractItemModel::modelReset,
+                         [&resetCount] { ++resetCount; });
+        QObject::connect(model.get(), &dish::qml::AppLibraryModel::countChanged,
+                         [&countChangedDuringTeardown] { ++countChangedDuringTeardown; });
+        QObject::connect(model.get(), &QObject::destroyed, [&destroyedCount] { ++destroyedCount; });
+    }
+
+    CHECK(aboutToResetCount == 0);
+    CHECK(resetCount == 0);
+    CHECK(countChangedDuringTeardown == 0);
+    CHECK(destroyedCount == 1);
 }
 
 TEST_CASE("Canonical D-105 11-stop bitrate ladder and Auto audio channel probe",

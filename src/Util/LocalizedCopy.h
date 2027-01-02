@@ -70,6 +70,8 @@ enum class CopyKey : std::uint8_t {
     ControllerDisconnectedUnboundFrom,
     EnterAddressOrHostname,
     DuplicateSavedAddress,
+    InstallIdentityRenewed,
+    InstallIdentityResetIncomplete,
 
     // PairingOutcome / WifiConnectionManager
     ServerUnreachableShort,

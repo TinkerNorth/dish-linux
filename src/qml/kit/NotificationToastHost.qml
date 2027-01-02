@@ -16,6 +16,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Dish.Chrome
 
 Item {
@@ -199,33 +200,26 @@ Item {
                         }
 
                         // Drawn, not typed: ✕ has no reliable glyph across UI faces.
-                        Canvas {
+                        Shape {
                             id: dismissMark
                             implicitWidth: Tokens.s5
                             implicitHeight: Tokens.s5
                             Layout.alignment: Qt.AlignTop
-                            onPaint: {
-                                var ctx = getContext("2d");
-                                ctx.reset();
+                            antialiasing: true
+                            preferredRendererType: Shape.CurveRenderer
+
+                            ShapePath {
+                                fillColor: "transparent"
                                 // The whole pill is the dismiss target, so the
                                 // mark brightens with the pill.
-                                var c = pillMouse.containsMouse ? Theme.onSurface : Theme.muted;
-                                ctx.strokeStyle = Qt.rgba(c.r, c.g, c.b, c.a);
-                                ctx.lineWidth = 1.4;
-                                ctx.beginPath();
-                                ctx.moveTo(1.5, 1.5);
-                                ctx.lineTo(width - 1.5, height - 1.5);
-                                ctx.moveTo(width - 1.5, 1.5);
-                                ctx.lineTo(1.5, height - 1.5);
-                                ctx.stroke();
-                            }
-                            Connections {
-                                target: Theme
-                                function onPaletteChanged() { dismissMark.requestPaint(); }
-                            }
-                            Connections {
-                                target: pillMouse
-                                function onContainsMouseChanged() { dismissMark.requestPaint(); }
+                                strokeColor: pillMouse.containsMouse ? Theme.onSurface : Theme.muted
+                                strokeWidth: 1.4
+                                capStyle: ShapePath.RoundCap
+                                startX: 1.5
+                                startY: 1.5
+                                PathLine { x: dismissMark.width - 1.5; y: dismissMark.height - 1.5 }
+                                PathMove { x: dismissMark.width - 1.5; y: 1.5 }
+                                PathLine { x: 1.5; y: dismissMark.height - 1.5 }
                             }
                         }
                     }

@@ -106,6 +106,9 @@ inline QString identityChangedMsg() {
 }
 inline QString wrongPinMsg() { return util::localizedCopy(util::CopyKey::WifiWrongPin); }
 inline QString pairPendingMsg() { return util::localizedCopy(util::CopyKey::WifiPairPending); }
+inline QString installIdentityResetIncompleteMsg() {
+    return util::localizedCopy(util::CopyKey::InstallIdentityResetIncomplete);
+}
 inline QString reverseDeclinedMsg() {
     return util::localizedCopy(util::CopyKey::WifiReverseDeclined);
 }
