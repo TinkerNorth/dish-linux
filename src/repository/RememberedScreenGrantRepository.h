@@ -37,7 +37,7 @@ class RememberedScreenGrantRepository
     using arch::KeyedRepository<QString, models::RememberedScreenGrant>::removeValue;
 
   private:
-    QMap<QString, models::RememberedScreenGrant> readEntries() const;
+    std::optional<QMap<QString, models::RememberedScreenGrant>> readEntries() const;
     void writeEntries(const QMap<QString, models::RememberedScreenGrant>& entries);
 
     std::shared_ptr<QSettings> settings_;

@@ -37,8 +37,8 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
     explicit StreamQuickSettingsStore(std::unique_ptr<QSettings> settings)
         : arch::StateSource<dish::screen::StreamQuickSettings>(readInitialGlobal(*settings)),
           settings_(std::move(settings)),
-          pcOverrides_(readOverrideMap(*settings_, kPcOverridesKey)),
-          gameOverrides_(readOverrideMap(*settings_, kGameOverridesKey)) {}
+          pcOverrides_(readOverrideMap(*settings_, kPcOverridesKey, pcOverridesCorrupt_)),
+          gameOverrides_(readOverrideMap(*settings_, kGameOverridesKey, gameOverridesCorrupt_)) {}
 
     // ── Tier 1: Global defaults ──────────────────────────────────────────────
     dish::screen::StreamQuickSettings current() const { return state().value(); }
@@ -358,12 +358,21 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
     }
 
     static QHash<QString, dish::screen::StreamSettingsOverride>
-    readOverrideMap(QSettings& settings, const char* settingsKey) {
+    readOverrideMap(QSettings& settings, const char* settingsKey, bool& corruptOut) {
+        corruptOut = false;
         QHash<QString, dish::screen::StreamSettingsOverride> out;
+        if (settings.status() != QSettings::NoError) {
+            corruptOut = true;
+            return out;
+        }
         const QByteArray raw = settings.value(QLatin1String(settingsKey)).toByteArray();
         if (raw.isEmpty()) { return out; }
-        const QJsonDocument doc = QJsonDocument::fromJson(raw);
-        if (!doc.isObject()) { return out; }
+        QJsonParseError err{};
+        const QJsonDocument doc = QJsonDocument::fromJson(raw, &err);
+        if (err.error != QJsonParseError::NoError || !doc.isObject()) {
+            corruptOut = true;
+            return out;
+        }
         const QJsonObject root = doc.object();
         for (auto it = root.constBegin(); it != root.constEnd(); ++it) {
             if (!it.value().isObject()) { continue; }
@@ -375,6 +384,10 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
 
     void persistOverrideMap(const char* settingsKey,
                             const QHash<QString, dish::screen::StreamSettingsOverride>& map) {
+        if (settings_->status() != QSettings::NoError) { return; }
+        const bool isPcKey = settingsKey == kPcOverridesKey;
+        const bool isGameKey = settingsKey == kGameOverridesKey;
+        if ((isPcKey && pcOverridesCorrupt_) || (isGameKey && gameOverridesCorrupt_)) { return; }
         QJsonObject root;
         for (auto it = map.constBegin(); it != map.constEnd(); ++it) {
             if (!it.value().isEmpty()) { root.insert(it.key(), serializeOverride(it.value())); }
@@ -385,6 +398,8 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
     }
 
     std::unique_ptr<QSettings> settings_;
+    bool pcOverridesCorrupt_ = false;
+    bool gameOverridesCorrupt_ = false;
     QHash<QString, dish::screen::StreamSettingsOverride> pcOverrides_;
     QHash<QString, dish::screen::StreamSettingsOverride> gameOverrides_;
     std::uint64_t overrideRevision_ = 0U;

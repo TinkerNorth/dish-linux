@@ -43,8 +43,9 @@ class RememberedSatelliteRepository
     using arch::KeyedRepository<QString, models::RememberedWifi>::removeValue;
 
   private:
-    // Both assume mutex_ is held.
-    QMap<QString, models::RememberedWifi> readEntries() const;
+    // Both assume mutex_ is held. readEntries() returns nullopt when the backing
+    // QSettings cannot be read or holds unparseable JSON so writers never clobber it.
+    std::optional<QMap<QString, models::RememberedWifi>> readEntries() const;
     void writeEntries(const QMap<QString, models::RememberedWifi>& entries);
 
     std::shared_ptr<QSettings> settings_;

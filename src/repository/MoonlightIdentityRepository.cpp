@@ -26,6 +26,7 @@ MoonlightIdentityRepository::MoonlightIdentityRepository(std::shared_ptr<QSettin
 
 std::optional<MoonlightIdentityRepository::Identity> MoonlightIdentityRepository::identity() const {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (settings_->status() != QSettings::NoError) { return std::nullopt; }
     Identity id;
     id.certPem = settings_->value(QLatin1String(keys::kMoonlightCertKey)).toString();
     id.privateKeyPem = settings_->value(QLatin1String(keys::kMoonlightKeyKey)).toString();
@@ -39,6 +40,10 @@ std::optional<MoonlightIdentityRepository::Identity> MoonlightIdentityRepository
 
 std::optional<MoonlightIdentityRepository::Identity> MoonlightIdentityRepository::ensureIdentity() {
     if (auto existing = identity()) { return existing; }
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (settings_->status() != QSettings::NoError) { return std::nullopt; }
+    }
 
     const auto generated = mooncrypto::generateClientIdentity();
     const auto uniqueId = generateUniqueId();

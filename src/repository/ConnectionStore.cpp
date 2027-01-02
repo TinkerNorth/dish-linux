@@ -26,6 +26,7 @@ bool isBlank(const QString& s) { return s.trimmed().isEmpty(); }
 // the current namespaces is what spares those users a forced re-pair.
 // Idempotent: skips once the new keys exist.
 void migrateLegacyNamespaces(QSettings& settings) {
+    if (settings.status() != QSettings::NoError) { return; }
     if (!settings.contains(QLatin1String(keys::kSatelliteListKey)) &&
         settings.contains(QLatin1String(keys::kLegacyWifiListKey))) {
         settings.setValue(QLatin1String(keys::kSatelliteListKey),
@@ -65,6 +66,13 @@ ConnectionStore::ConnectionStore(std::shared_ptr<QSettings> settings,
 QString ConnectionStore::getOrCreateDeviceId() {
     // Non-const on purpose: const blocks the implicit move on the return below
     // and costs a QString copy on the common hit path.
+    if (settings_->status() != QSettings::NoError) {
+        // Never overwrite an unreadable settings file with a newly minted device id.
+        return QUuid::createUuid()
+            .toString(QUuid::WithoutBraces)
+            .remove(QLatin1Char('-'))
+            .toLower();
+    }
     auto existing = settings_->value(QLatin1String(keys::kDeviceIdKey)).toString();
     if (!existing.isEmpty()) { return existing; }
     const auto fresh =

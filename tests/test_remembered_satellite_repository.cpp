@@ -67,3 +67,18 @@ TEST_CASE("a non-array JSON blob also falls back to empty", "[rem]") {
     RememberedSatelliteRepository repo(store);
     CHECK(repo.all().empty());
 }
+
+TEST_CASE("X-15 corrupt satellite_list JSON is never silently overwritten by put or remove",
+          "[rem][x15]") {
+    auto store = makeSharedSettings();
+    const QByteArray corrupt = QByteArrayLiteral("{not valid json; keep-me}");
+    store->setValue(QLatin1String(keys::kSatelliteListKey), corrupt);
+    RememberedSatelliteRepository repo(store);
+    CHECK(repo.all().empty());
+
+    repo.put(sat(QStringLiteral("satellite:mid:new"), QStringLiteral("New PC")));
+    CHECK(store->value(QLatin1String(keys::kSatelliteListKey)).toByteArray() == corrupt);
+
+    repo.remove(QStringLiteral("satellite:mid:new"));
+    CHECK(store->value(QLatin1String(keys::kSatelliteListKey)).toByteArray() == corrupt);
+}

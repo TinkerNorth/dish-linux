@@ -342,3 +342,31 @@ TEST_CASE("dropPadNumbers moves identity-bearing records off run-scoped slot ids
     CHECK(after[2].hostUuid == QStringLiteral("host-c"));
     CHECK(after[2].padIdentity == namedB.padIdentity);
 }
+
+TEST_CASE("X-15 corrupt Moonlight host or binding JSON is never silently overwritten",
+          "[moonlight][repository][x15]") {
+    auto settings = makeSharedSettings();
+    const QByteArray corruptHosts = QByteArrayLiteral("{corrupt-hosts");
+    const QByteArray corruptBindings = QByteArrayLiteral("[corrupt-bindings");
+    settings->setValue(QLatin1String(dish::repository::keys::kMoonlightHostListKey), corruptHosts);
+    settings->setValue(QLatin1String(dish::repository::keys::kMoonlightBindingListKey),
+                       corruptBindings);
+
+    MoonlightHostRepository repo(settings);
+    CHECK(repo.all().empty());
+    CHECK(repo.bindings().empty());
+
+    repo.upsert(sampleHost(QStringLiteral("uuid-new")));
+    repo.put(QStringLiteral("uuid-new"), sampleHost(QStringLiteral("uuid-new")));
+    repo.remove(QStringLiteral("uuid-new"));
+    CHECK(settings->value(QLatin1String(dish::repository::keys::kMoonlightHostListKey))
+              .toByteArray() == corruptHosts);
+
+    repo.rememberBinding(standing(QStringLiteral("sdl:0"), QStringLiteral("host-a"),
+                                  dish::moonproto::kControllerTypeAuto));
+    repo.dropPadNumbers();
+    repo.forgetBinding(QStringLiteral("sdl:0"));
+    repo.forgetBindingsForHost(QStringLiteral("host-a"));
+    CHECK(settings->value(QLatin1String(dish::repository::keys::kMoonlightBindingListKey))
+              .toByteArray() == corruptBindings);
+}
