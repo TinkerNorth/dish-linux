@@ -13,7 +13,7 @@ namespace dish::thread {
 
 // The satellite's bounded multi-producer, single-consumer queue (Vyukov's): each cell carries a
 // sequence that says whose turn it is, a producer claims a position with a compare-and-swap, and a
-// full queue refuses the push, which the producer counts as a drop. Neither side waits or locks.
+// full queue refuses the push. Neither side waits or locks.
 template <typename T, std::size_t Capacity> class MpscQueue {
     static_assert(Capacity >= 2 && (Capacity & (Capacity - 1)) == 0, "a power of two");
 
@@ -48,7 +48,6 @@ template <typename T, std::size_t Capacity> class MpscQueue {
                     return true;
                 }
             } else if (lag < 0) {
-                dropped_.value.fetch_add(1, std::memory_order_relaxed);
                 return false;
             } else {
                 pos = enqueuePos_.value.load(std::memory_order_relaxed);
@@ -56,26 +55,27 @@ template <typename T, std::size_t Capacity> class MpscQueue {
         }
     }
 
-    // The oldest item, copied out before its cell is freed; false when the queue is empty.
-    bool pop(T& out) noexcept {
+    // The oldest item, used where it lies and its cell freed after; false when the queue is empty.
+    template <typename Use> bool consume(Use&& use) noexcept {
         const std::uint64_t pos = dequeuePos_.value.load(std::memory_order_relaxed);
         Cell& cell = cells_[static_cast<std::size_t>(pos & kMask)];
         if (cell.sequence.load(std::memory_order_acquire) != pos + 1) { return false; }
-        out = cell.item;
+        use(cell.item);
         cell.sequence.store(pos + Capacity, std::memory_order_release);
         dequeuePos_.value.store(pos + 1, std::memory_order_release);
         return true;
     }
 
+    // The oldest item, copied out; false when the queue is empty.
+    bool pop(T& out) noexcept {
+        return consume([&out](const T& item) { out = item; });
+    }
+
     // The oldest item, returned by value; std::nullopt when the queue is empty.
     std::optional<T> tryPop() noexcept {
-        const std::uint64_t pos = dequeuePos_.value.load(std::memory_order_relaxed);
-        Cell& cell = cells_[static_cast<std::size_t>(pos & kMask)];
-        if (cell.sequence.load(std::memory_order_acquire) != pos + 1) { return std::nullopt; }
-        T item = cell.item;
-        cell.sequence.store(pos + Capacity, std::memory_order_release);
-        dequeuePos_.value.store(pos + 1, std::memory_order_release);
-        return item;
+        std::optional<T> out;
+        consume([&out](const T& item) { out = item; });
+        return out;
     }
 
     bool empty() const noexcept {
@@ -84,22 +84,13 @@ template <typename T, std::size_t Capacity> class MpscQueue {
         return cell.sequence.load(std::memory_order_seq_cst) != pos + 1;
     }
 
-    // True when at least one producer has claimed a slot (possibly mid-fill)
-    // that the consumer has not yet dequeued.
-    bool hasPending() const noexcept {
-        return enqueuePos_.value.load(std::memory_order_acquire) !=
-               dequeuePos_.value.load(std::memory_order_relaxed);
-    }
-
-    std::uint64_t dropped() const noexcept {
-        return dropped_.value.load(std::memory_order_relaxed);
-    }
-
   private:
     static constexpr std::uint64_t kMask = Capacity - 1;
     static constexpr std::size_t kLineBytes = 64;
 
-    struct Cell {
+    // On a cache line of its own, so a controller report lies in the one line that empty() has read
+    // by the time the report comes, and needs none from memory.
+    struct alignas(kLineBytes) Cell {
         std::atomic<std::uint64_t> sequence{0};
         T item{};
     };
@@ -111,7 +102,6 @@ template <typename T, std::size_t Capacity> class MpscQueue {
     std::array<Cell, Capacity> cells_{};
     Position enqueuePos_{};
     Position dequeuePos_{};
-    Position dropped_{};
 };
 
 } // namespace dish::thread

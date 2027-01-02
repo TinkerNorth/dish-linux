@@ -69,14 +69,15 @@ pacer and does the GUI's work there.
 | scenario | what runs |
 |---|---|
 | S1 | pad A at `--rate` (1000 Hz), nothing else |
-| S2 | S1 plus pad B at 250 Hz, published by the same SdlInput thread, as the one SDL thread serves every pad. A dish binds one pad per satellite session (`ConnectionHub::bind` evicts the slot already bound to the connection, and `WifiConnection::sendTarget` names only its bound slot), so pad B streams to a second session |
+| S2 | S1 plus pad B at 250 Hz on a session of its own, published by the same SdlInput thread, as the one SDL thread serves every pad |
 | S3 | S2 plus the GUI while a pad plays: routing republish every 100 ms, `devices()` every 100 ms, `inspect()` at 30 Hz, `inputCounters()` at 1 Hz |
 | S4 | S3 plus 100 rumbles and 10 light-bar colours a second from pad A's satellite to the receive thread, which routes them to the SDL output queue ("queued for SDL") |
 | S5 | S4 plus the session's heartbeat thread (a ping every 2 s, acked) and an AudioCapture thread sending mic frames at `--mic-hz` (50) through pad A's mic sender (the hub's in 2.5.0, `SlotRouter`'s now) on pad A's session; `S5 (mic 1000 Hz)` is the `--mic-hz 1000` run |
 | S6 | a Direct DualSense alone: a UsbReader thread hands `UsbGamepadManager`'s report sink a full USB DualSense report (input, motion, touchpad and battery valid, as the decoder leaves them) at `--rate`, on a third session |
 | S7 | S4 plus the GUI binding and unbinding pad C on a fourth session every 200 ms, the desktop's equivalent of the satellite's 200 ms plug |
+| S8 | three threads on one session: pad D at `--rate` on the SdlInput thread, the Direct DualSense at `--rate` on its UsbReader thread, and the AudioCapture thread's mic frames, with the session's heartbeats. All are due at the same instants, so nearly every report meets another thread sending |
 
-The heartbeat threads are stopped outside S5, so S5 is the only scenario with heartbeat traffic.
+The heartbeat threads are stopped outside S5 and S8, so only those two carry heartbeat traffic.
 Each scenario runs `--secs` (3) seconds, `--reps` (3) times, interleaved after a discarded warm-up
 pass of at most a second each, and the table shows the rep whose p99.9 of its first producer is the
 median. `frames` counts the reports that arrived; `over 1 ms` counts those slower than 1 ms;
@@ -104,6 +105,29 @@ the harness's own accounting, never a latency: every producer sent and was heard
 at or after its deadline with the median within 1 ms (streams of 8 frames or more), the GUI's reads
 ran, feedback reached the SDL queue, mic frames, the DualSense's motion and touchpad, and the
 toggles happened, every datagram decrypted, and the results were written.
+
+### Against the merge base
+
+A number from another run says little: the processors GitHub's runners have
+differ by more than a report costs. So on a pull request `measurements.yml`
+builds the merge base's bench and the head's on one runner and has them take
+turns, fifteen each (`scripts/measurements-compare.py run`), and compares each
+row's medians (`judge`): a row fails when the middle half of the head's rounds
+lies above the middle half of the base's, by 10 % or more. The hand-over of
+#142 fails it in all 8 rows, on three runners of three. A build against itself
+did not fail it in 24 comparisons, and fails it once in 870 when the two sides
+of each round are swapped at random. A rise of 1 us on every row was always
+found, one of half that in four comparisons of ten; what the rule lets through
+is a rise inside the runner's own spread. The same two commands work on any
+machine:
+
+```sh
+scripts/measurements-compare.py run --base <bench> --head <bench> --turns turns
+scripts/measurements-compare.py judge --turns turns
+```
+
+`gh workflow run measurements.yml --ref <branch> -f compare_with=<commit>`
+compares a branch with any commit it holds.
 
 ## Caveats
 
@@ -558,6 +582,65 @@ gh workflow run measurements.yml --ref perf/hot-path-measured -f version=after-2
 # the re-take: a branch holding 02184bb plus 22bfb43's change to tests/HotPathRig.h
 gh workflow run measurements.yml --ref <that branch> -f version=before-2.5.0-rig
 ```
+
+## Linux: the hand-over of #142, and back
+
+#142 (2026-12-27) gave every datagram to a sender thread, which has to be woken for it. Since then a
+report leaves on the thread that made it again, and no thread waits for another
+([`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md), "Sending a report"). Three builds took turns
+on one machine, each with today's bench: the commit before #142 (`0381b84`), `main` with the
+hand-over (`d102d2d`), and the branch that took it away (`15e1c9b`). 20 rounds of 2 s a scenario.
+The figures are the medians of the rounds, microseconds, and milliseconds for the longest gap.
+
+A GitHub-hosted `ubuntu-24.04` runner (AMD EPYC 9V74, 4 logical CPUs):
+
+| scenario | producer | p50 before | hand-over | now | p99 before | hand-over | now | longest gap before, ms | hand-over | now |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| S1 | A | 7.2 | 16.9 | 7.1 | 11.7 | 25.9 | 11.7 | 1.02 | 1.51 | 1.03 |
+| S2 | A | 7.6 | 17.7 | 7.6 | 11.7 | 28.3 | 11.5 | 1.20 | 3.47 | 1.35 |
+| S2 | B | 6.3 | 20.5 | 6.4 | 7.8 | 30.5 | 8.2 | 4.22 | 5.47 | 4.04 |
+| S3 | A | 7.7 | 17.5 | 7.7 | 11.9 | 57.8 | 11.3 | 1.24 | 3.09 | 1.06 |
+| S3 | B | 6.3 | 19.4 | 6.4 | 7.8 | 59.8 | 8.0 | 4.05 | 5.20 | 4.05 |
+| S4 | A | 7.7 | 18.0 | 7.7 | 11.6 | 51.5 | 12.5 | 1.48 | 3.08 | 1.31 |
+| S4 | B | 6.3 | 20.7 | 6.4 | 7.9 | 56.3 | 7.9 | 4.05 | 6.04 | 4.08 |
+| S5 | A | 7.7 | 18.0 | 7.6 | 11.9 | 47.0 | 11.6 | 1.45 | 3.11 | 1.09 |
+| S5 | B | 6.4 | 16.8 | 6.4 | 7.8 | 51.9 | 8.4 | 4.08 | 4.70 | 4.07 |
+| S6 | DualSense | 7.2 | 16.9 | 7.1 | 11.5 | 25.1 | 11.6 | 1.02 | 1.37 | 1.03 |
+| S7 | A | 7.7 | 17.6 | 7.7 | 13.3 | 1066.5 | 13.8 | 2.32 | 3.90 | 2.31 |
+| S7 | B | 6.4 | 16.2 | 6.5 | 8.4 | 324.5 | 8.6 | 4.46 | 5.91 | 4.84 |
+| S8 | D | 13.4 | 21.9 | 12.2 | 24.9 | 55.5 | 18.0 | 1.16 | 3.70 | 1.04 |
+| S8 | DualSense | 7.8 | 18.5 | 8.2 | 18.6 | 52.4 | 18.3 | 1.07 | 3.71 | 1.05 |
+
+Three more runners (AMD EPYC 7763 twice, Intel Xeon 6975P-C) say the same. Over the four and every
+row of S1 to S7, the hand-over took the median to 2.4 times what it was (1.7 to 4.3); now it is 0.01
+us from where it was (0.43 under to 0.36 over), and p99 0.1 us. In S8, where threads meet, both are
+10 % under the old path's: a thread that finds another one sending no longer waits for it.
+
+The PC (AMD Ryzen 9 7900X, Ubuntu 24.04 under WSL 2) is the same story with a dearer wake-up: S1
+went from 9.4 to 33.7 us and is back at 9.4, S2's pad B from 4.6 to 41.1 and is back at 4.8, S8's
+pad D from 15.0 to 34.2 and is now at 12.3. (The branch at `38a9131`, before the ring's cells were
+aligned. At `15e1c9b` the PC had more to do beside it, and the rounds lie further apart.)
+
+Beside one busy thread for every CPU, S1's median on the PC was 13.5 us before #142, 2,512 us with
+the hand-over and is 13.7 now: the sender thread waited for its slice with nearly every report. Here
+every thread has the default priority; the app asks rtkit for more, which softens that where it is
+granted. The tails there, 5 to 15 ms at p99, are the scheduler's in all three builds.
+
+What a report costs the thread that made it, from the call to its return, with nobody reading the
+socket (the PC, medians of 12 rounds, the first and the second pad of one thread): 7.7 and 3.7 us
+before #142, 13.4 and 13.1 with the hand-over, 7.9 and 4.0 now. Waking a thread is dearer than
+sending the datagram.
+
+One row reads worse than before #142 on the PC, pad B's p99 in S5, and its reports do not arrive
+later. One of them in five is due together with a microphone frame. When the microphone's thread is
+sending, the SDL thread leaves pad A's report with it and comes to pad B's some 7 us earlier than it
+used to. Pad B's send is then the first of that tick on its thread and costs what pad A's does, not
+half of it. Those reports arrived 13 to 16 us after they were due, and the same ones 16 us before
+#142.
+
+The session churn of the first record above is explained too: the bench's own satellite reported
+controller 0 active whatever was bound, so the dish found its toggled pad missing and connected that
+session again. It reports what is bound now.
 
 ## Windows: before, 2.5.0 input path
 

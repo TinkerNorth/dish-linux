@@ -286,23 +286,21 @@ TEST_CASE("a reader that keeps opening brackets cannot starve the grace wait",
     SUCCEED("every wait returned");
 }
 
-TEST_CASE("a full multi-producer queue refuses the push and counts the drop",
+TEST_CASE("a full multi-producer queue refuses the push and keeps the items it holds",
           "[thread-primitives][mpsc]") {
     dish::thread::MpscQueue<int, 4> queue;
-    CHECK_FALSE(queue.hasPending());
+    CHECK(queue.empty());
     for (int i = 0; i < 4; ++i) {
         CHECK(queue.push([i](int& cell) { cell = i; }));
     }
-    CHECK(queue.hasPending());
+    CHECK_FALSE(queue.empty());
     CHECK_FALSE(queue.push([](int& cell) { cell = 99; }));
-    CHECK(queue.dropped() == 1U);
     int out = -1;
     for (int i = 0; i < 4; ++i) {
         REQUIRE(queue.pop(out));
         CHECK(out == i);
     }
     CHECK(queue.empty());
-    CHECK_FALSE(queue.hasPending());
     CHECK_FALSE(queue.pop(out));
 }
 
@@ -319,6 +317,22 @@ TEST_CASE("MpscQueue tryPop returns std::nullopt when empty and preserves FIFO v
         CHECK(*popped == i);
     }
     CHECK_FALSE(queue.tryPop().has_value());
+}
+
+TEST_CASE("every cell of a multi-producer queue starts a cache line", "[thread-primitives][mpsc]") {
+    using Report = std::array<std::uint8_t, 50>;
+    constexpr std::uintptr_t kLine = 64;
+    dish::thread::MpscQueue<Report, 4> queue;
+    std::vector<std::uintptr_t> places;
+    for (int i = 0; i < 4; ++i) {
+        REQUIRE(queue.push([&](Report& item) {
+            places.push_back(reinterpret_cast<std::uintptr_t>(item.data()));
+        }));
+    }
+    for (const std::uintptr_t at : places) {
+        CHECK(at % kLine == places.front() % kLine);
+        CHECK(at % kLine + sizeof(Report) <= kLine);
+    }
 }
 
 TEST_CASE("producers on several threads each keep their own order through the queue",

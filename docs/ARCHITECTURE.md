@@ -320,23 +320,24 @@ The threads in the app:
 | USB direct | `UsbGamepadManager` per claimed device | Raw-HID reads, feeding the same publish path |
 | USB output | [`OutputWorker`](../src/source/usb/OutputWorker.h) per claimed device | The claim's OUT reports, built from its mailbox and written to its hidraw node |
 | Heartbeat | [`SatelliteClient`](../src/Network/SatelliteClient.h) | Per-session keepalive sends and ping arming |
+| Sender | [`SatelliteSender`](../src/Network/SatelliteSender.h), one per session | The datagrams a sending thread left past its bound; asleep otherwise |
 | Receive | `SatelliteClient` | Ack decode, RTT sampling, the feedback callbacks (rumble, lightbar, trigger effects, player LEDs, mic LED), the hand-off of speaker and haptics frames to the playout thread, close-notify |
 | Playout | [`SpeakerPlayoutEngine`](../src/source/audio/SpeakerPlayoutEngine.h) | The reorder window, the Opus decode and the capped queue to the pad's own endpoint, off the receive thread |
-| Session reaper | [`ClientReaper`](../src/Network/ClientReaper.h), one per `WifiConnectionManager` | Closing a session client the GUI let go of, which joins its heartbeat and receive threads |
-| Moonlight control | [`MoonlightControlStream`](../src/source/moonlight/MoonlightControlStream.h), one per host session | The wait for the host (holding nothing), one ENet service call per hold of `moonlight.send`, the open of each packet after it, and the host's rumble, LED and motion requests, routed through `SlotRouter` without the GUI thread |
+| Session reaper | [`ClientReaper`](../src/Network/ClientReaper.h), one per `WifiConnectionManager` | Closing a session client the GUI let go of, which joins its heartbeat, receive and sender threads |
+| Moonlight control | [`MoonlightControlStream`](../src/source/moonlight/MoonlightControlStream.h), one per host session | Everything ENet, which it alone owns: the reports the input threads leave in its queue, sealed and sent; the wait for the host and the open of its packets; the host's rumble, LED and motion requests, routed through `SlotRouter` without the GUI thread; and the discard of the picture and sound nobody watches |
 | Mic capture | [`SdlAudioGateway`](../src/source/audio/SdlAudioGateway.h), one per open capture | The 20 ms window, the Opus encode and the send through the slot's mic sender, which reads the published table |
 
-The SDL input, USB direct and receive threads ask rtkit for nice -10 as they
-start, and inside a Flatpak the realtime portal, which maps the sandbox's
+The SDL input, USB direct, receive and sender threads ask rtkit for nice -10 as
+they start, and inside a Flatpak the realtime portal, which maps the sandbox's
 thread ids for rtkit ([`ThreadPriority`](../src/source/system/ThreadPriority.h));
 a refusal changes nothing and is logged once.
 
 **The input hot path is intentionally not routed through the kernel.** The
-input, decode, encode, `sendto` path is plain C++ with no queue, no Qt event
-hop and no cross-thread signal, and the SDL input, USB direct and receive
-threads take no lock and allocate nothing per report or message; the mic
-capture thread sends its frames without a lock too. What another thread
-changes reaches them in one of four ways, each with one owner:
+input, decode, encode, `sendto` path is plain C++ on one thread, with no other
+thread to wake, no Qt event hop and no cross-thread signal, and the SDL input,
+USB direct and receive threads take no lock and allocate nothing per report or
+message; the mic capture thread sends its frames without a lock too. What
+another thread changes reaches them in one of five ways, each with one owner:
 
 - **A published table.** [`SlotRouter`](../src/SlotRouter.h) is the routing:
   the GUI builds one immutable table per rebuild (by device index, the session
@@ -347,15 +348,16 @@ changes reaches them in one of four ways, each with one owner:
   GUI frees the table it replaced once no bracket can hold it. A mic sender
   brackets on a participant of its own in an epoch it shares with the router,
   so one kept past the router reads no table and sends nothing.
-- **A seqlock.** A session's key and token
+- **A seqlock.** The key and token the receive thread opens datagrams with
   ([`SatelliteClient`](../src/Network/SatelliteClient.h)), a device's record in
   the processor (which the inspector copies), and a pad's
-  [`OutputMailbox`](../src/core/input/OutputMailbox.h). A sender draws its
-  counter inside a compare-and-swap gate held to `sendto`'s return, so counter
-  order is wire order; every `sendto` is `MSG_DONTWAIT`. The words are stored
+  [`OutputMailbox`](../src/core/input/OutputMailbox.h). The words are stored
   with release and read with acquire, and the grace epoch is four seq_cst
   operations, never a standalone fence: GCC refuses `atomic_thread_fence` under
   ThreadSanitizer, which is the arbiter of every one of these structures.
+- **A turn.** What a session sends with, its socket, key and counter
+  ([`SatelliteSender`](../src/Network/SatelliteSender.h), over
+  [`TurnQueue`](../src/core/thread/TurnQueue.h)): the next section.
 - **A single-consumer handoff.** The bridge's device list goes to the GUI and
   the GUI's suppressed ids and remaps go to the SDL thread through
   [`LatestValue`](../src/core/thread/LatestValue.h); a session's handlers reach
@@ -373,13 +375,42 @@ mic capture thread's send, takes any tracked lock;
 pull request that touches the path and on every release, failing either when
 a lock-statistics run shows one of those four roles taking a lock.
 
-A Moonlight host's path keeps two locks of its own: `moonlight.routes`, which
-a report for a Moonlight-bound slot copies its sender out under (a satellite
-slot never reaches it, and with no host bound it costs one relaxed load), and
-`moonlight.send`, which every report to the host takes around ENet. The
-control thread takes `moonlight.send` only to service ENet once the socket is
-readable, an acknowledgement is owed or the keepalive is due, and opens the
-packet after it.
+### Sending a report: one thread, and nobody waits
+
+A session's datagrams have to leave in the order their counters are drawn, or
+the satellite's replay guard drops them, so one thread at a time may send. It is
+whichever thread has something to send while nobody else does:
+
+1. The thread that made a report writes it into the session's ring.
+2. It tries to take the turn, one atomic exchange.
+3. If the turn was free, it seals and sends what the ring holds, its own report
+   included, gives the turn back with another exchange, and looks at the ring
+   once more.
+4. If the turn was taken, it goes on at once. The thread that has the turn sees
+   the report in the ring, at the latest in that second look.
+
+So a report leaves on the thread that made it, with one system call and no
+other thread to wake. A thread held up inside its `sendto` holds up no other
+thread, only the reports left with it, which the counter order would hold back
+anyway. One call sends at most `kMostPerCall` datagrams; what is left past that
+goes to the session's sender thread, which sleeps until then. A re-key, a socket
+change and a close wait for the turn and keep it for the change, so none of
+them falls inside a send, and a report made before a re-key is dropped rather
+than sealed under the key that followed. Every `sendto` is `MSG_DONTWAIT`.
+
+Between #142 and this design every report was handed to the sender thread, and
+the wake-up more than doubled the time from a report in hand to its datagram
+sent; beside busy threads it made milliseconds of it
+([`tools/bench`](../tools/bench/README.md) has the numbers).
+[`tests/test_turn_queue.cpp`](../tests/test_turn_queue.cpp) and
+[`tests/test_satellite_sender.cpp`](../tests/test_satellite_sender.cpp) pin each
+sentence above, and
+[`tests/test_syscall_laws.cpp`](../tests/test_syscall_laws.cpp) that a report
+makes no system call but its `sendto`.
+
+A report for a Moonlight host takes no lock either, but it does not leave on the
+thread that made it: the input thread copies it into the host's queue and wakes
+the control thread, which is the only one that may call ENet.
 
 ### The feedback path: one owner for "may I" and "where to"
 
@@ -719,9 +750,8 @@ that are pinned by automated tests (`DishLockLawTests` and `DishTests`):
   instead of blocking `QDBusInterface` introspection. [`ControllerDbStore::load()`](../src/source/controllerdb/ControllerDbStore.cpp)
   inspects manifests first and verifies/parses only the winning catalog once on
   startup (loading the bundled copy lazily if a newer cache won).
-- **Minimal per-packet and SceneGraph overhead.** `SatelliteClient::sendEncryptedParts`
-  avoids full-MTU buffer zero-initialization and scatter-writes header/payload
-  directly; `WireLine.qml` renders animated dashes on the SceneGraph GPU rather
+- **Minimal per-packet and SceneGraph overhead.** `SatelliteSender` writes a
+  payload once, into the ring, and seals it where it lies; `WireLine.qml` renders animated dashes on the SceneGraph GPU rather
   than software `Canvas`; `BrandGlyphImageProvider` caches parsed SVG renderers
   and rasterized pixmaps safely; and Release/RelWithDebInfo builds enable hidden
   visibility, `--gc-sections`, and LTO (with optional `DISH_QML_AOT_CPP=ON` for

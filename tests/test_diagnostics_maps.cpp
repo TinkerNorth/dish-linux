@@ -142,10 +142,11 @@ void goLiveWithAck(WifiConnection& conn, std::uint8_t backendAvailByte, std::uin
                    std::uint16_t epoch = 4, std::uint16_t bitmap = 0x0001) {
     auto client = std::make_shared<SatelliteClient>();
     client->setConnectionParams(kToken, kKey, proto::kProtocolVersion);
+    // First, as the heartbeat a connection starts arms a ping of its own when none is outstanding.
+    SatelliteClientTestAccess::armPing(*client, steadyNowUs() - kPingAgeUs);
     conn.markConnecting();
     conn.markConnected(client, QStringLiteral("conn-1"), /*epoch=*/static_cast<int>(epoch),
                        /*mouseControlGranted=*/true, {}, {}, {}, {});
-    SatelliteClientTestAccess::armPing(*client, steadyNowUs() - kPingAgeUs);
     const std::vector<std::uint8_t> payload{
         backendAvailByte,
         activeCount,

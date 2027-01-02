@@ -191,7 +191,9 @@ set(DISH_TEST_SOURCES
     test_dirty_set.cpp
     test_touch_gate.cpp
     test_thread_primitives.cpp
-    test_satellite_client_send_gate.cpp
+    test_turn_queue.cpp
+    test_satellite_client_send_path.cpp
+    test_satellite_sender.cpp
     test_path_choice.cpp
     test_transport_failure.cpp
     test_app_settings_migration.cpp
@@ -470,13 +472,14 @@ if(DISH_LOCK_STATS)
     catch_discover_tests(DishLockLawTests PROPERTIES SKIP_RETURN_CODE 4)
 endif()
 
-# Zero-allocation hot-path ratchet & headless QtQuickTest runtime flow suite.
-# Both are skipped in sanitizer builds (ASan intercepts global operator new,
-# TSan lacks QtQuick instrumentation) and lock-stats builds (which build only
+# Zero-allocation and system-call hot-path ratchets & headless QtQuickTest runtime
+# flow suite. All are skipped in sanitizer builds (ASan intercepts global operator
+# new, a sanitizer's runtime makes system calls of its own, TSan lacks QtQuick
+# instrumentation) and lock-stats builds (which build only
 # DishTests + DishLockLawTests). In plain debug/release/coverage builds they
 # build automatically alongside DishTests and run in ctest.
 if(DISH_SANITIZER STREQUAL "" AND NOT DISH_LOCK_STATS)
-    add_executable(DishAllocLawTests test_allocation_laws.cpp)
+    add_executable(DishAllocLawTests test_allocation_laws.cpp test_syscall_laws.cpp)
     target_include_directories(DishAllocLawTests PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/../src)
     target_link_libraries(DishAllocLawTests
@@ -541,7 +544,8 @@ add_executable(DishCoreTests
     test_sdl_motion_convert.cpp
     test_screen_transient_clock.cpp
     test_multi_stream_session_reducer.cpp
-    test_binding_draft_reducer.cpp)
+    test_binding_draft_reducer.cpp
+    test_turn_queue.cpp)
 set_target_properties(DishCoreTests PROPERTIES AUTOMOC OFF AUTORCC OFF)
 target_link_libraries(DishCoreTests
     PRIVATE

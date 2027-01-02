@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// Encrypted UDP data-plane session to one satellite: a raw Winsock socket, the
+// Encrypted UDP data-plane session to one satellite: a UDP socket, the
 // session key/token, and the heartbeat and receive threads. Streams only, since
-// topology moved to REST. Crypto is delegated to core/wire/SessionCrypto, which
-// is frozen byte-exact against the satellite.
+// topology moved to REST. Every datagram up leaves through SatelliteSender.
+// Crypto is delegated to core/wire/SessionCrypto, which is frozen byte-exact
+// against the satellite.
 
 #pragma once
 
+#include "SatelliteSender.h"
 #include "core/Bits.h"
 #include "core/diagnostics/WireCounters.h"
 #include "core/model/Protocol.h"
@@ -15,11 +17,9 @@
 #include "core/reducer/Reconcile.h"
 #include "core/reducer/TouchpadRouting.h"
 #include "core/thread/LatestValue.h"
-#include "core/thread/MpscQueue.h"
 #include "core/thread/Seqlock.h"
 #include "core/thread/SpscRing.h"
 #include "architecture/TrackedMutex.h"
-#include "core/thread/WorkerWake.h"
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -42,10 +42,10 @@ class PriorityRequester;
 
 namespace dish::net {
 
-// sendReport() runs on the SDL input thread. Every other public call is expected
-// on one owner thread (Qt main), but setConnectionParams MAY land on a live
-// session for a proactive re-key, so materialMtx_ makes the swap atomic against
-// both loops.
+// The send calls may come from any thread: a pad's, the microphone's, the heartbeat's, the GUI's.
+// Every other public call is expected on one owner thread (Qt main), but setConnectionParams MAY
+// land on a live session for a proactive re-key, which the sender takes between two datagrams and
+// the receive loop through a seqlock.
 class SatelliteClient {
   public:
     // Aliases of core/model/Protocol.h, the single Qt-free source.
@@ -102,6 +102,8 @@ class SatelliteClient {
     static constexpr int kHeartbeatMissMax = 5;
 
     SatelliteClient();
+    // For a test, which stands in for the system call.
+    explicit SatelliteClient(SatelliteSender::SendDatagram sendDatagram);
     ~SatelliteClient();
 
     SatelliteClient(const SatelliteClient&) = delete;
@@ -283,7 +285,7 @@ class SatelliteClient {
     // late-drop; the caller advances it once per encoded frame. An empty packet
     // is malformed by contract (a DTX silence frame is a 1-byte packet, not an
     // empty one) and is refused here, as is a packet the datagram ceiling
-    // cannot carry. Returns false when nothing was sent.
+    // cannot carry. Returns false when it was refused.
     bool sendMicAudio(int controllerIndex, std::uint16_t seq, const std::uint8_t* opus,
                       std::size_t opusLen);
 
@@ -542,9 +544,12 @@ class SatelliteClient {
 
     void startHeartbeat();
     void stopHeartbeat();
-    // Before startReceiveLoop: what the receive thread asks for its priority through as it
-    // starts. None asks for nothing.
-    void setPriorityRequester(const source::PriorityRequester* requester) { priority_ = requester; }
+    // Before openSocket: what the receive and sender threads ask for their priority through as they
+    // start. None asks for nothing.
+    void setPriorityRequester(const source::PriorityRequester* requester) {
+        priority_ = requester;
+        sender_.setPriorityRequester(requester);
+    }
     void startReceiveLoop();
     void stopReceiveLoop();
 
@@ -582,16 +587,8 @@ class SatelliteClient {
         return sessionCloseReason_.load(std::memory_order_relaxed);
     }
     bool pointerRefused() const { return pointerRefused_.load(std::memory_order_relaxed); }
-    // The next counter value, for the proactive re-PUT guard. Clamped rather than
-    // truncated so that past exhaustion the poll keeps reading "re-PUT needed"
-    // instead of wrapping back under the threshold.
-    std::uint32_t sendCounter() const {
-        return reducer::clampedSendCounter(sendCounter_.load(std::memory_order_relaxed));
-    }
-
-    // Datagrams dropped because the socket's send buffer was full: the socket never blocks, so a
-    // burst the network cannot take is dropped, as the network itself would.
-    std::uint64_t softDrops() const { return softDrops_.load(std::memory_order_relaxed); }
+    // The next counter value, for the proactive re-PUT guard.
+    std::uint32_t sendCounter() const { return sender_.nextCounter(); }
 
     // Half the median of the sliding heartbeat-RTT window. Zeroed by
     // setConnectionParams so the readout always answers the current session.
@@ -613,10 +610,10 @@ class SatelliteClient {
     // Test-only seam to park the send counter near exhaustion.
     friend class SatelliteClientTestAccess;
 
-    // False when nothing went on the wire: no socket, counter exhausted, a re-key
-    // under way, the AEAD refused, a full send buffer, or the payload is over the
-    // datagram ceiling (the one-time logged refusal — see the guard in the definition).
+    // Sent by this thread, or by the one that is sending already. False when it was refused
+    // (SatelliteSender::send).
     bool sendEncrypted(std::uint16_t msgType, const std::uint8_t* payload, std::size_t len);
+    bool sendEncryptedDeferred(std::uint16_t msgType, const std::uint8_t* payload, std::size_t len);
     bool sendEncryptedParts(std::uint16_t msgType, const std::uint8_t* prefix,
                             std::size_t prefixLen, const std::uint8_t* payload,
                             std::size_t payloadLen);
@@ -640,45 +637,18 @@ class SatelliteClient {
     void onSessionClose(const std::uint8_t* body, std::size_t bodyLen);
     void onPointerRefused(const std::uint8_t* body, std::size_t bodyLen);
     void onScreenState(const std::uint8_t* body, std::size_t bodyLen);
-    void startTxLoop();
-    void stopTxLoop();
-    void txLoop();
-    void sealAndSendOnTx(std::uint16_t msgType, const std::uint8_t* payload, std::size_t len,
-                         std::uint32_t generation);
     // Moves the receive thread's round trips into the window. Caller holds latencyMtx_.
     void drainLatencySamplesLocked() const;
 
-    struct TxPacket {
-        std::uint16_t msgType = 0;
-        std::uint16_t len = 0;
-        std::uint32_t generation = 0;
-        std::array<std::uint8_t, proto::kUdpMaxInnerPayloadBytes> payload{};
-    };
-    static constexpr std::size_t kTxQueueCapacity = 4096;
-    using TxQueue = thread::MpscQueue<TxPacket, kTxQueueCapacity>;
-
     std::atomic<int> sock_{-1};
-    sockaddr_in dest_{};
-    // Session material: written by a re-key under materialMtx_, copied out by txThread_ and the
-    // receive thread through the seqlock. txThread_ verifies materialSeq_.generation() before and
-    // after drawing a counter, so a counter from a new key never leaves under the old.
+    // Session material for the receive thread, which copies it out through the seqlock: written by
+    // a re-key under materialMtx_. The sender keeps its own copy, guarded by its turn.
     thread::TrackedMutex materialMtx_{"satellite.material"};
     thread::Seqlock materialSeq_;
     thread::AtomicWords<Material> material_;
-    // 64-bit so exhaustion parks the sender silent rather than wrapping the
-    // 32-bit wire field into nonce reuse.
-    std::atomic<std::uint64_t> sendCounter_{1};
-    // Lock-free MPSC outbound ring drained solely by txThread_ (nice -10 via PriorityRequester),
-    // eliminating any spinlock or priority inversion across AEAD + sendto() on SdlInput,
-    // UsbReader, AudioCapture, Heartbeat, and Gui threads.
-    std::unique_ptr<TxQueue> txQueue_ = std::make_unique<TxQueue>();
-    thread::WorkerWake txWake_;
-    std::atomic<bool> txRunning_{false};
-    std::atomic<bool> txStopping_{false};
-    std::thread txThread_;
-    std::atomic<std::uint64_t> softDrops_{0};
     // Hot path: a relaxed add per datagram sent and per message dispatched, never a lock.
     diagnostics::WireCounters wireCounters_;
+    SatelliteSender sender_{wireCounters_};
     // The receive thread's replay guard: the material generation it belongs to (high word) and the
     // last accepted counter (low word, 0 lets the first packet in). A re-key stores its own
     // generation with counter 0; only the receive thread advances it.
@@ -736,11 +706,6 @@ class SatelliteClient {
     thread::LatestValue<const Handlers> handlersBox_;
     // The receive thread's own.
     std::unique_ptr<const Handlers> handlers_ = std::make_unique<const Handlers>();
-    // One log line per client for an oversize send, not one per frame: at 50
-    // audio frames a second a misconfigured caller would otherwise turn one
-    // mistake into a log flood.
-    std::atomic<bool> oversizeSendLogged_{false};
-
     // Read on the input thread (frame selection) and written on the owner
     // thread (a re-PUT), so it is atomic rather than guarded by materialMtx_:
     // the hot path must not take a lock to pick a frame shape, and a stale read

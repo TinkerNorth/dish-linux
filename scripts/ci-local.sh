@@ -187,9 +187,9 @@ if [ "$QUICK" -eq 0 ]; then
     cmake --build --preset release --parallel
     ctest --preset release --parallel
 
-    step "Measurements report tests"
+    step "Measurements script tests"
     DISH_BENCH_JSON=build-release/tools/bench/bench_input_path_smoke.json \
-        python3 -m unittest discover -s tests -p 'test_measurements_report.py'
+        python3 -m unittest discover -s tests -p 'test_measurements_*.py'
 
     step "Hardening flags reached the binary"
     scripts/check-hardening.sh build-release/dish

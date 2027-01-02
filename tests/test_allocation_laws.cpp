@@ -11,7 +11,7 @@
 //   5. AudioJitterWindow out-of-order push/drain (fixed std::array slot storage)
 //   6. SpeakerPlayoutEngine steady-state decode & 4-ch haptic spread (zero per-frame vectors)
 //   7. USB raw-HID report parsers & output report builders
-//   8. SatelliteClient lock-free TX enqueue (sendInputReport / sendMotion / sendTouchpad / mic)
+//   8. SatelliteClient seal and send (sendReport / sendMotion / sendMicAudio)
 
 #include "Network/SatelliteClient.h"
 #include "core/audio/AudioCodec.h"
@@ -722,8 +722,8 @@ TEST_CASE("alloc law 7: USB raw-HID report parsers and output builders perform z
     CHECK(lastLen > 0U);
 }
 
-TEST_CASE("alloc law 8: SatelliteClient lock-free TX enqueue and txThread_ AEAD/sendto "
-          "perform zero steady-state heap allocations across all threads",
+TEST_CASE("alloc law 8: SatelliteClient seals and sends with zero steady-state heap allocations "
+          "across all threads",
           "[alloc][laws][net]") {
     REQUIRE(sodium_init() >= 0);
     std::uint16_t rxPort = 0U;
@@ -740,7 +740,7 @@ TEST_CASE("alloc law 8: SatelliteClient lock-free TX enqueue and txThread_ AEAD/
 
     const std::array<std::uint8_t, 40> micOpus{0xF8U, 0x01U, 0x02U};
     std::array<std::uint8_t, 256> rxBuf{};
-    // Warmup both caller enqueue and txThread_ AEAD/sendto before arming guard.
+    // Warm up the seal and the send before arming the guard.
     client.sendReport(0, 0x1000U, 0U, 0U, 100, -100, 0, 0, 0U);
     client.sendMicAudio(0, 1U, micOpus.data(), micOpus.size());
     REQUIRE(::recv(rxFd, rxBuf.data(), rxBuf.size(), 0) > 0);
