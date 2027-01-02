@@ -467,3 +467,46 @@ TEST_CASE("atomic Replug stays consecutive under concurrent Multi crossfire",
     CHECK(rig.host.rejected() == 0U);
     rig.stream.stop(false);
 }
+
+TEST_CASE("rapid start and stop racing connect never leaves stream connected or emits late link up",
+          "[moonlight][control-stream]") {
+    MoonlightLoopbackPeer host(kKey1, {}, 64U);
+    REQUIRE(host.listening());
+    host.setSpinning(true);
+
+    MoonlightControlStream stream;
+    std::atomic<bool> stopCompleted{false};
+    std::atomic<bool> lateConnect{false};
+    stream.setLinkHandler([&stopCompleted, &lateConnect](bool connected) {
+        if (connected && stopCompleted.load(std::memory_order_acquire)) {
+            lateConnect.store(true, std::memory_order_release);
+        }
+    });
+
+    for (int i = 0; i < 40; ++i) {
+        stopCompleted.store(false, std::memory_order_release);
+        REQUIRE(stream.start("127.0.0.1", host.port(), 0U, kKey1));
+        // Sweep across the ENet handshake window (0..350 us) so stop() collides
+        // with ENET_EVENT_TYPE_CONNECT inside serviceLoop.
+        const int delayUs = (i % 8) * 50;
+        if (delayUs > 0) { std::this_thread::sleep_for(std::chrono::microseconds(delayUs)); }
+        stream.stop((i % 2) == 0);
+        stopCompleted.store(true, std::memory_order_release);
+        REQUIRE_FALSE(stream.isConnected());
+    }
+
+    CHECK_FALSE(lateConnect.load(std::memory_order_acquire));
+    host.setSpinning(false);
+
+    // A clean session after rapid teardown races still connects and sends normally.
+    StreamRig rig;
+    REQUIRE(rig.connect());
+    rig.stream.sendControllerMulti(0, 1, 0, 0, 0, 0, 0, 404, 0);
+    REQUIRE(waitUntil([&rig] { return rig.host.receivedInput() >= 1U; }));
+    const auto got = rig.snapshot();
+    REQUIRE_FALSE(got.empty());
+    CHECK(got.back().rx == 404);
+    CHECK(rig.host.rejected() == 0U);
+    rig.stream.stop(false);
+    CHECK_FALSE(rig.stream.isConnected());
+}

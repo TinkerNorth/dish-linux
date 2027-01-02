@@ -40,14 +40,14 @@ class MoonlightLoopbackPeer {
                                             Clock::time_point arrived)>;
 
     explicit MoonlightLoopbackPeer(const std::array<std::uint8_t, 16>& rikey,
-                                   InputHandler onInput = {})
+                                   InputHandler onInput = {}, std::size_t maxPeers = 4U)
         : onInput_(std::move(onInput)) {
         if (!source::moon::ensureEnetInitialized()) { return; }
         if (!cipher_.setKey(rikey)) { return; }
         ENetAddress address{};
         if (enet_address_set_host(&address, "127.0.0.1") != 0) { return; }
         enet_address_set_port(&address, 0);
-        host_ = enet_host_create(address.address.ss_family, &address, 4, 1, 0, 0);
+        host_ = enet_host_create(address.address.ss_family, &address, maxPeers, 1, 0, 0);
         if (host_ == nullptr) { return; }
         host_->intercept = &MoonlightLoopbackPeer::interceptStamp;
         const auto* bound = reinterpret_cast<const sockaddr_in*>(&host_->address.address);

@@ -21,6 +21,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <type_traits>
 #include <utility>
 
 namespace dish::source::moon {
@@ -39,7 +40,11 @@ static_assert(sizeof(ENetAcknowledgement) <= EnetSlabPool::kBlockSize);
 static_assert(sizeof(ENetChannel) <= EnetSlabPool::kBlockSize);
 
 // Process-wide pool demanded by C libenet's context-free ENetCallbacks API
-// (enet_initialize_with_callbacks carries no userData pointer).
+// (enet_initialize_with_callbacks carries no userData pointer). Must stay
+// trivially destructible so process exit never tears down backing storage
+// while ENet callbacks remain registered.
+static_assert(std::is_trivially_destructible_v<EnetSlabPool>);
+
 EnetSlabPool& enetSlabPool() noexcept {
     static EnetSlabPool pool;
     return pool;
@@ -211,8 +216,10 @@ void MoonlightControlStream::stop(bool sendTermination) {
     connected_.store(false, std::memory_order_release);
     stopRequested_.store(true, std::memory_order_release);
     running_.store(false, std::memory_order_release);
+    signalWake();
 
     betweenCommands([this, sendTermination](OutboundRing& ring) {
+        connected_.store(false, std::memory_order_release);
         drainAllInRing(ring);
         if (sendTermination && canSendOnLink()) {
             std::uint8_t plaintext[moonwire::kMaxPlaintextSize];
@@ -569,7 +576,7 @@ void MoonlightControlStream::pingIfDue() noexcept {
 // events a client need not understand.
 void MoonlightControlStream::dispatchReceived(const std::uint8_t* data, std::size_t len) {
     if (data == nullptr || len == 0U) { return; }
-    std::uint8_t plaintext[256];
+    std::uint8_t plaintext[kMaxReceivedPacketBytes];
     const auto opened = cipher_.open(data, len, plaintext, sizeof(plaintext));
     if (!opened) { return; }
     const auto decoded = moonwire::decodeHostEvent(plaintext, *opened);
@@ -642,10 +649,13 @@ void MoonlightControlStream::serviceLoop(int socket) {
                     if (status <= 0) { break; }
                     switch (event.type) {
                     case ENET_EVENT_TYPE_CONNECT:
-                        connected_.store(true, std::memory_order_release);
-                        if (!announcedConnect) {
-                            announcedConnect = true;
-                            step.justConnected = true;
+                        if (running_.load(std::memory_order_acquire) &&
+                            !stopRequested_.load(std::memory_order_acquire)) {
+                            connected_.store(true, std::memory_order_release);
+                            if (!announcedConnect) {
+                                announcedConnect = true;
+                                step.justConnected = true;
+                            }
                         }
                         break;
                     case ENET_EVENT_TYPE_DISCONNECT:
@@ -687,7 +697,9 @@ void MoonlightControlStream::serviceLoop(int socket) {
             });
 
         // Inbound decryption and user callbacks run strictly outside the turn.
-        if (step.justConnected) { notifyLink(true); }
+        if (step.justConnected && !stopRequested_.load(std::memory_order_acquire)) {
+            notifyLink(true);
+        }
         for (std::size_t i = 0U; i < step.rxCount; ++i) {
             if (!running_.load(std::memory_order_acquire)) { break; }
             dispatchReceived(step.rxPackets[i].data.data(), step.rxPackets[i].len);

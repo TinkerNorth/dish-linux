@@ -195,6 +195,8 @@ class MoonlightControlStream {
         std::array<std::uint8_t, 128> buffer{};
         bool inUse = false;
     };
+    static_assert(moonwire::kMaxPlaintextSize + mooncrypto::ControlCipher::kOverhead <=
+                  sizeof(Slot::buffer));
     static constexpr std::size_t kSlotCount = 256U;
 
     // The ENet host and peer handles. Defined in the .cpp so <enet/enet.h>

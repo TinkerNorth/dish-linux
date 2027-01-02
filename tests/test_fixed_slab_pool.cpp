@@ -55,8 +55,19 @@ TEST_CASE("FixedSlabPool allocates aligned blocks with zero fallback while withi
     void* reused = pool.allocate(128);
     REQUIRE(reused != nullptr);
     CHECK(pool.owns(reused));
+    CHECK_FALSE(pool.owns(static_cast<std::byte*>(reused) + 1));
     CHECK(pool.fallbackAllocations() == 0U);
     pool.deallocate(reused);
+    CHECK(pool.inUse() == 0U);
+
+    // Zero-size requests still return a valid, owned, aligned block.
+    void* zeroSized = pool.allocate(0U);
+    REQUIRE(zeroSized != nullptr);
+    CHECK(pool.owns(zeroSized));
+    CHECK((reinterpret_cast<std::uintptr_t>(zeroSized) % alignof(std::max_align_t)) == 0U);
+    CHECK_FALSE(pool.owns(static_cast<std::byte*>(zeroSized) + 1));
+    CHECK(pool.fallbackAllocations() == 0U);
+    pool.deallocate(zeroSized);
     CHECK(pool.inUse() == 0U);
 }
 
