@@ -199,6 +199,15 @@ TEST_CASE("mail: a long body is cut at a whole character to keep the link openab
               .toEncoded(QUrl::FullyEncoded) == "mailto:x@y?subject=s&body=%C3%A4");
 }
 
+TEST_CASE("mail: a stray high surrogate leaves the character after it whole",
+          "[diagnostics][mail]") {
+    const QString body = QChar(0xD83D) + QStringLiteral("😀");
+    const QByteArray url =
+        dish::source::buildMailtoUrl(QStringLiteral("x@y"), QStringLiteral("s"), body)
+            .toEncoded(QUrl::FullyEncoded);
+    CHECK(url.endsWith("%F0%9F%98%80"));
+}
+
 TEST_CASE("host identity: the machine's model from its firmware strings",
           "[diagnostics][identity]") {
     CHECK(machineModelOf("AYN", "Thor") == "AYN Thor");
