@@ -269,6 +269,27 @@ TEST_CASE("A test talks to its own listeners, through Qt and through POSIX socke
     CHECK(udp.receiveDatagram().data() == "by Qt");
     REQUIRE((udp.hasPendingDatagrams() || udp.waitForReadyRead()));
     CHECK(udp.receiveDatagram().data() == "by POSIX");
+
+    // An unbound POSIX UDP sender gets an implicit ephemeral source port; receiving it via
+    // recvfrom records that loopback peer port so the listener can always reply safely.
+    const dish::net::ScopedSocket listener;
+    sockaddr_storage bindAddr = makeAddress("127.0.0.1", 0);
+    REQUIRE(::bind(listener.get(), reinterpret_cast<const sockaddr*>(&bindAddr),
+                   sizeof(sockaddr_in)) == 0);
+    socklen_t bindLen = sizeof(sockaddr_in);
+    REQUIRE(::getsockname(listener.get(), reinterpret_cast<sockaddr*>(&bindAddr), &bindLen) == 0);
+
+    const dish::net::ScopedSocket unboundSender;
+    CHECK(::sendto(unboundSender.get(), "hi", 2, 0, reinterpret_cast<const sockaddr*>(&bindAddr),
+                   sizeof(sockaddr_in)) == 2);
+    char pingBuf[8]{};
+    sockaddr_storage peer{};
+    socklen_t peerLen = sizeof(peer);
+    REQUIRE(::recvfrom(listener.get(), pingBuf, sizeof(pingBuf), 0,
+                       reinterpret_cast<sockaddr*>(&peer), &peerLen) == 2);
+    CHECK(reachOf(reinterpret_cast<const sockaddr*>(&peer)) == Reach::OwnListener);
+    CHECK(::sendto(listener.get(), "ok", 2, 0, reinterpret_cast<const sockaddr*>(&peer), peerLen) ==
+          2);
 }
 
 TEST_CASE("Another host never hears from a test and never answers it", "[hermetic]") {

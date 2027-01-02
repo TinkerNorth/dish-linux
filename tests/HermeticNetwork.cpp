@@ -56,6 +56,8 @@ using BindFn = int (*)(int, const sockaddr*, socklen_t);
 using SendToFn = ssize_t (*)(int, const void*, size_t, int, const sockaddr*, socklen_t);
 using SendMsgFn = ssize_t (*)(int, const msghdr*, int);
 using SendMMsgFn = int (*)(int, mmsghdr*, unsigned int, int);
+using RecvFromFn = ssize_t (*)(int, void*, size_t, int, sockaddr*, socklen_t*);
+using RecvMsgFn = ssize_t (*)(int, msghdr*, int);
 using SetSockOptFn = int (*)(int, int, int, const void*, socklen_t);
 using GetAddrInfoFn = int (*)(const char*, const char*, const addrinfo*, addrinfo**);
 using GetNameInfoFn = int (*)(const sockaddr*, socklen_t, char*, socklen_t, char*, socklen_t, int);
@@ -65,6 +67,8 @@ std::atomic<BindFn> gRealBind{nullptr};
 std::atomic<SendToFn> gRealSendTo{nullptr};
 std::atomic<SendMsgFn> gRealSendMsg{nullptr};
 std::atomic<SendMMsgFn> gRealSendMMsg{nullptr};
+std::atomic<RecvFromFn> gRealRecvFrom{nullptr};
+std::atomic<RecvMsgFn> gRealRecvMsg{nullptr};
 std::atomic<SetSockOptFn> gRealSetSockOpt{nullptr};
 std::atomic<GetAddrInfoFn> gRealGetAddrInfo{nullptr};
 std::atomic<GetNameInfoFn> gRealGetNameInfo{nullptr};
@@ -214,6 +218,12 @@ bool judgeTarget(const sockaddr* to, const char* verb) {
     return reach == Reach::OwnListener;
 }
 
+void recordLoopbackPeerPort(const sockaddr* from) noexcept {
+    if (!isNetworkFamily(from) || !isLoopbackAddress(from)) { return; }
+    const std::uint16_t port = portOf(from);
+    if (port >= kLinuxEphemeralFloor) { gPickedPorts[port].store(true, std::memory_order_relaxed); }
+}
+
 void guardTheNetwork() {
     // Resolve every real libc/sanitizer symbol ahead of main so allocation-law tests never
     // allocate inside dlsym() on the hot path.
@@ -222,6 +232,8 @@ void guardTheNetwork() {
     static_cast<void>(resolveReal(gRealSendTo, "sendto"));
     static_cast<void>(resolveReal(gRealSendMsg, "sendmsg"));
     static_cast<void>(resolveReal(gRealSendMMsg, "sendmmsg"));
+    static_cast<void>(resolveReal(gRealRecvFrom, "recvfrom"));
+    static_cast<void>(resolveReal(gRealRecvMsg, "recvmsg"));
     static_cast<void>(resolveReal(gRealSetSockOpt, "setsockopt"));
     static_cast<void>(resolveReal(gRealGetAddrInfo, "getaddrinfo"));
     static_cast<void>(resolveReal(gRealGetNameInfo, "getnameinfo"));
@@ -318,6 +330,28 @@ __attribute__((visibility("default"))) int sendmmsg(int fd, mmsghdr* vmessages, 
         return static_cast<int>(vlen);
     }
     return resolveReal(gRealSendMMsg, "sendmmsg")(fd, vmessages, vlen, flags);
+}
+
+// An unbound UDP socket (such as SatelliteClient's) receives an implicit kernel ephemeral port on
+// its first sendto() without calling bind(). If that random port collides with one of
+// kMoonlightReservedPorts (which fall inside Linux's 32768..60999 range), recording loopback peer
+// ports received on this process's own lo-bound listeners lets the listener reply cleanly without
+// adding extra syscalls to the sendto() hot path.
+__attribute__((visibility("default"))) ssize_t recvfrom(int fd, void* buf, size_t n, int flags,
+                                                        sockaddr* addr, socklen_t* addrLen) {
+    const ssize_t rc = resolveReal(gRealRecvFrom, "recvfrom")(fd, buf, n, flags, addr, addrLen);
+    if (rc >= 0 && addr != nullptr && addrLen != nullptr && *addrLen > 0U) {
+        recordLoopbackPeerPort(addr);
+    }
+    return rc;
+}
+
+__attribute__((visibility("default"))) ssize_t recvmsg(int fd, msghdr* msg, int flags) {
+    const ssize_t rc = resolveReal(gRealRecvMsg, "recvmsg")(fd, msg, flags);
+    if (rc >= 0 && msg != nullptr && msg->msg_name != nullptr && msg->msg_namelen > 0U) {
+        recordLoopbackPeerPort(static_cast<const sockaddr*>(msg->msg_name));
+    }
+    return rc;
 }
 
 __attribute__((visibility("default"))) int bind(int fd, const sockaddr* addr, socklen_t len) {
