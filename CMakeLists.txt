@@ -109,8 +109,7 @@ endif()
 # --------------------------------------------------------------------------
 # Common warning flags. Two targets:
 #   * dish_warnings  — the lint set, applied everywhere (including tests).
-#   * dish_strict    — adds -Werror, applied only to first-party code so
-#                      Catch2's headers don't fail the build under -Werror.
+#   * dish_strict    — adds -Werror, applied to all first-party targets and tests.
 # --------------------------------------------------------------------------
 add_library(dish_warnings INTERFACE)
 add_library(dish_strict   INTERFACE)

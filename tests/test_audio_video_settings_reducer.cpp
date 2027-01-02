@@ -14,9 +14,15 @@ TEST_CASE("AudioVideoSettingsReducer: type-level Video vs Audio domain isolation
     c.pcAudio.audioChannels = 6;
 
     // Live Video mutation NEVER touches live Audio.
-    applyLiveVideoPatch(c, VideoSettingsOverride{.refreshHz = 45, .hdr = AvHdrPreference::Hdr10});
-    applyLiveAudioPatch(c, AudioSettingsOverride{.audioChannels = 8,
-                                                 .soundStrategy = AvSoundStrategy::VirtualSink});
+    VideoSettingsOverride videoPatch{};
+    videoPatch.refreshHz = 45;
+    videoPatch.hdr = AvHdrPreference::Hdr10;
+    applyLiveVideoPatch(c, videoPatch);
+
+    AudioSettingsOverride audioPatch{};
+    audioPatch.audioChannels = 8;
+    audioPatch.soundStrategy = AvSoundStrategy::VirtualSink;
+    applyLiveAudioPatch(c, audioPatch);
 
     CHECK(resolveEffectiveVideo(c).refreshHz == 45);
     CHECK(resolveEffectiveVideo(c).hdr == AvHdrPreference::Hdr10);

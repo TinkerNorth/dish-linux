@@ -364,7 +364,8 @@ target_link_libraries(DishTests
         Qt6::Concurrent
         OpenSSL::Crypto
         Catch2::Catch2
-        dish_warnings)
+        dish_warnings
+        dish_strict)
 
 # The input-path bench's pure helpers, tested here because they decide what the bench reports.
 target_include_directories(DishTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../tools/bench)
@@ -450,7 +451,8 @@ if(NOT DISH_LOCK_STATS)
         PRIVATE
             Catch2::Catch2WithMain
             Threads::Threads
-            dish_warnings)
+            dish_warnings
+            dish_strict)
     catch_discover_tests(DishTrackedMutexStatsTests TEST_PREFIX "lockstats/")
     # ctest lists it beside DishTests, and the sanitizer lanes build DishTests
     # alone; an unbuilt twin would read as a failing test.
@@ -470,7 +472,8 @@ if(DISH_LOCK_STATS)
             dish_app_qml
             Qt6::Network
             Catch2::Catch2
-            dish_warnings)
+            dish_warnings
+            dish_strict)
     catch_discover_tests(DishLockLawTests PROPERTIES SKIP_RETURN_CODE 4)
 endif()
 
@@ -490,7 +493,8 @@ if(DISH_SANITIZER STREQUAL "" AND NOT DISH_LOCK_STATS)
             dish_app_qml
             OpenSSL::Crypto
             Catch2::Catch2WithMain
-            dish_warnings)
+            dish_warnings
+            dish_strict)
     catch_discover_tests(DishAllocLawTests TEST_PREFIX "alloclaws/")
     add_dependencies(DishTests DishAllocLawTests)
 
@@ -521,7 +525,8 @@ if(DISH_SANITIZER STREQUAL "" AND NOT DISH_LOCK_STATS)
                 Qt6::QuickControls2
                 Qt6::QuickTest
                 Qt6::Svg
-                dish_warnings)
+                dish_warnings
+                dish_strict)
         add_test(NAME DishQmlFlowTests
             COMMAND DishQmlFlowTests -v1 -input "${CMAKE_CURRENT_SOURCE_DIR}/qml")
         set_tests_properties(DishQmlFlowTests PROPERTIES
@@ -555,7 +560,8 @@ target_link_libraries(DishCoreTests
     PRIVATE
         dish_pure_core
         Catch2::Catch2WithMain
-        dish_warnings)
+        dish_warnings
+        dish_strict)
 catch_discover_tests(DishCoreTests TEST_PREFIX "core/")
 add_dependencies(DishTests DishCoreTests)
 
@@ -576,7 +582,8 @@ target_link_libraries(DishLiveSatelliteE2ETests
     PRIVATE
         dish_app_qml
         Catch2::Catch2
-        dish_warnings)
+        dish_warnings
+        dish_strict)
 add_test(NAME DishLiveSatelliteE2ETests COMMAND DishLiveSatelliteE2ETests)
 set_tests_properties(DishLiveSatelliteE2ETests PROPERTIES SKIP_RETURN_CODE 4)
 add_dependencies(DishTests DishLiveSatelliteE2ETests)

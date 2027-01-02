@@ -664,8 +664,9 @@ TEST_CASE("Additive D-95 capabilities, screen stream, and viewer DTOs preserve l
     mdl::ViewerOfferDto offer;
     offer.port = 50734;
     offer.salt = QStringLiteral("00112233445566778899aabbccddeeff");
-    offer.video.append(mdl::ViewerVideoOfferDto{QStringLiteral("hevc"), 3840, 2160, 120, true});
-    offer.video.append(mdl::ViewerVideoOfferDto{QStringLiteral("h264"), 1920, 1080, 60, false});
+    offer.video.append(mdl::ViewerVideoOfferDto{QStringLiteral("hevc"), 3840, 2160, 120, true, {}});
+    offer.video.append(
+        mdl::ViewerVideoOfferDto{QStringLiteral("h264"), 1920, 1080, 60, false, {}});
     offer.display = mdl::ViewerDisplayOfferDto{2560, 1440, 120, true, 1000};
     offer.aead = QStringList{QStringLiteral("aes256gcm")};
     offer.cursor = true;
