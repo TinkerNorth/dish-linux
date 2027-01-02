@@ -469,6 +469,8 @@ set(DISH_IO_SOURCES
     src/Models/ScreenModels.h
     src/Models/ScreenModels.cpp
     src/Models/CatalogAdapters.h
+    src/Util/FallbackMonogram.h
+    src/Util/FallbackMonogram.cpp
     src/Util/HostBattery.h
     src/Util/HostBattery.cpp
     src/Util/UnixSignalWatcher.h

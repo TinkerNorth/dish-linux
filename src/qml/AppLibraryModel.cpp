@@ -3,6 +3,7 @@
 
 #include "qml/AppLibraryModel.h"
 
+#include "Util/FallbackMonogram.h"
 #include "core/library/FallbackArt.h"
 #include "core/screen/AppLibraryLogic.h"
 
@@ -39,9 +40,7 @@ AppLibraryRow rowFromVariantMap(const QVariantMap& m, const QSet<QString>& local
     r.hdrSupported = m.value(QStringLiteral("hdrSupported"), false).toBool();
     r.hasCustomSettings = m.value(QStringLiteral("hasCustomSettings"), false).toBool();
     r.monogram = m.value(QStringLiteral("monogram")).toString();
-    if (r.monogram.isEmpty()) {
-        r.monogram = QString::fromStdString(dish::library::fallbackMonogram(r.name.toStdString()));
-    }
+    if (r.monogram.isEmpty()) { r.monogram = dish::library::fallbackMonogram(r.name); }
     if (m.contains(QStringLiteral("fallbackPaletteIdx"))) {
         r.fallbackPaletteIdx = m.value(QStringLiteral("fallbackPaletteIdx")).toInt() & 7;
     } else {

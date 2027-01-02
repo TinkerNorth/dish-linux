@@ -21,6 +21,7 @@
 #include "Models/Models.h"
 #include "Models/ScreenModels.h"
 #include "TestEventLoop.h"
+#include "Util/FallbackMonogram.h"
 #include "core/library/FallbackArt.h"
 #include "core/moonlight/MoonlightRtsp.h"
 #include "source/moonlight/MoonlightXmlParser.h"
@@ -625,9 +626,9 @@ TEST_CASE(
     CHECK(matchesLibraryFilter(runningGame, "", "running"));
 
     // Fallback monogram (canonical cross-fleet dish::library::fallbackMonogram)
-    CHECK(dish::library::fallbackMonogram("Elden Ring") == "ER");
-    CHECK(dish::library::fallbackMonogram("Hades") == "HA");
-    CHECK(dish::library::fallbackMonogram("   ") == "G");
+    CHECK(dish::library::fallbackMonogram(QStringLiteral("Elden Ring")) == QStringLiteral("ER"));
+    CHECK(dish::library::fallbackMonogram(QStringLiteral("Hades")) == QStringLiteral("HA"));
+    CHECK(dish::library::fallbackMonogram(QStringLiteral("   ")) == QStringLiteral("?"));
 }
 
 TEST_CASE("D-103 zero HDR10 latch in ScreenVideoDecoder and MoonlightRtsp 240 Hz/HDR10/4:4:4 SDP",
