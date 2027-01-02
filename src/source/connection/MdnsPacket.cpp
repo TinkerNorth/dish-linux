@@ -21,7 +21,16 @@ constexpr std::uint16_t kTypeTxt = 16;
 constexpr std::uint16_t kTypeSrv = 33;
 constexpr std::uint16_t kClassInQu = 0x8001; // IN + unicast-response (RFC 6762 §5.4)
 
+// RFC 6762 section 3: labels and their length bytes, the terminating zero not counted.
+constexpr std::size_t kMaxNameBytes = 255U;
+
 bool isCompressionPointer(std::uint8_t b) noexcept { return (bits::u32(b) & 0xC0U) == 0xC0U; }
+
+// RFC 1035 4.1.4 gives the top bits 01 and 10 no meaning: neither a label nor a pointer.
+bool isReservedLength(std::uint8_t b) noexcept {
+    const std::uint32_t topBits = bits::u32(b) & 0xC0U;
+    return topBits == 0x40U || topBits == 0x80U;
+}
 
 std::size_t compressionTarget(std::uint8_t b, std::uint8_t next) noexcept {
     return static_cast<std::size_t>(((bits::u32(b) & 0x3FU) << 8U) | bits::u32(next));
@@ -78,6 +87,7 @@ std::vector<std::uint8_t> buildMdnsPtrQuery(std::string_view service, std::strin
 
 std::size_t skipDnsName(const std::uint8_t* p, std::size_t len, std::size_t off) {
     std::size_t consumed = 0;
+    std::size_t nameBytes = 0;
     bool jumped = false;
     std::size_t guard = 0;
     while (off < len) {
@@ -93,9 +103,10 @@ std::size_t skipDnsName(const std::uint8_t* p, std::size_t len, std::size_t off)
             jumped = true;
             continue;
         }
-        if ((bits::u32(b) & 0xC0U) != 0U) { return 0; }
+        if (isReservedLength(b)) { return 0; }
         const std::size_t label = static_cast<std::size_t>(b) + 1U;
-        if (off + label > len) { return 0; }
+        nameBytes += label;
+        if (nameBytes > kMaxNameBytes || off + label > len) { return 0; }
         if (!jumped) { consumed += label; }
         off += label;
     }
@@ -104,6 +115,7 @@ std::size_t skipDnsName(const std::uint8_t* p, std::size_t len, std::size_t off)
 
 bool readDnsName(const std::uint8_t* p, std::size_t len, std::size_t off, std::string& out) {
     out.clear();
+    std::size_t nameBytes = 0;
     std::size_t guard = 0;
     while (off < len) {
         if (++guard > len) { return false; }
@@ -116,10 +128,13 @@ bool readDnsName(const std::uint8_t* p, std::size_t len, std::size_t off, std::s
             off = target;
             continue;
         }
-        if ((bits::u32(b) & 0xC0U) != 0U || off + 1U + b > len) { return false; }
+        if (isReservedLength(b)) { return false; }
+        const std::size_t label = static_cast<std::size_t>(b) + 1U;
+        nameBytes += label;
+        if (nameBytes > kMaxNameBytes || off + label > len) { return false; }
         if (!out.empty()) { out.push_back('.'); }
         out.append(reinterpret_cast<const char*>(p + off + 1U), b);
-        off += static_cast<std::size_t>(b) + 1U;
+        off += label;
     }
     return false;
 }

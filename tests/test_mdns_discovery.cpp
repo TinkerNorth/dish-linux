@@ -122,6 +122,46 @@ TEST_CASE("readName rejects a label running past the packet", "[mdns]") {
     CHECK_FALSE(detail::readName(v.data(), v.size(), 0, out));
 }
 
+TEST_CASE("readName and skipName reject the reserved label-length patterns", "[mdns]") {
+    // RFC 1035 4.1.4: only the top bits 00 (a label) and 11 (a pointer) have a meaning.
+    for (const std::size_t length : {0x41U, 0x81U}) {
+        std::vector<std::uint8_t> v(1U + length, 'a');
+        v.front() = static_cast<std::uint8_t>(length);
+        v.push_back(0);
+        std::string out;
+        CHECK_FALSE(detail::readName(v.data(), v.size(), 0, out));
+        CHECK(detail::skipName(v.data(), v.size(), 0) == 0U);
+    }
+}
+
+TEST_CASE("readName and skipName take a 255-byte name and reject a longer one", "[mdns]") {
+    // Three labels of 63 characters and one of 62, each behind its length byte (255 bytes total).
+    const std::string label(63, 'a');
+    const std::string longest = label + "." + label + "." + label + "." + std::string(62, 'a');
+    std::vector<std::uint8_t> v;
+    writeName(v, longest);
+    std::string out;
+    CHECK(detail::readName(v.data(), v.size(), 0, out));
+    CHECK(out == longest);
+    CHECK(detail::skipName(v.data(), v.size(), 0) == v.size());
+
+    v.clear();
+    writeName(v, longest + "a");
+    CHECK_FALSE(detail::readName(v.data(), v.size(), 0, out));
+    CHECK(detail::skipName(v.data(), v.size(), 0) == 0U);
+
+    // Compressed expansion over 255 bytes is also rejected.
+    std::vector<std::uint8_t> compressed;
+    writeName(compressed, longest); // 255 bytes + 0 terminator at offset 0
+    const std::size_t secondOff = compressed.size();
+    compressed.push_back(1U);
+    compressed.push_back('x');
+    compressed.push_back(0xC0U);
+    compressed.push_back(0x00U); // expands to 2 + 255 = 257 bytes
+    CHECK_FALSE(detail::readName(compressed.data(), compressed.size(), secondOff, out));
+    CHECK(detail::skipName(compressed.data(), compressed.size(), secondOff) == 0U);
+}
+
 TEST_CASE("skipName reports the bytes consumed at the offset", "[mdns]") {
     std::vector<std::uint8_t> v;
     writeName(v, "a.bc"); // 1+1 + 1+2 + 1 terminator = 6
