@@ -559,6 +559,8 @@ set(DISH_IO_SOURCES
     src/source/net/DeepLinkCodec.cpp
     src/source/net/HostAddressParser.h
     src/source/net/HostAddressParser.cpp
+    src/source/net/HostLookup.h
+    src/source/net/HostLookup.cpp
     src/source/net/PeerLinkProbe.h
     src/source/net/PeerLinkProbe.cpp
     src/source/moonlight/MoonlightLog.h

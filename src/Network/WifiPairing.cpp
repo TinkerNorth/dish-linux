@@ -10,11 +10,11 @@
 #include "core/reducer/ReversePairing.h"
 #include "source/http/SatelliteTlsVerifier.h"
 #include "source/net/HostAddressParser.h"
+#include "source/net/HostLookup.h"
 
 #include <QAbstractSocket>
 #include <QDateTime>
 #include <QHostAddress>
-#include <QHostInfo>
 #include <QTimer>
 #include <QtGlobal>
 
@@ -42,17 +42,8 @@ void WifiConnectionManager::lookupHost(const QString& host, HostLookupCallback d
         return;
     }
 
-    QHostInfo::lookupHost(host, this, [cb = std::move(done)](const QHostInfo& info) mutable {
-        QStringList addrs;
-        if (info.error() == QHostInfo::NoError) {
-            for (const QHostAddress& a : info.addresses()) {
-                if (a.protocol() == QAbstractSocket::IPv4Protocol ||
-                    a.protocol() == QAbstractSocket::IPv6Protocol) {
-                    addrs.append(a.toString());
-                }
-            }
-        }
-        if (cb) { cb(addrs, info.errorString()); }
+    source::net::lookUpHost(host, this, [cb = std::move(done)](const QStringList& addrs) mutable {
+        if (cb) { cb(addrs, QString()); }
     });
 }
 

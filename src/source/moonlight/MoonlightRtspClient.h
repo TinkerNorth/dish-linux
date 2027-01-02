@@ -24,6 +24,7 @@
 #include <QObject>
 #include <QString>
 
+#include <cstddef>
 #include <functional>
 #include <optional>
 
@@ -35,7 +36,13 @@ namespace dish::source::moon {
 class MoonlightRtspClient : public QObject {
     Q_OBJECT
   public:
-    explicit MoonlightRtspClient(QObject* parent = nullptr);
+    // What one request may take in all: the dial, the question and every piece of the answer.
+    static constexpr int kRequestTimeoutMs = 5000;
+    // Upper bound on one RTSP response so a misbehaving host cannot grow the buffer unboundedly.
+    static constexpr std::size_t kMaxResponseBytes = std::size_t{64} * std::size_t{1024};
+
+    explicit MoonlightRtspClient(QObject* parent = nullptr,
+                                 int requestTimeoutMs = kRequestTimeoutMs);
     ~MoonlightRtspClient() override;
 
     // nullopt = timeout, transport drop, or an unparsable response.
@@ -65,6 +72,8 @@ class MoonlightRtspClient : public QObject {
     void onConnected();
     void onReadyRead();
     void onDisconnected();
+    void onTimeout();
+    bool drainBounded();
     void tryComplete(bool atEof);
     void finish(const std::optional<moonrtsp::Response>& response);
     void dropSocket();
@@ -78,12 +87,11 @@ class MoonlightRtspClient : public QObject {
 
     QTcpSocket* socket_ = nullptr;
     QTimer* timeout_;
+    int requestTimeoutMs_ = kRequestTimeoutMs;
     QByteArray buffer_;
     QByteArray outgoing_;
     ResponseCb pending_;
     QString stage_;
-
-    static constexpr int kRequestTimeoutMs = 5000;
 };
 
 } // namespace dish::source::moon
