@@ -141,13 +141,13 @@ JoystickRemapEntry decodeValue(const QString& storageKey, const QJsonValue& v) {
 
 } // namespace
 
-std::map<QString, JoystickRemapEntry> JoystickRemapRepository::readMap() const {
+std::optional<std::map<QString, JoystickRemapEntry>> JoystickRemapRepository::readMap() const {
+    if (settings_->status() != QSettings::NoError) { return std::nullopt; }
     const auto raw = settings_->value(QLatin1String(kRemapsKey)).toByteArray();
-    if (raw.isEmpty()) { return {}; }
+    if (raw.isEmpty()) { return std::map<QString, JoystickRemapEntry>{}; }
     QJsonParseError err{};
     const auto doc = QJsonDocument::fromJson(raw, &err);
-    // Corrupt blob / wrong shape -> empty (don't crash on garbled prefs).
-    if (err.error != QJsonParseError::NoError || !doc.isObject()) { return {}; }
+    if (err.error != QJsonParseError::NoError || !doc.isObject()) { return std::nullopt; }
 
     std::map<QString, JoystickRemapEntry> out;
     const auto obj = doc.object();
@@ -171,34 +171,40 @@ void JoystickRemapRepository::writeMap(const std::map<QString, JoystickRemapEntr
 std::optional<JoystickRemapEntry> JoystickRemapRepository::get(const QString& key) const {
     std::lock_guard<std::mutex> lock(mutex_);
     const auto map = readMap();
-    const auto it = map.find(key);
-    if (it == map.end()) { return std::nullopt; }
+    if (!map.has_value()) { return std::nullopt; }
+    const auto it = map->find(key);
+    if (it == map->end()) { return std::nullopt; }
     return it->second;
 }
 
 std::vector<JoystickRemapEntry> JoystickRemapRepository::all() const {
     std::lock_guard<std::mutex> lock(mutex_);
+    const auto map = readMap();
+    if (!map.has_value()) { return {}; }
     std::vector<JoystickRemapEntry> out;
-    for (const auto& [key, entry] : readMap()) { out.push_back(entry); }
+    for (const auto& [key, entry] : *map) { out.push_back(entry); }
     return out;
 }
 
 void JoystickRemapRepository::put(const QString& key, const JoystickRemapEntry& value) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto map = readMap();
-    map[key] = value;
-    writeMap(map);
+    if (!map.has_value()) { return; }
+    (*map)[key] = value;
+    writeMap(*map);
 }
 
 void JoystickRemapRepository::remove(const QString& key) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto map = readMap();
-    map.erase(key);
-    writeMap(map);
+    if (!map.has_value()) { return; }
+    map->erase(key);
+    writeMap(*map);
 }
 
 void JoystickRemapRepository::clear() {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (settings_->status() != QSettings::NoError) { return; }
     settings_->remove(QLatin1String(kRemapsKey));
 }
 

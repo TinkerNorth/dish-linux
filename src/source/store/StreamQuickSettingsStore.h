@@ -35,7 +35,8 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
     StreamQuickSettingsStore() : StreamQuickSettingsStore(repository::makeSettings()) {}
 
     explicit StreamQuickSettingsStore(std::unique_ptr<QSettings> settings)
-        : arch::StateSource<dish::screen::StreamQuickSettings>(readInitialGlobal(*settings)),
+        : arch::StateSource<dish::screen::StreamQuickSettings>(
+              readInitialGlobal(*settings, globalCorrupt_)),
           settings_(std::move(settings)),
           pcOverrides_(readOverrideMap(*settings_, kPcOverridesKey, pcOverridesCorrupt_)),
           gameOverrides_(readOverrideMap(*settings_, kGameOverridesKey, gameOverridesCorrupt_)) {}
@@ -47,9 +48,11 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
     void update(dish::screen::StreamQuickSettings next) {
         next.clamp();
         if (next == state().value()) { return; }
-        settings_->setValue(QLatin1String(kSettingsKey),
-                            QJsonDocument(serializeGlobal(next)).toJson(QJsonDocument::Compact));
-        settings_->sync();
+        if (settings_->status() == QSettings::NoError && !globalCorrupt_) {
+            settings_->setValue(QLatin1String(kSettingsKey),
+                                QJsonDocument(serializeGlobal(next)).toJson(QJsonDocument::Compact));
+            settings_->sync();
+        }
         setState(next);
     }
 
@@ -217,12 +220,22 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
         return obj;
     }
 
-    static dish::screen::StreamQuickSettings readInitialGlobal(QSettings& settings) {
+    static dish::screen::StreamQuickSettings readInitialGlobal(QSettings& settings,
+                                                               bool& corruptOut) {
+        corruptOut = false;
         dish::screen::StreamQuickSettings s;
+        if (settings.status() != QSettings::NoError) {
+            corruptOut = true;
+            return s;
+        }
         const QByteArray raw = settings.value(QLatin1String(kSettingsKey)).toByteArray();
         if (raw.isEmpty()) { return s; }
-        const QJsonDocument doc = QJsonDocument::fromJson(raw);
-        if (!doc.isObject()) { return s; }
+        QJsonParseError err{};
+        const QJsonDocument doc = QJsonDocument::fromJson(raw, &err);
+        if (err.error != QJsonParseError::NoError || !doc.isObject()) {
+            corruptOut = true;
+            return s;
+        }
         const QJsonObject obj = doc.object();
         s.maxWidth = obj.value(QLatin1String("maxWidth")).toInt(0);
         s.maxHeight = obj.value(QLatin1String("maxHeight")).toInt(0);
@@ -397,6 +410,7 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
         settings_->sync();
     }
 
+    bool globalCorrupt_ = false;
     std::unique_ptr<QSettings> settings_;
     bool pcOverridesCorrupt_ = false;
     bool gameOverridesCorrupt_ = false;

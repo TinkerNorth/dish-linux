@@ -59,13 +59,13 @@ std::optional<UsbPathEntry> decodeValue(const QString& storageKey, const QJsonVa
 
 } // namespace
 
-std::map<QString, UsbPathEntry> UsbPathPreferenceRepository::readMap() const {
+std::optional<std::map<QString, UsbPathEntry>> UsbPathPreferenceRepository::readMap() const {
+    if (settings_->status() != QSettings::NoError) { return std::nullopt; }
     const auto raw = settings_->value(QLatin1String(kChoicesKey)).toByteArray();
-    if (raw.isEmpty()) { return {}; }
+    if (raw.isEmpty()) { return std::map<QString, UsbPathEntry>{}; }
     QJsonParseError err{};
     const auto doc = QJsonDocument::fromJson(raw, &err);
-    // Corrupt blob / wrong shape -> empty (don't crash on garbled prefs).
-    if (err.error != QJsonParseError::NoError || !doc.isObject()) { return {}; }
+    if (err.error != QJsonParseError::NoError || !doc.isObject()) { return std::nullopt; }
 
     std::map<QString, UsbPathEntry> out;
     const auto obj = doc.object();
@@ -89,35 +89,41 @@ void UsbPathPreferenceRepository::writeMap(const std::map<QString, UsbPathEntry>
 std::optional<UsbPathEntry> UsbPathPreferenceRepository::get(const QString& key) const {
     std::lock_guard<std::mutex> lock(mutex_);
     const auto map = readMap();
-    const auto it = map.find(key);
-    if (it == map.end()) { return std::nullopt; }
+    if (!map.has_value()) { return std::nullopt; }
+    const auto it = map->find(key);
+    if (it == map->end()) { return std::nullopt; }
     return it->second;
 }
 
 std::vector<UsbPathEntry> UsbPathPreferenceRepository::all() const {
     std::lock_guard<std::mutex> lock(mutex_);
+    const auto map = readMap();
+    if (!map.has_value()) { return {}; }
     std::vector<UsbPathEntry> out;
-    for (const auto& [key, entry] : readMap()) { out.push_back(entry); }
+    for (const auto& [key, entry] : *map) { out.push_back(entry); }
     return out;
 }
 
 void UsbPathPreferenceRepository::put(const QString& key, const UsbPathEntry& value) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto map = readMap();
+    if (!map.has_value()) { return; }
     // Storage key authoritative; store the value verbatim under it.
-    map[key] = value;
-    writeMap(map);
+    (*map)[key] = value;
+    writeMap(*map);
 }
 
 void UsbPathPreferenceRepository::remove(const QString& key) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto map = readMap();
-    map.erase(key);
-    writeMap(map);
+    if (!map.has_value()) { return; }
+    map->erase(key);
+    writeMap(*map);
 }
 
 void UsbPathPreferenceRepository::clear() {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (settings_->status() != QSettings::NoError) { return; }
     settings_->remove(QLatin1String(kChoicesKey));
 }
 

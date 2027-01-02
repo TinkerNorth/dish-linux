@@ -64,8 +64,9 @@ class UsbPathPreferenceRepository : public arch::KeyedRepository<QString, UsbPat
 
   private:
     // Read/write the whole storageKey->entry map (the entry preserves its own
-    // key verbatim). Both assume mutex_ is held.
-    std::map<QString, UsbPathEntry> readMap() const;
+    // key verbatim). Both assume mutex_ is held. readMap() returns std::nullopt
+    // on unreadable QSettings or corrupt JSON so writes refuse to overwrite disk.
+    std::optional<std::map<QString, UsbPathEntry>> readMap() const;
     void writeMap(const std::map<QString, UsbPathEntry>& map);
 
     std::shared_ptr<QSettings> settings_;

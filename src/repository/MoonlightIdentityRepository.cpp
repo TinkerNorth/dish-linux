@@ -43,6 +43,14 @@ std::optional<MoonlightIdentityRepository::Identity> MoonlightIdentityRepository
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (settings_->status() != QSettings::NoError) { return std::nullopt; }
+        // If any identity key is already present on disk while identity() returned nullopt, the
+        // stored client identity is partially corrupted — refuse to overwrite it and invalidate
+        // every paired Moonlight host.
+        const bool anyPresent =
+            !settings_->value(QLatin1String(keys::kMoonlightCertKey)).toString().isEmpty() ||
+            !settings_->value(QLatin1String(keys::kMoonlightKeyKey)).toString().isEmpty() ||
+            !settings_->value(QLatin1String(keys::kMoonlightUniqueIdKey)).toString().isEmpty();
+        if (anyPresent) { return std::nullopt; }
     }
 
     const auto generated = mooncrypto::generateClientIdentity();

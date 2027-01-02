@@ -74,12 +74,14 @@ void DeadzoneRepository::setDeadzones(const QString& deviceId,
 
 std::optional<DeadzoneEntry> DeadzoneRepository::get(const QString& deviceId) const {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (settings_->status() != QSettings::NoError) { return std::nullopt; }
     const auto raw = settings_->value(storageKey(deviceId)).toByteArray();
     return decodeEntry(deviceId, raw);
 }
 
 std::vector<DeadzoneEntry> DeadzoneRepository::all() const {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (settings_->status() != QSettings::NoError) { return {}; }
     std::vector<DeadzoneEntry> out;
     const QString prefix = QLatin1String(keys::kDeadzonePrefix);
     for (const auto& key : settings_->allKeys()) {
@@ -94,16 +96,25 @@ std::vector<DeadzoneEntry> DeadzoneRepository::all() const {
 
 void DeadzoneRepository::put(const QString& deviceId, const DeadzoneEntry& value) {
     std::lock_guard<std::mutex> lock(mutex_);
-    settings_->setValue(storageKey(deviceId), encodeEntry(value));
+    if (settings_->status() != QSettings::NoError) { return; }
+    const QString key = storageKey(deviceId);
+    const auto existingRaw = settings_->value(key).toByteArray();
+    if (!existingRaw.isEmpty() && !decodeEntry(deviceId, existingRaw).has_value()) { return; }
+    settings_->setValue(key, encodeEntry(value));
 }
 
 void DeadzoneRepository::remove(const QString& deviceId) {
     std::lock_guard<std::mutex> lock(mutex_);
-    settings_->remove(storageKey(deviceId));
+    if (settings_->status() != QSettings::NoError) { return; }
+    const QString key = storageKey(deviceId);
+    const auto existingRaw = settings_->value(key).toByteArray();
+    if (!existingRaw.isEmpty() && !decodeEntry(deviceId, existingRaw).has_value()) { return; }
+    settings_->remove(key);
 }
 
 void DeadzoneRepository::clear() {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (settings_->status() != QSettings::NoError) { return; }
     const QString prefix = QLatin1String(keys::kDeadzonePrefix);
     // Only this repo's namespace: co-tenant pins, shared keys and the remembered
     // list must survive. Collect first — removing while iterating allKeys() is
