@@ -225,7 +225,7 @@ class HidrawGateway : public UsbDeviceGateway {
     // Performs one initial scan on startup and rescans on USB/hidraw kernel uevents
     // (or explicit requestScan()), delivering each snapshot to `onScan` on the worker
     // thread. Never scans /sys/class/hidraw on the GUI thread.
-    void startHotplugMonitor(ScanCallback onScan) override;
+    void startHotplugMonitor(const ScanCallback& onScan) override;
     void stopHotplugMonitor() override;
     void requestScan() override;
 

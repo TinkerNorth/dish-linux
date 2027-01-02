@@ -449,11 +449,11 @@ HidrawGateway::~HidrawGateway() {
     }
 }
 
-void HidrawGateway::startHotplugMonitor(ScanCallback onScan) {
+void HidrawGateway::startHotplugMonitor(const ScanCallback& onScan) {
     if (monitorRunning_.exchange(true, std::memory_order_acq_rel)) { return; }
     monitorWakeFd_ = ::eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
     monitorScanRequested_.store(false, std::memory_order_relaxed);
-    monitorThread_ = std::thread([this, cb = std::move(onScan)]() { hotplugLoop(cb); });
+    monitorThread_ = std::thread([this, cb = onScan]() { hotplugLoop(cb); });
 }
 
 void HidrawGateway::stopHotplugMonitor() {

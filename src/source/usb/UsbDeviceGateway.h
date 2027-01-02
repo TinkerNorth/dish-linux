@@ -263,7 +263,7 @@ class UsbDeviceGateway {
     // and rescans on device changes or requestScan(), delivering each snapshot to
     // `onScan`. Default no-ops so fakes that drive reconcile() directly need none.
     using ScanCallback = std::function<void(std::vector<UsbDeviceInfo>)>;
-    virtual void startHotplugMonitor(ScanCallback /*onScan*/) {}
+    virtual void startHotplugMonitor(const ScanCallback& /*onScan*/) {}
     virtual void stopHotplugMonitor() {}
     virtual void requestScan() {}
 };

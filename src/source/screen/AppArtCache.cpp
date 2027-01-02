@@ -110,7 +110,7 @@ QByteArray supportedArtworkFormat(const QByteArray& bytes) {
     QBuffer buf;
     buf.setData(bytes);
     if (!buf.open(QIODevice::ReadOnly)) { return {}; }
-    const QByteArray fmt = QImageReader::imageFormat(&buf).toLower();
+    QByteArray fmt = QImageReader::imageFormat(&buf).toLower();
     if (fmt == "png" || fmt == "jpeg" || fmt == "webp" || fmt == "gif" || fmt == "bmp" ||
         fmt == "ico") {
         return fmt;

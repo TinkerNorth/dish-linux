@@ -108,8 +108,8 @@ class NoUsbPads final : public hotpath::FakeDualSenseGateway {
         return {};
     }
 
-    void startHotplugMonitor(ScanCallback onScan) override {
-        onScan_ = std::move(onScan);
+    void startHotplugMonitor(const ScanCallback& onScan) override {
+        onScan_ = onScan;
         if (onScan_) { onScan_(enumerate()); }
     }
 
