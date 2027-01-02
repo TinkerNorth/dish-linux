@@ -40,7 +40,7 @@ QString fallbackMonogram(const QString& title) {
     if (space < 0) { return firstClusters(upper, 2).toString(); }
     const QStringView first = firstClusters(QStringView(upper).first(space), 1);
     const QStringView second = firstClusters(QStringView(upper).sliced(space + 1), 1);
-    return first.toString() + second;
+    return first.toString() + second.toString();
 }
 
 } // namespace dish::library
