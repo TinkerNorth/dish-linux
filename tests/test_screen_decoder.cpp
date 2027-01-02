@@ -70,22 +70,67 @@ std::vector<std::uint8_t> make16x16H264IPcmFrame(std::uint8_t yVal, std::uint8_t
 
 } // namespace
 
-TEST_CASE("ScreenVideoDecoder: runtime capability probe succeeds cleanly", "[screen][decoder]") {
-    const VideoCapabilities caps = probeVideoCapabilities();
-#if defined(DISH_HAS_FFMPEG) || defined(DISH_HAS_OPENH264)
-    if (!caps.codecs.empty()) {
-        CHECK(caps.advertisedCodecs.size() == caps.codecs.size());
-        for (const auto& entry : caps.codecs) {
-            CHECK_FALSE(entry.backends.empty());
-            CHECK_FALSE(entry.wireName.empty());
-        }
+TEST_CASE("ScreenVideoDecoder: videoCapabilitiesFromOpened maps probed decoders deterministically",
+          "[screen][decoder]") {
+    SECTION("empty probe yields no offered codecs") {
+        const VideoCapabilities caps = videoCapabilitiesFromOpened(OpenedVideoDecoders{});
+        CHECK(caps.codecs.empty());
+        CHECK(caps.advertisedCodecs.empty());
+        CHECK_FALSE(caps.supports(VideoCodecId::H264));
     }
-#ifdef DISH_HAS_OPENH264
+
+    SECTION("software-only AV1 is withheld while software H.264 and HEVC stay offered without "
+            "HDR10") {
+        OpenedVideoDecoders opened;
+        opened.av1 = {{DecoderBackend::Software}, true};
+        opened.hevc = {{DecoderBackend::Software}, true};
+        opened.h264 = {{DecoderBackend::Software}, true};
+
+        const VideoCapabilities caps = videoCapabilitiesFromOpened(opened);
+        CHECK(caps.advertisedCodecs == std::vector<std::string>{"hevc", "h264"});
+        CHECK_FALSE(caps.supports(VideoCodecId::Av1));
+        CHECK(caps.supports(VideoCodecId::Hevc));
+        CHECK(caps.supports(VideoCodecId::H264));
+        CHECK_FALSE(caps.hdr10Supported(VideoCodecId::Hevc));
+        CHECK_FALSE(caps.hdr10Supported(VideoCodecId::H264));
+        for (const auto& entry : caps.codecs) { CHECK_FALSE(entry.chroma444); }
+    }
+
+    SECTION("hardware codecs preserve priority order and advertise HDR10 only for HW HEVC/AV1 "
+            "Main10") {
+        OpenedVideoDecoders opened;
+        opened.av1 = {{DecoderBackend::Vaapi, DecoderBackend::Software}, false};
+        opened.hevc = {{DecoderBackend::Vaapi, DecoderBackend::Vulkan}, true};
+        opened.h264 = {{DecoderBackend::Vaapi, DecoderBackend::Software}, true};
+
+        const VideoCapabilities caps = videoCapabilitiesFromOpened(opened);
+        CHECK(caps.advertisedCodecs == std::vector<std::string>{"av1", "hevc", "h264"});
+        REQUIRE(caps.codecs.size() == 3U);
+        CHECK(caps.codecs[0].backends ==
+              std::vector<DecoderBackend>{DecoderBackend::Vaapi, DecoderBackend::Software});
+        CHECK_FALSE(caps.hdr10Supported(VideoCodecId::Av1));
+        CHECK(caps.hdr10Supported(VideoCodecId::Hevc));
+        CHECK_FALSE(caps.hdr10Supported(VideoCodecId::H264));
+        for (const auto& entry : caps.codecs) { CHECK_FALSE(entry.chroma444); }
+
+        opened.av1.hwMain10 = true;
+        CHECK(videoCapabilitiesFromOpened(opened).hdr10Supported(VideoCodecId::Av1));
+    }
+}
+
+TEST_CASE("ScreenVideoDecoder: runtime capability probe succeeds cleanly", "[screen][decoder]") {
+    const OpenedVideoDecoders opened = probeVideoDecoders();
+    const VideoCapabilities caps = videoCapabilitiesFromOpened(opened);
+    CHECK(caps.advertisedCodecs.size() == caps.codecs.size());
+    for (const auto& entry : caps.codecs) {
+        CHECK_FALSE(entry.backends.empty());
+        CHECK_FALSE(entry.wireName.empty());
+        CHECK_FALSE(entry.chroma444);
+    }
+#if defined(DISH_HAS_FFMPEG) || defined(DISH_HAS_OPENH264)
     CHECK(caps.supports(VideoCodecId::H264));
 #endif
-#else
-    CHECK(caps.advertisedCodecs.size() == caps.codecs.size());
-#endif
+    CHECK(probeVideoCapabilities().advertisedCodecs == caps.advertisedCodecs);
     CHECK(std::string_view(gstHwFactoryName(false, GstHwBackendKind::Va)) == "vah264dec");
     CHECK(std::string_view(gstHwFactoryName(true, GstHwBackendKind::Va)) == "vahevcdec");
     CHECK(std::string_view(gstHwFactoryName(false, GstHwBackendKind::Vaapi)) == "vaapih264dec");

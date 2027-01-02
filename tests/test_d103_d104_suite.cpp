@@ -775,8 +775,13 @@ TEST_CASE("P0-1/P0-5 POST /api/screen wire contract: top-level sessionMode auto,
     REQUIRE(offerObj.contains(QStringLiteral("liveCodecSwitch")));
     CHECK_FALSE(offerObj.value(QStringLiteral("liveCodecSwitch")).toBool());
 
-    // Honest 4:2:0 capability from ScreenVideoDecoder probe.
-    const auto videoCaps = dish::source::screen::probeVideoCapabilities();
+    // Honest 4:2:0 capability from ScreenVideoDecoder mapping (fixed input, never vacuous).
+    dish::source::screen::OpenedVideoDecoders fullHw;
+    fullHw.av1 = {{dish::source::screen::DecoderBackend::Vaapi}, true};
+    fullHw.hevc = {{dish::source::screen::DecoderBackend::Vaapi}, true};
+    fullHw.h264 = {{dish::source::screen::DecoderBackend::Vaapi}, false};
+    const auto videoCaps = dish::source::screen::videoCapabilitiesFromOpened(fullHw);
+    REQUIRE(videoCaps.codecs.size() == 3U);
     for (const auto& c : videoCaps.codecs) { CHECK_FALSE(c.chroma444); }
 }
 
