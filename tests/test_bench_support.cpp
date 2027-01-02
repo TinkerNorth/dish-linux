@@ -149,6 +149,18 @@ TEST_CASE("pacing fails on an early frame or a late median and skips a short str
     CHECK(shortStream.ok);
 }
 
+TEST_CASE("work fails when per-frame publish exceeds 1 ms at the median and skips a short stream",
+          "[bench]") {
+    CHECK(bench::judgeWork(std::vector<std::int64_t>(8, 15'000)).ok);
+    const bench::WorkVerdict slow = bench::judgeWork(std::vector<std::int64_t>(8, 2'000'000));
+    CHECK(slow.judged);
+    CHECK(slow.medianWorkNs == 2'000'000);
+    CHECK_FALSE(slow.ok);
+    const bench::WorkVerdict shortStream = bench::judgeWork({5'000'000, 5'000'000});
+    CHECK_FALSE(shortStream.judged);
+    CHECK(shortStream.ok);
+}
+
 TEST_CASE("a closed gate refuses a record, and closing waits out one in progress", "[bench]") {
     bench::RecordingGate gate;
     CHECK_FALSE(gate.enter());

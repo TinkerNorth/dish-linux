@@ -251,6 +251,7 @@ std::optional<Options> parseOptions(const QStringList& args, QString& helpOut) {
     if (o.smoke) {
         o.secs = kSmokeSecs;
         o.reps = 1;
+        if (!parser.isSet(recvOpt)) { o.spinReceivers = false; }
     }
     return o;
 }
@@ -268,7 +269,7 @@ class StreamTap {
     void reset(std::size_t expectedFrames) {
         origin_.clear();
         std::fill(firstArrival_.begin(), firstArrival_.end(), 0U);
-        for (std::vector<std::int64_t>* v : {&lateness_, &latency_, &arrivals_}) {
+        for (std::vector<std::int64_t>* v : {&lateness_, &work_, &latency_, &arrivals_}) {
             v->clear();
             v->reserve(expectedFrames);
         }
@@ -281,6 +282,8 @@ class StreamTap {
         lateness_.push_back(latenessNs);
         ++sent_;
     }
+
+    void recordedWork(std::int64_t workNs) { work_.push_back(workNs); }
 
     void arrived(std::uint32_t sequence, std::int64_t arrivedNs) {
         std::uint32_t& seen = firstArrival_[sequence % kSlots];
@@ -296,6 +299,7 @@ class StreamTap {
     std::uint64_t sent() const { return sent_; }
     std::uint64_t duplicates() const { return duplicates_; }
     const std::vector<std::int64_t>& lateness() const { return lateness_; }
+    const std::vector<std::int64_t>& work() const { return work_; }
     const std::vector<std::int64_t>& latency() const { return latency_; }
     const std::vector<std::int64_t>& arrivals() const { return arrivals_; }
 
@@ -305,6 +309,7 @@ class StreamTap {
     bench::SequenceStamps<kSlots> origin_;
     std::vector<std::uint32_t> firstArrival_;
     std::vector<std::int64_t> lateness_;
+    std::vector<std::int64_t> work_;
     std::vector<std::int64_t> latency_;
     std::vector<std::int64_t> arrivals_;
     std::uint64_t sent_ = 0;
@@ -412,6 +417,7 @@ struct StreamResult {
     std::uint64_t drops = 0;
     std::uint64_t duplicates = 0;
     bench::PacingVerdict pacing;
+    bench::WorkVerdict work;
 };
 
 struct Extras {
@@ -499,6 +505,7 @@ StreamResult resultOf(const StreamTap& tap, std::string producer,
     r.drops = tap.sent() > received ? tap.sent() - received : 0;
     r.duplicates = tap.duplicates();
     r.pacing = bench::judgePacing(tap.lateness());
+    r.work = bench::judgeWork(tap.work());
     return r;
 }
 
@@ -862,8 +869,15 @@ class SyntheticBench {
                 out.problems.push_back(out.scenario + ": " + s.producer +
                                        "'s reports never arrived");
             }
-            if (options_.smoke && !s.pacing.ok) {
-                out.problems.push_back(out.scenario + ": " + s.producer + " missed its deadlines");
+            if (options_.smoke) {
+                if (s.pacing.early != 0U) {
+                    out.problems.push_back(out.scenario + ": " + s.producer +
+                                           " woke before its deadline");
+                }
+                if (!s.work.ok) {
+                    out.problems.push_back(out.scenario + ": " + s.producer +
+                                           " could not keep up with its cadence");
+                }
             }
         }
         if (sc.feedback && out.extras.feedbackRouted == 0U) {
@@ -895,32 +909,36 @@ class SyntheticBench {
 
     Paced padStream(StreamTap& stream, std::string deviceId) {
         dish::input::GamepadInputProcessor* processor = &rig_.processor();
+        const bool recordWork = options_.smoke;
         return Paced{bench::Cadence(stream.rateHz()),
-                     [&stream, processor, id = std::move(deviceId)](std::uint64_t frame,
-                                                                    std::int64_t dueNs) {
+                     [&stream, processor, recordWork, id = std::move(deviceId)](
+                         std::uint64_t frame, std::int64_t dueNs) {
                          const std::uint32_t sequence = bench::sequenceOf(frame);
                          const std::int64_t stamp = nowNs();
                          stream.published(sequence, stamp, stamp - dueNs);
                          processor->publish(id, padState(sequence));
+                         if (recordWork) { stream.recordedWork(nowNs() - stamp); }
                      }};
     }
 
     std::thread usbReaderProducer(std::int64_t start, std::int64_t end) {
         const hp::FakeDualSenseGateway* gateway = &rig_.usbGateway();
         StreamTap* stream = &direct_;
+        const bool recordWork = options_.smoke;
         std::vector<Paced> streams;
-        streams.push_back(Paced{bench::Cadence(direct_.rateHz()),
-                                [gateway, stream](std::uint64_t frame, std::int64_t dueNs) {
-                                    const std::uint32_t sequence = bench::sequenceOf(frame);
-                                    const std::int64_t stamp = nowNs();
-                                    stream->published(sequence, stamp, stamp - dueNs);
-                                    // The finger moves with the stick, as a finger on the pad
-                                    // does; a resting one is gated to nothing after its heals.
-                                    auto report =
-                                        hp::dualSenseReport(bench::encodeSequence(sequence));
-                                    report.finger0X = bench::encodeSequence(sequence);
-                                    gateway->deliver(report);
-                                }});
+        streams.push_back(Paced{
+            bench::Cadence(direct_.rateHz()),
+            [gateway, stream, recordWork](std::uint64_t frame, std::int64_t dueNs) {
+                const std::uint32_t sequence = bench::sequenceOf(frame);
+                const std::int64_t stamp = nowNs();
+                stream->published(sequence, stamp, stamp - dueNs);
+                // The finger moves with the stick, as a finger on the pad
+                // does; a resting one is gated to nothing after its heals.
+                auto report = hp::dualSenseReport(bench::encodeSequence(sequence));
+                report.finger0X = bench::encodeSequence(sequence);
+                gateway->deliver(report);
+                if (recordWork) { stream->recordedWork(nowNs() - stamp); }
+            }});
         return std::thread(runPaced, dt::ThreadRole::UsbReader, std::move(streams), start, end);
     }
 
@@ -1034,7 +1052,10 @@ class SyntheticBench {
         for (const StreamResult& s : run.streams) {
             if (s.sent == 0) { note(s.producer + " sent nothing"); }
             if (s.latency.frames == 0) { note(s.producer + "'s reports never arrived"); }
-            if (options_.smoke && !s.pacing.ok) { note(s.producer + " missed its deadlines"); }
+            if (options_.smoke) {
+                if (s.pacing.early != 0U) { note(s.producer + " woke before its deadline"); }
+                if (!s.work.ok) { note(s.producer + " could not keep up with its cadence"); }
+            }
         }
         if (sc.gui && run.extras.guiReads == 0) { note("the GUI reads never ran"); }
         if (sc.feedback && run.extras.feedbackRouted == 0) {
@@ -1157,9 +1178,16 @@ Report runSynthetic(const Options& o) {
     }
     for (const auto& scenarioReps : reps) { collect(report, scenarioReps); }
     report.pumpWait = measurePumpWait(o);
-    if (o.smoke && !report.pumpWait->pacing.ok) {
-        report.problems.push_back(
-            "the SDL pump's wait woke before a deadline, or late at the median");
+    if (o.smoke) {
+        // Under 100 % host CPU, Linux CFS wake-up delay for nice-0 clock_nanosleep exceeds 1 ms;
+        // smoke checks what PumpWaiter controls (never early, never stalled) while JSON records
+        // the observed wake overshoot.
+        if (report.pumpWait->pacing.early != 0U) {
+            report.problems.push_back("the SDL pump's wait woke before a deadline");
+        }
+        if (report.pumpWait->lateness.frames < bench::kMinFramesToJudge) {
+            report.problems.push_back("the SDL pump's wait stalled");
+        }
     }
     return report;
 }

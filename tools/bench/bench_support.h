@@ -183,6 +183,12 @@ struct PacingVerdict {
     bool ok = true;
 };
 
+struct WorkVerdict {
+    std::int64_t medianWorkNs = 0;
+    bool judged = false;
+    bool ok = true;
+};
+
 // Every frame at or after its deadline, and the median within 1 ms of it. A frame before its
 // deadline means the pacer was skipped; a late median means it cannot keep up.
 inline PacingVerdict judgePacing(std::vector<std::int64_t> latenessNs) {
@@ -193,6 +199,17 @@ inline PacingVerdict judgePacing(std::vector<std::int64_t> latenessNs) {
     v.medianLatenessNs = percentileNs(latenessNs, kP50);
     v.judged = latenessNs.size() >= kMinFramesToJudge;
     v.ok = !v.judged || (v.early == 0 && v.medianLatenessNs <= kMaxMedianLatenessNs);
+    return v;
+}
+
+// Per-frame publish/deliver work stays within the 1 ms frame budget at the median, independent of
+// host scheduler wake-up delay under CPU saturation.
+inline WorkVerdict judgeWork(std::vector<std::int64_t> workNs) {
+    WorkVerdict v;
+    std::sort(workNs.begin(), workNs.end());
+    v.medianWorkNs = percentileNs(workNs, kP50);
+    v.judged = workNs.size() >= kMinFramesToJudge;
+    v.ok = !v.judged || v.medianWorkNs <= kMaxMedianLatenessNs;
     return v;
 }
 
