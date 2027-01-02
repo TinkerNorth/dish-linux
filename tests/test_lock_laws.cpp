@@ -692,7 +692,7 @@ TEST_CASE("lock law 6: the mic capture thread takes exactly today's locks", "[lo
 
 TEST_CASE("lock law 7: Moonlight hot paths take zero locks on SdlInput, UsbReader and MoonlightRx",
           "[lockstats][laws][moonlight]") {
-    if (!QSslSocket::supportsSsl()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(QSslSocket::supportsSsl());
     const LawRun run = runMoonlightHotPathsTogether();
     INFO(run.failed);
     REQUIRE(run.failed.empty());

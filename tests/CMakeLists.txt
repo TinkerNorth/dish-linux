@@ -404,28 +404,29 @@ target_compile_definitions(DishTests PRIVATE
 # The `release_translations` dependency is wired from the TOP-LEVEL CMakeLists:
 # that target does not exist until this directory scope is finalized.
 
-# SKIP_RETURN_CODE 4 is Catch2's contract: a test case that calls SKIP() exits 4,
-# and without telling CTest what that means, every skip is reported as a failure.
-# The keyring round-trip is the case that needs it — it exercises a real
-# org.freedesktop.secrets and skips where none answers, which is every CI runner
-# and every headless box, so treating its skip as a failure made the whole suite
-# red anywhere without a desktop keyring.
-#
 # When DISH_TEST_SHARDS > 0, register DishTests as N Catch2 shards instead of
-# one CTest entry per TEST_CASE: every test case still runs (Catch2 partitions
-# the full suite deterministically across shards 0..N-1), while avoiding
-# thousands of repeated process/Qt/ASan/LSan/gcov startups. SKIP_RETURN_CODE 4
-# is omitted in sharded mode because Catch2 exits 0 when passing tests share a
-# shard with a skipped test, whereas exit code 4 in a multi-test shard would
-# also match 4 failing tests.
+# one CTest entry per TEST_CASE. Catch2 partitions the sorted list of cases
+# across shards 0..N-1 ONLY when every shard uses the same order (`--order lex`);
+# under Catch2's default random order each process picks a different seed, so
+# shards overlap and ~1/3 of the suite runs in none of them. Python3 is required
+# here so `DishTests.shards_run_every_case_once` verifies every single case runs
+# in exactly one shard.
 set(DISH_TEST_SHARDS "0" CACHE STRING
     "When > 0, register DishTests in CTest as N Catch2 shards instead of one entry per TEST_CASE")
 if(DISH_TEST_SHARDS GREATER 0)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
     math(EXPR _dish_last_shard "${DISH_TEST_SHARDS} - 1")
     foreach(_shard RANGE 0 ${_dish_last_shard})
         add_test(NAME "DishTests.shard_${_shard}"
-            COMMAND DishTests --shard-count ${DISH_TEST_SHARDS} --shard-index ${_shard})
+            COMMAND DishTests --order lex --shard-count ${DISH_TEST_SHARDS} --shard-index ${_shard})
     endforeach()
+    add_test(NAME DishTests.shards_run_every_case_once
+        COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/check-test-shards.py
+            ${CMAKE_CTEST_COMMAND} ${CMAKE_BINARY_DIR})
+    add_test(NAME CheckTestShardsUnit
+        COMMAND ${Python3_EXECUTABLE} -I -m unittest discover
+            -s ${CMAKE_SOURCE_DIR}/scripts -p check_test_shards_test.py
+            -t ${CMAKE_SOURCE_DIR}/scripts)
 else()
     catch_discover_tests(DishTests PROPERTIES SKIP_RETURN_CODE 4)
 endif()
@@ -567,6 +568,12 @@ if(Python3_FOUND)
     add_test(NAME DishTests.network_imports_audited
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/check-network-imports.py
             $<TARGET_FILE:DishTests>)
+    if(NOT DISH_TEST_SHARDS GREATER 0)
+        add_test(NAME CheckTestShardsUnit
+            COMMAND ${Python3_EXECUTABLE} -I -m unittest discover
+                -s ${CMAKE_SOURCE_DIR}/scripts -p check_test_shards_test.py
+                -t ${CMAKE_SOURCE_DIR}/scripts)
+    endif()
 endif()
 
 # Live Satellite E2E target (ERR-UX-13): runs via scripts/e2e_local.sh when

@@ -40,6 +40,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <span>
 #include <thread>
@@ -145,12 +146,16 @@ TEST_CASE("ScreenVideoDecoder: decodes real H.264 Annex-B I_PCM frame end-to-end
           "VideoFrameExchange",
           "[screen][decoder]") {
 #if !defined(DISH_HAS_FFMPEG) && !defined(DISH_HAS_OPENH264)
+    if (std::getenv("CI") != nullptr) { FAIL("CI build must enable FFmpeg or OpenH264"); }
     SKIP("Neither FFmpeg nor OpenH264 enabled in this build");
 #else
     const VideoCapabilities caps = probeVideoCapabilities();
     const ProbedVideoCodec* h264 = caps.find(VideoCodecId::H264);
     if (h264 == nullptr || std::find(h264->backends.begin(), h264->backends.end(),
                                      DecoderBackend::Software) == h264->backends.end()) {
+        if (std::getenv("CI") != nullptr) {
+            FAIL("H.264 software decoder must be present in CI");
+        }
         SKIP("H.264 software decoder not present on this host (e.g. ffmpeg-free)");
     }
 
@@ -275,12 +280,16 @@ TEST_CASE("ScreenVideoDecoder: 16-error fallback resets behind/decode10us, bumps
           "triggers fatal failure when ladder is exhausted",
           "[screen][decoder]") {
 #if !defined(DISH_HAS_FFMPEG) && !defined(DISH_HAS_OPENH264)
+    if (std::getenv("CI") != nullptr) { FAIL("CI build must enable FFmpeg or OpenH264"); }
     SKIP("Neither FFmpeg nor OpenH264 enabled in this build");
 #else
     const VideoCapabilities caps = probeVideoCapabilities();
     const ProbedVideoCodec* h264 = caps.find(VideoCodecId::H264);
     if (h264 == nullptr || std::find(h264->backends.begin(), h264->backends.end(),
                                      DecoderBackend::Software) == h264->backends.end()) {
+        if (std::getenv("CI") != nullptr) {
+            FAIL("H.264 software decoder must be present in CI");
+        }
         SKIP("H.264 software decoder not present on this host");
     }
 

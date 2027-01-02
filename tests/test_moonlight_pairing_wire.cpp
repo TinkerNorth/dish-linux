@@ -83,7 +83,7 @@ void addFixture(MoonlightManager& manager, const FakeMoonlightHost& host) {
 
 TEST_CASE("a pairing that succeeds is written down, certificate and all",
           "[moonlight][pairing][wire][b3][b4]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     FakeMoonlightHost host;
     REQUIRE(host.listening());
 
@@ -120,7 +120,7 @@ TEST_CASE("a pairing that succeeds is written down, certificate and all",
 
 TEST_CASE("a pairing outlives the timeout an ordinary call gets",
           "[moonlight][pairing][wire][b3]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     FakeMoonlightHost host;
     REQUIRE(host.listening());
     // The host has the request and is waiting for a human to type the code.
@@ -156,7 +156,7 @@ TEST_CASE("a pairing outlives the timeout an ordinary call gets",
 }
 
 TEST_CASE("a pairing that fails names why and writes nothing", "[moonlight][pairing][wire][b5]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
 
     SECTION("the code did not match") {
         FakeMoonlightHost host;

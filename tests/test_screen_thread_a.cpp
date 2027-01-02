@@ -55,6 +55,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <span>
@@ -754,12 +755,16 @@ TEST_CASE("ScreenVideoDecoder: decodes real 10-bit HEVC Main10 BT.2020 PQ frame 
           "VideoFrameExchange",
           "[screen][decoder][hdr][d95]") {
 #ifndef DISH_HAS_FFMPEG
+    if (std::getenv("CI") != nullptr) { FAIL("CI build must enable FFmpeg"); }
     SKIP("FFmpeg disabled in this build");
 #else
     const sscr::VideoCapabilities caps = sscr::probeVideoCapabilities();
     const sscr::ProbedVideoCodec* hevc = caps.find(sscr::VideoCodecId::Hevc);
     if (hevc == nullptr || std::find(hevc->backends.begin(), hevc->backends.end(),
                                      sscr::DecoderBackend::Software) == hevc->backends.end()) {
+        if (std::getenv("CI") != nullptr) {
+            FAIL("HEVC software decoder must be present in CI");
+        }
         SKIP("HEVC software decoder not available on this host (e.g. ffmpeg-free)");
     }
 

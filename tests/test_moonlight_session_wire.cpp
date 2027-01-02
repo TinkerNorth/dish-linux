@@ -167,7 +167,7 @@ QString surroundAudioInfoOf(const FakeMoonlightHost& host, const QString& path) 
 
 TEST_CASE("a first binding launches the app and brings the stream up",
           "[moonlight][wire][b7][h1]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
 
@@ -191,7 +191,7 @@ TEST_CASE("a first binding launches the app and brings the stream up",
 }
 
 TEST_CASE("a launch asks the host for stereo", "[moonlight][wire]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
 
@@ -202,7 +202,7 @@ TEST_CASE("a launch asks the host for stereo", "[moonlight][wire]") {
 }
 
 TEST_CASE("a resume asks the host for stereo", "[moonlight][wire]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     // The host is already running this client's app, which makes the start a resume.
@@ -218,7 +218,7 @@ TEST_CASE("a plaintext PairStatus of 0 does not unpair a host the mutual-TLS ans
           "[moonlight][wire][h1]") {
     // The fixture answers every plaintext caller PairStatus 0, as Sunshine and
     // Wolf both do, and confirms the pairing over mutual TLS.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
 
@@ -231,7 +231,7 @@ TEST_CASE("a plaintext PairStatus of 0 does not unpair a host the mutual-TLS ans
 
 TEST_CASE("a second binding joins the live session without one HTTP call",
           "[moonlight][wire][b8]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     REQUIRE(rig.bindLive(QStringLiteral("pad-a")));
@@ -253,7 +253,7 @@ TEST_CASE("a second binding joins the live session without one HTTP call",
 }
 
 TEST_CASE("two bindings converging in one turn start one session", "[moonlight][wire][b23]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
 
@@ -276,7 +276,7 @@ TEST_CASE("two bindings converging in one turn start one session", "[moonlight][
 // ── Leaving: when a quit is sent, and when it is not ─────────────────────────
 
 TEST_CASE("only the last controller out hands the app back", "[moonlight][wire][b13][b14]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     REQUIRE(rig.bindLive(QStringLiteral("pad-a")));
@@ -304,7 +304,7 @@ TEST_CASE("only the last controller out hands the app back", "[moonlight][wire][
 
 TEST_CASE("a session the host never started is torn down in silence",
           "[moonlight][wire][b10][b15][b24]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     // The host refuses in the BODY of an HTTP 200 and offers no resume, which
@@ -337,7 +337,7 @@ TEST_CASE("a session the host never started is torn down in silence",
 
 TEST_CASE("a launch refused in the status line fails with the host's own reason",
           "[moonlight][wire]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     // The other shape of refusal: an HTTP error with the reason in its body, as
@@ -363,7 +363,7 @@ TEST_CASE("a launch refused in the status line fails with the host's own reason"
 
 TEST_CASE("a launch that worked and a stream that did not is handed back",
           "[moonlight][wire][b19]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     // The app starts and the handshake behind it does not, which leaves the
@@ -382,7 +382,7 @@ TEST_CASE("a launch that worked and a stream that did not is handed back",
 
 TEST_CASE("a host that ended the session and a link that dropped are not the same thing",
           "[moonlight][wire][b17][b18]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
 
     SECTION("the host said so") {
         Rig rig;
@@ -434,7 +434,7 @@ TEST_CASE("a host that ended the session and a link that dropped are not the sam
 
 TEST_CASE("an explicit quit closes the app and then asks the host again",
           "[moonlight][wire][b16][h2]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     REQUIRE(rig.bindLive(QStringLiteral("pad-a")));
@@ -463,7 +463,7 @@ TEST_CASE("closing the app another device is running asks the host to close it",
     // The one action the in-use state offers. The host refused our /launch
     // because somebody else's app is running, so nothing of ours is there to
     // tear down and the /cancel is the whole of the act.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     rig.host.launchOk = false;
@@ -487,7 +487,7 @@ TEST_CASE("closing the app another device is running asks the host to close it",
 
 TEST_CASE("a forget hands the app back although the record has already gone",
           "[moonlight][wire][b6][b20]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     REQUIRE(rig.bindLive(QStringLiteral("pad-a")));
@@ -515,7 +515,7 @@ TEST_CASE("a forget hands the app back although the record has already gone",
 
 TEST_CASE("a live session keeps the host hearing from it while its own thread is busy",
           "[moonlight][wire][keepalive]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     REQUIRE(rig.bindLive(QStringLiteral("pad-a")));
@@ -529,7 +529,7 @@ TEST_CASE("a live session keeps the host hearing from it while its own thread is
 }
 
 TEST_CASE("a session that quits stops keeping its link alive", "[moonlight][wire][keepalive]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     REQUIRE(rig.bindLive(QStringLiteral("pad-a")));
@@ -579,7 +579,7 @@ TEST_CASE("a binding to a host that never answers is still a binding",
 
 TEST_CASE("a binding made while the host's session has failed is still saved",
           "[moonlight][wire][b12][b21]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     rig.host.launchOk = false;
@@ -605,7 +605,7 @@ TEST_CASE("a session this client already holds on the host is rejoined silently"
     // The mutual-TLS serverinfo names the app this client left running, which
     // is the host saying the session is ours: it is resumed, with no PIN asked
     // for and nothing put to the user.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     rig.host.currentGame = 1;
@@ -624,7 +624,7 @@ TEST_CASE("a launch refused in the status line is a refusal, not a silent host",
     // Wolf answers a /launch for an app it does not know with HTTP 400 and
     // <root status_code="400"/>, where Sunshine refuses inside a 200 (the busy
     // host above). Both are the host saying no.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     rig.host.answer(QStringLiteral("/launch"), 400,
@@ -652,7 +652,7 @@ TEST_CASE("an app the host no longer lists stays the pick when its list is read,
           "[moonlight][wire][b7][h3]") {
     // The pick is the user's word: forgetting it started the host's first app, which they never
     // chose.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     rig.manager->setLastApp(kHostId, QStringLiteral("9"), QStringLiteral("Removed"));
@@ -666,7 +666,7 @@ TEST_CASE("an app the host no longer lists stays the pick when its list is read,
 }
 
 TEST_CASE("an app the host still lists stays the pick", "[moonlight][wire][b7]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     rig.manager->setLastApp(kHostId, QStringLiteral("1"), QStringLiteral("Desktop"));
@@ -679,7 +679,7 @@ TEST_CASE("an app the host still lists stays the pick", "[moonlight][wire][b7]")
 
 TEST_CASE("a pick stays when the host's app list cannot be read", "[moonlight][wire][b7]") {
     // A list that did not come back says nothing about what the host can start.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     rig.host.answer(QStringLiteral("/applist"), 401,
@@ -695,7 +695,7 @@ TEST_CASE("a pick stays when the host's app list cannot be read", "[moonlight][w
 TEST_CASE(
     "a session on a host that no longer lists the picked app launches nothing and keeps the pick",
     "[moonlight][wire][b7]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     rig.manager->setLastApp(kHostId, QStringLiteral("9"), QStringLiteral("Removed"));
@@ -726,7 +726,7 @@ TEST_CASE("the last pad off a launch still in flight tells the host nothing",
     // The launch has been asked for and not answered: a /cancel now would
     // close whatever the person at that machine is running, on the strength of
     // an app we do not know exists.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     rig.host.launchReplyDelayMs = kHeldLaunchMs;
@@ -745,7 +745,7 @@ TEST_CASE("a launch that comes good after the last pad left is taken back down",
           "[moonlight][wire][b24]") {
     // The other half: the host HAS started an app on our account, with nothing
     // left that wants it, and left running it refuses every later /launch.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     rig.host.launchReplyDelayMs = kHeldLaunchMs;

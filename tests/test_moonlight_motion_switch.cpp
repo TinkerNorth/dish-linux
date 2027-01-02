@@ -127,7 +127,7 @@ bool tlsAvailable() { return QSslSocket::supportsSsl(); }
 
 TEST_CASE("a pad whose Motion switch is on sends its motion once the host asks for it",
           "[moonlight][motion]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.bindLive());
     const std::size_t before = rig.host.controlPackets().size();
@@ -139,7 +139,7 @@ TEST_CASE("a pad whose Motion switch is on sends its motion once the host asks f
 
 TEST_CASE("with no Motion switch set, a pad's motion goes out", "[moonlight][motion]") {
     // A manager nobody handed a switch has no answer of the user's to honour.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     rig.manager->setMotionSwitch(MoonlightManager::MotionSwitch{});
     REQUIRE(rig.bindLive());
@@ -152,7 +152,7 @@ TEST_CASE("with no Motion switch set, a pad's motion goes out", "[moonlight][mot
 
 TEST_CASE("a pad whose Motion switch is off sends no motion while the host asks for it",
           "[moonlight][motion]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     rig.motionOn = false;
     REQUIRE(rig.bindLive());
@@ -169,7 +169,7 @@ TEST_CASE("a pad whose Motion switch is off still arrives with its sensors",
     // The switch acts on the samples, as dish-android's does. An arrival without them would make
     // Wolf build another pad for the same number whenever the switch moved, and a replug unplugs
     // the pad in the game.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     rig.motionOn = false;
     REQUIRE(rig.bindLive());
@@ -183,7 +183,7 @@ TEST_CASE("a pad whose Motion switch is off still arrives with its sensors",
 }
 
 TEST_CASE("turning motion off stops a stream that is already going", "[moonlight][motion]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.bindLive());
     rig.sendMotionSample();
@@ -201,7 +201,7 @@ TEST_CASE("turning motion off stops a stream that is already going", "[moonlight
 
 TEST_CASE("turning motion back on lets the next sample through and replugs nothing",
           "[moonlight][motion]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     rig.motionOn = false;
     REQUIRE(rig.bindLive());
@@ -218,7 +218,7 @@ TEST_CASE("turning motion back on lets the next sample through and replugs nothi
 TEST_CASE("a slot bound again reads its Motion switch again", "[moonlight][motion]") {
     // Apply writes the switch and then binds, and a slot already on the session keeps its number:
     // the bind is where the new answer has to be read.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.bindLive());
     rig.motionOn = false;

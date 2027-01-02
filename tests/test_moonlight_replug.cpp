@@ -190,7 +190,7 @@ TEST_CASE("a replug unplugs the number and plugs the new pad in, back to back",
 TEST_CASE("a live pad that changes type is replugged under its number and nothing closes",
           "[moonlight][replug][h5]") {
     // The binding flow's Apply on a pad that is already streaming.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     REQUIRE(rig.bindLive(QStringLiteral("pad-a"), moonproto::kControllerTypeXbox, pad(true, true)));
@@ -210,7 +210,7 @@ TEST_CASE("a pad that changes type before the stream is up arrives as the new pa
           "[moonlight][replug][h5]") {
     // Nothing is on the wire yet, so there is nothing to unplug: the declaration changes and the
     // stream announces it when it comes up, on the one launch the session was already making.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     REQUIRE(rig.bind(QStringLiteral("pad-a"), moonproto::kControllerTypeXbox, pad(false, false)) ==
@@ -228,7 +228,7 @@ TEST_CASE("a re-bind that changes nothing the host reads leaves the pad as it is
           "[moonlight][replug][h5]") {
     // A replug unplugs the pad in the game, so a change the host never reads at arrival is not
     // worth one: here the battery bit, which only decides whether charge reports are sent.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     REQUIRE(rig.bindLive(QStringLiteral("pad-a"), moonproto::kControllerTypePs, pad(true, false)));
@@ -248,7 +248,7 @@ TEST_CASE("a re-bind that changes nothing the host reads leaves the pad as it is
 
 TEST_CASE("replugging one pad leaves the pads beside it where they are",
           "[moonlight][replug][h5]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     REQUIRE(
@@ -278,7 +278,7 @@ TEST_CASE("a replugged pad streams motion only once the pad the host built asks 
           "[moonlight][replug][h5]") {
     // The host asked the OLD pad for motion. The pad it builds in its place starts with no
     // subscription, and Wolf asks an Xbox pad for none at all.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     REQUIRE(rig.bindLive(QStringLiteral("pad-a"), moonproto::kControllerTypePs, pad(true, false)));
@@ -298,7 +298,7 @@ TEST_CASE("a replugged pad's touch starts from nothing", "[moonlight][replug][h5
     // A finger that stayed on the pad through the replug is a contact the new pad never saw go
     // down, so the next frame has to put it down again rather than move it. The pad loses its gyro
     // in between, which is a replug that keeps a type whose pad has a touchpad.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.host.listening());
     REQUIRE(rig.bindLive(QStringLiteral("pad-a"), moonproto::kControllerTypePs, pad(true, false)));
