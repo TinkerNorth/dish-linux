@@ -32,7 +32,7 @@ ControllerRecord dualSense() {
     r.id = "sony-dualsense";
     r.family = Family::DualSense;
     r.requiresFamilies = {"dualsense"};
-    r.usb = {DeviceId{0x054C, 0x0CE6}};
+    r.usb.push_back(DeviceId{0x054C, 0x0CE6});
     r.verification = Verification::Verified;
     Issue thor;
     thor.id = "thor-ds5-rumble-usb";

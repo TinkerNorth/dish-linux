@@ -45,7 +45,7 @@ ControllerRecord recordOf(const std::string& id, Family family, DeviceId usb) {
     r.id = id;
     r.family = family;
     r.requiresFamilies = {std::string(familyToken(family))};
-    r.usb = {usb};
+    r.usb.push_back(usb);
     r.verification = Verification::Verified;
     r.directRule = DirectRule::Auto;
     return r;
