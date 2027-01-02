@@ -332,22 +332,25 @@ TEST_CASE("Clean-room Moonlight RTP video systematic Vandermonde RS FEC, short t
 
     auto buildRtpPacket = [&](std::uint32_t frameIdx, std::uint16_t seq, std::uint16_t shardIdx,
                               const std::uint8_t* body, std::size_t bodyLen) {
-        std::vector<std::uint8_t> pkt(32U + bodyLen, 0U);
-        pkt[0] = 0x80U; // V=2
-        pkt[1] = 0x60U; // PT=96
-        pkt[2] = static_cast<std::uint8_t>((seq >> 8U) & 0xFFU);
-        pkt[3] = static_cast<std::uint8_t>(seq & 0xFFU);
-        pkt[16] = static_cast<std::uint8_t>(seq & 0xFFU);
-        pkt[20] = static_cast<std::uint8_t>(frameIdx & 0xFFU);
-        pkt[24] = kNvFlagContainsPicData | kNvFlagSof;
+        std::array<std::uint8_t, 32> hdr{};
+        hdr[0] = 0x80U; // V=2
+        hdr[1] = 0x60U; // PT=96
+        hdr[2] = static_cast<std::uint8_t>((seq >> 8U) & 0xFFU);
+        hdr[3] = static_cast<std::uint8_t>(seq & 0xFFU);
+        hdr[16] = static_cast<std::uint8_t>(seq & 0xFFU);
+        hdr[20] = static_cast<std::uint8_t>(frameIdx & 0xFFU);
+        hdr[24] = kNvFlagContainsPicData | kNvFlagSof;
         const std::uint32_t fecInfo = (static_cast<std::uint32_t>(shardIdx) << 12U) |
                                       (static_cast<std::uint32_t>(kDataShards) << 22U) |
                                       (static_cast<std::uint32_t>(50U) << 4U);
-        pkt[28] = static_cast<std::uint8_t>(fecInfo & 0xFFU);
-        pkt[29] = static_cast<std::uint8_t>((fecInfo >> 8U) & 0xFFU);
-        pkt[30] = static_cast<std::uint8_t>((fecInfo >> 16U) & 0xFFU);
-        pkt[31] = static_cast<std::uint8_t>((fecInfo >> 24U) & 0xFFU);
-        std::memcpy(pkt.data() + 32U, body, bodyLen);
+        hdr[28] = static_cast<std::uint8_t>(fecInfo & 0xFFU);
+        hdr[29] = static_cast<std::uint8_t>((fecInfo >> 8U) & 0xFFU);
+        hdr[30] = static_cast<std::uint8_t>((fecInfo >> 16U) & 0xFFU);
+        hdr[31] = static_cast<std::uint8_t>((fecInfo >> 24U) & 0xFFU);
+        std::vector<std::uint8_t> pkt;
+        pkt.reserve(hdr.size() + bodyLen);
+        pkt.insert(pkt.end(), hdr.begin(), hdr.end());
+        pkt.insert(pkt.end(), body, body + bodyLen);
         return pkt;
     };
 
