@@ -55,10 +55,17 @@ class TokenizerTests(unittest.TestCase):
 
 
 class ArchRuleTests(unittest.TestCase):
-    def _make_repo(self, files: dict[str, str], ratchet: dict | None = None) -> tuple[Path, Path]:
+    def _make_repo(
+        self,
+        files: dict[str, str],
+        ratchet: dict | None = None,
+        privacy_md: str | None = "",
+    ) -> tuple[Path, Path]:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
+        if privacy_md is not None and "PRIVACY.md" not in files:
+            (root / "PRIVACY.md").write_text(privacy_md, encoding="utf-8")
         for rel, content in files.items():
             full = root / rel
             full.parent.mkdir(parents=True, exist_ok=True)
@@ -206,6 +213,64 @@ class ArchRuleTests(unittest.TestCase):
                 "src/update/HttpGateways.cpp"
             ],
         )
+
+    def test_arch11_missing_privacy_md_fails_closed(self) -> None:
+        root, rpath = self._make_repo(
+            {"src/app/Clean.cpp": "void f() {}\n"},
+            privacy_md=None,
+        )
+        errs = MOD.check_repo(root, rpath)
+        self.assertTrue(any("[ARCH-11]" in e and "PRIVACY.md is missing" in e for e in errs), errs)
+
+    def test_arch11_catches_direct_literals_arbitrary_constants_and_prose_only(self) -> None:
+        root, rpath = self._make_repo(
+            {
+                "PRIVACY.md": (
+                    "Documented keys: `good_key`, `pref:<id>`.\n"
+                    "Mentioning prose_only_key in plain English prose does not count.\n"
+                ),
+                "src/app/SettingsUser.cpp": (
+                    '#include <QSettings>\n'
+                    '#include <string_view>\n'
+                    'constexpr std::string_view kSv = "undoc_sv";\n'
+                    'constexpr char kArr[] = "undoc_arr";\n'
+                    'constexpr const char* kGood = "good_key";\n'
+                    'constexpr const char* kPref = "pref:";\n'
+                    'void save(QSettings* settings) {\n'
+                    '    // settings->setValue("commented_out_key", 1);\n'
+                    '    settings->setValue("direct_undoc", 1);\n'
+                    '    settings->beginGroup("prose_only_key");\n'
+                    '    settings->setValue(QString::fromUtf8(kSv), 2);\n'
+                    '    settings->setValue(QLatin1String(kArr), 3);\n'
+                    '    settings->setValue(QLatin1String(kGood), 4);\n'
+                    '    settings->setValue(QLatin1String(kPref) + "x", 5);\n'
+                    '    QSettings().setValue("temp_undoc", 6);\n'
+                    '}\n'
+                ),
+            }
+        )
+        errs = [e for e in MOD.check_repo(root, rpath) if "[ARCH-11]" in e]
+        joined = "\n".join(errs)
+        for bad in ("direct_undoc", "prose_only_key", "undoc_sv", "undoc_arr", "temp_undoc"):
+            self.assertIn(f"'{bad}'", joined, errs)
+        for ok in ("good_key", "pref:", "commented_out_key"):
+            self.assertNotIn(f"'{ok}'", joined, errs)
+
+    def test_arch11_discovers_full_repo_qsettings_corpus(self) -> None:
+        discovered = {k for _, _, k in MOD.discover_settings_keys(MOD.ROOT)}
+        self.assertGreaterEqual(len(discovered), 60, sorted(discovered))
+        for expected in (
+            "controller_type_memory",
+            "feature_lightbar_mode",
+            "mic_preferences",
+            "speaker_preferences",
+            "updates_last_check_utc_ms",
+            "joystick_remaps",
+            "usb_path_choices",
+            "libraryFavorites/",
+        ):
+            self.assertIn(expected, discovered)
+        self.assertEqual(MOD.undocumented_settings_keys(MOD.ROOT), [])
 
     def test_stale_ratchets_fail_across_all_maps(self) -> None:
         root, rpath = self._make_repo(

@@ -75,6 +75,34 @@ class ControllerTypeStore : public arch::StateSource<ControllerTypeMap> {
         });
     }
 
+    // Return every (slotId -> type) override currently stored under a connection.
+    std::map<std::string, int> entriesForConnection(const std::string& connectionId) const {
+        std::map<std::string, int> out;
+        for (const auto& [key, type] : state().value()) {
+            if (key.first == connectionId) { out.emplace(key.second, type); }
+        }
+        return out;
+    }
+
+    // Move every override under `oldId` to `newId` without clobbering any
+    // override already present for `(newId, slotId)`, then remove `oldId`.
+    void migrateConnection(const std::string& oldId, const std::string& newId) {
+        if (oldId.empty() || newId.empty() || oldId == newId) { return; }
+        setState([&](const ControllerTypeMap& current) {
+            ControllerTypeMap next;
+            bool touched = false;
+            for (const auto& [key, type] : current) {
+                if (key.first != oldId) { next.emplace(key, type); }
+            }
+            for (const auto& [key, type] : current) {
+                if (key.first != oldId) { continue; }
+                touched = true;
+                next.try_emplace({newId, key.second}, type);
+            }
+            return touched ? next : current;
+        });
+    }
+
     // Drop every override under a connection at once (e.g. when it is forgotten),
     // leaving other connections untouched.
     void clearConnection(const std::string& connectionId) {

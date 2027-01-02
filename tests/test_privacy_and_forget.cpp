@@ -9,6 +9,7 @@
 //      overrides, cached app libraries, and cached artwork while leaving sibling PCs untouched.
 
 #include "IsolatedModel.h"
+#include "Network/WifiConnectionManager.h"
 #include "QSettingsFixture.h"
 #include "composer/MultiStreamController.h"
 #include "repository/AppFavoritesRepository.h"
@@ -47,6 +48,85 @@ QString readTextFile(const QString& path) {
     return QString::fromUtf8(f.readAll());
 }
 
+QString stripCppComments(const QString& text) {
+    QString out;
+    out.reserve(text.size());
+    bool inBlock = false;
+    bool inString = false;
+    bool inChar = false;
+    const qsizetype n = text.size();
+    for (qsizetype i = 0; i < n; ++i) {
+        const QChar ch = text[i];
+        const QChar nxt = (i + 1 < n) ? text[i + 1] : QChar();
+        if (inBlock) {
+            if (ch == QLatin1Char('*') && nxt == QLatin1Char('/')) {
+                out.append(QLatin1String("  "));
+                inBlock = false;
+                ++i;
+            } else {
+                out.append(ch == QLatin1Char('\n') ? QLatin1Char('\n') : QLatin1Char(' '));
+            }
+            continue;
+        }
+        if (inString) {
+            out.append(ch);
+            if (ch == QLatin1Char('\\') && i + 1 < n) {
+                out.append(nxt);
+                ++i;
+            } else if (ch == QLatin1Char('"')) {
+                inString = false;
+            }
+            continue;
+        }
+        if (inChar) {
+            out.append(ch);
+            if (ch == QLatin1Char('\\') && i + 1 < n) {
+                out.append(nxt);
+                ++i;
+            } else if (ch == QLatin1Char('\'')) {
+                inChar = false;
+            }
+            continue;
+        }
+        if (ch == QLatin1Char('/') && nxt == QLatin1Char('*')) {
+            out.append(QLatin1String("  "));
+            inBlock = true;
+            ++i;
+            continue;
+        }
+        if (ch == QLatin1Char('/') && nxt == QLatin1Char('/')) {
+            while (i < n && text[i] != QLatin1Char('\n')) {
+                out.append(QLatin1Char(' '));
+                ++i;
+            }
+            if (i < n) { out.append(QLatin1Char('\n')); }
+            continue;
+        }
+        if (ch == QLatin1Char('"')) {
+            inString = true;
+        } else if (ch == QLatin1Char('\'')) {
+            const bool digitSep = i > 0 && i + 1 < n && text[i - 1].isLetterOrNumber() &&
+                                  text[i + 1].isLetterOrNumber();
+            if (!digitSep) { inChar = true; }
+        }
+        out.append(ch);
+    }
+    return out;
+}
+
+bool isDocumentedAsBacktickToken(const QString& key, const QSet<QString>& docTokens) {
+    if (docTokens.contains(key)) { return true; }
+    if (key.endsWith(QLatin1Char(':')) || key.endsWith(QLatin1Char('/'))) {
+        for (const QString& tok : docTokens) {
+            if (tok.startsWith(key) && tok.size() > key.size() &&
+                tok[key.size()] == QLatin1Char('<')) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 TEST_CASE("X-18 every persisted QSettings key in src/ is documented in PRIVACY.md",
@@ -54,54 +134,111 @@ TEST_CASE("X-18 every persisted QSettings key in src/ is documented in PRIVACY.m
     const QString repoRoot = QString::fromUtf8(DISH_REPO_ROOT);
     const QString privacy = readTextFile(repoRoot + QStringLiteral("/PRIVACY.md"));
 
-    // Extract every string-literal settings key constant declared across src/repository/,
-    // src/source/store/, and src/app/FeatureSettings.cpp, plus dynamic group prefixes.
-    QSet<QString> persistedKeys;
-    persistedKeys.insert(QStringLiteral("controller_type_memory"));
-    persistedKeys.insert(QStringLiteral("libraryFavorites/<id>"));
-    persistedKeys.insert(QStringLiteral("mic_preferences"));
-    persistedKeys.insert(QStringLiteral("speaker_preferences"));
+    // Extract backtick-quoted inline code tokens (`key` or `prefix:<id>`) — plain prose
+    // substring mentions never satisfy documentation parity.
+    QSet<QString> docTokens;
+    const QRegularExpression backtickRe(QStringLiteral("`([^`\\n]+)`"));
+    auto bit = backtickRe.globalMatch(privacy);
+    while (bit.hasNext()) { docTokens.insert(bit.next().captured(1)); }
 
-    const QRegularExpression keyConstRe(QStringLiteral(
-        R"re(constexpr\s+const\s+char\*\s+k[A-Za-z0-9_]*(?:Key|Prefix|Mode|TimeoutMinutes|Display|Lid|RunInBackground|NoticeShown|StartAtLogin|ChecksEnabled|LastCheckMs|LastCheckResult|Etag|EtagVersion|CollectionEnabled|WelcomeCompleted|DashboardHintDismissed|ThemeMode|RailCollapsed|UiScale|DeviceName|WindowWidth|WindowHeight|WindowMaximized|PlayWindowWidth|PlayWindowHeight|PlayTelemetryHudEnabled|PlayTelemetryHudMode|LayoutMode|ClipboardSync|SkippedVersion|UpdatesLastCheckUtcMs)\s*=\s*"([^"]+)")re"));
-
-    const QStringList scanRoots = {
-        repoRoot + QStringLiteral("/src/repository"),
-        repoRoot + QStringLiteral("/src/source/store"),
-        repoRoot + QStringLiteral("/src/app/FeatureSettings.cpp"),
+    // Scan ALL of src/ for string constants AND direct QSettings literals (excluding the two
+    // read-only external kdeglobals readers).
+    const QSet<QString> externalReaders = {
+        QStringLiteral("src/source/system/DesktopPortalSettings.cpp"),
+        QStringLiteral("src/UI/Theme.cpp"),
     };
+    const QRegularExpression constRe(QStringLiteral(
+        R"re(\b(?:(?:inline\s+|static\s+|constexpr\s+)+(?:const\s+)?(?:char\s*\*|char\s+const\s*\*|std::string_view|QStringView|QLatin1StringView|QLatin1String|QString)|(?:const\s+char\s*\*|char\s+const\s*\*))\s+([A-Za-z_]\w*)\s*(?:=\s*(?:QStringLiteral|QLatin1String(?:View)?|QStringView|std::string_view)?\s*\(?\s*|\{\s*|\(\s*)(?:u8|u|U|L)?"([^"\\]*(?:\\.[^"\\]*)*)")re"));
+    const QRegularExpression charArrRe(QStringLiteral(
+        R"re(\b(?:constexpr|const)\s+(?:const\s+)?char\s+([A-Za-z_]\w*)\s*\[\s*\d*\s*\]\s*=\s*"([^"\\]*(?:\\.[^"\\]*)*)")re"));
+    const QRegularExpression qsettingsCallRe(QStringLiteral(
+        R"re(\b(?:settings_?|s|store|owned|target)\s*(?:\.|->)\s*(?:setValue|value|remove|contains|beginGroup)\s*\(\s*([^,;\n)]+))re"));
+    const QRegularExpression strLitRe(
+        QStringLiteral(R"re((?:u8|u|U|L)?"([^"\\]*(?:\\.[^"\\]*)*)")re"));
+    const QRegularExpression identRe(QStringLiteral(R"re(\b(?:[A-Za-z_]\w*::)*([A-Za-z_]\w*)\b)re"));
+    const QRegularExpression placeholderRe(QStringLiteral("%[0-9]+.*$"));
 
-    const auto scanFile = [&](const QString& filePath) {
-        const QString text = readTextFile(filePath);
-        auto it = keyConstRe.globalMatch(text);
-        while (it.hasNext()) {
-            const auto match = it.next();
-            const QString key = match.captured(1);
-            // Skip tiny internal JSON field tags ("k", "v", "vk").
-            if (key.size() <= 2) { continue; }
-            persistedKeys.insert(key);
+    QHash<QString, QString> headerConsts;
+    QHash<QString, QString> strippedFiles;
+    QHash<QString, QHash<QString, QString>> fileConsts;
+    const QString srcRoot = repoRoot + QStringLiteral("/src");
+    QDirIterator it(srcRoot, {QStringLiteral("*.h"), QStringLiteral("*.hpp"), QStringLiteral("*.cpp")},
+                    QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString fullPath = it.next();
+        const QString rel = QDir(repoRoot).relativeFilePath(fullPath);
+        const QString stripped = stripCppComments(readTextFile(fullPath));
+        strippedFiles.insert(rel, stripped);
+        QHash<QString, QString> local;
+        for (const auto& re : {constRe, charArrRe}) {
+            auto mit = re.globalMatch(stripped);
+            while (mit.hasNext()) {
+                const auto m = mit.next();
+                local.insert(m.captured(1), m.captured(2));
+                if (rel.endsWith(QStringLiteral(".h")) || rel.endsWith(QStringLiteral(".hpp"))) {
+                    if (!headerConsts.contains(m.captured(1))) {
+                        headerConsts.insert(m.captured(1), m.captured(2));
+                    }
+                }
+            }
         }
-    };
-
-    for (const QString& root : scanRoots) {
-        const QFileInfo fi(root);
-        if (fi.isFile()) {
-            scanFile(root);
-            continue;
-        }
-        QDirIterator it(root, {QStringLiteral("*.h"), QStringLiteral("*.cpp")}, QDir::Files,
-                        QDirIterator::Subdirectories);
-        while (it.hasNext()) { scanFile(it.next()); }
+        fileConsts.insert(rel, local);
     }
 
-    // Sanity check: we actually discovered the real key corpus (>30 keys).
-    REQUIRE(persistedKeys.size() >= 30);
+    QSet<QString> persistedKeys;
+    const auto addKey = [&](const QString& raw) {
+        QString cleaned = raw;
+        cleaned.remove(placeholderRe);
+        cleaned = cleaned.trimmed();
+        if (!cleaned.isEmpty() && cleaned != QStringLiteral("/") && cleaned != QStringLiteral(":")) {
+            persistedKeys.insert(cleaned);
+        }
+    };
+
+    // Include every constant in SettingsKeys.h and every QSettings call across all of src/.
+    for (const QString& val : fileConsts.value(QStringLiteral("src/repository/SettingsKeys.h"))) {
+        addKey(val);
+    }
+    for (auto fit = strippedFiles.cbegin(); fit != strippedFiles.cend(); ++fit) {
+        const QString& rel = fit.key();
+        const QString& code = fit.value();
+        if (externalReaders.contains(rel)) { continue; }
+        if (!code.contains(QStringLiteral("QSettings")) &&
+            !code.contains(QStringLiteral("makeSettings"))) {
+            continue;
+        }
+        QHash<QString, QString> local = fileConsts.value(rel);
+        if (rel.endsWith(QStringLiteral(".cpp"))) {
+            const QString hdr = rel.left(rel.size() - 4) + QStringLiteral(".h");
+            const auto hConsts = fileConsts.value(hdr);
+            for (auto hit = hConsts.cbegin(); hit != hConsts.cend(); ++hit) {
+                if (!local.contains(hit.key())) { local.insert(hit.key(), hit.value()); }
+            }
+        }
+        auto cit = qsettingsCallRe.globalMatch(code);
+        while (cit.hasNext()) {
+            const QString arg0 = cit.next().captured(1);
+            auto lit = strLitRe.globalMatch(arg0);
+            while (lit.hasNext()) { addKey(lit.next().captured(1)); }
+            auto idit = identRe.globalMatch(arg0);
+            while (idit.hasNext()) {
+                const QString ident = idit.next().captured(1);
+                if (local.contains(ident)) {
+                    addKey(local.value(ident));
+                } else if (headerConsts.contains(ident)) {
+                    addKey(headerConsts.value(ident));
+                }
+            }
+        }
+    }
+
+    // Sanity check: we discovered the real persisted key corpus (>40 keys across all of src/).
+    REQUIRE(persistedKeys.size() >= 40);
 
     for (const QString& key : persistedKeys) {
-        // Normalize trailing prefix separator (`satellite_shared_key:` -> matches
-        // `satellite_shared_key:<id>` in PRIVACY.md).
-        INFO("Undocumented QSettings key in PRIVACY.md: " << key.toStdString());
-        CHECK(privacy.contains(key));
+        INFO("Undocumented QSettings key (must be backtick-quoted in PRIVACY.md): "
+             << key.toStdString());
+        CHECK(isDocumentedAsBacktickToken(key, docTokens));
     }
 
     // Verify PRIVACY.md documents the consolidated dish.conf path and local cache directories.
@@ -230,4 +367,43 @@ TEST_CASE("X-18 forgetting a Satellite or Moonlight PC purges every per-PC store
         CHECK(model->moonlight()->standingBinding(QStringLiteral("sdl:1")).has_value());
         model->forgetMoonlightHost(mlKeep);
     }
+}
+
+TEST_CASE("X-18 onConnectionIdMigrated preserves unplugged pads controller_type_memory",
+          "[appmodel][privacy][x18]") {
+    auto model = dish::test::isolatedModel();
+    const QString oldId = QStringLiteral("ip:192.0.2.55:9876");
+    const QString newId = QStringLiteral("mid:migrated-host-1");
+    const QString siblingId = QStringLiteral("mid:sibling-host-2");
+
+    // Neither pad is currently plugged in or bound in hub_->bindings().
+    model->rememberControllerType(oldId, QStringLiteral("sdl:unplugged-a"), 2);
+    model->rememberControllerType(oldId, QStringLiteral("sdl:unplugged-b"), 3);
+    // Existing pick on newId must NOT be clobbered by migration.
+    model->rememberControllerType(newId, QStringLiteral("sdl:unplugged-b"), 4);
+    // Sibling PC must remain untouched.
+    model->rememberControllerType(siblingId, QStringLiteral("sdl:unplugged-a"), 1);
+
+    REQUIRE(model->wifi() != nullptr);
+    Q_EMIT model->wifi()->connectionIdMigrated(oldId, newId);
+
+    // Unplugged pad A migrated to newId; pad B preserved newId's existing choice.
+    CHECK(model->rememberedTypeForConnection(newId, QStringLiteral("sdl:unplugged-a")) == 2);
+    CHECK(model->rememberedTypeForConnection(newId, QStringLiteral("sdl:unplugged-b")) == 4);
+    CHECK_FALSE(model->hasRememberedTypeForConnection(oldId, QStringLiteral("sdl:unplugged-a")));
+    CHECK_FALSE(model->hasRememberedTypeForConnection(oldId, QStringLiteral("sdl:unplugged-b")));
+    CHECK(model->rememberedTypeForConnection(siblingId, QStringLiteral("sdl:unplugged-a")) == 1);
+
+    // Verify persistence in consolidated dish.conf (survives restart).
+    auto s = dish::repository::makeSettings();
+    s->beginGroup(QStringLiteral("controller_type_memory"));
+    CHECK_FALSE(s->childGroups().contains(oldId));
+    s->beginGroup(newId);
+    CHECK(s->value(QStringLiteral("sdl:unplugged-a")).toInt() == 2);
+    CHECK(s->value(QStringLiteral("sdl:unplugged-b")).toInt() == 4);
+    s->endGroup();
+    s->endGroup();
+
+    model->forgetSatellite(newId);
+    model->forgetSatellite(siblingId);
 }

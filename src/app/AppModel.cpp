@@ -699,21 +699,58 @@ void AppModel::onHubChanged() {
 void AppModel::onConnectionIdMigrated(const QString& oldId, const QString& newId) {
     if (oldId.isEmpty() || newId.isEmpty() || oldId == newId) { return; }
     if (const auto pick = touchpadModeStore_.modeFor(oldId.toStdString())) {
-        touchpadModeStore_.setMode(newId.toStdString(), *pick);
+        if (!touchpadModeStore_.modeFor(newId.toStdString()).has_value()) {
+            touchpadModeStore_.setMode(newId.toStdString(), *pick);
+        }
         touchpadModeStore_.clearMode(oldId.toStdString());
     }
     appFavoritesRepo_.migratePcId(oldId, newId);
+
+    // Migrate ALL remembered controller types for oldId -> newId (including
+    // currently unplugged/unbound pads) without clobbering existing newId picks.
+    std::map<QString, int> oldTypes;
+    for (const auto& [slotStd, type] : typeStore_.entriesForConnection(oldId.toStdString())) {
+        oldTypes.emplace(QString::fromStdString(slotStd), type);
+    }
+    {
+        auto s = repository::makeSettings();
+        if (s->status() == QSettings::NoError) {
+            s->beginGroup(QStringLiteral("controller_type_memory"));
+            s->beginGroup(oldId);
+            for (const QString& slotKey : s->childKeys()) {
+                bool ok = false;
+                const int val = s->value(slotKey).toInt(&ok);
+                if (ok) { oldTypes.try_emplace(slotKey, val); }
+            }
+            s->endGroup();
+            s->endGroup();
+        }
+    }
+    typeStore_.migrateConnection(oldId.toStdString(), newId.toStdString());
+    for (const auto& [slotId, type] : oldTypes) {
+        typeStore_.setTypeIfAbsent(newId.toStdString(), slotId.toStdString(), type);
+    }
+    {
+        auto s = repository::makeSettings();
+        if (s->status() == QSettings::NoError) {
+            s->beginGroup(QStringLiteral("controller_type_memory"));
+            s->beginGroup(newId);
+            for (const auto& [slotId, type] : oldTypes) {
+                if (!s->contains(slotId)) { s->setValue(slotId, type); }
+            }
+            s->endGroup();
+            s->remove(oldId);
+            s->endGroup();
+        }
+    }
+
     const auto currentBindings = hub_->bindings();
     for (auto it = currentBindings.cbegin(); it != currentBindings.cend(); ++it) {
         if (it.value() != oldId) { continue; }
         const QString& slotId = it.key();
-        if (const auto savedType = rememberedTypeForConnection(oldId, slotId)) {
-            rememberControllerType(newId, slotId, *savedType);
-        }
         hub_->unbind(slotId);
         hub_->bind(slotId, newId);
     }
-    forgetRememberedTypesForConnection(oldId);
 }
 
 void AppModel::onWifiEvent(const net::ConnectionEvent& evt) {

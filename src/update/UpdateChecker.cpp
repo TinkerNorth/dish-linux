@@ -4,6 +4,7 @@
 #include "update/UpdateChecker.h"
 
 #include "Util/Sandbox.h"
+#include "repository/AppSettings.h"
 #include "update/HttpGateways.h"
 
 #include <QNetworkInformation>
@@ -138,9 +139,9 @@ void UpdateChecker::start() {
     // moved backwards; beyond the escape window it is ignored rather than
     // trusted, which costs one extra check instead of permanent silence.
     const qint64 now = clock_();
-    QSettings settings;
+    auto settings = repository::makeSettings();
     const qint64 last =
-        settings.value(QLatin1String(source::kKeyUpdatesLastCheckUtcMs), 0).toLongLong();
+        settings->value(QLatin1String(source::kKeyUpdatesLastCheckUtcMs), 0).toLongLong();
     const qint64 elapsed = now - last;
     const bool skewed = elapsed < -sched::kFutureSkewEscapeMs;
     // No `elapsed >= 0` term: it made !skewed unreachable, so the escape window
@@ -178,9 +179,9 @@ void UpdateChecker::skipAvailableVersion() {
 }
 
 QDateTime UpdateChecker::lastCheck() const {
-    QSettings settings;
+    auto settings = repository::makeSettings();
     const qint64 ms =
-        settings.value(QLatin1String(source::kKeyUpdatesLastCheckUtcMs), 0).toLongLong();
+        settings->value(QLatin1String(source::kKeyUpdatesLastCheckUtcMs), 0).toLongLong();
     return ms > 0 ? QDateTime::fromMSecsSinceEpoch(ms, QTimeZone::UTC) : QDateTime();
 }
 
@@ -192,9 +193,9 @@ void UpdateChecker::firePendingCheck() {
 }
 
 void UpdateChecker::persistLastCheck() {
-    QSettings settings;
-    settings.setValue(QLatin1String(source::kKeyUpdatesLastCheckUtcMs), clock_());
-    settings.sync();
+    auto settings = repository::makeSettings();
+    settings->setValue(QLatin1String(source::kKeyUpdatesLastCheckUtcMs), clock_());
+    settings->sync();
 }
 
 void UpdateChecker::dispatch(const reducer::UpdateEvent& event) {
