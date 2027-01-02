@@ -979,7 +979,7 @@ TEST_CASE("ScreenSessionManager projects D-95 Host pipeline and telemetrySnapsho
         return {200, QJsonObject{
                          {QStringLiteral("connectionId"), QStringLiteral("c-d95")},
                          {QStringLiteral("token"), QStringLiteral("0a0b0c0d")},
-                         {QStringLiteral("sessionSalt"), QStringLiteral("0102030405060708")},
+                         {QStringLiteral("sessionSalt"), dish::test::nextFixtureSessionSalt()},
                          {QStringLiteral("epoch"), 1},
                          {QStringLiteral("protocolVersion"), 6},
                          {QStringLiteral("hostFeatures"),

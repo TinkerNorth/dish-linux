@@ -451,7 +451,7 @@ TEST_CASE("D-96 ScreenSessionManager: Close app -> stillRunning -> dismiss / For
         return {200,
                 QJsonObject{{QStringLiteral("connectionId"), QStringLiteral("c-d96")},
                             {QStringLiteral("token"), QStringLiteral("0a0b0c0d")},
-                            {QStringLiteral("sessionSalt"), QStringLiteral("0102030405060708")},
+                            {QStringLiteral("sessionSalt"), dish::test::nextFixtureSessionSalt()},
                             {QStringLiteral("epoch"), 1},
                             {QStringLiteral("protocolVersion"), 6},
                             {QStringLiteral("hostFeatures"),

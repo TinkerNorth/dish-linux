@@ -715,7 +715,10 @@ TEST_CASE("D-83: continuous discovery, loaders, and three-way connection CTA inv
     CHECK(wifiCpp.contains(QStringLiteral("discoveredHostListsEqual")));
     CHECK(wifiCpp.contains(QStringLiteral("advanceDiscoveryGrace")));
     CHECK(wifiCpp.contains(QStringLiteral("selectResolvedSatelliteIpv4")));
-    CHECK(wifiCpp.contains(QStringLiteral("QHostInfo::lookupHost")));
+    CHECK(wifiCpp.contains(QStringLiteral("source::net::lookUpHost")));
+    const QString hostLookupCpp =
+        readTextFile(root + QStringLiteral("/src/source/net/HostLookup.cpp"));
+    CHECK(hostLookupCpp.contains(QStringLiteral("QHostInfo::lookupHost")));
     CHECK(wifiCpp.contains(
         QStringLiteral("if (!discovered_.isEmpty() && (hostsChanged || movedServer))")));
     const QString moonCpp =

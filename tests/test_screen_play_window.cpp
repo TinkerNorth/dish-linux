@@ -560,7 +560,7 @@ TEST_CASE("D-94 ScreenSessionManager lifecycle: open, raise, minimize-wake, clos
         return {200, QJsonObject{
                          {QStringLiteral("connectionId"), QStringLiteral("c-1")},
                          {QStringLiteral("token"), QStringLiteral("0a0b0c0d")},
-                         {QStringLiteral("sessionSalt"), QStringLiteral("0102030405060708")},
+                         {QStringLiteral("sessionSalt"), dish::test::nextFixtureSessionSalt()},
                          {QStringLiteral("epoch"), 1},
                          {QStringLiteral("protocolVersion"), 6},
                          {QStringLiteral("hostFeatures"),
@@ -965,7 +965,7 @@ TEST_CASE("ScreenSessionManager: dynamic keep transitions, coalesced first-frame
         return {200, QJsonObject{
                          {QStringLiteral("connectionId"), QStringLiteral("c-2")},
                          {QStringLiteral("token"), QStringLiteral("0a0b0c0d")},
-                         {QStringLiteral("sessionSalt"), QStringLiteral("0102030405060708")},
+                         {QStringLiteral("sessionSalt"), dish::test::nextFixtureSessionSalt()},
                          {QStringLiteral("epoch"), 1},
                          {QStringLiteral("protocolVersion"), 6},
                          {QStringLiteral("hostFeatures"),
@@ -1161,7 +1161,7 @@ TEST_CASE("WifiConnectionManager: asksForScreen omits screen after remembered no
         QJsonObject resp{
             {QStringLiteral("connectionId"), QStringLiteral("c-ns")},
             {QStringLiteral("token"), QStringLiteral("0a0b0c0d")},
-            {QStringLiteral("sessionSalt"), QStringLiteral("0102030405060708")},
+            {QStringLiteral("sessionSalt"), dish::test::nextFixtureSessionSalt()},
             {QStringLiteral("epoch"), 1},
             {QStringLiteral("protocolVersion"), 6},
         };

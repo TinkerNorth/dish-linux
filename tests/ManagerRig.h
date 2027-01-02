@@ -20,6 +20,8 @@
 #include <QString>
 #include <QUdpSocket>
 
+#include <atomic>
+#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -29,19 +31,28 @@ namespace dish::test {
 inline const QString kFixtureSharedKey =
     QStringLiteral("a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2");
 
+// Real Satellite mints a fresh random sessionSalt on every PUT /api/session (including re-PUT
+// renewals and capability upgrades) so the derived sessionKey never repeats and ChaCha20 counters
+// never reset under an already-used key.
+inline QString nextFixtureSessionSalt() {
+    static std::atomic<std::uint64_t> counter{0x0102030405060708ULL};
+    const std::uint64_t salt = counter.fetch_add(1ULL, std::memory_order_relaxed);
+    return QStringLiteral("%1").arg(salt, 16, 16, QLatin1Char('0'));
+}
+
 // A satellite that grants everything: a pair gets the key, and anything else, a session PUT
-// first of all, gets a session.
+// first of all, gets a session with a fresh per-PUT sessionSalt.
 inline PairingAnswer grantingEverything(const SeenRequest& r) {
     if (r.path == QStringLiteral("/api/pair")) {
         return PairingAnswer{200, QJsonObject{{QStringLiteral("ok"), true},
                                               {QStringLiteral("sharedKey"), kFixtureSharedKey}}};
     }
-    return PairingAnswer{
-        200, QJsonObject{{QStringLiteral("connectionId"), QStringLiteral("c-1")},
-                         {QStringLiteral("token"), QStringLiteral("0a0b0c0d")},
-                         {QStringLiteral("sessionSalt"), QStringLiteral("0102030405060708")},
-                         {QStringLiteral("epoch"), 1},
-                         {QStringLiteral("protocolVersion"), proto::kProtocolVersion}}};
+    return PairingAnswer{200,
+                         QJsonObject{{QStringLiteral("connectionId"), QStringLiteral("c-1")},
+                                     {QStringLiteral("token"), QStringLiteral("0a0b0c0d")},
+                                     {QStringLiteral("sessionSalt"), nextFixtureSessionSalt()},
+                                     {QStringLiteral("epoch"), 1},
+                                     {QStringLiteral("protocolVersion"), proto::kProtocolVersion}}};
 }
 
 // A loopback address as a server record carries it: an IPv6 literal goes in the URL's brackets.
