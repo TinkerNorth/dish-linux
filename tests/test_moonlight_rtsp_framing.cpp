@@ -21,7 +21,7 @@
 #include <QHostAddress>
 #include <QList>
 #include <QNetworkProxy>
-#include <QSignalBlocker>
+#include <QPointer>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTimer>
@@ -488,12 +488,14 @@ TEST_CASE("rtsp client: a complete response buffered at deadline zero is accepte
     auto* const socket = client.findChild<QTcpSocket*>();
     REQUIRE(socket != nullptr);
     {
-        const QSignalBlocker holdSocket(socket);
+        const QPointer<QTcpSocket> socketPtr(socket);
+        socket->blockSignals(true);
         peer->write("RTSP/1.0 200 OK\r\nCSeq: 1\r\nContent-length: 2\r\n\r\nOK");
         peer->flush();
         REQUIRE(spinUntil([socket] { return socket->bytesAvailable() > 0; }, 2000));
         timer->start(0);
         REQUIRE(spinUntil([exchange] { return exchange->done; }, 2000));
+        if (socketPtr) { socketPtr->blockSignals(false); }
     }
     REQUIRE(exchange->done);
     REQUIRE(exchange->response.has_value());
