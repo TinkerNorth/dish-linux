@@ -304,6 +304,8 @@ class ServiceThread final : public QThread {
     ServiceThread(QString address, QString connName)
         : address_(std::move(address)), connName_(std::move(connName)) {}
 
+    ~ServiceThread() override { stopAndJoin(); }
+
     bool startAndWaitReady() {
         started_ = true;
         start();
@@ -368,7 +370,11 @@ struct PrivateSecretBus {
     QDBusConnection clientBus{QString()};
     std::unique_ptr<ServiceThread> serverThread;
 
-    PrivateSecretBus() {
+    PrivateSecretBus() = default;
+
+    // Startup lives outside the constructor so any Catch2 REQUIRE failure unwinds cleanly through
+    // ~PrivateSecretBus(), stopping ServiceThread and terminating/reaping dbus-daemon.
+    void start() {
         registerWireTypes();
         static std::atomic<int> seq{0};
         const int id = seq.fetch_add(1, std::memory_order_relaxed);
@@ -439,6 +445,7 @@ TEST_CASE("default SecretServiceStore stays disconnected inside the hermetic tes
 
 TEST_CASE("a pairing key round-trips through a private Secret Service bus", "[secret]") {
     PrivateSecretBus bus;
+    bus.start();
     SecretServiceStore store(bus.clientBus);
     REQUIRE(store.available());
 
@@ -460,6 +467,7 @@ TEST_CASE("a pairing key round-trips through a private Secret Service bus", "[se
 
 TEST_CASE("writing the same id twice replaces rather than duplicates", "[secret]") {
     PrivateSecretBus bus;
+    bus.start();
     SecretServiceStore store(bus.clientBus);
     REQUIRE(store.available());
 
@@ -476,6 +484,7 @@ TEST_CASE("writing the same id twice replaces rather than duplicates", "[secret]
 
 TEST_CASE("an absent id reads as nullopt, and erasing it still succeeds", "[secret]") {
     PrivateSecretBus bus;
+    bus.start();
     SecretServiceStore store(bus.clientBus);
     REQUIRE(store.available());
 
@@ -487,6 +496,7 @@ TEST_CASE("an absent id reads as nullopt, and erasing it still succeeds", "[secr
 TEST_CASE("a locked keyring item unlocks through Prompt::Completed or fails when dismissed",
           "[secret]") {
     PrivateSecretBus bus;
+    bus.start();
     SecretServiceStore store(bus.clientBus);
     REQUIRE(store.available());
 

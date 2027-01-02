@@ -157,16 +157,23 @@ bool isLoopbackAddress(const sockaddr* addr) noexcept {
     return false;
 }
 
-void checkUnixSocketPath(const sockaddr* addr) {
+void checkUnixSocketPath(const sockaddr* addr, socklen_t addrLen) {
     if (addr == nullptr || addr->sa_family != AF_UNIX) { return; }
     if (!dish::test::hermeticProcessReady()) { return; }
+    const auto pathOffset = static_cast<socklen_t>(offsetof(sockaddr_un, sun_path));
+    if (addrLen <= pathOffset) { return; } // unnamed Unix socket
     const auto* un = reinterpret_cast<const sockaddr_un*>(addr);
     const std::string_view root = dish::test::hermeticProcessRootView();
     // Abstract Unix sockets (sun_path[0] == '\0') can reach desktop D-Bus/X11/compositors.
     if (un->sun_path[0] == '\0') { refuse("a unix socket to", "unix:(abstract)"); }
-    const std::size_t len = ::strnlen(un->sun_path, sizeof(un->sun_path));
+    const std::size_t maxPathLen =
+        std::min<std::size_t>(sizeof(un->sun_path), static_cast<std::size_t>(addrLen - pathOffset));
+    const std::size_t len = ::strnlen(un->sun_path, maxPathLen);
     const std::string_view path(un->sun_path, len);
-    if (!path.starts_with(root)) {
+    const bool insideRoot =
+        path == root || (path.size() > root.size() && path.starts_with(root) &&
+                         (root.ends_with('/') || path[root.size()] == '/'));
+    if (!insideRoot) {
         const std::string formatted = formatAddress(addr);
         refuse("a unix socket to", formatted.c_str());
     }
@@ -203,10 +210,10 @@ bool isLiteralOrLocalHost(const char* node) noexcept {
 }
 
 // Returns true to forward to the real syscall, false to swallow as RFC 5737 NeverAnswers.
-bool judgeTarget(const sockaddr* to, const char* verb) {
+bool judgeTarget(const sockaddr* to, socklen_t toLen, const char* verb) {
     if (to == nullptr) { return true; }
     if (to->sa_family == AF_UNIX) {
-        checkUnixSocketPath(to);
+        checkUnixSocketPath(to, toLen);
         return true;
     }
     if (!isNetworkFamily(to)) { return true; } // AF_NETLINK (route/uevent) stays local to kernel.
@@ -284,7 +291,7 @@ Reach dish::test::reachOf(const sockaddr* to) noexcept {
 extern "C" {
 
 __attribute__((visibility("default"))) int connect(int fd, const sockaddr* addr, socklen_t len) {
-    if (!judgeTarget(addr, "a connection to")) {
+    if (!judgeTarget(addr, len, "a connection to")) {
         errno = EHOSTUNREACH;
         return -1;
     }
@@ -293,13 +300,14 @@ __attribute__((visibility("default"))) int connect(int fd, const sockaddr* addr,
 
 __attribute__((visibility("default"))) ssize_t sendto(int fd, const void* buf, size_t n, int flags,
                                                       const sockaddr* addr, socklen_t addrLen) {
-    if (!judgeTarget(addr, "a packet to")) { return static_cast<ssize_t>(n); }
+    if (!judgeTarget(addr, addrLen, "a packet to")) { return static_cast<ssize_t>(n); }
     return resolveReal(gRealSendTo, "sendto")(fd, buf, n, flags, addr, addrLen);
 }
 
 __attribute__((visibility("default"))) ssize_t sendmsg(int fd, const msghdr* msg, int flags) {
     const auto* dest = msg != nullptr ? static_cast<const sockaddr*>(msg->msg_name) : nullptr;
-    if (!judgeTarget(dest, "a packet to")) {
+    const socklen_t destLen = msg != nullptr ? msg->msg_namelen : 0U;
+    if (!judgeTarget(dest, destLen, "a packet to")) {
         std::size_t total = 0U;
         for (std::size_t i = 0U; i < msg->msg_iovlen; ++i) { total += msg->msg_iov[i].iov_len; }
         return static_cast<ssize_t>(total);
@@ -310,26 +318,32 @@ __attribute__((visibility("default"))) ssize_t sendmsg(int fd, const msghdr* msg
 __attribute__((visibility("default"))) int sendmmsg(int fd, mmsghdr* vmessages, unsigned int vlen,
                                                     int flags) {
     bool anySwallowed = false;
-    bool anyForwarded = false;
     for (unsigned int i = 0U; i < vlen; ++i) {
         const auto* dest = static_cast<const sockaddr*>(vmessages[i].msg_hdr.msg_name);
-        if (judgeTarget(dest, "a packet to")) {
-            anyForwarded = true;
-        } else {
+        if (!judgeTarget(dest, vmessages[i].msg_hdr.msg_namelen, "a packet to")) {
             anySwallowed = true;
         }
     }
-    if (anySwallowed && !anyForwarded) {
-        for (unsigned int i = 0U; i < vlen; ++i) {
+    if (!anySwallowed) { return resolveReal(gRealSendMMsg, "sendmmsg")(fd, vmessages, vlen, flags); }
+    // Handle swallowed/mixed batches entry-by-entry so RFC 5737 targets never reach the kernel.
+    int sent = 0;
+    for (unsigned int i = 0U; i < vlen; ++i) {
+        const auto* dest = static_cast<const sockaddr*>(vmessages[i].msg_hdr.msg_name);
+        if (!judgeTarget(dest, vmessages[i].msg_hdr.msg_namelen, "a packet to")) {
             unsigned int total = 0U;
             for (std::size_t j = 0U; j < vmessages[i].msg_hdr.msg_iovlen; ++j) {
                 total += static_cast<unsigned int>(vmessages[i].msg_hdr.msg_iov[j].iov_len);
             }
             vmessages[i].msg_len = total;
+            ++sent;
+        } else {
+            const ssize_t rc = resolveReal(gRealSendMsg, "sendmsg")(fd, &vmessages[i].msg_hdr, flags);
+            if (rc < 0) { return sent > 0 ? sent : -1; }
+            vmessages[i].msg_len = static_cast<unsigned int>(rc);
+            ++sent;
         }
-        return static_cast<int>(vlen);
     }
-    return resolveReal(gRealSendMMsg, "sendmmsg")(fd, vmessages, vlen, flags);
+    return sent;
 }
 
 // An unbound UDP socket (such as SatelliteClient's) receives an implicit kernel ephemeral port on
@@ -355,6 +369,8 @@ __attribute__((visibility("default"))) ssize_t recvmsg(int fd, msghdr* msg, int 
 }
 
 __attribute__((visibility("default"))) int bind(int fd, const sockaddr* addr, socklen_t len) {
+    if (addr != nullptr && addr->sa_family == AF_UNIX) { checkUnixSocketPath(addr, len); }
+    const int savedErrno = errno;
     if (isNetworkFamily(addr)) {
         const std::uint16_t port = portOf(addr);
         const bool portAllowed = port == 0U || gPickedPorts[port].load(std::memory_order_relaxed);
@@ -366,8 +382,10 @@ __attribute__((visibility("default"))) int bind(int fd, const sockaddr* addr, so
         // machine can reach it and nothing it sends can leave this PC.
         static_cast<void>(
             resolveReal(gRealSetSockOpt, "setsockopt")(fd, SOL_SOCKET, SO_BINDTODEVICE, "lo", 3));
+        errno = savedErrno;
     }
     const int rc = resolveReal(gRealBind, "bind")(fd, addr, len);
+    const int bindErrno = errno;
     if (rc == 0 && isNetworkFamily(addr)) {
         sockaddr_storage bound{};
         socklen_t boundLen = sizeof(bound);
@@ -379,6 +397,7 @@ __attribute__((visibility("default"))) int bind(int fd, const sockaddr* addr, so
             }
         }
     }
+    errno = bindErrno;
     return rc;
 }
 
