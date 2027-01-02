@@ -84,9 +84,9 @@ test_rpm() {
     rpm -qp --requires "${rpm}"
     # Without the reload a pad plugged in before the install keeps its
     # root-only node and every USB-direct claim fails.
-    rpm -qp --scripts "${rpm}" | grep -q 'udevadm control' \
+    rpm -qp --scripts "${rpm}" | grep 'udevadm control' >/dev/null \
         || fail "the .rpm carries no udev reload scriptlet"
-    rpm -qlp "${rpm}" | grep -qx '/usr/lib/udev/rules.d/70-dish-hidraw.rules' \
+    rpm -qlp "${rpm}" | grep -x '/usr/lib/udev/rules.d/70-dish-hidraw.rules' >/dev/null \
         || fail "the udev rule is missing or at the wrong path"
 
     dnf -y install "./${rpm}"
