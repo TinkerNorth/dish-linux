@@ -45,7 +45,32 @@ class Cursor {
     std::size_t offset_ = 0;
 };
 
-enum class Framing : std::uint8_t { None, Chunked, Length, UntilClose };
+enum class Framing : std::uint8_t { None, Chunked, Length, UntilClose, Invalid };
+
+// RFC 9110 §5.6.2 token character (`tchar`).
+bool isTchar(unsigned char c) {
+    if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) { return true; }
+    switch (c) {
+    case '!':
+    case '#':
+    case '$':
+    case '%':
+    case '&':
+    case '\'':
+    case '*':
+    case '+':
+    case '-':
+    case '.':
+    case '^':
+    case '_':
+    case '`':
+    case '|':
+    case '~':
+        return true;
+    default:
+        return false;
+    }
+}
 
 std::string lowered(std::string_view text) {
     std::string out(text);
@@ -86,11 +111,16 @@ std::optional<int> statusOf(std::string_view line) {
     return static_cast<int>(*code);
 }
 
-// "Name: value" -> {"name", "value"}. A line with no colon is not a field.
+// "Name: value" -> {"name", "value"}. RFC 9112 §5.1 / RFC 9110 §5.6.2: reject empty field names,
+// whitespace before ':', embedded whitespace/controls, and obs-fold continuation lines.
 std::optional<HttpHeader> fieldOf(std::string_view line) {
     const std::size_t colon = line.find(':');
-    if (colon == std::string_view::npos) { return std::nullopt; }
-    return HttpHeader{lowered(line.substr(0, colon)), std::string(trimmed(line.substr(colon + 1)))};
+    if (colon == std::string_view::npos || colon == 0U) { return std::nullopt; }
+    const std::string_view rawName = line.substr(0, colon);
+    for (const char ch : rawName) {
+        if (!isTchar(static_cast<unsigned char>(ch))) { return std::nullopt; }
+    }
+    return HttpHeader{lowered(rawName), std::string(trimmed(line.substr(colon + 1)))};
 }
 
 // "1a;name=value" -> 26. A chunk extension carries nothing this client reads.
@@ -126,12 +156,46 @@ HttpParse readHead(Cursor& cursor, bool peerClosed) {
     return stillShort(peerClosed);
 }
 
-// RFC 9112 6.3, in its order: a 204 or a 304 never has a body, chunked transfer coding outranks a
-// declared length, and a body with neither ends when the peer closes the connection.
+// RFC 9112 §6.1 / §6.3: a 204 or 304 never has a body; if any Transfer-Encoding header is present,
+// accept strictly a single "chunked" coding across all Transfer-Encoding headers (reject stacked,
+// duplicate, empty, or unsupported codings as Invalid); if any Content-Length header is present
+// (even an empty first one), route through readLength so malformed/conflicting values are rejected;
+// otherwise read until peer close.
 Framing framingOf(const HttpResponse& head) {
     if (head.status == 204 || head.status == 304) { return Framing::None; }
-    if (lowered(head.header("transfer-encoding")).ends_with("chunked")) { return Framing::Chunked; }
-    if (!head.header("content-length").empty()) { return Framing::Length; }
+
+    bool sawTransferEncoding = false;
+    std::size_t codingCount = 0U;
+    std::string soleCoding;
+    for (const auto& [name, value] : head.headers) {
+        if (name != "transfer-encoding") { continue; }
+        sawTransferEncoding = true;
+        std::size_t pos = 0U;
+        for (;;) {
+            const std::size_t comma = value.find(',', pos);
+            const std::string_view part = comma == std::string::npos
+                                              ? std::string_view(value).substr(pos)
+                                              : std::string_view(value).substr(pos, comma - pos);
+            const std::string_view token = trimmed(part);
+            if (token.empty()) { return Framing::Invalid; }
+            ++codingCount;
+            if (codingCount == 1U) {
+                soleCoding = lowered(token);
+            } else {
+                return Framing::Invalid;
+            }
+            if (comma == std::string::npos) { break; }
+            pos = comma + 1U;
+        }
+    }
+    if (sawTransferEncoding) {
+        return (codingCount == 1U && soleCoding == "chunked") ? Framing::Chunked : Framing::Invalid;
+    }
+
+    const bool hasContentLength = std::any_of(
+        head.headers.cbegin(), head.headers.cend(),
+        [](const HttpHeader& h) { return h.first == "content-length"; });
+    if (hasContentLength) { return Framing::Length; }
     return Framing::UntilClose;
 }
 
@@ -209,6 +273,8 @@ HttpParse readBody(HttpResponse response, Cursor& cursor, bool peerClosed,
         return readLength(std::move(response), cursor, peerClosed, maxBodyBytes);
     case Framing::UntilClose:
         return readUntilClose(std::move(response), cursor, peerClosed, maxBodyBytes);
+    case Framing::Invalid:
+        return malformed();
     }
     return malformed();
 }

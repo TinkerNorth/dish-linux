@@ -758,3 +758,54 @@ TEST_CASE("a launch that comes good after the last pad left is taken back down",
     // And nothing was brought back up for it.
     CHECK(rig.manager->session(kHostId)->machineState().phase == moonlight::SessionPhase::Idle);
 }
+
+TEST_CASE("empty or truncated HTTP 200 /applist and /cancel replies fail without wiping cached "
+          "apps",
+          "[moonlight][wire][x13]") {
+    REQUIRE(tlsAvailable());
+    Rig rig;
+    REQUIRE(rig.host.listening());
+
+    REQUIRE(rig.readApps());
+    const auto initialApps = rig.manager->appsFor(kHostId);
+    REQUIRE_FALSE(initialApps.isEmpty());
+
+    SECTION("empty HTTP 200 /applist marks failed and preserves previously cached apps") {
+        rig.host.answer(QStringLiteral("/applist"), 200, QByteArray());
+        rig.manager->refreshApps(kHostId);
+        REQUIRE(spinFor([&rig] {
+            const auto inputs = rig.manager->uiInputs(kHostId, QString());
+            return !inputs.appsInFlight && inputs.appsFailed;
+        }));
+        CHECK(rig.manager->appsFor(kHostId).size() == initialApps.size());
+    }
+
+    SECTION("truncated HTTP 200 /applist marks failed and preserves previously cached apps") {
+        rig.host.answer(QStringLiteral("/applist"), 200,
+                        QByteArrayLiteral("<root status_code=\"200\">"
+                                          "<App><AppTitle>Desktop</AppTitle><ID>1</ID></App>"
+                                          "<App><AppTitle>Cut"));
+        rig.manager->refreshApps(kHostId);
+        REQUIRE(spinFor([&rig] {
+            const auto inputs = rig.manager->uiInputs(kHostId, QString());
+            return !inputs.appsInFlight && inputs.appsFailed;
+        }));
+        CHECK(rig.manager->appsFor(kHostId).size() == initialApps.size());
+    }
+
+    SECTION("empty HTTP 200 /cancel reports failure instead of success") {
+        rig.host.answer(QStringLiteral("/cancel"), 200, QByteArray());
+        bool sawSignal = false;
+        bool cancelOk = true;
+        QObject::connect(rig.manager.get(), &MoonlightManager::hostAppCancelled,
+                         [&](const QString& id, bool ok) {
+                             if (id == kHostId) {
+                                 sawSignal = true;
+                                 cancelOk = ok;
+                             }
+                         });
+        rig.manager->quitHostApp(kHostId);
+        REQUIRE(spinFor([&sawSignal] { return sawSignal; }));
+        CHECK_FALSE(cancelOk);
+    }
+}

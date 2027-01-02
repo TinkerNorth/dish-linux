@@ -75,23 +75,33 @@ TEST_CASE("parseAppList returns every App row", "[moonlight][xml]") {
         "<App><AppTitle>Fish &amp; Chips</AppTitle><ID>3</ID></App>"
         "</root>";
     const auto apps = parseAppList(xml);
-    REQUIRE(apps.size() == 3);
-    CHECK(apps[0].title == "Desktop");
-    CHECK(apps[0].id == "1");
-    CHECK(apps[1].title == "Steam Big Picture");
-    CHECK(apps[1].id == "2");
-    CHECK(apps[2].title == "Fish & Chips"); // entity decoded
-    CHECK(apps[2].id == "3");
+    REQUIRE(apps.has_value());
+    REQUIRE(apps->size() == 3);
+    CHECK((*apps)[0].title == "Desktop");
+    CHECK((*apps)[0].id == "1");
+    CHECK((*apps)[1].title == "Steam Big Picture");
+    CHECK((*apps)[1].id == "2");
+    CHECK((*apps)[2].title == "Fish & Chips"); // entity decoded
+    CHECK((*apps)[2].id == "3");
 }
 
-TEST_CASE("parseAppList tolerates malformed documents", "[moonlight][xml]") {
-    CHECK(parseAppList("").empty());
-    CHECK(parseAppList("<root status_code=\"200\"></root>").empty());
-    CHECK(parseAppList("<root status_code=\"400\"><App><AppTitle>x</AppTitle><ID>9</ID></App>"
-                       "</root>")
-              .empty());
-    // A truncated App block is skipped rather than crashing the parse.
-    CHECK(parseAppList("<root status_code=\"200\"><App><AppTitle>x</AppTitle>").empty());
+TEST_CASE("parseAppList and parseStatus reject malformed or truncated documents",
+          "[moonlight][xml][x13]") {
+    CHECK_FALSE(parseAppList("").has_value());
+    const auto emptyOk = parseAppList("<root status_code=\"200\"></root>");
+    REQUIRE(emptyOk.has_value());
+    CHECK(emptyOk->empty());
+    CHECK_FALSE(parseAppList("<root status_code=\"400\"><App><AppTitle>x</AppTitle><ID>9</ID></App>"
+                             "</root>")
+                    .has_value());
+    // Truncated mid-list XML must fail rather than returning a partial list.
+    CHECK_FALSE(
+        parseAppList("<root status_code=\"200\"><App><AppTitle>Ok</AppTitle><ID>1</ID></App>"
+                     "<App><AppTitle>Cut")
+            .has_value());
+    CHECK_FALSE(parseAppList("<root status_code=\"200\"><App><AppTitle>x</AppTitle>").has_value());
+    CHECK_FALSE(parseStatus("<root status_code=\"200\"><resume>1").has_value());
+    CHECK_FALSE(parseStatus("").has_value());
 }
 
 TEST_CASE("parseLaunch extracts the RTSP endpoint", "[moonlight][xml]") {
@@ -261,8 +271,9 @@ TEST_CASE("an endpoint that names no status_code is still read", "[moonlight][xm
     const auto apps = parseAppList("<root>"
                                    "<App><AppTitle>Desktop</AppTitle><ID>881448767</ID></App>"
                                    "</root>");
-    REQUIRE(apps.size() == 1);
-    CHECK(apps[0].id == "881448767");
+    REQUIRE(apps.has_value());
+    REQUIRE(apps->size() == 1);
+    CHECK((*apps)[0].id == "881448767");
     const auto info = parseServerInfo("<root><hostname>wolf</hostname>"
                                       "<PairStatus>1</PairStatus></root>");
     REQUIRE(info.has_value());
@@ -299,9 +310,10 @@ TEST_CASE("QXmlStreamReader handles CDATA, numeric entities, self-closing tags, 
         "<App><AppTitle>Assassin&#39;s Creed &#x27;Unity&#x27;</AppTitle><ID>8</ID></App>"
         "</root>";
     const auto apps = parseAppList(xml);
-    REQUIRE(apps.size() == 2U);
-    CHECK(apps[0].title == "Baldur's Gate 3 & Friends");
-    CHECK(apps[1].title == "Assassin's Creed 'Unity'");
+    REQUIRE(apps.has_value());
+    REQUIRE(apps->size() == 2U);
+    CHECK((*apps)[0].title == "Baldur's Gate 3 & Friends");
+    CHECK((*apps)[1].title == "Assassin's Creed 'Unity'");
 
     CHECK(tagValue("<root><empty/><hostname>ok</hostname></root>", "empty") == "");
     CHECK(tagValue("<root><empty/><hostname>ok</hostname></root>", "hostname") == "ok");

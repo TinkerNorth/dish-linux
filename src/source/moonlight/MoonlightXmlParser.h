@@ -22,7 +22,7 @@ std::optional<std::string> statusMessage(std::string_view xml);
 std::optional<Status> parseStatus(std::string_view xml);
 moonproto::HostVendor detectHostVendor(std::string_view xml, const ServerInfo& info);
 std::optional<ServerInfo> parseServerInfo(std::string_view xml);
-std::vector<AppEntry> parseAppList(std::string_view xml);
+std::optional<std::vector<AppEntry>> parseAppList(std::string_view xml);
 std::optional<LaunchResult> parseLaunch(std::string_view xml);
 bool pairedFlag(std::string_view xml);
 

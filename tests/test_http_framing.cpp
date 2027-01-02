@@ -242,7 +242,52 @@ TEST_CASE("conflicting Content-Length headers are rejected as malformed", "[http
     CHECK(parseHttpResponse("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Length: 5\r\n\r\nok",
                             true)
               .state == State::Malformed);
+    CHECK(parseHttpResponse("HTTP/1.1 200 OK\r\nContent-Length: \r\nContent-Length: 2\r\n\r\nok",
+                            true)
+              .state == State::Malformed);
     CHECK(parseHttpResponse("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Length: 2\r\n\r\nok",
                             true)
               .state == State::Complete);
+}
+
+TEST_CASE("header names follow RFC 9110 tchar and reject space before colon or obs-fold",
+          "[http][framing][x13]") {
+    const std::string_view bad[] = {
+        "HTTP/1.1 200 OK\r\n: value\r\nContent-Length: 0\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding : chunked\r\n\r\n0\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nContent-Length : 2\r\n\r\nok",
+        "HTTP/1.1 200 OK\r\nX-Foo: a\r\n continued: b\r\nContent-Length: 0\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nBad Name: 1\r\nContent-Length: 0\r\n\r\n",
+    };
+    for (const std::string_view msg : bad) {
+        INFO(msg);
+        CHECK(parseHttpResponse(msg, true).state == State::Malformed);
+    }
+}
+
+TEST_CASE("Transfer-Encoding accepts strictly a single chunked coding across all headers",
+          "[http][framing][x13]") {
+    const std::string_view bad[] = {
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\n\r\n0\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked, chunked\r\n\r\n0\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: boguschunked\r\n\r\n0\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\n\r\nhello",
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: \r\n\r\nhello",
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: gzip\r\n\r\n0\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: "
+        "chunked\r\n\r\n0\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: \r\n\r\n0\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\nTransfer-Encoding: "
+        "chunked\r\n\r\n0\r\n\r\n",
+    };
+    for (const std::string_view msg : bad) {
+        INFO(msg);
+        CHECK(parseHttpResponse(msg, true).state == State::Malformed);
+    }
+
+    const HttpParse ok =
+        parseHttpResponse("HTTP/1.1 200 OK\r\nTransfer-Encoding: CHUNKED\r\n\r\n2\r\nok\r\n0\r\n\r\n",
+                          false);
+    REQUIRE(ok.state == State::Complete);
+    CHECK(ok.response.body == "ok");
 }

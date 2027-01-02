@@ -360,7 +360,8 @@ class MoonlightManager : public QObject {
                         const QByteArray& body);
     void onAppListRefused(const QString& uuid, const QString& address, int status,
                           const std::optional<moonxml::Status>& refusal);
-    void onAppListRead(const QString& uuid, const QString& address, const std::string& xml);
+    void onAppListRead(const QString& uuid, const QString& address,
+                       const std::vector<moonxml::AppEntry>& entries);
     // The remembered pick is missing from a list the host answered with; such a pick is never
     // launched.
     bool pickRemoved(const repository::MoonlightHost& host) const;

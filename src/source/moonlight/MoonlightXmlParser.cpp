@@ -116,6 +116,7 @@ std::optional<Status> parseStatus(std::string_view xml) {
             reader.skipCurrentElement();
         }
     }
+    if (reader.hasError()) { return std::nullopt; }
     return status;
 }
 
@@ -217,12 +218,12 @@ std::optional<ServerInfo> parseServerInfo(std::string_view xml) {
     return info;
 }
 
-std::vector<AppEntry> parseAppList(std::string_view xml) {
-    std::vector<AppEntry> apps;
+std::optional<std::vector<AppEntry>> parseAppList(std::string_view xml) {
     QXmlStreamReader reader(toByteArray(xml));
-    if (!advanceToRoot(reader)) { return apps; }
-    if (rootStatusCode(reader).value_or(kDefaultOk) != 200) { return apps; }
+    if (!advanceToRoot(reader)) { return std::nullopt; }
+    if (rootStatusCode(reader).value_or(kDefaultOk) != 200) { return std::nullopt; }
 
+    std::vector<AppEntry> apps;
     while (reader.readNextStartElement()) {
         if (reader.name() != u"App") {
             reader.skipCurrentElement();
@@ -243,10 +244,10 @@ std::vector<AppEntry> parseAppList(std::string_view xml) {
                 entry.hdrSupported = parseSignedInt(val).value_or(0) != 0;
             }
         }
-        if (!reader.hasError() && hasTitle && !entry.id.empty()) {
-            apps.push_back(std::move(entry));
-        }
+        if (reader.hasError()) { return std::nullopt; }
+        if (hasTitle && !entry.id.empty()) { apps.push_back(std::move(entry)); }
     }
+    if (reader.hasError()) { return std::nullopt; }
     return apps;
 }
 

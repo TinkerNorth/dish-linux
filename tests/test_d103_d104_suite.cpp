@@ -504,7 +504,8 @@ TEST_CASE("X-13 AppArtCache rejects truncated PNG, JPEG, and BMP artwork",
     CHECK(cache.put(QStringLiteral("pc1"), QStringLiteral("png-ok"), QStringLiteral("cover"),
                     fullPng, QStringLiteral("e-png-ok")));
 
-    // 2. Truncated JPEG (missing FFD9 EOI, which libjpeg otherwise decodes partially) is rejected.
+    // 2. Truncated JPEG (missing FFD9 EOI, which libjpeg otherwise decodes partially) is rejected,
+    //    while a valid JPEG carrying trailing padding bytes after EOI is accepted.
     QByteArray fullJpeg;
     {
         QImage img(48, 48, QImage::Format_RGB32);
@@ -521,6 +522,10 @@ TEST_CASE("X-13 AppArtCache rejects truncated PNG, JPEG, and BMP artwork",
                                    QStringLiteral("cover")));
     CHECK(cache.put(QStringLiteral("pc1"), QStringLiteral("jpg-ok"), QStringLiteral("cover"),
                     fullJpeg, QStringLiteral("e-jpg-ok")));
+    QByteArray paddedJpeg = fullJpeg;
+    paddedJpeg.append(QByteArray("\x00\x00\n", 3));
+    CHECK(cache.put(QStringLiteral("pc1"), QStringLiteral("jpg-pad"), QStringLiteral("cover"),
+                    paddedJpeg, QStringLiteral("e-jpg-pad")));
 
     // 3. Truncated BMP (shorter than declared bfSize) is rejected.
     QByteArray fullBmp;
@@ -537,6 +542,51 @@ TEST_CASE("X-13 AppArtCache rejects truncated PNG, JPEG, and BMP artwork",
                           truncatedBmp, QStringLiteral("e-bmp")));
     CHECK_FALSE(cache.hasCachedArt(QStringLiteral("pc1"), QStringLiteral("bmp-cut"),
                                    QStringLiteral("cover")));
+
+    // 4. Truncated GIF whose cut lands on 0x3B inside an LZW sub-block must be rejected, while a
+    //    complete GIF89a (even with trailing padding after 0x3B) passes structural validation.
+    const unsigned char kValidGifRaw[] = {
+        'G',  'I',  'F',  '8',  '9',  'a', // signature
+        0x01, 0x00, 0x01, 0x00,            // 1x1
+        0x80, 0x00, 0x00,                  // GCT (2 colors)
+        0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF,// 2 RGB entries
+        0x2C, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, // image descriptor
+        0x02, 0x02, 0x44, 0x01, 0x00,                               // LZW min=2, sub-block, end
+        0x3B                                                        // trailer
+    };
+    const QByteArray validGif(reinterpret_cast<const char*>(kValidGifRaw),
+                              static_cast<qsizetype>(sizeof(kValidGifRaw)));
+    QByteArray gifCutOn3B = validGif.left(31); // mid-LZW sub-block declaring 2 bytes
+    gifCutOn3B.append(static_cast<char>(0x3B)); // lands on 0x3B inside sub-block payload!
+    CHECK_FALSE(cache.put(QStringLiteral("pc1"), QStringLiteral("gif-cut3b"),
+                          QStringLiteral("cover"), gifCutOn3B, QStringLiteral("e-gif-cut")));
+    if (QImageReader::supportedImageFormats().contains("gif")) {
+        QByteArray paddedGif = validGif;
+        paddedGif.append(QByteArray("\x00\x00", 2));
+        CHECK(cache.put(QStringLiteral("pc1"), QStringLiteral("gif-ok"), QStringLiteral("cover"),
+                        paddedGif, QStringLiteral("e-gif-ok")));
+    }
+
+    // 5. Truncated ICO (directory claims full PNG payload, buffer cut short) is rejected.
+    QByteArray icoWithPng;
+    icoWithPng.append(QByteArray("\x00\x00\x01\x00\x01\x00", 6)); // ICONDIR: type=1, count=1
+    icoWithPng.append(QByteArray("\x20\x20\x00\x00\x01\x00\x20\x00", 8)); // 32x32, 32bpp
+    const auto pngSz = static_cast<std::uint32_t>(fullPng.size());
+    const std::uint32_t pngOff = 22U;
+    for (int s = 0; s < 32; s += 8) { icoWithPng.append(static_cast<char>((pngSz >> s) & 0xFFU)); }
+    for (int s = 0; s < 32; s += 8) { icoWithPng.append(static_cast<char>((pngOff >> s) & 0xFFU)); }
+    icoWithPng.append(fullPng);
+    const QByteArray truncatedIco = icoWithPng.left(icoWithPng.size() - 10);
+    CHECK_FALSE(cache.put(QStringLiteral("pc1"), QStringLiteral("ico-cut"), QStringLiteral("cover"),
+                          truncatedIco, QStringLiteral("e-ico-cut")));
+
+    // 6. WebP with 32-bit-overflowing RIFF length (0xFFFFFFFC) is rejected without wraparound.
+    const unsigned char kBadWebpRaw[] = {'R',  'I',  'F',  'F',  0xFC, 0xFF, 0xFF, 0xFF,
+                                         'W',  'E',  'B',  'P',  'V',  'P',  '8',  ' '};
+    const QByteArray badWebp(reinterpret_cast<const char*>(kBadWebpRaw),
+                             static_cast<qsizetype>(sizeof(kBadWebpRaw)));
+    CHECK_FALSE(cache.put(QStringLiteral("pc1"), QStringLiteral("webp-wrap"),
+                          QStringLiteral("cover"), badWebp, QStringLiteral("e-webp")));
 }
 
 TEST_CASE("D-104 ScreenAppDto parses rich additive metadata, nested art variants, and legacy "
@@ -613,12 +663,13 @@ TEST_CASE("D-104 ScreenAppDto parses rich additive metadata, nested art variants
         "<App><IsHdrSupported>0</IsHdrSupported><AppTitle>Desktop</AppTitle><ID>102</ID></App>"
         "</root>";
     const auto parsed = dish::moonxml::parseAppList(appListXml);
-    REQUIRE(parsed.size() == 2U);
-    CHECK(parsed[0].title == "Cyberpunk 2077");
-    CHECK(parsed[0].id == "101");
-    CHECK(parsed[0].hdrSupported);
-    CHECK(parsed[1].title == "Desktop");
-    CHECK_FALSE(parsed[1].hdrSupported);
+    REQUIRE(parsed.has_value());
+    REQUIRE(parsed->size() == 2U);
+    CHECK((*parsed)[0].title == "Cyberpunk 2077");
+    CHECK((*parsed)[0].id == "101");
+    CHECK((*parsed)[0].hdrSupported);
+    CHECK((*parsed)[1].title == "Desktop");
+    CHECK_FALSE((*parsed)[1].hdrSupported);
 }
 
 TEST_CASE(

@@ -58,52 +58,197 @@ QSize computeTargetDecodeSize(const QSize& orig, const QSize& requested) {
     return orig.scaled(reqW, reqH, Qt::KeepAspectRatioByExpanding);
 }
 
-bool hasCompletePngStream(const QByteArray& bytes) {
+bool hasCompletePngBytes(const std::uint8_t* raw, std::size_t size) {
     static constexpr std::array<unsigned char, 8> kPngSig = {0x89U, 0x50U, 0x4EU, 0x47U,
                                                              0x0DU, 0x0AU, 0x1AU, 0x0AU};
-    const auto size = static_cast<std::size_t>(bytes.size());
     if (size < kPngSig.size() + 12U) { return false; }
-    const auto* raw = reinterpret_cast<const std::uint8_t*>(bytes.constData());
     if (!std::equal(kPngSig.begin(), kPngSig.end(), raw)) { return false; }
 
+    bool sawIhdr = false;
+    bool sawIdat = false;
     std::size_t pos = kPngSig.size();
     while (pos + 12U <= size) {
         const std::uint32_t chunkLen = bits::loadBe32(raw + pos);
-        const std::size_t next = pos + 12U + static_cast<std::size_t>(chunkLen);
-        if (next < pos + 12U || next > size) { return false; }
+        const std::uint64_t next64 =
+            static_cast<std::uint64_t>(pos) + 12ULL + static_cast<std::uint64_t>(chunkLen);
+        if (next64 > static_cast<std::uint64_t>(size)) { return false; }
+        const bool isIhdr = raw[pos + 4U] == 'I' && raw[pos + 5U] == 'H' && raw[pos + 6U] == 'D' &&
+                            raw[pos + 7U] == 'R';
+        const bool isIdat = raw[pos + 4U] == 'I' && raw[pos + 5U] == 'D' && raw[pos + 6U] == 'A' &&
+                            raw[pos + 7U] == 'T';
         const bool isIend = raw[pos + 4U] == 'I' && raw[pos + 5U] == 'E' && raw[pos + 6U] == 'N' &&
                             raw[pos + 7U] == 'D';
-        if (isIend) { return chunkLen == 0U; }
-        pos = next;
+        if (pos == kPngSig.size()) {
+            if (!isIhdr || chunkLen != 13U) { return false; }
+            sawIhdr = true;
+        }
+        if (isIdat) { sawIdat = true; }
+        if (isIend) { return sawIhdr && sawIdat && chunkLen == 0U; }
+        pos = static_cast<std::size_t>(next64);
     }
     return false;
+}
+
+bool hasCompleteJpegBytes(const std::uint8_t* raw, std::size_t size) {
+    // Walk JPEG segments (SOI -> segments -> SOS entropy scan skipping FF 00 stuffing and RST
+    // markers -> EOI FF D9). Tolerates trailing padding/MPF bytes after EOI while rejecting
+    // truncated scans that libjpeg would otherwise decode partially with grey bottom rows.
+    if (size < 4U || raw[0] != 0xFFU || raw[1] != 0xD8U) { return false; }
+    bool sawSos = false;
+    std::size_t pos = 2U;
+    while (pos < size) {
+        if (raw[pos] != 0xFFU) { return false; }
+        while (pos < size && raw[pos] == 0xFFU) { ++pos; }
+        if (pos >= size) { return false; }
+        const std::uint8_t marker = raw[pos++];
+        if (marker == 0xD9U) { return sawSos; }
+        if (marker == 0xD8U) { return false; } // unexpected nested SOI
+        if (marker == 0x01U || (marker >= 0xD0U && marker <= 0xD7U)) { continue; }
+        if (pos + 2U > size) { return false; }
+        const std::uint16_t segLen = bits::loadBe16(raw + pos);
+        if (segLen < 2U || static_cast<std::uint64_t>(pos) + segLen > size) { return false; }
+        pos += segLen;
+        if (marker == 0xDAU) {
+            sawSos = true;
+            // Scan entropy-coded data until the next non-stuffed, non-RST marker.
+            bool foundNextMarker = false;
+            while (pos < size) {
+                if (raw[pos] != 0xFFU) {
+                    ++pos;
+                    continue;
+                }
+                const std::size_t markerStart = pos;
+                while (pos < size && raw[pos] == 0xFFU) { ++pos; }
+                if (pos >= size) { return false; }
+                const std::uint8_t next = raw[pos];
+                if (next == 0x00U || (next >= 0xD0U && next <= 0xD7U)) {
+                    ++pos;
+                    continue;
+                }
+                if (next == 0xD9U) { return true; }
+                pos = markerStart;
+                foundNextMarker = true;
+                break;
+            }
+            if (!foundNextMarker) { return false; }
+        }
+    }
+    return false;
+}
+
+bool skipGifSubBlocks(const std::uint8_t* raw, std::size_t size, std::size_t& pos) {
+    while (pos < size) {
+        const std::uint8_t blockLen = raw[pos++];
+        if (blockLen == 0U) { return true; }
+        if (static_cast<std::size_t>(blockLen) > size - pos) { return false; }
+        pos += blockLen;
+    }
+    return false;
+}
+
+bool hasCompleteGifBytes(const std::uint8_t* raw, std::size_t size) {
+    if (size < 13U) { return false; }
+    const bool isGif87 = raw[0] == 'G' && raw[1] == 'I' && raw[2] == 'F' && raw[3] == '8' &&
+                         raw[4] == '7' && raw[5] == 'a';
+    const bool isGif89 = raw[0] == 'G' && raw[1] == 'I' && raw[2] == 'F' && raw[3] == '8' &&
+                         raw[4] == '9' && raw[5] == 'a';
+    if (!isGif87 && !isGif89) { return false; }
+
+    std::size_t pos = 13U;
+    if ((raw[10] & 0x80U) != 0U) {
+        const std::size_t gctSize = 3U * (std::size_t{1U} << ((raw[10] & 0x07U) + 1U));
+        if (gctSize > size - pos) { return false; }
+        pos += gctSize;
+    }
+
+    bool sawImage = false;
+    while (pos < size) {
+        const std::uint8_t introducer = raw[pos++];
+        if (introducer == 0x3BU) { return sawImage; }
+        if (introducer == 0x2CU) {
+            if (9U > size - pos) { return false; }
+            const std::uint8_t packed = raw[pos + 8U];
+            pos += 9U;
+            if ((packed & 0x80U) != 0U) {
+                const std::size_t lctSize = 3U * (std::size_t{1U} << ((packed & 0x07U) + 1U));
+                if (lctSize > size - pos) { return false; }
+                pos += lctSize;
+            }
+            if (pos >= size) { return false; }
+            ++pos; // LZW minimum code size
+            if (!skipGifSubBlocks(raw, size, pos)) { return false; }
+            sawImage = true;
+            continue;
+        }
+        if (introducer == 0x21U) {
+            if (pos >= size) { return false; }
+            ++pos; // extension label
+            if (!skipGifSubBlocks(raw, size, pos)) { return false; }
+            continue;
+        }
+        return false;
+    }
+    return false;
+}
+
+bool hasCompleteWebpBytes(const std::uint8_t* raw, std::size_t size) {
+    if (size < 12U) { return false; }
+    const bool isRiffWebp = raw[0] == 'R' && raw[1] == 'I' && raw[2] == 'F' && raw[3] == 'F' &&
+                            raw[8] == 'W' && raw[9] == 'E' && raw[10] == 'B' && raw[11] == 'P';
+    if (!isRiffWebp) { return false; }
+    const std::uint32_t riffLen = bits::loadLe32(raw + 4U);
+    return riffLen >= 4U && static_cast<std::uint64_t>(size) >= 8ULL + riffLen;
+}
+
+bool hasCompleteBmpBytes(const std::uint8_t* raw, std::size_t size) {
+    if (size < 26U || raw[0] != 'B' || raw[1] != 'M') { return false; }
+    const std::uint32_t fileSize = bits::loadLe32(raw + 2U);
+    const std::uint32_t pixelOffset = bits::loadLe32(raw + 10U);
+    const std::uint32_t dibSize = bits::loadLe32(raw + 14U);
+    if (dibSize < 12U) { return false; }
+    const std::uint64_t headerEnd = 14ULL + static_cast<std::uint64_t>(dibSize);
+    return static_cast<std::uint64_t>(fileSize) >= headerEnd &&
+           static_cast<std::uint64_t>(pixelOffset) >= headerEnd &&
+           static_cast<std::uint64_t>(pixelOffset) <= static_cast<std::uint64_t>(fileSize) &&
+           static_cast<std::uint64_t>(size) >= static_cast<std::uint64_t>(fileSize);
+}
+
+bool hasCompleteIcoBytes(const std::uint8_t* raw, std::size_t size) {
+    if (size < 6U) { return false; }
+    const std::uint16_t reserved = bits::loadLe16(raw);
+    const std::uint16_t type = bits::loadLe16(raw + 2U);
+    const std::uint16_t count = bits::loadLe16(raw + 4U);
+    if (reserved != 0U || (type != 1U && type != 2U) || count == 0U) { return false; }
+    const std::uint64_t dirEnd = 6ULL + (static_cast<std::uint64_t>(count) * 16ULL);
+    if (dirEnd > static_cast<std::uint64_t>(size)) { return false; }
+
+    for (std::uint16_t i = 0U; i < count; ++i) {
+        const std::size_t entryPos = 6U + (static_cast<std::size_t>(i) * 16U);
+        const std::uint32_t imgBytes = bits::loadLe32(raw + entryPos + 8U);
+        const std::uint32_t imgOffset = bits::loadLe32(raw + entryPos + 12U);
+        if (imgBytes == 0U || static_cast<std::uint64_t>(imgOffset) < dirEnd) { return false; }
+        const std::uint64_t entryEnd =
+            static_cast<std::uint64_t>(imgOffset) + static_cast<std::uint64_t>(imgBytes);
+        if (entryEnd > static_cast<std::uint64_t>(size)) { return false; }
+        const std::uint8_t* payload = raw + imgOffset;
+        if (imgBytes >= 8U && payload[0] == 0x89U && payload[1] == 0x50U && payload[2] == 0x4EU &&
+            payload[3] == 0x47U) {
+            if (!hasCompletePngBytes(payload, imgBytes)) { return false; }
+        }
+    }
+    return true;
 }
 
 bool hasCompleteContainer(const QByteArray& format, const QByteArray& bytes) {
     const auto size = static_cast<std::size_t>(bytes.size());
     const auto* raw = reinterpret_cast<const std::uint8_t*>(bytes.constData());
-    if (format == "png") { return hasCompletePngStream(bytes); }
-    if (format == "jpeg") {
-        // libjpeg tolerates truncated scans and outputs grey bottom rows without error; require
-        // both SOI (FFD8) and EOI (FFD9) markers so half-received covers never cache as complete.
-        return size >= 4U && raw[0] == 0xFFU && raw[1] == 0xD8U && raw[size - 2U] == 0xFFU &&
-               raw[size - 1U] == 0xD9U;
-    }
-    if (format == "webp") {
-        if (size < 12U) { return false; }
-        const bool isRiffWebp = raw[0] == 'R' && raw[1] == 'I' && raw[2] == 'F' && raw[3] == 'F' &&
-                                raw[8] == 'W' && raw[9] == 'E' && raw[10] == 'B' && raw[11] == 'P';
-        if (!isRiffWebp) { return false; }
-        const std::uint32_t riffLen = bits::loadLe32(raw + 4U);
-        return riffLen >= 4U && size >= 8U + static_cast<std::size_t>(riffLen);
-    }
-    if (format == "gif") { return size >= 7U && raw[size - 1U] == 0x3BU; }
-    if (format == "bmp") {
-        if (size < 14U || raw[0] != 'B' || raw[1] != 'M') { return false; }
-        const std::uint32_t fileSize = bits::loadLe32(raw + 2U);
-        return fileSize >= 14U && size >= static_cast<std::size_t>(fileSize);
-    }
-    return format == "ico";
+    if (format == "png") { return hasCompletePngBytes(raw, size); }
+    if (format == "jpeg") { return hasCompleteJpegBytes(raw, size); }
+    if (format == "webp") { return hasCompleteWebpBytes(raw, size); }
+    if (format == "gif") { return hasCompleteGifBytes(raw, size); }
+    if (format == "bmp") { return hasCompleteBmpBytes(raw, size); }
+    if (format == "ico") { return hasCompleteIcoBytes(raw, size); }
+    return false;
 }
 
 QByteArray supportedArtworkFormat(const QByteArray& bytes) {
