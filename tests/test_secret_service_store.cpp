@@ -305,6 +305,7 @@ class ServiceThread final : public QThread {
         : address_(std::move(address)), connName_(std::move(connName)) {}
 
     bool startAndWaitReady() {
+        started_ = true;
         start();
         return ready_.get_future().get();
     }
@@ -320,10 +321,13 @@ class ServiceThread final : public QThread {
     }
 
     void stopAndJoin() {
-        if (isRunning()) {
-            quit();
-            wait();
-        }
+        if (!started_) { return; }
+        quit();
+        // QThread::wait() lives in uninstrumented libQt6Core; synchronize explicitly
+        // with the final instruction of run() before deleting ServiceThread.
+        done_.get_future().wait();
+        wait();
+        started_ = false;
     }
 
   protected:
@@ -344,12 +348,15 @@ class ServiceThread final : public QThread {
         }
         bus = QDBusConnection(QString());
         QDBusConnection::disconnectFromBus(connName_);
+        done_.set_value();
     }
 
   private:
     QString address_;
     QString connName_;
+    bool started_ = false;
     std::promise<bool> ready_;
+    std::promise<void> done_;
     std::atomic<FakeSecretService*> service_{nullptr};
 };
 
