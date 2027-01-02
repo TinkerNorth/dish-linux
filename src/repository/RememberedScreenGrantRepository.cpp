@@ -12,8 +12,8 @@
 namespace dish::repository {
 
 RememberedScreenGrantRepository::RememberedScreenGrantRepository(
-    std::shared_ptr<QSettings> settings)
-    : settings_(settings ? std::move(settings) : makeSettings()) {}
+    std::shared_ptr<QSettings> settings, bool mixedStanding)
+    : settings_(settings ? std::move(settings) : makeSettings()), mixedStanding_(mixedStanding) {}
 
 std::optional<QMap<QString, models::RememberedScreenGrant>>
 RememberedScreenGrantRepository::readEntries() const {
@@ -39,6 +39,7 @@ void RememberedScreenGrantRepository::writeEntries(
 
 std::optional<models::RememberedScreenGrant>
 RememberedScreenGrantRepository::get(const QString& id) const {
+    if (mixedStanding_) { return std::nullopt; }
     std::lock_guard<std::mutex> lock(mutex_);
     const auto entries = readEntries();
     if (!entries.has_value()) { return std::nullopt; }
@@ -48,6 +49,7 @@ RememberedScreenGrantRepository::get(const QString& id) const {
 }
 
 std::vector<models::RememberedScreenGrant> RememberedScreenGrantRepository::all() const {
+    if (mixedStanding_) { return {}; }
     std::lock_guard<std::mutex> lock(mutex_);
     const auto entries = readEntries();
     if (!entries.has_value()) { return {}; }
@@ -59,7 +61,7 @@ std::vector<models::RememberedScreenGrant> RememberedScreenGrantRepository::all(
 
 void RememberedScreenGrantRepository::put(const QString& id,
                                           const models::RememberedScreenGrant& value) {
-    if (id.isEmpty()) { return; }
+    if (mixedStanding_ || id.isEmpty()) { return; }
     std::lock_guard<std::mutex> lock(mutex_);
     auto entries = readEntries();
     if (!entries.has_value()) { return; }
@@ -73,6 +75,7 @@ void RememberedScreenGrantRepository::put(const QString& id,
 }
 
 void RememberedScreenGrantRepository::remove(const QString& id) {
+    if (mixedStanding_) { return; }
     std::lock_guard<std::mutex> lock(mutex_);
     auto entries = readEntries();
     if (!entries.has_value()) { return; }
@@ -80,6 +83,7 @@ void RememberedScreenGrantRepository::remove(const QString& id) {
 }
 
 void RememberedScreenGrantRepository::clear() {
+    if (mixedStanding_) { return; }
     std::lock_guard<std::mutex> lock(mutex_);
     settings_->remove(QLatin1String(keys::kScreenGrantsKey));
     settings_->sync();

@@ -924,23 +924,204 @@ INSTALL_IDENTITY_KEY_OWNERS = frozenset(
     }
 )
 INSTALL_IDENTITY_KEYS = frozenset({"deviceId", "device_id", "install_machine_anchor"})
+INSTALL_IDENTITY_EXACT_KEYS = frozenset({"install_machine_anchor", "device_id"})
 _INSTALL_IDENTITY_SYMBOL_RE = re.compile(r"\b(kDeviceIdKey|kInstallAnchorKey)\b")
-_INSTALL_IDENTITY_LITERAL_RE = re.compile(r'"(install_machine_anchor|device_id)"')
 MACHINE_ID_FILE_OWNERS = frozenset(
     {
         "src/source/system/LinuxMachineAnchor.h",
         "src/source/system/LinuxMachineAnchor.cpp",
     }
 )
-LINUX_MACHINE_ANCHOR_USERS = frozenset(
+MACHINE_ID_EXACT_PATHS = frozenset({"/etc/machine-id", "/var/lib/dbus/machine-id"})
+LINUX_MACHINE_ANCHOR_OWNERS = frozenset(
     {
         "src/source/system/LinuxMachineAnchor.h",
         "src/source/system/LinuxMachineAnchor.cpp",
-        "src/app/AppModel.cpp",
     }
 )
-_MACHINE_ID_PATH_RE = re.compile(r'"(/etc/machine-id|/var/lib/dbus/machine-id)"')
+LINUX_MACHINE_ANCHOR_COMPOSITION_ROOT = "src/app/AppModel.cpp"
 _LINUX_MACHINE_ANCHOR_RE = re.compile(r"\bLinuxMachineAnchor\b")
+_LINUX_MACHINE_ANCHOR_INCLUDE_RE = re.compile(
+    r'^\s*#\s*include\s*"source/system/LinuxMachineAnchor\.h"\s*$'
+)
+_APP_MODEL_OF_THIS_PC_RE = re.compile(r"\bAppModel::Surroundings::ofThisPc\s*\(\s*\)\s*\{")
+_QSETTINGS_OR_FACTORY_RE = re.compile(r"\b(?:QSettings|makeSettings)\b")
+_QT_STR_WRAPPER_PREFIX = (
+    r"(?:(?:QStringLiteral|QLatin1StringView|QLatin1String|"
+    r"QString::fromLatin1|QString::fromUtf8|QString::fromStdString|"
+    r"QString|QAnyStringView|std::string_view|std::string)\s*\(\s*)?"
+)
+_DEVICE_ID_QSETTINGS_CALL_PREFIX_RE = re.compile(
+    r"(?:\.|->)\s*(?:value|setValue|remove|contains|beginGroup)\s*\(\s*"
+    + _QT_STR_WRAPPER_PREFIX
+    + r"$",
+    re.DOTALL,
+)
+_DEVICE_ID_CONST_DECL_PREFIX_RE = re.compile(
+    r"(?:constexpr|const|static)\b[^;{}]*\b[A-Za-z_]\w*\s*(?:=|\{)\s*"
+    + _QT_STR_WRAPPER_PREFIX
+    + r"$",
+    re.DOTALL,
+)
+_RAW_DELIM_INVALID = frozenset("()\\ \t\r\n\v\f")
+
+
+def _match_raw_string_prefix_at(text: str, pos: int) -> tuple[int, str] | None:
+    """If `text[pos:]` begins a C++11 raw string literal (`R"d(...)d"`, `LR"..."`, `u8R"..."`,
+    etc.), return `(content_start, delimiter)`."""
+    n = len(text)
+    r_pos = pos
+    ch = text[pos]
+    if ch == "R":
+        if pos > 0 and (text[pos - 1].isalnum() or text[pos - 1] == "_"):
+            return None
+    elif ch in ("u", "U", "L"):
+        if pos > 0 and (text[pos - 1].isalnum() or text[pos - 1] == "_"):
+            return None
+        if ch == "u" and pos + 2 < n and text[pos + 1] == "8" and text[pos + 2] == "R":
+            r_pos = pos + 2
+        elif pos + 1 < n and text[pos + 1] == "R":
+            r_pos = pos + 1
+        else:
+            return None
+    else:
+        return None
+
+    if r_pos + 1 >= n or text[r_pos + 1] != '"':
+        return None
+    j = r_pos + 2
+    delim_chars: list[str] = []
+    while j < n and text[j] != "(":
+        if text[j] in _RAW_DELIM_INVALID or len(delim_chars) > 16:
+            return None
+        delim_chars.append(text[j])
+        j += 1
+    if j >= n or text[j] != "(":
+        return None
+    return (j + 1, "".join(delim_chars))
+
+
+def _iter_cpp_string_literals(cleaned: str):
+    """Yield `(start, end, raw_token, decoded_value)` for every C++ string literal in
+    comment-stripped source text, covering normal (`"..."`, `L"..."`, `u"..."`, `U"..."`,
+    `u8"..."`), C++11 raw (`R"d(...)d"`, `LR"..."`, `u8R"..."`), AND adjacent string-literal
+    concatenation across whitespace/newlines (translation phase 6)."""
+    tokens: list[tuple[int, int, str, str]] = []
+    i, n = 0, len(cleaned)
+    while i < n:
+        ch = cleaned[i]
+        # Skip char literals while preserving C++14 digit separators like 15'000.
+        if ch == "'":
+            if (
+                i > 0
+                and i + 1 < n
+                and cleaned[i - 1] in HEX_DIGIT_CHARS
+                and cleaned[i + 1] in HEX_DIGIT_CHARS
+            ):
+                i += 1
+                continue
+            i += 1
+            while i < n and cleaned[i] != "'":
+                if cleaned[i] == "\\" and i + 1 < n:
+                    i += 2
+                else:
+                    i += 1
+            if i < n:
+                i += 1
+            continue
+
+        # C++11 raw string literals first (R, LR, uR, UR, u8R).
+        if ch in ("R", "u", "U", "L"):
+            raw_match = _match_raw_string_prefix_at(cleaned, i)
+            if raw_match is not None:
+                content_start, delim = raw_match
+                closing = f"){delim}\""
+                end_idx = cleaned.find(closing, content_start)
+                if end_idx == -1:
+                    tokens.append((i, n, cleaned[i:n], cleaned[content_start:n]))
+                    break
+                stop = end_idx + len(closing)
+                tokens.append((i, stop, cleaned[i:stop], cleaned[content_start:end_idx]))
+                i = stop
+                continue
+
+        # Normal string literals ("...", L"...", u"...", U"...", u8"...").
+        start = i
+        quote_pos = -1
+        if ch == '"':
+            quote_pos = i
+        elif ch in ("L", "u", "U") and (
+            i == 0 or not (cleaned[i - 1].isalnum() or cleaned[i - 1] == "_")
+        ):
+            if ch == "u" and i + 2 < n and cleaned[i + 1] == "8" and cleaned[i + 2] == '"':
+                quote_pos = i + 2
+            elif i + 1 < n and cleaned[i + 1] == '"':
+                quote_pos = i + 1
+
+        if quote_pos != -1:
+            j = quote_pos + 1
+            decoded_chars: list[str] = []
+            while j < n and cleaned[j] != '"':
+                if cleaned[j] == "\\" and j + 1 < n:
+                    nxt = cleaned[j + 1]
+                    if nxt in ("\\", '"', "'"):
+                        decoded_chars.append(nxt)
+                    else:
+                        decoded_chars.append("\\")
+                        decoded_chars.append(nxt)
+                    j += 2
+                else:
+                    decoded_chars.append(cleaned[j])
+                    j += 1
+            stop = j + 1 if j < n else n
+            tokens.append((start, stop, cleaned[start:stop], "".join(decoded_chars)))
+            i = stop
+            continue
+
+        i += 1
+
+    # Merge adjacent string literals separated only by whitespace/newlines.
+    idx = 0
+    while idx < len(tokens):
+        first_start, last_end, _raw, first_dec = tokens[idx]
+        parts = [first_dec]
+        j = idx + 1
+        while j < len(tokens) and cleaned[last_end : tokens[j][0]].strip() == "":
+            last_end = tokens[j][1]
+            parts.append(tokens[j][3])
+            j += 1
+        yield (first_start, last_end, cleaned[first_start:last_end], "".join(parts))
+        idx = j
+
+
+def _companion_uses_qsettings(p: Path) -> bool:
+    """Check sibling header/source files for QSettings / makeSettings references."""
+    if p.suffix == ".cpp":
+        candidates = (p.with_suffix(".h"), p.with_suffix(".hpp"))
+    elif p.suffix in {".h", ".hpp"}:
+        candidates = (p.with_suffix(".cpp"),)
+    else:
+        return False
+    for sib in candidates:
+        if sib.is_file():
+            sib_code = "\n".join(strip_comments_and_strings(sib.read_text("utf-8", errors="replace")))
+            if _QSETTINGS_OR_FACTORY_RE.search(sib_code):
+                return True
+    return False
+
+
+def _app_model_of_this_pc_line_range(code_only: str) -> tuple[int, int] | None:
+    """Return inclusive 1-based (start_line, end_line) for AppModel::Surroundings::ofThisPc()."""
+    m = _APP_MODEL_OF_THIS_PC_RE.search(code_only)
+    if m is None:
+        return None
+    open_brace = m.end() - 1
+    body = _extract_balanced_brace_body(code_only, open_brace)
+    if body is None:
+        return None
+    start_line = code_only.count("\n", 0, m.start()) + 1
+    end_line = code_only.count("\n", 0, open_brace + 1 + len(body)) + 1
+    return (start_line, end_line)
 
 
 def install_identity_single_owner(root: Path) -> list[str]:
@@ -951,52 +1132,103 @@ def install_identity_single_owner(root: Path) -> list[str]:
         return []
 
     errors: list[str] = []
-    seen_qsettings: set[tuple[str, int, str]] = set()
+    reported: set[tuple[str, int, str]] = set()
+
+    def report(rel: str, lineno: int, tag: str, msg: str) -> None:
+        sig = (rel, lineno, tag)
+        if sig not in reported:
+            reported.add(sig)
+            errors.append(msg)
+
     for rel, lineno, key in discover_settings_keys(root):
         if key in INSTALL_IDENTITY_KEYS and rel not in INSTALL_IDENTITY_KEY_OWNERS:
-            seen_qsettings.add((rel, lineno, key))
-            errors.append(
+            report(
+                rel,
+                lineno,
+                f"key:{key}",
                 f"[ARCH-12] {rel}:{lineno}: install-identity key '{key}' may only be accessed "
-                "in src/repository/InstallIdentity.{h,cpp}"
+                "in src/repository/InstallIdentity.{h,cpp}",
             )
 
     for p in sorted(src.rglob("*")):
         if not p.is_file() or p.suffix not in {".h", ".hpp", ".cpp", ".c"}:
             continue
         rel = str(p.relative_to(root)).replace("\\", "/")
-        stripped = strip_comments_only(p.read_text("utf-8", errors="replace"))
-        for lineno, line in enumerate(stripped.splitlines(), 1):
+        raw = p.read_text("utf-8", errors="replace")
+        cleaned = strip_comments_only(raw)
+        code_only = "\n".join(strip_comments_and_strings(raw))
+        uses_qsettings = bool(_QSETTINGS_OR_FACTORY_RE.search(code_only)) or _companion_uses_qsettings(
+            p
+        )
+
+        if rel not in INSTALL_IDENTITY_KEY_OWNERS:
+            for m in _INSTALL_IDENTITY_SYMBOL_RE.finditer(code_only):
+                sym = m.group(1)
+                lineno = code_only.count("\n", 0, m.start()) + 1
+                key_name = "deviceId" if sym == "kDeviceIdKey" else "install_machine_anchor"
+                report(
+                    rel,
+                    lineno,
+                    f"key:{key_name}",
+                    f"[ARCH-12] {rel}:{lineno}: install-identity key constant '{sym}' may "
+                    "only be referenced in src/repository/InstallIdentity.{h,cpp}",
+                )
+
+        for start, _end, raw_tok, decoded in _iter_cpp_string_literals(cleaned):
+            lineno = cleaned.count("\n", 0, start) + 1
             if rel not in INSTALL_IDENTITY_KEY_OWNERS:
-                for m in _INSTALL_IDENTITY_SYMBOL_RE.finditer(line):
-                    sym = m.group(1)
-                    if (rel, lineno, "deviceId") in seen_qsettings or (
+                if decoded in INSTALL_IDENTITY_EXACT_KEYS:
+                    report(
                         rel,
                         lineno,
-                        "install_machine_anchor",
-                    ) in seen_qsettings:
+                        f"key:{decoded}",
+                        f"[ARCH-12] {rel}:{lineno}: install-identity key literal {raw_tok} may "
+                        "only be referenced in src/repository/InstallIdentity.{h,cpp}",
+                    )
+                elif decoded == "deviceId":
+                    prefix = cleaned[max(0, start - 256) : start]
+                    if (
+                        uses_qsettings
+                        or _DEVICE_ID_QSETTINGS_CALL_PREFIX_RE.search(prefix)
+                        or _DEVICE_ID_CONST_DECL_PREFIX_RE.search(prefix)
+                    ):
+                        report(
+                            rel,
+                            lineno,
+                            "key:deviceId",
+                            f"[ARCH-12] {rel}:{lineno}: persisted 'deviceId' key literal "
+                            f"{raw_tok} may only live in src/repository/InstallIdentity.{{h,cpp}}",
+                        )
+            if rel not in MACHINE_ID_FILE_OWNERS and decoded in MACHINE_ID_EXACT_PATHS:
+                report(
+                    rel,
+                    lineno,
+                    f"machine_id:{decoded}",
+                    f"[ARCH-12] {rel}:{lineno}: machine-id path {raw_tok} may only "
+                    "be read in src/source/system/LinuxMachineAnchor.{h,cpp}",
+                )
+
+        if rel not in LINUX_MACHINE_ANCHOR_OWNERS:
+            allowed_range = (
+                _app_model_of_this_pc_line_range(code_only)
+                if rel == LINUX_MACHINE_ANCHOR_COMPOSITION_ROOT
+                else None
+            )
+            cleaned_lines = cleaned.splitlines()
+            for m in _LINUX_MACHINE_ANCHOR_RE.finditer(code_only):
+                lineno = code_only.count("\n", 0, m.start()) + 1
+                if rel == LINUX_MACHINE_ANCHOR_COMPOSITION_ROOT:
+                    raw_line = cleaned_lines[lineno - 1] if lineno - 1 < len(cleaned_lines) else ""
+                    if _LINUX_MACHINE_ANCHOR_INCLUDE_RE.match(raw_line):
                         continue
-                    errors.append(
-                        f"[ARCH-12] {rel}:{lineno}: install-identity key constant '{sym}' may "
-                        "only be referenced in src/repository/InstallIdentity.{h,cpp}"
-                    )
-                for m in _INSTALL_IDENTITY_LITERAL_RE.finditer(line):
-                    lit = m.group(1)
-                    if (rel, lineno, lit) in seen_qsettings:
+                    if allowed_range is not None and allowed_range[0] <= lineno <= allowed_range[1]:
                         continue
-                    errors.append(
-                        f"[ARCH-12] {rel}:{lineno}: install-identity key literal '{lit}' may "
-                        "only be referenced in src/repository/InstallIdentity.{h,cpp}"
-                    )
-            if rel not in MACHINE_ID_FILE_OWNERS:
-                for m in _MACHINE_ID_PATH_RE.finditer(line):
-                    errors.append(
-                        f"[ARCH-12] {rel}:{lineno}: machine-id path '{m.group(1)}' may only "
-                        "be read in src/source/system/LinuxMachineAnchor.{h,cpp}"
-                    )
-            if rel not in LINUX_MACHINE_ANCHOR_USERS and _LINUX_MACHINE_ANCHOR_RE.search(line):
-                errors.append(
+                report(
+                    rel,
+                    lineno,
+                    "anchor_user",
                     f"[ARCH-12] {rel}:{lineno}: LinuxMachineAnchor may only be wired in "
-                    "AppModel::Surroundings::ofThisPc()"
+                    "AppModel::Surroundings::ofThisPc()",
                 )
     return errors
 

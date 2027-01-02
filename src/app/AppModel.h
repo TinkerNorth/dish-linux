@@ -172,6 +172,12 @@ class AppModel : public QObject {
     ~AppModel() override;
 
     net::ConnectionStore* store() { return store_.get(); }
+    bool identityRenewed() const noexcept {
+        return store_ != nullptr && store_->facade().installIdentity().renewed();
+    }
+    bool identityMixed() const noexcept {
+        return store_ != nullptr && store_->facade().installIdentity().isMixedStanding();
+    }
     net::WifiConnectionManager* wifi() { return wifi_.get(); }
     net::ConnectionHub* hub() { return hub_.get(); }
     // The reactive/command surface the UI binds to. Hot-path binding and

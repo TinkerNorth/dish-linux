@@ -292,10 +292,20 @@ class ArchRuleTests(unittest.TestCase):
                 ),
                 "src/source/system/LinuxMachineAnchor.cpp": (
                     'const char* p = "/etc/machine-id";\n'
+                    'const char* q = "/var/lib/dbus/machine-id";\n'
                     'struct LinuxMachineAnchor {};\n'
                 ),
                 "src/app/AppModel.cpp": (
-                    'void wire() { (void)sizeof(LinuxMachineAnchor); }\n'
+                    '#include "source/system/LinuxMachineAnchor.h"\n'
+                    'AppModel::Surroundings AppModel::Surroundings::ofThisPc() {\n'
+                    '    Surroundings s;\n'
+                    '    s.machineAnchor = std::make_shared<source::system::LinuxMachineAnchor>();\n'
+                    '    return s;\n'
+                    '}\n'
+                ),
+                # JSON/network wire field "deviceId" without QSettings is allowed:
+                "src/Network/WirePayload.cpp": (
+                    'void encode() { auto pair = std::make_pair("deviceId", 1); (void)pair; }\n'
                 ),
                 # Every one of these must be caught by ARCH-12:
                 "src/repository/ConnectionStore.cpp": (
@@ -329,6 +339,62 @@ class ArchRuleTests(unittest.TestCase):
         self.assertNotIn("InstallIdentity.cpp", joined, errs)
         self.assertNotIn("LinuxMachineAnchor.cpp", joined, errs)
         self.assertNotIn("AppModel.cpp", joined, errs)
+        self.assertNotIn("WirePayload.cpp", joined, errs)
+
+    def test_arch12_catches_raw_literals_chained_qsettings_concat_and_appmodel_escape(self) -> None:
+        root, rpath = self._make_repo(
+            {
+                "PRIVACY.md": "`deviceId` `install_machine_anchor` `device_id`\n",
+                # Raw string literals across all keys + paths + adjacent concat:
+                "src/Network/RawBypasses.cpp": (
+                    'const char* r1 = R"(install_machine_anchor)";\n'
+                    'const char* r2 = u8R"(install_machine_anchor)";\n'
+                    'const char* r3 = R"(device_id)";\n'
+                    'const char* r4 = R"(/etc/machine-id)";\n'
+                    'const char* r5 = R"(/var/lib/dbus/machine-id)";\n'
+                    'const char* r6 = R"x(/etc/machine-id)x";\n'
+                    'const char* r7 = "install_machine" "_anchor";\n'
+                    'const char* r8 = "device" R"(_id)";\n'
+                ),
+                # Dereferenced / chained / helper QSettings receivers, raw deviceId, std::string:
+                "src/repository/QSettingsBypasses.cpp": (
+                    '#include <QSettings>\n'
+                    '#include <string>\n'
+                    'QSettings& cfg();\n'
+                    'void bypass(std::shared_ptr<QSettings> s) {\n'
+                    '    (void)s->value(R"(deviceId)");\n'
+                    '    (void)(*s).value("deviceId");\n'
+                    '    (void)makeSettings()->value("deviceId");\n'
+                    '    (void)s.get()->value("deviceId");\n'
+                    '    cfg().setValue("deviceId", "x");\n'
+                    '    const std::string kAlt = "deviceId";\n'
+                    '    (void)s->value(\n'
+                    '        QStringLiteral("deviceId"));\n'
+                    '}\n'
+                ),
+                # LinuxMachineAnchor referenced in AppModel.cpp outside ofThisPc() (N3):
+                "src/app/AppModel.cpp": (
+                    '#include "source/system/LinuxMachineAnchor.h"\n'
+                    'AppModel::Surroundings AppModel::Surroundings::ofThisPc() {\n'
+                    '    Surroundings s;\n'
+                    '    s.machineAnchor = std::make_shared<source::system::LinuxMachineAnchor>();\n'
+                    '    return s;\n'
+                    '}\n'
+                    'void AppModel::sneakyHelper() {\n'
+                    '    auto bad = std::make_shared<source::system::LinuxMachineAnchor>();\n'
+                    '}\n'
+                ),
+            }
+        )
+        errs = [e for e in MOD.check_repo(root, rpath) if "[ARCH-12]" in e]
+        joined = "\n".join(errs)
+        for line in range(1, 9):
+            self.assertIn(f"RawBypasses.cpp:{line}", joined, errs)
+        for line in (5, 6, 7, 8, 9, 10, 12):
+            self.assertIn(f"QSettingsBypasses.cpp:{line}", joined, errs)
+        self.assertIn("AppModel.cpp:8", joined, errs)
+        self.assertNotIn("AppModel.cpp:1", joined, errs)
+        self.assertNotIn("AppModel.cpp:4", joined, errs)
 
     def test_stale_ratchets_fail_across_all_maps(self) -> None:
         root, rpath = self._make_repo(

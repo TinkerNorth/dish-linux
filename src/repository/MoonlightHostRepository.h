@@ -98,7 +98,8 @@ inline constexpr int kMoonlightControllerTypeAuto = moonproto::kControllerTypeAu
 
 class MoonlightHostRepository : public arch::Repository<QString, MoonlightHost> {
   public:
-    explicit MoonlightHostRepository(std::shared_ptr<QSettings> settings = nullptr);
+    explicit MoonlightHostRepository(std::shared_ptr<QSettings> settings = nullptr,
+                                     bool mixedStanding = false);
 
     // Insert-or-update keyed on uuid, preserving pairing/pick fields the caller
     // left empty (a re-discovery must not wipe the cert or the app choice).
@@ -138,6 +139,7 @@ class MoonlightHostRepository : public arch::Repository<QString, MoonlightHost> 
     void storeBindings(const std::vector<MoonlightBinding>& bindings);
 
     std::shared_ptr<QSettings> settings_;
+    bool mixedStanding_ = false;
     mutable std::mutex mutex_;
 };
 

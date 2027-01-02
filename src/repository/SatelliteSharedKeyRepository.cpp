@@ -13,9 +13,10 @@
 namespace dish::repository {
 
 SatelliteSharedKeyRepository::SatelliteSharedKeyRepository(std::shared_ptr<QSettings> settings,
-                                                           std::shared_ptr<SecretStorePort> secrets)
+                                                           std::shared_ptr<SecretStorePort> secrets,
+                                                           bool mixedStanding)
     : settings_(settings ? std::move(settings) : repository::makeSettings()),
-      secrets_(std::move(secrets)) {}
+      secrets_(std::move(secrets)), mixedStanding_(mixedStanding) {}
 
 bool SatelliteSharedKeyRepository::keyringUsable() const {
     return secrets_ != nullptr && secrets_->available();
@@ -79,11 +80,13 @@ void SatelliteSharedKeyRepository::removeLocked(const QString& id) {
 }
 
 std::optional<QString> SatelliteSharedKeyRepository::get(const QString& id) const {
+    if (mixedStanding_) { return std::nullopt; }
     std::lock_guard<std::mutex> lock(mutex_);
     return readKeyLocked(id);
 }
 
 std::vector<QString> SatelliteSharedKeyRepository::all() const {
+    if (mixedStanding_) { return {}; }
     std::lock_guard<std::mutex> lock(mutex_);
     std::vector<QString> out;
 
@@ -108,28 +111,32 @@ std::vector<QString> SatelliteSharedKeyRepository::all() const {
 }
 
 void SatelliteSharedKeyRepository::put(const QString& id, const QString& keyHex) {
+    if (mixedStanding_) { return; }
     std::lock_guard<std::mutex> lock(mutex_);
     writeKeyLocked(id, keyHex);
 }
 
 void SatelliteSharedKeyRepository::remove(const QString& id) {
+    if (mixedStanding_) { return; }
     std::lock_guard<std::mutex> lock(mutex_);
     removeLocked(id);
 }
 
 void SatelliteSharedKeyRepository::refuse(const QString& id) {
+    if (mixedStanding_) { return; }
     std::lock_guard<std::mutex> lock(mutex_);
     if (keyringUsable()) { secrets_->erase(id); }
     settings_->setValue(QLatin1String(keys::kSharedKeyPrefix) + id, QString());
 }
 
 bool SatelliteSharedKeyRepository::isRefused(const QString& id) const {
+    if (mixedStanding_) { return false; }
     std::lock_guard<std::mutex> lock(mutex_);
     return isRefusedLocked(id);
 }
 
 void SatelliteSharedKeyRepository::move(const QString& from, const QString& to) {
-    if (from == to) { return; }
+    if (mixedStanding_ || from == to) { return; }
     std::lock_guard<std::mutex> lock(mutex_);
     if (!readKeyLocked(to).has_value()) {
         if (const auto key = readKeyLocked(from)) {
@@ -142,6 +149,7 @@ void SatelliteSharedKeyRepository::move(const QString& from, const QString& to) 
 }
 
 void SatelliteSharedKeyRepository::clear() {
+    if (mixedStanding_) { return; }
     std::lock_guard<std::mutex> lock(mutex_);
     if (keyringUsable()) {
         for (const auto& id : secrets_->ids()) { secrets_->erase(id); }

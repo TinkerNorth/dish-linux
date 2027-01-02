@@ -20,8 +20,8 @@ std::optional<std::string> readNormalizedFrom(const QString& path) {
     if (path.isEmpty()) { return std::nullopt; }
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) { return std::nullopt; }
-    const QByteArray raw = file.read(kMaxMachineIdBytes);
-    if (raw.isEmpty()) { return std::nullopt; }
+    const QByteArray raw = file.read(kMaxMachineIdBytes + 1);
+    if (raw.isEmpty() || raw.size() > kMaxMachineIdBytes) { return std::nullopt; }
     return reducer::normalizeMachineId(
         std::string_view(raw.constData(), static_cast<std::size_t>(raw.size())));
 }

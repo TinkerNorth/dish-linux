@@ -9,11 +9,9 @@
 #include "repository/SettingsKeys.h"
 
 #include <QLoggingCategory>
-#include <QSet>
 #include <QStringList>
 #include <QUuid>
 
-#include <mutex>
 #include <utility>
 #include <vector>
 
@@ -23,9 +21,9 @@ namespace {
 
 Q_LOGGING_CATEGORY(lcIdentity, "dish.identity", QtInfoMsg)
 
-// Blocks reading pre-existing keyring items that could not be erased after a
-// cloned install was detected, while allowing fresh pairings written during
-// this run to succeed.
+// Blocks reading pre-existing keyring items AND refuses writes when a cloned
+// install could not complete its identity reset, preventing new pairings that
+// would be wiped and orphaned when the next launch retries Renew.
 class MixedStandingSecretStore final : public SecretStorePort {
   public:
     explicit MixedStandingSecretStore(std::shared_ptr<SecretStorePort> backing)
@@ -33,42 +31,18 @@ class MixedStandingSecretStore final : public SecretStorePort {
 
     bool available() const override { return backing_ != nullptr && backing_->available(); }
 
-    std::optional<QString> read(const QString& id) const override {
-        if (!available()) { return std::nullopt; }
-        {
-            const std::lock_guard<std::mutex> lock(mutex_);
-            if (!ownedIds_.contains(id)) { return std::nullopt; }
-        }
-        return backing_->read(id);
-    }
+    std::optional<QString> read(const QString&) const override { return std::nullopt; }
 
-    bool write(const QString& id, const QString& secretHex) override {
-        if (!available()) { return false; }
-        if (!backing_->write(id, secretHex)) { return false; }
-        const std::lock_guard<std::mutex> lock(mutex_);
-        ownedIds_.insert(id);
-        return true;
-    }
+    bool write(const QString&, const QString&) override { return false; }
 
-    bool erase(const QString& id) override {
-        {
-            const std::lock_guard<std::mutex> lock(mutex_);
-            ownedIds_.remove(id);
-        }
-        return available() ? backing_->erase(id) : false;
-    }
+    bool erase(const QString& id) override { return available() ? backing_->erase(id) : false; }
 
-    std::vector<QString> ids() const override {
-        const std::lock_guard<std::mutex> lock(mutex_);
-        return {ownedIds_.cbegin(), ownedIds_.cend()};
-    }
+    std::vector<QString> ids() const override { return {}; }
 
-    std::optional<std::vector<QString>> tryIds() const override { return ids(); }
+    std::optional<std::vector<QString>> tryIds() const override { return std::vector<QString>{}; }
 
   private:
     std::shared_ptr<SecretStorePort> backing_;
-    mutable std::mutex mutex_;
-    QSet<QString> ownedIds_;
 };
 
 bool hasSettingsSatelliteKeys(const QSettings& settings) {
@@ -81,9 +55,9 @@ bool hasSettingsSatelliteKeys(const QSettings& settings) {
 }
 
 bool hasSettingsMoonlightIdentity(const QSettings& settings) {
-    return !settings.value(QLatin1String(keys::kMoonlightCertKey)).toString().isEmpty() ||
-           !settings.value(QLatin1String(keys::kMoonlightKeyKey)).toString().isEmpty() ||
-           !settings.value(QLatin1String(keys::kMoonlightUniqueIdKey)).toString().isEmpty();
+    return settings.contains(QLatin1String(keys::kMoonlightCertKey)) ||
+           settings.contains(QLatin1String(keys::kMoonlightKeyKey)) ||
+           settings.contains(QLatin1String(keys::kMoonlightUniqueIdKey));
 }
 
 void removeSettingsSatelliteSecrets(QSettings& settings) {
@@ -147,7 +121,10 @@ InstallSettleResult InstallIdentity::settle() {
         storedDeviceId = settings_->value(QLatin1String(keys::kDeviceIdKey)).toString().trimmed();
         storedAnchor =
             settings_->value(QLatin1String(keys::kInstallAnchorKey)).toString().trimmed();
-        if (!hasSatKeys) { hasSatKeys = hasSettingsSatelliteKeys(*settings_); }
+        if (!hasSatKeys) {
+            hasSatKeys = hasSettingsSatelliteKeys(*settings_) ||
+                         settings_->contains(QLatin1String(keys::kScreenGrantsKey));
+        }
         hasMoonlight = hasSettingsMoonlightIdentity(*settings_);
         if (!hasMoonlight) {
             const MoonlightHostRepository hostRepo(settings_);
@@ -170,8 +147,10 @@ InstallSettleResult InstallIdentity::settle() {
     if (verdict == reducer::InstallIdentityVerdict::PreserveUnavailable) {
         qCWarning(lcIdentity)
             << "install identity anchor unavailable; preserving existing identity and pairings";
+        deferPersistence_ = true;
         result_.verdict = verdict;
         result_.standing = InstallStanding::Own;
+        result_.renewed = false;
         result_.deviceId =
             !storedDeviceId.isEmpty() ? std::move(storedDeviceId) : generateDeviceId();
         return result_;
@@ -180,17 +159,52 @@ InstallSettleResult InstallIdentity::settle() {
     const auto canonicalMachineId =
         rawMachineId.has_value() ? reducer::normalizeMachineId(*rawMachineId) : std::nullopt;
     if (!canonicalMachineId.has_value()) {
+        deferPersistence_ = true;
         result_.verdict = reducer::InstallIdentityVerdict::PreserveUnavailable;
         result_.standing = InstallStanding::Own;
+        result_.renewed = false;
         result_.deviceId =
             !storedDeviceId.isEmpty() ? std::move(storedDeviceId) : generateDeviceId();
         return result_;
     }
 
     if (verdict == reducer::InstallIdentityVerdict::Keep) {
+        deferPersistence_ = false;
         result_.verdict = verdict;
         result_.standing = InstallStanding::Own;
+        result_.renewed = false;
         result_.deviceId = std::move(storedDeviceId);
+        return result_;
+    }
+
+    if (verdict == reducer::InstallIdentityVerdict::Adopt) {
+        const QString adoptedId = !storedDeviceId.isEmpty() ? storedDeviceId : generateDeviceId();
+        const QString anchor = QString::fromStdString(
+            reducer::computeInstallAnchor(*canonicalMachineId, adoptedId.toStdString()));
+        if (anchor.isEmpty()) {
+            deferPersistence_ = true;
+            result_.verdict = reducer::InstallIdentityVerdict::PreserveUnavailable;
+            result_.standing = InstallStanding::Own;
+            result_.renewed = false;
+            result_.deviceId = adoptedId;
+            return result_;
+        }
+        if (storedDeviceId.isEmpty()) {
+            settings_->setValue(QLatin1String(keys::kDeviceIdKey), adoptedId);
+        }
+        settings_->setValue(QLatin1String(keys::kInstallAnchorKey), anchor);
+        settings_->sync();
+        if (settings_->status() != QSettings::NoError) {
+            qCWarning(lcIdentity)
+                << "failed to persist install anchor while adopting existing install";
+            deferPersistence_ = true;
+        } else {
+            deferPersistence_ = false;
+        }
+        result_.verdict = verdict;
+        result_.standing = InstallStanding::Own;
+        result_.renewed = false;
+        result_.deviceId = adoptedId;
         return result_;
     }
 
@@ -199,23 +213,33 @@ InstallSettleResult InstallIdentity::settle() {
         const QString anchor = QString::fromStdString(
             reducer::computeInstallAnchor(*canonicalMachineId, freshId.toStdString()));
         if (anchor.isEmpty()) {
+            deferPersistence_ = true;
             result_.verdict = reducer::InstallIdentityVerdict::PreserveUnavailable;
             result_.standing = InstallStanding::Own;
+            result_.renewed = false;
             result_.deviceId = freshId;
             return result_;
         }
         settings_->setValue(QLatin1String(keys::kDeviceIdKey), freshId);
         settings_->setValue(QLatin1String(keys::kInstallAnchorKey), anchor);
         settings_->sync();
+        if (settings_->status() != QSettings::NoError) { deferPersistence_ = true; }
         result_.verdict = verdict;
         result_.standing = InstallStanding::Own;
+        result_.renewed = false;
         result_.deviceId = freshId;
         return result_;
     }
 
-    // Case 3 (Renew): copied/cloned install detected. Clear device-bound
-    // Satellite and Moonlight secrets while keeping remembered host lists so
-    // Satellites reconcile into Found / NotPaired without auto-dialing.
+    // Renew: copied/cloned install detected (valid 64-hex anchor mismatches this
+    // machine or lacks a deviceId). Clear device-bound Satellite and Moonlight
+    // secrets while keeping remembered host lists so Satellites reconcile into
+    // Found / NotPaired without auto-dialing. Never overwrite deviceId or anchor
+    // on disk until every secret clear + sync succeeds.
+    const QString freshId = generateDeviceId(storedDeviceId);
+    const QString anchor = QString::fromStdString(
+        reducer::computeInstallAnchor(*canonicalMachineId, freshId.toStdString()));
+
     bool keyringCleared = true;
     if (keyringActive) {
         if (!keyringIds.has_value()) {
@@ -231,30 +255,47 @@ InstallSettleResult InstallIdentity::settle() {
     MoonlightIdentityRepository moonlightIdentity(settings_);
     moonlightIdentity.clear();
     MoonlightHostRepository moonlightHosts(settings_);
-    (void)moonlightHosts.clearPairingTrust();
+    const bool moonHostsCleared = moonlightHosts.clearPairingTrust();
+    settings_->sync();
 
-    const QString freshId = generateDeviceId(storedDeviceId);
-    settings_->setValue(QLatin1String(keys::kDeviceIdKey), freshId);
+    const bool settingsCleared = settings_->status() == QSettings::NoError &&
+                                 !hasSettingsSatelliteKeys(*settings_) &&
+                                 !settings_->contains(QLatin1String(keys::kScreenGrantsKey)) &&
+                                 !hasSettingsMoonlightIdentity(*settings_);
 
-    if (!keyringCleared) {
+    if (!keyringCleared || !moonHostsCleared || !settingsCleared || anchor.isEmpty()) {
         qCWarning(lcIdentity)
-            << "copied install detected; SecretService kept some pairing keys — blocking copied "
-               "keys for this run and retrying anchor update on next start";
-        settings_->sync();
+            << "copied install detected; could not complete secret cleanup or anchor update — "
+               "entering Mixed standing (blocking copied secrets and new pairings until next "
+               "start)";
+        deferPersistence_ = true;
         result_.verdict = verdict;
         result_.standing = InstallStanding::Mixed;
+        result_.renewed = false;
         result_.deviceId = freshId;
         return result_;
     }
 
-    const QString anchor = QString::fromStdString(
-        reducer::computeInstallAnchor(*canonicalMachineId, freshId.toStdString()));
-    if (!anchor.isEmpty()) { settings_->setValue(QLatin1String(keys::kInstallAnchorKey), anchor); }
+    settings_->setValue(QLatin1String(keys::kDeviceIdKey), freshId);
+    settings_->setValue(QLatin1String(keys::kInstallAnchorKey), anchor);
     settings_->sync();
+    if (settings_->status() != QSettings::NoError) {
+        qCWarning(lcIdentity) << "copied install detected; failed to persist renewed device "
+                                 "identity and anchor — entering Mixed standing";
+        deferPersistence_ = true;
+        result_.verdict = verdict;
+        result_.standing = InstallStanding::Mixed;
+        result_.renewed = false;
+        result_.deviceId = freshId;
+        return result_;
+    }
+
     qCInfo(lcIdentity) << "copied install detected; minted fresh device identity and cleared "
                           "device-bound pairing secrets";
+    deferPersistence_ = false;
     result_.verdict = verdict;
     result_.standing = InstallStanding::Own;
+    result_.renewed = true;
     result_.deviceId = freshId;
     return result_;
 }

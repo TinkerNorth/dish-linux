@@ -21,6 +21,8 @@ namespace {
 
 constexpr std::string_view kAnchorDomain = "com.tinkernorth.dish.linux.install-anchor.v1:";
 constexpr std::size_t kMinMachineIdHexChars = 16U;
+constexpr std::size_t kMaxMachineIdHexChars = 128U;
+constexpr std::size_t kAnchorHexChars = crypto_auth_hmacsha256_BYTES * 2U;
 
 bool isAsciiSpace(unsigned char ch) noexcept {
     return ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' || ch == '\v' || ch == '\f';
@@ -53,10 +55,22 @@ std::optional<std::string> normalizeMachineId(std::string_view raw) {
         } else {
             return std::nullopt;
         }
+        if (canonical.size() > kMaxMachineIdHexChars) { return std::nullopt; }
     }
 
     if (canonical.size() < kMinMachineIdHexChars || !anyNonZero) { return std::nullopt; }
     return canonical;
+}
+
+bool isValidAnchorHex(std::string_view anchor) noexcept {
+    if (anchor.size() != kAnchorHexChars) { return false; }
+    for (const char ch : anchor) {
+        const bool isDigit = ch >= '0' && ch <= '9';
+        const bool isLower = ch >= 'a' && ch <= 'f';
+        const bool isUpper = ch >= 'A' && ch <= 'F';
+        if (!isDigit && !isLower && !isUpper) { return false; }
+    }
+    return true;
 }
 
 std::string computeInstallAnchor(std::string_view canonicalMachineId, std::string_view deviceId) {
@@ -103,16 +117,25 @@ InstallIdentityVerdict resolveInstallIdentityVerdict(const InstallIdentitySnapsh
     const auto canonical = normalizeMachineId(*snapshot.machineId);
     if (!canonical.has_value()) { return InstallIdentityVerdict::PreserveUnavailable; }
 
-    // Anchor absent: either clean first run (Case 1) or copied/roamed profile
-    // carrying identity/keys without a machine anchor (Case 3b).
+    // Anchor absent: clean first run (FirstRun) when no existing install state is
+    // present; otherwise adopt in place (Adopt) so existing Linux installs
+    // upgrading from pre-anchor versions — or users who paired during a transient
+    // PreserveUnavailable boot — never lose their pairings.
     if (snapshot.storedAnchor.empty()) {
-        const bool hasRoamingState = !snapshot.storedDeviceId.empty() ||
-                                     snapshot.hasSatelliteKeys || snapshot.hasMoonlightIdentity;
-        return hasRoamingState ? InstallIdentityVerdict::Renew : InstallIdentityVerdict::FirstRun;
+        const bool hasExistingState = !snapshot.storedDeviceId.empty() ||
+                                      snapshot.hasSatelliteKeys || snapshot.hasMoonlightIdentity;
+        return hasExistingState ? InstallIdentityVerdict::Adopt : InstallIdentityVerdict::FirstRun;
     }
 
-    // Anchor present: same machine when deviceId is non-empty and anchor matches
-    // in constant time (Case 2); otherwise copied/cloned to another machine (Case 3a).
+    // Corrupt / truncated anchor tag (X-15 safe): never wipe pairings on malformed
+    // INI data; defer cleanly instead.
+    if (!isValidAnchorHex(snapshot.storedAnchor)) {
+        return InstallIdentityVerdict::PreserveUnavailable;
+    }
+
+    // Valid 64-hex anchor present: same machine when deviceId is non-empty and
+    // anchor matches in constant time (Keep); otherwise copied/cloned to another
+    // machine (Renew).
     if (!snapshot.storedDeviceId.empty() &&
         verifyInstallAnchor(*canonical, snapshot.storedDeviceId, snapshot.storedAnchor)) {
         return InstallIdentityVerdict::Keep;

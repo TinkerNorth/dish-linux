@@ -26,10 +26,12 @@ bool isBlank(const QString& s) { return s.trimmed().isEmpty(); }
 // Idempotent: skips once the new keys exist.
 void migrateLegacyNamespaces(QSettings& settings) {
     if (settings.status() != QSettings::NoError) { return; }
+    bool changed = false;
     if (!settings.contains(QLatin1String(keys::kSatelliteListKey)) &&
         settings.contains(QLatin1String(keys::kLegacyWifiListKey))) {
         settings.setValue(QLatin1String(keys::kSatelliteListKey),
                           settings.value(QLatin1String(keys::kLegacyWifiListKey)));
+        changed = true;
     }
     const QString legacyPrefix = QLatin1String(keys::kLegacySharedKeyPrefix);
     QStringList legacyKeys;
@@ -45,8 +47,9 @@ void migrateLegacyNamespaces(QSettings& settings) {
         // to the keyring it is the difference between a secret leaving the disk
         // and a forgotten second copy of it staying there forever.
         settings.remove(legacyKey);
+        changed = true;
     }
-    settings.sync();
+    if (changed) { settings.sync(); }
 }
 
 } // namespace
@@ -55,18 +58,25 @@ ConnectionStore::ConnectionStore(std::shared_ptr<QSettings> settings,
                                  std::shared_ptr<SecretStorePort> secrets,
                                  std::shared_ptr<IMachineAnchorPort> machineAnchor)
     : settings_(settings ? std::move(settings) : repository::makeSettings()),
-      installIdentity_(nullptr), satellites_(nullptr), keys_(nullptr), pins_(nullptr),
-      screenGrants_(nullptr) {
-    migrateLegacyNamespaces(*settings_);
-    installIdentity_ =
-        std::make_unique<InstallIdentity>(settings_, secrets, std::move(machineAnchor));
+      installIdentity_(
+          std::make_unique<InstallIdentity>(settings_, secrets, std::move(machineAnchor))),
+      satellites_(nullptr), keys_(nullptr), pins_(nullptr), screenGrants_(nullptr) {
     const InstallSettleResult settled = installIdentity_->settle();
+    const bool allowLegacyMigration =
+        settled.standing == InstallStanding::Own && !installIdentity_->isDeferringPersistence() &&
+        (settled.verdict == reducer::InstallIdentityVerdict::Keep ||
+         settled.verdict == reducer::InstallIdentityVerdict::Adopt ||
+         settled.verdict == reducer::InstallIdentityVerdict::FirstRun);
+    if (allowLegacyMigration) { migrateLegacyNamespaces(*settings_); }
+
+    const bool mixed = settled.standing == InstallStanding::Mixed;
     auto effectiveSecrets =
         InstallIdentity::effectiveSecretStore(settled.standing, std::move(secrets));
     satellites_ = std::make_unique<RememberedSatelliteRepository>(settings_);
-    keys_ = std::make_unique<SatelliteSharedKeyRepository>(settings_, std::move(effectiveSecrets));
+    keys_ = std::make_unique<SatelliteSharedKeyRepository>(settings_, std::move(effectiveSecrets),
+                                                           mixed);
     pins_ = std::make_unique<SatellitePinRepository>(settings_);
-    screenGrants_ = std::make_unique<RememberedScreenGrantRepository>(settings_);
+    screenGrants_ = std::make_unique<RememberedScreenGrantRepository>(settings_, mixed);
 }
 
 QString ConnectionStore::getOrCreateDeviceId() { return installIdentity_->deviceId(); }
@@ -331,16 +341,22 @@ void ConnectionStore::forgetSatellite(const QString& id, bool preservePin) {
 }
 
 std::optional<QString> ConnectionStore::satelliteSharedKey(const QString& id) const {
+    if (installIdentity_->isMixedStanding()) { return std::nullopt; }
     return keys_->get(id);
 }
 
 void ConnectionStore::setSatelliteSharedKey(const QString& id, const QString& keyHex) {
+    if (installIdentity_->isMixedStanding()) { return; }
     keys_->put(id, keyHex);
 }
 
-void ConnectionStore::refuseSatelliteSharedKey(const QString& id) { keys_->refuse(id); }
+void ConnectionStore::refuseSatelliteSharedKey(const QString& id) {
+    if (installIdentity_->isMixedStanding()) { return; }
+    keys_->refuse(id);
+}
 
 bool ConnectionStore::isSatelliteSharedKeyRefused(const QString& id) const {
+    if (installIdentity_->isMixedStanding()) { return false; }
     return keys_->isRefused(id);
 }
 

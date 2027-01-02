@@ -83,7 +83,8 @@ AppModel::AppModel(Surroundings surroundings, QObject* parent, PlatformHooks hoo
       bridge_(
           std::make_unique<input::SDLGamepadBridge>(&processor_, padModels_, &priority_, nullptr)),
       usbObserver_(this), moonlight_(std::make_unique<source::moon::MoonlightManager>(
-                              nullptr, nullptr, &priority_, std::move(surroundings.moonlightScan))),
+                              nullptr, nullptr, &priority_, std::move(surroundings.moonlightScan),
+                              store_->facade().installIdentity().isMixedStanding())),
       connections_(
           std::make_unique<composer::ConnectionCoordinator>(wifi_.get(), hub_.get(), nullptr)),
       diagnosticsRecorder_(connections_->connections(), &diagnosticsLog_, &wallClockMs),
@@ -206,7 +207,13 @@ AppModel::AppModel(Surroundings surroundings, QObject* parent, PlatformHooks hoo
     // them.
     QObject::connect(moonlight_.get(), &source::moon::MoonlightManager::pairingFinished, this,
                      [this](const QString& uuid, bool ok, const QString&) {
-                         if (!ok) { return; }
+                         if (!ok) {
+                             if (identityMixed()) {
+                                 emit errorMessage(util::localizedCopy(
+                                     util::CopyKey::InstallIdentityResetIncomplete));
+                             }
+                             return;
+                         }
                          for (const auto& slotId : moonlight_->boundSlots(uuid)) {
                              bindMoonlightSlot(slotId, uuid);
                          }

@@ -9366,6 +9366,14 @@
         <translation>Une autre connexion enregistrée utilise déjà cette adresse.</translation>
     </message>
     <message>
+        <source>This PC was set up as a new device so it won’t conflict with another PC. Pair your PCs again.</source>
+        <translation>Ce PC a été configuré comme un nouvel appareil afin d’éviter tout conflit avec un autre PC. Appairez vos PC de nouveau.</translation>
+    </message>
+    <message>
+        <source>Dish couldn’t finish resetting this PC’s device identity. Restart Dish before pairing PCs.</source>
+        <translation>Dish n’a pas pu terminer la réinitialisation de l’identité de cet appareil. Redémarrez Dish avant d’appairer vos PC.</translation>
+    </message>
+    <message>
         <source>Another saved PC already uses a different security certificate at that address.</source>
         <translation>Un autre PC enregistré utilise déjà un autre certificat de sécurité à cette adresse.</translation>
     </message>

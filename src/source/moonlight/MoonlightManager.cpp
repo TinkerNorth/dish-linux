@@ -62,12 +62,14 @@ std::vector<reducer::DiscoveredHostSignature> moonlightSignatures(const QList<Mo
 } // namespace
 
 MoonlightManager::MoonlightManager(const std::shared_ptr<QSettings>& settings, QObject* parent,
-                                   const PriorityRequester* priority, ScanFn scan)
-    : QObject(parent), settings_(settings), identityRepo_(settings), hostRepo_(settings),
-      http_(new MoonlightHttp(this)), pairingFlow_(std::make_unique<MoonlightPairingFlow>(http_)),
+                                   const PriorityRequester* priority, ScanFn scan,
+                                   bool mixedStanding)
+    : QObject(parent), settings_(settings), identityRepo_(settings, mixedStanding),
+      hostRepo_(settings, mixedStanding), http_(new MoonlightHttp(this)),
+      pairingFlow_(std::make_unique<MoonlightPairingFlow>(http_)), mixedStanding_(mixedStanding),
       priority_(priority), scan_(std::move(scan)) {
     discoveryMailbox_->owner = this;
-    hostRepo_.dropPadNumbers();
+    if (!mixedStanding_) { hostRepo_.dropPadNumbers(); }
     deviceName_ = QStringLiteral("Dish (%1)").arg(QHostInfo::localHostName());
 
     QObject::connect(pairingFlow_.get(), &MoonlightPairingFlow::pinReady, this,
@@ -481,13 +483,17 @@ void MoonlightManager::rememberDestination(const QString& uuid) {
 }
 
 void MoonlightManager::pair(const QString& uuid) {
-    ensureIdentityLoaded();
     pairingRefusedUuid_.clear();
     pairingRefusedReason_.clear();
     if (uuid.isEmpty()) {
         qCWarning(lcMoon) << "pair called with no host";
         return;
     }
+    if (mixedStanding_) {
+        refusePairing(uuid, QStringLiteral("crypto"));
+        return;
+    }
+    ensureIdentityLoaded();
     if (!identityReady_) {
         refusePairing(uuid, QStringLiteral("crypto"));
         return;
@@ -551,6 +557,7 @@ MoonlightManager::probeTargetFor(const QString& uuid) const {
         target.serverCertPem = stored->serverCertPem;
     } else if (const auto it = discovered_.constFind(uuid); it != discovered_.constEnd()) {
         target.address = it->address;
+        if (it->httpPort > 0) { target.httpPort = it->httpPort; }
     }
     if (target.address.isEmpty()) { return std::nullopt; }
     return target;

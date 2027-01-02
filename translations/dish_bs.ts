@@ -9404,6 +9404,14 @@
         <translation>Druga sačuvana veza već koristi tu adresu.</translation>
     </message>
     <message>
+        <source>This PC was set up as a new device so it won’t conflict with another PC. Pair your PCs again.</source>
+        <translation>Ovaj računar je podešen kao novi uređaj kako ne bi bio u sukobu s drugim računarom. Ponovo uparite svoje računare.</translation>
+    </message>
+    <message>
+        <source>Dish couldn’t finish resetting this PC’s device identity. Restart Dish before pairing PCs.</source>
+        <translation>Dish nije mogao završiti resetovanje identiteta uređaja ovog računara. Ponovo pokrenite Dish prije uparivanja računara.</translation>
+    </message>
+    <message>
         <source>Another saved PC already uses a different security certificate at that address.</source>
         <translation>Drugi sačuvani računar već koristi drugi sigurnosni certifikat na toj adresi.</translation>
     </message>
