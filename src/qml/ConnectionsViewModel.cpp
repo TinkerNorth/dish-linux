@@ -30,6 +30,11 @@ ConnectionsViewModel::ConnectionsViewModel(Deps deps, QObject* parent)
         });
         QObject::connect(deps_.wifi, &net::WifiConnectionManager::reversePairingChanged, this,
                          &ConnectionsViewModel::reversePairingChanged);
+        QObject::connect(deps_.wifi, &net::WifiConnectionManager::pairingInFlightChanged, this,
+                         [this] {
+                             Q_EMIT discoveredChanged();
+                             Q_EMIT stateChanged();
+                         });
     }
     if (deps_.moonlight != nullptr) {
         QObject::connect(deps_.moonlight, &source::moon::MoonlightManager::rowsChanged, this,
@@ -57,11 +62,6 @@ ConnectionsViewModel::ConnectionsViewModel(Deps deps, QObject* parent)
     }
 }
 
-bool ConnectionsViewModel::hasPersistedPairing(const QString& id) const {
-    if (testMode_) { return connectionRowIds_.contains(id); }
-    return deps_.wifi != nullptr && deps_.wifi->hasPersistedPairing(id);
-}
-
 std::vector<composer::ConnectionRow> ConnectionsViewModel::currentConnectionRows() const {
     if (testMode_) { return testRows_; }
     return deps_.coordinator != nullptr ? deps_.coordinator->connections().value()
@@ -83,18 +83,13 @@ void ConnectionsViewModel::applyStateTally(
 }
 
 void ConnectionsViewModel::onConnectionsChanged() {
-    const auto rows = currentConnectionRows();
-    const bool hostsMoved = connectionModel_.setRows(rows);
-    if (deps_.onConnectionRowsChanged) { deps_.onConnectionRowsChanged(rows); }
-
-    QSet<QString> ids;
-    ids.reserve(static_cast<qsizetype>(rows.size()));
-    for (const auto& row : rows) {
-        const QString id = QString::fromStdString(row.id);
-        if (hasPersistedPairing(id)) { ids.insert(id); }
-    }
-    if (ids != connectionRowIds_) {
-        connectionRowIds_ = std::move(ids);
+    const auto allRows = currentConnectionRows();
+    auto parts = partitionSatelliteRows(allRows);
+    const bool hostsMoved = connectionModel_.setRows(parts.paired);
+    if (deps_.onConnectionRowsChanged) { deps_.onConnectionRowsChanged(allRows); }
+    if (parts.pairedIds != pairedRowIds_ || parts.unpaired != unpairedRows_) {
+        pairedRowIds_ = std::move(parts.pairedIds);
+        unpairedRows_ = std::move(parts.unpaired);
         Q_EMIT discoveredChanged();
     }
     if (hostsMoved && deps_.onDiagnosticsHostsChanged) { deps_.onDiagnosticsHostsChanged(); }
@@ -114,9 +109,7 @@ void ConnectionsViewModel::notifyPairingFailed(const QString& serverId,
 void ConnectionsViewModel::refreshReadyPcCounts() {
     const QList<source::moon::MoonlightRow> moonRows =
         deps_.moonlight != nullptr ? deps_.moonlight->rows() : QList<source::moon::MoonlightRow>{};
-    const ReadyPcSummary summary = summarizeReadyPcs(
-        currentConnectionRows(), [this](const QString& id) { return hasPersistedPairing(id); },
-        moonRows);
+    const ReadyPcSummary summary = summarizeReadyPcs(currentConnectionRows(), moonRows);
     if (summary.count == readyPcCount_ && summary.firstName == firstReadyPcName_) { return; }
     readyPcCount_ = summary.count;
     firstReadyPcName_ = summary.firstName;
@@ -129,9 +122,7 @@ int ConnectionsViewModel::foundCount() const {
 
 QVariantList ConnectionsViewModel::discoveredServers() const {
     if (testMode_) { return testDiscovered_; }
-    if (deps_.wifi == nullptr) { return {}; }
-    return projectDiscoveredServers(currentConnectionRows(), deps_.wifi->discoveredServers(),
-                                    [this](const QString& id) { return hasPersistedPairing(id); });
+    return projectDiscoveredServersFor(currentConnectionRows(), deps_.wifi);
 }
 
 bool ConnectionsViewModel::isScanning() const {
@@ -146,8 +137,7 @@ QVariantList ConnectionsViewModel::moonlightHosts() const {
     if (deps_.moonlight == nullptr) { return {}; }
     const QList<models::DiscoveredServer> satDisc =
         deps_.wifi != nullptr ? deps_.wifi->discoveredServers() : QList<models::DiscoveredServer>{};
-    return projectMoonlightHosts(currentConnectionRows(), satDisc, deps_.moonlight->rows(),
-                                 [this](const QString& id) { return hasPersistedPairing(id); });
+    return projectMoonlightHosts(currentConnectionRows(), satDisc, deps_.moonlight->rows());
 }
 
 bool ConnectionsViewModel::moonlightScanning() const {
@@ -416,9 +406,8 @@ QVariantMap ConnectionsViewModel::connectionDetail(const QString& connectionId) 
 QVariantList ConnectionsViewModel::savedConnectionCards(bool availableOnly) const {
     const QList<source::moon::MoonlightRow> moonRows =
         deps_.moonlight != nullptr ? deps_.moonlight->rows() : QList<source::moon::MoonlightRow>{};
-    return projectSavedConnectionCards(
-        connectionModel_, [this](const QString& id) { return hasPersistedPairing(id); }, moonRows,
-        deps_.hostBoundSlotCount, availableOnly);
+    return projectSavedConnectionCards(connectionModel_, moonRows, deps_.hostBoundSlotCount,
+                                       availableOnly);
 }
 
 QVariantList ConnectionsViewModel::liveSessionEntries() const {
@@ -560,7 +549,7 @@ void ConnectionsViewModel::testAddPairedPc(const QString& id, const QString& lab
     testMode_ = true;
     testRows_.push_back(makeTestPairedConnectionRow(id, label, ip));
     connectionCount_ = onlineCount_ = static_cast<int>(testRows_.size());
-    connectionRowIds_.insert(id);
+    pairedRowIds_.insert(id);
     testDiscovered_.removeIf([&id](const QVariant& item) {
         return item.toMap().value(QStringLiteral("id")).toString() == id;
     });
@@ -589,7 +578,8 @@ void ConnectionsViewModel::clearTestOverrides() {
     testRows_.clear();
     testDiscovered_.clear();
     testReversePairing_.clear();
-    connectionRowIds_.clear();
+    pairedRowIds_.clear();
+    unpairedRows_.clear();
     connectionModel_.setRows({});
     Q_EMIT discoveredChanged();
     Q_EMIT reversePairingChanged();

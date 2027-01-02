@@ -22,12 +22,12 @@ std::string boundSlotFor(const std::string& connId, const std::vector<Binding>& 
 
 } // namespace
 
-std::vector<ConnectionRow> buildConnectionSummaries(
-    const std::vector<SessionSnapshot>& sessions, const std::vector<RememberedSnapshot>& remembered,
-    const std::vector<std::string>& discoveredIds, const std::vector<Binding>& bindings,
-    const std::vector<std::string>& staleIds) {
+std::vector<ConnectionRow>
+buildConnectionSummaries(const std::vector<SessionSnapshot>& sessions,
+                         const std::vector<RememberedSnapshot>& remembered,
+                         const std::vector<std::string>& discoveredIds,
+                         const std::vector<Binding>& bindings, const TrustById& trust) {
     const std::set<std::string> discovered(discoveredIds.begin(), discoveredIds.end());
-    const std::set<std::string> stale(staleIds.begin(), staleIds.end());
 
     std::unordered_map<std::string, const SessionSnapshot*> sessionById;
     for (const auto& s : sessions) { sessionById.emplace(s.id, &s); }
@@ -69,13 +69,20 @@ std::vector<ConnectionRow> buildConnectionSummaries(
 
         const reducer::SessionPresence presence =
             (conn != nullptr) ? conn->presence : reducer::SessionPresence::Idle;
-        const reducer::UiLinkState live = reducer::satelliteLinkState(
-            presence, /*isStale=*/stale.count(id) != 0, /*isDiscovered=*/discovered.count(id) != 0);
+        const auto known = trust.find(id);
+        const reducer::SatelliteTrust standing =
+            known != trust.end() ? known->second : reducer::SatelliteTrust::NotPaired;
+        const bool isDiscovered = discovered.count(id) != 0;
+        const reducer::UiLinkState live =
+            reducer::satelliteLinkState(presence, standing, isDiscovered);
 
         ConnectionRow row;
         row.id = id;
         row.label = name.empty() ? ip : name;
         row.live = live;
+        row.trust = standing;
+        row.remembered = rem != nullptr;
+        row.discovered = isDiscovered;
         row.kind = reducer::ConnectionKind::Satellite;
         row.detailKey = reducer::RowDetailKey::DiscoveredRow;
         row.ip = ip;
@@ -90,6 +97,7 @@ std::vector<ConnectionRow> buildConnectionSummaries(
             row.otherSlots = conn->otherSlots;
             row.mouseControlState = conn->mouseControlState;
             row.pointerRefused = conn->pointerRefused;
+            row.retrying = conn->silentlyFailed && standing == reducer::SatelliteTrust::Paired;
             row.sessionFailure = conn->sessionFailure;
             row.closeReason = conn->closeReason;
             row.retryCountdownSec = conn->retryCountdownSec;

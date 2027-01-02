@@ -22,6 +22,7 @@ using tokens::dotToken;
 using tokens::glyphToken;
 using tokens::hostBackendToken;
 using tokens::linkStateToken;
+using tokens::satelliteTrustToken;
 using tokens::tierToken;
 
 } // namespace
@@ -52,6 +53,8 @@ QVariant ConnectionListModel::rowValue(const composer::ConnectionRow& r, int rol
         return r.udpPort;
     case LinkStateRole:
         return linkStateToken(r.live);
+    case TrustRole:
+        return satelliteTrustToken(r.trust);
     case ChipRole:
         return chipToken(r.chip);
     case DotColorRole:
@@ -112,6 +115,7 @@ QHash<int, QByteArray> ConnectionListModel::roleNames() const {
         {IpRole, "ip"},
         {UdpPortRole, "udpPort"},
         {LinkStateRole, "linkState"},
+        {TrustRole, "trust"},
         {ChipRole, "chip"},
         {DotColorRole, "dotColor"},
         {GlyphRole, "glyph"},
@@ -145,6 +149,7 @@ const QList<int>& ConnectionListModel::allRoleIds() {
         IpRole,
         UdpPortRole,
         LinkStateRole,
+        TrustRole,
         ChipRole,
         DotColorRole,
         GlyphRole,

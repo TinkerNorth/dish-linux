@@ -655,10 +655,6 @@ void WifiConnectionManager::armReverseAttempt(const models::DiscoveredServer& se
     setReversePhase(ReversePairingPhase::AwaitingApproval);
 }
 
-bool WifiConnectionManager::hasPersistedPairing(const QString& id) const {
-    return !id.isEmpty() && (store_->sharedKey(id).has_value() || isRemembered(id));
-}
-
 int WifiConnectionManager::reversePairingRemainingSec() const {
     if (reversePhase_ != ReversePairingPhase::AwaitingApproval || reverseDeadlineMs_ <= 0) {
         return 0;
@@ -924,7 +920,7 @@ void WifiConnectionManager::cancelReversePairing() {
 void WifiConnectionManager::abandonPairing(const QString& id) {
     if (id.isEmpty()) { return; }
     if (reverseServer_.isValid() && reverseServer_.id() == id) { clearReversePairingState(); }
-    if (hasPersistedPairing(id)) { return; }
+    if (trust(id) != reducer::SatelliteTrust::NotPaired || isRemembered(id)) { return; }
     transientCustomConnections_.remove(id);
     auto* conn = connections_.value(id, nullptr);
     if (conn == nullptr) { return; }

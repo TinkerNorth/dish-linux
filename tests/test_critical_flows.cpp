@@ -104,7 +104,7 @@ TEST_CASE("D-96 pairing continuity: unpaired PC stays out of persisted pairings,
     rig.wifi->requestReversePairing(rig.server);
     REQUIRE(spinFor([&] { return !rig.wifi->isPairingInFlight(pcId); }, 5000));
 
-    CHECK_FALSE(rig.wifi->hasPersistedPairing(pcId));
+    CHECK(rig.wifi->trust(pcId) == dish::reducer::SatelliteTrust::NotPaired);
     CHECK(rig.wifi->reversePairingPhase() == ReversePairingPhase::AwaitingApproval);
     CHECK(rig.wifi->reversePairingServerId() == pcId);
     const QString firstPin = rig.wifi->reversePairingPin();
@@ -125,7 +125,7 @@ TEST_CASE("D-96 pairing continuity: unpaired PC stays out of persisted pairings,
     CHECK(pairFailures.back().second == QStringLiteral("wrongPin"));
     CHECK(rig.wifi->reversePairingPhase() == ReversePairingPhase::AwaitingApproval);
     CHECK(rig.wifi->reversePairingPin() == firstPin);
-    CHECK_FALSE(rig.wifi->hasPersistedPairing(pcId));
+    CHECK(rig.wifi->trust(pcId) == dish::reducer::SatelliteTrust::NotPaired);
 
     // 3. Live 1 Hz countdown ticks down while awaiting approval.
     REQUIRE(
@@ -149,9 +149,9 @@ TEST_CASE("D-96 pairing continuity: unpaired PC stays out of persisted pairings,
     CHECK(rig.wifi->reversePairingPhase() == ReversePairingPhase::Idle);
     CHECK(rig.wifi->reversePairingRemainingSec() == 0);
     CHECK(rig.wifi->reversePairingServerId().isEmpty());
-    CHECK_FALSE(rig.wifi->hasPersistedPairing(pcId));
+    CHECK(rig.wifi->trust(pcId) == dish::reducer::SatelliteTrust::NotPaired);
 
-    // 6. Approving Path B persists sharedKey and flips hasPersistedPairing() to true.
+    // 6. Approving Path B persists sharedKey and flips trust() to Paired.
     {
         std::lock_guard<std::mutex> lock(mu);
         statusMode = QStringLiteral("approved");
@@ -159,7 +159,7 @@ TEST_CASE("D-96 pairing continuity: unpaired PC stays out of persisted pairings,
     rig.wifi->requestReversePairing(rig.server);
     REQUIRE(spinFor(
         [&] { return rig.wifi->reversePairingPhase() == ReversePairingPhase::Approved; }, 8000));
-    CHECK(rig.wifi->hasPersistedPairing(pcId));
+    CHECK(rig.wifi->trust(pcId) == dish::reducer::SatelliteTrust::Paired);
     CHECK(rig.store->sharedKey(pcId) == dish::test::kFixtureSharedKey);
 
     rig.wifi->disconnect(pcId);

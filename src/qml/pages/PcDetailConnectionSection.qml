@@ -40,8 +40,13 @@ ColumnLayout {
         if (connSec.detail.sessionFailure === "busy") return qsTranslate("PcDetailPage", "PC is busy");
         if (connSec.detail.sessionFailure === "identityChanged") return qsTranslate("PcDetailPage", "Host identity changed");
         if (connSec.detail.sessionFailure === "versionMismatch") return qsTranslate("PcDetailPage", "Satellite update required");
-        if (connSec.isUnpairedSatellite) return qsTranslate("PcDetailPage", "Found on network · Not paired");
-        if (connSec.detail.chip === "needsPairing" || connSec.detail.sessionFailure === "authRejected")
+        if (connSec.isUnpairedSatellite) {
+            return connSec.detail.discovered === false
+                   ? qsTranslate("PcDetailPage", "Offline")
+                   : qsTranslate("PcDetailPage", "Found on network · Not paired");
+        }
+        if (connSec.detail.trust === "refused" || connSec.detail.chip === "needsPairing"
+                || connSec.detail.sessionFailure === "authRejected" || connSec.detail.linkState === "stale")
             return qsTranslate("PcDetailPage", "Pairing required");
         if (connSec.detail.chip === "driverUnavailable")
             return qsTranslate("ConnectionsPage", "Driver unavailable");
@@ -51,7 +56,7 @@ ColumnLayout {
                    : qsTranslate("PcDetailPage", "Connected");
         }
         if (connSec.detail.linkState === "connecting") return qsTranslate("PcDetailPage", "Connecting…");
-        if (connSec.detail.linkState === "stale") return qsTranslate("PcDetailPage", "Disconnected");
+        if (connSec.detail.linkState === "ready") return qsTranslate("LinkVocabulary", "Ready");
         return qsTranslate("PcDetailPage", "Offline");
     }
 
@@ -121,8 +126,10 @@ ColumnLayout {
                         visible: !connSec.isMoonlight
                                  && (connSec.isUnpairedSatellite
                                      || connSec.satelliteReversePairingActive
+                                     || connSec.detail.trust === "refused"
                                      || connSec.detail.chip === "needsPairing"
-                                     || connSec.detail.sessionFailure === "authRejected")
+                                     || connSec.detail.sessionFailure === "authRejected"
+                                     || connSec.detail.linkState === "stale")
                         text: connSec.satelliteReversePairingActive
                               ? qsTranslate("PcDetailPage", "Show pairing")
                               : qsTranslate("PcDetailPage", "Pair")
@@ -196,7 +203,9 @@ ColumnLayout {
                         visible: !connSec.isMoonlight && !connSec.detail.live
                                  && !connSec.isUnpairedSatellite
                                  && !connSec.satelliteReversePairingActive
+                                 && connSec.detail.trust !== "refused"
                                  && connSec.detail.linkState !== "connecting"
+                                 && connSec.detail.linkState !== "stale"
                                  && connSec.detail.chip !== "needsPairing"
                                  && connSec.detail.sessionFailure !== "authRejected"
                         text: connSec.detail.sessionFailure === "busy"

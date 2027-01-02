@@ -25,6 +25,7 @@ Kit.CardGrid {
             ip: row.ip,
             liveLink: row.liveLink,
             linkState: row.linkState,
+            trust: row.trust || "",
             latencyText: row.latencyText || "",
             maxControllers: row.maxControllers,
             otherSlots: row.otherSlots,
@@ -96,7 +97,7 @@ Kit.CardGrid {
             return { tone: "error", text: qsTranslate("ConnectionsPage", "Host identity changed"), action: qsTranslate("ConnectionsPage", "Inspect"), filled: false };
         if (row.sessionFailure === "versionMismatch" || row.compat === "tooOld" || row.compat === "tooNew")
             return { tone: "error", text: qsTranslate("ConnectionsPage", "Update required"), action: qsTranslate("ConnectionsPage", "How to update"), filled: false };
-        if (row.chip === "needsPairing" || row.sessionFailure === "authRejected")
+        if (row.trust === "refused" || row.chip === "needsPairing" || row.sessionFailure === "authRejected" || row.linkState === "stale")
             return { tone: "warning", text: qsTranslate("ConnectionsPage", "Pairing required"), action: qsTranslate("ConnectionsPage", "Pair"), filled: true };
         if (row.linkState === "connecting")
             return { tone: "warning", text: qsTranslate("ConnectionsPage", "Connecting…"), action: qsTranslate("ConnectionsPage", "Cancel"), filled: false };
@@ -106,8 +107,8 @@ Kit.CardGrid {
             return { tone: "warning", text: qsTranslate("ConnectionsPage", "Unstable"), action: qsTranslate("ConnectionsPage", "Disconnect"), filled: false };
         if (row.liveLink)
             return { tone: "success", text: qsTranslate("ConnectionsPage", "Connected"), action: qsTranslate("ConnectionsPage", "Disconnect"), filled: false };
-        if (row.linkState === "stale")
-            return { tone: "error", text: qsTranslate("ConnectionsPage", "Disconnected"), action: qsTranslate("ConnectionsPage", "Reconnect"), filled: false };
+        if (row.linkState === "ready")
+            return { tone: "primary", text: qsTranslate("LinkVocabulary", "Ready"), action: qsTranslate("ConnectionsPage", "Connect"), filled: false };
         return { tone: "muted", text: qsTranslate("ConnectionsPage", "Offline"), action: qsTranslate("ConnectionsPage", "Connect"), filled: false };
     }
 
@@ -118,7 +119,7 @@ Kit.CardGrid {
             page.openPc(row.connectionId, row.label);
             return;
         }
-        if (row.chip === "needsPairing" || row.sessionFailure === "authRejected") {
+        if (row.trust === "refused" || row.chip === "needsPairing" || row.sessionFailure === "authRejected" || row.linkState === "stale") {
             if (page.shellApi)
                 page.shellApi.openSatellitePairing(row.connectionId, row.label);
             return;
@@ -229,8 +230,10 @@ Kit.CardGrid {
                         id: cell.model.connectionId, label: cell.model.label, address: cell.model.ip,
                         kind: cell.model.kind, live: cell.model.liveLink, saved: true, paired: true,
                         connecting: cell.linking || cell.model.linkState === "connecting",
-                        needsPairing: !cell.moon && (cell.model.chip === "needsPairing"
-                                                     || cell.model.sessionFailure === "authRejected")
+                        needsPairing: !cell.moon && (cell.model.trust === "refused"
+                                                     || cell.model.chip === "needsPairing"
+                                                     || cell.model.sessionFailure === "authRejected"
+                                                     || cell.model.linkState === "stale")
                     });
                 }
             }

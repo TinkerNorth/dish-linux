@@ -83,10 +83,10 @@ class ConnectionStore {
 
     std::optional<QString> satelliteSharedKey(const QString& id) const;
     void setSatelliteSharedKey(const QString& id, const QString& keyHex);
-    // Drops only the pairing key, leaving the row + cert pin. Used on a terminal
-    // 401 / close-notify(unpaired): the satellite stays listed as "Needs
-    // pairing" and auto-retry stops.
-    void forgetSatelliteSharedKey(const QString& id);
+    // The satellite no longer takes the key (a terminal 401, close-notify(unpaired)): drops it,
+    // leaving the row + cert pin, and keeps that it was refused until there is a new one.
+    void refuseSatelliteSharedKey(const QString& id);
+    bool isSatelliteSharedKeyRefused(const QString& id) const;
 
   private:
     // Refresh an existing STABLE row at the server's address in place. Returns

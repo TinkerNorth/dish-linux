@@ -135,7 +135,9 @@ void AppViewModel::buildFacades() {
             model_->multiStream(),
             model_->notifications(),
             &uiPrefs_,
-            [this](const QString& id) { return model_->wifi()->hasPersistedPairing(id); },
+            [this](const QString& id) {
+                return model_->wifi()->trust(id) != reducer::SatelliteTrust::NotPaired;
+            },
             [this]() { return singleWindowPlay(); },
             [this]() { syncGamepadOwnership(); },
             [this](bool visible) {

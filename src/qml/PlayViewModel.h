@@ -57,7 +57,7 @@ class PlayViewModel : public QObject {
         composer::MultiStreamController* controller = nullptr;
         source::DishNotifications* notifications = nullptr;
         source::UiPreferenceStore* uiPrefs = nullptr;
-        std::function<bool(const QString&)> hasPersistedPairing;
+        std::function<bool(const QString&)> isSatellitePaired;
         std::function<bool()> isSingleWindowPlay;
         std::function<void()> onOwnershipChanged;
         std::function<void(bool)> onPlaySurfaceVisibleChanged;

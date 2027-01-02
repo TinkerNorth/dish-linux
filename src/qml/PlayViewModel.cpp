@@ -209,7 +209,7 @@ void PlayViewModel::setCastOverlay(const QString& connectionId, const QString& m
 }
 
 QVariantMap PlayViewModel::screenSectionFor(const QString& connectionId) const {
-    if (deps_.hasPersistedPairing && !deps_.hasPersistedPairing(connectionId)) {
+    if (deps_.isSatellitePaired && !deps_.isSatellitePaired(connectionId)) {
         return QVariantMap{{QStringLiteral("visible"), false}};
     }
     return projectScreenSection(deps_.controller, connectionId);

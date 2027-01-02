@@ -1120,14 +1120,6 @@
         <translation>Povezano</translation>
     </message>
     <message>
-        <source>Disconnected</source>
-        <translation>Prekinuto</translation>
-    </message>
-    <message>
-        <source>Reconnect</source>
-        <translation>Ponovo poveži</translation>
-    </message>
-    <message>
         <source>Offline</source>
         <translation>Van veze</translation>
     </message>
@@ -5828,10 +5820,6 @@
     <message>
         <source>Connected</source>
         <translation>Povezano</translation>
-    </message>
-    <message>
-        <source>Disconnected</source>
-        <translation>Prekinuto</translation>
     </message>
     <message>
         <source>Offline</source>

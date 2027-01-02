@@ -12,6 +12,7 @@
 #include "core/reducer/Reconcile.h"
 #include "core/reducer/RestOutcome.h"
 #include "core/reducer/ReversePairing.h"
+#include "core/reducer/SatelliteLinkState.h"
 
 #include <QHash>
 #include <QObject>
@@ -142,10 +143,8 @@ class WifiConnectionManager : public QObject {
     // and drops any non-persisted unpaired connection created for it.
     void abandonPairing(const QString& id);
 
-    // True iff `id` has a persisted pairing key or remembered entry on disk.
-    // Unpaired discovered PCs undergoing pairing return false so they stay in
-    // "Found on network" until pairing actually succeeds.
-    bool hasPersistedPairing(const QString& id) const;
+    // Whether this device holds the satellite's key, and whether it was refused.
+    reducer::SatelliteTrust trust(const QString& id) const;
 
     ReversePairingPhase reversePairingPhase() const { return reversePhase_; }
     QString reversePairingPin() const { return reversePin_; }
@@ -267,8 +266,7 @@ class WifiConnectionManager : public QObject {
   private:
     WifiConnection* ensureConnection(const models::DiscoveredServer& server);
     void wireSlotSync(WifiConnection* conn);
-    void pairAndConnect(WifiConnection* conn, const models::DiscoveredServer& server,
-                        ConnectIntent intent);
+    void pairAndConnect(WifiConnection* conn, const models::DiscoveredServer& server);
     // The PIN and approval POSTs, at the connection's current offer.
     void sendPinPair(WifiConnection* conn, const models::DiscoveredServer& server,
                      const QString& pin);
@@ -281,8 +279,8 @@ class WifiConnectionManager : public QObject {
     // The forward pairs' replies: a connect's PIN-less one, and the operator's PIN from the sheet.
     // `sentOn` is the connection the request went out on.
     void onConnectPairReply(const QString& id, const QPointer<WifiConnection>& sentOn,
-                            const models::DiscoveredServer& server, ConnectIntent intent,
-                            int offered, const PairingOutcome::Arm& outcome);
+                            const models::DiscoveredServer& server, int offered,
+                            const PairingOutcome::Arm& outcome);
     void onPinPairReply(const QString& id, const QPointer<WifiConnection>& sentOn,
                         const models::DiscoveredServer& server, const QString& pin, int offered,
                         const PairingOutcome::Arm& outcome);
@@ -432,7 +430,7 @@ class WifiConnectionManager : public QObject {
     // Every user action on a satellite starts its reconnect story over: the backoff, the logged
     // cause and a hold from an earlier Disconnect.
     void clearForUserAction(const QString& id);
-    void markStale(const QString& id);
+    bool isHeld(const QString& id, ConnectIntent intent) const;
 
     // One pairStatus round-trip, fed with the elapsed clock through
     // reducer::nextReversePairingAction to decide re-arm / open / abort.

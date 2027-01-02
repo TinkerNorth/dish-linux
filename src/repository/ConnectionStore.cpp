@@ -105,16 +105,13 @@ QString ConnectionStore::collapseLegacyGhosts(const models::DiscoveredServer& se
             if (inheritedHostname.isEmpty() && !isBlank(row.hostname)) {
                 inheritedHostname = row.hostname;
             }
-            if (!keys_->get(id).has_value()) {
-                if (const auto ghostKey = keys_->get(row.id)) { keys_->put(id, *ghostKey); }
-            }
+            keys_->move(row.id, id);
             if (!screenGrants_->get(id).has_value()) {
                 if (const auto ghostGrant = screenGrants_->get(row.id)) {
                     screenGrants_->put(id, *ghostGrant);
                 }
             }
             screenGrants_->remove(row.id);
-            keys_->remove(row.id);
             satellites_->remove(row.id);
         }
     }
@@ -129,16 +126,13 @@ void ConnectionStore::collapseLegacyIpRows(const models::DiscoveredServer& serve
     for (const auto& row : satellites_->all()) {
         if (row.id != id && isBlank(row.machineId) && isBlank(row.hostname) &&
             row.ip == server.ip && row.udpPort == server.udpPort) {
-            if (!keys_->get(id).has_value()) {
-                if (const auto ghostKey = keys_->get(row.id)) { keys_->put(id, *ghostKey); }
-            }
+            keys_->move(row.id, id);
             if (!screenGrants_->get(id).has_value()) {
                 if (const auto ghostGrant = screenGrants_->get(row.id)) {
                     screenGrants_->put(id, *ghostGrant);
                 }
             }
             screenGrants_->remove(row.id);
-            keys_->remove(row.id);
             satellites_->remove(row.id);
         }
     }
@@ -175,10 +169,7 @@ void ConnectionStore::upgradeLegacyIpRow(const QString& oldId,
     if (oldRow.has_value() && (!isBlank(oldRow->machineId) || !isBlank(oldRow->hostname))) {
         return;
     }
-    if (!keys_->get(newId).has_value()) {
-        if (const auto oldKey = keys_->get(oldId)) { keys_->put(newId, *oldKey); }
-    }
-    keys_->remove(oldId);
+    keys_->move(oldId, newId);
     if (!screenGrants_->get(newId).has_value()) {
         if (const auto oldGrant = screenGrants_->get(oldId)) {
             screenGrants_->put(newId, *oldGrant);
@@ -241,8 +232,7 @@ ConnectionStore::updateSatelliteAddress(const QString& oldId, const QString& new
     }
 
     if (newId != oldId) {
-        if (const auto oldKey = keys_->get(oldId)) { keys_->put(newId, *oldKey); }
-        keys_->remove(oldId);
+        keys_->move(oldId, newId);
         if (const auto oldGrant = screenGrants_->get(oldId)) {
             screenGrants_->put(newId, *oldGrant);
         }
@@ -350,6 +340,10 @@ void ConnectionStore::setSatelliteSharedKey(const QString& id, const QString& ke
     keys_->put(id, keyHex);
 }
 
-void ConnectionStore::forgetSatelliteSharedKey(const QString& id) { keys_->remove(id); }
+void ConnectionStore::refuseSatelliteSharedKey(const QString& id) { keys_->refuse(id); }
+
+bool ConnectionStore::isSatelliteSharedKeyRefused(const QString& id) const {
+    return keys_->isRefused(id);
+}
 
 } // namespace dish::repository

@@ -1110,14 +1110,6 @@
         <translation>Connectée</translation>
     </message>
     <message>
-        <source>Disconnected</source>
-        <translation>Déconnecté</translation>
-    </message>
-    <message>
-        <source>Reconnect</source>
-        <translation>Reconnecter</translation>
-    </message>
-    <message>
         <source>Offline</source>
         <translation>Hors ligne</translation>
     </message>
@@ -5806,10 +5798,6 @@
     <message>
         <source>Connected</source>
         <translation>Connectée</translation>
-    </message>
-    <message>
-        <source>Disconnected</source>
-        <translation>Déconnecté</translation>
     </message>
     <message>
         <source>Offline</source>

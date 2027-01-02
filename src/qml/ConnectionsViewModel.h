@@ -198,7 +198,6 @@ class ConnectionsViewModel : public QObject {
     void pairingFailed(const QString& serverId, const QString& reasonToken);
 
   private:
-    bool hasPersistedPairing(const QString& id) const;
     std::vector<composer::ConnectionRow> currentConnectionRows() const;
 
     Deps deps_;
@@ -218,7 +217,8 @@ class ConnectionsViewModel : public QObject {
     bool editAddressBusy_ = false;
     QString editAddressError_;
     std::uint64_t editAddressGen_ = 0;
-    QSet<QString> connectionRowIds_;
+    QSet<QString> pairedRowIds_;
+    std::vector<composer::ConnectionRow> unpairedRows_;
 
     // Test-mode overrides (active only in QmlTestAppRoot when wifi == nullptr).
     bool testMode_ = false;

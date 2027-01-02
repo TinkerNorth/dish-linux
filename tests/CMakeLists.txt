@@ -119,6 +119,7 @@ set(DISH_TEST_SOURCES
     test_udp_opcodes.cpp
     test_session_reconcile.cpp
     test_satellite_link_state.cpp
+    test_satellite_trust.cpp
     test_connection_rows.cpp
     test_link_tier.cpp
     test_carried_pads.cpp

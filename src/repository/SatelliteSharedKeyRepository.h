@@ -14,6 +14,11 @@
 // A key found there while a keyring IS available is migrated on first read and
 // then deleted from the file — see get().
 //
+// A key the satellite refused leaves its place behind, empty, in QSettings so
+// that a satellite that forgot this device is not mistaken for one it never
+// paired with. A new key takes the place and a Forget clears it; to an older
+// Dish it reads as no key.
+//
 // Co-tenants the cert-pin repo and remembered list in one QSettings file, kept
 // disjoint by key prefix, so all()/clear() must stay prefix-scoped: a shared key
 // must never leak into the pin namespace.
@@ -43,11 +48,22 @@ class SatelliteSharedKeyRepository : public arch::Repository<QString, QString> {
     void remove(const QString& id) override;
     void clear() override;
 
+    // Drops the key (from keyring and config file) and keeps that it was refused.
+    void refuse(const QString& id);
+    bool isRefused(const QString& id) const;
+    // What is kept for `from`, a key or a refusal, is kept for `to` instead, unless `to` already
+    // holds a key of its own. Self-move is a no-op.
+    void move(const QString& from, const QString& to);
+
   private:
     // True only when a keyring answered AND opened a session. Everything below
     // branches on this rather than on the pointer, so an unusable service behaves
     // exactly like an absent one.
     bool keyringUsable() const;
+    std::optional<QString> readKeyLocked(const QString& id) const;
+    bool isRefusedLocked(const QString& id) const;
+    void writeKeyLocked(const QString& id, const QString& keyHex);
+    void removeLocked(const QString& id);
 
     std::shared_ptr<QSettings> settings_;
     std::shared_ptr<SecretStorePort> secrets_;
