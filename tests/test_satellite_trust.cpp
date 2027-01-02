@@ -169,7 +169,8 @@ TEST_CASE("terminal 401 flips trust to Refused without flickering through Ready 
         /*emitCurrent=*/false);
 
     rig.listener.respond = [](const SeenRequest&) {
-        return PairingAnswer{401, QJsonObject{{QStringLiteral("error"), QStringLiteral("NOT_PAIRED")}}};
+        return PairingAnswer{401,
+                             QJsonObject{{QStringLiteral("error"), QStringLiteral("NOT_PAIRED")}}};
     };
 
     rig.wifi->connectTo(rig.server, ConnectIntent::AutoReconnect);
@@ -203,10 +204,12 @@ TEST_CASE("terminal 401 flips trust to Refused without flickering through Ready 
     // Re-pairing restores Paired trust and clears the refusal marker.
     rig.listener.respond = grantingEverything;
     rig.wifi->pairWithPin(rig.server, QStringLiteral("1234"));
-    REQUIRE(spinFor([&] {
-        const auto* c = rig.wifi->get(id);
-        return c != nullptr && c->state() == dish::net::SessionState::Live;
-    }, 5000));
+    REQUIRE(spinFor(
+        [&] {
+            const auto* c = rig.wifi->get(id);
+            return c != nullptr && c->state() == dish::net::SessionState::Live;
+        },
+        5000));
     CHECK(rig.wifi->trust(id) == SatelliteTrust::Paired);
     CHECK_FALSE(rig.store->isKeyRefused(id));
     rig.wifi->disconnect(id);
@@ -233,10 +236,12 @@ TEST_CASE("silent reconnect failure on a paired satellite keeps Paired trust and
     ConnectionCoordinator coordinator(rig.wifi.get(), &hub);
 
     rig.wifi->connectTo(rig.server, ConnectIntent::AutoReconnect);
-    REQUIRE(spinFor([&] {
-        const auto row = coordinator.summary(id.toStdString());
-        return row.has_value() && row->retrying;
-    }, 5000));
+    REQUIRE(spinFor(
+        [&] {
+            const auto row = coordinator.summary(id.toStdString());
+            return row.has_value() && row->retrying;
+        },
+        5000));
 
     const auto row = coordinator.summary(id.toStdString());
     REQUIRE(row.has_value());

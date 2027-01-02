@@ -85,9 +85,7 @@ template <typename T> class AtomicWords {
     // Zeroes every backing word. Callers wiping secret material on teardown invoke this once all
     // concurrent readers have stopped so no key bytes remain in freed storage.
     void clear() noexcept {
-        for (std::size_t i = 0; i < kWords; ++i) {
-            words_[i].store(0U, std::memory_order_seq_cst);
-        }
+        for (std::size_t i = 0; i < kWords; ++i) { words_[i].store(0U, std::memory_order_seq_cst); }
     }
 
   private:

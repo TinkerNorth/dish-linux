@@ -267,9 +267,9 @@ void MoonlightHostRepository::rememberBinding(const MoonlightBinding& binding) {
                    << keys::kMoonlightBindingListKey;
         return;
     }
-    const auto held = std::find_if(list->begin(), list->end(), [&binding](const MoonlightBinding& b) {
-        return b.slotId == binding.slotId;
-    });
+    const auto held =
+        std::find_if(list->begin(), list->end(),
+                     [&binding](const MoonlightBinding& b) { return b.slotId == binding.slotId; });
     if (held == list->end()) {
         list->push_back(binding);
     } else {

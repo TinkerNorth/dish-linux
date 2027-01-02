@@ -142,12 +142,12 @@ TEST_CASE("WifiConnectionManager refuses a re-PUT that repeats the active sessio
         }
         if (r.path == QStringLiteral("/api/connections") && r.method == QStringLiteral("PUT")) {
             ++putCount;
-            return {200, QJsonObject{{QStringLiteral("connectionId"), QStringLiteral("c-1")},
-                                     {QStringLiteral("token"), nextToken},
-                                     {QStringLiteral("sessionSalt"), nextSalt},
-                                     {QStringLiteral("epoch"), nextEpoch},
-                                     {QStringLiteral("protocolVersion"),
-                                      dish::proto::kProtocolVersion}}};
+            return {200, QJsonObject{
+                             {QStringLiteral("connectionId"), QStringLiteral("c-1")},
+                             {QStringLiteral("token"), nextToken},
+                             {QStringLiteral("sessionSalt"), nextSalt},
+                             {QStringLiteral("epoch"), nextEpoch},
+                             {QStringLiteral("protocolVersion"), dish::proto::kProtocolVersion}}};
         }
         return {200, QJsonObject{{QStringLiteral("ok"), true}}};
     };
@@ -179,8 +179,8 @@ TEST_CASE("WifiConnectionManager refuses a re-PUT that repeats the active sessio
         nextToken = QStringLiteral("11223344");
         nextEpoch = 2;
         WifiConnectionTestAccess::tick(*conn);
-        REQUIRE(dish::test::spinFor(
-            [&] { return putCount == 2 && conn->lastAppliedEpoch() == 2; }));
+        REQUIRE(
+            dish::test::spinFor([&] { return putCount == 2 && conn->lastAppliedEpoch() == 2; }));
         CHECK(conn->client()->sendCounter() == 1U);
     }
 
@@ -191,8 +191,8 @@ TEST_CASE("WifiConnectionManager refuses a re-PUT that repeats the active sessio
         nextSalt = QStringLiteral("fedcba9876543210");
         nextEpoch = 2;
         WifiConnectionTestAccess::tick(*conn);
-        REQUIRE(dish::test::spinFor(
-            [&] { return putCount == 2 && conn->lastAppliedEpoch() == 2; }));
+        REQUIRE(
+            dish::test::spinFor([&] { return putCount == 2 && conn->lastAppliedEpoch() == 2; }));
         CHECK(conn->client()->sendCounter() == 1U);
     }
 

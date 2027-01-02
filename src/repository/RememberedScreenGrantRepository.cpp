@@ -72,8 +72,7 @@ void RememberedScreenGrantRepository::put(const QString& id,
     if (!entries.has_value()) { return; }
     models::RememberedScreenGrant normalized = value;
     normalized.id = id;
-    if (const auto it = entries->constFind(id);
-        it != entries->cend() && it.value() == normalized) {
+    if (const auto it = entries->constFind(id); it != entries->cend() && it.value() == normalized) {
         return;
     }
     entries->insert(id, normalized);

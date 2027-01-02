@@ -153,9 +153,8 @@ bool PowerLifecycleBridge::wakePc(const QString& connectionId, const QString& an
         }
     }
     if (mac.isEmpty()) { return false; }
-    const bool sent = callbacks_.sendWakeOnLan
-                          ? callbacks_.sendWakeOnLan(mac, ip)
-                          : source::connection::sendWakeOnLanPacket(mac, ip);
+    const bool sent = callbacks_.sendWakeOnLan ? callbacks_.sendWakeOnLan(mac, ip)
+                                               : source::connection::sendWakeOnLanPacket(mac, ip);
     if (!sent) { return false; }
 
     WakeRecord& rec = wakeRecords_[connectionId];

@@ -150,9 +150,8 @@ class FakeSecretService final : public QDBusVirtualObject {
                                                      QStringLiteral("only plain is supported")));
             return true;
         }
-        auto reply = message.createReply(
-            {QVariant::fromValue(QDBusVariant(QString())),
-             QVariant::fromValue(QDBusObjectPath(sessionPath_))});
+        auto reply = message.createReply({QVariant::fromValue(QDBusVariant(QString())),
+                                          QVariant::fromValue(QDBusObjectPath(sessionPath_))});
         connection.send(reply);
         return true;
     }
@@ -182,9 +181,9 @@ class FakeSecretService final : public QDBusVirtualObject {
             QStringLiteral("/org/freedesktop/secrets/item/%1").arg(++nextItemId_);
         items_.push_back(StoredItem{itemPath, attrs, wire.value, wire.contentType});
 
-        auto reply = message.createReply(
-            {QVariant::fromValue(QDBusObjectPath(itemPath)),
-             QVariant::fromValue(QDBusObjectPath(QStringLiteral("/")))});
+        auto reply =
+            message.createReply({QVariant::fromValue(QDBusObjectPath(itemPath)),
+                                 QVariant::fromValue(QDBusObjectPath(QStringLiteral("/")))});
         connection.send(reply);
         return true;
     }
@@ -222,9 +221,9 @@ class FakeSecretService final : public QDBusVirtualObject {
     bool handleUnlock(const QDBusMessage& message, const QDBusConnection& connection) {
         if (message.arguments().isEmpty()) { return false; }
         pendingUnlock_ = qdbus_cast<QList<QDBusObjectPath>>(message.arguments().at(0));
-        auto reply = message.createReply(
-            {QVariant::fromValue(QList<QDBusObjectPath>{}),
-             QVariant::fromValue(QDBusObjectPath(QStringLiteral("/org/freedesktop/secrets/prompt/1")))});
+        auto reply = message.createReply({QVariant::fromValue(QList<QDBusObjectPath>{}),
+                                          QVariant::fromValue(QDBusObjectPath(QStringLiteral(
+                                              "/org/freedesktop/secrets/prompt/1")))});
         connection.send(reply);
         return true;
     }
@@ -257,8 +256,8 @@ class FakeSecretService final : public QDBusVirtualObject {
         const auto it = std::ranges::find_if(
             items_, [&](const StoredItem& item) { return item.path == message.path(); });
         if (it == items_.end()) {
-            connection.send(
-                message.createErrorReply(QDBusError::UnknownObject, QStringLiteral("no such item")));
+            connection.send(message.createErrorReply(QDBusError::UnknownObject,
+                                                     QStringLiteral("no such item")));
             return true;
         }
         WireSecret wire{QDBusObjectPath(sessionPath_), QByteArray(), it->secretValue,
@@ -276,16 +275,15 @@ class FakeSecretService final : public QDBusVirtualObject {
 
     bool handlePropertiesGet(const QDBusMessage& message, const QDBusConnection& connection) {
         if (message.arguments().size() < 2) { return false; }
-        if (message.arguments().at(0).toString() !=
-                QLatin1String("org.freedesktop.Secret.Item") ||
+        if (message.arguments().at(0).toString() != QLatin1String("org.freedesktop.Secret.Item") ||
             message.arguments().at(1).toString() != QLatin1String("Attributes")) {
             return false;
         }
         const auto it = std::ranges::find_if(
             items_, [&](const StoredItem& item) { return item.path == message.path(); });
         if (it == items_.end()) {
-            connection.send(
-                message.createErrorReply(QDBusError::UnknownObject, QStringLiteral("no such item")));
+            connection.send(message.createErrorReply(QDBusError::UnknownObject,
+                                                     QStringLiteral("no such item")));
             return true;
         }
         connection.send(message.createReply(
@@ -316,7 +314,9 @@ class ServiceThread final : public QThread {
     }
 
     void setDismissPrompt(bool dismiss) {
-        if (auto* svc = service_.load(std::memory_order_acquire)) { svc->setDismissPrompt(dismiss); }
+        if (auto* svc = service_.load(std::memory_order_acquire)) {
+            svc->setDismissPrompt(dismiss);
+        }
     }
 
     void stopAndJoin() {
@@ -374,11 +374,10 @@ struct PrivateSecretBus {
         const QString dbusDaemon = QStandardPaths::findExecutable(QStringLiteral("dbus-daemon"));
         REQUIRE_FALSE(dbusDaemon.isEmpty());
 
-        daemon.start(dbusDaemon,
-                     {QStringLiteral("--session"),
-                      QStringLiteral("--address=unix:path=%1").arg(socketPath),
-                      QStringLiteral("--print-address=1"), QStringLiteral("--nofork"),
-                      QStringLiteral("--nopidfile")});
+        daemon.start(dbusDaemon, {QStringLiteral("--session"),
+                                  QStringLiteral("--address=unix:path=%1").arg(socketPath),
+                                  QStringLiteral("--print-address=1"), QStringLiteral("--nofork"),
+                                  QStringLiteral("--nopidfile")});
         REQUIRE(daemon.waitForStarted(5000));
 
         QByteArray out;

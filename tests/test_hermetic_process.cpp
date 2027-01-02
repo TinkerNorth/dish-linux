@@ -87,7 +87,7 @@ TEST_CASE("What the code under test saves lands inside the hermetic folder", "[h
     }
 
     // getpwuid_r also reports our private home directory.
-    struct passwd pwd {};
+    struct passwd pwd{};
     struct passwd* res = nullptr;
     std::vector<char> buf(4096);
     REQUIRE(::getpwuid_r(::geteuid(), &pwd, buf.data(), buf.size(), &res) == 0);

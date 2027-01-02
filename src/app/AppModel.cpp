@@ -79,9 +79,8 @@ AppModel::AppModel(Surroundings surroundings, QObject* parent, PlatformHooks hoo
       hub_(std::make_unique<net::ConnectionHub>(wifi_.get(), store_.get(), nullptr)),
       bridge_(
           std::make_unique<input::SDLGamepadBridge>(&processor_, padModels_, &priority_, nullptr)),
-      usbObserver_(this),
-      moonlight_(std::make_unique<source::moon::MoonlightManager>(
-          nullptr, nullptr, &priority_, std::move(surroundings.moonlightScan))),
+      usbObserver_(this), moonlight_(std::make_unique<source::moon::MoonlightManager>(
+                              nullptr, nullptr, &priority_, std::move(surroundings.moonlightScan))),
       connections_(
           std::make_unique<composer::ConnectionCoordinator>(wifi_.get(), hub_.get(), nullptr)),
       diagnosticsRecorder_(connections_->connections(), &diagnosticsLog_, &wallClockMs),

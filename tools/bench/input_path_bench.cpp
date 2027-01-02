@@ -917,8 +917,8 @@ class SyntheticBench {
         dish::input::GamepadInputProcessor* processor = &rig_.processor();
         const bool recordWork = options_.smoke;
         return Paced{bench::Cadence(stream.rateHz()),
-                     [&stream, processor, recordWork, id = std::move(deviceId)](
-                         std::uint64_t frame, std::int64_t dueNs) {
+                     [&stream, processor, recordWork,
+                      id = std::move(deviceId)](std::uint64_t frame, std::int64_t dueNs) {
                          const std::uint32_t sequence = bench::sequenceOf(frame);
                          const std::int64_t stamp = nowNs();
                          stream.published(sequence, stamp, stamp - dueNs);
@@ -932,19 +932,19 @@ class SyntheticBench {
         StreamTap* stream = &direct_;
         const bool recordWork = options_.smoke;
         std::vector<Paced> streams;
-        streams.push_back(Paced{
-            bench::Cadence(direct_.rateHz()),
-            [gateway, stream, recordWork](std::uint64_t frame, std::int64_t dueNs) {
-                const std::uint32_t sequence = bench::sequenceOf(frame);
-                const std::int64_t stamp = nowNs();
-                stream->published(sequence, stamp, stamp - dueNs);
-                // The finger moves with the stick, as a finger on the pad
-                // does; a resting one is gated to nothing after its heals.
-                auto report = hp::dualSenseReport(bench::encodeSequence(sequence));
-                report.finger0X = bench::encodeSequence(sequence);
-                gateway->deliver(report);
-                if (recordWork) { stream->recordedWork(nowNs() - stamp); }
-            }});
+        streams.push_back(
+            Paced{bench::Cadence(direct_.rateHz()),
+                  [gateway, stream, recordWork](std::uint64_t frame, std::int64_t dueNs) {
+                      const std::uint32_t sequence = bench::sequenceOf(frame);
+                      const std::int64_t stamp = nowNs();
+                      stream->published(sequence, stamp, stamp - dueNs);
+                      // The finger moves with the stick, as a finger on the pad
+                      // does; a resting one is gated to nothing after its heals.
+                      auto report = hp::dualSenseReport(bench::encodeSequence(sequence));
+                      report.finger0X = bench::encodeSequence(sequence);
+                      gateway->deliver(report);
+                      if (recordWork) { stream->recordedWork(nowNs() - stamp); }
+                  }});
         return std::thread(runPaced, dt::ThreadRole::UsbReader, std::move(streams), start, end);
     }
 

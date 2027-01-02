@@ -497,8 +497,8 @@ TEST_CASE("X-13 AppArtCache rejects truncated PNG, JPEG, and BMP artwork",
     const QByteArray fullPng = makeValidPngBytes(32, 32, Qt::red);
     REQUIRE(fullPng.size() > 24);
     const QByteArray truncatedPng = fullPng.left(fullPng.size() - 8);
-    CHECK_FALSE(cache.put(QStringLiteral("pc1"), QStringLiteral("png-cut"),
-                          QStringLiteral("cover"), truncatedPng, QStringLiteral("e-png")));
+    CHECK_FALSE(cache.put(QStringLiteral("pc1"), QStringLiteral("png-cut"), QStringLiteral("cover"),
+                          truncatedPng, QStringLiteral("e-png")));
     CHECK_FALSE(cache.hasCachedArt(QStringLiteral("pc1"), QStringLiteral("png-cut"),
                                    QStringLiteral("cover")));
     CHECK(cache.put(QStringLiteral("pc1"), QStringLiteral("png-ok"), QStringLiteral("cover"),
@@ -515,8 +515,8 @@ TEST_CASE("X-13 AppArtCache rejects truncated PNG, JPEG, and BMP artwork",
     }
     REQUIRE(fullJpeg.size() > 32);
     const QByteArray truncatedJpeg = fullJpeg.left(fullJpeg.size() / 2);
-    CHECK_FALSE(cache.put(QStringLiteral("pc1"), QStringLiteral("jpg-cut"),
-                          QStringLiteral("cover"), truncatedJpeg, QStringLiteral("e-jpg")));
+    CHECK_FALSE(cache.put(QStringLiteral("pc1"), QStringLiteral("jpg-cut"), QStringLiteral("cover"),
+                          truncatedJpeg, QStringLiteral("e-jpg")));
     CHECK_FALSE(cache.hasCachedArt(QStringLiteral("pc1"), QStringLiteral("jpg-cut"),
                                    QStringLiteral("cover")));
     CHECK(cache.put(QStringLiteral("pc1"), QStringLiteral("jpg-ok"), QStringLiteral("cover"),
@@ -533,8 +533,8 @@ TEST_CASE("X-13 AppArtCache rejects truncated PNG, JPEG, and BMP artwork",
     }
     REQUIRE(fullBmp.size() > 40);
     const QByteArray truncatedBmp = fullBmp.left(fullBmp.size() / 2);
-    CHECK_FALSE(cache.put(QStringLiteral("pc1"), QStringLiteral("bmp-cut"),
-                          QStringLiteral("cover"), truncatedBmp, QStringLiteral("e-bmp")));
+    CHECK_FALSE(cache.put(QStringLiteral("pc1"), QStringLiteral("bmp-cut"), QStringLiteral("cover"),
+                          truncatedBmp, QStringLiteral("e-bmp")));
     CHECK_FALSE(cache.hasCachedArt(QStringLiteral("pc1"), QStringLiteral("bmp-cut"),
                                    QStringLiteral("cover")));
 }

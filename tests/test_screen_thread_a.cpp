@@ -666,8 +666,7 @@ TEST_CASE("Additive D-95 capabilities, screen stream, and viewer DTOs preserve l
     offer.port = 50734;
     offer.salt = QStringLiteral("00112233445566778899aabbccddeeff");
     offer.video.append(mdl::ViewerVideoOfferDto{QStringLiteral("hevc"), 3840, 2160, 120, true, {}});
-    offer.video.append(
-        mdl::ViewerVideoOfferDto{QStringLiteral("h264"), 1920, 1080, 60, false, {}});
+    offer.video.append(mdl::ViewerVideoOfferDto{QStringLiteral("h264"), 1920, 1080, 60, false, {}});
     offer.display = mdl::ViewerDisplayOfferDto{2560, 1440, 120, true, 1000};
     offer.aead = QStringList{QStringLiteral("aes256gcm")};
     offer.cursor = true;
@@ -762,9 +761,7 @@ TEST_CASE("ScreenVideoDecoder: decodes real 10-bit HEVC Main10 BT.2020 PQ frame 
     const sscr::ProbedVideoCodec* hevc = caps.find(sscr::VideoCodecId::Hevc);
     if (hevc == nullptr || std::find(hevc->backends.begin(), hevc->backends.end(),
                                      sscr::DecoderBackend::Software) == hevc->backends.end()) {
-        if (std::getenv("CI") != nullptr) {
-            FAIL("HEVC software decoder must be present in CI");
-        }
+        if (std::getenv("CI") != nullptr) { FAIL("HEVC software decoder must be present in CI"); }
         SKIP("HEVC software decoder not available on this host (e.g. ffmpeg-free)");
     }
 

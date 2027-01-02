@@ -340,7 +340,9 @@ __attribute__((visibility("default"))) int bind(int fd, const sockaddr* addr, so
         auto* boundAddr = reinterpret_cast<sockaddr*>(&bound);
         if (::getsockname(fd, boundAddr, &boundLen) == 0) {
             const std::uint16_t actualPort = portOf(boundAddr);
-            if (actualPort != 0U) { gPickedPorts[actualPort].store(true, std::memory_order_relaxed); }
+            if (actualPort != 0U) {
+                gPickedPorts[actualPort].store(true, std::memory_order_relaxed);
+            }
         }
     }
     return rc;
@@ -380,22 +382,19 @@ __attribute__((visibility("default"))) struct hostent* gethostbyname2(const char
     refuse("gethostbyname2 for", name);
 }
 
-__attribute__((visibility("default"))) int gethostbyname_r(const char* name,
-                                                           struct hostent* /*ret*/, char* /*buf*/,
-                                                           size_t /*buflen*/,
-                                                           struct hostent** /*result*/,
-                                                           int* /*h_errnop*/) {
+__attribute__((visibility("default"))) int
+gethostbyname_r(const char* name, struct hostent* /*ret*/, char* /*buf*/, size_t /*buflen*/,
+                struct hostent** /*result*/, int* /*h_errnop*/) {
     refuse("gethostbyname_r for", name);
 }
 
-__attribute__((visibility("default"))) struct hostent* gethostbyaddr(const void* /*addr*/,
-                                                                     socklen_t /*len*/,
-                                                                     int /*type*/) {
+__attribute__((visibility("default"))) struct hostent*
+gethostbyaddr(const void* /*addr*/, socklen_t /*len*/, int /*type*/) {
     refuse("gethostbyaddr", "on the network");
 }
 
-__attribute__((visibility("default"))) int getaddrinfo_a(int /*mode*/, struct gaicb* /*list*/[],
-                                                         int /*nitems*/, struct sigevent* /*sevp*/) {
+__attribute__((visibility("default"))) int
+getaddrinfo_a(int /*mode*/, struct gaicb* /*list*/[], int /*nitems*/, struct sigevent* /*sevp*/) {
     refuse("getaddrinfo_a", "on the network");
 }
 

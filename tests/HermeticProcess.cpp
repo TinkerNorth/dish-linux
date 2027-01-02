@@ -117,9 +117,8 @@ class HermeticProcess {
         const fs::path temp = readOuterTempDir();
         clearAwayTheDead(temp);
 
-        std::string tmpl = (temp / (std::string(kFolderPrefix) + std::to_string(ownerPid_) +
-                                    "-XXXXXX"))
-                               .string();
+        std::string tmpl =
+            (temp / (std::string(kFolderPrefix) + std::to_string(ownerPid_) + "-XXXXXX")).string();
         requireStep(::mkdtemp(tmpl.data()) != nullptr, "creating a profile folder");
         root_ = tmpl;
 

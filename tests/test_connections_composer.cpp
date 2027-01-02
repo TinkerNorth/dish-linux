@@ -144,8 +144,9 @@ TEST_CASE("composer transform: refused trust lifts an idle remembered satellite 
 
 TEST_CASE("composer transform: refused trust does NOT override a live session",
           "[composer][transform]") {
-    const auto rows = buildConnectionSummaries({session("mid:a", SessionPresence::Live, "10.0.0.1")},
-                                               {}, {}, {}, {{"mid:a", SatelliteTrust::Refused}});
+    const auto rows =
+        buildConnectionSummaries({session("mid:a", SessionPresence::Live, "10.0.0.1")}, {}, {}, {},
+                                 {{"mid:a", SatelliteTrust::Refused}});
     REQUIRE(rows.size() == 1);
     REQUIRE(rows[0].live == UiLinkState::Connected);
 }

@@ -568,11 +568,9 @@ projectLiveSessionEntries(const std::vector<composer::ConnectionRow>& satRows,
     return out;
 }
 
-QVariantList
-projectSavedConnectionCards(const ConnectionListModel& connectionModel,
-                            const QList<source::moon::MoonlightRow>& moonRows,
-                            const std::function<int(const QString&)>& hostBoundSlotCount,
-                            bool availableOnly) {
+QVariantList projectSavedConnectionCards(
+    const ConnectionListModel& connectionModel, const QList<source::moon::MoonlightRow>& moonRows,
+    const std::function<int(const QString&)>& hostBoundSlotCount, bool availableOnly) {
     QList<ConnectionCard> cards;
     const auto names = connectionModel.roleNames();
     for (int i = 0; i < connectionModel.count(); ++i) {

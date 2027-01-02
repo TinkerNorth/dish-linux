@@ -62,8 +62,8 @@ TEST_CASE("X-18 every persisted QSettings key in src/ is documented in PRIVACY.m
     persistedKeys.insert(QStringLiteral("mic_preferences"));
     persistedKeys.insert(QStringLiteral("speaker_preferences"));
 
-    const QRegularExpression keyConstRe(
-        QStringLiteral(R"re(constexpr\s+const\s+char\*\s+k[A-Za-z0-9_]*(?:Key|Prefix|Mode|TimeoutMinutes|Display|Lid|RunInBackground|NoticeShown|StartAtLogin|ChecksEnabled|LastCheckMs|LastCheckResult|Etag|EtagVersion|CollectionEnabled|WelcomeCompleted|DashboardHintDismissed|ThemeMode|RailCollapsed|UiScale|DeviceName|WindowWidth|WindowHeight|WindowMaximized|PlayWindowWidth|PlayWindowHeight|PlayTelemetryHudEnabled|PlayTelemetryHudMode|LayoutMode|ClipboardSync|SkippedVersion|UpdatesLastCheckUtcMs)\s*=\s*"([^"]+)")re"));
+    const QRegularExpression keyConstRe(QStringLiteral(
+        R"re(constexpr\s+const\s+char\*\s+k[A-Za-z0-9_]*(?:Key|Prefix|Mode|TimeoutMinutes|Display|Lid|RunInBackground|NoticeShown|StartAtLogin|ChecksEnabled|LastCheckMs|LastCheckResult|Etag|EtagVersion|CollectionEnabled|WelcomeCompleted|DashboardHintDismissed|ThemeMode|RailCollapsed|UiScale|DeviceName|WindowWidth|WindowHeight|WindowMaximized|PlayWindowWidth|PlayWindowHeight|PlayTelemetryHudEnabled|PlayTelemetryHudMode|LayoutMode|ClipboardSync|SkippedVersion|UpdatesLastCheckUtcMs)\s*=\s*"([^"]+)")re"));
 
     const QStringList scanRoots = {
         repoRoot + QStringLiteral("/src/repository"),
@@ -122,10 +122,9 @@ TEST_CASE("X-18 AppFavoritesRepository persists in dish.conf and removes/migrate
     // Must land in the consolidated dish.conf, never legacy TinkerNorth/Dish.conf.
     auto consolidated = dish::repository::makeSettings();
     CHECK(consolidated->contains(QStringLiteral("libraryFavorites/%1").arg(pcA)));
-    const QString legacyPath =
-        QSettings(QSettings::NativeFormat, QSettings::UserScope, QStringLiteral("TinkerNorth"),
-                  QStringLiteral("Dish"))
-            .fileName();
+    const QString legacyPath = QSettings(QSettings::NativeFormat, QSettings::UserScope,
+                                         QStringLiteral("TinkerNorth"), QStringLiteral("Dish"))
+                                   .fileName();
     CHECK_FALSE(QFileInfo::exists(legacyPath));
 
     repo.migratePcId(pcA, pcB);
@@ -184,7 +183,8 @@ TEST_CASE("X-18 forgetting a Satellite or Moonlight PC purges every per-PC store
     const auto assertKept = [&](const QString& pcId) {
         CHECK(model->hasRememberedTypeForConnection(pcId, QStringLiteral("sdl:0")));
         CHECK(model->touchpadModeStore()->modeFor(pcId.toStdString()) == std::string("mouse"));
-        CHECK(model->appFavoritesRepository()->loadForPc(pcId).contains(QStringLiteral("steam:100")));
+        CHECK(
+            model->appFavoritesRepository()->loadForPc(pcId).contains(QStringLiteral("steam:100")));
         CHECK(model->quickSettingsStore()->hasPcOverride(pcId));
         CHECK(model->quickSettingsStore()->hasGameOverride(pcId, QStringLiteral("steam:100")));
         CHECK(model->multiStream()->artCache()->hasCachedArt(pcId, QStringLiteral("steam:100"),

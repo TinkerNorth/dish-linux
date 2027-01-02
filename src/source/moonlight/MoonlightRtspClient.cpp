@@ -196,8 +196,8 @@ void MoonlightRtspClient::tryComplete(bool atEof) {
         const int have = static_cast<int>(buffer_.size()) - bodyAt;
         if (have < *declared) {
             if (!atEof) { return; }
-            qCWarning(lcMoon) << "rtsp" << stage_ << "closed with truncated body (" << have
-                              << "of" << *declared << "bytes)";
+            qCWarning(lcMoon) << "rtsp" << stage_ << "closed with truncated body (" << have << "of"
+                              << *declared << "bytes)";
             finish(std::nullopt);
             return;
         }

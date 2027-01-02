@@ -153,9 +153,7 @@ TEST_CASE("ScreenVideoDecoder: decodes real H.264 Annex-B I_PCM frame end-to-end
     const ProbedVideoCodec* h264 = caps.find(VideoCodecId::H264);
     if (h264 == nullptr || std::find(h264->backends.begin(), h264->backends.end(),
                                      DecoderBackend::Software) == h264->backends.end()) {
-        if (std::getenv("CI") != nullptr) {
-            FAIL("H.264 software decoder must be present in CI");
-        }
+        if (std::getenv("CI") != nullptr) { FAIL("H.264 software decoder must be present in CI"); }
         SKIP("H.264 software decoder not present on this host (e.g. ffmpeg-free)");
     }
 
@@ -287,9 +285,7 @@ TEST_CASE("ScreenVideoDecoder: 16-error fallback resets behind/decode10us, bumps
     const ProbedVideoCodec* h264 = caps.find(VideoCodecId::H264);
     if (h264 == nullptr || std::find(h264->backends.begin(), h264->backends.end(),
                                      DecoderBackend::Software) == h264->backends.end()) {
-        if (std::getenv("CI") != nullptr) {
-            FAIL("H.264 software decoder must be present in CI");
-        }
+        if (std::getenv("CI") != nullptr) { FAIL("H.264 software decoder must be present in CI"); }
         SKIP("H.264 software decoder not present on this host");
     }
 

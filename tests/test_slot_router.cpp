@@ -1030,8 +1030,9 @@ TEST_CASE("once every session is closed, feedback still pouring in never reaches
     CHECK(routedAfter == routed);
 }
 
-TEST_CASE("republish stops running motors on session end, unbind, host switch, rumble off, and quit",
-          "[slot-router][feedback]") {
+TEST_CASE(
+    "republish stops running motors on session end, unbind, host switch, rumble off, and quit",
+    "[slot-router][feedback]") {
     Seen seen;
     hp::HotPathRig rig(2, countInto(seen));
     REQUIRE(rig.startBridge());

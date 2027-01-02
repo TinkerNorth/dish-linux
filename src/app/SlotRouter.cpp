@@ -324,7 +324,8 @@ std::unique_ptr<const SlotRouter::RouteTable> SlotRouter::build(const QStringLis
     for (auto it = bindings.cbegin(); it != bindings.cend(); ++it) {
         FeedbackRoute route = liveRoute(it.key());
         route.connectionId = it.value();
-        if (net::WifiConnection* conn = deps_.wifi != nullptr ? deps_.wifi->get(it.value()) : nullptr;
+        if (net::WifiConnection* conn =
+                deps_.wifi != nullptr ? deps_.wifi->get(it.value()) : nullptr;
             conn != nullptr) {
             if (const auto target = conn->sendTarget(it.key())) {
                 route.controllerIndex = target->controllerIndex;

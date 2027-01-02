@@ -52,12 +52,10 @@ QVariantList projectMoonlightHosts(const std::vector<composer::ConnectionRow>& s
                                    const QList<models::DiscoveredServer>& satDiscovered,
                                    const QList<source::moon::MoonlightRow>& moonRows);
 
-QVariantList
-projectDiscoveredServers(const QList<models::DiscoveredServer>& discovered,
-                         const QSet<QString>& pairedRowIds,
-                         const std::vector<composer::ConnectionRow>& rememberedUnpaired = {},
-                         const QSet<QString>& pairingIds = {},
-                         const QSet<QString>& rememberedIds = {});
+QVariantList projectDiscoveredServers(
+    const QList<models::DiscoveredServer>& discovered, const QSet<QString>& pairedRowIds,
+    const std::vector<composer::ConnectionRow>& rememberedUnpaired = {},
+    const QSet<QString>& pairingIds = {}, const QSet<QString>& rememberedIds = {});
 
 struct PartitionedSatelliteRows {
     std::vector<composer::ConnectionRow> paired;
@@ -81,11 +79,9 @@ projectLiveSessionEntries(const std::vector<composer::ConnectionRow>& satRows,
                           const QList<source::moon::MoonlightRow>& moonRows,
                           const std::function<int(const QString&)>& hostBoundSlotCount);
 
-QVariantList
-projectSavedConnectionCards(const ConnectionListModel& connectionModel,
-                            const QList<source::moon::MoonlightRow>& moonRows,
-                            const std::function<int(const QString&)>& hostBoundSlotCount,
-                            bool availableOnly);
+QVariantList projectSavedConnectionCards(
+    const ConnectionListModel& connectionModel, const QList<source::moon::MoonlightRow>& moonRows,
+    const std::function<int(const QString&)>& hostBoundSlotCount, bool availableOnly);
 
 QVariantList projectMoonlightApps(const source::moon::MoonlightManager* moonlight,
                                   const QString& uuid);

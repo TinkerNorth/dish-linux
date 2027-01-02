@@ -114,7 +114,8 @@ class SlotRouter final : public input::GamepadInputProcessor::InputSink,
         std::function<void(const TouchpadSample&)> touch;
         std::string hostUuid;
         std::uint8_t controllerNumber = 0;
-        // True while the host's Moonlight session is live; when omitted, defaults to report != null.
+        // True while the host's Moonlight session is live; when omitted, defaults to report !=
+        // null.
         std::function<bool()> isLive;
     };
 

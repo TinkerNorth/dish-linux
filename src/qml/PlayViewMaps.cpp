@@ -184,21 +184,20 @@ QVariantMap projectMoonlightPlayCard(const composer::MultiStreamController* cont
     card.insert(QStringLiteral("kindLabel"), moonlightVendorDisplayLabel(pc.moonlightVendor));
     card.insert(QStringLiteral("address"), pc.address);
     card.insert(QStringLiteral("glyphName"), QStringLiteral("satellite"));
-    card.insert(QStringLiteral("statusText"),
-                wakingOffline
-                    ? QCoreApplication::translate("PcDetailPage", "Waking…")
-                    : (showingHere
-                           ? QCoreApplication::translate("dish::qml::PlayViewModel", "Showing here")
-                           : (pc.moonlightDiscovered
-                                  ? QCoreApplication::translate("dish::qml::PlayViewModel", "Ready")
-                                  : QCoreApplication::translate("dish::qml::PlayViewModel",
-                                                                "Saved"))));
+    card.insert(
+        QStringLiteral("statusText"),
+        wakingOffline
+            ? QCoreApplication::translate("PcDetailPage", "Waking…")
+            : (showingHere
+                   ? QCoreApplication::translate("dish::qml::PlayViewModel", "Showing here")
+                   : (pc.moonlightDiscovered
+                          ? QCoreApplication::translate("dish::qml::PlayViewModel", "Ready")
+                          : QCoreApplication::translate("dish::qml::PlayViewModel", "Saved"))));
     card.insert(QStringLiteral("statusTone"),
-                wakingOffline
-                    ? QStringLiteral("primary")
-                    : (showingHere ? QStringLiteral("primary")
-                                   : (pc.moonlightDiscovered ? QStringLiteral("success")
-                                                             : QStringLiteral("muted"))));
+                wakingOffline ? QStringLiteral("primary")
+                              : (showingHere ? QStringLiteral("primary")
+                                             : (pc.moonlightDiscovered ? QStringLiteral("success")
+                                                                       : QStringLiteral("muted"))));
     card.insert(QStringLiteral("statusSpinner"), wakingOffline);
     card.insert(QStringLiteral("tilesEnabled"), true);
     card.insert(QStringLiteral("tiles"), tiles);
@@ -300,11 +299,10 @@ QVariantMap projectSatellitePlayCard(const composer::PcRecordView& pc,
 
     bool fixTonal = false;
     const bool wakingOffline = !pc.live && pc.waking;
-    const QString fixText = wakingOffline
-                                ? QCoreApplication::translate("PcDetailPage", "Cancel")
-                                : formatPlayFixLabel(pc.playStatus.kind, fixTonal);
-    const QString fixAction = wakingOffline ? QStringLiteral("cancelWake")
-                                            : formatPlayFixAction(pc.playStatus.kind);
+    const QString fixText = wakingOffline ? QCoreApplication::translate("PcDetailPage", "Cancel")
+                                          : formatPlayFixLabel(pc.playStatus.kind, fixTonal);
+    const QString fixAction =
+        wakingOffline ? QStringLiteral("cancelWake") : formatPlayFixAction(pc.playStatus.kind);
     const bool showingHere = satOpen && openConn == pc.connectionId;
     const bool otherOnly = videoPlace == dish::screen::PlaceOn::Other && !showingHere;
     const bool showStopBtn = pc.playActions.showStop && !otherOnly;
@@ -322,9 +320,9 @@ QVariantMap projectSatellitePlayCard(const composer::PcRecordView& pc,
     card.insert(QStringLiteral("statusText"),
                 wakingOffline ? QCoreApplication::translate("PcDetailPage", "Waking…")
                               : formatPlayStatusText(pc.playStatus));
-    card.insert(QStringLiteral("statusTone"),
-                wakingOffline ? QStringLiteral("primary")
-                              : statusToneString(pc.playStatus.markTone));
+    card.insert(QStringLiteral("statusTone"), wakingOffline
+                                                  ? QStringLiteral("primary")
+                                                  : statusToneString(pc.playStatus.markTone));
     card.insert(QStringLiteral("statusSpinner"),
                 wakingOffline || pc.playStatus.mark == dish::screen::PlayStatusMark::Spinner);
     card.insert(QStringLiteral("tilesEnabled"), pc.playStatus.tilesEnabled);

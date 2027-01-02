@@ -98,8 +98,8 @@ class MoonlightManager : public QObject {
     // shares the pointer with three collaborators rather than sinking it.
     // `scan` replaces mDNS discovery in tests; empty runs MoonlightDiscovery::discover.
     explicit MoonlightManager(const std::shared_ptr<QSettings>& settings = nullptr,
-                              QObject* parent = nullptr, const PriorityRequester* priority = nullptr,
-                              ScanFn scan = {});
+                              QObject* parent = nullptr,
+                              const PriorityRequester* priority = nullptr, ScanFn scan = {});
     ~MoonlightManager() override;
 
     QList<MoonlightRow> rows() const;

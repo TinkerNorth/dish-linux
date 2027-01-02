@@ -219,10 +219,9 @@ std::optional<QString> SecretServiceStore::secretAt(const QDBusObjectPath& itemP
 std::optional<QString> SecretServiceStore::read(const QString& id) const {
     if (!available_) { return std::nullopt; }
 
-    const QDBusMessage found = callSecretMethod(bus_, QString::fromLatin1(kServicePath),
-                                                QString::fromLatin1(kServiceIface),
-                                                QStringLiteral("SearchItems"),
-                                                {QVariant::fromValue(attributesFor(id))});
+    const QDBusMessage found = callSecretMethod(
+        bus_, QString::fromLatin1(kServicePath), QString::fromLatin1(kServiceIface),
+        QStringLiteral("SearchItems"), {QVariant::fromValue(attributesFor(id))});
     if (found.type() != QDBusMessage::ReplyMessage || found.arguments().isEmpty()) {
         return std::nullopt;
     }
@@ -261,10 +260,9 @@ bool SecretServiceStore::write(const QString& id, const QString& secretHex) {
 bool SecretServiceStore::erase(const QString& id) {
     if (!available_) { return false; }
 
-    const QDBusMessage found = callSecretMethod(bus_, QString::fromLatin1(kServicePath),
-                                                QString::fromLatin1(kServiceIface),
-                                                QStringLiteral("SearchItems"),
-                                                {QVariant::fromValue(attributesFor(id))});
+    const QDBusMessage found = callSecretMethod(
+        bus_, QString::fromLatin1(kServicePath), QString::fromLatin1(kServiceIface),
+        QStringLiteral("SearchItems"), {QVariant::fromValue(attributesFor(id))});
     if (found.type() != QDBusMessage::ReplyMessage || found.arguments().isEmpty()) { return false; }
 
     auto paths = qdbus_cast<QList<QDBusObjectPath>>(found.arguments().at(0));
@@ -298,9 +296,9 @@ std::vector<QString> SecretServiceStore::ids() const {
     attrs.insert(QStringLiteral("xdg:schema"), QLatin1String(kSchema));
     attrs.insert(QStringLiteral("application"), QStringLiteral("dish"));
 
-    const QDBusMessage found =
-        callSecretMethod(bus_, QString::fromLatin1(kServicePath), QString::fromLatin1(kServiceIface),
-                         QStringLiteral("SearchItems"), {QVariant::fromValue(attrs)});
+    const QDBusMessage found = callSecretMethod(
+        bus_, QString::fromLatin1(kServicePath), QString::fromLatin1(kServiceIface),
+        QStringLiteral("SearchItems"), {QVariant::fromValue(attrs)});
     if (found.type() != QDBusMessage::ReplyMessage || found.arguments().isEmpty()) { return out; }
 
     auto paths = qdbus_cast<QList<QDBusObjectPath>>(found.arguments().at(0));

@@ -7,8 +7,9 @@
 // be sent to a proxy, and an HTTP proxy cannot carry a UDP datagram at all.
 //
 // Requests to the internet keep the system's proxy and are not made here: the update check
-// (update/HttpGateways.cpp) and the controller database (source/controllerdb/ControllerDbGateway.cpp).
-// ARCH-10 in scripts/check-architecture.py holds the rest of src/ to this.
+// (update/HttpGateways.cpp) and the controller database
+// (source/controllerdb/ControllerDbGateway.cpp). ARCH-10 in scripts/check-architecture.py holds the
+// rest of src/ to this.
 
 #pragma once
 

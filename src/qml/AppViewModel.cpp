@@ -130,22 +130,24 @@ void AppViewModel::buildFacades() {
         },
         this);
 
-    play_ = std::make_unique<PlayViewModel>(
-        PlayViewModel::Deps{
-            model_->multiStream(),
-            model_->notifications(),
-            &uiPrefs_,
-            [this](const QString& id) {
-                return model_->wifi()->trust(id) != reducer::SatelliteTrust::NotPaired;
-            },
-            [this]() { return singleWindowPlay(); },
-            [this]() { syncGamepadOwnership(); },
-            [this](bool visible) {
-                playSurfaceVisible_ = visible;
-                if (diagnostics_ != nullptr) { diagnostics_->updateTelemetryTimer(); }
-            },
-        },
-        this);
+    play_ = std::make_unique<PlayViewModel>(PlayViewModel::Deps{
+                                                model_->multiStream(),
+                                                model_->notifications(),
+                                                &uiPrefs_,
+                                                [this](const QString& id) {
+                                                    return model_->wifi()->trust(id) !=
+                                                           reducer::SatelliteTrust::NotPaired;
+                                                },
+                                                [this]() { return singleWindowPlay(); },
+                                                [this]() { syncGamepadOwnership(); },
+                                                [this](bool visible) {
+                                                    playSurfaceVisible_ = visible;
+                                                    if (diagnostics_ != nullptr) {
+                                                        diagnostics_->updateTelemetryTimer();
+                                                    }
+                                                },
+                                            },
+                                            this);
 
     streamSettings_ = std::make_unique<StreamSettingsViewModel>(
         StreamSettingsViewModel::Deps{

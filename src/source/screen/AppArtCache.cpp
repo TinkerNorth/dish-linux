@@ -71,8 +71,8 @@ bool hasCompletePngStream(const QByteArray& bytes) {
         const std::uint32_t chunkLen = bits::loadBe32(raw + pos);
         const std::size_t next = pos + 12U + static_cast<std::size_t>(chunkLen);
         if (next < pos + 12U || next > size) { return false; }
-        const bool isIend = raw[pos + 4U] == 'I' && raw[pos + 5U] == 'E' &&
-                            raw[pos + 6U] == 'N' && raw[pos + 7U] == 'D';
+        const bool isIend = raw[pos + 4U] == 'I' && raw[pos + 5U] == 'E' && raw[pos + 6U] == 'N' &&
+                            raw[pos + 7U] == 'D';
         if (isIend) { return chunkLen == 0U; }
         pos = next;
     }

@@ -383,10 +383,10 @@ TEST_CASE("rtsp client: an oversized reply head or body is refused at 64 KiB",
           "[moonlight][rtspclient][budget]") {
     SECTION("oversized head") {
         FixtureHost host([](QTcpSocket* sock, const QByteArray&) {
-            sock->write("RTSP/1.0 200 OK\r\nCSeq: 1\r\nX-Pad: " +
-                        QByteArray(static_cast<qsizetype>(MoonlightRtspClient::kMaxResponseBytes) +
-                                       1024,
-                                   'x'));
+            sock->write(
+                "RTSP/1.0 200 OK\r\nCSeq: 1\r\nX-Pad: " +
+                QByteArray(static_cast<qsizetype>(MoonlightRtspClient::kMaxResponseBytes) + 1024,
+                           'x'));
             sock->flush();
         });
         REQUIRE(host.listening());

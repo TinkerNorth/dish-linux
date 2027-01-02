@@ -1131,9 +1131,9 @@ VideoCapabilities videoCapabilitiesFromOpened(const OpenedVideoDecoders& opened)
         entry.codec = codec;
         entry.wireName = videoCodecWireName(codec);
         entry.backends = probed.backends;
-        entry.hdr10 = hasHw && (codec == VideoCodecId::Hevc || codec == VideoCodecId::Av1) &&
-                      dish::screen::shouldAdvertiseHdr10(probed.hwMain10, probed.hwMain10,
-                                                         probed.hwMain10);
+        entry.hdr10 =
+            hasHw && (codec == VideoCodecId::Hevc || codec == VideoCodecId::Av1) &&
+            dish::screen::shouldAdvertiseHdr10(probed.hwMain10, probed.hwMain10, probed.hwMain10);
         // DMA-BUF export and screen_nv12.frag render NV12/P010 4:2:0 only;
         // do not advertise 4:4:4 until native 4:4:4 decode + render exists.
         entry.chroma444 = false;

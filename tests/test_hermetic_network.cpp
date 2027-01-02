@@ -171,8 +171,7 @@ bool probeEndsRun(const char* probeName) {
     child.start(QCoreApplication::applicationFilePath(), {QStringLiteral("--libidentify")});
     REQUIRE(child.waitForFinished(10'000));
     const QByteArray err = child.readAllStandardError();
-    const bool crashedOrFailed =
-        child.exitStatus() == QProcess::CrashExit || child.exitCode() != 0;
+    const bool crashedOrFailed = child.exitStatus() == QProcess::CrashExit || child.exitCode() != 0;
     return crashedOrFailed && err.contains("HermeticNetwork:");
 }
 
@@ -295,10 +294,10 @@ TEST_CASE("Another host never hears from a test and never answers it", "[hermeti
 }
 
 TEST_CASE("Whatever is not a test's own listener ends the run", "[hermetic]") {
-    for (const char* probe : {"sendto_port9", "sendto_satellite9876", "sendto_moonlight47989",
-                              "sendmsg_port9", "sendmmsg_port9", "connect_port9", "bind_fixed9876",
-                              "getaddrinfo_host", "getnameinfo_host", "gethostbyname", "res_query",
-                              "res_nsend", "unix_outside"}) {
+    for (const char* probe :
+         {"sendto_port9", "sendto_satellite9876", "sendto_moonlight47989", "sendmsg_port9",
+          "sendmmsg_port9", "connect_port9", "bind_fixed9876", "getaddrinfo_host",
+          "getnameinfo_host", "gethostbyname", "res_query", "res_nsend", "unix_outside"}) {
         CAPTURE(probe);
         CHECK(probeEndsRun(probe));
     }

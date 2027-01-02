@@ -62,7 +62,8 @@ void initPadGuard() {
 #if defined(__USE_LARGEFILE64)
     static_cast<void>(resolveReal(gRealScandir64, "scandir64"));
 #endif
-    // SDL answers a failed assertion of its own with a dialog, and waits for whoever sits at the PC.
+    // SDL answers a failed assertion of its own with a dialog, and waits for whoever sits at the
+    // PC.
     ::setenv("SDL_ASSERT", "abort", 1);
     dish::test::leaveRealPadsAlone();
 }

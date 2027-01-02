@@ -173,9 +173,8 @@ const QString kPadC = QStringLiteral("guid:0300aaaa4c050000e60c000000016800/seri
 std::shared_ptr<QSettings> settingsWithTwoHosts() {
     auto settings = dish::test::makeSharedSettings();
     dish::repository::MoonlightHostRepository repo(settings);
-    for (const auto& [uuid, name] :
-         {std::make_pair(kHostA, QStringLiteral("Study PC")),
-          std::make_pair(kHostB, QStringLiteral("Living Room PC"))}) {
+    for (const auto& [uuid, name] : {std::make_pair(kHostA, QStringLiteral("Study PC")),
+                                     std::make_pair(kHostB, QStringLiteral("Living Room PC"))}) {
         dish::repository::MoonlightHost host;
         host.uuid = uuid;
         host.name = name;
@@ -198,7 +197,9 @@ class MultiPadRun {
     }
 
     void plugInMany(std::initializer_list<std::pair<QString, QString>> pads) {
-        for (const auto& [slotId, identity] : pads) { present_.push_back({slotId, identity, true}); }
+        for (const auto& [slotId, identity] : pads) {
+            present_.push_back({slotId, identity, true});
+        }
         reattach();
     }
 
