@@ -61,10 +61,10 @@ std::vector<reducer::DiscoveredHostSignature> moonlightSignatures(const QList<Mo
 } // namespace
 
 MoonlightManager::MoonlightManager(const std::shared_ptr<QSettings>& settings, QObject* parent,
-                                   const PriorityRequester* priority)
+                                   const PriorityRequester* priority, ScanFn scan)
     : QObject(parent), settings_(settings), identityRepo_(settings), hostRepo_(settings),
       http_(new MoonlightHttp(this)), pairingFlow_(std::make_unique<MoonlightPairingFlow>(http_)),
-      priority_(priority) {
+      priority_(priority), scan_(std::move(scan)) {
     discoveryMailbox_->owner = this;
     deviceName_ = QStringLiteral("Dish (%1)").arg(QHostInfo::localHostName());
 
@@ -254,10 +254,13 @@ void MoonlightManager::startDiscovery(bool force) {
     auto cancel = std::make_shared<std::atomic<bool>>(false);
     discoveryCancel_ = cancel;
     auto done = std::make_shared<std::atomic<bool>>(false);
+    const ScanFn scan = scan_;
     discoveryWorkers_.push_back(DiscoveryWorker{
-        done, std::thread([mailbox = discoveryMailbox_, cancel, done, gen] {
+        done, std::thread([mailbox = discoveryMailbox_, cancel, done, gen, scan] {
             const QList<DiscoveredMoonlightHost> found =
-                MoonlightDiscovery::discover(MoonlightDiscovery::kDefaultTimeoutMs, cancel.get());
+                scan ? scan(cancel.get())
+                     : MoonlightDiscovery::discover(MoonlightDiscovery::kDefaultTimeoutMs,
+                                                    cancel.get());
             {
                 std::lock_guard<std::mutex> lock(mailbox->mtx);
                 if (mailbox->owner != nullptr && gen >= mailbox->pendingGen) {

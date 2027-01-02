@@ -1215,7 +1215,8 @@ TEST_CASE("lock law 11: MoonlightMediaReceiver, PlaybackBuffer 5.1, CursorMailbo
     // Exercise SDLGamepadBridge start -> rapid feedback posts -> clean stop()
     // verifying feedbackThread_ joins before thread_ with zero races/locks.
     dish::input::GamepadInputProcessor proc;
-    dish::input::SDLGamepadBridge bridge(&proc);
+    const dish::controllerdb::PadModelResolver models;
+    dish::input::SDLGamepadBridge bridge(&proc, models);
     bridge.start();
     for (int i = 0; i < 40; ++i) {
         bridge.postRumble(0U, static_cast<std::uint16_t>(i * 100), 0U, 50U);

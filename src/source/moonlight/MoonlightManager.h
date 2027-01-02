@@ -91,12 +91,15 @@ struct MoonlightRow {
 class MoonlightManager : public QObject {
     Q_OBJECT
   public:
+    using ScanFn = std::function<QList<DiscoveredMoonlightHost>(const std::atomic<bool>* cancel)>;
+
     // `settings` co-tenants the shared connection-store file; nullptr → default.
     // Taken by const reference, not by value as the repositories take it: this
     // shares the pointer with three collaborators rather than sinking it.
+    // `scan` replaces mDNS discovery in tests; empty runs MoonlightDiscovery::discover.
     explicit MoonlightManager(const std::shared_ptr<QSettings>& settings = nullptr,
-                              QObject* parent = nullptr,
-                              const PriorityRequester* priority = nullptr);
+                              QObject* parent = nullptr, const PriorityRequester* priority = nullptr,
+                              ScanFn scan = {});
     ~MoonlightManager() override;
 
     QList<MoonlightRow> rows() const;
@@ -433,6 +436,7 @@ class MoonlightManager : public QObject {
     MotionSwitch motionSwitch_;
     TouchpadPick touchpadPick_;
     const PriorityRequester* const priority_ = nullptr;
+    const ScanFn scan_;
 };
 
 } // namespace dish::source::moon

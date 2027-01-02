@@ -199,11 +199,11 @@ inline bool admitsParser(const std::uint8_t* desc, std::size_t len,
 
 class HidrawGateway : public UsbDeviceGateway {
   public:
-    // What each claim's read thread asks for its priority through as it starts (none asks for
-    // nothing), and what a pad's model is resolved through when it attaches (none resolves with no
-    // database). Fixed for the gateway's life; both outlive it.
-    explicit HidrawGateway(const PriorityRequester* priority = nullptr,
-                           const dish::controllerdb::PadModelResolver* models = nullptr);
+    // What a pad's model is resolved through when it attaches, and what each claim's read thread
+    // asks for its priority through as it starts (none asks for nothing). Fixed for the gateway's
+    // life; both outlive it.
+    explicit HidrawGateway(const dish::controllerdb::PadModelResolver& models,
+                           const PriorityRequester* priority = nullptr);
     ~HidrawGateway() override;
 
     std::vector<UsbDeviceInfo> enumerate() override;
@@ -225,10 +225,9 @@ class HidrawGateway : public UsbDeviceGateway {
     // Performs one initial scan on startup and rescans on USB/hidraw kernel uevents
     // (or explicit requestScan()), delivering each snapshot to `onScan` on the worker
     // thread. Never scans /sys/class/hidraw on the GUI thread.
-    using ScanCallback = std::function<void(std::vector<UsbDeviceInfo>)>;
-    void startHotplugMonitor(ScanCallback onScan);
-    void stopHotplugMonitor();
-    void requestScan();
+    void startHotplugMonitor(ScanCallback onScan) override;
+    void stopHotplugMonitor() override;
+    void requestScan() override;
 
   private:
     struct Claimed {
@@ -298,7 +297,7 @@ class HidrawGateway : public UsbDeviceGateway {
     // never collide with positive SDL ids.
     std::atomic<int> nextSyntheticId_{-1000};
     const PriorityRequester* const priority_;
-    const dish::controllerdb::PadModelResolver* const resolver_;
+    const dish::controllerdb::PadModelResolver& resolver_;
     // enumerate()'s own, by the HID device's name: the model each attach pinned, and the hardware
     // read for it once it was admitted. Protected by enumMtx_ because the hotplug worker runs
     // enumerate() off the GUI thread while trackPresent() may still call it synchronously.

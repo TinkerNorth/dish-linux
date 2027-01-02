@@ -426,8 +426,8 @@ HidrawGateway::Claimed::~Claimed() {
     }
 }
 
-HidrawGateway::HidrawGateway(const PriorityRequester* priority,
-                             const dish::controllerdb::PadModelResolver* models)
+HidrawGateway::HidrawGateway(const dish::controllerdb::PadModelResolver& models,
+                             const PriorityRequester* priority)
     : priority_(priority), resolver_(models) {}
 
 HidrawGateway::~HidrawGateway() {
@@ -642,7 +642,7 @@ std::vector<UsbDeviceInfo> HidrawGateway::enumerate() {
         const std::string attach = attachNameOf(hidrawName);
         seen.push_back(attach);
         const dish::controllerdb::PadModel& model =
-            pins_.pinFor(attach, probed->vendorId, probed->productId, resolver_);
+            pins_.pinFor(attach, probed->vendorId, probed->productId, &resolver_);
         if (!detail::admitsParser(probed->descriptor.data(), probed->descriptor.size(),
                                   model.parser)) {
             continue;

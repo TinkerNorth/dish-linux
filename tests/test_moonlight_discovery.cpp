@@ -106,13 +106,6 @@ std::vector<std::uint8_t> hostReply(const std::string& instance, const std::stri
     return v;
 }
 
-// A UDP socket that binds proves the sandbox allows the sweep to run at all;
-// without one the window assertions would be measuring a refusal.
-bool socketsWork() {
-    QUdpSocket probe;
-    return probe.bind(QHostAddress::LocalHost, 0);
-}
-
 } // namespace
 
 TEST_CASE("a reply naming a host resolves to its address", "[moonlight][discovery][h4]") {
@@ -162,12 +155,16 @@ TEST_CASE("a reply with no address at all is not a host", "[moonlight][discovery
 }
 
 TEST_CASE("the sweep is over when its window is", "[moonlight][discovery][b1]") {
-    if (!socketsWork()) { SKIP("no UDP socket to sweep with"); }
+    // Bind a loopback listener so the sweep stays on this PC and never sends
+    // multicast mDNS packets onto the LAN.
+    QUdpSocket listener;
+    REQUIRE(listener.bind(QHostAddress::LocalHost, 0));
+    const std::uint16_t port = listener.localPort();
 
     // A window of nothing ends immediately, so a caller can ask for one.
     QElapsedTimer clock;
     clock.start();
-    const auto none = MoonlightDiscovery::discover(0);
+    const auto none = MoonlightDiscovery::discover(0, nullptr, "127.0.0.1", port);
     const qint64 instant = clock.elapsed();
     CHECK(none.isEmpty());
     CHECK(instant < 2000);
@@ -175,13 +172,11 @@ TEST_CASE("the sweep is over when its window is", "[moonlight][discovery][b1]") 
     // And a window that was asked for is waited out rather than cut short:
     // hosts answer at their own pace and a sweep that returned early would
     // report an empty network it never listened to.
-    // Whether a GameStream host answers depends on the network the suite happens
-    // to be running on, so only what holds for any answer is asserted: every
-    // entry reported is one a user could actually dial.
     clock.restart();
-    const auto found = MoonlightDiscovery::discover(700);
+    const auto found = MoonlightDiscovery::discover(700, nullptr, "127.0.0.1", port);
     const qint64 waited = clock.elapsed();
     for (const auto& host : found) { CHECK(host.isValid()); }
+    CHECK(listener.hasPendingDatagrams());
     CHECK(waited >= 600);
     // BOUNDED, and by the number it was given. The screen keeps a spinner up
     // for exactly as long as this call runs.

@@ -200,7 +200,7 @@ void AppModel::onUsbNotice(const reducer::UsbController& c, reducer::UsbNotice n
 // True when a rate moved or a departed pad's rate was dropped, either of which the slot list
 // renders.
 bool AppModel::applyUsbPollRates(const DirectPads& pads) {
-    source::usb::HidrawGateway* gw = usbGateway_.get();
+    source::usb::UsbDeviceGateway* gw = usbGateway_.get();
     const auto updates = usbPollSampler_.sampleAll(
         steadyNowMs(), directSyntheticIds(pads),
         [gw](int id) -> std::int64_t { return gw != nullptr ? gw->completionCount(id) : 0; });

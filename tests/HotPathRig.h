@@ -15,6 +15,7 @@
 #include "Network/WifiConnectionManager.h"
 #include "app/SlotRouter.h"
 #include "core/audio/PadAudioMatcher.h"
+#include "core/controllerdb/PadModel.h"
 #include "core/input/UsbOutputReports.h"
 #include "core/input/UsbReportParsers.h"
 #include "core/model/Protocol.h"
@@ -554,7 +555,7 @@ class HotPathRig {
         : settings_(makeSharedSettings()), sessionKey_(derivedSessionKey()), motionRepo_(settings_),
           rumbleRepo_(settings_), motionEnabledStore_(&motionRepo_),
           rumbleEnabledStore_(&rumbleRepo_), featureSettings_(settingsFile(settings_)),
-          speakerEngine_(&audioGateway_), bridge_(&processor_),
+          speakerEngine_(&audioGateway_), bridge_(&processor_, padModels_),
           usbManager_(&usbGateway_, &processor_, nullptr, nullptr),
           store_(std::make_unique<net::ConnectionStore>(settingsFile(settings_))),
           manager_(std::make_unique<net::WifiConnectionManager>(store_.get())),
@@ -677,6 +678,7 @@ class HotPathRig {
     FakeAudioGateway audioGateway_;
     source::audio::SpeakerPlayoutEngine speakerEngine_;
     input::GamepadInputProcessor processor_;
+    controllerdb::PadModelResolver padModels_;
     input::SDLGamepadBridge bridge_;
     FakeDualSenseGateway usbGateway_;
     source::usb::UsbGamepadManager usbManager_;

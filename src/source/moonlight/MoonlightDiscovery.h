@@ -12,6 +12,7 @@
 #pragma once
 
 #include "core/moonlight/MoonlightProtocol.h"
+#include "source/connection/MdnsScan.h"
 
 #include <QList>
 #include <QString>
@@ -42,9 +43,12 @@ class MoonlightDiscovery {
     static constexpr int kDefaultTimeoutMs = 3000;
 
     // Sends one PTR query for `_nvstream._tcp.local.` and collects the hosts
-    // that answer within the window.
+    // that answer within the window. A test names a listener of its own in
+    // place of the mDNS group so the sweep stays on loopback.
     static QList<DiscoveredMoonlightHost> discover(int timeoutMs = kDefaultTimeoutMs,
-                                                   const std::atomic<bool>* cancel = nullptr);
+                                                   const std::atomic<bool>* cancel = nullptr,
+                                                   const char* group = net::kMdnsGroup,
+                                                   std::uint16_t port = net::kMdnsPort);
 };
 
 namespace detail {

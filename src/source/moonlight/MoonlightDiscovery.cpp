@@ -31,8 +31,10 @@ std::optional<DiscoveredMoonlightHost> parseMoonlightResponse(const std::uint8_t
 } // namespace detail
 
 QList<DiscoveredMoonlightHost> MoonlightDiscovery::discover(int timeoutMs,
-                                                            const std::atomic<bool>* cancel) {
+                                                            const std::atomic<bool>* cancel,
+                                                            const char* group, std::uint16_t port) {
     QList<DiscoveredMoonlightHost> result;
+    if (timeoutMs <= 0) { return result; }
     QSet<QString> seen;
     const int halfBudget = std::max(300, timeoutMs / 2);
 
@@ -45,7 +47,7 @@ QList<DiscoveredMoonlightHost> MoonlightDiscovery::discover(int timeoutMs,
             result.append(*host);
             return true;
         },
-        cancel);
+        cancel, group, port);
     if (cancel == nullptr || !cancel->load(std::memory_order_relaxed)) {
         net::mdnsScan(
             net::buildMdnsPtrQuery("_punktfunk", "_udp"), halfBudget,
@@ -65,7 +67,7 @@ QList<DiscoveredMoonlightHost> MoonlightDiscovery::discover(int timeoutMs,
                 result.append(*host);
                 return true;
             },
-            cancel);
+            cancel, group, port);
     }
     return result;
 }

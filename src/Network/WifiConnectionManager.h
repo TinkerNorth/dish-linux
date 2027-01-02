@@ -71,11 +71,14 @@ enum class ConnectIntent : std::uint8_t { UserInitiated, AutoReconnect, RetryAft
 class WifiConnectionManager : public QObject {
     Q_OBJECT
   public:
+    using ScanFn = std::function<QList<models::DiscoveredServer>(const std::atomic<bool>* cancel)>;
+
     // `priority` is what each session's receive thread asks for its priority through as it
-    // starts (none asks for nothing). Fixed for the manager's life; it outlives the sessions.
+    // starts (none asks for nothing). `scan` replaces LAN/mDNS discovery in tests; empty uses
+    // the real network discoverers. Both are fixed for the manager's life.
     explicit WifiConnectionManager(ConnectionStore* store,
                                    const source::PriorityRequester* priority = nullptr,
-                                   QObject* parent = nullptr);
+                                   QObject* parent = nullptr, ScanFn scan = {});
     ~WifiConnectionManager() override;
 
     bool isScanning() const { return scanning_; }
@@ -483,6 +486,7 @@ class WifiConnectionManager : public QObject {
     // Closes the clients the sessions let go of, off the GUI thread; each session holds it too.
     std::shared_ptr<ClientReaper> reaper_ = std::make_shared<ClientReaper>();
     const source::PriorityRequester* const priority_;
+    const ScanFn scan_;
     QList<models::DiscoveredServer> discovered_;
     std::unordered_map<std::string, int> discoveredMisses_;
     bool scanning_ = false;

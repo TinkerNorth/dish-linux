@@ -53,8 +53,9 @@ ConnectionEvent pairingRequired(const models::DiscoveredServer& s) {
 
 WifiConnectionManager::WifiConnectionManager(ConnectionStore* store,
                                              const source::PriorityRequester* priority,
-                                             QObject* parent)
-    : QObject(parent), store_(store), http_(new HTTPClient(this)), priority_(priority) {
+                                             QObject* parent, ScanFn scan)
+    : QObject(parent), store_(store), http_(new HTTPClient(this)), priority_(priority),
+      scan_(std::move(scan)) {
     discoveryMailbox_->owner = this;
     deviceId_ = store_->getOrCreateDeviceId();
     deviceName_ = QHostInfo::localHostName();
@@ -322,20 +323,25 @@ void WifiConnectionManager::startDiscovery(bool force) {
     auto cancel = std::make_shared<std::atomic<bool>>(false);
     discoveryCancel_ = cancel;
     auto done = std::make_shared<std::atomic<bool>>(false);
+    const ScanFn scan = scan_;
     discoveryWorkers_.push_back(DiscoveryWorker{
-        done, std::thread([mailbox = discoveryMailbox_, cancel, done, gen] {
-            QList<models::DiscoveredServer> mdns;
-            std::thread mdnsThread([&mdns, cancel] {
-                mdns = MdnsDiscovery::discover(MdnsDiscovery::kDefaultTimeoutMs, cancel.get());
-            });
-            const QList<models::DiscoveredServer> beacon = LANDiscovery::discover(
-                LANDiscovery::kDefaultPort, LANDiscovery::kDefaultTimeoutMs, cancel.get());
-            mdnsThread.join();
-            const QList<models::DiscoveredServer> merged =
-                DiscoveryGateway::mergeDiscovered(beacon, mdns);
-            qInfo("discovery scan: broadcast=%lld mdns=%lld merged=%lld",
-                  static_cast<long long>(beacon.size()), static_cast<long long>(mdns.size()),
-                  static_cast<long long>(merged.size()));
+        done, std::thread([mailbox = discoveryMailbox_, cancel, done, gen, scan] {
+            QList<models::DiscoveredServer> merged;
+            if (scan) {
+                merged = scan(cancel.get());
+            } else {
+                QList<models::DiscoveredServer> mdns;
+                std::thread mdnsThread([&mdns, cancel] {
+                    mdns = MdnsDiscovery::discover(MdnsDiscovery::kDefaultTimeoutMs, cancel.get());
+                });
+                const QList<models::DiscoveredServer> beacon = LANDiscovery::discover(
+                    LANDiscovery::kDefaultPort, LANDiscovery::kDefaultTimeoutMs, cancel.get());
+                mdnsThread.join();
+                merged = DiscoveryGateway::mergeDiscovered(beacon, mdns);
+                qInfo("discovery scan: broadcast=%lld mdns=%lld merged=%lld",
+                      static_cast<long long>(beacon.size()), static_cast<long long>(mdns.size()),
+                      static_cast<long long>(merged.size()));
+            }
             {
                 std::lock_guard<std::mutex> lock(mailbox->mtx);
                 if (mailbox->owner != nullptr && gen >= mailbox->pendingGen) {

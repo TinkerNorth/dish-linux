@@ -128,6 +128,28 @@ class ArchRuleTests(unittest.TestCase):
         self.assertFalse(any("ScreenVideoItem.cpp" in e for e in errs), errs)
         self.assertTrue(any("[ARCH-8]" in e and "FooViewModel.cpp" in e for e in errs), errs)
 
+    def test_arch9_only_main_takes_the_real_pc(self) -> None:
+        root, rpath = self._make_repo(
+            {
+                "src/app/Model.h": "struct Parts {\n    static Parts ofThisPc();\n};\n",
+                "src/app/Model.cpp": "Model::Parts Model::Parts::ofThisPc() {\n    return {};\n}\n",
+                "src/main.cpp": "Model model(Parts::ofThisPc());\n",
+                "src/app/Other.cpp": "Model model(Parts::ofThisPc());\n",
+                "tests/test_model.cpp": "// never ofThisPc()\nauto real = &Parts::ofThisPc;\n",
+                "tools/bench/bench.cpp": "Model model(Parts::ofThisPc());\n",
+            }
+        )
+        errs = MOD.check_repo(root, rpath)
+        taken = [e.split(": ")[0] for e in errs if "[ARCH-9]" in e]
+        self.assertEqual(
+            taken,
+            [
+                "[ARCH-9] src/app/Other.cpp:1",
+                "[ARCH-9] tests/test_model.cpp:2",
+                "[ARCH-9] tools/bench/bench.cpp:1",
+            ],
+        )
+
     def test_stale_ratchets_fail_across_all_maps(self) -> None:
         root, rpath = self._make_repo(
             {

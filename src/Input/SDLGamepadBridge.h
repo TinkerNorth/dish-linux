@@ -56,14 +56,13 @@ namespace dish::input {
 class SDLGamepadBridge : public QObject {
     Q_OBJECT
   public:
-    // What the SDL thread asks for its priority through as it starts (none asks for nothing), and
-    // what each pad's family is resolved through when it attaches and pinned for as long as it
-    // stays (docs/controller-db.md section 6.5; none resolves with no database). Fixed for the
-    // bridge's life; both outlive its thread.
-    explicit SDLGamepadBridge(GamepadInputProcessor* processor,
-                              const source::PriorityRequester* priority = nullptr,
-                              const controllerdb::PadModelResolver* models = nullptr,
-                              QObject* parent = nullptr);
+    // What each pad's family is resolved through when it attaches and pinned for as long as it
+    // stays (docs/controller-db.md section 6.5), and what the SDL thread asks for its priority
+    // through as it starts (none asks for nothing). Fixed for the bridge's life; both outlive its
+    // thread.
+    SDLGamepadBridge(GamepadInputProcessor* processor, const controllerdb::PadModelResolver& models,
+                     const source::PriorityRequester* priority = nullptr,
+                     QObject* parent = nullptr);
     ~SDLGamepadBridge() override;
 
     // The policy is read once here; the SDL thread is its only reader.
@@ -398,7 +397,7 @@ class SDLGamepadBridge : public QObject {
     std::atomic<void*> navInterceptCtx_{nullptr};
     pump::PumpPolicy policy_{};
     const source::PriorityRequester* const priority_;
-    const controllerdb::PadModelResolver* const resolver_;
+    const controllerdb::PadModelResolver& resolver_;
 
     // Host battery sampled off-thread (never on nice -10 SdlInput): high byte =
     // level (0..100 or 0xFF), low byte = status.

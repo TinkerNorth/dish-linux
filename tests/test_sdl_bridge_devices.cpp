@@ -9,6 +9,7 @@
 
 #include "Input/GamepadInputProcessor.h"
 #include "Input/SDLGamepadBridge.h"
+#include "core/controllerdb/PadModel.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -76,7 +77,8 @@ class Handovers {
 
 TEST_CASE("an idle pad's battery sweeps hand the GUI no new device list", "[sdl-bridge][devices]") {
     dish::input::GamepadInputProcessor processor;
-    dish::input::SDLGamepadBridge bridge(&processor);
+    const dish::controllerdb::PadModelResolver models;
+    dish::input::SDLGamepadBridge bridge(&processor, models);
     bridge.setAllowSdlVirtualDevicesForTest(true);
     SDL_GetTicks64();
     bridge.start();
@@ -108,7 +110,8 @@ TEST_CASE("an idle pad's battery sweeps hand the GUI no new device list", "[sdl-
 TEST_CASE("SDLGamepadBridge drops out of high-rate pumping when idle or suppressed",
           "[sdl-bridge][pacing]") {
     dish::input::GamepadInputProcessor processor;
-    dish::input::SDLGamepadBridge bridge(&processor);
+    const dish::controllerdb::PadModelResolver models;
+    dish::input::SDLGamepadBridge bridge(&processor, models);
     bridge.setAllowSdlVirtualDevicesForTest(true);
     SDL_GetTicks64();
     bridge.start();
@@ -160,7 +163,8 @@ TEST_CASE("SDLGamepadBridge drops out of high-rate pumping when idle or suppress
 TEST_CASE("SDLGamepadBridge rejects SDL_JoystickIsVirtual devices by default in production",
           "[sdl-bridge][virtual-pad][regression]") {
     dish::input::GamepadInputProcessor processor;
-    dish::input::SDLGamepadBridge bridge(&processor);
+    const dish::controllerdb::PadModelResolver models;
+    dish::input::SDLGamepadBridge bridge(&processor, models);
     SDL_GetTicks64();
     bridge.start();
     REQUIRE(hp::pumpUntil([&] { return bridge.sdlReady(); }));

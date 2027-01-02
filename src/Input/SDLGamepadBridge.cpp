@@ -101,15 +101,12 @@ void noteBluetoothOrigin(SDLGamepadBridge::Device& d, const char* devPath) {
 
 // The family a pad's USB identity resolves to through the database in force when it attaches.
 usbparse::HidParser SDLGamepadBridge::resolvedFamily(int vendorId, int productId) const {
-    if (resolver_ == nullptr) {
-        return controllerdb::modelWithoutDatabase(vendorId, productId).parser;
-    }
-    return resolver_->resolve(vendorId, productId).parser;
+    return resolver_.resolve(vendorId, productId).parser;
 }
 
 SDLGamepadBridge::SDLGamepadBridge(GamepadInputProcessor* processor,
-                                   const source::PriorityRequester* priority,
-                                   const controllerdb::PadModelResolver* models, QObject* parent)
+                                   const controllerdb::PadModelResolver& models,
+                                   const source::PriorityRequester* priority, QObject* parent)
     : QObject(parent), processor_(processor), priority_(priority), resolver_(models),
       batteryNotifyTimer_(new QTimer(this)) {
     batteryNotifyTimer_->setInterval(1000);

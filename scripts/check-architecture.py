@@ -69,6 +69,11 @@ ASYNC_CALL_RE = re.compile(
     r"|(?:wifi|moonlight|parallelProbe)\(\)\s*->\s*\w+"
     r"|QTimer::singleShot)\s*\("
 )
+# ARCH-9: where a class declares or defines what hands out the real PC. Any other mention takes it.
+REAL_PC = "ofThisPc"
+REAL_PC_OFFER_RE = re.compile(
+    rf"static\s+[\w:<>]+\s+{REAL_PC}\(\);|^[\w:<>]+\s+[\w:]+::{REAL_PC}\(\)\s*\{{"
+)
 HEX_DIGIT_CHARS = frozenset("0123456789abcdefABCDEF")
 RAW_STR_PREFIXES = ("u8", "u", "U", "L")
 
@@ -365,6 +370,28 @@ def tarjan_sccs(graph: dict[str, set[str]]) -> list[list[str]]:
     return sccs
 
 
+def takers_of_the_real_pc(root: Path) -> list[str]:
+    """ARCH-9: only main() takes the PC it runs on; a test or a tool brings stand-ins."""
+    errors: list[str] = []
+    for folder in ("src", "tests", "tools"):
+        base = root / folder
+        if not base.exists():
+            continue
+        for p in sorted(base.rglob("*")):
+            if not p.is_file():
+                continue
+            rel = str(p.relative_to(root)).replace("\\", "/")
+            if p.suffix not in {".h", ".hpp", ".cpp", ".c"} or rel == "src/main.cpp":
+                continue
+            text = p.read_text("utf-8", errors="replace")
+            if REAL_PC not in text:
+                continue
+            for lineno, code in enumerate(strip_comments_and_strings(text), 1):
+                if REAL_PC in code and not REAL_PC_OFFER_RE.search(code):
+                    errors.append(f"[ARCH-9] {rel}:{lineno}: {REAL_PC}() is for src/main.cpp alone")
+    return errors
+
+
 def check_repo(root: Path = ROOT, ratchet_path: Path | None = None) -> list[str]:
     src = root / "src"
     if ratchet_path is None:
@@ -555,6 +582,8 @@ def check_repo(root: Path = ROOT, ratchet_path: Path | None = None) -> list[str]
                             errors.append(
                                 f"[ARCH-4] {rel}:{lineno}: upward include [{lay} -> {tlay}] ({edge})"
                             )
+
+    errors.extend(takers_of_the_real_pc(root))
 
     # ARCH-4b: Module-level SCC cycle check
     seen_sccs: set[str] = set()
