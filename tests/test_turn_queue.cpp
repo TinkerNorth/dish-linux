@@ -78,8 +78,6 @@ struct ItemWithAFollower {
 // moment, between that look and the turn given back, at which no real thread can be made to arrive.
 class RingWithALateArrival {
   public:
-    static constexpr std::size_t kCapacity = 8;
-
     template <typename Fill> bool push(Fill&& fill) {
         fill(items_.emplace_back());
         return true;
