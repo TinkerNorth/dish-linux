@@ -552,7 +552,8 @@ std::vector<PcRecordView> MultiStreamController::knownPcViews() const {
             PcRecordView v;
             fillSatellitePcRecordView(v, wifi_, pc.id, pc.name, pc.address, pc.live,
                                       registry_->find(pc.id), media_->viewerIdentity().tagHex(),
-                                      media_->activeStream(), power_, registry_->nowMs());
+                                      media_->activeStream(), power_, registry_->nowMs(),
+                                      pc.rememberedScreenGranted, pc.screenGrantedNow);
             out.push_back(std::move(v));
         }
     }

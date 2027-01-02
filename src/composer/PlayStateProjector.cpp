@@ -257,7 +257,8 @@ void fillSatellitePcRecordView(PcRecordView& v, const net::WifiConnectionManager
                                bool live, const ScreenPcRecord* rec,
                                const std::string& viewerTagHex,
                                const MediaPipelineSupervisor::ActiveStream* activeStream,
-                               const PowerLifecycleBridge* power, std::int64_t nowMs) {
+                               const PowerLifecycleBridge* power, std::int64_t nowMs,
+                               bool transportRememberedGranted, bool transportGrantedNow) {
     v.connectionId = id;
     v.name = name;
     v.address = address;
@@ -266,9 +267,10 @@ void fillSatellitePcRecordView(PcRecordView& v, const net::WifiConnectionManager
     const auto* conn = wifi != nullptr ? wifi->get(id) : nullptr;
     const auto remembered = wifi != nullptr ? wifi->rememberedScreenGrant(id) : std::nullopt;
     const bool speaksV8 = conn != nullptr && proto::settledSpeaksV8(conn->settledProtocolVersion());
-    v.screenGrantedNow = conn != nullptr && conn->screenGrant().granted;
+    v.screenGrantedNow = transportGrantedNow || (conn != nullptr && conn->screenGrant().granted);
     v.grantedThisRun = rec != nullptr && rec->grantedThisRun;
-    v.rememberedGranted = remembered.has_value() && remembered->granted;
+    v.rememberedGranted =
+        transportRememberedGranted || (remembered.has_value() && remembered->granted);
     v.snapshot = buildScreenSnapshot(wifi, id, rec, viewerTagHex);
     v.playStatus = dish::screen::playStatusFor(v.snapshot, /*isDesktop=*/true);
     v.playActions = dish::screen::playCardActionsFor(v.snapshot, /*isDesktop=*/true);
