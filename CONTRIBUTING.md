@@ -388,6 +388,21 @@ is known to work at all.
 - **Tests follow the same shape rules.** A fixture is a named type, not a
   lambda that builds one; a helper with a body gets a name; a test that is
   longer than the thing it tests is usually two tests.
+- **Hermetic test isolation.** Every test executable under `tests/` is
+  automatically linked with `tests/HermeticProcess.cpp`,
+  `tests/HermeticPads.cpp`, and `tests/HermeticNetwork.cpp` (registered via a
+  deferred rule in `tests/CMakeLists.txt`). Before `main()`, they redirect
+  `HOME` and `XDG_*` to a private temporary directory, drop any desktop D-Bus
+  session address, hide physical controllers from SDL (`SDL_ASSERT=abort`),
+  and restrict sockets to loopback and RFC 5737 addresses. `isolatedModel()`
+  in `tests/IsolatedModel.h` constructs an `AppModel` without real system
+  surroundings; `AppModel::Surroundings::ofThisPc()` is restricted to
+  `src/main.cpp` by `ARCH-9`.
+- **Exact CI shard coverage.** Every Catch2 test case in `DishTests` runs
+  exactly once across the 12 `--order lex` shards (`scripts/check-test-shards.py`
+  runs as a CTest case), and `scripts/check-tests-left-nothing.sh` verifies
+  tests leave no files under the user's real `$HOME` config, data, or cache
+  directories.
 
 ## Branching & PRs
 
