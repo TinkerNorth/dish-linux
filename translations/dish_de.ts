@@ -9236,6 +9236,14 @@
         <source>Not available</source>
         <translation>Nicht verfügbar</translation>
     </message>
+    <message>
+        <source>Still waiting for the PC</source>
+        <translation>Warte noch auf den PC</translation>
+    </message>
+    <message>
+        <source>%1 didn&apos;t wake up. Check Wake-on-LAN in BIOS or Windows network settings.</source>
+        <translation>%1 ist nicht aufgewacht. Prüfen Sie Wake-on-LAN im BIOS oder in den Windows-Netzwerkeinstellungen.</translation>
+    </message>
 </context>
 <context>
     <name>dish::ui::DesktopShellCopy</name>

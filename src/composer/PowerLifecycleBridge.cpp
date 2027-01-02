@@ -226,7 +226,8 @@ bool PowerLifecycleBridge::wakePc(const QString& connectionId, const QString& an
 
     auto& machine = wakeMachines_[connectionId];
     const std::optional<std::string> app =
-        andPlayAppId.isEmpty() ? std::nullopt : std::optional<std::string>(andPlayAppId.toStdString());
+        andPlayAppId.isEmpty() ? std::nullopt
+                               : std::optional<std::string>(andPlayAppId.toStdString());
     machine.start(nowMs(), isMoonlight, app);
 
     if (isMoonlight) {

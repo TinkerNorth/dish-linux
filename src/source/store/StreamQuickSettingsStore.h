@@ -49,8 +49,9 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
         next.clamp();
         if (next == state().value()) { return; }
         if (settings_->status() == QSettings::NoError && !globalCorrupt_) {
-            settings_->setValue(QLatin1String(kSettingsKey),
-                                QJsonDocument(serializeGlobal(next)).toJson(QJsonDocument::Compact));
+            settings_->setValue(
+                QLatin1String(kSettingsKey),
+                QJsonDocument(serializeGlobal(next)).toJson(QJsonDocument::Compact));
             settings_->sync();
         }
         setState(next);

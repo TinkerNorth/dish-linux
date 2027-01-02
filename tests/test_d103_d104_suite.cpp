@@ -546,17 +546,17 @@ TEST_CASE("X-13 AppArtCache rejects truncated PNG, JPEG, and BMP artwork",
     // 4. Truncated GIF whose cut lands on 0x3B inside an LZW sub-block must be rejected, while a
     //    complete GIF89a (even with trailing padding after 0x3B) passes structural validation.
     const unsigned char kValidGifRaw[] = {
-        'G',  'I',  'F',  '8',  '9',  'a', // signature
-        0x01, 0x00, 0x01, 0x00,            // 1x1
-        0x80, 0x00, 0x00,                  // GCT (2 colors)
-        0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF,// 2 RGB entries
+        'G',  'I',  'F',  '8',  '9',  'a',                          // signature
+        0x01, 0x00, 0x01, 0x00,                                     // 1x1
+        0x80, 0x00, 0x00,                                           // GCT (2 colors)
+        0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF,                         // 2 RGB entries
         0x2C, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, // image descriptor
         0x02, 0x02, 0x44, 0x01, 0x00,                               // LZW min=2, sub-block, end
         0x3B                                                        // trailer
     };
     const QByteArray validGif(reinterpret_cast<const char*>(kValidGifRaw),
                               static_cast<qsizetype>(sizeof(kValidGifRaw)));
-    QByteArray gifCutOn3B = validGif.left(31); // mid-LZW sub-block declaring 2 bytes
+    QByteArray gifCutOn3B = validGif.left(31);  // mid-LZW sub-block declaring 2 bytes
     gifCutOn3B.append(static_cast<char>(0x3B)); // lands on 0x3B inside sub-block payload!
     CHECK_FALSE(cache.put(QStringLiteral("pc1"), QStringLiteral("gif-cut3b"),
                           QStringLiteral("cover"), gifCutOn3B, QStringLiteral("e-gif-cut")));
@@ -581,8 +581,8 @@ TEST_CASE("X-13 AppArtCache rejects truncated PNG, JPEG, and BMP artwork",
                           truncatedIco, QStringLiteral("e-ico-cut")));
 
     // 6. WebP with 32-bit-overflowing RIFF length (0xFFFFFFFC) is rejected without wraparound.
-    const unsigned char kBadWebpRaw[] = {'R',  'I',  'F',  'F',  0xFC, 0xFF, 0xFF, 0xFF,
-                                         'W',  'E',  'B',  'P',  'V',  'P',  '8',  ' '};
+    const unsigned char kBadWebpRaw[] = {'R', 'I', 'F', 'F', 0xFC, 0xFF, 0xFF, 0xFF,
+                                         'W', 'E', 'B', 'P', 'V',  'P',  '8',  ' '};
     const QByteArray badWebp(reinterpret_cast<const char*>(kBadWebpRaw),
                              static_cast<qsizetype>(sizeof(kBadWebpRaw)));
     CHECK_FALSE(cache.put(QStringLiteral("pc1"), QStringLiteral("webp-wrap"),

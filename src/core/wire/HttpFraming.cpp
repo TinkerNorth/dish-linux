@@ -192,9 +192,9 @@ Framing framingOf(const HttpResponse& head) {
         return (codingCount == 1U && soleCoding == "chunked") ? Framing::Chunked : Framing::Invalid;
     }
 
-    const bool hasContentLength = std::any_of(
-        head.headers.cbegin(), head.headers.cend(),
-        [](const HttpHeader& h) { return h.first == "content-length"; });
+    const bool hasContentLength =
+        std::any_of(head.headers.cbegin(), head.headers.cend(),
+                    [](const HttpHeader& h) { return h.first == "content-length"; });
     if (hasContentLength) { return Framing::Length; }
     return Framing::UntilClose;
 }

@@ -55,9 +55,7 @@ class WakeSessionMachine {
     [[nodiscard]] bool isWaiting() const noexcept {
         return phase_ == WakePhase::Waking || phase_ == WakePhase::StillWaiting;
     }
-    [[nodiscard]] bool isStillWaiting() const noexcept {
-        return phase_ == WakePhase::StillWaiting;
-    }
+    [[nodiscard]] bool isStillWaiting() const noexcept { return phase_ == WakePhase::StillWaiting; }
     [[nodiscard]] bool isTimedOut() const noexcept { return phase_ == WakePhase::TimedOut; }
     [[nodiscard]] std::uint64_t attemptToken() const noexcept { return attemptToken_; }
     [[nodiscard]] bool isMoonlight() const noexcept { return isMoonlight_; }

@@ -273,10 +273,9 @@ TEST_CASE("X-14 PowerLifecycleBridge Satellite wake polls silently at 1 Hz, prom
     int stateSignals = 0;
     std::vector<std::pair<QString, QString>> timeouts;
     QObject::connect(&bridge, &PowerLifecycleBridge::stateChanged, [&] { ++stateSignals; });
-    QObject::connect(&bridge, &PowerLifecycleBridge::wakeTimedOut,
-                     [&](const QString& id, const QString& name) {
-                         timeouts.emplace_back(id, name);
-                     });
+    QObject::connect(
+        &bridge, &PowerLifecycleBridge::wakeTimedOut,
+        [&](const QString& id, const QString& name) { timeouts.emplace_back(id, name); });
 
     SECTION("polls silently at 1 Hz (never UserInitiated), transitions at 15 s and 90 s, and "
             "clears late answer without auto-launching") {
@@ -447,10 +446,9 @@ TEST_CASE("X-14 manual-IP Moonlight wake polls via /serverinfo, settles online w
         };
         PowerLifecycleBridge bridge(&transport, &moonlight, cbs, &clock);
         std::vector<std::pair<QString, QString>> timeouts;
-        QObject::connect(&bridge, &PowerLifecycleBridge::wakeTimedOut,
-                         [&](const QString& u, const QString& name) {
-                             timeouts.emplace_back(u, name);
-                         });
+        QObject::connect(
+            &bridge, &PowerLifecycleBridge::wakeTimedOut,
+            [&](const QString& u, const QString& name) { timeouts.emplace_back(u, name); });
 
         REQUIRE(bridge.wakePc(kHostId, QStringLiteral("202")));
         CHECK(probeCount == 1);
@@ -498,7 +496,8 @@ TEST_CASE("X-14 D-116 Play cards, SavedConnectionGrid cards, and wakeTimedOut no
     mhost.uuid = QStringLiteral("ml-1");
     mhost.name = QStringLiteral("Couch PC");
     mhost.address = QStringLiteral("10.0.0.20");
-    mhost.serverCertPem = QStringLiteral("-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----");
+    mhost.serverCertPem =
+        QStringLiteral("-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----");
     mhost.macAddress = QStringLiteral("AA:BB:CC:DD:EE:02");
     dish::repository::MoonlightHostRepository mrepo(settings);
     mrepo.upsert(mhost);
@@ -520,9 +519,21 @@ TEST_CASE("X-14 D-116 Play cards, SavedConnectionGrid cards, and wakeTimedOut no
                                          &moonPlay, &input);
     ScreenSessionCommandExecutor executor(nullptr, &transport, &registry, &cast, &moonPlay, &media,
                                           &avSettings, &input, &power, &reconciler);
-    MultiStreamController controller(MultiStreamController::Dependencies{
-        nullptr, &transport, &moonlight, &registry, &cast, &moonPlay, &media, &avSettings, &library,
-        &input, &power, &reconciler, &executor, &activePlayTarget, {}});
+    MultiStreamController controller(MultiStreamController::Dependencies{nullptr,
+                                                                         &transport,
+                                                                         &moonlight,
+                                                                         &registry,
+                                                                         &cast,
+                                                                         &moonPlay,
+                                                                         &media,
+                                                                         &avSettings,
+                                                                         &library,
+                                                                         &input,
+                                                                         &power,
+                                                                         &reconciler,
+                                                                         &executor,
+                                                                         &activePlayTarget,
+                                                                         {}});
 
     int wolCount = 0;
     PowerLifecycleBridge::Callbacks cbs;

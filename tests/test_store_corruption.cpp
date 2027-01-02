@@ -75,24 +75,24 @@ TEST_CASE("X-15: every JSON preference repository preserves corrupt blobs across
         auto settings = makeSharedSettings();
         settings->setValue(QLatin1String(dish::repository::kTouchpadModeListKey), kCorruptJson);
         dish::repository::TouchpadModeRepository repo(settings);
-        repo.put(QStringLiteral("sat-1"),
-                 dish::repository::TouchpadModePreference{QStringLiteral("sat-1"),
-                                                          QStringLiteral("ds4")});
+        repo.put(QStringLiteral("sat-1"), dish::repository::TouchpadModePreference{
+                                              QStringLiteral("sat-1"), QStringLiteral("ds4")});
         repo.remove(QStringLiteral("sat-1"));
-        CHECK(settings->value(QLatin1String(dish::repository::kTouchpadModeListKey))
-                  .toByteArray() == kCorruptJson);
+        CHECK(
+            settings->value(QLatin1String(dish::repository::kTouchpadModeListKey)).toByteArray() ==
+            kCorruptJson);
     }
 
     SECTION("TrackpadPickRepository") {
         auto settings = makeSharedSettings();
         settings->setValue(QLatin1String(dish::repository::kTrackpadPickListKey), kCorruptJson);
         dish::repository::TrackpadPickRepository repo(settings);
-        repo.put(QStringLiteral("slot-1"),
-                 dish::repository::TrackpadPickPreference{QStringLiteral("slot-1"),
-                                                          QStringLiteral("mouse")});
+        repo.put(QStringLiteral("slot-1"), dish::repository::TrackpadPickPreference{
+                                               QStringLiteral("slot-1"), QStringLiteral("mouse")});
         repo.remove(QStringLiteral("slot-1"));
-        CHECK(settings->value(QLatin1String(dish::repository::kTrackpadPickListKey))
-                  .toByteArray() == kCorruptJson);
+        CHECK(
+            settings->value(QLatin1String(dish::repository::kTrackpadPickListKey)).toByteArray() ==
+            kCorruptJson);
     }
 
     SECTION("AudioPreferenceRepository") {
@@ -191,7 +191,8 @@ TEST_CASE("X-15: MoonlightIdentityRepository::ensureIdentity refuses to overwrit
           "[x15][repository][moonlight]") {
     auto settings = makeSharedSettings();
     const QString badCert = QStringLiteral("-----BEGIN CORRUPT CERT-----");
-    const QString origKey = QStringLiteral("-----BEGIN PRIVATE KEY-----\nkeep\n-----END PRIVATE KEY-----");
+    const QString origKey =
+        QStringLiteral("-----BEGIN PRIVATE KEY-----\nkeep\n-----END PRIVATE KEY-----");
     const QString origUid = QStringLiteral("0123456789abcdef");
     settings->setValue(QLatin1String(dish::repository::keys::kMoonlightCertKey), badCert);
     settings->setValue(QLatin1String(dish::repository::keys::kMoonlightKeyKey), origKey);
@@ -206,6 +207,7 @@ TEST_CASE("X-15: MoonlightIdentityRepository::ensureIdentity refuses to overwrit
           badCert);
     CHECK(settings->value(QLatin1String(dish::repository::keys::kMoonlightKeyKey)).toString() ==
           origKey);
-    CHECK(settings->value(QLatin1String(dish::repository::keys::kMoonlightUniqueIdKey)).toString() ==
-          origUid);
+    CHECK(
+        settings->value(QLatin1String(dish::repository::keys::kMoonlightUniqueIdKey)).toString() ==
+        origUid);
 }

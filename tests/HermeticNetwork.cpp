@@ -170,9 +170,8 @@ void checkUnixSocketPath(const sockaddr* addr, socklen_t addrLen) {
         std::min<std::size_t>(sizeof(un->sun_path), static_cast<std::size_t>(addrLen - pathOffset));
     const std::size_t len = ::strnlen(un->sun_path, maxPathLen);
     const std::string_view path(un->sun_path, len);
-    const bool insideRoot =
-        path == root || (path.size() > root.size() && path.starts_with(root) &&
-                         (root.ends_with('/') || path[root.size()] == '/'));
+    const bool insideRoot = path == root || (path.size() > root.size() && path.starts_with(root) &&
+                                             (root.ends_with('/') || path[root.size()] == '/'));
     if (!insideRoot) {
         const std::string formatted = formatAddress(addr);
         refuse("a unix socket to", formatted.c_str());
@@ -324,7 +323,9 @@ __attribute__((visibility("default"))) int sendmmsg(int fd, mmsghdr* vmessages, 
             anySwallowed = true;
         }
     }
-    if (!anySwallowed) { return resolveReal(gRealSendMMsg, "sendmmsg")(fd, vmessages, vlen, flags); }
+    if (!anySwallowed) {
+        return resolveReal(gRealSendMMsg, "sendmmsg")(fd, vmessages, vlen, flags);
+    }
     // Handle swallowed/mixed batches entry-by-entry so RFC 5737 targets never reach the kernel.
     int sent = 0;
     for (unsigned int i = 0U; i < vlen; ++i) {
@@ -337,7 +338,8 @@ __attribute__((visibility("default"))) int sendmmsg(int fd, mmsghdr* vmessages, 
             vmessages[i].msg_len = total;
             ++sent;
         } else {
-            const ssize_t rc = resolveReal(gRealSendMsg, "sendmsg")(fd, &vmessages[i].msg_hdr, flags);
+            const ssize_t rc =
+                resolveReal(gRealSendMsg, "sendmsg")(fd, &vmessages[i].msg_hdr, flags);
             if (rc < 0) { return sent > 0 ? sent : -1; }
             vmessages[i].msg_len = static_cast<unsigned int>(rc);
             ++sent;

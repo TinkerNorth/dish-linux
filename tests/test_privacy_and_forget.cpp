@@ -155,14 +155,16 @@ TEST_CASE("X-18 every persisted QSettings key in src/ is documented in PRIVACY.m
         R"re(\b(?:settings_?|s|store|owned|target)\s*(?:\.|->)\s*(?:setValue|value|remove|contains|beginGroup)\s*\(\s*([^,;\n)]+))re"));
     const QRegularExpression strLitRe(
         QStringLiteral(R"re((?:u8|u|U|L)?"([^"\\]*(?:\\.[^"\\]*)*)")re"));
-    const QRegularExpression identRe(QStringLiteral(R"re(\b(?:[A-Za-z_]\w*::)*([A-Za-z_]\w*)\b)re"));
+    const QRegularExpression identRe(
+        QStringLiteral(R"re(\b(?:[A-Za-z_]\w*::)*([A-Za-z_]\w*)\b)re"));
     const QRegularExpression placeholderRe(QStringLiteral("%[0-9]+.*$"));
 
     QHash<QString, QString> headerConsts;
     QHash<QString, QString> strippedFiles;
     QHash<QString, QHash<QString, QString>> fileConsts;
     const QString srcRoot = repoRoot + QStringLiteral("/src");
-    QDirIterator it(srcRoot, {QStringLiteral("*.h"), QStringLiteral("*.hpp"), QStringLiteral("*.cpp")},
+    QDirIterator it(srcRoot,
+                    {QStringLiteral("*.h"), QStringLiteral("*.hpp"), QStringLiteral("*.cpp")},
                     QDir::Files, QDirIterator::Subdirectories);
     while (it.hasNext()) {
         const QString fullPath = it.next();
@@ -190,7 +192,8 @@ TEST_CASE("X-18 every persisted QSettings key in src/ is documented in PRIVACY.m
         QString cleaned = raw;
         cleaned.remove(placeholderRe);
         cleaned = cleaned.trimmed();
-        if (!cleaned.isEmpty() && cleaned != QStringLiteral("/") && cleaned != QStringLiteral(":")) {
+        if (!cleaned.isEmpty() && cleaned != QStringLiteral("/") &&
+            cleaned != QStringLiteral(":")) {
             persistedKeys.insert(cleaned);
         }
     };

@@ -285,9 +285,8 @@ TEST_CASE("Transfer-Encoding accepts strictly a single chunked coding across all
         CHECK(parseHttpResponse(msg, true).state == State::Malformed);
     }
 
-    const HttpParse ok =
-        parseHttpResponse("HTTP/1.1 200 OK\r\nTransfer-Encoding: CHUNKED\r\n\r\n2\r\nok\r\n0\r\n\r\n",
-                          false);
+    const HttpParse ok = parseHttpResponse(
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: CHUNKED\r\n\r\n2\r\nok\r\n0\r\n\r\n", false);
     REQUIRE(ok.state == State::Complete);
     CHECK(ok.response.body == "ok");
 }
