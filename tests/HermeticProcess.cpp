@@ -38,10 +38,26 @@ namespace fs = std::filesystem;
 
 constexpr std::string_view kFolderPrefix = "dish-tests-";
 constexpr const char* kAliveLock = "alive.lock";
+constexpr std::size_t kStaticPathCap = 4096;
 
 using GetpwuidRFn = int (*)(uid_t, struct passwd*, char*, size_t, struct passwd**);
 std::atomic<bool> gReady{false};
 std::atomic<GetpwuidRFn> gRealGetpwuidR{nullptr};
+// Written once in constructor(101) before any thread starts, never mutated or freed at exit so
+// background threads in uninstrumented system libraries (libdbus/Qt) can read them race-free.
+char gRootBuf[kStaticPathCap]{};
+std::size_t gRootLen = 0;
+char gHomeBuf[kStaticPathCap]{};
+
+void publishStaticPath(char (&dst)[kStaticPathCap], const std::string& src, std::size_t* outLen) {
+    const std::size_t len = src.size();
+    if (len + 1U > kStaticPathCap) {
+        std::fputs("HermeticProcess: path exceeds static buffer capacity\n", stderr);
+        std::_Exit(1);
+    }
+    std::memcpy(dst, src.data(), len + 1U);
+    if (outLen != nullptr) { *outLen = len; }
+}
 
 void requireStep(bool done, const char* step) {
     if (done) { return; }
@@ -143,8 +159,12 @@ class HermeticProcess {
         }
         requireStep(::chmod(runtimeDir.c_str(), 0700) == 0, "securing XDG_RUNTIME_DIR");
 
-        homeStr_ = homeDir.string();
-        setEnvRequired("HOME", homeStr_, "redirecting HOME");
+        const std::string rootStr = root_.native();
+        const std::string homeStr = homeDir.string();
+        publishStaticPath(gRootBuf, rootStr, &gRootLen);
+        publishStaticPath(gHomeBuf, homeStr, nullptr);
+
+        setEnvRequired("HOME", homeStr, "redirecting HOME");
         setEnvRequired("XDG_CONFIG_HOME", configDir.string(), "redirecting XDG_CONFIG_HOME");
         setEnvRequired("XDG_DATA_HOME", dataDir.string(), "redirecting XDG_DATA_HOME");
         setEnvRequired("XDG_STATE_HOME", stateDir.string(), "redirecting XDG_STATE_HOME");
@@ -194,13 +214,11 @@ class HermeticProcess {
     HermeticProcess& operator=(const HermeticProcess&) = delete;
 
     const fs::path& root() const noexcept { return root_; }
-    const std::string& home() const noexcept { return homeStr_; }
 
   private:
     pid_t ownerPid_ = 0;
     int lockFd_ = -1;
     fs::path root_;
-    std::string homeStr_;
 };
 
 HermeticProcess& hermeticInstance() {
@@ -217,6 +235,11 @@ const std::filesystem::path& dish::test::hermeticProcessRoot() noexcept {
     return gReady.load(std::memory_order_acquire) ? hermeticInstance().root() : kEmpty;
 }
 
+std::string_view dish::test::hermeticProcessRootView() noexcept {
+    if (!gReady.load(std::memory_order_acquire)) { return {}; }
+    return {gRootBuf, gRootLen};
+}
+
 bool dish::test::hermeticProcessReady() noexcept { return gReady.load(std::memory_order_acquire); }
 
 extern "C" __attribute__((visibility("default"))) int
@@ -230,7 +253,7 @@ getpwuid_r(uid_t uid, struct passwd* pwd, char* buf, size_t buflen, struct passw
     const int rc = fn(uid, pwd, buf, buflen, result);
     if (rc == 0 && *result != nullptr && gReady.load(std::memory_order_acquire) &&
         uid == ::geteuid()) {
-        pwd->pw_dir = const_cast<char*>(hermeticInstance().home().c_str());
+        pwd->pw_dir = gHomeBuf;
     }
     return rc;
 }

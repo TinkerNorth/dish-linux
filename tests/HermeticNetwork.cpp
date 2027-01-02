@@ -157,7 +157,7 @@ void checkUnixSocketPath(const sockaddr* addr) {
     if (addr == nullptr || addr->sa_family != AF_UNIX) { return; }
     if (!dish::test::hermeticProcessReady()) { return; }
     const auto* un = reinterpret_cast<const sockaddr_un*>(addr);
-    const std::string_view root(dish::test::hermeticProcessRoot().native());
+    const std::string_view root = dish::test::hermeticProcessRootView();
     // Abstract Unix sockets (sun_path[0] == '\0') can reach desktop D-Bus/X11/compositors.
     if (un->sun_path[0] == '\0') { refuse("a unix socket to", "unix:(abstract)"); }
     const std::size_t len = ::strnlen(un->sun_path, sizeof(un->sun_path));
