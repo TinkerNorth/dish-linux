@@ -313,7 +313,7 @@ TEST_CASE("X-14 PowerLifecycleBridge Satellite wake polls silently at 1 Hz, prom
         CHECK(bridge.isStillWaitingPc(QStringLiteral("pc-1")));
 
         // At 90 s: expires to TimedOut, emits wakeTimedOut("pc-1", "Desk"), stops polling.
-        const int pollsBeforeTimeout = transport.silentConnectRequests.size();
+        const qsizetype pollsBeforeTimeout = transport.silentConnectRequests.size();
         clock.advanceMs(1);
         CHECK(bridge.tickTimeouts());
         CHECK_FALSE(bridge.isWakingPc(QStringLiteral("pc-1")));
@@ -505,7 +505,7 @@ TEST_CASE("X-14 D-116 Play cards, SavedConnectionGrid cards, and wakeTimedOut no
 
     // Build a minimal MultiStreamController stack over FakeScreenControlTransport + FakeClock.
     dish::arch::Observable<ActivePlayTarget> activePlayTarget{ActivePlayTarget{}};
-    ScreenSessionRegistry registry(&transport, nullptr, &clock, &activePlayTarget);
+    ScreenSessionRegistry registry(&transport, &clock, nullptr, &activePlayTarget);
     CastSessionCoordinator cast(&transport, &registry);
     PowerLifecycleBridge power(&transport, &moonlight, {}, &clock);
     MediaPipelineSupervisor media(nullptr, nullptr);
@@ -593,7 +593,7 @@ TEST_CASE("X-14 D-116 Play cards, SavedConnectionGrid cards, and wakeTimedOut no
     satRow.label = "Desk PC";
     satRow.ip = "10.0.0.10";
     satRow.trust = dish::reducer::SatelliteTrust::Paired;
-    satRow.live = dish::reducer::UiLinkState::Disconnected;
+    satRow.live = dish::reducer::UiLinkState::Saved;
     connModel.setRows({satRow});
     const QVariantList savedCards = dish::qml::projectSavedConnectionCards(
         connModel, moonlight.rows(), [](const QString&) { return 0; }, false, &power);

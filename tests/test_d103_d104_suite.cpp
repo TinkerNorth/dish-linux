@@ -49,6 +49,7 @@
 #include <QFileInfo>
 #include <QHostAddress>
 #include <QImage>
+#include <QImageReader>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>

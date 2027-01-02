@@ -155,13 +155,12 @@ TEST_CASE("X-15: every JSON preference repository preserves corrupt blobs across
 
     SECTION("RememberedScreenGrantRepository") {
         auto settings = makeSharedSettings();
-        settings->setValue(QLatin1String(dish::repository::keys::kScreenGrantListKey),
-                           kCorruptJson);
+        settings->setValue(QLatin1String(dish::repository::keys::kScreenGrantsKey), kCorruptJson);
         dish::repository::RememberedScreenGrantRepository repo(settings);
         repo.put(QStringLiteral("mid:pc-1"),
-                 dish::repository::RememberedScreenGrant{QStringLiteral("mid:pc-1"), true, {}});
+                 dish::models::RememberedScreenGrant{QStringLiteral("mid:pc-1"), true, {}});
         repo.remove(QStringLiteral("mid:pc-1"));
-        CHECK(settings->value(QLatin1String(dish::repository::keys::kScreenGrantListKey))
+        CHECK(settings->value(QLatin1String(dish::repository::keys::kScreenGrantsKey))
                   .toByteArray() == kCorruptJson);
     }
 }
