@@ -767,7 +767,7 @@ TEST_CASE("empty or truncated HTTP 200 /applist and /cancel replies fail without
     REQUIRE(rig.host.listening());
 
     REQUIRE(rig.readApps());
-    const auto initialApps = rig.manager->appsFor(kHostId);
+    const auto initialApps = rig.manager->apps(kHostId);
     REQUIRE_FALSE(initialApps.isEmpty());
 
     SECTION("empty HTTP 200 /applist marks failed and preserves previously cached apps") {
@@ -777,7 +777,7 @@ TEST_CASE("empty or truncated HTTP 200 /applist and /cancel replies fail without
             const auto inputs = rig.manager->uiInputs(kHostId, QString());
             return !inputs.appsInFlight && inputs.appsFailed;
         }));
-        CHECK(rig.manager->appsFor(kHostId).size() == initialApps.size());
+        CHECK(rig.manager->apps(kHostId).size() == initialApps.size());
     }
 
     SECTION("truncated HTTP 200 /applist marks failed and preserves previously cached apps") {
@@ -790,7 +790,7 @@ TEST_CASE("empty or truncated HTTP 200 /applist and /cancel replies fail without
             const auto inputs = rig.manager->uiInputs(kHostId, QString());
             return !inputs.appsInFlight && inputs.appsFailed;
         }));
-        CHECK(rig.manager->appsFor(kHostId).size() == initialApps.size());
+        CHECK(rig.manager->apps(kHostId).size() == initialApps.size());
     }
 
     SECTION("empty HTTP 200 /cancel reports failure instead of success") {
