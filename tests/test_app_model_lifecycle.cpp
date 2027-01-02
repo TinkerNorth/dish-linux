@@ -9,6 +9,8 @@
 #include "app/SlotRouter.h"
 #include "composer/AudioVideoSettingsController.h"
 #include "composer/PowerLifecycleBridge.h"
+#include "qml/AppViewModel.h"
+#include "qml/chrome/ForeignTypes.h"
 #include "source/screen/AudioOutputProbeSource.h"
 #include "source/screen/WaylandVideoHints.h"
 #include "source/screen/pipewire/PipeWireBridge.h"
@@ -48,6 +50,19 @@ TEST_CASE("AppModel repeated construct/start/destroy cycle is clean (H1, H5)",
         QCoreApplication::processEvents();
     }
     SUCCEED();
+}
+
+TEST_CASE("The App singleton's QML factory forgets an AppViewModel that has died",
+          "[lifecycle][appvm]") {
+    using dish::chrome::AppViewModelForeign;
+
+    auto model = std::make_unique<dish::AppModel>(std::make_unique<NullWakeInhibitor>());
+    {
+        dish::qml::AppViewModel vm(model.get());
+        AppViewModelForeign::setInstance(&vm);
+        CHECK(AppViewModelForeign::create(nullptr, nullptr) == &vm);
+    }
+    CHECK(AppViewModelForeign::create(nullptr, nullptr) == nullptr);
 }
 
 TEST_CASE("SlotRouter detaches GamepadInputProcessor sink on teardown (H5)",
