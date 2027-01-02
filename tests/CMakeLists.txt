@@ -96,6 +96,8 @@ set(DISH_TEST_SOURCES
     test_pairing_wire.cpp
     test_http_client_wire.cpp
     test_http_exchange.cpp
+    test_lan_socket.cpp
+    test_wake_on_lan_sender.cpp
     test_forget_in_flight.cpp
     test_session_open_flow.cpp
     test_custom_satellite_flow.cpp

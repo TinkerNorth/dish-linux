@@ -25,6 +25,8 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QHostAddress>
+#include <QNetworkAccessManager>
+#include <QNetworkProxy>
 #include <QNetworkReply>
 #include <QObject>
 #include <QRegularExpression>
@@ -460,4 +462,12 @@ TEST_CASE("Qt: a functor disconnected mid-emission lives until the emission ends
     REQUIRE(probe.dropped());
     CHECK_FALSE(probe.destroyedMidEmission());
     CHECK(probe.destroyed());
+}
+
+TEST_CASE("HttpManifestGateway: update requests to the internet keep the system proxy",
+          "[update][http][proxy]") {
+    const HttpManifestGateway gateway;
+    const auto* const manager = gateway.findChild<QNetworkAccessManager*>();
+    REQUIRE(manager != nullptr);
+    CHECK(manager->proxy().type() == QNetworkProxy::DefaultProxy);
 }

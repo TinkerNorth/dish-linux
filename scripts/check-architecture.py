@@ -74,6 +74,25 @@ REAL_PC = "ofThisPc"
 REAL_PC_OFFER_RE = re.compile(
     rf"static\s+[\w:<>]+\s+{REAL_PC}\(\);|^[\w:<>]+\s+[\w:]+::{REAL_PC}\(\)\s*\{{"
 )
+# ARCH-10: what asks Qt for a proxy, made in src/. A socket to a host in the house has one
+# maker, which keeps it off the proxy; these make requests to the internet, which go through one.
+LAN_SOCKET = "src/source/net/LanSocket.h"
+INTERNET_GATEWAYS = {
+    "src/source/controllerdb/ControllerDbGateway.cpp",
+    "src/update/HttpGateways.cpp",
+}
+PROXIED_SOCKET_RE = re.compile(
+    r"\b(?:QTcpSocket|QSslSocket|QUdpSocket|QNetworkAccessManager"
+    r"|QAbstractSocket|QTcpServer|QSslServer|QWebSocket)\b"
+)
+_SOCKET_INCLUDE_RE = re.compile(r"^\s*#\s*include\b")
+_SOCKET_FWD_DECL_RE = re.compile(r"^\s*class\s+" + PROXIED_SOCKET_RE.pattern + r"\s*;\s*$")
+_SOCKET_PTR_REF_SCOPE_RE = re.compile(r"^\s*(?:(?:const\s+)?(?:\*|&)|::)")
+_SOCKET_WRAPPER_BEFORE_RE = re.compile(
+    r"\b(?:unique_ptr|shared_ptr|QPointer|lanSocket)\s*<\s*(?:const\s+)?$"
+)
+_SOCKET_WRAPPER_AFTER_RE = re.compile(r"^\s*(?:const\s*)?>")
+PROXY_POLICY_RE = re.compile(r"\bQNetworkProxy(?:Factory)?\s*::|\bsetProxy(?:Factory)?\s*\(")
 HEX_DIGIT_CHARS = frozenset("0123456789abcdefABCDEF")
 RAW_STR_PREFIXES = ("u8", "u", "U", "L")
 
@@ -392,6 +411,56 @@ def takers_of_the_real_pc(root: Path) -> list[str]:
     return errors
 
 
+def _disallowed_socket_mentions(code: str) -> list[str]:
+    """Return every Qt socket/network type on `code` not in a non-constructing allowlisted position."""
+    if _SOCKET_INCLUDE_RE.match(code) or _SOCKET_FWD_DECL_RE.match(code):
+        return []
+    disallowed: list[str] = []
+    for match in PROXIED_SOCKET_RE.finditer(code):
+        before = code[: match.start()]
+        after = code[match.end() :]
+        if _SOCKET_PTR_REF_SCOPE_RE.match(after):
+            continue
+        if _SOCKET_WRAPPER_BEFORE_RE.search(before) and _SOCKET_WRAPPER_AFTER_RE.match(after):
+            continue
+        disallowed.append(match.group(0))
+    return disallowed
+
+
+def makers_of_proxied_sockets(root: Path) -> list[str]:
+    """ARCH-10: a socket to a host in the house comes from lanSocket(), a request to the internet
+    from a named gateway, and nobody else says a word about proxies."""
+    errors: list[str] = []
+    unused = {g for g in INTERNET_GATEWAYS if (root / g).exists()}
+    for p in sorted((root / "src").rglob("*")):
+        if not p.is_file():
+            continue
+        rel = str(p.relative_to(root)).replace("\\", "/")
+        if p.suffix not in {".h", ".hpp", ".cpp", ".c"} or rel == LAN_SOCKET:
+            continue
+        for lineno, code in enumerate(
+            strip_comments_and_strings(p.read_text("utf-8", errors="replace")), 1
+        ):
+            disallowed = _disallowed_socket_mentions(code)
+            if disallowed:
+                if rel in INTERNET_GATEWAYS and all(
+                    t == "QNetworkAccessManager" for t in disallowed
+                ):
+                    unused.discard(rel)
+                else:
+                    errors.append(
+                        f"[ARCH-10] {rel}:{lineno}: a socket Qt would look for a proxy for; "
+                        f"make it with lanSocket<...>() ({LAN_SOCKET})"
+                    )
+            if PROXY_POLICY_RE.search(code):
+                errors.append(f"[ARCH-10] {rel}:{lineno}: the proxy policy is {LAN_SOCKET}'s alone")
+    for gateway in sorted(unused):
+        errors.append(
+            f"[RATCHET] Remove gateway that makes no request from INTERNET_GATEWAYS: {gateway}"
+        )
+    return errors
+
+
 def check_repo(root: Path = ROOT, ratchet_path: Path | None = None) -> list[str]:
     src = root / "src"
     if ratchet_path is None:
@@ -584,6 +653,7 @@ def check_repo(root: Path = ROOT, ratchet_path: Path | None = None) -> list[str]
                             )
 
     errors.extend(takers_of_the_real_pc(root))
+    errors.extend(makers_of_proxied_sockets(root))
 
     # ARCH-4b: Module-level SCC cycle check
     seen_sccs: set[str] = set()

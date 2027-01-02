@@ -150,6 +150,63 @@ class ArchRuleTests(unittest.TestCase):
             ],
         )
 
+    def test_arch10_a_socket_to_a_host_in_the_house_has_one_maker(self) -> None:
+        made = [
+            "auto* s = new QSslSocket(this);",
+            "QTcpSocket socket;",
+            "QUdpSocket sock{};",
+            "auto s = std::make_unique<QTcpSocket>();",
+            "QUdpSocket().writeDatagram(data, host, port);",
+            "auto* nam = new QNetworkAccessManager(parent);",
+            "std::optional<QTcpSocket> maybe;",
+            "using S = QTcpSocket;",
+            "auto* a = new QAbstractSocket(QAbstractSocket::TcpSocket, this);",
+            "QTcpServer server;",
+            "QSslServer tlsServer;",
+            "std::array<QUdpSocket, 2> socks;",
+            "QUdpSocket pair[2];",
+            "auto* s2 = new (std::nothrow) QTcpSocket(this);",
+            "QWebSocket ws;",
+            "socket->setProxy(proxy);",
+            "QNetworkProxyFactory::setUseSystemConfiguration(false);",
+        ]
+        named = [
+            "#include <QTcpSocket>",
+            "#include <QAbstractSocket>",
+            "class QUdpSocket;",
+            "QSslSocket* socket_ = nullptr;",
+            "const QTcpSocket& ref = *s;",
+            "std::unique_ptr<QTcpSocket> socket(lanSocket<QTcpSocket>());",
+            "std::shared_ptr<QTcpSocket> shared;",
+            "QPointer<QSslSocket> weak;",
+            "QObject::connect(socket_, &QSslSocket::connected, this, &Exchange::send);",
+            "tls.setPeerVerifyMode(QSslSocket::VerifyNone);",
+            "// QTcpSocket socket;",
+        ]
+        root, rpath = self._make_repo(
+            {
+                "src/Network/Client.cpp": "\n".join(made + named) + "\n",
+                MOD.LAN_SOCKET: "socket->setProxy(QNetworkProxy::NoProxy);\n",
+                "src/update/HttpGateways.cpp": "auto* nam = new QNetworkAccessManager(parent);\n",
+            }
+        )
+        errs = MOD.check_repo(root, rpath)
+        found = [e.split(": ")[0] for e in errs if "[ARCH-10]" in e]
+        self.assertEqual(
+            found, [f"[ARCH-10] src/Network/Client.cpp:{n}" for n in range(1, len(made) + 1)]
+        )
+
+    def test_arch10_a_gateway_that_makes_no_request_leaves_the_list(self) -> None:
+        root, rpath = self._make_repo({"src/update/HttpGateways.cpp": "int nothing = 0;\n"})
+        errs = MOD.check_repo(root, rpath)
+        self.assertEqual(
+            [e for e in errs if "INTERNET_GATEWAYS" in e],
+            [
+                "[RATCHET] Remove gateway that makes no request from INTERNET_GATEWAYS: "
+                "src/update/HttpGateways.cpp"
+            ],
+        )
+
     def test_stale_ratchets_fail_across_all_maps(self) -> None:
         root, rpath = self._make_repo(
             {

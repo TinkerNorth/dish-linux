@@ -4,6 +4,7 @@
 #include "source/moonlight/MoonlightRtspClient.h"
 
 #include "source/moonlight/MoonlightLog.h"
+#include "source/net/LanSocket.h"
 
 #include <QMetaObject>
 #include <QTcpSocket>
@@ -95,7 +96,7 @@ void MoonlightRtspClient::request(const QString& text, ResponseCb cb) {
     outgoing_ = text.toUtf8();
     pending_ = std::move(cb);
 
-    socket_ = new QTcpSocket(this);
+    socket_ = net::lanSocket<QTcpSocket>(this);
     QObject::connect(socket_, &QTcpSocket::connected, this, &MoonlightRtspClient::onConnected);
     QObject::connect(socket_, &QTcpSocket::readyRead, this, &MoonlightRtspClient::onReadyRead);
     QObject::connect(socket_, &QTcpSocket::disconnected, this,

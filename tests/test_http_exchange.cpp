@@ -13,10 +13,13 @@
 #include "source/http/HttpExchange.h"
 
 #include "FakePairingListener.h"
+#include "ProxyInForce.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <QByteArray>
+#include <QNetworkProxy>
 #include <QObject>
 #include <QSslConfiguration>
 #include <QSslSocket>
@@ -121,4 +124,19 @@ TEST_CASE("exchange: the outcome may destroy the owner it is delivered to", "[ht
     CHECK(delivered.count == 1);
     CHECK(delivered.status == 200);
     CHECK(owner == nullptr);
+}
+
+TEST_CASE("exchange: a host in the house is dialled without a proxy", "[http][exchange][proxy]") {
+    const bool tls = GENERATE(false, true);
+    dish::test::ProxyInForce proxy;
+    QObject owner;
+    Delivered delivered;
+    HttpRequest request = getFrom(50000, tls);
+    request.url.setHost(QStringLiteral("192.0.2.1"));
+    exchangeHttp(&owner, std::move(request), {}, countingInto(delivered));
+
+    const auto* const socket = owner.findChild<QSslSocket*>();
+    REQUIRE(socket != nullptr);
+    CHECK(socket->proxy().type() == QNetworkProxy::NoProxy);
+    CHECK_FALSE(proxy.wasAsked());
 }

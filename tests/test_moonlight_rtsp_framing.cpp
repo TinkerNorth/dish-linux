@@ -10,6 +10,8 @@
 
 #include "source/moonlight/MoonlightRtspClient.h"
 
+#include "ProxyInForce.h"
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <QByteArray>
@@ -18,6 +20,7 @@
 #include <QEventLoop>
 #include <QHostAddress>
 #include <QList>
+#include <QNetworkProxy>
 #include <QTcpServer>
 #include <QTcpSocket>
 
@@ -358,4 +361,18 @@ TEST_CASE("a second request supersedes the one still in flight", "[moonlight][rt
     REQUIRE(second.response.has_value());
     CHECK(second.response->cseq == 2);
     CHECK(host.connections() == 2);
+}
+
+TEST_CASE("rtsp client: a Moonlight host in the house is dialled without a proxy",
+          "[moonlight][rtspclient][proxy]") {
+    dish::test::ProxyInForce proxy;
+    MoonlightRtspClient client;
+    client.open(QStringLiteral("192.0.2.1"), 50000);
+    client.request(QStringLiteral("OPTIONS * RTSP/1.0\r\nCSeq: 1\r\n\r\n"),
+                   [](const std::optional<moonrtsp::Response>&) {});
+
+    const auto* const socket = client.findChild<QTcpSocket*>();
+    REQUIRE(socket != nullptr);
+    CHECK(socket->proxy().type() == QNetworkProxy::NoProxy);
+    CHECK_FALSE(proxy.wasAsked());
 }
