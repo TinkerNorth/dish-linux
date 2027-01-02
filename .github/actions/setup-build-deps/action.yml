@@ -47,7 +47,7 @@ runs:
           libsodium-dev libsdl2-dev libssl-dev libopus-dev \
           libavcodec-dev libavutil-dev libpipewire-0.3-dev \
           libgl1-mesa-dev libegl1-mesa-dev libfontconfig1-dev \
-          libxkbcommon-dev libx11-dev libdbus-1-dev \
+          libxkbcommon-dev libx11-dev libdbus-1-dev dbus-daemon \
           catch2 "${extra_packages[@]}"
 
     - name: Set up ccache
