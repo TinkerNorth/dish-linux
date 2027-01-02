@@ -449,3 +449,33 @@ TEST_CASE("a timed sleep takes the release a racing producer owed it",
     wake.sleepUnlessUntil([] { return false; }, started + std::chrono::milliseconds(50));
     CHECK(std::chrono::steady_clock::now() - started >= std::chrono::milliseconds(25));
 }
+
+TEST_CASE("AtomicWords::clear zeroes every underlying byte even when lifetime ends immediately",
+          "[thread-primitives][seqlock][crypto]") {
+    struct Secret {
+        std::array<std::uint8_t, 32> key{};
+        std::uint32_t token = 0U;
+    };
+    using Words = dish::thread::AtomicWords<Secret>;
+    alignas(Words) std::array<unsigned char, sizeof(Words)> storage{};
+    auto* words = new (storage.data()) Words();
+
+    Secret s{};
+    for (std::size_t i = 0; i < s.key.size(); ++i) {
+        s.key[i] = static_cast<std::uint8_t>(0x5AU + i);
+    }
+    s.token = 0xDEADBEEFU;
+    words->store(s);
+    REQUIRE(std::any_of(storage.begin(), storage.end(), [](unsigned char b) { return b != 0U; }));
+
+    words->clear();
+    words->~Words();
+
+    // Read through volatile so the optimizer cannot assume storage is dead after ~Words().
+    bool anyNonZero = false;
+    const volatile unsigned char* raw = storage.data();
+    for (std::size_t i = 0; i < storage.size(); ++i) {
+        if (raw[i] != 0U) { anyNonZero = true; }
+    }
+    CHECK_FALSE(anyNonZero);
+}
