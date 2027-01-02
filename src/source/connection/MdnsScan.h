@@ -34,7 +34,8 @@ inline constexpr int kMdnsGraceMs = 600;
 
 // Send `query` to the mDNS group from an ephemeral port, then hand every
 // datagram that arrives to `onDatagram` until the window closes or `cancel`
-// is signalled.
+// is signalled. A test names a listener of its own in place of the group, so
+// its query stays on this PC.
 //
 // Return TRUE from `onDatagram` for a datagram that yielded something new: that
 // is what restarts the grace window. Returning true for a duplicate would hold
@@ -45,6 +46,7 @@ inline constexpr int kMdnsGraceMs = 600;
 // and is the right answer either way: there is no host it can reach.
 void mdnsScan(const std::vector<std::uint8_t>& query, int timeoutMs,
               const std::function<bool(const std::uint8_t*, std::size_t)>& onDatagram,
-              const std::atomic<bool>* cancel = nullptr);
+              const std::atomic<bool>* cancel = nullptr, const char* group = kMdnsGroup,
+              std::uint16_t port = kMdnsPort);
 
 } // namespace dish::net

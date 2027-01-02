@@ -25,6 +25,7 @@
 #include "qml/StreamSettingsViewModel.h"
 #include "qml/UpdateViewModel.h"
 
+#include <QPointer>
 #include <QtQml/qqmlregistration.h>
 
 class QJSEngine;
@@ -43,7 +44,7 @@ struct AppViewModelForeign {
     static dish::qml::AppViewModel* create(QQmlEngine*, QJSEngine*) { return s_instance; }
 
   private:
-    inline static dish::qml::AppViewModel* s_instance = nullptr;
+    inline static QPointer<dish::qml::AppViewModel> s_instance;
 };
 
 struct SlotListModelForeign {

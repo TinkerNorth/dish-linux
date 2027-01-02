@@ -154,7 +154,7 @@ AbstractButton {
 
             Text {
                 anchors.centerIn: parent
-                text: posterCard.monogram || "G"
+                text: posterCard.monogram || "?"
                 font.pixelSize: Tokens.textTitle
                 font.weight: Font.DemiBold
                 color: Theme.highContrast ? Theme.primary : Theme.artOnScrim

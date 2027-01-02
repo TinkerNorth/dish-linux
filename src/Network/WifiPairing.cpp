@@ -10,11 +10,11 @@
 #include "core/reducer/ReversePairing.h"
 #include "source/http/SatelliteTlsVerifier.h"
 #include "source/net/HostAddressParser.h"
+#include "source/net/HostLookup.h"
 
 #include <QAbstractSocket>
 #include <QDateTime>
 #include <QHostAddress>
-#include <QHostInfo>
 #include <QTimer>
 #include <QtGlobal>
 
@@ -42,17 +42,8 @@ void WifiConnectionManager::lookupHost(const QString& host, HostLookupCallback d
         return;
     }
 
-    QHostInfo::lookupHost(host, this, [cb = std::move(done)](const QHostInfo& info) mutable {
-        QStringList addrs;
-        if (info.error() == QHostInfo::NoError) {
-            for (const QHostAddress& a : info.addresses()) {
-                if (a.protocol() == QAbstractSocket::IPv4Protocol ||
-                    a.protocol() == QAbstractSocket::IPv6Protocol) {
-                    addrs.append(a.toString());
-                }
-            }
-        }
-        if (cb) { cb(addrs, info.errorString()); }
+    source::net::lookUpHost(host, this, [cb = std::move(done)](const QStringList& addrs) mutable {
+        if (cb) { cb(addrs, QString()); }
     });
 }
 
@@ -664,10 +655,6 @@ void WifiConnectionManager::armReverseAttempt(const models::DiscoveredServer& se
     setReversePhase(ReversePairingPhase::AwaitingApproval);
 }
 
-bool WifiConnectionManager::hasPersistedPairing(const QString& id) const {
-    return !id.isEmpty() && (store_->sharedKey(id).has_value() || isRemembered(id));
-}
-
 int WifiConnectionManager::reversePairingRemainingSec() const {
     if (reversePhase_ != ReversePairingPhase::AwaitingApproval || reverseDeadlineMs_ <= 0) {
         return 0;
@@ -933,7 +920,7 @@ void WifiConnectionManager::cancelReversePairing() {
 void WifiConnectionManager::abandonPairing(const QString& id) {
     if (id.isEmpty()) { return; }
     if (reverseServer_.isValid() && reverseServer_.id() == id) { clearReversePairingState(); }
-    if (hasPersistedPairing(id)) { return; }
+    if (trust(id) != reducer::SatelliteTrust::NotPaired || isRemembered(id)) { return; }
     transientCustomConnections_.remove(id);
     auto* conn = connections_.value(id, nullptr);
     if (conn == nullptr) { return; }

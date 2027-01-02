@@ -271,7 +271,8 @@ TEST_CASE("live + heartbeat miss at the not-responding count enters Faltering (T
     CHECK(r.next->missedHeartbeats == kHeartbeatMissNotResponding);
     CHECK(r.effects.empty());
     CHECK(sessionPhaseToPresence(r.next->phase) == SessionPresence::Faltering);
-    CHECK(satelliteLinkState(SessionPresence::Faltering, false, true) == UiLinkState::Unstable);
+    CHECK(satelliteLinkState(SessionPresence::Faltering, SatelliteTrust::Paired, true) ==
+          UiLinkState::Unstable);
 }
 
 TEST_CASE("live + a sub-threshold miss just records the count", "[session-fsm]") {
@@ -663,13 +664,8 @@ TEST_CASE("every phase maps onto a SatelliteLinkState presence", "[session-fsm]"
     CHECK(sessionPhaseToPresence(SessionPhase::Live) == SessionPresence::Live);
     CHECK(sessionPhaseToPresence(SessionPhase::Faltering) == SessionPresence::Faltering);
     CHECK(sessionPhaseToPresence(SessionPhase::Reconnecting) == SessionPresence::Linking);
-    CHECK(sessionPhaseToPresence(SessionPhase::Stale) == SessionPresence::Stale);
-    CHECK(sessionPhaseToPresence(SessionPhase::Failed) == SessionPresence::Stale);
-    // Failed/Stale set the "Needs pairing" marker; nothing else does.
-    CHECK(sessionPhaseIsStaleMarker(SessionPhase::Failed));
-    CHECK(sessionPhaseIsStaleMarker(SessionPhase::Stale));
-    CHECK_FALSE(sessionPhaseIsStaleMarker(SessionPhase::Live));
-    CHECK_FALSE(sessionPhaseIsStaleMarker(SessionPhase::Reconnecting));
+    CHECK(sessionPhaseToPresence(SessionPhase::Stale) == SessionPresence::Idle);
+    CHECK(sessionPhaseToPresence(SessionPhase::Failed) == SessionPresence::Idle);
 }
 
 TEST_CASE("reduce is total over every phase and event", "[session-fsm]") {

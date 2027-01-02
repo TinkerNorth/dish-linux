@@ -645,6 +645,35 @@ Item {
             Theme.refresh();
         }
 
+        function test_pc_card_d116_waking_p31() {
+            const card = createTemporaryObject(pcCardComponent, root, {
+                statusTone: "muted",
+                statusSpinner: true,
+                statusText: "Waking…",
+                sessionText: "Still waiting for the PC",
+                sessionMuted: true,
+                pointerText: "Not available",
+                actionText: "Cancel",
+                actionFilled: true
+            });
+            verify(card !== null);
+            waitForRendering(card);
+
+            let activatedCount = 0;
+            let actionCount = 0;
+            card.cardActivated.connect(function () { ++activatedCount; });
+            card.actionClicked.connect(function () { ++actionCount; });
+
+            const actionBtn = root.findObject(card, "pcCardActionButton");
+            verify(actionBtn !== null);
+            compare(actionBtn.text, "Cancel");
+            compare(actionBtn.variant, Kit.DishButton.Primary);
+
+            mouseClick(actionBtn);
+            compare(actionCount, 1);
+            compare(activatedCount, 0);
+        }
+
         function test_setup_wizard_loads_cleanly() {
             App.testAddPairedPc("mid:den-1", "Den PC", "10.0.0.10");
 

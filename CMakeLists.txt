@@ -109,8 +109,7 @@ endif()
 # --------------------------------------------------------------------------
 # Common warning flags. Two targets:
 #   * dish_warnings  — the lint set, applied everywhere (including tests).
-#   * dish_strict    — adds -Werror, applied only to first-party code so
-#                      Catch2's headers don't fail the build under -Werror.
+#   * dish_strict    — adds -Werror, applied to all first-party targets and tests.
 # --------------------------------------------------------------------------
 add_library(dish_warnings INTERFACE)
 add_library(dish_strict   INTERFACE)
@@ -469,6 +468,8 @@ set(DISH_IO_SOURCES
     src/Models/ScreenModels.h
     src/Models/ScreenModels.cpp
     src/Models/CatalogAdapters.h
+    src/Util/FallbackMonogram.h
+    src/Util/FallbackMonogram.cpp
     src/Util/HostBattery.h
     src/Util/HostBattery.cpp
     src/Util/UnixSignalWatcher.h
@@ -558,6 +559,8 @@ set(DISH_IO_SOURCES
     src/source/net/DeepLinkCodec.cpp
     src/source/net/HostAddressParser.h
     src/source/net/HostAddressParser.cpp
+    src/source/net/HostLookup.h
+    src/source/net/HostLookup.cpp
     src/source/net/PeerLinkProbe.h
     src/source/net/PeerLinkProbe.cpp
     src/source/moonlight/MoonlightLog.h
@@ -803,8 +806,6 @@ set(DISH_COMPOSER_SOURCES
     src/composer/WakeStateComposer.h
     src/composer/WakeStateController.h
     src/composer/WakeStateController.cpp
-    src/composer/RumbleSwitchController.h
-    src/composer/RumbleSwitchController.cpp
     src/composer/BenchActuators.h
     src/composer/FeedbackBenchCoordinator.h
     src/composer/FeedbackBenchCoordinator.cpp

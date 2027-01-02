@@ -222,6 +222,7 @@ class UsbGamepadManager {
     bool applyTriggerEffects(const DirectTarget& target, const TriggerEffectBlock& left,
                              const TriggerEffectBlock& right);
     bool applyMicMuteLed(const DirectTarget& target, std::uint8_t state);
+    void stopMotors(const DirectTarget& target, bool releaseTriggers = false);
 
     // Whether a Direct claim for this pad is live right now. The link layer of
     // the capability solve asks this before advertising an actuator, so the

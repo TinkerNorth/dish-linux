@@ -1110,14 +1110,6 @@
         <translation>Conectado</translation>
     </message>
     <message>
-        <source>Disconnected</source>
-        <translation>Desconectado</translation>
-    </message>
-    <message>
-        <source>Reconnect</source>
-        <translation>Reconectar</translation>
-    </message>
-    <message>
         <source>Offline</source>
         <translation>Desconectado</translation>
     </message>
@@ -5808,10 +5800,6 @@
         <translation>Conectado</translation>
     </message>
     <message>
-        <source>Disconnected</source>
-        <translation>Desconectado</translation>
-    </message>
-    <message>
         <source>Offline</source>
         <translation>Desconectado</translation>
     </message>
@@ -9247,6 +9235,14 @@
     <message>
         <source>Not available</source>
         <translation>No disponible</translation>
+    </message>
+    <message>
+        <source>Still waiting for the PC</source>
+        <translation>Todavía esperando al PC</translation>
+    </message>
+    <message>
+        <source>%1 didn&apos;t wake up. Check Wake-on-LAN in BIOS or Windows network settings.</source>
+        <translation>%1 no se despertó. Comprueba Wake-on-LAN en la BIOS o en la configuración de red de Windows.</translation>
     </message>
 </context>
 <context>

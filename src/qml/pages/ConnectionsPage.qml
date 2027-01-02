@@ -116,7 +116,9 @@ Kit.Page {
                 pcId: id,
                 pcLabel: name.length > 0 ? name : ip,
                 pcIp: ip,
-                pcSource: String(s.source || "")
+                pcSource: String(s.source || ""),
+                pcDiscovered: s.discovered !== false,
+                pcPairing: Boolean(s.pairing)
             });
         }
         page.syncModelByKey(foundSatelliteModel, "pcId", rows);
@@ -322,10 +324,14 @@ Kit.Page {
                         required property string pcLabel
                         required property string pcIp
                         required property string pcSource
+                        required property bool pcDiscovered
+                        required property bool pcPairing
 
-                        readonly property bool isPairing:
+                        readonly property bool isReversePairing:
                             App.connections.reversePairing.phase === "awaiting"
                             && App.connections.reversePairing.serverId === satFoundCell.pcId
+                        readonly property bool isPairing:
+                            satFoundCell.pcPairing || satFoundCell.isReversePairing
 
                         width: foundFlow.width > 0
                                ? Math.min(Tokens.cardWidth, foundFlow.width) : Tokens.cardWidth
@@ -338,13 +344,15 @@ Kit.Page {
                             kindLabel: qsTr("Satellite")
                             address: satFoundCell.pcIp
                             glyphName: "satellite"
-                            statusTone: satFoundCell.isPairing ? "warning" : "primary"
-                            statusText: satFoundCell.isPairing && App.connections.reversePairing.pin.length > 0
+                            statusTone: satFoundCell.isPairing ? "warning"
+                                        : (satFoundCell.pcDiscovered ? "primary" : "muted")
+                            statusText: satFoundCell.isReversePairing && App.connections.reversePairing.pin.length > 0
                                         ? qsTr("Pairing… · %1").arg(App.connections.reversePairing.pin)
-                                        : (satFoundCell.isPairing ? qsTr("Pairing…") : qsTr("Found"))
+                                        : (satFoundCell.isPairing ? qsTr("Pairing…")
+                                           : (satFoundCell.pcDiscovered ? qsTr("Found") : qsTr("Offline")))
                             latencyText: ""
                             updateReady: false
-                            actionText: satFoundCell.isPairing ? qsTr("Show pairing") : qsTr("Pair")
+                            actionText: satFoundCell.isReversePairing ? qsTr("Show pairing") : qsTr("Pair")
                             actionFilled: !satFoundCell.isPairing
                             maxSlots: 16
                             yourSlots: 0

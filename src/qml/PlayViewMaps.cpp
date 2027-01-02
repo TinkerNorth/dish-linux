@@ -177,24 +177,52 @@ QVariantMap projectMoonlightPlayCard(const composer::MultiStreamController* cont
     }
 
     const bool showingHere = mlOpen && openConn == pc.connectionId;
+    const bool online = pc.live;
+    const bool wakingOffline = !showingHere && !online && pc.waking;
+    const bool wakeTimedOutOffline = !showingHere && !online && !pc.waking && pc.wakeTimedOut;
+    QString statusText;
+    if (wakingOffline) {
+        statusText = pc.wakeStillWaiting ? QCoreApplication::translate("dish::qml::PlayViewModel",
+                                                                       "Still waiting for the PC")
+                                         : QCoreApplication::translate("PcDetailPage", "Waking…");
+    } else if (wakeTimedOutOffline) {
+        statusText = QCoreApplication::translate(
+                         "dish::qml::PlayViewModel",
+                         "%1 didn't wake up. Check Wake-on-LAN in BIOS or Windows network "
+                         "settings.")
+                         .arg(pc.name);
+    } else if (showingHere) {
+        statusText = QCoreApplication::translate("dish::qml::PlayViewModel", "Showing here");
+    } else if (online) {
+        statusText = QCoreApplication::translate("dish::qml::PlayViewModel", "Ready");
+    } else {
+        statusText = QCoreApplication::translate("dish::qml::PlayViewModel", "Saved");
+    }
+    const QString statusTone =
+        wakingOffline ? QStringLiteral("muted")
+                      : (wakeTimedOutOffline ? QStringLiteral("warning")
+                                             : (showingHere ? QStringLiteral("primary")
+                                                            : (online ? QStringLiteral("success")
+                                                                      : QStringLiteral("muted"))));
+    const QString fixText =
+        wakingOffline ? QCoreApplication::translate("PcDetailPage", "Cancel")
+                      : (wakeTimedOutOffline
+                             ? QCoreApplication::translate("dish::qml::PlayViewModel", "Try again")
+                             : QString());
+    const QString fixAction = wakingOffline
+                                  ? QStringLiteral("cancelWake")
+                                  : (wakeTimedOutOffline ? QStringLiteral("wake") : QString());
+
     QVariantMap card;
     card.insert(QStringLiteral("connectionId"), pc.connectionId);
     card.insert(QStringLiteral("name"), pc.name);
     card.insert(QStringLiteral("kindLabel"), moonlightVendorDisplayLabel(pc.moonlightVendor));
     card.insert(QStringLiteral("address"), pc.address);
     card.insert(QStringLiteral("glyphName"), QStringLiteral("satellite"));
-    card.insert(QStringLiteral("statusText"),
-                showingHere
-                    ? QCoreApplication::translate("dish::qml::PlayViewModel", "Showing here")
-                    : (pc.moonlightDiscovered
-                           ? QCoreApplication::translate("dish::qml::PlayViewModel", "Ready")
-                           : QCoreApplication::translate("dish::qml::PlayViewModel", "Saved")));
-    card.insert(QStringLiteral("statusTone"),
-                showingHere ? QStringLiteral("primary")
-                            : (pc.moonlightDiscovered ? QStringLiteral("success")
-                                                      : QStringLiteral("muted")));
-    card.insert(QStringLiteral("statusSpinner"), false);
-    card.insert(QStringLiteral("tilesEnabled"), true);
+    card.insert(QStringLiteral("statusText"), statusText);
+    card.insert(QStringLiteral("statusTone"), statusTone);
+    card.insert(QStringLiteral("statusSpinner"), wakingOffline);
+    card.insert(QStringLiteral("tilesEnabled"), !wakingOffline);
     card.insert(QStringLiteral("tiles"), tiles);
     card.insert(QStringLiteral("showSoundHere"), false);
     card.insert(QStringLiteral("soundHereOn"), false);
@@ -202,9 +230,9 @@ QVariantMap projectMoonlightPlayCard(const composer::MultiStreamController* cont
     card.insert(QStringLiteral("soundOffEverywhere"), false);
     card.insert(QStringLiteral("showStop"), showingHere);
     card.insert(QStringLiteral("actionsEnabled"), showingHere);
-    card.insert(QStringLiteral("fixText"), QString());
-    card.insert(QStringLiteral("fixAction"), QString());
-    card.insert(QStringLiteral("fixFilled"), false);
+    card.insert(QStringLiteral("fixText"), fixText);
+    card.insert(QStringLiteral("fixAction"), fixAction);
+    card.insert(QStringLiteral("fixFilled"), wakingOffline);
     card.insert(QStringLiteral("showingHere"), showingHere);
     card.insert(QStringLiteral("canShowHere"), false);
     card.insert(QStringLiteral("canSoundWithScreen"), false);
@@ -220,6 +248,8 @@ QVariantMap projectMoonlightPlayCard(const composer::MultiStreamController* cont
     card.insert(QStringLiteral("isMoonlight"), true);
     card.insert(QStringLiteral("canWake"), pc.canWake);
     card.insert(QStringLiteral("waking"), pc.waking);
+    card.insert(QStringLiteral("wakeStillWaiting"), pc.wakeStillWaiting);
+    card.insert(QStringLiteral("wakeTimedOut"), pc.wakeTimedOut);
     return card;
 }
 
@@ -291,7 +321,33 @@ QVariantMap projectSatellitePlayCard(const composer::PcRecordView& pc,
     const QVariantList tiles = buildSatelliteCardTiles(pc, artCache, currentAppId, showRunningDots);
 
     bool fixTonal = false;
-    const QString fixText = formatPlayFixLabel(pc.playStatus.kind, fixTonal);
+    const bool wakingOffline = !pc.live && pc.waking;
+    const bool wakeTimedOutOffline = !pc.live && !pc.waking && pc.wakeTimedOut;
+    const QString fixText =
+        wakingOffline ? QCoreApplication::translate("PcDetailPage", "Cancel")
+                      : (wakeTimedOutOffline
+                             ? QCoreApplication::translate("dish::qml::PlayViewModel", "Try again")
+                             : formatPlayFixLabel(pc.playStatus.kind, fixTonal));
+    const QString fixAction = wakingOffline
+                                  ? QStringLiteral("cancelWake")
+                                  : (wakeTimedOutOffline ? QStringLiteral("wake")
+                                                         : formatPlayFixAction(pc.playStatus.kind));
+    const QString statusText =
+        wakingOffline
+            ? (pc.wakeStillWaiting ? QCoreApplication::translate("dish::qml::PlayViewModel",
+                                                                 "Still waiting for the PC")
+                                   : QCoreApplication::translate("PcDetailPage", "Waking…"))
+            : (wakeTimedOutOffline
+                   ? QCoreApplication::translate(
+                         "dish::qml::PlayViewModel",
+                         "%1 didn't wake up. Check Wake-on-LAN in BIOS or Windows network "
+                         "settings.")
+                         .arg(pc.name)
+                   : formatPlayStatusText(pc.playStatus));
+    const QString statusTone =
+        wakingOffline ? QStringLiteral("muted")
+                      : (wakeTimedOutOffline ? QStringLiteral("warning")
+                                             : statusToneString(pc.playStatus.markTone));
     const bool showingHere = satOpen && openConn == pc.connectionId;
     const bool otherOnly = videoPlace == dish::screen::PlaceOn::Other && !showingHere;
     const bool showStopBtn = pc.playActions.showStop && !otherOnly;
@@ -306,11 +362,12 @@ QVariantMap projectSatellitePlayCard(const composer::PcRecordView& pc,
     card.insert(QStringLiteral("address"), pc.address);
     card.insert(QStringLiteral("glyphName"),
                 pc.live ? QStringLiteral("satellite-connected") : QStringLiteral("satellite"));
-    card.insert(QStringLiteral("statusText"), formatPlayStatusText(pc.playStatus));
-    card.insert(QStringLiteral("statusTone"), statusToneString(pc.playStatus.markTone));
+    card.insert(QStringLiteral("statusText"), statusText);
+    card.insert(QStringLiteral("statusTone"), statusTone);
     card.insert(QStringLiteral("statusSpinner"),
-                pc.playStatus.mark == dish::screen::PlayStatusMark::Spinner);
-    card.insert(QStringLiteral("tilesEnabled"), pc.playStatus.tilesEnabled);
+                wakingOffline || (!wakeTimedOutOffline &&
+                                  pc.playStatus.mark == dish::screen::PlayStatusMark::Spinner));
+    card.insert(QStringLiteral("tilesEnabled"), !wakingOffline && pc.playStatus.tilesEnabled);
     card.insert(QStringLiteral("tiles"), tiles);
     card.insert(QStringLiteral("showSoundHere"), pc.playActions.showSoundHere);
     card.insert(QStringLiteral("soundHereOn"), pc.playActions.soundHereActive);
@@ -320,8 +377,8 @@ QVariantMap projectSatellitePlayCard(const composer::PcRecordView& pc,
     card.insert(QStringLiteral("actionsEnabled"),
                 (showStopBtn && pc.playActions.stopEnabled) || pc.playActions.soundHereEnabled);
     card.insert(QStringLiteral("fixText"), fixText);
-    card.insert(QStringLiteral("fixAction"), formatPlayFixAction(pc.playStatus.kind));
-    card.insert(QStringLiteral("fixFilled"), fixTonal);
+    card.insert(QStringLiteral("fixAction"), fixAction);
+    card.insert(QStringLiteral("fixFilled"), wakingOffline || (!wakeTimedOutOffline && fixTonal));
     card.insert(QStringLiteral("showingHere"), showingHere);
     card.insert(QStringLiteral("canShowHere"),
                 pc.snapshot.connection == dish::screen::PcConnectionIssue::Connected &&
@@ -357,6 +414,8 @@ QVariantMap projectSatellitePlayCard(const composer::PcRecordView& pc,
     card.insert(QStringLiteral("isMoonlight"), false);
     card.insert(QStringLiteral("canWake"), pc.canWake);
     card.insert(QStringLiteral("waking"), pc.waking);
+    card.insert(QStringLiteral("wakeStillWaiting"), pc.wakeStillWaiting);
+    card.insert(QStringLiteral("wakeTimedOut"), pc.wakeTimedOut);
     return card;
 }
 

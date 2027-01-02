@@ -10,6 +10,8 @@
 
 #include "source/moonlight/MoonlightRtspClient.h"
 
+#include "ProxyInForce.h"
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <QByteArray>
@@ -18,8 +20,11 @@
 #include <QEventLoop>
 #include <QHostAddress>
 #include <QList>
+#include <QNetworkProxy>
+#include <QPointer>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QTimer>
 
 #include <functional>
 #include <memory>
@@ -358,4 +363,142 @@ TEST_CASE("a second request supersedes the one still in flight", "[moonlight][rt
     REQUIRE(second.response.has_value());
     CHECK(second.response->cseq == 2);
     CHECK(host.connections() == 2);
+}
+
+TEST_CASE("rtsp client: a Moonlight host in the house is dialled without a proxy",
+          "[moonlight][rtspclient][proxy]") {
+    dish::test::ProxyInForce proxy;
+    MoonlightRtspClient client;
+    client.open(QStringLiteral("192.0.2.1"), 50000);
+    client.request(QStringLiteral("OPTIONS * RTSP/1.0\r\nCSeq: 1\r\n\r\n"),
+                   [](const std::optional<moonrtsp::Response>&) {});
+
+    const auto* const socket = client.findChild<QTcpSocket*>();
+    REQUIRE(socket != nullptr);
+    CHECK(socket->proxy().type() == QNetworkProxy::NoProxy);
+    CHECK_FALSE(proxy.wasAsked());
+}
+
+TEST_CASE("rtsp client: an oversized reply head or body is refused at 64 KiB",
+          "[moonlight][rtspclient][budget]") {
+    SECTION("oversized head") {
+        FixtureHost host([](QTcpSocket* sock, const QByteArray&) {
+            sock->write(
+                "RTSP/1.0 200 OK\r\nCSeq: 1\r\nX-Pad: " +
+                QByteArray(static_cast<qsizetype>(MoonlightRtspClient::kMaxResponseBytes) + 1024,
+                           'x'));
+            sock->flush();
+        });
+        REQUIRE(host.listening());
+
+        MoonlightRtspClient client;
+        client.open(QStringLiteral("127.0.0.1"), host.port());
+        const auto exchange = ask(client, QStringLiteral("OPTIONS * RTSP/1.0\r\nCSeq: 1\r\n\r\n"));
+        REQUIRE(exchange.done);
+        CHECK_FALSE(exchange.response.has_value());
+    }
+
+    SECTION("oversized body") {
+        FixtureHost host([](QTcpSocket* sock, const QByteArray&) {
+            const QByteArray payload(
+                static_cast<qsizetype>(MoonlightRtspClient::kMaxResponseBytes) + 1024, 'b');
+            sock->write("RTSP/1.0 200 OK\r\nCSeq: 1\r\n\r\n");
+            sock->write(payload);
+            sock->flush();
+            sock->disconnectFromHost();
+        });
+        REQUIRE(host.listening());
+
+        MoonlightRtspClient client;
+        client.open(QStringLiteral("127.0.0.1"), host.port());
+        const auto exchange = ask(client, QStringLiteral("DESCRIBE * RTSP/1.0\r\nCSeq: 1\r\n\r\n"));
+        REQUIRE(exchange.done);
+        CHECK_FALSE(exchange.response.has_value());
+    }
+}
+
+TEST_CASE("rtsp client: a truncated declared Content-length body is refused on close",
+          "[moonlight][rtspclient][budget]") {
+    FixtureHost host([](QTcpSocket* sock, const QByteArray&) {
+        sock->write("RTSP/1.0 200 OK\r\nCSeq: 1\r\nContent-length: 64\r\n\r\nshort");
+        sock->flush();
+        sock->disconnectFromHost();
+    });
+    REQUIRE(host.listening());
+
+    MoonlightRtspClient client;
+    client.open(QStringLiteral("127.0.0.1"), host.port());
+    const auto exchange = ask(client, QStringLiteral("SETUP x RTSP/1.0\r\nCSeq: 1\r\n\r\n"));
+    REQUIRE(exchange.done);
+    CHECK_FALSE(exchange.response.has_value());
+}
+
+TEST_CASE("rtsp client: one request deadline covers silent and slowly dribbling hosts",
+          "[moonlight][rtspclient][budget]") {
+    SECTION("silent host") {
+        FixtureHost host([](QTcpSocket*, const QByteArray&) {});
+        REQUIRE(host.listening());
+
+        MoonlightRtspClient client(nullptr, /*requestTimeoutMs=*/80);
+        client.open(QStringLiteral("127.0.0.1"), host.port());
+        const auto exchange =
+            ask(client, QStringLiteral("OPTIONS * RTSP/1.0\r\nCSeq: 1\r\n\r\n"), 3000);
+        REQUIRE(exchange.done);
+        CHECK_FALSE(exchange.response.has_value());
+    }
+
+    SECTION("dribbling host cannot reset the deadline") {
+        FixtureHost host([](QTcpSocket* sock, const QByteArray&) {
+            sock->write("RTSP/1.0 200 OK\r\nCSeq: 1\r\nX-Pad: ");
+            auto* trickle = new QTimer(sock);
+            QObject::connect(trickle, &QTimer::timeout, sock, [sock] {
+                if (sock->state() == QAbstractSocket::ConnectedState) { sock->write("x"); }
+            });
+            trickle->start(10);
+        });
+        REQUIRE(host.listening());
+
+        MoonlightRtspClient client(nullptr, /*requestTimeoutMs=*/80);
+        client.open(QStringLiteral("127.0.0.1"), host.port());
+        const auto exchange =
+            ask(client, QStringLiteral("OPTIONS * RTSP/1.0\r\nCSeq: 1\r\n\r\n"), 3000);
+        REQUIRE(exchange.done);
+        CHECK_FALSE(exchange.response.has_value());
+    }
+}
+
+TEST_CASE("rtsp client: a complete response buffered at deadline zero is accepted",
+          "[moonlight][rtspclient][budget]") {
+    QTcpSocket* peer = nullptr;
+    FixtureHost host([&peer](QTcpSocket* sock, const QByteArray&) { peer = sock; });
+    REQUIRE(host.listening());
+
+    MoonlightRtspClient client(nullptr, /*requestTimeoutMs=*/5000);
+    client.open(QStringLiteral("127.0.0.1"), host.port());
+    auto exchange = std::make_shared<Exchange>();
+    client.request(QStringLiteral("OPTIONS * RTSP/1.0\r\nCSeq: 1\r\n\r\n"),
+                   [exchange](const std::optional<moonrtsp::Response>& response) {
+                       exchange->response = response;
+                       exchange->done = true;
+                   });
+    REQUIRE(spinUntil([&peer] { return peer != nullptr; }, 2000));
+
+    auto* const timer = client.findChild<QTimer*>();
+    REQUIRE(timer != nullptr);
+    auto* const socket = client.findChild<QTcpSocket*>();
+    REQUIRE(socket != nullptr);
+    {
+        const QPointer<QTcpSocket> socketPtr(socket);
+        socket->blockSignals(true);
+        peer->write("RTSP/1.0 200 OK\r\nCSeq: 1\r\nContent-length: 2\r\n\r\nOK");
+        peer->flush();
+        REQUIRE(spinUntil([socket] { return socket->bytesAvailable() > 0; }, 2000));
+        timer->start(0);
+        REQUIRE(spinUntil([exchange] { return exchange->done; }, 2000));
+        if (socketPtr) { socketPtr->blockSignals(false); }
+    }
+    REQUIRE(exchange->done);
+    REQUIRE(exchange->response.has_value());
+    CHECK(exchange->response->ok());
+    CHECK(exchange->response->payload == "OK");
 }

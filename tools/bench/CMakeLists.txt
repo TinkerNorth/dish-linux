@@ -9,7 +9,13 @@ else()
     set(DISH_INPUT_PATH_BENCH bench_input_path)
 endif()
 
-add_executable(${DISH_INPUT_PATH_BENCH} input_path_bench.cpp)
+# The smoke below is a test, so it runs on no one's settings and opens no one's controllers.
+# No HermeticNetwork.cpp: it would sit in front of the sendto the bench measures.
+add_executable(${DISH_INPUT_PATH_BENCH}
+    input_path_bench.cpp
+    ${PROJECT_SOURCE_DIR}/tests/HermeticProcess.cpp
+    ${PROJECT_SOURCE_DIR}/tests/HermeticPads.cpp)
+set_target_properties(${DISH_INPUT_PATH_BENCH} PROPERTIES ENABLE_EXPORTS ON)
 target_include_directories(${DISH_INPUT_PATH_BENCH} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${PROJECT_SOURCE_DIR}/tests
@@ -18,6 +24,7 @@ target_link_libraries(${DISH_INPUT_PATH_BENCH}
     PRIVATE
         dish_app_qml
         Qt6::Network
+        ${CMAKE_DL_LIBS}
         dish_warnings
         dish_strict)
 

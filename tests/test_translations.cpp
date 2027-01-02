@@ -32,6 +32,8 @@
 #include <QTranslator>
 #include <QXmlStreamReader>
 
+#include <cstdlib>
+
 namespace {
 
 QString qmDir() { return QStringLiteral(DISH_QM_DIR); }
@@ -45,6 +47,13 @@ const QStringList kLocales{QStringLiteral("en"), QStringLiteral("bs"), QStringLi
                            QStringLiteral("es"), QStringLiteral("fr"), QStringLiteral("pt_BR")};
 
 bool catalogsBuilt() { return QFile::exists(qmDir() + QStringLiteral("/dish_en.qm")); }
+
+void requireCatalogs() {
+    if (!catalogsBuilt()) {
+        if (std::getenv("CI") != nullptr) { REQUIRE(catalogsBuilt()); }
+        SKIP("built without Qt LinguistTools — no .qm to check");
+    }
+}
 
 // %1..%9 and %n, which are the only placeholder forms Qt substitutes.
 QSet<QString> placeholders(const QString& text) {
@@ -118,7 +127,7 @@ QString contextFor(const QList<Message>& catalog, const QString& source) {
 } // namespace
 
 TEST_CASE("every shipped locale has a compiled catalogue", "[i18n]") {
-    if (!catalogsBuilt()) { SKIP("built without Qt LinguistTools — no .qm to check"); }
+    requireCatalogs();
     for (const QString& locale : kLocales) {
         INFO("locale " << locale.toStdString());
         CHECK(QFile::exists(qmDir() + QStringLiteral("/dish_%1.qm").arg(locale)));
@@ -129,7 +138,7 @@ TEST_CASE("every shipped locale has a compiled catalogue", "[i18n]") {
 // matter: a desktop reports de_DE, not de, and a catalogue named dish_de.qm has
 // to be reachable from it.
 TEST_CASE("system locales resolve to the right catalogue", "[i18n]") {
-    if (!catalogsBuilt()) { SKIP("built without Qt LinguistTools — no .qm to check"); }
+    requireCatalogs();
     const QList<QPair<QString, QString>> cases{
         {QStringLiteral("en_US"), QStringLiteral("dish_en")},
         {QStringLiteral("en_GB"), QStringLiteral("dish_en")},
@@ -155,7 +164,7 @@ TEST_CASE("system locales resolve to the right catalogue", "[i18n]") {
 // A locale with no catalogue must fail cleanly so main.cpp leaves the source
 // strings alone instead of installing an empty translator.
 TEST_CASE("an unshipped locale loads nothing", "[i18n]") {
-    if (!catalogsBuilt()) { SKIP("built without Qt LinguistTools — no .qm to check"); }
+    requireCatalogs();
     QTranslator translator;
     CHECK_FALSE(dish::i18n::loadCatalog(translator, QLocale(QStringLiteral("ja_JP")), qmDir()));
 }
@@ -163,7 +172,7 @@ TEST_CASE("an unshipped locale loads nothing", "[i18n]") {
 // The reason dish_en.ts exists at all. Without it the source string is the only
 // English Qt has, and a source can carry one form: "1 slots free".
 TEST_CASE("English plurals pick the singular at one", "[i18n]") {
-    if (!catalogsBuilt()) { SKIP("built without Qt LinguistTools — no .qm to check"); }
+    requireCatalogs();
     const auto catalog = readCatalog(tsPath(QStringLiteral("en")));
     const QString source = QStringLiteral("%n slots free");
     const QString context = contextFor(catalog, source);
@@ -182,7 +191,7 @@ TEST_CASE("English plurals pick the singular at one", "[i18n]") {
 // express one/few/other, and this pins the ORDER the seeding script writes into
 // the numerusform slots.
 TEST_CASE("Bosnian selects all three plural forms", "[i18n]") {
-    if (!catalogsBuilt()) { SKIP("built without Qt LinguistTools — no .qm to check"); }
+    requireCatalogs();
     const auto catalog = readCatalog(tsPath(QStringLiteral("bs")));
     const QString source = QStringLiteral("%n paired");
     const QString context = contextFor(catalog, source);
@@ -212,7 +221,7 @@ TEST_CASE("Bosnian selects all three plural forms", "[i18n]") {
 // The Diagnostics page's ping window reads "12 of 64 pings", and the window's size
 // governs the noun: Bosnian says 64 in its few form and 65 in its other.
 TEST_CASE("the ping window counts in Bosnian's plural forms", "[i18n]") {
-    if (!catalogsBuilt()) { SKIP("built without Qt LinguistTools: no .qm to check"); }
+    requireCatalogs();
     const auto catalog = readCatalog(tsPath(QStringLiteral("bs")));
     const QString source = QStringLiteral("%1 of %n pings");
     const QString context = contextFor(catalog, source);

@@ -16,6 +16,6 @@ cmake --preset release -B build-sentry -DDISH_SENTRY_DSN="https://public@o0.inge
 cmake --build build-sentry --target Dish --parallel
 bin="$(find build-sentry -maxdepth 2 -type f -name dish -perm -u+x -print -quit)"
 [ -n "${bin}" ] || { echo "::error::no dish binary built" >&2; exit 1; }
-nm "${bin}" | grep -q 'sentry_init' || { echo "::error::sentry_init is not linked" >&2; exit 1; }
-readelf -S "${bin}" | grep -q '\.debug_info' || { echo "::error::no debug info for the symbol upload" >&2; exit 1; }
+nm "${bin}" | grep 'sentry_init' >/dev/null || { echo "::error::sentry_init is not linked" >&2; exit 1; }
+readelf -S "${bin}" | grep '\.debug_info' >/dev/null || { echo "::error::no debug info for the symbol upload" >&2; exit 1; }
 echo "Sentry build: OK (${bin})"

@@ -48,9 +48,15 @@ Kit.Page {
     readonly property bool moonlightPairingForThisHost: page.isMoonlight
         && App.connections.moonlightPairing.active
         && App.connections.moonlightPairing.host === page.connectionId
+    readonly property string trust: String(page.detail.trust
+        || (page.detail.paired === true ? "paired"
+            : (page.detail.linkState === "stale" ? "refused" : "notPaired")))
+    readonly property bool isRefusedSatellite: !page.isMoonlight
+        && page.detail.exists === true
+        && page.trust === "refused"
     readonly property bool isUnpairedSatellite: !page.isMoonlight
         && page.detail.exists === true
-        && page.detail.paired !== true
+        && page.trust === "notPaired"
     readonly property string headerTitle: page.detail.exists ? page.detail.label : qsTr("PC")
     readonly property string headerSub: {
         if (!page.detail.exists)
@@ -69,7 +75,7 @@ Kit.Page {
         if (page.detail.chip === "driverUnavailable") return page.detail.dotColor;
         if (page.detail.live) return "success";
         if (page.detail.linkState === "connecting" || page.detail.linkState === "unstable") return "warning";
-        if (page.detail.linkState === "stale") return "error";
+        if (page.isRefusedSatellite || page.detail.linkState === "stale") return "error";
         return "muted";
     }
 
@@ -176,6 +182,7 @@ Kit.Page {
     Connections { target: App; function onStateChanged() { page.refresh(false); } }
     Connections {
         target: App.connections
+        function onStateChanged() { page.refresh(false); }
         function onDiscoveredChanged() { if (!page.isMoonlight) page.refresh(false); }
         function onMoonlightChanged() { if (!page.detail.exists || page.isMoonlight) page.refresh(true); }
         function onMoonlightAppsChanged(uuid) { if (uuid === page.connectionId && page.isMoonlight) page.syncApps(); }

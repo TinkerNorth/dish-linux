@@ -78,6 +78,35 @@ the repos share a version number.
   before showing success. If the PC refuses a binding, you can retry it
   without changing its settings or reconnecting the PC. Changing the
   emulation type back to Xbox now saves that choice.
+- A game without cover art shows the right initials in every language (and `?`
+  for a blank title), matching the shared monogram rules across all Dish
+  clients.
+- Dish reaches PCs on your local network directly (`QNetworkProxy::NoProxy`)
+  instead of routing LAN connections through a system proxy; internet update
+  and controller-database checks still follow the system proxy.
+- Host lookups and Moonlight RTSP steps are bounded by explicit 5 s deadlines
+  and a 64 KiB response cap, accepting a complete answer buffered at the
+  deadline rather than timing out spuriously.
+- "Needs pairing" is shown only for a PC that actually refused this device's
+  credentials; a remembered PC without a stored key stays stably in "Found on
+  network" (online or offline) and is never silently auto-reconnected.
+- Saved Moonlight bindings persist across restarts by pad identity rather than
+  connection-order `sdl:N` indices, so plugging controllers in a different
+  order or adding another pad keeps every saved binding intact.
+- Controller rumble motors and DualSense adaptive triggers stop cleanly through
+  `OutputMailbox` ownership on quit, session end, unbind, host switch, and
+  rumble-toggle-off across both Satellite and Moonlight, Standard and Direct.
+- Session key material in `SatelliteClient` is wiped on destruction, and
+  re-PUT renewals that repeat the active session key are refused so the
+  ChaCha20 send counter never resets under a reused key.
+- Truncated cover artwork (PNG, JPEG, WebP, GIF, BMP) and malformed duplicate
+  `Content-Length` HTTP responses are rejected before reaching the disk cache.
+- Wake-on-LAN now waits up to 90 s (D-116) for slow-booting PCs and can be
+  cancelled from the Home Play card, PC details, or app library header.
+- Unreadable or corrupt `QSettings` JSON blobs are no longer silently reset and
+  overwritten on the next write; forgetting a Satellite or Moonlight PC now
+  purges all per-PC settings, favorites, stream overrides, cached artwork, and
+  offline app libraries in sync with `PRIVACY.md`.
 
 - Renewing a connection while sending input no longer risks reusing a
   packet counter.

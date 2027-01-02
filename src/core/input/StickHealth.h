@@ -247,46 +247,52 @@ enum class StickTestPhase : std::uint8_t { Idle, Running, Done };
 // test's result. Starting a test replaces whatever was there.
 class StickBench {
   public:
-    void start(StickTestKind kind, std::int64_t nowMs) { running_.emplace(kind, nowMs); }
+    void start(StickTestKind kind, std::int64_t nowMs) {
+        active_ = StickTest(kind, nowMs);
+        running_ = true;
+    }
 
     // Back to nothing: the running test and the last result both go.
     void clear() {
-        running_.reset();
+        running_ = false;
+        active_ = StickTest(StickTestKind::Drift, 0);
         result_.reset();
     }
 
     // One poll's sticks, taken only while a test runs.
     void sample(const StickSample& left, const StickSample& right) {
-        if (running_.has_value()) { running_->add(left, right); }
+        if (running_) { active_.add(left, right); }
     }
 
     // The poll that reaches a running test's end turns it into the result.
     void advance(std::int64_t nowMs) {
-        const bool due = running_.has_value() && running_->finishedAt(nowMs);
+        const bool due = running_ && active_.finishedAt(nowMs);
         if (!due) { return; }
-        result_ = running_->result();
-        running_.reset();
+        result_ = active_.result();
+        running_ = false;
+        active_ = StickTest(StickTestKind::Drift, 0);
     }
 
     StickTestPhase phase() const {
-        if (running_.has_value()) { return StickTestPhase::Running; }
+        if (running_) { return StickTestPhase::Running; }
         return result_.has_value() ? StickTestPhase::Done : StickTestPhase::Idle;
     }
 
     // The running test's kind, else the last result's.
     StickTestKind kind() const {
-        if (running_.has_value()) { return running_->kind(); }
+        if (running_) { return active_.kind(); }
         return result_.has_value() ? result_->kind : StickTestKind::Drift;
     }
 
     int secondsLeftAt(std::int64_t nowMs) const {
-        return running_.has_value() ? running_->secondsLeftAt(nowMs) : 0;
+        return running_ ? active_.secondsLeftAt(nowMs) : 0;
     }
 
     const std::optional<StickTestResult>& result() const { return result_; }
 
   private:
-    std::optional<StickTest> running_;
+    StickTest active_{StickTestKind::Drift, 0};
+    bool running_ = false;
     std::optional<StickTestResult> result_;
 };
 

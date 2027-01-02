@@ -140,19 +140,22 @@ MoonlightPlayCoordinator::pairedPcViews(const QSet<QString>& excludeIps,
     for (const auto& mrow : moonlight_->rows()) {
         if (!mrow.paired) { continue; }
         if (!mrow.address.isEmpty() && excludeIps.contains(mrow.address)) { continue; }
+        const bool online = mrow.reachable();
         PcRecordView v;
         v.connectionId = mrow.uuid;
         v.name = mrow.name;
         v.address = mrow.address;
-        v.live = mrow.discovered;
+        v.live = online;
         v.isMoonlight = true;
         v.moonlightVendor = mrow.vendor;
-        v.moonlightDiscovered = mrow.discovered;
+        v.moonlightDiscovered = online;
         v.moonlightMacAddress = mrow.macAddress;
         v.moonlightLastAppId = mrow.lastAppId;
         v.moonlightLastAppName = mrow.lastAppName;
-        v.canWake = !mrow.discovered && !mrow.macAddress.isEmpty();
+        v.canWake = !online && !mrow.macAddress.isEmpty();
         v.waking = power != nullptr && power->isWakingPc(mrow.uuid);
+        v.wakeStillWaiting = power != nullptr && power->isStillWaitingPc(mrow.uuid);
+        v.wakeTimedOut = power != nullptr && power->isWakeTimedOutPc(mrow.uuid);
         out.push_back(std::move(v));
     }
     return out;

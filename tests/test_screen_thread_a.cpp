@@ -55,6 +55,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <span>
@@ -664,8 +665,8 @@ TEST_CASE("Additive D-95 capabilities, screen stream, and viewer DTOs preserve l
     mdl::ViewerOfferDto offer;
     offer.port = 50734;
     offer.salt = QStringLiteral("00112233445566778899aabbccddeeff");
-    offer.video.append(mdl::ViewerVideoOfferDto{QStringLiteral("hevc"), 3840, 2160, 120, true});
-    offer.video.append(mdl::ViewerVideoOfferDto{QStringLiteral("h264"), 1920, 1080, 60, false});
+    offer.video.append(mdl::ViewerVideoOfferDto{QStringLiteral("hevc"), 3840, 2160, 120, true, {}});
+    offer.video.append(mdl::ViewerVideoOfferDto{QStringLiteral("h264"), 1920, 1080, 60, false, {}});
     offer.display = mdl::ViewerDisplayOfferDto{2560, 1440, 120, true, 1000};
     offer.aead = QStringList{QStringLiteral("aes256gcm")};
     offer.cursor = true;
@@ -753,12 +754,14 @@ TEST_CASE("ScreenVideoDecoder: decodes real 10-bit HEVC Main10 BT.2020 PQ frame 
           "VideoFrameExchange",
           "[screen][decoder][hdr][d95]") {
 #ifndef DISH_HAS_FFMPEG
+    if (std::getenv("CI") != nullptr) { FAIL("CI build must enable FFmpeg"); }
     SKIP("FFmpeg disabled in this build");
 #else
     const sscr::VideoCapabilities caps = sscr::probeVideoCapabilities();
     const sscr::ProbedVideoCodec* hevc = caps.find(sscr::VideoCodecId::Hevc);
     if (hevc == nullptr || std::find(hevc->backends.begin(), hevc->backends.end(),
                                      sscr::DecoderBackend::Software) == hevc->backends.end()) {
+        if (std::getenv("CI") != nullptr) { FAIL("HEVC software decoder must be present in CI"); }
         SKIP("HEVC software decoder not available on this host (e.g. ffmpeg-free)");
     }
 
@@ -976,7 +979,7 @@ TEST_CASE("ScreenSessionManager projects D-95 Host pipeline and telemetrySnapsho
         return {200, QJsonObject{
                          {QStringLiteral("connectionId"), QStringLiteral("c-d95")},
                          {QStringLiteral("token"), QStringLiteral("0a0b0c0d")},
-                         {QStringLiteral("sessionSalt"), QStringLiteral("0102030405060708")},
+                         {QStringLiteral("sessionSalt"), dish::test::nextFixtureSessionSalt()},
                          {QStringLiteral("epoch"), 1},
                          {QStringLiteral("protocolVersion"), 6},
                          {QStringLiteral("hostFeatures"),

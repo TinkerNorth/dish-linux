@@ -113,6 +113,9 @@ class MoonlightHostRepository : public arch::Repository<QString, MoonlightHost> 
     // The standing bindings: an intent to drive a host, so it outlives the host being unreachable.
     std::vector<MoonlightBinding> bindings() const;
     std::optional<MoonlightBinding> binding(const QString& slotId) const;
+    // A pad's slot id lasts one run. Records that name their pad wait under a key no pad of this
+    // run can have until that pad appears again.
+    void dropPadNumbers();
     void rememberBinding(const MoonlightBinding& binding);
     void forgetBinding(const QString& slotId);
     void forgetBindingsForHost(const QString& uuid);
@@ -120,10 +123,11 @@ class MoonlightHostRepository : public arch::Repository<QString, MoonlightHost> 
   private:
     // Keyed by the storage key (the uuid), value stored verbatim — the
     // storage key is authoritative, mirroring RememberedSatelliteRepository.
-    // Callers hold mutex_.
-    QHash<QString, MoonlightHost> load() const;
+    // Callers hold mutex_. Readers return nullopt on QSettings error or corrupt
+    // JSON so writers refuse to clobber stored pairings/bindings.
+    std::optional<QHash<QString, MoonlightHost>> load() const;
     void store(const QHash<QString, MoonlightHost>& hosts);
-    std::vector<MoonlightBinding> loadBindings() const;
+    std::optional<std::vector<MoonlightBinding>> loadBindings() const;
     void storeBindings(const std::vector<MoonlightBinding>& bindings);
 
     std::shared_ptr<QSettings> settings_;

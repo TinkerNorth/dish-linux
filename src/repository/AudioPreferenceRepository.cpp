@@ -28,13 +28,13 @@ struct Row {
     AudioPreference value;
 };
 
-std::vector<Row> readRows(const QSettings& settings, const QString& listKey) {
+std::optional<std::vector<Row>> readRows(const QSettings& settings, const QString& listKey) {
+    if (settings.status() != QSettings::NoError) { return std::nullopt; }
     const auto raw = settings.value(listKey).toByteArray();
-    if (raw.isEmpty()) { return {}; }
+    if (raw.isEmpty()) { return std::vector<Row>{}; }
     QJsonParseError err{};
     const auto doc = QJsonDocument::fromJson(raw, &err);
-    // Corrupt or non-array blob -> empty; garbled prefs must not crash startup.
-    if (err.error != QJsonParseError::NoError || !doc.isArray()) { return {}; }
+    if (err.error != QJsonParseError::NoError || !doc.isArray()) { return std::nullopt; }
 
     std::vector<Row> out;
     for (const auto& v : doc.array()) {
@@ -68,7 +68,9 @@ AudioPreferenceRepository::AudioPreferenceRepository(QString listKey,
 
 std::optional<AudioPreference> AudioPreferenceRepository::get(const QString& slotId) const {
     std::lock_guard<std::mutex> lock(mutex_);
-    for (const auto& r : readRows(*settings_, listKey_)) {
+    const auto rows = readRows(*settings_, listKey_);
+    if (!rows.has_value()) { return std::nullopt; }
+    for (const auto& r : *rows) {
         if (r.key == slotId) { return r.value; }
     }
     return std::nullopt; // honest "never written"
@@ -76,33 +78,38 @@ std::optional<AudioPreference> AudioPreferenceRepository::get(const QString& slo
 
 std::vector<AudioPreference> AudioPreferenceRepository::all() const {
     std::lock_guard<std::mutex> lock(mutex_);
+    const auto rows = readRows(*settings_, listKey_);
+    if (!rows.has_value()) { return {}; }
     std::vector<AudioPreference> out;
-    for (const auto& r : readRows(*settings_, listKey_)) { out.push_back(r.value); }
+    for (const auto& r : *rows) { out.push_back(r.value); }
     return out;
 }
 
 void AudioPreferenceRepository::put(const QString& slotId, const AudioPreference& value) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto rows = readRows(*settings_, listKey_);
+    if (!rows.has_value()) { return; }
     // Replace in place so the list never grows on a repeat put for one key.
-    rows.erase(
-        std::remove_if(rows.begin(), rows.end(), [&](const Row& r) { return r.key == slotId; }),
-        rows.end());
-    rows.push_back(Row{slotId, value});
-    writeRows(*settings_, listKey_, rows);
+    rows->erase(
+        std::remove_if(rows->begin(), rows->end(), [&](const Row& r) { return r.key == slotId; }),
+        rows->end());
+    rows->push_back(Row{slotId, value});
+    writeRows(*settings_, listKey_, *rows);
 }
 
 void AudioPreferenceRepository::remove(const QString& slotId) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto rows = readRows(*settings_, listKey_);
-    rows.erase(
-        std::remove_if(rows.begin(), rows.end(), [&](const Row& r) { return r.key == slotId; }),
-        rows.end());
-    writeRows(*settings_, listKey_, rows);
+    if (!rows.has_value()) { return; }
+    rows->erase(
+        std::remove_if(rows->begin(), rows->end(), [&](const Row& r) { return r.key == slotId; }),
+        rows->end());
+    writeRows(*settings_, listKey_, *rows);
 }
 
 void AudioPreferenceRepository::clear() {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (settings_->status() != QSettings::NoError) { return; }
     settings_->remove(listKey_);
 }
 

@@ -126,7 +126,7 @@ int main(int argc, char* argv[]) {
         dish::ui::DesktopShellCopy::backgroundPortalStatus,
         dish::ui::DesktopShellCopy::backgroundStillRunningNotice,
     };
-    dish::AppModel model(nullptr, std::move(hooks));
+    dish::AppModel model(dish::AppModel::Surroundings::ofThisPc(), nullptr, std::move(hooks));
     model.start();
     dish::qml::QmlLaunchOptions qmlLaunch;
     qmlLaunch.startInBackground = launch.startInBackground;

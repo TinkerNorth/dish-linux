@@ -26,9 +26,26 @@ ColumnLayout {
 
     signal editAddressRequested()
 
+    readonly property bool pcOfflineForWake: connSec.isMoonlight
+                                             ? (!Boolean(connSec.detail.live) && !Boolean(connSec.detail.discovered))
+                                             : !Boolean(connSec.detail.live)
+    readonly property bool wakingPc: connSec.pcOfflineForWake
+                                     && (connSec.detail.waking === true
+                                         || App.connections.isWakingPc(connSec.connectionId))
+    readonly property bool wakeStillWaiting: connSec.wakingPc
+                                             && connSec.detail.wakeStillWaiting === true
+    readonly property bool wakeTimedOut: connSec.pcOfflineForWake
+                                         && !connSec.wakingPc
+                                         && connSec.detail.wakeTimedOut === true
+
     spacing: Tokens.s4
 
     function statusSummary() {
+        if (connSec.wakingPc) {
+            return connSec.wakeStillWaiting
+                   ? qsTranslate("dish::qml::PlayViewModel", "Still waiting for the PC")
+                   : qsTranslate("PcDetailPage", "Waking…");
+        }
         if (connSec.isMoonlight) {
             if (connSec.detail.live) return qsTranslate("PcDetailPage", "Streaming via Moonlight");
             if (connSec.detail.linkState === "connecting") return qsTranslate("PcDetailPage", "Starting Moonlight session…");
@@ -40,8 +57,13 @@ ColumnLayout {
         if (connSec.detail.sessionFailure === "busy") return qsTranslate("PcDetailPage", "PC is busy");
         if (connSec.detail.sessionFailure === "identityChanged") return qsTranslate("PcDetailPage", "Host identity changed");
         if (connSec.detail.sessionFailure === "versionMismatch") return qsTranslate("PcDetailPage", "Satellite update required");
-        if (connSec.isUnpairedSatellite) return qsTranslate("PcDetailPage", "Found on network · Not paired");
-        if (connSec.detail.chip === "needsPairing" || connSec.detail.sessionFailure === "authRejected")
+        if (connSec.isUnpairedSatellite) {
+            return connSec.detail.discovered === false
+                   ? qsTranslate("PcDetailPage", "Offline")
+                   : qsTranslate("PcDetailPage", "Found on network · Not paired");
+        }
+        if (connSec.detail.trust === "refused" || connSec.detail.chip === "needsPairing"
+                || connSec.detail.sessionFailure === "authRejected" || connSec.detail.linkState === "stale")
             return qsTranslate("PcDetailPage", "Pairing required");
         if (connSec.detail.chip === "driverUnavailable")
             return qsTranslate("ConnectionsPage", "Driver unavailable");
@@ -51,7 +73,7 @@ ColumnLayout {
                    : qsTranslate("PcDetailPage", "Connected");
         }
         if (connSec.detail.linkState === "connecting") return qsTranslate("PcDetailPage", "Connecting…");
-        if (connSec.detail.linkState === "stale") return qsTranslate("PcDetailPage", "Disconnected");
+        if (connSec.detail.linkState === "ready") return qsTranslate("LinkVocabulary", "Ready");
         return qsTranslate("PcDetailPage", "Offline");
     }
 
@@ -121,8 +143,10 @@ ColumnLayout {
                         visible: !connSec.isMoonlight
                                  && (connSec.isUnpairedSatellite
                                      || connSec.satelliteReversePairingActive
+                                     || connSec.detail.trust === "refused"
                                      || connSec.detail.chip === "needsPairing"
-                                     || connSec.detail.sessionFailure === "authRejected")
+                                     || connSec.detail.sessionFailure === "authRejected"
+                                     || connSec.detail.linkState === "stale")
                         text: connSec.satelliteReversePairingActive
                               ? qsTranslate("PcDetailPage", "Show pairing")
                               : qsTranslate("PcDetailPage", "Pair")
@@ -171,12 +195,17 @@ ColumnLayout {
                         onClicked: App.connections.putPcToSleep(connSec.connectionId)
                     }
                     Kit.KitButton {
-                        visible: !connSec.detail.live && App.connections.canWakePc(connSec.connectionId)
-                        enabled: !App.connections.isWakingPc(connSec.connectionId)
-                        text: App.connections.isWakingPc(connSec.connectionId)
-                              ? qsTranslate("PcDetailPage", "Waking…")
+                        visible: connSec.pcOfflineForWake && !connSec.wakingPc
+                                 && App.connections.canWakePc(connSec.connectionId)
+                        text: connSec.wakeTimedOut
+                              ? qsTranslate("PcDetailPage", "Try again")
                               : qsTranslate("PcDetailPage", "Wake PC")
                         onClicked: App.connections.wakePc(connSec.connectionId, "")
+                    }
+                    Kit.KitButton {
+                        visible: connSec.wakingPc
+                        text: qsTranslate("PcDetailPage", "Cancel")
+                        onClicked: App.connections.cancelWakePc(connSec.connectionId)
                     }
                     Label {
                         visible: !connSec.isMoonlight && connSec.detail.live
@@ -196,7 +225,9 @@ ColumnLayout {
                         visible: !connSec.isMoonlight && !connSec.detail.live
                                  && !connSec.isUnpairedSatellite
                                  && !connSec.satelliteReversePairingActive
+                                 && connSec.detail.trust !== "refused"
                                  && connSec.detail.linkState !== "connecting"
+                                 && connSec.detail.linkState !== "stale"
                                  && connSec.detail.chip !== "needsPairing"
                                  && connSec.detail.sessionFailure !== "authRejected"
                         text: connSec.detail.sessionFailure === "busy"
@@ -246,6 +277,15 @@ ColumnLayout {
                             connSec.shellApi.openMoonlightPairing(connSec.connectionId, connSec.detail.label);
                     }
                 }
+            }
+
+            Kit.Callout {
+                Layout.fillWidth: true
+                visible: connSec.wakeTimedOut
+                tone: Kit.Callout.Warning
+                text: qsTranslate("dish::qml::PlayViewModel",
+                                  "%1 didn't wake up. Check Wake-on-LAN in BIOS or Windows network settings.")
+                      .arg(String(connSec.detail.label || ""))
             }
 
             Kit.Callout {

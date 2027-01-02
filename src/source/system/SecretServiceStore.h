@@ -27,6 +27,7 @@
 
 #include "repository/SecretStorePort.h"
 
+#include <QDBusConnection>
 #include <QDBusVariant>
 #include <QObject>
 #include <QString>
@@ -78,6 +79,7 @@ class PromptCompletionReceiver final : public QObject {
 class SecretServiceStore : public repository::SecretStorePort {
   public:
     SecretServiceStore();
+    explicit SecretServiceStore(QDBusConnection bus);
 
     // Whether a Secret Service answered on the session bus AND a session opened.
     // Probed once at construction; a keyring that dies later surfaces as failed
@@ -103,6 +105,7 @@ class SecretServiceStore : public repository::SecretStorePort {
     // read()'s last step, once the search has an unlocked item to read.
     std::optional<QString> secretAt(const QDBusObjectPath& itemPath) const;
 
+    QDBusConnection bus_;
     bool available_ = false;
     QString sessionPath_;
 };

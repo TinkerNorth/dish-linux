@@ -15,6 +15,7 @@
 #include <QByteArrayList>
 #include <QHostAddress>
 #include <QNetworkAccessManager>
+#include <QNetworkProxy>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QTcpServer>
@@ -143,4 +144,12 @@ TEST_CASE("controller db request: it carries these headers and no others",
     CHECK(names == std::vector<std::string>{"accept-encoding", "accept-language", "cache-control",
                                             "connection", "host", "pragma", "user-agent"});
     CHECK(server.linesNamed("User-Agent") == std::vector<std::string>{"User-Agent: Mozilla/5.0"});
+}
+
+TEST_CASE("controller db gateway: requests to the internet keep the system proxy",
+          "[controllerdb][gateway][proxy]") {
+    const dish::source::controllerdb::HttpControllerDbGateway gateway;
+    const auto* const manager = gateway.findChild<QNetworkAccessManager*>();
+    REQUIRE(manager != nullptr);
+    CHECK(manager->proxy().type() == QNetworkProxy::DefaultProxy);
 }

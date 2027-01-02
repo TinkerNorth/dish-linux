@@ -801,6 +801,15 @@ that are pinned by automated tests (`DishLockLawTests` and `DishTests`):
 - **Probes for the kernel.** `StateSourceProbe`, `ComposerProbe`, and
   `ControllerProbe` capture emission sequences rather than just final values.
   `RepositoryContract` runs the property tests every repository must pass.
+- **Architectural boundary guards (`scripts/check-architecture.py`).**
+  `ARCH-9` ensures `AppModel::Surroundings::ofThisPc()` is called only in
+  `src/main.cpp` so tests always inject hermetic surroundings. `ARCH-10`
+  enforces an inverted allowlist on Qt network classes (`QTcpSocket`,
+  `QSslSocket`, `QUdpSocket`, `QNetworkAccessManager`, `QHostInfo`): LAN
+  sockets must go through `src/source/net/LanSocket.h` (`QNetworkProxy::NoProxy`)
+  and bounded host lookups through `src/source/net/HostLookup.h`; only the
+  explicit internet gateways (`ControllerDbGateway.cpp`, `HttpGateways.cpp`)
+  use the system proxy.
 - One `DishTests` executable links `dish_core`. `scripts/build.sh test` builds
   and runs it. Keep it green at every step.
 </content>

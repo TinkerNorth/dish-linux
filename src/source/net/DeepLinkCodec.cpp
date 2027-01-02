@@ -37,21 +37,13 @@ bool hasControlChar(std::string_view sv) noexcept {
     return false;
 }
 
-bool isHexDigit(char c) noexcept {
-    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-}
-
-// Decodes RFC 3986 percent-escapes strictly via QByteArray::fromPercentEncoding, rejecting
-// malformed `%` sequences and any control byte (< 0x20 or 0x7F) before or after decoding.
+// Decodes RFC 3986 percent-escapes via QByteArray::fromPercentEncoding, rejecting any control
+// byte (< 0x20 or 0x7F) before or after decoding. QUrl::StrictMode has already validated every
+// percent-escape before this runs.
 std::optional<std::string> decodeStrict(const QString& encoded, bool plusAsSpace) {
     QByteArray raw = encoded.toUtf8();
     if (hasControlChar(std::string_view(raw.constData(), static_cast<std::size_t>(raw.size())))) {
         return std::nullopt;
-    }
-    for (qsizetype at = raw.indexOf('%'); at >= 0; at = raw.indexOf('%', at + 3)) {
-        if (at + 2 >= raw.size() || !isHexDigit(raw[at + 1]) || !isHexDigit(raw[at + 2])) {
-            return std::nullopt;
-        }
     }
     if (plusAsSpace) { raw.replace('+', ' '); }
     const QByteArray decoded = QByteArray::fromPercentEncoding(raw);

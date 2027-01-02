@@ -8,6 +8,7 @@
 // The schedule is driven through pendingCheckDelayMs()/firePendingCheck()
 // rather than a real timer, and the clock is injected, so nothing here waits.
 
+#include "repository/AppSettings.h"
 #include "update/UpdateChecker.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -80,24 +81,20 @@ UpdateManifest manifest(const QString& version, const QString& minimum = QString
     return m;
 }
 
-// QSettings with no injected path reaches the user's real config, which the
-// checker uses for its last-check bookkeeping. Point the whole process at a
-// temp tree for the duration of a test.
+// Point the consolidated dish.conf location at a per-test temp tree so the
+// checker's last-check timestamp never leaks across tests.
 class ScopedSettingsPath {
   public:
-    ScopedSettingsPath() : savedFormat_(QSettings::defaultFormat()), savedPath_(userIniBasePath()) {
-        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir_.path());
-        QSettings::setDefaultFormat(QSettings::IniFormat);
+    ScopedSettingsPath() : savedNativePath_(nativeUserBasePath()) {
+        QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, dir_.path());
     }
 
-    // Both settings are process-wide and outlive the temp dir. Leaving them set
-    // points every later default-constructed QSettings — in this file and in
-    // every test that runs after it — at a directory that no longer exists.
     ~ScopedSettingsPath() {
-        QSettings().clear();
-        QSettings::setDefaultFormat(savedFormat_);
-        if (!savedPath_.isEmpty()) {
-            QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, savedPath_);
+        auto s = dish::repository::makeSettings();
+        s->remove(QLatin1String(dish::source::kKeyUpdatesLastCheckUtcMs));
+        s->sync();
+        if (!savedNativePath_.isEmpty()) {
+            QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, savedNativePath_);
         }
     }
 
@@ -105,20 +102,14 @@ class ScopedSettingsPath {
     ScopedSettingsPath& operator=(const ScopedSettingsPath&) = delete;
 
   private:
-    // QSettings vends no path getter, so read the location back off a probe:
-    // fileName() is "<base>/<organization>/<application>.ini".
-    static QString userIniBasePath() {
-        const QSettings probe(QSettings::IniFormat, QSettings::UserScope,
-                              QCoreApplication::organizationName(),
-                              QCoreApplication::applicationName());
-        const QString file = probe.fileName();
+    static QString nativeUserBasePath() {
+        const QString file = dish::repository::settingsFilePath();
         if (file.isEmpty()) { return {}; }
         QDir base = QFileInfo(file).dir();
         return base.cdUp() ? base.path() : QString();
     }
 
-    QSettings::Format savedFormat_;
-    QString savedPath_;
+    QString savedNativePath_;
     QTemporaryDir dir_;
 };
 

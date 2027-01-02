@@ -67,6 +67,18 @@ inline QString linkStateToken(reducer::UiLinkState s) {
     return {};
 }
 
+inline QString satelliteTrustToken(reducer::SatelliteTrust t) {
+    switch (t) {
+    case reducer::SatelliteTrust::NotPaired:
+        return QStringLiteral("notPaired");
+    case reducer::SatelliteTrust::Paired:
+        return QStringLiteral("paired");
+    case reducer::SatelliteTrust::Refused:
+        return QStringLiteral("refused");
+    }
+    return {};
+}
+
 inline QString chipToken(reducer::StatusChipKey c) {
     switch (c) {
     case reducer::StatusChipKey::Found:

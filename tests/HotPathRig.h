@@ -15,6 +15,7 @@
 #include "Network/WifiConnectionManager.h"
 #include "app/SlotRouter.h"
 #include "core/audio/PadAudioMatcher.h"
+#include "core/controllerdb/PadModel.h"
 #include "core/input/UsbOutputReports.h"
 #include "core/input/UsbReportParsers.h"
 #include "core/model/Protocol.h"
@@ -384,8 +385,17 @@ class FakeDualSenseGateway : public source::usb::UsbDeviceGateway {
     std::int64_t completionCount(int /*syntheticId*/) const override { return 0; }
     std::int64_t decodedCount(int /*syntheticId*/) const override { return 0; }
 
-    bool writeOutputReport(int /*syntheticId*/, const std::uint8_t* /*data*/,
-                           std::size_t /*len*/) override {
+    bool writeOutputReport(int /*syntheticId*/, const std::uint8_t* data,
+                           std::size_t len) override {
+        if (data != nullptr && len >= 23U) {
+            // DualSense USB OUT report 0x02: weak=3, strong=4, rightTriggerMode=11,
+            // leftTriggerMode=22.
+            const std::uint32_t packed = (static_cast<std::uint32_t>(data[4]) << 24) |
+                                         (static_cast<std::uint32_t>(data[3]) << 16) |
+                                         (static_cast<std::uint32_t>(data[22]) << 8) |
+                                         static_cast<std::uint32_t>(data[11]);
+            lastDs5Output_.store(packed, std::memory_order_release);
+        }
         writes_.fetch_add(1, std::memory_order_relaxed);
         return true;
     }
@@ -393,11 +403,13 @@ class FakeDualSenseGateway : public source::usb::UsbDeviceGateway {
     bool claimed() const { return static_cast<bool>(onReport_); }
     void deliver(const source::usb::UsbReport& report) const { onReport_(report); }
     std::uint64_t writes() const { return writes_.load(std::memory_order_relaxed); }
+    std::uint32_t lastDs5Output() const { return lastDs5Output_.load(std::memory_order_acquire); }
 
   private:
     std::function<void(const source::usb::UsbReport&)> onReport_;
     int nextSyntheticId_ = -1000;
     std::atomic<std::uint64_t> writes_{0};
+    std::atomic<std::uint32_t> lastDs5Output_{0};
 };
 
 // A full USB DualSense report as the decoder leaves it: input, IMU, touchpad and battery valid.
@@ -554,7 +566,7 @@ class HotPathRig {
         : settings_(makeSharedSettings()), sessionKey_(derivedSessionKey()), motionRepo_(settings_),
           rumbleRepo_(settings_), motionEnabledStore_(&motionRepo_),
           rumbleEnabledStore_(&rumbleRepo_), featureSettings_(settingsFile(settings_)),
-          speakerEngine_(&audioGateway_), bridge_(&processor_),
+          speakerEngine_(&audioGateway_), bridge_(&processor_, padModels_),
           usbManager_(&usbGateway_, &processor_, nullptr, nullptr),
           store_(std::make_unique<net::ConnectionStore>(settingsFile(settings_))),
           manager_(std::make_unique<net::WifiConnectionManager>(store_.get())),
@@ -677,6 +689,7 @@ class HotPathRig {
     FakeAudioGateway audioGateway_;
     source::audio::SpeakerPlayoutEngine speakerEngine_;
     input::GamepadInputProcessor processor_;
+    controllerdb::PadModelResolver padModels_;
     input::SDLGamepadBridge bridge_;
     FakeDualSenseGateway usbGateway_;
     source::usb::UsbGamepadManager usbManager_;

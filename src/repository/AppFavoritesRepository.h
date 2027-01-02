@@ -21,6 +21,8 @@ class IAppFavoritesRepository {
 
     virtual QSet<QString> loadForPc(const QString& connectionId) const = 0;
     virtual void saveForPc(const QString& connectionId, const QSet<QString>& favs) const = 0;
+    virtual void removeForPc(const QString& connectionId) const = 0;
+    virtual void migratePcId(const QString& oldId, const QString& newId) const = 0;
 };
 
 class AppFavoritesRepository final : public IAppFavoritesRepository {
@@ -29,6 +31,8 @@ class AppFavoritesRepository final : public IAppFavoritesRepository {
 
     QSet<QString> loadForPc(const QString& connectionId) const override;
     void saveForPc(const QString& connectionId, const QSet<QString>& favs) const override;
+    void removeForPc(const QString& connectionId) const override;
+    void migratePcId(const QString& oldId, const QString& newId) const override;
 
   private:
     std::shared_ptr<QSettings> settings_;

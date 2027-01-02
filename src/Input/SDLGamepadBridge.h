@@ -56,14 +56,13 @@ namespace dish::input {
 class SDLGamepadBridge : public QObject {
     Q_OBJECT
   public:
-    // What the SDL thread asks for its priority through as it starts (none asks for nothing), and
-    // what each pad's family is resolved through when it attaches and pinned for as long as it
-    // stays (docs/controller-db.md section 6.5; none resolves with no database). Fixed for the
-    // bridge's life; both outlive its thread.
-    explicit SDLGamepadBridge(GamepadInputProcessor* processor,
-                              const source::PriorityRequester* priority = nullptr,
-                              const controllerdb::PadModelResolver* models = nullptr,
-                              QObject* parent = nullptr);
+    // What each pad's family is resolved through when it attaches and pinned for as long as it
+    // stays (docs/controller-db.md section 6.5), and what the SDL thread asks for its priority
+    // through as it starts (none asks for nothing). Fixed for the bridge's life; both outlive its
+    // thread.
+    SDLGamepadBridge(GamepadInputProcessor* processor, const controllerdb::PadModelResolver& models,
+                     const source::PriorityRequester* priority = nullptr,
+                     QObject* parent = nullptr);
     ~SDLGamepadBridge() override;
 
     // The policy is read once here; the SDL thread is its only reader.
@@ -192,6 +191,9 @@ class SDLGamepadBridge : public QObject {
                        const std::array<std::uint8_t, usbout::kTriggerEffectBlockBytes>& right);
     void postPlayerLeds(GamepadInputProcessor::DeviceIndex device, std::uint8_t ledMask);
     void postMicLed(GamepadInputProcessor::DeviceIndex device, std::uint8_t state);
+    // Stops any running motors (and optionally releases stiff DualSense triggers) for `device`.
+    // No-op if the pad's mailbox is already at rest.
+    void stopMotors(GamepadInputProcessor::DeviceIndex device, bool releaseTriggers = false);
 
     // Optional lock-free observer invoked on SdlInput for controller navigation
     // and chords (D-100 GamepadNavBridge). Installed once before start().
@@ -348,7 +350,7 @@ class SDLGamepadBridge : public QObject {
     void feedbackLoop();
     void publishFeedbackSlot(const Pad& pad);
     void retireFeedbackSlot(std::optional<GamepadInputProcessor::DeviceIndex> index);
-    void drainFeedbackMailboxes();
+    void drainFeedbackMailboxes(bool forceFlush = false);
     static void applyFeedbackOutput(FeedbackSlot& slot, const OutputMailbox::Taken& taken);
     static void applyFeedbackControllerOutput(FeedbackSlot& slot,
                                               const OutputMailbox::Taken& taken);
@@ -398,7 +400,7 @@ class SDLGamepadBridge : public QObject {
     std::atomic<void*> navInterceptCtx_{nullptr};
     pump::PumpPolicy policy_{};
     const source::PriorityRequester* const priority_;
-    const controllerdb::PadModelResolver* const resolver_;
+    const controllerdb::PadModelResolver& resolver_;
 
     // Host battery sampled off-thread (never on nice -10 SdlInput): high byte =
     // level (0..100 or 0xFF), low byte = status.

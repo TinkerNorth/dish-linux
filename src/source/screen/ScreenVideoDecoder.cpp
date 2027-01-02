@@ -1006,10 +1006,21 @@ bool validateDmaBufLayerFormats(const std::array<std::uint32_t, 4>& layerFormats
     return false;
 }
 
-VideoCapabilities probeVideoCapabilities() {
-    VideoCapabilities caps;
+OpenedVideoDecoders probeVideoDecoders() {
+    OpenedVideoDecoders opened;
     constexpr std::array<VideoCodecId, 3> kCodecs = {VideoCodecId::Av1, VideoCodecId::Hevc,
                                                      VideoCodecId::H264};
+    const auto slotFor = [&opened](VideoCodecId codec) -> OpenedVideoCodec& {
+        switch (codec) {
+        case VideoCodecId::Av1:
+            return opened.av1;
+        case VideoCodecId::Hevc:
+            return opened.hevc;
+        case VideoCodecId::H264:
+            return opened.h264;
+        }
+        return opened.h264;
+    };
 
 #ifdef DISH_HAS_FFMPEG
     // Strictly LGPL runtime validation (D-101 P0-L1): prefer zero-copy
@@ -1021,14 +1032,11 @@ VideoCapabilities probeVideoCapabilities() {
     };
 
     for (const VideoCodecId codec : kCodecs) {
-        ProbedVideoCodec entry;
-        entry.codec = codec;
-        entry.wireName = videoCodecWireName(codec);
+        OpenedVideoCodec& target = slotFor(codec);
         bool hwMain10Ok = false;
         bool hasHw = false;
         for (const DecoderBackend backend : kLadder) {
-            // Only advertise AV1 when hardware decode is available (avoid slow
-            // CPU AV1 fallback on handhelds unless explicitly forced).
+            // Only probe software AV1 when hardware decode is already present.
             if (codec == VideoCodecId::Av1 && backend == DecoderBackend::Software && !hasHw) {
                 continue;
             }
@@ -1040,7 +1048,7 @@ VideoCapabilities probeVideoCapabilities() {
                 probe.reset();
                 continue;
             }
-            entry.backends.push_back(backend);
+            target.backends.push_back(backend);
             if (backend != DecoderBackend::Software) { hasHw = true; }
             probe.reset();
 
@@ -1056,26 +1064,18 @@ VideoCapabilities probeVideoCapabilities() {
                 }
             }
         }
-        entry.hdr10 = (codec == VideoCodecId::Hevc || codec == VideoCodecId::Av1) &&
-                      dish::screen::shouldAdvertiseHdr10(hwMain10Ok, hwMain10Ok, hwMain10Ok);
-        // DMA-BUF export and screen_nv12.frag render NV12/P010 4:2:0 only;
-        // do not advertise 4:4:4 until native 4:4:4 decode + render exists.
-        entry.chroma444 = false;
+        target.hwMain10 = hwMain10Ok;
 #ifdef DISH_HAS_OPENH264
         if (codec == VideoCodecId::H264 &&
-            std::find(entry.backends.begin(), entry.backends.end(), DecoderBackend::Software) ==
-                entry.backends.end()) {
+            std::find(target.backends.begin(), target.backends.end(), DecoderBackend::Software) ==
+                target.backends.end()) {
             OpenedOpenH264 probe;
             if (tryOpenOpenH264(codec, probe)) {
-                entry.backends.push_back(DecoderBackend::Software);
+                target.backends.push_back(DecoderBackend::Software);
                 probe.reset();
             }
         }
 #endif
-        if (!entry.backends.empty()) {
-            caps.advertisedCodecs.push_back(entry.wireName);
-            caps.codecs.push_back(std::move(entry));
-        }
     }
 #else
     // AppImage / FFmpeg-free builds: probe host GStreamer 1.0 zero-copy DMA-BUF
@@ -1089,40 +1089,67 @@ VideoCapabilities probeVideoCapabilities() {
     };
 
     for (const VideoCodecId codec : kCodecs) {
-        ProbedVideoCodec entry;
-        entry.codec = codec;
-        entry.wireName = videoCodecWireName(codec);
+        OpenedVideoCodec& target = slotFor(codec);
         const GstCodecKind gstCodec = toGstCodecKind(codec);
         bool gstHdr10Ok = false;
         for (const DecoderBackend backend : kGstLadder) {
             const auto gstKind = toGstBackendKind(backend);
             if (gstKind.has_value() && probeGStreamerHwDecoder(gstCodec, *gstKind)) {
-                entry.backends.push_back(backend);
+                target.backends.push_back(backend);
                 if ((codec == VideoCodecId::Hevc || codec == VideoCodecId::Av1) && !gstHdr10Ok &&
                     probeGStreamerHwHdr10(*gstKind, gstCodec)) {
                     gstHdr10Ok = true;
                 }
             }
         }
-        entry.hdr10 = (codec == VideoCodecId::Hevc || codec == VideoCodecId::Av1) &&
-                      dish::screen::shouldAdvertiseHdr10(gstHdr10Ok, gstHdr10Ok, gstHdr10Ok);
-        entry.chroma444 = false;
+        target.hwMain10 = gstHdr10Ok;
 #ifdef DISH_HAS_OPENH264
         if (codec == VideoCodecId::H264) {
             OpenedOpenH264 probe;
             if (tryOpenOpenH264(codec, probe)) {
-                entry.backends.push_back(DecoderBackend::Software);
+                target.backends.push_back(DecoderBackend::Software);
                 probe.reset();
             }
         }
 #endif
-        if (!entry.backends.empty()) {
-            caps.advertisedCodecs.push_back(entry.wireName);
-            caps.codecs.push_back(std::move(entry));
-        }
     }
 #endif
+    return opened;
+}
+
+VideoCapabilities videoCapabilitiesFromOpened(const OpenedVideoDecoders& opened) {
+    VideoCapabilities caps;
+    const auto appendCodec = [&caps](VideoCodecId codec, const OpenedVideoCodec& probed) {
+        if (probed.backends.empty()) { return; }
+        const bool hasHw =
+            std::any_of(probed.backends.begin(), probed.backends.end(),
+                        [](DecoderBackend b) { return b != DecoderBackend::Software; });
+        // Only advertise AV1 when hardware decode is available (avoid slow CPU AV1 fallback).
+        if (codec == VideoCodecId::Av1 && !hasHw) { return; }
+
+        ProbedVideoCodec entry;
+        entry.codec = codec;
+        entry.wireName = videoCodecWireName(codec);
+        entry.backends = probed.backends;
+        entry.hdr10 =
+            hasHw && (codec == VideoCodecId::Hevc || codec == VideoCodecId::Av1) &&
+            dish::screen::shouldAdvertiseHdr10(probed.hwMain10, probed.hwMain10, probed.hwMain10);
+        // DMA-BUF export and screen_nv12.frag render NV12/P010 4:2:0 only;
+        // do not advertise 4:4:4 until native 4:4:4 decode + render exists.
+        entry.chroma444 = false;
+
+        caps.advertisedCodecs.push_back(entry.wireName);
+        caps.codecs.push_back(std::move(entry));
+    };
+
+    appendCodec(VideoCodecId::Av1, opened.av1);
+    appendCodec(VideoCodecId::Hevc, opened.hevc);
+    appendCodec(VideoCodecId::H264, opened.h264);
     return caps;
+}
+
+VideoCapabilities probeVideoCapabilities() {
+    return videoCapabilitiesFromOpened(probeVideoDecoders());
 }
 
 struct ScreenVideoDecoder::Impl {

@@ -55,10 +55,17 @@ class TokenizerTests(unittest.TestCase):
 
 
 class ArchRuleTests(unittest.TestCase):
-    def _make_repo(self, files: dict[str, str], ratchet: dict | None = None) -> tuple[Path, Path]:
+    def _make_repo(
+        self,
+        files: dict[str, str],
+        ratchet: dict | None = None,
+        privacy_md: str | None = "",
+    ) -> tuple[Path, Path]:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
+        if privacy_md is not None and "PRIVACY.md" not in files:
+            (root / "PRIVACY.md").write_text(privacy_md, encoding="utf-8")
         for rel, content in files.items():
             full = root / rel
             full.parent.mkdir(parents=True, exist_ok=True)
@@ -127,6 +134,143 @@ class ArchRuleTests(unittest.TestCase):
         errs = MOD.check_repo(root, rpath)
         self.assertFalse(any("ScreenVideoItem.cpp" in e for e in errs), errs)
         self.assertTrue(any("[ARCH-8]" in e and "FooViewModel.cpp" in e for e in errs), errs)
+
+    def test_arch9_only_main_takes_the_real_pc(self) -> None:
+        root, rpath = self._make_repo(
+            {
+                "src/app/Model.h": "struct Parts {\n    static Parts ofThisPc();\n};\n",
+                "src/app/Model.cpp": "Model::Parts Model::Parts::ofThisPc() {\n    return {};\n}\n",
+                "src/main.cpp": "Model model(Parts::ofThisPc());\n",
+                "src/app/Other.cpp": "Model model(Parts::ofThisPc());\n",
+                "tests/test_model.cpp": "// never ofThisPc()\nauto real = &Parts::ofThisPc;\n",
+                "tools/bench/bench.cpp": "Model model(Parts::ofThisPc());\n",
+            }
+        )
+        errs = MOD.check_repo(root, rpath)
+        taken = [e.split(": ")[0] for e in errs if "[ARCH-9]" in e]
+        self.assertEqual(
+            taken,
+            [
+                "[ARCH-9] src/app/Other.cpp:1",
+                "[ARCH-9] tests/test_model.cpp:2",
+                "[ARCH-9] tools/bench/bench.cpp:1",
+            ],
+        )
+
+    def test_arch10_a_socket_to_a_host_in_the_house_has_one_maker(self) -> None:
+        made = [
+            "auto* s = new QSslSocket(this);",
+            "QTcpSocket socket;",
+            "QUdpSocket sock{};",
+            "auto s = std::make_unique<QTcpSocket>();",
+            "QUdpSocket().writeDatagram(data, host, port);",
+            "auto* nam = new QNetworkAccessManager(parent);",
+            "std::optional<QTcpSocket> maybe;",
+            "using S = QTcpSocket;",
+            "auto* a = new QAbstractSocket(QAbstractSocket::TcpSocket, this);",
+            "QTcpServer server;",
+            "QSslServer tlsServer;",
+            "std::array<QUdpSocket, 2> socks;",
+            "QUdpSocket pair[2];",
+            "auto* s2 = new (std::nothrow) QTcpSocket(this);",
+            "QWebSocket ws;",
+            "socket->setProxy(proxy);",
+            "QNetworkProxyFactory::setUseSystemConfiguration(false);",
+        ]
+        named = [
+            "#include <QTcpSocket>",
+            "#include <QAbstractSocket>",
+            "class QUdpSocket;",
+            "QSslSocket* socket_ = nullptr;",
+            "const QTcpSocket& ref = *s;",
+            "std::unique_ptr<QTcpSocket> socket(lanSocket<QTcpSocket>());",
+            "std::shared_ptr<QTcpSocket> shared;",
+            "QPointer<QSslSocket> weak;",
+            "QObject::connect(socket_, &QSslSocket::connected, this, &Exchange::send);",
+            "tls.setPeerVerifyMode(QSslSocket::VerifyNone);",
+            "// QTcpSocket socket;",
+        ]
+        root, rpath = self._make_repo(
+            {
+                "src/Network/Client.cpp": "\n".join(made + named) + "\n",
+                MOD.LAN_SOCKET: "socket->setProxy(QNetworkProxy::NoProxy);\n",
+                "src/update/HttpGateways.cpp": "auto* nam = new QNetworkAccessManager(parent);\n",
+            }
+        )
+        errs = MOD.check_repo(root, rpath)
+        found = [e.split(": ")[0] for e in errs if "[ARCH-10]" in e]
+        self.assertEqual(
+            found, [f"[ARCH-10] src/Network/Client.cpp:{n}" for n in range(1, len(made) + 1)]
+        )
+
+    def test_arch10_a_gateway_that_makes_no_request_leaves_the_list(self) -> None:
+        root, rpath = self._make_repo({"src/update/HttpGateways.cpp": "int nothing = 0;\n"})
+        errs = MOD.check_repo(root, rpath)
+        self.assertEqual(
+            [e for e in errs if "INTERNET_GATEWAYS" in e],
+            [
+                "[RATCHET] Remove gateway that makes no request from INTERNET_GATEWAYS: "
+                "src/update/HttpGateways.cpp"
+            ],
+        )
+
+    def test_arch11_missing_privacy_md_fails_closed(self) -> None:
+        root, rpath = self._make_repo(
+            {"src/app/Clean.cpp": "void f() {}\n"},
+            privacy_md=None,
+        )
+        errs = MOD.check_repo(root, rpath)
+        self.assertTrue(any("[ARCH-11]" in e and "PRIVACY.md is missing" in e for e in errs), errs)
+
+    def test_arch11_catches_direct_literals_arbitrary_constants_and_prose_only(self) -> None:
+        root, rpath = self._make_repo(
+            {
+                "PRIVACY.md": (
+                    "Documented keys: `good_key`, `pref:<id>`.\n"
+                    "Mentioning prose_only_key in plain English prose does not count.\n"
+                ),
+                "src/app/SettingsUser.cpp": (
+                    '#include <QSettings>\n'
+                    '#include <string_view>\n'
+                    'constexpr std::string_view kSv = "undoc_sv";\n'
+                    'constexpr char kArr[] = "undoc_arr";\n'
+                    'constexpr const char* kGood = "good_key";\n'
+                    'constexpr const char* kPref = "pref:";\n'
+                    'void save(QSettings* settings) {\n'
+                    '    // settings->setValue("commented_out_key", 1);\n'
+                    '    settings->setValue("direct_undoc", 1);\n'
+                    '    settings->beginGroup("prose_only_key");\n'
+                    '    settings->setValue(QString::fromUtf8(kSv), 2);\n'
+                    '    settings->setValue(QLatin1String(kArr), 3);\n'
+                    '    settings->setValue(QLatin1String(kGood), 4);\n'
+                    '    settings->setValue(QLatin1String(kPref) + "x", 5);\n'
+                    '    QSettings().setValue("temp_undoc", 6);\n'
+                    '}\n'
+                ),
+            }
+        )
+        errs = [e for e in MOD.check_repo(root, rpath) if "[ARCH-11]" in e]
+        joined = "\n".join(errs)
+        for bad in ("direct_undoc", "prose_only_key", "undoc_sv", "undoc_arr", "temp_undoc"):
+            self.assertIn(f"'{bad}'", joined, errs)
+        for ok in ("good_key", "pref:", "commented_out_key"):
+            self.assertNotIn(f"'{ok}'", joined, errs)
+
+    def test_arch11_discovers_full_repo_qsettings_corpus(self) -> None:
+        discovered = {k for _, _, k in MOD.discover_settings_keys(MOD.ROOT)}
+        self.assertGreaterEqual(len(discovered), 60, sorted(discovered))
+        for expected in (
+            "controller_type_memory",
+            "feature_lightbar_mode",
+            "mic_preferences",
+            "speaker_preferences",
+            "updates_last_check_utc_ms",
+            "joystick_remaps",
+            "usb_path_choices",
+            "libraryFavorites/",
+        ):
+            self.assertIn(expected, discovered)
+        self.assertEqual(MOD.undocumented_settings_keys(MOD.ROOT), [])
 
     def test_stale_ratchets_fail_across_all_maps(self) -> None:
         root, rpath = self._make_repo(

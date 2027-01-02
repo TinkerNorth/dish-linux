@@ -114,6 +114,8 @@ class FakeScreenControlTransport final : public source::screen::IScreenControlTr
     QHash<QString, QString> ipById;
     QHash<QString, std::uint32_t> clientEpochById;
     QStringList connectRequests;
+    QStringList silentConnectRequests;
+    QStringList silentConnectReleaseHolds;
 
     std::vector<PendingScreen> screenFetches;
     std::vector<PendingWrite> screenWrites;
@@ -152,6 +154,10 @@ class FakeScreenControlTransport final : public source::screen::IScreenControlTr
     }
     void connectIfKnown(const QString& connectionId) override {
         connectRequests.append(connectionId);
+    }
+    void connectSilentlyIfKnown(const QString& connectionId, bool releaseHold = false) override {
+        silentConnectRequests.append(connectionId);
+        if (releaseHold) { silentConnectReleaseHolds.append(connectionId); }
     }
     void updateClientScreenEpoch(const QString& connectionId, std::uint32_t epoch) override {
         clientEpochById.insert(connectionId, epoch);

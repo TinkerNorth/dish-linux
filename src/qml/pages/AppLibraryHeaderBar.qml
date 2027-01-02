@@ -17,6 +17,9 @@ ColumnLayout {
     required property string pcName
     required property bool pcOffline
     required property bool canWakeThisPc
+    property bool waking: false
+    property bool wakeStillWaiting: false
+    property bool wakeTimedOut: false
     required property int totalAppCount
     required property var sortLabelsList
     required property string currentSortLabel
@@ -77,15 +80,31 @@ ColumnLayout {
         visible: hdrBar.pcOffline
         Layout.fillWidth: true
         tone: Kit.Callout.Warning
-        text: hdrBar.canWakeThisPc
-              ? qsTranslate("AppLibraryPage", "%1 is offline. Pick any game to wake it and start playing.").arg(hdrBar.pcName)
-              : qsTranslate("AppLibraryPage", "%1 is offline. Showing your cached library.").arg(hdrBar.pcName)
+        text: hdrBar.waking
+              ? (hdrBar.wakeStillWaiting
+                 ? qsTranslate("dish::qml::PlayViewModel", "Still waiting for the PC")
+                 : qsTranslate("PcDetailPage", "Waking…"))
+              : hdrBar.wakeTimedOut
+                ? qsTranslate("dish::qml::PlayViewModel",
+                              "%1 didn't wake up. Check Wake-on-LAN in BIOS or Windows network settings.")
+                  .arg(hdrBar.pcName)
+                : hdrBar.canWakeThisPc
+                  ? qsTranslate("AppLibraryPage", "%1 is offline. Pick any game to wake it and start playing.").arg(hdrBar.pcName)
+                  : qsTranslate("AppLibraryPage", "%1 is offline. Showing your cached library.").arg(hdrBar.pcName)
 
         Kit.OutlineButton {
-            visible: hdrBar.canWakeThisPc
+            visible: hdrBar.canWakeThisPc && !hdrBar.waking
             size: Kit.DishButton.Small
-            text: qsTranslate("AppLibraryPage", "Wake PC")
+            text: hdrBar.wakeTimedOut
+                  ? qsTranslate("PcDetailPage", "Try again")
+                  : qsTranslate("AppLibraryPage", "Wake PC")
             onClicked: App.connections.wakePc(hdrBar.connectionId, "")
+        }
+        Kit.KitButton {
+            visible: hdrBar.canWakeThisPc && hdrBar.waking
+            size: Kit.DishButton.Small
+            text: qsTranslate("PcDetailPage", "Cancel")
+            onClicked: App.connections.cancelWakePc(hdrBar.connectionId)
         }
     }
 

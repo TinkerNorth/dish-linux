@@ -82,6 +82,18 @@ template <typename T> class AtomicWords {
         return value;
     }
 
+    // Zeroes every backing word without dead-store elimination. Callers wiping secret material on
+    // teardown invoke this once all concurrent readers have stopped so no key bytes remain in
+    // freed storage even under -O2/-O3/LTO.
+    void clear() noexcept {
+        for (std::size_t i = 0; i < kWords; ++i) { words_[i].store(0U, std::memory_order_seq_cst); }
+        // Volatile byte writes are explicitly exempt from strict aliasing ([basic.lval]/11) and
+        // cannot be elided by dead-store elimination when the object's lifetime ends immediately.
+        auto* volatileBytes = reinterpret_cast<volatile unsigned char*>(words_.data());
+        for (std::size_t i = 0; i < sizeof(words_); ++i) { volatileBytes[i] = 0U; }
+        std::atomic_signal_fence(std::memory_order_seq_cst);
+    }
+
   private:
     std::array<std::atomic<std::uint64_t>, kWords> words_{};
 };

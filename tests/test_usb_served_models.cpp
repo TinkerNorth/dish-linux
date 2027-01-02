@@ -70,7 +70,7 @@ ControllerRecord recordOf(const std::string& id, Family family, int vid, int pid
     r.id = id;
     r.family = family;
     r.requiresFamilies = {std::string(dish::controllerdb::familyToken(family))};
-    r.usb = {DeviceId{static_cast<std::uint16_t>(vid), static_cast<std::uint16_t>(pid)}};
+    r.usb.push_back(DeviceId{static_cast<std::uint16_t>(vid), static_cast<std::uint16_t>(pid)});
     r.verification = Verification::Verified;
     r.directRule = DirectRule::Auto;
     return r;

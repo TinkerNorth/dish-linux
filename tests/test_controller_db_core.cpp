@@ -111,7 +111,7 @@ TEST_CASE("controller db: the index finds a record by its USB and its Bluetooth 
           "[controllerdb]") {
     ControllerRecord steam =
         recordOf("valve-steam-controller-bluetooth", Family::SteamControllerBle, {});
-    steam.bluetooth = {DeviceId{0x28DE, 0x1106}};
+    steam.bluetooth.push_back(DeviceId{0x28DE, 0x1106});
     const auto catalog =
         catalogOf(1, {recordOf("sony-dualsense", Family::DualSense, {kDualSense}), steam});
 

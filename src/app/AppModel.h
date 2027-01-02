@@ -21,7 +21,6 @@
 #include "composer/DiagnosticsRecorder.h"
 #include "source/system/CrashReportingBackend.h"
 #include "composer/MultiStreamController.h"
-#include "composer/RumbleSwitchController.h"
 #include "composer/SleepCoordinator.h"
 
 #include "composer/ThemeController.h"
@@ -100,8 +99,8 @@
 #include "source/tray/StatusNotifierTrayIcon.h"
 #include "source/tray/TrayIcon.h"
 #include "source/moonlight/MoonlightManager.h"
+#include "source/usb/UsbDeviceGateway.h"
 #include "source/usb/UsbGamepadManager.h"
-#include "source/usb/HidrawGateway.h"
 #include "update/UpdateChecker.h"
 
 #include <QHash>
@@ -146,10 +145,32 @@ class AppModel : public QObject {
         composer::BackgroundCopy backgroundCopy;
     };
 
-    // The unique_ptr overload lets tests inject a fake inhibitor.
-    explicit AppModel(QObject* parent = nullptr, PlatformHooks hooks = {});
-    AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* parent = nullptr,
-             PlatformHooks hooks = {});
+    // Everything of this PC the model reaches into. main() takes the real ones
+    // through ofThisPc(); a test brings stand-ins (tests/IsolatedModel.h), so it
+    // asks nobody on the network, leaves the tray, desktop notifications, logind,
+    // BlueZ, Wayland, and this PC's USB ports alone.
+    struct Surroundings {
+        std::unique_ptr<source::PriorityBus> priorityBus;
+        std::unique_ptr<source::WakeInhibitor> inhibitor;
+        std::unique_ptr<source::SleepMonitor> sleepMonitor;
+        std::unique_ptr<source::TrayIcon> tray;
+        std::unique_ptr<source::DesktopNotifier> notifier;
+        std::unique_ptr<source::BackgroundPortal> backgroundPortal;
+        std::unique_ptr<source::system::IBluetoothRadioSource> bluetoothRadio;
+        std::unique_ptr<source::system::IDisplayTopologyPort> displayTopology;
+        // Made by the model, which owns the priority requester and pad model resolver.
+        std::function<std::unique_ptr<source::usb::UsbDeviceGateway>(
+            const source::PriorityRequester*, const controllerdb::PadModelResolver&)>
+            usb;
+        net::WifiConnectionManager::ScanFn wifiScan;
+        source::moon::MoonlightManager::ScanFn moonlightScan;
+
+        // The real ones, which main() alone takes (check-architecture.py, ARCH-9).
+        static Surroundings ofThisPc();
+    };
+
+    explicit AppModel(Surroundings surroundings, QObject* parent = nullptr,
+                      PlatformHooks hooks = {});
     ~AppModel() override;
 
     net::ConnectionStore* store() { return store_.get(); }
@@ -413,10 +434,13 @@ class AppModel : public QObject {
     // is ConnectionHub::bindings().
     QString moonlightBoundHostFor(const QString& slotId) const;
     // Drops a remembered Moonlight host and everything ABOVE the subsystem that
-    // was keyed on it. The satellite equivalent is
-    // ConnectionCoordinator::forgetConnection, and it unbinds first for the
-    // same reason: the routes have to go before the session they point at.
+    // was keyed on it. The satellite equivalent is forgetSatellite().
     void forgetMoonlightHost(const QString& hostUuid);
+    // Drops a remembered Satellite and every per-PC setting, override, favorite,
+    // cached app library, and artwork entry keyed on it.
+    void forgetSatellite(const QString& connectionId);
+    // Single owner of per-PC cleanup shared by Satellite and Moonlight forget.
+    void purgePerPcState(const QString& pcId);
     // Updates a remembered Moonlight host's address/port/name safely: unbinds
     // active slots (clearing SlotRouter::moonlightRoutes_) BEFORE tearing down
     // the session, updates the host record, and re-binds saved slots on success.
@@ -452,6 +476,8 @@ class AppModel : public QObject {
     void raiseWindowRequested();
 
   private:
+    friend class AppModelTestAccess;
+
     // One Moonlight-bound pad's four hot-path senders, empty when it has no session to send
     // through, and where they go. bindMoonlightSlot is these two plus the bind itself.
     using MoonlightRoutes = SlotRouter::MoonlightRoutes;
@@ -578,8 +604,6 @@ class AppModel : public QObject {
     // (reducer::rumbleTheUserAllows). Same threads as the actuators below.
     void deliverRumble(const QString& slotId, std::uint16_t strong, std::uint16_t weak,
                        std::uint16_t durationMs);
-    // Both motors to zero, for a slot whose rumble switch just went off.
-    void stopMotors(const QString& slotId);
     // Send one feedback report to whatever the slot can actuate. No-ops when
     // nothing can. Called on the SatelliteClient receive thread and on the
     // Moonlight control thread, so they only touch structures with their own
@@ -700,10 +724,10 @@ class AppModel : public QObject {
     // platform edge, and every Observable::Subscription unsubscribes first.
 
     // 1. Leaf OS priority, stores, repositories, platform edges, and observables.
-    source::DbusPriorityBus priorityBus_;
-    source::PriorityRequester priority_{priorityBus_, util::runningInFlatpak()
-                                                          ? source::PriorityBroker::Portal
-                                                          : source::PriorityBroker::RealtimeKit};
+    std::unique_ptr<source::PriorityBus> priorityBus_;
+    source::PriorityRequester priority_{*priorityBus_, util::runningInFlatpak()
+                                                           ? source::PriorityBroker::Portal
+                                                           : source::PriorityBroker::RealtimeKit};
     std::unique_ptr<net::ConnectionStore> store_;
     std::unique_ptr<FeatureSettings> featureSettings_;
     source::DiagnosticsLogStore diagnosticsLog_;
@@ -853,7 +877,7 @@ class AppModel : public QObject {
 
     std::mutex pendingUsbScanMutex_;
     std::optional<std::vector<source::usb::UsbDeviceInfo>> pendingUsbScan_;
-    std::unique_ptr<source::usb::HidrawGateway> usbGateway_;
+    std::unique_ptr<source::usb::UsbDeviceGateway> usbGateway_;
     UsbObserver usbObserver_;
     std::unique_ptr<source::usb::UsbGamepadManager> usbManager_;
     thread::MpscQueue<PendingUsbMicMute, 32> pendingUsbMicMutes_;
@@ -880,12 +904,10 @@ class AppModel : public QObject {
     std::unique_ptr<composer::SleepCoordinator> sleepCoordinator_;
     composer::TrayComposer trayComposer_;
     composer::TrayController trayController_;
-    composer::RumbleSwitchController rumbleSwitchController_{
-        rumbleEnabledStore_.state(), [this](const QString& slotId) { stopMotors(slotId); }};
     std::unique_ptr<composer::ControllerDbCoordinator> controllerDbCoordinator_;
     // Flat streaming collaborators owned directly in acyclic order (H8).
     std::unique_ptr<source::screen::ScreenControlGateway> screenTransport_;
-    std::unique_ptr<source::system::DisplayTopologySource> displayTopology_;
+    std::unique_ptr<source::system::IDisplayTopologyPort> displayTopology_;
     std::unique_ptr<repository::OfflineAppLibraryRepository> offlineAppLibraryRepo_;
     arch::Observable<composer::ActivePlayTarget> activePlayTarget_{composer::ActivePlayTarget{}};
     std::unique_ptr<composer::ScreenSessionRegistry> screenRegistry_;

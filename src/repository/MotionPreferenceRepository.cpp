@@ -35,13 +35,13 @@ MotionPreferenceRepository::MotionPreferenceRepository(std::shared_ptr<QSettings
 
 namespace {
 
-std::vector<Row> readRows(const QSettings& settings) {
+std::optional<std::vector<Row>> readRows(const QSettings& settings) {
+    if (settings.status() != QSettings::NoError) { return std::nullopt; }
     const auto raw = settings.value(QLatin1String(kListKey)).toByteArray();
-    if (raw.isEmpty()) { return {}; }
+    if (raw.isEmpty()) { return std::vector<Row>{}; }
     QJsonParseError err{};
     const auto doc = QJsonDocument::fromJson(raw, &err);
-    // Corrupt or non-array blob -> empty; garbled prefs must not crash startup.
-    if (err.error != QJsonParseError::NoError || !doc.isArray()) { return {}; }
+    if (err.error != QJsonParseError::NoError || !doc.isArray()) { return std::nullopt; }
 
     std::vector<Row> out;
     for (const auto& v : doc.array()) {
@@ -71,8 +71,10 @@ void writeRows(QSettings& settings, const std::vector<Row>& rows) {
 } // namespace
 
 std::vector<MotionPreference> MotionPreferenceRepository::readList() const {
+    const auto rows = readRows(*settings_);
+    if (!rows.has_value()) { return {}; }
     std::vector<MotionPreference> out;
-    for (const auto& r : readRows(*settings_)) { out.push_back(r.value); }
+    for (const auto& r : *rows) { out.push_back(r.value); }
     return out;
 }
 
@@ -85,7 +87,9 @@ void MotionPreferenceRepository::writeList(const std::vector<MotionPreference>& 
 
 std::optional<MotionPreference> MotionPreferenceRepository::get(const QString& slotId) const {
     std::lock_guard<std::mutex> lock(mutex_);
-    for (const auto& r : readRows(*settings_)) {
+    const auto rows = readRows(*settings_);
+    if (!rows.has_value()) { return std::nullopt; }
+    for (const auto& r : *rows) {
         if (r.key == slotId) { return r.value; }
     }
     return std::nullopt; // honest "never written"
@@ -99,25 +103,28 @@ std::vector<MotionPreference> MotionPreferenceRepository::all() const {
 void MotionPreferenceRepository::put(const QString& slotId, const MotionPreference& value) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto rows = readRows(*settings_);
+    if (!rows.has_value()) { return; }
     // Replace in place so the list never grows on a repeat put for one key.
-    rows.erase(
-        std::remove_if(rows.begin(), rows.end(), [&](const Row& r) { return r.key == slotId; }),
-        rows.end());
-    rows.push_back(Row{slotId, value});
-    writeRows(*settings_, rows);
+    rows->erase(
+        std::remove_if(rows->begin(), rows->end(), [&](const Row& r) { return r.key == slotId; }),
+        rows->end());
+    rows->push_back(Row{slotId, value});
+    writeRows(*settings_, *rows);
 }
 
 void MotionPreferenceRepository::remove(const QString& slotId) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto rows = readRows(*settings_);
-    rows.erase(
-        std::remove_if(rows.begin(), rows.end(), [&](const Row& r) { return r.key == slotId; }),
-        rows.end());
-    writeRows(*settings_, rows);
+    if (!rows.has_value()) { return; }
+    rows->erase(
+        std::remove_if(rows->begin(), rows->end(), [&](const Row& r) { return r.key == slotId; }),
+        rows->end());
+    writeRows(*settings_, *rows);
 }
 
 void MotionPreferenceRepository::clear() {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (settings_->status() != QSettings::NoError) { return; }
     settings_->remove(QLatin1String(kListKey));
 }
 

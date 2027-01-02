@@ -69,7 +69,7 @@ void AppViewModel::buildFacades() {
             [this]() { return model_->discoveryActive(); },
             [this](bool active) { model_->setDiscoverySurfaceActive(active); },
             [this]() { model_->rescanNow(); },
-            [this](const QString& id) { model_->forgetRememberedTypesForConnection(id); },
+            [this](const QString& id) { model_->purgePerPcState(id); },
             [this](const QString& uuid) { model_->forgetMoonlightHost(uuid); },
             [this]() { model_->clearPairingTarget(); },
             [this](const QString& uuid, const QString& host, int port, const QString& name) {
@@ -130,20 +130,24 @@ void AppViewModel::buildFacades() {
         },
         this);
 
-    play_ = std::make_unique<PlayViewModel>(
-        PlayViewModel::Deps{
-            model_->multiStream(),
-            model_->notifications(),
-            &uiPrefs_,
-            [this](const QString& id) { return model_->wifi()->hasPersistedPairing(id); },
-            [this]() { return singleWindowPlay(); },
-            [this]() { syncGamepadOwnership(); },
-            [this](bool visible) {
-                playSurfaceVisible_ = visible;
-                if (diagnostics_ != nullptr) { diagnostics_->updateTelemetryTimer(); }
-            },
-        },
-        this);
+    play_ = std::make_unique<PlayViewModel>(PlayViewModel::Deps{
+                                                model_->multiStream(),
+                                                model_->notifications(),
+                                                &uiPrefs_,
+                                                [this](const QString& id) {
+                                                    return model_->wifi()->trust(id) !=
+                                                           reducer::SatelliteTrust::NotPaired;
+                                                },
+                                                [this]() { return singleWindowPlay(); },
+                                                [this]() { syncGamepadOwnership(); },
+                                                [this](bool visible) {
+                                                    playSurfaceVisible_ = visible;
+                                                    if (diagnostics_ != nullptr) {
+                                                        diagnostics_->updateTelemetryTimer();
+                                                    }
+                                                },
+                                            },
+                                            this);
 
     streamSettings_ = std::make_unique<StreamSettingsViewModel>(
         StreamSettingsViewModel::Deps{

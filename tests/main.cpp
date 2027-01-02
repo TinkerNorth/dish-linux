@@ -17,6 +17,7 @@
 #include <catch2/catch_session.hpp>
 
 #include <QCoreApplication>
+#include <QEvent>
 #include <QtEnvironmentVariables>
 
 #include <sodium.h>
@@ -36,5 +37,10 @@ int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     QCoreApplication::setOrganizationName(QStringLiteral("TinkerNorth"));
     QCoreApplication::setApplicationName(QStringLiteral("DishTests"));
-    return Catch::Session().run(argc, argv);
+    const int rc = Catch::Session().run(argc, argv);
+    // Drain any DeferredDelete objects queued by Qt internals (e.g. QHostInfoResult)
+    // before QCoreApplication tears down the event loop.
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QCoreApplication::processEvents();
+    return rc;
 }

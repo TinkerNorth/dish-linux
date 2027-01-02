@@ -63,6 +63,8 @@ class OutputWorker {
         const std::array<std::uint8_t, input::usbout::kTriggerEffectBlockBytes>& left,
         const std::array<std::uint8_t, input::usbout::kTriggerEffectBlockBytes>& right);
     void postMicLed(std::uint8_t state);
+    // Stops running motors (and optionally releases stiff triggers) if non-zero.
+    void stopMotors(bool releaseTriggers = false);
     // Whether a controller is there to hold the pad's settings: a model's own pad from its claim,
     // a receiver's slot from its link events. A 2015 Steam Controller that arrives is quieted; a
     // controller that leaves holds nothing a hand-back would take back.
@@ -105,7 +107,6 @@ class OutputWorker {
         bool whole = false;
     };
     ConfigWrite writeConfig(input::usbparse::SteamConfig stage);
-    void settleLinkBeforeHandBack();
     void handBack();
     void writeReport(const std::uint8_t* report, std::size_t n);
     void writeFeatureReport(const std::uint8_t* report, std::size_t n);

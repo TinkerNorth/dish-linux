@@ -57,7 +57,7 @@ class PlayViewModel : public QObject {
         composer::MultiStreamController* controller = nullptr;
         source::DishNotifications* notifications = nullptr;
         source::UiPreferenceStore* uiPrefs = nullptr;
-        std::function<bool(const QString&)> hasPersistedPairing;
+        std::function<bool(const QString&)> isSatellitePaired;
         std::function<bool()> isSingleWindowPlay;
         std::function<void()> onOwnershipChanged;
         std::function<void(bool)> onPlaySurfaceVisibleChanged;
@@ -164,6 +164,7 @@ class PlayViewModel : public QObject {
                             const QString& fallbackDisplayId, const QString& installedVersion,
                             const QString& bundledVersion);
     void onHostSleepCompleted(const QString& connectionId, composer::HostSleepOutcome outcome);
+    void onWakeTimedOut(const QString& connectionId, const QString& pcName);
     void onAdminStoppedStream(const QString& connectionId, const QString& pcName);
 
     Deps deps_;

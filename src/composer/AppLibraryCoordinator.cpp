@@ -3,6 +3,7 @@
 
 #include "composer/AppLibraryCoordinator.h"
 
+#include "Util/FallbackMonogram.h"
 #include "core/library/FallbackArt.h"
 #include "core/screen/AppLibraryLogic.h"
 #include "source/moonlight/MoonlightManager.h"
@@ -265,7 +266,7 @@ std::vector<LibraryAppItem> AppLibraryCoordinator::sortedAppsFor(
             item.closable = false;
             item.hdrSupported = app.hdrSupported;
             item.hasCustomSettings = entry.key.hasCustomSettings;
-            item.monogram = QString::fromStdString(dish::library::fallbackMonogram(entry.key.name));
+            item.monogram = dish::library::fallbackMonogram(item.name);
             item.fallbackPaletteIdx =
                 static_cast<int>(dish::library::fallbackPaletteIndex(entry.key.id));
             item.hasArt = hasCover;
@@ -370,7 +371,7 @@ std::vector<LibraryAppItem> AppLibraryCoordinator::sortedAppsFor(
         item.hidden = app.hidden;
         item.hdrSupported = app.hdrSupported;
         item.hasCustomSettings = entry.key.hasCustomSettings;
-        item.monogram = QString::fromStdString(dish::library::fallbackMonogram(entry.key.name));
+        item.monogram = dish::library::fallbackMonogram(item.name);
         item.fallbackPaletteIdx =
             static_cast<int>(dish::library::fallbackPaletteIndex(entry.key.id));
         item.hasArt = coverCached;

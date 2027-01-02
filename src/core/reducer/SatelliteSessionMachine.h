@@ -247,16 +247,10 @@ inline SessionPresence sessionPhaseToPresence(SessionPhase phase) {
         return SessionPresence::Linking;
     case SessionPhase::Stale:
     case SessionPhase::Failed:
-        return SessionPresence::Stale;
     case SessionPhase::Discovered:
     default:
         return SessionPresence::Idle;
     }
-}
-
-// The isStale argument to satelliteLinkState.
-inline bool sessionPhaseIsStaleMarker(SessionPhase phase) {
-    return phase == SessionPhase::Stale || phase == SessionPhase::Failed;
 }
 
 // Total: any (phase x event) not handled below returns the model unchanged.

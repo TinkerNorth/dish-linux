@@ -8,6 +8,7 @@
 #include "core/reducer/HandheldEnvironment.h"
 #include "repository/AppSettings.h"
 #include "source/screen/ScreenAudioOutput.h"
+#include "source/usb/HidrawGateway.h"
 
 #include <QDateTime>
 #include <QSet>
@@ -36,37 +37,50 @@ std::int64_t wallClockMs() { return QDateTime::currentMSecsSinceEpoch(); }
 
 } // namespace
 
-AppModel::AppModel(QObject* parent, PlatformHooks hooks)
-    : AppModel(std::make_unique<source::FreedesktopWakeInhibitor>(), parent, std::move(hooks)) {}
+AppModel::Surroundings AppModel::Surroundings::ofThisPc() {
+    Surroundings s;
+    s.priorityBus = std::make_unique<source::DbusPriorityBus>();
+    s.inhibitor = std::make_unique<source::FreedesktopWakeInhibitor>();
+    s.sleepMonitor = std::make_unique<source::LogindSleepMonitor>();
+    s.tray = source::makeSystemTrayIcon();
+    s.notifier = std::make_unique<source::FreedesktopNotifier>();
+    s.backgroundPortal = std::make_unique<source::BackgroundPortal>();
+    s.bluetoothRadio = std::make_unique<source::system::BluezRadioSource>(nullptr);
+    s.displayTopology = std::make_unique<source::system::DisplayTopologySource>(nullptr);
+    s.usb = [](const source::PriorityRequester* priority,
+               const controllerdb::PadModelResolver& models) {
+        return std::make_unique<source::usb::HidrawGateway>(models, priority);
+    };
+    return s;
+}
 
-AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* parent,
-                   PlatformHooks hooks)
-    : QObject(parent), store_(std::make_unique<net::ConnectionStore>()),
+AppModel::AppModel(Surroundings surroundings, QObject* parent, PlatformHooks hooks)
+    : QObject(parent), priorityBus_(std::move(surroundings.priorityBus)),
+      store_(std::make_unique<net::ConnectionStore>()),
       featureSettings_(std::make_unique<FeatureSettings>(nullptr)),
-      inhibitor_(std::move(inhibitor)),
+      inhibitor_(std::move(surroundings.inhibitor)),
       themeController_(themeStore_.state(), std::move(hooks.detectSystemAppearance),
                        std::move(hooks.applyAppearance)),
-      crashController_(crashStore_.state(), &crashBackend_), tray_(source::makeSystemTrayIcon()),
-      notifier_(std::make_unique<source::FreedesktopNotifier>()),
-      backgroundPortal_(std::make_unique<source::BackgroundPortal>()),
-      sleepMonitor_(std::make_unique<source::LogindSleepMonitor>()),
-      updateChecker_(&updatePrefs_, nullptr),
+      crashController_(crashStore_.state(), &crashBackend_), tray_(std::move(surroundings.tray)),
+      notifier_(std::move(surroundings.notifier)),
+      backgroundPortal_(std::move(surroundings.backgroundPortal)),
+      sleepMonitor_(std::move(surroundings.sleepMonitor)), updateChecker_(&updatePrefs_, nullptr),
       catalogHttp_(std::make_unique<net::HTTPClient>(nullptr)), catalogRepo_(catalogHttp_.get()),
       motionEnabledStore_(&motionPrefRepo_), joystickRemapStore_(&joystickRemapRepo_),
       catalogSnapshot_(composer::CatalogSnapshot{}), catalogComposer_(catalogSnapshot_),
-      usbPathStore_(&usbPathRepo_),
-      bluetoothRadio_(std::make_unique<source::system::BluezRadioSource>(nullptr)),
+      usbPathStore_(&usbPathRepo_), bluetoothRadio_(std::move(surroundings.bluetoothRadio)),
       diagnosticsHandoff_(std::make_unique<source::DiagnosticsHandoff>(nullptr)),
       controllerActivity_([this] { return processor_.actuationCount(); }),
       wakeComposer_(streamingSlotCount_, controllerActivity_.state(), keepAwakeStore_.state(),
                     screenPictureAwake_),
       wakeController_(wakeComposer_.state(), inhibitor_.get()),
-      wifi_(std::make_unique<net::WifiConnectionManager>(store_.get(), &priority_, nullptr)),
+      wifi_(std::make_unique<net::WifiConnectionManager>(store_.get(), &priority_, nullptr,
+                                                         std::move(surroundings.wifiScan))),
       hub_(std::make_unique<net::ConnectionHub>(wifi_.get(), store_.get(), nullptr)),
       bridge_(
-          std::make_unique<input::SDLGamepadBridge>(&processor_, &priority_, &padModels_, nullptr)),
-      usbObserver_(this),
-      moonlight_(std::make_unique<source::moon::MoonlightManager>(nullptr, nullptr, &priority_)),
+          std::make_unique<input::SDLGamepadBridge>(&processor_, padModels_, &priority_, nullptr)),
+      usbObserver_(this), moonlight_(std::make_unique<source::moon::MoonlightManager>(
+                              nullptr, nullptr, &priority_, std::move(surroundings.moonlightScan))),
       connections_(
           std::make_unique<composer::ConnectionCoordinator>(wifi_.get(), hub_.get(), nullptr)),
       diagnosticsRecorder_(connections_->connections(), &diagnosticsLog_, &wallClockMs),
@@ -127,6 +141,7 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
     // states reach the UI through the same stateChanged() the satellite pool
     // uses. The manager already coalesces on the Qt main thread.
     QObject::connect(moonlight_.get(), &source::moon::MoonlightManager::rowsChanged, this, [this] {
+        republishRouting();
         republishTrayMetrics();
         evaluateDiscovery();
         updateInputRateTimer();
@@ -306,10 +321,10 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
 
     hub_->setTouchpadModeFn([this](const QString& slotId) { return declaredTouchpadMode(slotId); });
 
-    // Dormant until start() arms the scan timer. reconcile() then auto-claims
+    // Dormant until start() arms the hotplug monitor. reconcile() then auto-claims
     // the verified fast-lane models; every other or failed pad stays on SDL via
     // the FSM's Routed phase.
-    usbGateway_ = std::make_unique<source::usb::HidrawGateway>(&priority_, &padModels_);
+    usbGateway_ = surroundings.usb ? surroundings.usb(&priority_, padModels_) : nullptr;
     usbManager_ = std::make_unique<source::usb::UsbGamepadManager>(usbGateway_.get(), &processor_,
                                                                    &usbPathStore_, &usbObserver_);
     router_ = std::make_unique<SlotRouter>(SlotRouter::Dependencies{
@@ -322,13 +337,12 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
     // The rumble switch rides the published routes, so a flip republishes them.
     rumbleSwitchSub_ = rumbleEnabledStore_.state().subscribe(
         [this](const source::RumbleEnabledMap&) { republishRouting(); }, /*emitCurrent=*/false);
-    // Global forwarded-feature switches (D-4): republish lock-free routes, halt active motors
-    // immediately if global rumble goes off, and re-fold touchpad descriptors on bound slots.
+    // Global forwarded-feature switches (D-4): republish lock-free routes (which halts active
+    // motors if global rumble went off), and re-fold touchpad descriptors on bound slots.
     QObject::connect(featureSettings_.get(), &FeatureSettings::changed, this, [this] {
         republishRouting();
         const auto bindings = hub_->bindings();
         for (auto it = bindings.cbegin(); it != bindings.cend(); ++it) {
-            if (!featureSettings_->rumbleEnabled()) { stopMotors(it.key()); }
             republishSlotCaps(it.key());
         }
     });
@@ -382,7 +396,6 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
     wakeController_.start();
     themeController_.start();
     crashController_.start();
-    rumbleSwitchController_.start();
 
     // The CounterSource borrows processor_, which outlives it. slotId is the
     // SDL device id or USB-direct synthetic key — exactly the key
@@ -475,7 +488,7 @@ AppModel::AppModel(std::unique_ptr<source::WakeInhibitor> inhibitor, QObject* pa
 
     // Flat streaming graph owned in strict acyclic order (H8).
     screenTransport_ = std::make_unique<source::screen::ScreenControlGateway>(wifi_.get(), nullptr);
-    displayTopology_ = std::make_unique<source::system::DisplayTopologySource>(nullptr);
+    displayTopology_ = std::move(surroundings.displayTopology);
     offlineAppLibraryRepo_ = std::make_unique<repository::OfflineAppLibraryRepository>();
     screenRegistry_ = std::make_unique<composer::ScreenSessionRegistry>(
         screenTransport_.get(), nullptr, nullptr, &activePlayTarget_);
@@ -686,19 +699,58 @@ void AppModel::onHubChanged() {
 void AppModel::onConnectionIdMigrated(const QString& oldId, const QString& newId) {
     if (oldId.isEmpty() || newId.isEmpty() || oldId == newId) { return; }
     if (const auto pick = touchpadModeStore_.modeFor(oldId.toStdString())) {
-        touchpadModeStore_.setMode(newId.toStdString(), *pick);
+        if (!touchpadModeStore_.modeFor(newId.toStdString()).has_value()) {
+            touchpadModeStore_.setMode(newId.toStdString(), *pick);
+        }
+        touchpadModeStore_.clearMode(oldId.toStdString());
     }
+    appFavoritesRepo_.migratePcId(oldId, newId);
+
+    // Migrate ALL remembered controller types for oldId -> newId (including
+    // currently unplugged/unbound pads) without clobbering existing newId picks.
+    std::map<QString, int> oldTypes;
+    for (const auto& [slotStd, type] : typeStore_.entriesForConnection(oldId.toStdString())) {
+        oldTypes.emplace(QString::fromStdString(slotStd), type);
+    }
+    {
+        auto s = repository::makeSettings();
+        if (s->status() == QSettings::NoError) {
+            s->beginGroup(QStringLiteral("controller_type_memory"));
+            s->beginGroup(oldId);
+            for (const QString& slotKey : s->childKeys()) {
+                bool ok = false;
+                const int val = s->value(slotKey).toInt(&ok);
+                if (ok) { oldTypes.try_emplace(slotKey, val); }
+            }
+            s->endGroup();
+            s->endGroup();
+        }
+    }
+    typeStore_.migrateConnection(oldId.toStdString(), newId.toStdString());
+    for (const auto& [slotId, type] : oldTypes) {
+        typeStore_.setTypeIfAbsent(newId.toStdString(), slotId.toStdString(), type);
+    }
+    {
+        auto s = repository::makeSettings();
+        if (s->status() == QSettings::NoError) {
+            s->beginGroup(QStringLiteral("controller_type_memory"));
+            s->beginGroup(newId);
+            for (const auto& [slotId, type] : oldTypes) {
+                if (!s->contains(slotId)) { s->setValue(slotId, type); }
+            }
+            s->endGroup();
+            s->remove(oldId);
+            s->endGroup();
+        }
+    }
+
     const auto currentBindings = hub_->bindings();
     for (auto it = currentBindings.cbegin(); it != currentBindings.cend(); ++it) {
         if (it.value() != oldId) { continue; }
         const QString& slotId = it.key();
-        if (const auto savedType = rememberedTypeForConnection(oldId, slotId)) {
-            rememberControllerType(newId, slotId, *savedType);
-        }
         hub_->unbind(slotId);
         hub_->bind(slotId, newId);
     }
-    forgetRememberedTypesForConnection(oldId);
 }
 
 void AppModel::onWifiEvent(const net::ConnectionEvent& evt) {

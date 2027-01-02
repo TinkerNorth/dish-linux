@@ -72,12 +72,11 @@ dish::screen::HostPipelineDecision
 buildHostPipelineDecision(const net::WifiConnectionManager* wifi, const QString& connectionId,
                           const ScreenPcRecord* rec, const dish::screen::ScreenSnapshot& snap);
 
-void fillSatellitePcRecordView(PcRecordView& v, const net::WifiConnectionManager* wifi,
-                               const QString& id, const QString& name, const QString& address,
-                               bool live, const ScreenPcRecord* rec,
-                               const std::string& viewerTagHex,
-                               const MediaPipelineSupervisor::ActiveStream* activeStream,
-                               const PowerLifecycleBridge* power, std::int64_t nowMs);
+void fillSatellitePcRecordView(
+    PcRecordView& v, const net::WifiConnectionManager* wifi, const QString& id, const QString& name,
+    const QString& address, bool live, const ScreenPcRecord* rec, const std::string& viewerTagHex,
+    const MediaPipelineSupervisor::ActiveStream* activeStream, const PowerLifecycleBridge* power,
+    std::int64_t nowMs, bool transportRememberedGranted = false, bool transportGrantedNow = false);
 
 ActivePlayView projectActivePlayView(const ActivePlayProjectionContext& ctx);
 

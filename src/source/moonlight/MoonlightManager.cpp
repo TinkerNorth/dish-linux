@@ -29,9 +29,10 @@ QString synthUuidForAddress(const QString& address) {
 // list we could read. The host still picks its default if it disagrees.
 constexpr const char* kDefaultAppId = "1";
 
-QList<MoonlightApp> appsFromXml(const std::string& xml) {
+QList<MoonlightApp> appsFromEntries(const std::vector<moonxml::AppEntry>& entries) {
     QList<MoonlightApp> apps;
-    for (const auto& entry : moonxml::parseAppList(xml)) {
+    apps.reserve(static_cast<qsizetype>(entries.size()));
+    for (const auto& entry : entries) {
         MoonlightApp app;
         app.id = QString::fromStdString(entry.id);
         app.title = QString::fromStdString(entry.title);
@@ -61,11 +62,12 @@ std::vector<reducer::DiscoveredHostSignature> moonlightSignatures(const QList<Mo
 } // namespace
 
 MoonlightManager::MoonlightManager(const std::shared_ptr<QSettings>& settings, QObject* parent,
-                                   const PriorityRequester* priority)
+                                   const PriorityRequester* priority, ScanFn scan)
     : QObject(parent), settings_(settings), identityRepo_(settings), hostRepo_(settings),
       http_(new MoonlightHttp(this)), pairingFlow_(std::make_unique<MoonlightPairingFlow>(http_)),
-      priority_(priority) {
+      priority_(priority), scan_(std::move(scan)) {
     discoveryMailbox_->owner = this;
+    hostRepo_.dropPadNumbers();
     deviceName_ = QStringLiteral("Dish (%1)").arg(QHostInfo::localHostName());
 
     QObject::connect(pairingFlow_.get(), &MoonlightPairingFlow::pinReady, this,
@@ -164,6 +166,7 @@ MoonlightRow MoonlightManager::rememberedRow(const repository::MoonlightHost& ho
         if (row.macAddress.isEmpty()) { row.macAddress = pit->macAddress; }
         if (!pit->vendor.isEmpty()) { row.vendor = pit->vendor; }
         row.apolloViewOnly = pit->apolloViewOnly;
+        row.probeAnswered = pit->answered && !pit->identityChanged && !pit->trustRejected;
     }
     const auto* session = sessions_.value(host.uuid, nullptr);
     if (session != nullptr) {
@@ -254,10 +257,13 @@ void MoonlightManager::startDiscovery(bool force) {
     auto cancel = std::make_shared<std::atomic<bool>>(false);
     discoveryCancel_ = cancel;
     auto done = std::make_shared<std::atomic<bool>>(false);
+    const ScanFn scan = scan_;
     discoveryWorkers_.push_back(DiscoveryWorker{
-        done, std::thread([mailbox = discoveryMailbox_, cancel, done, gen] {
+        done, std::thread([mailbox = discoveryMailbox_, cancel, done, gen, scan] {
             const QList<DiscoveredMoonlightHost> found =
-                MoonlightDiscovery::discover(MoonlightDiscovery::kDefaultTimeoutMs, cancel.get());
+                scan ? scan(cancel.get())
+                     : MoonlightDiscovery::discover(MoonlightDiscovery::kDefaultTimeoutMs,
+                                                    cancel.get());
             {
                 std::lock_guard<std::mutex> lock(mailbox->mtx);
                 if (mailbox->owner != nullptr && gen >= mailbox->pendingGen) {
@@ -714,14 +720,14 @@ void MoonlightManager::onAppListRefused(const QString& uuid, const QString& addr
 // A reply we could read is proof of trust: the mutual-TLS handshake behind it is exactly what
 // pairing establishes.
 void MoonlightManager::onAppListRead(const QString& uuid, const QString& address,
-                                     const std::string& xml) {
+                                     const std::vector<moonxml::AppEntry>& entries) {
     HostProbe& probe = probes_[uuid];
     probe.answered = true;
     probe.paired = true;
     probe.trustRejected = false;
 
     AppCache& result = appCache_[uuid];
-    result.apps = appsFromXml(xml);
+    result.apps = appsFromEntries(entries);
     result.read = true;
     result.failed = false;
     qCInfo(lcMoon) << "applist on" << address << "returned" << result.apps.size() << "apps";
@@ -754,11 +760,16 @@ void MoonlightManager::onAppListReply(const QString& uuid, quint64 epoch, const 
     appCache_[uuid].inFlight = false;
     const std::string xml = body.toStdString();
     const auto refusal = moonxml::parseStatus(xml);
-    if (status != 200 || (refusal && !refusal->ok())) {
+    if (status != 200 || !refusal.has_value() || !refusal->ok()) {
         onAppListRefused(uuid, address, status, refusal);
         return;
     }
-    onAppListRead(uuid, address, xml);
+    const auto parsedApps = moonxml::parseAppList(xml);
+    if (!parsedApps.has_value()) {
+        onAppListRefused(uuid, address, status, refusal);
+        return;
+    }
+    onAppListRead(uuid, address, *parsedApps);
 }
 
 void MoonlightManager::refreshApps(const QString& uuid) {
@@ -1211,7 +1222,7 @@ void MoonlightManager::quitHostApp(const QString& uuid) {
                   host->serverCertPem,
                   [this, uuid, address = host->address](int status, const QByteArray& body) {
                       const auto refusal = moonxml::parseStatus(body.toStdString());
-                      const bool ok = status == 200 && (!refusal || refusal->ok());
+                      const bool ok = status == 200 && refusal.has_value() && refusal->ok();
                       qCInfo(lcMoon) << "cancel on" << address << "HTTP" << status << "host"
                                      << (refusal ? refusal->code : 0) << "->" << ok;
                       emit hostAppCancelled(uuid, ok);
@@ -1243,6 +1254,7 @@ void MoonlightManager::dropRecordsFor(const QString& uuid) {
         pairingRefusedUuid_.clear();
         pairingRefusedReason_.clear();
     }
+    if (activePlayUuid_ == uuid) { activePlayUuid_.clear(); }
 }
 
 // The steps run in this order for the reasons each carries, and in no other.

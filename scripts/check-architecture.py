@@ -69,6 +69,81 @@ ASYNC_CALL_RE = re.compile(
     r"|(?:wifi|moonlight|parallelProbe)\(\)\s*->\s*\w+"
     r"|QTimer::singleShot)\s*\("
 )
+# ARCH-9: where a class declares or defines what hands out the real PC. Any other mention takes it.
+REAL_PC = "ofThisPc"
+REAL_PC_OFFER_RE = re.compile(
+    rf"static\s+[\w:<>]+\s+{REAL_PC}\(\);|^[\w:<>]+\s+[\w:]+::{REAL_PC}\(\)\s*\{{"
+)
+# ARCH-10: what asks Qt for a proxy, made in src/. A socket to a host in the house has one
+# maker, which keeps it off the proxy; these make requests to the internet, which go through one.
+LAN_SOCKET = "src/source/net/LanSocket.h"
+INTERNET_GATEWAYS = {
+    "src/source/controllerdb/ControllerDbGateway.cpp",
+    "src/update/HttpGateways.cpp",
+}
+PROXIED_SOCKET_RE = re.compile(
+    r"\b(?:QTcpSocket|QSslSocket|QUdpSocket|QNetworkAccessManager"
+    r"|QAbstractSocket|QTcpServer|QSslServer|QWebSocket)\b"
+)
+_SOCKET_INCLUDE_RE = re.compile(r"^\s*#\s*include\b")
+_SOCKET_FWD_DECL_RE = re.compile(r"^\s*class\s+" + PROXIED_SOCKET_RE.pattern + r"\s*;\s*$")
+_SOCKET_PTR_REF_SCOPE_RE = re.compile(r"^\s*(?:(?:const\s+)?(?:\*|&)|::)")
+_SOCKET_WRAPPER_BEFORE_RE = re.compile(
+    r"\b(?:unique_ptr|shared_ptr|QPointer|lanSocket)\s*<\s*(?:const\s+)?$"
+)
+_SOCKET_WRAPPER_AFTER_RE = re.compile(r"^\s*(?:const\s*)?>")
+PROXY_POLICY_RE = re.compile(r"\bQNetworkProxy(?:Factory)?\s*::|\bsetProxy(?:Factory)?\s*\(")
+# ARCH-11: every persisted QSettings key in src/ must be documented as a backtick-quoted token
+# in PRIVACY.md. These two files only read external KDE `kdeglobals` via QSettings::value().
+EXTERNAL_SETTINGS_READERS = {
+    "src/source/system/DesktopPortalSettings.cpp",
+    "src/UI/Theme.cpp",
+}
+_PRIVACY_CODE_TOKEN_RE = re.compile(r"`([^`\n]+)`")
+_STR_CONST_EQ_RE = re.compile(
+    r"\b(?:(?:inline\s+|static\s+|constexpr\s+)+(?:const\s+)?"
+    r"(?:char\s*\*|char\s+const\s*\*|std::string_view|QStringView|QLatin1StringView|QLatin1String|QString)"
+    r"|(?:const\s+char\s*\*|char\s+const\s*\*))\s+([A-Za-z_]\w*)\s*"
+    r"(?:=\s*(?:QStringLiteral|QLatin1String(?:View)?|QStringView|std::string_view)?\s*\(?\s*|\{\s*|\(\s*)"
+    r'(?:u8|u|U|L)?"([^"\\]*(?:\\.[^"\\]*)*)"'
+)
+_CHAR_ARR_CONST_RE = re.compile(
+    r'\b(?:constexpr|const)\s+(?:const\s+)?char\s+([A-Za-z_]\w*)\s*\[\s*\d*\s*\]\s*=\s*"([^"\\]*(?:\\.[^"\\]*)*)"'
+)
+_QSETTINGS_VAR_RE = re.compile(
+    r"\bQSettings(?:\s+const|\s*[*&])*\s+([A-Za-z_]\w*)"
+    r"|\b(?:unique_ptr|shared_ptr)\s*<\s*(?:const\s+)?QSettings\s*>\s+([A-Za-z_]\w*)"
+    r"|\b(?:const\s+)?auto(?:\s*[*&])?\s+([A-Za-z_]\w*)\s*=\s*(?:[\w:]*::)?makeSettings\s*\("
+)
+_QSETTINGS_TEMP_CALL_RE = re.compile(
+    r"\bQSettings\s*\([^;{}]*?\)\s*\.\s*(setValue|value|remove|contains|beginGroup)\s*\("
+)
+_STR_LITERAL_RE = re.compile(r'(?:u8|u|U|L)?"([^"\\]*(?:\\.[^"\\]*)*)"')
+_IDENT_RE = re.compile(r"\b(?:[A-Za-z_]\w*::)*([A-Za-z_]\w*)\b")
+_PLACEHOLDER_SUFFIX_RE = re.compile(r"%[0-9]+.*$")
+_QT_STR_WRAPPERS = frozenset(
+    {
+        "QString",
+        "QStringLiteral",
+        "QLatin1String",
+        "QLatin1StringView",
+        "QStringView",
+        "QByteArray",
+        "fromLatin1",
+        "fromUtf8",
+        "fromStdString",
+        "arg",
+        "toString",
+        "c_str",
+        "data",
+        "size",
+        "const",
+        "static_cast",
+        "true",
+        "false",
+        "nullptr",
+    }
+)
 HEX_DIGIT_CHARS = frozenset("0123456789abcdefABCDEF")
 RAW_STR_PREFIXES = ("u8", "u", "U", "L")
 
@@ -181,6 +256,72 @@ def strip_comments_and_strings(text: str) -> list[str]:
         out.append(ch)
         i += 1
     return "".join(out).splitlines()
+
+
+def strip_comments_only(text: str) -> str:
+    """Replace C/C++ comments with spaces while preserving strings and exact line count."""
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    in_block = False
+    while i < n:
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+        if in_block:
+            if ch == "*" and nxt == "/":
+                out.extend([" ", " "])
+                in_block = False
+                i += 2
+            else:
+                out.append("\n" if ch == "\n" else " ")
+                i += 1
+            continue
+
+        if ch == "/" and nxt == "*":
+            out.extend([" ", " "])
+            in_block = True
+            i += 2
+            continue
+        if ch == "/" and nxt == "/":
+            while i < n and text[i] != "\n":
+                out.append(" ")
+                i += 1
+            continue
+
+        raw_info = _match_raw_string_start(text, i)
+        if raw_info is not None:
+            body_start, closing = raw_info
+            end_pos = text.find(closing, body_start)
+            end_idx = n if end_pos == -1 else end_pos + len(closing)
+            out.append(text[i:end_idx])
+            i = end_idx
+            continue
+
+        if ch == "'" and i > 0 and i + 1 < n:
+            if text[i - 1] in HEX_DIGIT_CHARS and text[i + 1] in HEX_DIGIT_CHARS:
+                out.append(ch)
+                i += 1
+                continue
+
+        if ch in ('"', "'"):
+            quote = ch
+            out.append(quote)
+            i += 1
+            while i < n and text[i] != quote:
+                if text[i] == "\\" and i + 1 < n:
+                    out.append(text[i : i + 2])
+                    i += 2
+                else:
+                    out.append(text[i])
+                    i += 1
+            if i < n:
+                out.append(quote)
+                i += 1
+            continue
+
+        out.append(ch)
+        i += 1
+    return "".join(out)
 
 
 def layer_of(rel: str) -> str:
@@ -363,6 +504,416 @@ def tarjan_sccs(graph: dict[str, set[str]]) -> list[list[str]]:
         if node not in indices:
             strongconnect(node)
     return sccs
+
+
+def takers_of_the_real_pc(root: Path) -> list[str]:
+    """ARCH-9: only main() takes the PC it runs on; a test or a tool brings stand-ins."""
+    errors: list[str] = []
+    for folder in ("src", "tests", "tools"):
+        base = root / folder
+        if not base.exists():
+            continue
+        for p in sorted(base.rglob("*")):
+            if not p.is_file():
+                continue
+            rel = str(p.relative_to(root)).replace("\\", "/")
+            if p.suffix not in {".h", ".hpp", ".cpp", ".c"} or rel == "src/main.cpp":
+                continue
+            text = p.read_text("utf-8", errors="replace")
+            if REAL_PC not in text:
+                continue
+            for lineno, code in enumerate(strip_comments_and_strings(text), 1):
+                if REAL_PC in code and not REAL_PC_OFFER_RE.search(code):
+                    errors.append(f"[ARCH-9] {rel}:{lineno}: {REAL_PC}() is for src/main.cpp alone")
+    return errors
+
+
+def _disallowed_socket_mentions(code: str) -> list[str]:
+    """Return every Qt socket/network type on `code` not in a non-constructing allowlisted position."""
+    if _SOCKET_INCLUDE_RE.match(code) or _SOCKET_FWD_DECL_RE.match(code):
+        return []
+    disallowed: list[str] = []
+    for match in PROXIED_SOCKET_RE.finditer(code):
+        before = code[: match.start()]
+        after = code[match.end() :]
+        if _SOCKET_PTR_REF_SCOPE_RE.match(after):
+            continue
+        if _SOCKET_WRAPPER_BEFORE_RE.search(before) and _SOCKET_WRAPPER_AFTER_RE.match(after):
+            continue
+        disallowed.append(match.group(0))
+    return disallowed
+
+
+def makers_of_proxied_sockets(root: Path) -> list[str]:
+    """ARCH-10: a socket to a host in the house comes from lanSocket(), a request to the internet
+    from a named gateway, and nobody else says a word about proxies."""
+    errors: list[str] = []
+    unused = {g for g in INTERNET_GATEWAYS if (root / g).exists()}
+    for p in sorted((root / "src").rglob("*")):
+        if not p.is_file():
+            continue
+        rel = str(p.relative_to(root)).replace("\\", "/")
+        if p.suffix not in {".h", ".hpp", ".cpp", ".c"} or rel == LAN_SOCKET:
+            continue
+        for lineno, code in enumerate(
+            strip_comments_and_strings(p.read_text("utf-8", errors="replace")), 1
+        ):
+            disallowed = _disallowed_socket_mentions(code)
+            if disallowed:
+                if rel in INTERNET_GATEWAYS and all(
+                    t == "QNetworkAccessManager" for t in disallowed
+                ):
+                    unused.discard(rel)
+                else:
+                    errors.append(
+                        f"[ARCH-10] {rel}:{lineno}: a socket Qt would look for a proxy for; "
+                        f"make it with lanSocket<...>() ({LAN_SOCKET})"
+                    )
+            if PROXY_POLICY_RE.search(code):
+                errors.append(f"[ARCH-10] {rel}:{lineno}: the proxy policy is {LAN_SOCKET}'s alone")
+    for gateway in sorted(unused):
+        errors.append(
+            f"[RATCHET] Remove gateway that makes no request from INTERNET_GATEWAYS: {gateway}"
+        )
+    return errors
+
+
+def _normalize_settings_key(raw: str) -> str:
+    """Normalize a string literal / constant into a canonical settings key or prefix."""
+    cleaned = _PLACEHOLDER_SUFFIX_RE.sub("", raw).strip()
+    if not cleaned or cleaned in ("/", ":"):
+        return ""
+    return cleaned
+
+
+def _is_documented_settings_key(key: str, doc_tokens: set[str]) -> bool:
+    """True iff `key` is documented as a backtick-quoted token in PRIVACY.md."""
+    if key in doc_tokens:
+        return True
+    if key.endswith((":", "/")):
+        klen = len(key)
+        return any(tok.startswith(key) and len(tok) > klen and tok[klen] == "<" for tok in doc_tokens)
+    return False
+
+
+def _extract_balanced_brace_body(code: str, open_brace_idx: int) -> str | None:
+    """Return substring inside {...} starting at open_brace_idx, or None if unbalanced."""
+    depth = 0
+    for idx in range(open_brace_idx, len(code)):
+        ch = code[idx]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return code[open_brace_idx + 1 : idx]
+    return None
+
+
+def _extract_keys_from_expr(
+    expr: str,
+    local_consts: dict[str, str],
+    global_consts: dict[str, str],
+    local_helpers: dict[str, str],
+    file_code: str,
+    depth: int = 0,
+) -> set[str]:
+    """Extract persisted QSettings keys referenced by a key argument expression."""
+    keys: set[str] = set()
+    for m in _STR_LITERAL_RE.finditer(expr):
+        norm = _normalize_settings_key(m.group(1))
+        if norm:
+            keys.add(norm)
+
+    for m in _IDENT_RE.finditer(expr):
+        ident = m.group(1)
+        if ident in _QT_STR_WRAPPERS:
+            continue
+        if ident in local_consts:
+            norm = _normalize_settings_key(local_consts[ident])
+            if norm:
+                keys.add(norm)
+            continue
+        if ident in global_consts:
+            norm = _normalize_settings_key(global_consts[ident])
+            if norm:
+                keys.add(norm)
+            continue
+        if depth >= 2:
+            continue
+        # Follow local helper function (e.g. `favoritesKeyFor(id)`, `keyFor(id)`).
+        if ident in local_helpers:
+            keys.update(
+                _extract_keys_from_expr(
+                    local_helpers[ident], local_consts, global_consts, local_helpers, file_code, depth + 1
+                )
+            )
+            continue
+        # Follow local variable initializer (e.g. `const QString key = ...;`).
+        var_init_re = re.compile(
+            rf"\b(?:const\s+)?(?:QString|QLatin1String(?:View)?|auto)\s+{re.escape(ident)}\s*=\s*([^;]+);"
+        )
+        for vm in var_init_re.finditer(file_code):
+            keys.update(
+                _extract_keys_from_expr(
+                    vm.group(1), local_consts, global_consts, local_helpers, file_code, depth + 1
+                )
+            )
+    return keys
+
+
+def _find_local_key_helpers(file_code: str) -> dict[str, str]:
+    """Map helper functions returning QString/QLatin1String in `file_code` to their body text."""
+    helpers: dict[str, str] = {}
+    fn_re = re.compile(
+        r"\b(?:QString|QLatin1String(?:View)?)\s+(?:[A-Za-z_]\w*::)*([A-Za-z_]\w*)\s*\([^;{}]*\)\s*(?:const\s*)?\{"
+    )
+    for m in fn_re.finditer(file_code):
+        body = _extract_balanced_brace_body(file_code, m.end() - 1)
+        if body is not None:
+            helpers[m.group(1)] = body
+    return helpers
+
+
+def _find_enclosing_param_keys(
+    file_code: str,
+    call_pos: int,
+    param_ident: str,
+    local_consts: dict[str, str],
+    global_consts: dict[str, str],
+    local_helpers: dict[str, str],
+) -> set[str]:
+    """If `param_ident` is a parameter of an enclosing function, resolve arguments passed to it."""
+    keys: set[str] = set()
+    # Walk backwards to find enclosing function signature containing `param_ident`.
+    sig_re = re.compile(r"\b([A-Za-z_]\w*)\s*\(([^()]*)\)\s*(?:const\s*)?\{")
+    enclosing_name: str | None = None
+    param_idx = -1
+    for m in sig_re.finditer(file_code, 0, call_pos):
+        body = _extract_balanced_brace_body(file_code, m.end() - 1)
+        if body is None:
+            continue
+        body_end = m.end() + len(body)
+        if m.end() - 1 < call_pos <= body_end:
+            params = _split_top_level_commas(m.group(2))
+            for idx, pdecl in enumerate(params):
+                if re.search(rf"\b{re.escape(param_ident)}\b", pdecl):
+                    enclosing_name = m.group(1)
+                    param_idx = idx
+                    break
+    if enclosing_name is None or param_idx < 0:
+        return keys
+    call_re = re.compile(rf"\b{re.escape(enclosing_name)}\s*\(")
+    for cm in call_re.finditer(file_code):
+        args_text = _extract_balanced_call_args(file_code, cm.end() - 1)
+        if args_text is None:
+            continue
+        # Skip the function definition header itself.
+        after = file_code[cm.end() + len(args_text) :].lstrip()
+        if after.startswith("{") or after.startswith("const"):
+            continue
+        args = _split_top_level_commas(args_text)
+        if param_idx < len(args):
+            keys.update(
+                _extract_keys_from_expr(
+                    args[param_idx], local_consts, global_consts, local_helpers, file_code, 1
+                )
+            )
+    return keys
+
+
+def discover_settings_keys(root: Path) -> list[tuple[str, int, str]]:
+    """Return every (rel, lineno, key) persisted via QSettings in src/."""
+    src = root / "src"
+    if not src.exists():
+        return []
+
+    # Pass 1: collect comment-stripped text and string constants across src/.
+    # Only header-declared constants enter `global_consts` so file-local variables never leak.
+    stripped_by_rel: dict[str, str] = {}
+    file_consts: dict[str, dict[str, str]] = {}
+    global_consts: dict[str, str] = {}
+    for p in sorted(src.rglob("*")):
+        if not p.is_file() or p.suffix not in {".h", ".hpp", ".cpp", ".c"}:
+            continue
+        rel = str(p.relative_to(root)).replace("\\", "/")
+        stripped = strip_comments_only(p.read_text("utf-8", errors="replace"))
+        stripped_by_rel[rel] = stripped
+        consts: dict[str, str] = {}
+        for m in _STR_CONST_EQ_RE.finditer(stripped):
+            consts[m.group(1)] = m.group(2)
+        for m in _CHAR_ARR_CONST_RE.finditer(stripped):
+            consts[m.group(1)] = m.group(2)
+        file_consts[rel] = consts
+        if p.suffix in {".h", ".hpp"}:
+            for name, val in consts.items():
+                global_consts.setdefault(name, val)
+
+    discovered: list[tuple[str, int, str]] = []
+    seen: set[tuple[str, int, str]] = set()
+
+    def record(rel: str, lineno: int, key: str) -> None:
+        if not key:
+            return
+        sig = (rel, lineno, key)
+        if sig not in seen:
+            seen.add(sig)
+            discovered.append(sig)
+
+    # Pass 2a: every constant declared in src/repository/SettingsKeys.h is a settings key.
+    settings_keys_rel = "src/repository/SettingsKeys.h"
+    if settings_keys_rel in stripped_by_rel:
+        code = stripped_by_rel[settings_keys_rel]
+        for pattern in (_STR_CONST_EQ_RE, _CHAR_ARR_CONST_RE):
+            for m in pattern.finditer(code):
+                lineno = code.count("\n", 0, m.start()) + 1
+                record(settings_keys_rel, lineno, _normalize_settings_key(m.group(2)))
+
+    # Pass 2b: scan every QSettings callsite across ALL of src/.
+    for rel, code in sorted(stripped_by_rel.items()):
+        if "QSettings" not in code and "makeSettings" not in code:
+            continue
+
+        # Merge sibling header constants/helpers/QSettings members if this is a .cpp file.
+        local_consts = dict(file_consts.get(rel, {}))
+        local_helpers = _find_local_key_helpers(code)
+        hdr_code = ""
+        if rel.endswith(".cpp"):
+            hdr_rel = rel[:-4] + ".h"
+            if hdr_rel in file_consts:
+                hdr_code = stripped_by_rel[hdr_rel]
+                for k, v in file_consts[hdr_rel].items():
+                    local_consts.setdefault(k, v)
+                for k, v in _find_local_key_helpers(hdr_code).items():
+                    local_helpers.setdefault(k, v)
+
+        qsettings_vars: set[str] = set()
+        for scan_src in (code, hdr_code):
+            if not scan_src:
+                continue
+            for vm in _QSETTINGS_VAR_RE.finditer(scan_src):
+                var = vm.group(1) or vm.group(2) or vm.group(3)
+                if var:
+                    qsettings_vars.add(var)
+
+        # Track constructor-injected key members (e.g. `AudioPreferenceRepository(QString listKey)`).
+        ctor_member_params: dict[str, tuple[str, int]] = {}
+        ctor_re = re.compile(
+            r"\b([A-Za-z_]\w*)::\1\s*\(([^()]*)\)\s*:\s*([^{]+)\{"
+        )
+        for cm in ctor_re.finditer(code):
+            cls_name, params_str, init_list = cm.group(1), cm.group(2), cm.group(3)
+            params = _split_top_level_commas(params_str)
+            param_pos: dict[str, int] = {}
+            for idx, pdecl in enumerate(params):
+                pnames = _IDENT_RE.findall(pdecl.split("=")[0])
+                if pnames:
+                    param_pos[pnames[-1]] = idx
+            for im in re.finditer(r"\b([A-Za-z_]\w*_)\s*\(\s*(?:std::move\s*\(\s*)?([A-Za-z_]\w*)", init_list):
+                member_name, arg_name = im.group(1), im.group(2)
+                if arg_name in param_pos:
+                    ctor_member_params[member_name] = (cls_name, param_pos[arg_name])
+
+        calls: list[tuple[int, str, int]] = []
+        if qsettings_vars:
+            var_alt = "|".join(re.escape(v) for v in sorted(qsettings_vars))
+            var_call_re = re.compile(
+                rf"\b(?:{var_alt})\s*(?:\.|->)\s*(setValue|value|remove|contains|beginGroup)\s*\("
+            )
+            for cm in var_call_re.finditer(code):
+                calls.append((cm.start(), cm.group(1), cm.end() - 1))
+        for cm in _QSETTINGS_TEMP_CALL_RE.finditer(code):
+            calls.append((cm.start(), cm.group(1), cm.end() - 1))
+
+        for pos, method, open_paren in sorted(calls):
+            if rel in EXTERNAL_SETTINGS_READERS and method == "value":
+                continue
+            args_text = _extract_balanced_call_args(code, open_paren)
+            if args_text is None:
+                continue
+            args = _split_top_level_commas(args_text)
+            if not args:
+                continue
+            arg0 = args[0]
+            lineno = code.count("\n", 0, pos) + 1
+            keys = _extract_keys_from_expr(
+                arg0, local_consts, global_consts, local_helpers, code, 0
+            )
+            # If arg0 references an enclosing helper parameter (e.g. `listKey` or
+            # `QLatin1String(key)`), follow callers of that helper in the same file.
+            if not keys:
+                for im in _IDENT_RE.finditer(arg0):
+                    ident = im.group(1)
+                    if ident not in _QT_STR_WRAPPERS:
+                        keys.update(
+                            _find_enclosing_param_keys(
+                                code, pos, ident, local_consts, global_consts, local_helpers
+                            )
+                        )
+            # If a resolved caller passed a constructor-injected key member (e.g. `listKey_`),
+            # resolve every constructor invocation of that class across src/.
+            if not keys and ctor_member_params:
+                member_refs = set(_IDENT_RE.findall(arg0))
+                # Also check if a helper parameter in `arg0` was passed a member like `listKey_`.
+                for im in _IDENT_RE.finditer(arg0):
+                    ident = im.group(1)
+                    if ident in _QT_STR_WRAPPERS:
+                        continue
+                    for mname in ctor_member_params:
+                        if mname in code and re.search(rf"\b{re.escape(mname)}\b", code):
+                            member_refs.add(mname)
+                for mname in sorted(member_refs & ctor_member_params.keys()):
+                    cls_name, pidx = ctor_member_params[mname]
+                    ctor_call_re = re.compile(
+                        rf"\b{re.escape(cls_name)}(?:\s*>)?\s*(?:[A-Za-z_]\w*\s*)?([({{])"
+                    )
+                    for orel, ocode in stripped_by_rel.items():
+                        if cls_name not in ocode:
+                            continue
+                        oconsts = file_consts.get(orel, {})
+                        ohelpers = _find_local_key_helpers(ocode)
+                        for ocm in ctor_call_re.finditer(ocode):
+                            # Skip class/ctor declarations and definitions.
+                            before = ocode[max(0, ocm.start() - len(cls_name) - 12) : ocm.start()]
+                            if f"{cls_name}::" in before or "explicit" in before or "class " in before:
+                                continue
+                            delim = ocm.group(1)
+                            oargs_text = (
+                                _extract_balanced_call_args(ocode, ocm.end() - 1)
+                                if delim == "("
+                                else _extract_balanced_brace_body(ocode, ocm.end() - 1)
+                            )
+                            if oargs_text is None:
+                                continue
+                            oargs = _split_top_level_commas(oargs_text)
+                            if pidx < len(oargs):
+                                keys.update(
+                                    _extract_keys_from_expr(
+                                        oargs[pidx], oconsts, global_consts, ohelpers, ocode, 0
+                                    )
+                                )
+            for key in sorted(keys):
+                record(rel, lineno, key)
+
+    return discovered
+
+
+def undocumented_settings_keys(root: Path) -> list[str]:
+    """ARCH-11: every QSettings key persisted in src/ must appear backtick-quoted in PRIVACY.md."""
+    privacy_path = root / "PRIVACY.md"
+    if not privacy_path.is_file():
+        return ["[ARCH-11] PRIVACY.md is missing (cannot verify QSettings key documentation)"]
+    privacy_text = privacy_path.read_text("utf-8", errors="replace")
+    doc_tokens = set(_PRIVACY_CODE_TOKEN_RE.findall(privacy_text))
+
+    errors: list[str] = []
+    for rel, lineno, key in discover_settings_keys(root):
+        if not _is_documented_settings_key(key, doc_tokens):
+            errors.append(
+                f"[ARCH-11] {rel}:{lineno}: QSettings key '{key}' is not documented as a "
+                "backtick-quoted token in PRIVACY.md"
+            )
+    return errors
 
 
 def check_repo(root: Path = ROOT, ratchet_path: Path | None = None) -> list[str]:
@@ -555,6 +1106,10 @@ def check_repo(root: Path = ROOT, ratchet_path: Path | None = None) -> list[str]
                             errors.append(
                                 f"[ARCH-4] {rel}:{lineno}: upward include [{lay} -> {tlay}] ({edge})"
                             )
+
+    errors.extend(takers_of_the_real_pc(root))
+    errors.extend(makers_of_proxied_sockets(root))
+    errors.extend(undocumented_settings_keys(root))
 
     # ARCH-4b: Module-level SCC cycle check
     seen_sccs: set[str] = set()

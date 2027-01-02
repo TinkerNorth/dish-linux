@@ -132,7 +132,7 @@ bool tlsAvailable() { return QSslSocket::supportsSsl(); }
 
 TEST_CASE("a host's rumble reaches the manager's sink on the control thread, with the Qt loop idle",
           "[moonlight][feedback]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.bindLive());
 
@@ -148,7 +148,7 @@ TEST_CASE("a host's rumble reaches the manager's sink on the control thread, wit
 
 TEST_CASE("a report sent while the control stream idles waits for nothing",
           "[moonlight][control-rx]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     FakeMoonlightHost host;
     REQUIRE(host.listening());
     host.useRikey(kRikey);

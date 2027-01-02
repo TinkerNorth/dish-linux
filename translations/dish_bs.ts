@@ -1120,14 +1120,6 @@
         <translation>Povezano</translation>
     </message>
     <message>
-        <source>Disconnected</source>
-        <translation>Prekinuto</translation>
-    </message>
-    <message>
-        <source>Reconnect</source>
-        <translation>Ponovo poveži</translation>
-    </message>
-    <message>
         <source>Offline</source>
         <translation>Van veze</translation>
     </message>
@@ -5830,10 +5822,6 @@
         <translation>Povezano</translation>
     </message>
     <message>
-        <source>Disconnected</source>
-        <translation>Prekinuto</translation>
-    </message>
-    <message>
         <source>Offline</source>
         <translation>Van veze</translation>
     </message>
@@ -9283,6 +9271,14 @@
     <message>
         <source>Not available</source>
         <translation>Nije dostupno</translation>
+    </message>
+    <message>
+        <source>Still waiting for the PC</source>
+        <translation>Još se čeka računar</translation>
+    </message>
+    <message>
+        <source>%1 didn&apos;t wake up. Check Wake-on-LAN in BIOS or Windows network settings.</source>
+        <translation>%1 se nije probudio. Provjerite Wake-on-LAN u BIOS-u ili mrežnim postavkama Windowsa.</translation>
     </message>
 </context>
 <context>

@@ -68,6 +68,7 @@ class ConnectionCoordinator : public QObject {
     void connectionsChanged();
 
   private:
+    void refreshTrust();
     void refreshSessions();
     void refreshRemembered();
     void refreshDiscovered();
@@ -81,7 +82,7 @@ class ConnectionCoordinator : public QObject {
     arch::Observable<std::vector<RememberedSnapshot>> remembered_;
     arch::Observable<std::vector<std::string>> discoveredIds_;
     arch::Observable<std::vector<Binding>> bindings_;
-    arch::Observable<std::vector<std::string>> staleIds_;
+    arch::Observable<TrustById> trust_;
 
     std::unique_ptr<ConnectionsComposer> composer_;
     arch::Observable<std::vector<ConnectionRow>>::Subscription composerSub_;

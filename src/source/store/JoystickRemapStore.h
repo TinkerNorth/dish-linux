@@ -72,7 +72,9 @@ class JoystickRemapRepository : public arch::KeyedRepository<QString, JoystickRe
 
   private:
     // Read/write the whole storageKey->entry map. Both assume mutex_ is held.
-    std::map<QString, JoystickRemapEntry> readMap() const;
+    // readMap() returns std::nullopt on unreadable QSettings or corrupt JSON so writes refuse
+    // to overwrite the on-disk blob.
+    std::optional<std::map<QString, JoystickRemapEntry>> readMap() const;
     void writeMap(const std::map<QString, JoystickRemapEntry>& map);
 
     std::shared_ptr<QSettings> settings_;

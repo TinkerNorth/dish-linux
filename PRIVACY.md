@@ -1,6 +1,6 @@
 # Dish for Linux: Privacy Policy
 
-**Effective date:** 2026-12-25.
+**Effective date:** 2027-01-01.
 **Canonical copy:** this file, at
 [`https://github.com/TinkerNorth/dish-linux/blob/main/PRIVACY.md`](https://github.com/TinkerNorth/dish-linux/blob/main/PRIVACY.md).
 The app links to it from Help, and the privacy index on
@@ -56,36 +56,48 @@ do not read one as describing the other.
 
 ### 2.1 Stays on your PC
 
-Persisted with `QSettings`, which on Linux writes INI files under
-`$XDG_CONFIG_HOME` (`~/.config` by default). The cross-client settings schema
-lands in `~/.config/Dish/Dish.conf`. Preferences that only exist on the desktop
-clients are written through the app's default organisation name and land in
-`~/.config/com.tinkernorth.Dish/dish.conf` instead: the navigation preference
-`ui_rail_collapsed` and the update settings listed after the table.
+Persisted with `QSettings`, which on Linux writes one consolidated INI file
+under `$XDG_CONFIG_HOME` (`~/.config/com.tinkernorth.Dish/dish.conf` by
+default, permissions `0600`). Legacy files from older installs
+(`~/.config/Dish/Dish.conf` and `~/.config/TinkerNorth/Dish.conf`) are
+migrated in place on first run and renamed with a `.migrated` suffix.
+Satellite pairing keys are stored in your desktop's Secret Service keyring
+(`org.freedesktop.secrets`) when available, falling back to `dish.conf` when
+no keyring is present.
 
 | Setting | Holds | Used for |
 |---|---|---|
-| `satellite_list` | JSON array of remembered satellites: display name, IP, UDP port, HTTPS port, and the server's machine id | Reconnecting to hosts you already paired with |
-| `satellite_shared_key:<id>` | **The libsodium-derived pairing key for that satellite**, hex encoded | Deriving the per-session ChaCha20-Poly1305 key for the gamepad wire protocol. This is secret material. Anyone who can read your config directory can read it. |
+| `satellite_list` | JSON array of remembered satellites: display name, IP, hostname, UDP port, HTTPS port, and the server's machine id | Reconnecting to hosts you already paired with |
+| `satellite_shared_key:<id>` | **The libsodium-derived pairing key for that satellite**, hex encoded (stored in Secret Service when available; fallback key in `dish.conf`) | Deriving the per-session ChaCha20-Poly1305 key for the gamepad wire protocol. This is secret material. |
 | `satellite_cert_pin:<ip>` | SHA-256 fingerprint of the satellite's self-signed TLS certificate | Trust-on-first-use pinning, so a later HTTPS call is talking to the same box |
-| `moonlight_host_list` | JSON array of remembered Moonlight hosts: display name, IP, HTTP and HTTPS ports, the host's id, its pinned certificate, the app last launched there, the controller type you chose, and whether pairing completed | Reconnecting to Moonlight (Sunshine, Apollo, Wolf) hosts you paired with, and checking that a later call is talking to the same host |
+| `moonlight_host_list` | JSON array of remembered Moonlight hosts: display name, IP, HTTP and HTTPS ports, host id, pinned certificate, MAC address, vendor, last app launched, controller type, and display preferences | Reconnecting to Moonlight (Sunshine, Apollo, Wolf) hosts you paired with, and checking that a later call is talking to the same host |
+| `moonlight_binding_list` | JSON array of standing Moonlight controller bindings (pad identity, host id, emulated controller type) | Restoring your controller-to-host bindings across restarts |
 | `moonlight_identity_cert`, `moonlight_identity_key`, `moonlight_identity_uniqueid` | **This install's Moonlight client identity: a self-signed certificate, its private key, and a random client id** | Proving to a Moonlight host that this is the machine it paired with. Secret material, like the pairing key above. Sent **only** to Moonlight hosts you pair with, never to us. |
 | `deviceId` | A random UUID generated on first run, with the dashes stripped | A stable per-install identifier the satellite uses to recognise this client across restarts and IP changes. It is sent **only** to satellites you pair with, never to us. |
 | `deadzone:<deviceId>` | Per-controller stick and trigger deadzone profile | Restoring your calibration |
-| `motion_preferences`, `touchpad_mode_preferences` | Per-slot motion and touchpad routing toggles | Restoring your setup |
+| `motion_preferences`, `rumble_preferences`, `mic_preferences`, `speaker_preferences`, `touchpad_mode_preferences`, `trackpad_pick_preferences` | Per-slot or per-PC motion, rumble, controller audio, touchpad routing, and Steam trackpad preferences | Restoring your controller setup |
+| `controller_type_memory` | Per-PC / per-slot remembered emulated controller type picks | Restoring which virtual controller type each pad emulates |
 | `usb_path_choices` | Per `vid:pid` choice between the SDL path and the USB-direct raw-HID path | Restoring your setup |
 | `joystick_remaps` | Per-device button, stick, and trigger remapping | Restoring your setup |
-| `feature_lightbar_mode` | `followGame` or `off` | Light-bar behaviour |
+| `feature_lightbar_mode`, `feature_lightbar_disabled_slots`, `feature_motion_enabled`, `feature_rumble_enabled`, `feature_touchpad_enabled`, `input/pumpSpin`, `input/pumpPeriodUs` | Global forwarded-feature switches, per-slot light-bar opt-outs, and input polling policy | Restoring your input and feedback switches |
+| `keep_awake_mode`, `keep_awake_timeout_minutes`, `keep_awake_display`, `keep_awake_lid` | Keep-awake behaviour while streaming or watching | Restoring your power-management preferences |
+| `background_run_enabled`, `background_notice_shown`, `background_start_at_login` | Tray / background streaming and autostart preferences | Restoring your background-mode preferences |
+| `stream_quick_settings_v1`, `stream_pc_overrides_v1`, `stream_game_overrides_v1` | Global, per-PC, and per-game video/audio stream settings (resolution, FPS, bitrate, codec, HDR, sound) | Restoring your stream quality settings |
+| `libraryFavorites/<id>` | Per-PC pinned favorite app ids | Restoring pinned games in the app library |
 | `theme_mode` | `system`, `light`, or `dark` | Appearance |
 | `onboarding_welcome_completed`, `onboarding_dashboard_hint_dismissed` | Booleans | Not showing first-run screens again |
 | `crashlytics_collection_enabled` | Boolean, default `false` | The *Share crash reports* switch (opt-in); section 3. The key name is inherited from the Android client for schema continuity; this client reports to Sentry, not Crashlytics. |
-| `ui_rail_collapsed` | Boolean | Navigation-rail width |
+| `ui_rail_collapsed`, `ui_scale`, `ui_device_name`, `ui_layout_mode`, `desktop_clipboard_sync` | UI layout, zoom scale, user-chosen device label sent only to LAN hosts you pair with, and clipboard-sync toggle | Restoring interface and desktop-mode preferences |
 | `ui_window_width`, `ui_window_height`, `ui_window_maximized` | Integers and boolean | Restoring the main window's clamped size (never screen coordinates) |
-| `ui_play_window_width`, `ui_play_window_height` | Integers | Restoring the dedicated Play window's clamped size (never screen coordinates) |
+| `ui_play_window_width`, `ui_play_window_height`, `play_telemetry_hud_enabled`, `play_telemetry_hud_mode` | Play window size and on-screen telemetry HUD preference | Restoring the dedicated Play window's size and HUD mode |
 | `screen_grants` | Per-PC boolean map of remembered screen grants | Keeping Home's Play cards stable across launches; holds no screen or sound content |
 
 Legacy values `wifi_list` and `wifi_shared_key/<id>` from older builds are
 migrated in place on first run so you do not have to re-pair.
+
+Cached app artwork (`~/.cache/com.tinkernorth.Dish/art/`) and cached app
+libraries for offline browsing (`~/.cache/com.tinkernorth.Dish/library/`) are
+stored locally under `$XDG_CACHE_HOME` and purged for a PC when you forget it.
 
 These three values live in `~/.config/com.tinkernorth.Dish/dish.conf` and cover the
 update check described in section 2.4. They record your choice and the app's
@@ -591,11 +603,17 @@ SDL.
 ## 5. Your choices
 
 - **Forget a satellite.** Removing a satellite deletes its remembered row,
-  its stored pairing key, and its certificate pin from your config, and
-  unpairs on the server so any live session is closed there too.
-- **Forget a Moonlight host.** Removing it deletes its row and its pinned
-  certificate from your config. The host keeps its own list of paired
-  clients; clear it in that host's settings.
+  its stored pairing key (in both Secret Service and config), its certificate
+  pin, its remembered screen grant, its per-PC controller type memory, its
+  touchpad pick, its per-PC and per-game stream overrides, its pinned favorite
+  apps, its cached artwork, and its cached offline app library, and unpairs on
+  the server so any live session is closed there too.
+- **Forget a Moonlight host.** Removing it deletes its host row, its pinned
+  certificate, its standing controller bindings, its per-PC controller type
+  memory, its touchpad pick, its per-PC and per-game stream overrides, its
+  pinned favorite apps, its cached artwork, and its cached offline app library.
+  The host keeps its own list of paired clients; clear it in that host's
+  settings.
 - **Stop crash reports being sent.** Settings, *Share crash reports*, off.
   The local log under `~/.local/state/dish/` is still written; delete it
   whenever you like. Your system's own core-dump collector is configured
@@ -614,13 +632,15 @@ SDL.
   uninstall`, or removing the files a `cmake --install` placed. Your settings,
   pairings and crash log are deliberately left behind so that reinstalling
   restores your setup; the *Wipe everything* step below removes those too.
-- **Wipe everything.** Delete `~/.config/Dish/Dish.conf`,
-  `~/.config/com.tinkernorth.Dish/dish.conf`, `~/.local/state/dish/` and
-  `~/.local/share/TinkerNorth/Dish/` (for the Flatpak, the whole of
-  `~/.var/app/com.tinkernorth.Dish/`). That removes every remembered server,
-  pairing key, certificate pin, Moonlight identity, preference, update
-  setting, and crash artifact, pending reports included. There is no
-  server-side record to delete, because there is no TinkerNorth server.
+- **Wipe everything.** Delete `~/.config/com.tinkernorth.Dish/dish.conf` (and
+  any legacy `~/.config/Dish/Dish.conf*` or `~/.config/TinkerNorth/Dish.conf*`
+  files if present), `~/.cache/com.tinkernorth.Dish/`, `~/.local/state/dish/`
+  and `~/.local/share/TinkerNorth/Dish/` (for the Flatpak, the whole of
+  `~/.var/app/com.tinkernorth.Dish/`), and clear Dish entries from your desktop
+  keyring if used. That removes every remembered server, pairing key,
+  certificate pin, Moonlight identity, preference, cached artwork, cached app
+  library, update setting, and crash artifact, pending reports included. There
+  is no server-side record to delete, because there is no TinkerNorth server.
 - **Verify any of this.** The client is free software under
   [LGPL-3.0-or-later](LICENSE). Every claim above is checkable in this
   repository, and you can build the binary yourself. See

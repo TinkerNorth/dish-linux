@@ -692,7 +692,7 @@ TEST_CASE("lock law 6: the mic capture thread takes exactly today's locks", "[lo
 
 TEST_CASE("lock law 7: Moonlight hot paths take zero locks on SdlInput, UsbReader and MoonlightRx",
           "[lockstats][laws][moonlight]") {
-    if (!QSslSocket::supportsSsl()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(QSslSocket::supportsSsl());
     const LawRun run = runMoonlightHotPathsTogether();
     INFO(run.failed);
     REQUIRE(run.failed.empty());
@@ -1215,7 +1215,8 @@ TEST_CASE("lock law 11: MoonlightMediaReceiver, PlaybackBuffer 5.1, CursorMailbo
     // Exercise SDLGamepadBridge start -> rapid feedback posts -> clean stop()
     // verifying feedbackThread_ joins before thread_ with zero races/locks.
     dish::input::GamepadInputProcessor proc;
-    dish::input::SDLGamepadBridge bridge(&proc);
+    const dish::controllerdb::PadModelResolver models;
+    dish::input::SDLGamepadBridge bridge(&proc, models);
     bridge.start();
     for (int i = 0; i < 40; ++i) {
         bridge.postRumble(0U, static_cast<std::uint16_t>(i * 100), 0U, 50U);

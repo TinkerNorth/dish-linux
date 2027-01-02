@@ -6,6 +6,7 @@
 #include "Models/CatalogAdapters.h"
 #include "Network/WifiConnection.h"
 #include "Network/WifiConnectionManager.h"
+#include "composer/PowerLifecycleBridge.h"
 #include "core/moonlight/MoonlightProtocol.h"
 #include "core/moonlight/MoonlightSessionUi.h"
 #include "core/reducer/ConnectionRows.h"
@@ -37,7 +38,8 @@ reducer::HostProtocol hostProtocolForMoonlightVendor(const QString& vendor) {
 }
 
 QVariantMap projectMoonlightDetail(const source::moon::MoonlightRow& moon, bool remembered,
-                                   int yourSlots) {
+                                   int yourSlots, const composer::PowerLifecycleBridge* power) {
+    const bool reachable = moon.reachable();
     QVariantMap out;
     out[QStringLiteral("exists")] = true;
     out[QStringLiteral("connectionId")] = moon.uuid;
@@ -49,7 +51,7 @@ QVariantMap projectMoonlightDetail(const source::moon::MoonlightRow& moon, bool 
     out[QStringLiteral("udpPort")] = 0;
     out[QStringLiteral("canEditAddress")] = remembered;
     out[QStringLiteral("paired")] = moon.paired;
-    out[QStringLiteral("discovered")] = moon.discovered;
+    out[QStringLiteral("discovered")] = reachable;
     out[QStringLiteral("live")] = moon.link == source::moon::MoonlightLinkState::Live;
     const auto link = moon.link;
     out[QStringLiteral("linkState")] =
@@ -74,11 +76,17 @@ QVariantMap projectMoonlightDetail(const source::moon::MoonlightRow& moon, bool 
     out[QStringLiteral("closeReason")] = QString();
     out[QStringLiteral("compat")] = QStringLiteral("unknown");
     out[QStringLiteral("hostSleepAllowed")] = false;
+    out[QStringLiteral("canWake")] = !reachable && !moon.macAddress.isEmpty();
+    out[QStringLiteral("waking")] = power != nullptr && power->isWakingPc(moon.uuid);
+    out[QStringLiteral("wakeStillWaiting")] =
+        power != nullptr && power->isStillWaitingPc(moon.uuid);
+    out[QStringLiteral("wakeTimedOut")] = power != nullptr && power->isWakeTimedOutPc(moon.uuid);
     return out;
 }
 
 QVariantMap projectFoundSatelliteDetail(const QString& connectionId,
-                                        const models::DiscoveredServer& found, bool paired) {
+                                        const models::DiscoveredServer& found,
+                                        reducer::SatelliteTrust trust, bool pairing) {
     QVariantMap out;
     out[QStringLiteral("exists")] = true;
     out[QStringLiteral("connectionId")] = connectionId;
@@ -90,7 +98,12 @@ QVariantMap projectFoundSatelliteDetail(const QString& connectionId,
     out[QStringLiteral("httpPort")] = found.httpPort;
     out[QStringLiteral("udpPort")] = found.udpPort;
     out[QStringLiteral("canEditAddress")] = false;
-    out[QStringLiteral("paired")] = paired;
+    out[QStringLiteral("remembered")] = false;
+    out[QStringLiteral("discovered")] = true;
+    out[QStringLiteral("paired")] = trust == reducer::SatelliteTrust::Paired;
+    out[QStringLiteral("trust")] = tokens::satelliteTrustToken(trust);
+    out[QStringLiteral("pairing")] = pairing;
+    out[QStringLiteral("retrying")] = false;
     out[QStringLiteral("live")] = false;
     out[QStringLiteral("linkState")] = QStringLiteral("found");
     out[QStringLiteral("chip")] = QStringLiteral("found");
@@ -121,11 +134,11 @@ QVariantMap projectFoundSatelliteDetail(const QString& connectionId,
 ConnectionTally tallyConnections(const QList<models::ConnectionSummary>& conns) {
     ConnectionTally tally;
     for (const auto& c : conns) {
+        if (c.trust != reducer::SatelliteTrust::NotPaired) { ++tally.total; }
         if (c.live != models::LinkState::Connected) { continue; }
         ++tally.live;
         if (tally.firstLabel.isEmpty()) { tally.firstLabel = c.label; }
     }
-    tally.total = static_cast<int>(conns.size());
     return tally;
 }
 
@@ -209,19 +222,20 @@ namespace {
 std::vector<reducer::HostCandidate>
 collectHostCandidates(const std::vector<composer::ConnectionRow>& satRows,
                       const QList<models::DiscoveredServer>& satDiscovered,
-                      const QList<source::moon::MoonlightRow>& moonRows,
-                      const std::function<bool(const QString&)>& hasPersistedPairing) {
+                      const QList<source::moon::MoonlightRow>& moonRows) {
     std::vector<reducer::HostCandidate> candidates;
     candidates.reserve(satRows.size() + static_cast<std::size_t>(satDiscovered.size()) +
                        static_cast<std::size_t>(moonRows.size()));
+    QSet<QString> pairedSatIds;
     for (const auto& r : satRows) {
-        const QString id = QString::fromStdString(r.id);
+        const bool isPaired = r.trust != reducer::SatelliteTrust::NotPaired;
+        if (isPaired) { pairedSatIds.insert(QString::fromStdString(r.id)); }
         reducer::HostCandidate c;
         c.id = r.id;
         c.name = r.label;
         c.ipv4 = r.ip;
         c.protocol = reducer::HostProtocol::Satellite;
-        c.paired = hasPersistedPairing && hasPersistedPairing(id);
+        c.paired = isPaired;
         candidates.push_back(std::move(c));
     }
     for (const auto& s : satDiscovered) {
@@ -230,7 +244,7 @@ collectHostCandidates(const std::vector<composer::ConnectionRow>& satRows,
         c.name = s.name.toStdString();
         c.ipv4 = s.ip.toStdString();
         c.protocol = reducer::HostProtocol::Satellite;
-        c.paired = hasPersistedPairing && hasPersistedPairing(s.id());
+        c.paired = pairedSatIds.contains(s.id());
         candidates.push_back(std::move(c));
     }
     for (const auto& row : moonRows) {
@@ -272,10 +286,8 @@ QVariantMap projectMoonlightHostRow(const source::moon::MoonlightRow& row) {
 
 QVariantList projectMoonlightHosts(const std::vector<composer::ConnectionRow>& satRows,
                                    const QList<models::DiscoveredServer>& satDiscovered,
-                                   const QList<source::moon::MoonlightRow>& moonRows,
-                                   const std::function<bool(const QString&)>& hasPersistedPairing) {
-    const auto candidates =
-        collectHostCandidates(satRows, satDiscovered, moonRows, hasPersistedPairing);
+                                   const QList<source::moon::MoonlightRow>& moonRows) {
+    const auto candidates = collectHostCandidates(satRows, satDiscovered, moonRows);
     const auto deduped = reducer::deduplicateLanHosts(candidates);
     QSet<QString> suppressedMoonlightIds;
     for (const auto& group : deduped) {
@@ -295,16 +307,15 @@ QVariantList projectMoonlightHosts(const std::vector<composer::ConnectionRow>& s
 }
 
 QVariantList
-projectDiscoveredServers(const std::vector<composer::ConnectionRow>& satRows,
-                         const QList<models::DiscoveredServer>& discovered,
-                         const std::function<bool(const QString&)>& hasPersistedPairing) {
-    QSet<QString> rowIds;
-    for (const auto& row : satRows) {
-        const QString id = QString::fromStdString(row.id);
-        if (hasPersistedPairing && hasPersistedPairing(id)) { rowIds.insert(id); }
-    }
+projectDiscoveredServers(const QList<models::DiscoveredServer>& discovered,
+                         const QSet<QString>& pairedRowIds,
+                         const std::vector<composer::ConnectionRow>& rememberedUnpaired,
+                         const QSet<QString>& pairingIds, const QSet<QString>& rememberedIds) {
     QVariantList out;
-    for (const auto& s : reducer::serversVisibleInFound(discovered, rowIds)) {
+    QSet<QString> seen;
+    for (const auto& s : reducer::serversVisibleInFound(discovered, pairedRowIds)) {
+        const QString id = s.id();
+        seen.insert(id);
         QVariantMap m;
         m[QStringLiteral("name")] = s.name;
         m[QStringLiteral("ip")] = s.ip;
@@ -313,26 +324,93 @@ projectDiscoveredServers(const std::vector<composer::ConnectionRow>& satRows,
         m[QStringLiteral("httpPort")] = s.httpPort;
         m[QStringLiteral("machineId")] = s.machineId;
         m[QStringLiteral("source")] = models::discoverySourceLabel(s.source);
-        m[QStringLiteral("id")] = s.id();
+        m[QStringLiteral("id")] = id;
         m[QStringLiteral("tier")] =
             tokens::tierToken(reducer::linkTierFor(reducer::ConnectionKind::Satellite));
+        m[QStringLiteral("discovered")] = true;
+        m[QStringLiteral("remembered")] = rememberedIds.contains(id);
+        m[QStringLiteral("pairing")] = pairingIds.contains(id);
+        out.append(m);
+    }
+    for (const auto& row : rememberedUnpaired) {
+        if (!row.remembered || row.trust != reducer::SatelliteTrust::NotPaired) { continue; }
+        const QString id = QString::fromStdString(row.id);
+        if (pairedRowIds.contains(id) || seen.contains(id)) { continue; }
+        seen.insert(id);
+        QVariantMap m;
+        m[QStringLiteral("name")] = QString::fromStdString(row.label);
+        m[QStringLiteral("ip")] = QString::fromStdString(row.ip);
+        m[QStringLiteral("udpPort")] = row.udpPort;
+        m[QStringLiteral("pairPort")] = models::kDefaultPairPort;
+        m[QStringLiteral("httpPort")] = models::kDefaultHttpPort;
+        m[QStringLiteral("machineId")] = QString();
+        m[QStringLiteral("source")] = QString();
+        m[QStringLiteral("id")] = id;
+        m[QStringLiteral("tier")] = tokens::tierToken(row.tier);
+        m[QStringLiteral("discovered")] = false;
+        m[QStringLiteral("remembered")] = true;
+        m[QStringLiteral("pairing")] =
+            pairingIds.contains(id) || row.live == reducer::UiLinkState::Connecting;
         out.append(m);
     }
     return out;
+}
+
+PartitionedSatelliteRows partitionSatelliteRows(const std::vector<composer::ConnectionRow>& rows) {
+    PartitionedSatelliteRows out;
+    for (const auto& row : rows) {
+        if (row.trust == reducer::SatelliteTrust::NotPaired) {
+            out.unpaired.push_back(row);
+        } else {
+            out.pairedIds.insert(QString::fromStdString(row.id));
+            out.paired.push_back(row);
+        }
+    }
+    return out;
+}
+
+QVariantList projectDiscoveredServersFor(const std::vector<composer::ConnectionRow>& allRows,
+                                         const net::WifiConnectionManager* wifi) {
+    if (wifi == nullptr) { return {}; }
+    QSet<QString> pairedIds;
+    QSet<QString> pairingIds;
+    QSet<QString> rememberedIds;
+    std::vector<composer::ConnectionRow> rememberedUnpaired;
+    for (const auto& row : allRows) {
+        const QString id = QString::fromStdString(row.id);
+        if (row.remembered) { rememberedIds.insert(id); }
+        if (row.trust != reducer::SatelliteTrust::NotPaired) {
+            pairedIds.insert(id);
+            continue;
+        }
+        if (wifi->isPairingInFlight(id) || row.live == reducer::UiLinkState::Connecting) {
+            pairingIds.insert(id);
+        }
+        if (row.remembered) { rememberedUnpaired.push_back(row); }
+    }
+    const QString reverseId = wifi->reversePairingServerId();
+    if (!reverseId.isEmpty() &&
+        wifi->reversePairingPhase() == net::ReversePairingPhase::AwaitingApproval) {
+        pairingIds.insert(reverseId);
+    }
+    return projectDiscoveredServers(wifi->discoveredServers(), pairedIds, rememberedUnpaired,
+                                    pairingIds, rememberedIds);
 }
 
 QVariantMap projectConnectionDetail(const QString& connectionId,
                                     const std::optional<composer::ConnectionRow>& summary,
                                     const net::WifiConnectionManager* wifi,
                                     const source::moon::MoonlightManager* moonlight,
-                                    const std::function<int(const QString&)>& hostBoundSlotCount) {
+                                    const std::function<int(const QString&)>& hostBoundSlotCount,
+                                    const composer::PowerLifecycleBridge* power) {
     QVariantMap out;
     if (connectionId.isEmpty()) { return out; }
 
     if (moonlight != nullptr) {
         if (const auto moon = moonlight->row(connectionId)) {
             const int slotsCount = hostBoundSlotCount ? hostBoundSlotCount(connectionId) : 0;
-            return projectMoonlightDetail(*moon, moonlight->isRemembered(connectionId), slotsCount);
+            return projectMoonlightDetail(*moon, moonlight->isRemembered(connectionId), slotsCount,
+                                          power);
         }
     }
 
@@ -352,7 +430,9 @@ QVariantMap projectConnectionDetail(const QString& connectionId,
             return out;
         }
         return projectFoundSatelliteDetail(
-            connectionId, *found, wifi != nullptr && wifi->hasPersistedPairing(connectionId));
+            connectionId, *found,
+            wifi != nullptr ? wifi->trust(connectionId) : reducer::SatelliteTrust::NotPaired,
+            wifi != nullptr && wifi->isPairingInFlight(connectionId));
     }
 
     const auto* conn = wifi != nullptr ? wifi->get(connectionId) : nullptr;
@@ -377,7 +457,12 @@ QVariantMap projectConnectionDetail(const QString& connectionId,
     out[QStringLiteral("exists")] = true;
     out[QStringLiteral("connectionId")] = connectionId;
     out[QStringLiteral("kind")] = QStringLiteral("satellite");
-    out[QStringLiteral("paired")] = wifi != nullptr && wifi->hasPersistedPairing(connectionId);
+    out[QStringLiteral("paired")] = summary->trust == reducer::SatelliteTrust::Paired;
+    out[QStringLiteral("trust")] = tokens::satelliteTrustToken(summary->trust);
+    out[QStringLiteral("remembered")] = rememberedSat || summary->remembered;
+    out[QStringLiteral("discovered")] = summary->discovered;
+    out[QStringLiteral("pairing")] = wifi != nullptr && wifi->isPairingInFlight(connectionId);
+    out[QStringLiteral("retrying")] = summary->retrying;
     out[QStringLiteral("label")] = QString::fromStdString(summary->label);
     out[QStringLiteral("address")] = QString::fromStdString(summary->ip);
     out[QStringLiteral("hostname")] = hostname;
@@ -421,6 +506,12 @@ QVariantMap projectConnectionDetail(const QString& connectionId,
             ? QString::fromStdString(reducer::formatLatencyMs(summary->latencyOneWayMs))
             : QString();
     out[QStringLiteral("latencySamples")] = summary->latencySamples;
+    const bool live = reducer::isLiveLink(summary->live);
+    out[QStringLiteral("canWake")] = !live && power != nullptr && power->canWakePc(connectionId);
+    out[QStringLiteral("waking")] = power != nullptr && power->isWakingPc(connectionId);
+    out[QStringLiteral("wakeStillWaiting")] =
+        power != nullptr && power->isStillWaitingPc(connectionId);
+    out[QStringLiteral("wakeTimedOut")] = power != nullptr && power->isWakeTimedOutPc(connectionId);
     return out;
 }
 
@@ -434,13 +525,14 @@ projectLiveSessionEntries(const std::vector<composer::ConnectionRow>& satRows,
     };
     std::vector<Entry> items;
     for (const auto& r : satRows) {
-        const bool interrupted = r.live == reducer::UiLinkState::Stale || !r.sessionFailure.empty();
+        const bool interrupted =
+            r.live == reducer::UiLinkState::Stale || r.retrying || !r.sessionFailure.empty();
         const bool recovering = r.retryCountdownSec > 0 || (interrupted && !r.boundSlotId.empty());
         const bool show =
             reducer::isLiveLink(r.live) || r.live == reducer::UiLinkState::Connecting || recovering;
         if (!show) { continue; }
         int sev = 0;
-        if (r.live == reducer::UiLinkState::Stale || !r.sessionFailure.empty()) {
+        if (r.live == reducer::UiLinkState::Stale || r.retrying || !r.sessionFailure.empty()) {
             sev = 3;
         } else if (r.live == reducer::UiLinkState::Unstable ||
                    r.live == reducer::UiLinkState::Connecting) {
@@ -493,10 +585,9 @@ projectLiveSessionEntries(const std::vector<composer::ConnectionRow>& satRows,
 
 QVariantList
 projectSavedConnectionCards(const ConnectionListModel& connectionModel,
-                            const std::function<bool(const QString&)>& hasPersistedPairing,
                             const QList<source::moon::MoonlightRow>& moonRows,
                             const std::function<int(const QString&)>& hostBoundSlotCount,
-                            bool availableOnly) {
+                            bool availableOnly, const composer::PowerLifecycleBridge* power) {
     QList<ConnectionCard> cards;
     const auto names = connectionModel.roleNames();
     for (int i = 0; i < connectionModel.count(); ++i) {
@@ -506,9 +597,10 @@ projectSavedConnectionCards(const ConnectionListModel& connectionModel,
             row.insert(QString::fromLatin1(role.value()), connectionModel.data(index, role.key()));
         }
         const auto link = row.value(QStringLiteral("linkState")).toString();
-        if (link == QLatin1String("found")) { continue; }
         const auto id = row.value(QStringLiteral("connectionId")).toString();
-        if (hasPersistedPairing && !hasPersistedPairing(id)) { continue; }
+        if (row.value(QStringLiteral("trust")).toString() == QLatin1String("notPaired")) {
+            continue;
+        }
         row[QStringLiteral("pcKey")] = QStringLiteral("satellite:") + id;
         row[QStringLiteral("kind")] = QStringLiteral("satellite");
         const bool live = row.value(QStringLiteral("liveLink")).toBool();
@@ -517,12 +609,19 @@ projectSavedConnectionCards(const ConnectionListModel& connectionModel,
         const int other = row.value(QStringLiteral("otherSlots")).toInt();
         const int capacity = row.value(QStringLiteral("maxControllers")).toInt();
         const bool busy = row.value(QStringLiteral("sessionFailure")) == QStringLiteral("busy");
+        row[QStringLiteral("canWake")] = !live && power != nullptr && power->canWakePc(id);
+        row[QStringLiteral("waking")] = !live && power != nullptr && power->isWakingPc(id);
+        row[QStringLiteral("wakeStillWaiting")] =
+            !live && power != nullptr && power->isStillWaitingPc(id);
+        row[QStringLiteral("wakeTimedOut")] =
+            !live && power != nullptr && power->isWakeTimedOutPc(id);
         cards.append({row, live, ready, active, other, capacity, busy});
     }
     for (const auto& host : moonRows) {
         if (!host.paired) { continue; }
         const bool live = host.link == source::moon::MoonlightLinkState::Live;
-        const bool ready = host.discovered && host.phase != moonlight::HostPhase::Failed;
+        const bool reachable = host.reachable();
+        const bool ready = reachable && host.phase != moonlight::HostPhase::Failed;
         QVariantMap row;
         row[QStringLiteral("connectionId")] = host.uuid;
         row[QStringLiteral("pcKey")] = QStringLiteral("moonlight:") + host.uuid;
@@ -536,6 +635,13 @@ projectSavedConnectionCards(const ConnectionListModel& connectionModel,
         row[QStringLiteral("yourSlots")] = bound;
         row[QStringLiteral("otherSlots")] = 0;
         row[QStringLiteral("maxControllers")] = kMoonlightSlotCapacity;
+        row[QStringLiteral("canWake")] = !reachable && !host.macAddress.isEmpty();
+        row[QStringLiteral("waking")] =
+            !reachable && power != nullptr && power->isWakingPc(host.uuid);
+        row[QStringLiteral("wakeStillWaiting")] =
+            !reachable && power != nullptr && power->isStillWaitingPc(host.uuid);
+        row[QStringLiteral("wakeTimedOut")] =
+            !reachable && power != nullptr && power->isWakeTimedOutPc(host.uuid);
         cards.append({row, live, ready, host.controllers, 0, kMoonlightSlotCapacity, false});
     }
     return connectionCards(std::move(cards), availableOnly);
@@ -609,6 +715,10 @@ QVariantMap projectTestDiscoveredDetail(const QString& connectionId,
             out[QStringLiteral("label")] = m.value(QStringLiteral("name"));
             out[QStringLiteral("address")] = m.value(QStringLiteral("ip"));
             out[QStringLiteral("paired")] = false;
+            out[QStringLiteral("trust")] = QStringLiteral("notPaired");
+            out[QStringLiteral("discovered")] = true;
+            out[QStringLiteral("remembered")] = false;
+            out[QStringLiteral("pairing")] = false;
             out[QStringLiteral("live")] = false;
             out[QStringLiteral("linkState")] = QStringLiteral("found");
             return out;
@@ -618,12 +728,10 @@ QVariantMap projectTestDiscoveredDetail(const QString& connectionId,
 }
 
 ReadyPcSummary summarizeReadyPcs(const std::vector<composer::ConnectionRow>& satRows,
-                                 const std::function<bool(const QString&)>& hasPersistedPairing,
                                  const QList<source::moon::MoonlightRow>& moonRows) {
     ReadyPcSummary out;
     for (const auto& r : satRows) {
-        const QString id = QString::fromStdString(r.id);
-        if (hasPersistedPairing && !hasPersistedPairing(id)) { continue; }
+        if (r.trust != reducer::SatelliteTrust::Paired) { continue; }
         if (reducer::isLiveLink(r.live) || r.live == reducer::UiLinkState::Ready) {
             ++out.count;
             if (out.firstName.isEmpty()) { out.firstName = QString::fromStdString(r.label); }
@@ -631,9 +739,7 @@ ReadyPcSummary summarizeReadyPcs(const std::vector<composer::ConnectionRow>& sat
     }
     for (const auto& moon : moonRows) {
         const bool ready =
-            moon.paired &&
-            (moon.discovered || moon.link == source::moon::MoonlightLinkState::Live) &&
-            moon.phase != moonlight::HostPhase::Failed;
+            moon.paired && moon.reachable() && moon.phase != moonlight::HostPhase::Failed;
         if (ready) {
             ++out.count;
             if (out.firstName.isEmpty()) {
@@ -713,6 +819,9 @@ composer::ConnectionRow makeTestPairedConnectionRow(const QString& id, const QSt
     row.label = label.toStdString();
     row.ip = ip.toStdString();
     row.live = reducer::UiLinkState::Connected;
+    row.trust = reducer::SatelliteTrust::Paired;
+    row.remembered = true;
+    row.discovered = true;
     row.dotColor = reducer::DotColor::Success;
     row.maxControllers = kDefaultSatelliteSlotCapacity;
     return row;

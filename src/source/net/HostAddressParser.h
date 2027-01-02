@@ -73,9 +73,6 @@ selectResolvedSatelliteIpv4(const std::vector<std::string>& resolvedAddresses);
 // Strict port parser: accepts decimal integers in [1, 65535] with no extra characters.
 std::optional<int> parseStrictPort(std::string_view sv) noexcept;
 
-// Validates an optional port field (empty/whitespace -> defaultPort; else 1..65535).
-bool parseOptionalPort(const std::string& rawText, int defaultPort, int& outPort);
-
 // Parses user-entered host[:port] / [ipv6][:port] for Satellite or Moonlight.
 ParsedCustomConnection parseCustomConnection(const std::string& rawAddress,
                                              CustomTransport requested = CustomTransport::Auto);

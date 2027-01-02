@@ -35,10 +35,7 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
     StreamQuickSettingsStore() : StreamQuickSettingsStore(repository::makeSettings()) {}
 
     explicit StreamQuickSettingsStore(std::unique_ptr<QSettings> settings)
-        : arch::StateSource<dish::screen::StreamQuickSettings>(readInitialGlobal(*settings)),
-          settings_(std::move(settings)),
-          pcOverrides_(readOverrideMap(*settings_, kPcOverridesKey)),
-          gameOverrides_(readOverrideMap(*settings_, kGameOverridesKey)) {}
+        : StreamQuickSettingsStore(loadAll(std::move(settings))) {}
 
     // ── Tier 1: Global defaults ──────────────────────────────────────────────
     dish::screen::StreamQuickSettings current() const { return state().value(); }
@@ -47,9 +44,12 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
     void update(dish::screen::StreamQuickSettings next) {
         next.clamp();
         if (next == state().value()) { return; }
-        settings_->setValue(QLatin1String(kSettingsKey),
-                            QJsonDocument(serializeGlobal(next)).toJson(QJsonDocument::Compact));
-        settings_->sync();
+        if (settings_->status() == QSettings::NoError && !globalCorrupt_) {
+            settings_->setValue(
+                QLatin1String(kSettingsKey),
+                QJsonDocument(serializeGlobal(next)).toJson(QJsonDocument::Compact));
+            settings_->sync();
+        }
         setState(next);
     }
 
@@ -75,13 +75,13 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
         const auto it = pcOverrides_.constFind(pcId);
         if (it != pcOverrides_.constEnd() && *it == next) { return; }
         pcOverrides_.insert(pcId, next);
-        persistOverrideMap(kPcOverridesKey, pcOverrides_);
+        persistOverrideMap(kPcOverridesKey, pcOverridesCorrupt_, pcOverrides_);
         ++overrideRevision_;
     }
 
     void resetPcOverride(const QString& pcId) {
         if (pcId.isEmpty() || !pcOverrides_.remove(pcId)) { return; }
-        persistOverrideMap(kPcOverridesKey, pcOverrides_);
+        persistOverrideMap(kPcOverridesKey, pcOverridesCorrupt_, pcOverrides_);
         ++overrideRevision_;
     }
 
@@ -114,14 +114,14 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
         const auto it = gameOverrides_.constFind(key);
         if (it != gameOverrides_.constEnd() && *it == next) { return; }
         gameOverrides_.insert(key, next);
-        persistOverrideMap(kGameOverridesKey, gameOverrides_);
+        persistOverrideMap(kGameOverridesKey, gameOverridesCorrupt_, gameOverrides_);
         ++overrideRevision_;
     }
 
     void resetGameOverride(const QString& pcId, const QString& appId) {
         if (pcId.isEmpty() || appId.isEmpty()) { return; }
         if (!gameOverrides_.remove(gameKey(pcId, appId))) { return; }
-        persistOverrideMap(kGameOverridesKey, gameOverrides_);
+        persistOverrideMap(kGameOverridesKey, gameOverridesCorrupt_, gameOverrides_);
         ++overrideRevision_;
     }
 
@@ -134,7 +134,7 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
             pcOverrides_.erase(it);
             pcChanged = true;
         }
-        if (pcChanged) { persistOverrideMap(kPcOverridesKey, pcOverrides_); }
+        if (pcChanged) { persistOverrideMap(kPcOverridesKey, pcOverridesCorrupt_, pcOverrides_); }
 
         bool gameChanged = false;
         const QString oldPrefix = oldId + QLatin1Char('\x1f');
@@ -152,7 +152,9 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
         for (auto it = moved.constBegin(); it != moved.constEnd(); ++it) {
             if (!gameOverrides_.contains(it.key())) { gameOverrides_.insert(it.key(), it.value()); }
         }
-        if (gameChanged) { persistOverrideMap(kGameOverridesKey, gameOverrides_); }
+        if (gameChanged) {
+            persistOverrideMap(kGameOverridesKey, gameOverridesCorrupt_, gameOverrides_);
+        }
         if (pcChanged || gameChanged) { ++overrideRevision_; }
     }
 
@@ -160,7 +162,7 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
     void removePc(const QString& pcId) {
         if (pcId.isEmpty()) { return; }
         const bool changed = pcOverrides_.remove(pcId);
-        if (changed) { persistOverrideMap(kPcOverridesKey, pcOverrides_); }
+        if (changed) { persistOverrideMap(kPcOverridesKey, pcOverridesCorrupt_, pcOverrides_); }
         bool gameChanged = false;
         const QString prefix = pcId + QLatin1Char('\x1f');
         for (auto it = gameOverrides_.begin(); it != gameOverrides_.end();) {
@@ -171,7 +173,9 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
                 ++it;
             }
         }
-        if (gameChanged) { persistOverrideMap(kGameOverridesKey, gameOverrides_); }
+        if (gameChanged) {
+            persistOverrideMap(kGameOverridesKey, gameOverridesCorrupt_, gameOverrides_);
+        }
         if (changed || gameChanged) { ++overrideRevision_; }
     }
 
@@ -187,6 +191,32 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
     std::uint64_t overrideRevision() const noexcept { return overrideRevision_; }
 
   private:
+    struct LoadedState {
+        std::unique_ptr<QSettings> settings;
+        dish::screen::StreamQuickSettings global;
+        bool globalCorrupt = false;
+        QHash<QString, dish::screen::StreamSettingsOverride> pcOverrides;
+        bool pcCorrupt = false;
+        QHash<QString, dish::screen::StreamSettingsOverride> gameOverrides;
+        bool gameCorrupt = false;
+    };
+
+    static LoadedState loadAll(std::unique_ptr<QSettings> settings) {
+        LoadedState out;
+        out.global = readInitialGlobal(*settings, out.globalCorrupt);
+        out.pcOverrides = readOverrideMap(*settings, kPcOverridesKey, out.pcCorrupt);
+        out.gameOverrides = readOverrideMap(*settings, kGameOverridesKey, out.gameCorrupt);
+        out.settings = std::move(settings);
+        return out;
+    }
+
+    explicit StreamQuickSettingsStore(LoadedState loaded)
+        : arch::StateSource<dish::screen::StreamQuickSettings>(std::move(loaded.global)),
+          globalCorrupt_(loaded.globalCorrupt), settings_(std::move(loaded.settings)),
+          pcOverridesCorrupt_(loaded.pcCorrupt), gameOverridesCorrupt_(loaded.gameCorrupt),
+          pcOverrides_(std::move(loaded.pcOverrides)),
+          gameOverrides_(std::move(loaded.gameOverrides)) {}
+
     static QJsonObject serializeGlobal(const dish::screen::StreamQuickSettings& next) {
         QJsonObject obj;
         obj.insert(
@@ -217,12 +247,22 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
         return obj;
     }
 
-    static dish::screen::StreamQuickSettings readInitialGlobal(QSettings& settings) {
+    static dish::screen::StreamQuickSettings readInitialGlobal(QSettings& settings,
+                                                               bool& corruptOut) {
+        corruptOut = false;
         dish::screen::StreamQuickSettings s;
+        if (settings.status() != QSettings::NoError) {
+            corruptOut = true;
+            return s;
+        }
         const QByteArray raw = settings.value(QLatin1String(kSettingsKey)).toByteArray();
         if (raw.isEmpty()) { return s; }
-        const QJsonDocument doc = QJsonDocument::fromJson(raw);
-        if (!doc.isObject()) { return s; }
+        QJsonParseError err{};
+        const QJsonDocument doc = QJsonDocument::fromJson(raw, &err);
+        if (err.error != QJsonParseError::NoError || !doc.isObject()) {
+            corruptOut = true;
+            return s;
+        }
         const QJsonObject obj = doc.object();
         s.maxWidth = obj.value(QLatin1String("maxWidth")).toInt(0);
         s.maxHeight = obj.value(QLatin1String("maxHeight")).toInt(0);
@@ -358,12 +398,21 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
     }
 
     static QHash<QString, dish::screen::StreamSettingsOverride>
-    readOverrideMap(QSettings& settings, const char* settingsKey) {
+    readOverrideMap(QSettings& settings, const char* settingsKey, bool& corruptOut) {
+        corruptOut = false;
         QHash<QString, dish::screen::StreamSettingsOverride> out;
+        if (settings.status() != QSettings::NoError) {
+            corruptOut = true;
+            return out;
+        }
         const QByteArray raw = settings.value(QLatin1String(settingsKey)).toByteArray();
         if (raw.isEmpty()) { return out; }
-        const QJsonDocument doc = QJsonDocument::fromJson(raw);
-        if (!doc.isObject()) { return out; }
+        QJsonParseError err{};
+        const QJsonDocument doc = QJsonDocument::fromJson(raw, &err);
+        if (err.error != QJsonParseError::NoError || !doc.isObject()) {
+            corruptOut = true;
+            return out;
+        }
         const QJsonObject root = doc.object();
         for (auto it = root.constBegin(); it != root.constEnd(); ++it) {
             if (!it.value().isObject()) { continue; }
@@ -373,8 +422,9 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
         return out;
     }
 
-    void persistOverrideMap(const char* settingsKey,
+    void persistOverrideMap(const char* settingsKey, bool corrupt,
                             const QHash<QString, dish::screen::StreamSettingsOverride>& map) {
+        if (settings_->status() != QSettings::NoError || corrupt) { return; }
         QJsonObject root;
         for (auto it = map.constBegin(); it != map.constEnd(); ++it) {
             if (!it.value().isEmpty()) { root.insert(it.key(), serializeOverride(it.value())); }
@@ -384,7 +434,10 @@ class StreamQuickSettingsStore : public arch::StateSource<dish::screen::StreamQu
         settings_->sync();
     }
 
+    bool globalCorrupt_ = false;
     std::unique_ptr<QSettings> settings_;
+    bool pcOverridesCorrupt_ = false;
+    bool gameOverridesCorrupt_ = false;
     QHash<QString, dish::screen::StreamSettingsOverride> pcOverrides_;
     QHash<QString, dish::screen::StreamSettingsOverride> gameOverrides_;
     std::uint64_t overrideRevision_ = 0U;

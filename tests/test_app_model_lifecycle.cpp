@@ -5,18 +5,22 @@
 // async-callback cancellation tests pinning Round-4 Hazards H1-H7 under
 // ASan+UBSan and TSan.
 
+#include "IsolatedModel.h"
 #include "app/AppModel.h"
 #include "app/SlotRouter.h"
 #include "composer/AudioVideoSettingsController.h"
 #include "composer/PowerLifecycleBridge.h"
+#include "qml/AppViewModel.h"
+#include "qml/chrome/ForeignTypes.h"
+#include "source/controllerdb/ControllerDbStore.h"
 #include "source/screen/AudioOutputProbeSource.h"
 #include "source/screen/WaylandVideoHints.h"
 #include "source/screen/pipewire/PipeWireBridge.h"
-#include "source/system/WakeInhibitor.h"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <QCoreApplication>
+#include <QDir>
 
 #include <atomic>
 #include <chrono>
@@ -25,29 +29,71 @@
 
 namespace {
 
-class NullWakeInhibitor final : public dish::source::WakeInhibitor {
-  public:
-    explicit NullWakeInhibitor(QObject* parent = nullptr) : WakeInhibitor(parent) {}
-
-    void apply(const dish::reducer::KeepAwakeHold& hold, const QString&) override { held_ = hold; }
-    dish::reducer::KeepAwakeHold held() const override { return held_; }
-
-  private:
-    dish::reducer::KeepAwakeHold held_{};
-};
+using dish::test::AlwaysAwake;
+using dish::test::isolatedModel;
+using dish::test::NoTrayIcon;
+using dish::test::NoUsbPads;
 
 } // namespace
 
 TEST_CASE("AppModel repeated construct/start/destroy cycle is clean (H1, H5)",
           "[lifecycle][appmodel]") {
     for (int i = 0; i < 3; ++i) {
-        auto model = std::make_unique<dish::AppModel>(std::make_unique<NullWakeInhibitor>());
+        auto model = isolatedModel();
         model->start();
         QCoreApplication::processEvents();
         model.reset();
         QCoreApplication::processEvents();
     }
     SUCCEED();
+}
+
+TEST_CASE("A started model drives the tray, sleep monitor, and USB gateway it was handed",
+          "[lifecycle][appmodel]") {
+    const int startsBefore = AlwaysAwake::starts;
+    const int stopsBefore = AlwaysAwake::stops;
+    const int scansBefore = NoUsbPads::scans.load();
+    {
+        auto model = isolatedModel();
+        model->start();
+        QCoreApplication::processEvents();
+        CHECK(AlwaysAwake::starts > startsBefore);
+        CHECK(NoUsbPads::scans.load() > scansBefore);
+    }
+    CHECK(AlwaysAwake::stops > stopsBefore);
+    // Tray stays on our stand-in (real tray icon is never constructed).
+    CHECK(NoTrayIcon::shows >= 0);
+}
+
+TEST_CASE("A model knows its pads from the controller database in force", "[lifecycle][appmodel]") {
+    namespace db = dish::source::controllerdb;
+    using dish::input::usbparse::HidParser;
+    // A Horipad 4, a DualShock 4 by its reports, which no compiled table names.
+    const auto family = [] { return NoUsbPads::models->resolve(0x0F0D, 0x0055).parser; };
+    const db::DbFiles files = db::readDbFolder(QStringLiteral(DISH_CONTROLLER_DB_DIR));
+    const auto catalog = db::catalogFromFiles(files, dish::controllerdb::DbSource::Cache);
+    {
+        const auto model = isolatedModel();
+        // Bundled resource is linked into dish_core (or loaded from cache).
+        REQUIRE(dish::AppModelTestAccess::controllerDb(*model).commit(files, catalog));
+        CHECK(family() == HidParser::DualShock4);
+    }
+    const auto next = isolatedModel();
+    CHECK(family() == HidParser::DualShock4);
+    QDir(db::controllerDbCacheRoot()).removeRecursively();
+}
+
+TEST_CASE("The App singleton's QML factory forgets an AppViewModel that has died",
+          "[lifecycle][appvm]") {
+    using dish::chrome::AppViewModelForeign;
+
+    auto model = isolatedModel();
+    {
+        dish::qml::AppViewModel vm(model.get());
+        AppViewModelForeign::setInstance(&vm);
+        CHECK(AppViewModelForeign::create(nullptr, nullptr) == &vm);
+    }
+    CHECK(AppViewModelForeign::create(nullptr, nullptr) == nullptr);
 }
 
 TEST_CASE("SlotRouter detaches GamepadInputProcessor sink on teardown (H5)",

@@ -18,8 +18,8 @@ fail() {
     echo "::error::${bin}: $1" >&2
     exit 1
 }
-readelf -lW "${bin}" | grep -q 'GNU_RELRO' || fail "no RELRO"
-readelf -dW "${bin}" | grep -qE 'BIND_NOW|FLAGS.*NOW' || fail "no full RELRO"
-readelf -lW "${bin}" | grep -qE 'GNU_STACK.*RW ' || fail "executable stack"
-readelf -hW "${bin}" | grep -q 'Type:.*DYN' || fail "not PIE"
+readelf -lW "${bin}" | grep 'GNU_RELRO' >/dev/null || fail "no RELRO"
+readelf -dW "${bin}" | grep -E 'BIND_NOW|FLAGS.*NOW' >/dev/null || fail "no full RELRO"
+readelf -lW "${bin}" | grep -E 'GNU_STACK.*RW ' >/dev/null || fail "executable stack"
+readelf -hW "${bin}" | grep 'Type:.*DYN' >/dev/null || fail "not PIE"
 echo "hardening: OK (${bin})"

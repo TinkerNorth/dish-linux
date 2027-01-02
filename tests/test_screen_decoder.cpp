@@ -40,6 +40,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <span>
 #include <thread>
@@ -70,22 +71,67 @@ std::vector<std::uint8_t> make16x16H264IPcmFrame(std::uint8_t yVal, std::uint8_t
 
 } // namespace
 
-TEST_CASE("ScreenVideoDecoder: runtime capability probe succeeds cleanly", "[screen][decoder]") {
-    const VideoCapabilities caps = probeVideoCapabilities();
-#if defined(DISH_HAS_FFMPEG) || defined(DISH_HAS_OPENH264)
-    if (!caps.codecs.empty()) {
-        CHECK(caps.advertisedCodecs.size() == caps.codecs.size());
-        for (const auto& entry : caps.codecs) {
-            CHECK_FALSE(entry.backends.empty());
-            CHECK_FALSE(entry.wireName.empty());
-        }
+TEST_CASE("ScreenVideoDecoder: videoCapabilitiesFromOpened maps probed decoders deterministically",
+          "[screen][decoder]") {
+    SECTION("empty probe yields no offered codecs") {
+        const VideoCapabilities caps = videoCapabilitiesFromOpened(OpenedVideoDecoders{});
+        CHECK(caps.codecs.empty());
+        CHECK(caps.advertisedCodecs.empty());
+        CHECK_FALSE(caps.supports(VideoCodecId::H264));
     }
-#ifdef DISH_HAS_OPENH264
+
+    SECTION("software-only AV1 is withheld while software H.264 and HEVC stay offered without "
+            "HDR10") {
+        OpenedVideoDecoders opened;
+        opened.av1 = {{DecoderBackend::Software}, true};
+        opened.hevc = {{DecoderBackend::Software}, true};
+        opened.h264 = {{DecoderBackend::Software}, true};
+
+        const VideoCapabilities caps = videoCapabilitiesFromOpened(opened);
+        CHECK(caps.advertisedCodecs == std::vector<std::string>{"hevc", "h264"});
+        CHECK_FALSE(caps.supports(VideoCodecId::Av1));
+        CHECK(caps.supports(VideoCodecId::Hevc));
+        CHECK(caps.supports(VideoCodecId::H264));
+        CHECK_FALSE(caps.hdr10Supported(VideoCodecId::Hevc));
+        CHECK_FALSE(caps.hdr10Supported(VideoCodecId::H264));
+        for (const auto& entry : caps.codecs) { CHECK_FALSE(entry.chroma444); }
+    }
+
+    SECTION("hardware codecs preserve priority order and advertise HDR10 only for HW HEVC/AV1 "
+            "Main10") {
+        OpenedVideoDecoders opened;
+        opened.av1 = {{DecoderBackend::Vaapi, DecoderBackend::Software}, false};
+        opened.hevc = {{DecoderBackend::Vaapi, DecoderBackend::Vulkan}, true};
+        opened.h264 = {{DecoderBackend::Vaapi, DecoderBackend::Software}, true};
+
+        const VideoCapabilities caps = videoCapabilitiesFromOpened(opened);
+        CHECK(caps.advertisedCodecs == std::vector<std::string>{"av1", "hevc", "h264"});
+        REQUIRE(caps.codecs.size() == 3U);
+        CHECK(caps.codecs[0].backends ==
+              std::vector<DecoderBackend>{DecoderBackend::Vaapi, DecoderBackend::Software});
+        CHECK_FALSE(caps.hdr10Supported(VideoCodecId::Av1));
+        CHECK(caps.hdr10Supported(VideoCodecId::Hevc));
+        CHECK_FALSE(caps.hdr10Supported(VideoCodecId::H264));
+        for (const auto& entry : caps.codecs) { CHECK_FALSE(entry.chroma444); }
+
+        opened.av1.hwMain10 = true;
+        CHECK(videoCapabilitiesFromOpened(opened).hdr10Supported(VideoCodecId::Av1));
+    }
+}
+
+TEST_CASE("ScreenVideoDecoder: runtime capability probe succeeds cleanly", "[screen][decoder]") {
+    const OpenedVideoDecoders opened = probeVideoDecoders();
+    const VideoCapabilities caps = videoCapabilitiesFromOpened(opened);
+    CHECK(caps.advertisedCodecs.size() == caps.codecs.size());
+    for (const auto& entry : caps.codecs) {
+        CHECK_FALSE(entry.backends.empty());
+        CHECK_FALSE(entry.wireName.empty());
+        CHECK_FALSE(entry.chroma444);
+    }
+#if defined(DISH_HAS_FFMPEG) || defined(DISH_HAS_OPENH264)
     CHECK(caps.supports(VideoCodecId::H264));
 #endif
-#else
-    CHECK(caps.advertisedCodecs.size() == caps.codecs.size());
-#endif
+    CHECK(probeVideoCapabilities().advertisedCodecs == caps.advertisedCodecs);
     CHECK(std::string_view(gstHwFactoryName(false, GstHwBackendKind::Va)) == "vah264dec");
     CHECK(std::string_view(gstHwFactoryName(true, GstHwBackendKind::Va)) == "vahevcdec");
     CHECK(std::string_view(gstHwFactoryName(false, GstHwBackendKind::Vaapi)) == "vaapih264dec");
@@ -100,12 +146,14 @@ TEST_CASE("ScreenVideoDecoder: decodes real H.264 Annex-B I_PCM frame end-to-end
           "VideoFrameExchange",
           "[screen][decoder]") {
 #if !defined(DISH_HAS_FFMPEG) && !defined(DISH_HAS_OPENH264)
+    if (std::getenv("CI") != nullptr) { FAIL("CI build must enable FFmpeg or OpenH264"); }
     SKIP("Neither FFmpeg nor OpenH264 enabled in this build");
 #else
     const VideoCapabilities caps = probeVideoCapabilities();
     const ProbedVideoCodec* h264 = caps.find(VideoCodecId::H264);
     if (h264 == nullptr || std::find(h264->backends.begin(), h264->backends.end(),
                                      DecoderBackend::Software) == h264->backends.end()) {
+        if (std::getenv("CI") != nullptr) { FAIL("H.264 software decoder must be present in CI"); }
         SKIP("H.264 software decoder not present on this host (e.g. ffmpeg-free)");
     }
 
@@ -230,12 +278,14 @@ TEST_CASE("ScreenVideoDecoder: 16-error fallback resets behind/decode10us, bumps
           "triggers fatal failure when ladder is exhausted",
           "[screen][decoder]") {
 #if !defined(DISH_HAS_FFMPEG) && !defined(DISH_HAS_OPENH264)
+    if (std::getenv("CI") != nullptr) { FAIL("CI build must enable FFmpeg or OpenH264"); }
     SKIP("Neither FFmpeg nor OpenH264 enabled in this build");
 #else
     const VideoCapabilities caps = probeVideoCapabilities();
     const ProbedVideoCodec* h264 = caps.find(VideoCodecId::H264);
     if (h264 == nullptr || std::find(h264->backends.begin(), h264->backends.end(),
                                      DecoderBackend::Software) == h264->backends.end()) {
+        if (std::getenv("CI") != nullptr) { FAIL("H.264 software decoder must be present in CI"); }
         SKIP("H.264 software decoder not present on this host");
     }
 

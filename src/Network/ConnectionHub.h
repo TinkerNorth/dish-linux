@@ -111,7 +111,6 @@ class ConnectionHub : public QObject {
     // rebuild's three steps, each answerable on its own.
     QSet<QString> knownIds(const QHash<QString, models::RememberedWifi>& remembered) const;
     QStringList boundSlotsFor(const QString& id) const;
-    std::optional<QString> boundSlotFor(const QString& id) const;
     WifiConnection::AttachSlotRequest buildAttachRequest(const QString& slotId) const;
     std::optional<models::ConnectionSummary>
     summaryFor(const QString& id, const QHash<QString, models::RememberedWifi>& remembered,

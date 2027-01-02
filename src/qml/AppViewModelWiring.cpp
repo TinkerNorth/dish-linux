@@ -293,13 +293,30 @@ ControllersViewModel::Deps buildControllersDeps(dish::AppModel* model,
         [model]() { return model->micIndicator(); },
         [model](const QString& slotId) { return slotHardwareRoutesFor(model, slotId); },
         [model](const QString& slotId, const QString& connId) {
+            // A slot drives one destination: a satellite bind retires any standing Moonlight
+            // binding on this slot.
+            model->moonlight()->forgetBinding(slotId);
             model->hub()->bind(slotId, connId);
         },
         [model](const QString& slotId) {
+            // One verb for both destination kinds: unbinding retires any standing Moonlight
+            // binding as well as the active route.
+            model->moonlight()->forgetBinding(slotId);
             model->hub()->unbind(slotId);
             model->unbindMoonlightSlot(slotId);
         },
         [model](const QString& slotId, const QString& uuid) {
+            repository::MoonlightBinding standing;
+            standing.slotId = slotId;
+            standing.hostUuid = uuid;
+            standing.controllerType = model->moonlightBindingType(uuid, slotId);
+            for (const auto& slot : model->state().slotList) {
+                if (slot.id == slotId) {
+                    standing.padIdentity = slot.padIdentity;
+                    break;
+                }
+            }
+            model->moonlight()->rememberBinding(standing);
             model->bindMoonlightSlot(slotId, uuid);
         },
         [model](int vid, int pid, const QString& choice) {

@@ -71,6 +71,8 @@ set(DISH_TEST_SOURCES
     test_pin_repository.cpp
     test_shared_key_repository.cpp
     test_remembered_satellite_repository.cpp
+    test_privacy_and_forget.cpp
+    test_store_corruption.cpp
     test_connection_store_identity.cpp
     test_remembered_reconnect.cpp
     test_gamepad_input_processor.cpp
@@ -87,7 +89,6 @@ set(DISH_TEST_SOURCES
     test_motion_enabled_store.cpp
     test_rumble_preference_repository.cpp
     test_rumble_enabled_store.cpp
-    test_rumble_switch_controller.cpp
     test_slot_switch_carry.cpp
     test_motion_backend_status_store.cpp
     test_motion_capability_composer.cpp
@@ -96,6 +97,9 @@ set(DISH_TEST_SOURCES
     test_pairing_wire.cpp
     test_http_client_wire.cpp
     test_http_exchange.cpp
+    test_host_lookup.cpp
+    test_lan_socket.cpp
+    test_wake_on_lan_sender.cpp
     test_forget_in_flight.cpp
     test_session_open_flow.cpp
     test_custom_satellite_flow.cpp
@@ -116,6 +120,7 @@ set(DISH_TEST_SOURCES
     test_udp_opcodes.cpp
     test_session_reconcile.cpp
     test_satellite_link_state.cpp
+    test_satellite_trust.cpp
     test_connection_rows.cpp
     test_link_tier.cpp
     test_carried_pads.cpp
@@ -364,7 +369,8 @@ target_link_libraries(DishTests
         Qt6::Concurrent
         OpenSSL::Crypto
         Catch2::Catch2
-        dish_warnings)
+        dish_warnings
+        dish_strict)
 
 # The input-path bench's pure helpers, tested here because they decide what the bench reports.
 target_include_directories(DishTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../tools/bench)
@@ -403,37 +409,29 @@ target_compile_definitions(DishTests PRIVATE
 # The `release_translations` dependency is wired from the TOP-LEVEL CMakeLists:
 # that target does not exist until this directory scope is finalized.
 
-# SKIP_RETURN_CODE 4 is Catch2's contract: a test case that calls SKIP() exits 4,
-# and without telling CTest what that means, every skip is reported as a failure.
-# The keyring round-trip is the case that needs it — it exercises a real
-# org.freedesktop.secrets and skips where none answers, which is every CI runner
-# and every headless box, so treating its skip as a failure made the whole suite
-# red anywhere without a desktop keyring.
-#
 # When DISH_TEST_SHARDS > 0, register DishTests as N Catch2 shards instead of
-# one CTest entry per TEST_CASE: every test case still runs (Catch2 partitions
-# the full suite deterministically across shards 0..N-1), while avoiding
-# thousands of repeated process/Qt/ASan/LSan/gcov startups. SKIP_RETURN_CODE 4
-# is omitted in sharded mode because Catch2 exits 0 when passing tests share a
-# shard with a skipped test, whereas exit code 4 in a multi-test shard would
-# also match 4 failing tests.
+# one CTest entry per TEST_CASE. Catch2 partitions the sorted list of cases
+# across shards 0..N-1 ONLY when every shard uses the same order (`--order lex`);
+# under Catch2's default random order each process picks a different seed, so
+# shards overlap and ~1/3 of the suite runs in none of them. Python3 is required
+# here so `DishTests.shards_run_every_case_once` verifies every single case runs
+# in exactly one shard.
 set(DISH_TEST_SHARDS "0" CACHE STRING
     "When > 0, register DishTests in CTest as N Catch2 shards instead of one entry per TEST_CASE")
 if(DISH_TEST_SHARDS GREATER 0)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
     math(EXPR _dish_last_shard "${DISH_TEST_SHARDS} - 1")
     foreach(_shard RANGE 0 ${_dish_last_shard})
-        set(_shard_home "${CMAKE_CURRENT_BINARY_DIR}/shard-home-${_shard}")
-        file(MAKE_DIRECTORY
-            "${_shard_home}/config"
-            "${_shard_home}/data"
-            "${_shard_home}/state"
-            "${_shard_home}/cache")
         add_test(NAME "DishTests.shard_${_shard}"
-            COMMAND DishTests --shard-count ${DISH_TEST_SHARDS} --shard-index ${_shard})
-        set_tests_properties("DishTests.shard_${_shard}" PROPERTIES
-            ENVIRONMENT
-                "HOME=${_shard_home};XDG_CONFIG_HOME=${_shard_home}/config;XDG_DATA_HOME=${_shard_home}/data;XDG_STATE_HOME=${_shard_home}/state;XDG_CACHE_HOME=${_shard_home}/cache")
+            COMMAND DishTests --order lex --shard-count ${DISH_TEST_SHARDS} --shard-index ${_shard})
     endforeach()
+    add_test(NAME DishTests.shards_run_every_case_once
+        COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/check-test-shards.py
+            ${CMAKE_CTEST_COMMAND} ${CMAKE_BINARY_DIR})
+    add_test(NAME CheckTestShardsUnit
+        COMMAND ${Python3_EXECUTABLE} -I -m unittest discover
+            -s ${CMAKE_SOURCE_DIR}/scripts -p check_test_shards_test.py
+            -t ${CMAKE_SOURCE_DIR}/scripts)
 else()
     catch_discover_tests(DishTests PROPERTIES SKIP_RETURN_CODE 4)
 endif()
@@ -450,7 +448,8 @@ if(NOT DISH_LOCK_STATS)
         PRIVATE
             Catch2::Catch2WithMain
             Threads::Threads
-            dish_warnings)
+            dish_warnings
+            dish_strict)
     catch_discover_tests(DishTrackedMutexStatsTests TEST_PREFIX "lockstats/")
     # ctest lists it beside DishTests, and the sanitizer lanes build DishTests
     # alone; an unbuilt twin would read as a failing test.
@@ -470,7 +469,8 @@ if(DISH_LOCK_STATS)
             dish_app_qml
             Qt6::Network
             Catch2::Catch2
-            dish_warnings)
+            dish_warnings
+            dish_strict)
     catch_discover_tests(DishLockLawTests PROPERTIES SKIP_RETURN_CODE 4)
 endif()
 
@@ -490,7 +490,8 @@ if(DISH_SANITIZER STREQUAL "" AND NOT DISH_LOCK_STATS)
             dish_app_qml
             OpenSSL::Crypto
             Catch2::Catch2WithMain
-            dish_warnings)
+            dish_warnings
+            dish_strict)
     catch_discover_tests(DishAllocLawTests TEST_PREFIX "alloclaws/")
     add_dependencies(DishTests DishAllocLawTests)
 
@@ -521,7 +522,8 @@ if(DISH_SANITIZER STREQUAL "" AND NOT DISH_LOCK_STATS)
                 Qt6::QuickControls2
                 Qt6::QuickTest
                 Qt6::Svg
-                dish_warnings)
+                dish_warnings
+                dish_strict)
         add_test(NAME DishQmlFlowTests
             COMMAND DishQmlFlowTests -v1 -input "${CMAKE_CURRENT_SOURCE_DIR}/qml")
         set_tests_properties(DishQmlFlowTests PROPERTIES
@@ -555,7 +557,8 @@ target_link_libraries(DishCoreTests
     PRIVATE
         dish_pure_core
         Catch2::Catch2WithMain
-        dish_warnings)
+        dish_warnings
+        dish_strict)
 catch_discover_tests(DishCoreTests TEST_PREFIX "core/")
 add_dependencies(DishTests DishCoreTests)
 
@@ -565,6 +568,17 @@ if(Python3_FOUND)
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/test_check_architecture.py)
     add_test(NAME ArchitectureGuards
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/check-architecture.py)
+    add_test(NAME NetworkImportsAuditUnit
+        COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/check_network_imports_test.py)
+    add_test(NAME DishTests.network_imports_audited
+        COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/check-network-imports.py
+            $<TARGET_FILE:DishTests>)
+    if(NOT DISH_TEST_SHARDS GREATER 0)
+        add_test(NAME CheckTestShardsUnit
+            COMMAND ${Python3_EXECUTABLE} -I -m unittest discover
+                -s ${CMAKE_SOURCE_DIR}/scripts -p check_test_shards_test.py
+                -t ${CMAKE_SOURCE_DIR}/scripts)
+    endif()
 endif()
 
 # Live Satellite E2E target (ERR-UX-13): runs via scripts/e2e_local.sh when
@@ -576,7 +590,42 @@ target_link_libraries(DishLiveSatelliteE2ETests
     PRIVATE
         dish_app_qml
         Catch2::Catch2
-        dish_warnings)
+        dish_warnings
+        dish_strict)
 add_test(NAME DishLiveSatelliteE2ETests COMMAND DishLiveSatelliteE2ETests)
 set_tests_properties(DishLiveSatelliteE2ETests PROPERTIES SKIP_RETURN_CODE 4)
 add_dependencies(DishTests DishLiveSatelliteE2ETests)
+
+# Every executable declared here or in a folder below, so a new one cannot run on the settings of
+# whoever starts it (HermeticProcess.cpp), open their controllers (HermeticPads.cpp), or reach a
+# host on their network (HermeticNetwork.cpp). ENABLE_EXPORTS puts the visibility("default")
+# interpositions into the dynamic symbol table so shared libraries (Qt6Network, SDL2) resolve
+# through them too. Runs deferred once every subdirectory has declared its targets.
+set(_dish_tests_root "${CMAKE_CURRENT_SOURCE_DIR}")
+function(dish_isolate_tests folder)
+    # Two without any network code, and the harness for the live satellite its environment names.
+    set(no_network_guard DishCoreTests DishTrackedMutexStatsTests DishLiveSatelliteE2ETests)
+    get_property(targets DIRECTORY ${folder} PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(target IN LISTS targets)
+        get_target_property(type ${target} TYPE)
+        if(NOT type STREQUAL "EXECUTABLE")
+            continue()
+        endif()
+        target_sources(${target} PRIVATE
+            "${_dish_tests_root}/HermeticProcess.cpp"
+            "${_dish_tests_root}/HermeticPads.cpp")
+        target_link_libraries(${target} PRIVATE ${CMAKE_DL_LIBS})
+        set_target_properties(${target} PROPERTIES ENABLE_EXPORTS ON)
+        if(NOT target IN_LIST no_network_guard)
+            target_sources(${target} PRIVATE "${_dish_tests_root}/HermeticNetwork.cpp")
+        endif()
+    endforeach()
+    get_property(folders DIRECTORY ${folder} PROPERTY SUBDIRECTORIES)
+    foreach(below IN LISTS folders)
+        dish_isolate_tests(${below})
+    endforeach()
+endfunction()
+cmake_language(DEFER CALL dish_isolate_tests ${CMAKE_CURRENT_SOURCE_DIR})
+
+# Holds the rule above to its word.
+add_subdirectory(isolation)

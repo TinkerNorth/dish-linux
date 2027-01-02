@@ -78,8 +78,6 @@ struct ItemWithAFollower {
 // moment, between that look and the turn given back, at which no real thread can be made to arrive.
 class RingWithALateArrival {
   public:
-    static constexpr std::size_t kCapacity = 8;
-
     template <typename Fill> bool push(Fill&& fill) {
         fill(items_.emplace_back());
         return true;
@@ -126,12 +124,13 @@ TEST_CASE("an item left after the last look and before the turn is given back is
 TEST_CASE("an item whose writer is held up halfway keeps nobody waiting", "[turn-queue]") {
     Queue queue;
     std::vector<int> out;
-    REQUIRE(queue.leave([&](int& item) {
+    const bool left = queue.leave([&](int& item) {
         CHECK(queue.leave(writing(2)));
         CHECK(queue.takeTurn(kNoLimit, into(out)));
         CHECK(out.empty());
         item = 1;
-    }));
+    });
+    REQUIRE(left);
     CHECK(queue.takeTurn(kNoLimit, into(out)));
     CHECK(out == std::vector<int>{1, 2});
 }
@@ -198,7 +197,7 @@ TEST_CASE("a change has the ring to itself, and what is left meanwhile is taken 
     Queue queue;
     std::vector<int> out;
     REQUIRE(queue.leave(writing(1)));
-    CHECK(queue.alone(
+    const bool drained = queue.alone(
         [&](auto& ring) {
             CHECK(queue.leave(writing(2)));
             CHECK(queue.takeTurn(kNoLimit, into(out)));
@@ -206,7 +205,8 @@ TEST_CASE("a change has the ring to itself, and what is left meanwhile is taken 
             CHECK(ring.consume(into(out)));
             CHECK(out == std::vector<int>{1});
         },
-        kNoLimit, into(out)));
+        kNoLimit, into(out));
+    CHECK(drained);
     CHECK(out == std::vector<int>{1, 2});
 }
 
@@ -214,11 +214,12 @@ TEST_CASE("a change enforces the trailing drain bound and reports remaining item
           "[turn-queue]") {
     Queue queue;
     std::vector<int> out;
-    CHECK_FALSE(queue.alone(
+    const bool drained = queue.alone(
         [&](auto&) {
             for (int i = 1; i <= 5; ++i) { CHECK(queue.leave(writing(i))); }
         },
-        3, into(out)));
+        3, into(out));
+    CHECK_FALSE(drained);
     CHECK(out == std::vector<int>{1, 2, 3});
     CHECK(queue.takeTurn(kNoLimit, into(out)));
     CHECK(out == std::vector<int>{1, 2, 3, 4, 5});

@@ -24,6 +24,10 @@
 #include <optional>
 #include <vector>
 
+namespace dish::composer {
+class PowerLifecycleBridge;
+} // namespace dish::composer
+
 namespace dish::net {
 class WifiConnectionManager;
 } // namespace dish::net
@@ -50,31 +54,40 @@ QString customAddressErrorText(net::CustomAddressError error, bool emptyHasMessa
 
 QVariantList projectMoonlightHosts(const std::vector<composer::ConnectionRow>& satRows,
                                    const QList<models::DiscoveredServer>& satDiscovered,
-                                   const QList<source::moon::MoonlightRow>& moonRows,
-                                   const std::function<bool(const QString&)>& hasPersistedPairing);
+                                   const QList<source::moon::MoonlightRow>& moonRows);
 
-QVariantList
-projectDiscoveredServers(const std::vector<composer::ConnectionRow>& satRows,
-                         const QList<models::DiscoveredServer>& discovered,
-                         const std::function<bool(const QString&)>& hasPersistedPairing);
+QVariantList projectDiscoveredServers(
+    const QList<models::DiscoveredServer>& discovered, const QSet<QString>& pairedRowIds,
+    const std::vector<composer::ConnectionRow>& rememberedUnpaired = {},
+    const QSet<QString>& pairingIds = {}, const QSet<QString>& rememberedIds = {});
+
+struct PartitionedSatelliteRows {
+    std::vector<composer::ConnectionRow> paired;
+    std::vector<composer::ConnectionRow> unpaired;
+    QSet<QString> pairedIds;
+};
+
+PartitionedSatelliteRows partitionSatelliteRows(const std::vector<composer::ConnectionRow>& rows);
+
+QVariantList projectDiscoveredServersFor(const std::vector<composer::ConnectionRow>& allRows,
+                                         const net::WifiConnectionManager* wifi);
 
 QVariantMap projectConnectionDetail(const QString& connectionId,
                                     const std::optional<composer::ConnectionRow>& summary,
                                     const net::WifiConnectionManager* wifi,
                                     const source::moon::MoonlightManager* moonlight,
-                                    const std::function<int(const QString&)>& hostBoundSlotCount);
+                                    const std::function<int(const QString&)>& hostBoundSlotCount,
+                                    const composer::PowerLifecycleBridge* power = nullptr);
 
 QVariantList
 projectLiveSessionEntries(const std::vector<composer::ConnectionRow>& satRows,
                           const QList<source::moon::MoonlightRow>& moonRows,
                           const std::function<int(const QString&)>& hostBoundSlotCount);
 
-QVariantList
-projectSavedConnectionCards(const ConnectionListModel& connectionModel,
-                            const std::function<bool(const QString&)>& hasPersistedPairing,
-                            const QList<source::moon::MoonlightRow>& moonRows,
-                            const std::function<int(const QString&)>& hostBoundSlotCount,
-                            bool availableOnly);
+QVariantList projectSavedConnectionCards(
+    const ConnectionListModel& connectionModel, const QList<source::moon::MoonlightRow>& moonRows,
+    const std::function<int(const QString&)>& hostBoundSlotCount, bool availableOnly,
+    const composer::PowerLifecycleBridge* power = nullptr);
 
 QVariantList projectMoonlightApps(const source::moon::MoonlightManager* moonlight,
                                   const QString& uuid);
@@ -91,7 +104,6 @@ struct ReadyPcSummary {
 };
 
 ReadyPcSummary summarizeReadyPcs(const std::vector<composer::ConnectionRow>& satRows,
-                                 const std::function<bool(const QString&)>& hasPersistedPairing,
                                  const QList<source::moon::MoonlightRow>& moonRows);
 
 QVariantMap projectMoonlightPairing(const source::moon::MoonlightManager* moonlight);

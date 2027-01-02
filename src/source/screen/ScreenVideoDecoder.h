@@ -130,8 +130,25 @@ struct VideoCapabilities {
     }
 };
 
+struct OpenedVideoCodec {
+    std::vector<DecoderBackend> backends; // Ordered highest-priority first
+    bool hwMain10 = false;
+};
+
+struct OpenedVideoDecoders {
+    OpenedVideoCodec av1;
+    OpenedVideoCodec hevc;
+    OpenedVideoCodec h264;
+};
+
 // Runtime-probes available LGPL hardware and software video decoders by opening
-// actual codec contexts. Never advertises an unopenable codec.
+// actual codec contexts, reporting what opened without applying offer policy.
+OpenedVideoDecoders probeVideoDecoders();
+
+// Pure mapping from probed decoders to the capabilities offered in viewer.video[].
+VideoCapabilities videoCapabilitiesFromOpened(const OpenedVideoDecoders& opened);
+
+// Convenience composition: probes decoders and maps them to viewer capabilities.
 VideoCapabilities probeVideoCapabilities();
 
 // Parses "hevc" / "h265" / "h264" / "avc" into VideoCodecId.

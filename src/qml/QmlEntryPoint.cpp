@@ -238,7 +238,6 @@ int runQmlApp(dish::AppModel& model, const QmlLaunchOptions& options) {
     const auto resetAppHooks = makeScopedExit([&appVm]() {
         appVm.setThemeAppliedSink({});
         appVm.setExternalOpenSink({});
-        dish::chrome::AppViewModelForeign::setInstance(nullptr);
     });
     tokensBridge.setUiScaleOverride(appVm.uiScale());
     QObject::connect(

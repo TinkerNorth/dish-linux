@@ -4,11 +4,13 @@
 #include "source/moonlight/MoonlightRtspClient.h"
 
 #include "source/moonlight/MoonlightLog.h"
+#include "source/net/LanSocket.h"
 
 #include <QMetaObject>
 #include <QTcpSocket>
 #include <QTimer>
 
+#include <algorithm>
 #include <utility>
 
 namespace dish::source::moon {
@@ -33,13 +35,11 @@ int headEnd(const QByteArray& buffer) {
 
 } // namespace
 
-MoonlightRtspClient::MoonlightRtspClient(QObject* parent)
-    : QObject(parent), timeout_(new QTimer(this)) {
+MoonlightRtspClient::MoonlightRtspClient(QObject* parent, int requestTimeoutMs)
+    : QObject(parent), timeout_(new QTimer(this)),
+      requestTimeoutMs_(std::max(0, requestTimeoutMs)) {
     timeout_->setSingleShot(true);
-    QObject::connect(timeout_, &QTimer::timeout, this, [this] {
-        qCWarning(lcMoon) << "rtsp" << stage_ << "timed out after" << kRequestTimeoutMs << "ms";
-        finish(std::nullopt);
-    });
+    QObject::connect(timeout_, &QTimer::timeout, this, &MoonlightRtspClient::onTimeout);
 }
 
 MoonlightRtspClient::~MoonlightRtspClient() { dropSocket(); }
@@ -95,7 +95,7 @@ void MoonlightRtspClient::request(const QString& text, ResponseCb cb) {
     outgoing_ = text.toUtf8();
     pending_ = std::move(cb);
 
-    socket_ = new QTcpSocket(this);
+    socket_ = net::lanSocket<QTcpSocket>(this);
     QObject::connect(socket_, &QTcpSocket::connected, this, &MoonlightRtspClient::onConnected);
     QObject::connect(socket_, &QTcpSocket::readyRead, this, &MoonlightRtspClient::onReadyRead);
     QObject::connect(socket_, &QTcpSocket::disconnected, this,
@@ -110,7 +110,7 @@ void MoonlightRtspClient::request(const QString& text, ResponseCb cb) {
             finish(std::nullopt);
             emit transportError();
         });
-    timeout_->start(kRequestTimeoutMs);
+    timeout_->start(requestTimeoutMs_);
     socket_->connectToHost(address_, static_cast<quint16>(port_));
 }
 
@@ -119,17 +119,58 @@ void MoonlightRtspClient::onConnected() {
     if (socket_ != nullptr) { socket_->write(outgoing_); }
 }
 
+bool MoonlightRtspClient::drainBounded() {
+    if (socket_ == nullptr) { return true; }
+    constexpr auto kMaxBytes = static_cast<qsizetype>(kMaxResponseBytes);
+    while (socket_->bytesAvailable() > 0) {
+        const qsizetype budget = (kMaxBytes + 1) - buffer_.size();
+        if (budget <= 0) {
+            qCWarning(lcMoon) << "rtsp" << stage_ << "exceeded maximum response size of"
+                              << kMaxBytes << "bytes";
+            buffer_.clear();
+            buffer_.squeeze();
+            finish(std::nullopt);
+            return false;
+        }
+        const QByteArray chunk = socket_->read(budget);
+        if (chunk.isEmpty()) { break; }
+        buffer_.append(chunk);
+        if (buffer_.size() > kMaxBytes) {
+            qCWarning(lcMoon) << "rtsp" << stage_ << "exceeded maximum response size of"
+                              << kMaxBytes << "bytes";
+            buffer_.clear();
+            buffer_.squeeze();
+            finish(std::nullopt);
+            return false;
+        }
+    }
+    return true;
+}
+
 void MoonlightRtspClient::onReadyRead() {
-    if (socket_ == nullptr) { return; }
-    buffer_.append(socket_->readAll());
+    if (!drainBounded()) { return; }
     tryComplete(false);
 }
 
 void MoonlightRtspClient::onDisconnected() {
-    if (socket_ != nullptr) { buffer_.append(socket_->readAll()); }
+    if (!drainBounded()) { return; }
     // The host hangs up once it has answered, so end-of-stream is a framing
     // signal and not by itself a failure.
     tryComplete(true);
+}
+
+void MoonlightRtspClient::onTimeout() {
+    if (!pending_) { return; }
+    // If a complete response is already waiting in the socket buffer at deadline zero, accept it
+    // rather than discarding an answer that arrived on time.
+    if (socket_ != nullptr) {
+        if (!drainBounded()) { return; }
+        const bool atEof = socket_->state() == QAbstractSocket::UnconnectedState;
+        tryComplete(atEof);
+        if (!pending_) { return; }
+    }
+    qCWarning(lcMoon) << "rtsp" << stage_ << "timed out after" << requestTimeoutMs_ << "ms";
+    finish(std::nullopt);
 }
 
 void MoonlightRtspClient::tryComplete(bool atEof) {
@@ -153,7 +194,13 @@ void MoonlightRtspClient::tryComplete(bool atEof) {
     const auto declared = moonrtsp::contentLength(*head);
     if (declared) {
         const int have = static_cast<int>(buffer_.size()) - bodyAt;
-        if (have < *declared && !atEof) { return; }
+        if (have < *declared) {
+            if (!atEof) { return; }
+            qCWarning(lcMoon) << "rtsp" << stage_ << "closed with truncated body (" << have << "of"
+                              << *declared << "bytes)";
+            finish(std::nullopt);
+            return;
+        }
     } else if (!atEof) {
         // No Content-length: the DESCRIBE shape. The close is the frame, so
         // wait for it rather than truncating the payload.
@@ -165,6 +212,7 @@ void MoonlightRtspClient::tryComplete(bool atEof) {
 
 void MoonlightRtspClient::finish(const std::optional<moonrtsp::Response>& response) {
     timeout_->stop();
+    dropSocket();
     if (!pending_) { return; }
     ResponseCb cb = std::move(pending_);
     pending_ = nullptr;

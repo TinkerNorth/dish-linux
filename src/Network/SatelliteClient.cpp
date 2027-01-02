@@ -54,7 +54,12 @@ SatelliteClient::SatelliteClient() = default;
 SatelliteClient::SatelliteClient(SatelliteSender::SendDatagram sendDatagram)
     : sender_(wireCounters_, std::move(sendDatagram)) {}
 
-SatelliteClient::~SatelliteClient() { closeSocket(); }
+SatelliteClient::~SatelliteClient() {
+    closeSocket();
+    // Wipe the receive-side session material only on destruction, not inside closeSocket():
+    // openSocket() calls closeSocket() and preserves session material across socket opens.
+    material_.clear();
+}
 
 bool SatelliteClient::openSocket(const std::string& ip, int port) {
     const bool portIsUsable = port >= kLowestPort && port <= kHighestPort;
@@ -144,6 +149,15 @@ void SatelliteClient::setConnectionParams(const std::array<std::uint8_t, 4>& tok
         drainLatencySamplesLocked();
         latencyWindow_.reset();
     }
+}
+
+bool SatelliteClient::matchesActiveSessionKey(const std::array<std::uint8_t, 32>& key) const {
+    std::lock_guard<thread::TrackedMutex> lock(materialMtx_);
+    if (materialSeq_.generation() == 0U) { return false; }
+    Material cur = material_.load();
+    const bool same = sodium_memcmp(cur.key.data(), key.data(), cur.key.size()) == 0;
+    sodium_memzero(&cur, sizeof(cur));
+    return same;
 }
 
 SatelliteClient::InputFrame

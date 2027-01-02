@@ -6,6 +6,7 @@
 #include "repository/AppSettings.h"
 #include "repository/SettingsKeys.h"
 
+#include <QDebug>
 #include <QJsonArray>
 #include <QJsonDocument>
 
@@ -78,11 +79,16 @@ std::optional<MoonlightBinding> MoonlightBinding::fromJson(const QJsonObject& ob
 MoonlightHostRepository::MoonlightHostRepository(std::shared_ptr<QSettings> settings)
     : settings_(settings ? std::move(settings) : repository::makeSettings()) {}
 
-QHash<QString, MoonlightHost> MoonlightHostRepository::load() const {
+std::optional<QHash<QString, MoonlightHost>> MoonlightHostRepository::load() const {
+    if (settings_->status() != QSettings::NoError) { return std::nullopt; }
     QHash<QString, MoonlightHost> hosts;
     const auto raw = settings_->value(QLatin1String(keys::kMoonlightHostListKey)).toByteArray();
     if (raw.isEmpty()) { return hosts; }
-    const auto doc = QJsonDocument::fromJson(raw);
+    QJsonParseError err{};
+    const auto doc = QJsonDocument::fromJson(raw, &err);
+    if (err.error != QJsonParseError::NoError || (!doc.isObject() && !doc.isArray())) {
+        return std::nullopt;
+    }
     // A JSON object keyed by storage key; the array form is the legacy shape a
     // pre-release build wrote, still read so an in-place upgrade keeps rows.
     if (doc.isObject()) {
@@ -121,9 +127,14 @@ void MoonlightHostRepository::upsert(const MoonlightHost& host) {
     if (host.uuid.isEmpty()) { return; }
     std::lock_guard<std::mutex> lock(mutex_);
     auto hosts = load();
-    const auto it = hosts.constFind(host.uuid);
-    if (it == hosts.constEnd()) {
-        hosts.insert(host.uuid, host);
+    if (!hosts.has_value()) {
+        qWarning() << "MoonlightHostRepository: refusing to overwrite unreadable"
+                   << keys::kMoonlightHostListKey;
+        return;
+    }
+    const auto it = hosts->constFind(host.uuid);
+    if (it == hosts->constEnd()) {
+        hosts->insert(host.uuid, host);
     } else {
         MoonlightHost merged = host;
         // A re-discovery carries no pairing anchor or picks; keep the stored
@@ -136,40 +147,52 @@ void MoonlightHostRepository::upsert(const MoonlightHost& host) {
         if (merged.name.isEmpty()) { merged.name = it->name; }
         if (merged.macAddress.isEmpty()) { merged.macAddress = it->macAddress; }
         if (merged.vendor.isEmpty()) { merged.vendor = it->vendor; }
-        hosts.insert(host.uuid, merged);
+        hosts->insert(host.uuid, merged);
     }
-    store(hosts);
+    store(*hosts);
 }
 
 std::optional<MoonlightHost> MoonlightHostRepository::get(const QString& uuid) const {
     std::lock_guard<std::mutex> lock(mutex_);
     const auto hosts = load();
-    const auto it = hosts.constFind(uuid);
-    if (it == hosts.constEnd()) { return std::nullopt; }
+    if (!hosts.has_value()) { return std::nullopt; }
+    const auto it = hosts->constFind(uuid);
+    if (it == hosts->constEnd()) { return std::nullopt; }
     return *it;
 }
 
 std::vector<MoonlightHost> MoonlightHostRepository::all() const {
     std::lock_guard<std::mutex> lock(mutex_);
     const auto hosts = load();
+    if (!hosts.has_value()) { return {}; }
     std::vector<MoonlightHost> out;
-    out.reserve(static_cast<std::size_t>(hosts.size()));
-    for (const auto& host : hosts) { out.push_back(host); }
+    out.reserve(static_cast<std::size_t>(hosts->size()));
+    for (const auto& host : *hosts) { out.push_back(host); }
     return out;
 }
 
 void MoonlightHostRepository::put(const QString& uuid, const MoonlightHost& host) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto hosts = load();
-    hosts.insert(uuid, host); // storage key authoritative, value stored verbatim
-    store(hosts);
+    if (!hosts.has_value()) {
+        qWarning() << "MoonlightHostRepository: refusing to overwrite unreadable"
+                   << keys::kMoonlightHostListKey;
+        return;
+    }
+    hosts->insert(uuid, host); // storage key authoritative, value stored verbatim
+    store(*hosts);
 }
 
 void MoonlightHostRepository::remove(const QString& uuid) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto hosts = load();
-    hosts.remove(uuid);
-    store(hosts);
+    if (!hosts.has_value()) {
+        qWarning() << "MoonlightHostRepository: refusing to overwrite unreadable"
+                   << keys::kMoonlightHostListKey;
+        return;
+    }
+    hosts->remove(uuid);
+    store(*hosts);
 }
 
 void MoonlightHostRepository::clear() {
@@ -178,12 +201,14 @@ void MoonlightHostRepository::clear() {
     settings_->sync();
 }
 
-std::vector<MoonlightBinding> MoonlightHostRepository::loadBindings() const {
+std::optional<std::vector<MoonlightBinding>> MoonlightHostRepository::loadBindings() const {
+    if (settings_->status() != QSettings::NoError) { return std::nullopt; }
     std::vector<MoonlightBinding> out;
     const auto raw = settings_->value(QLatin1String(keys::kMoonlightBindingListKey)).toByteArray();
     if (raw.isEmpty()) { return out; }
-    const auto doc = QJsonDocument::fromJson(raw);
-    if (!doc.isArray()) { return out; }
+    QJsonParseError err{};
+    const auto doc = QJsonDocument::fromJson(raw, &err);
+    if (err.error != QJsonParseError::NoError || !doc.isArray()) { return std::nullopt; }
     for (const auto& entry : doc.array()) {
         if (auto binding = MoonlightBinding::fromJson(entry.toObject())) {
             out.push_back(std::move(*binding));
@@ -202,48 +227,75 @@ void MoonlightHostRepository::storeBindings(const std::vector<MoonlightBinding>&
 
 std::vector<MoonlightBinding> MoonlightHostRepository::bindings() const {
     std::lock_guard<std::mutex> lock(mutex_);
-    return loadBindings();
+    const auto list = loadBindings();
+    return list.value_or(std::vector<MoonlightBinding>{});
 }
 
 std::optional<MoonlightBinding> MoonlightHostRepository::binding(const QString& slotId) const {
     std::lock_guard<std::mutex> lock(mutex_);
-    for (const auto& binding : loadBindings()) {
+    const auto list = loadBindings();
+    if (!list.has_value()) { return std::nullopt; }
+    for (const auto& binding : *list) {
         if (binding.slotId == slotId) { return binding; }
     }
     return std::nullopt;
+}
+
+void MoonlightHostRepository::dropPadNumbers() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto list = loadBindings();
+    if (!list.has_value()) { return; }
+    bool changed = false;
+    for (std::size_t i = 0; i < list->size(); ++i) {
+        if (!(*list)[i].padIdentity.isEmpty()) {
+            const QString key = QStringLiteral("saved:%1").arg(i);
+            if ((*list)[i].slotId != key) {
+                (*list)[i].slotId = key;
+                changed = true;
+            }
+        }
+    }
+    if (changed) { storeBindings(*list); }
 }
 
 void MoonlightHostRepository::rememberBinding(const MoonlightBinding& binding) {
     if (!binding.isValid()) { return; }
     std::lock_guard<std::mutex> lock(mutex_);
     auto list = loadBindings();
-    const auto held = std::find_if(list.begin(), list.end(), [&binding](const MoonlightBinding& b) {
-        return b.slotId == binding.slotId;
-    });
-    if (held == list.end()) {
-        list.push_back(binding);
+    if (!list.has_value()) {
+        qWarning() << "MoonlightHostRepository: refusing to overwrite unreadable"
+                   << keys::kMoonlightBindingListKey;
+        return;
+    }
+    const auto held =
+        std::find_if(list->begin(), list->end(),
+                     [&binding](const MoonlightBinding& b) { return b.slotId == binding.slotId; });
+    if (held == list->end()) {
+        list->push_back(binding);
     } else {
         *held = binding;
     }
-    storeBindings(list);
+    storeBindings(*list);
 }
 
 void MoonlightHostRepository::forgetBinding(const QString& slotId) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto list = loadBindings();
-    list.erase(std::remove_if(list.begin(), list.end(),
-                              [&slotId](const MoonlightBinding& b) { return b.slotId == slotId; }),
-               list.end());
-    storeBindings(list);
+    if (!list.has_value()) { return; }
+    list->erase(std::remove_if(list->begin(), list->end(),
+                               [&slotId](const MoonlightBinding& b) { return b.slotId == slotId; }),
+                list->end());
+    storeBindings(*list);
 }
 
 void MoonlightHostRepository::forgetBindingsForHost(const QString& uuid) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto list = loadBindings();
-    list.erase(std::remove_if(list.begin(), list.end(),
-                              [&uuid](const MoonlightBinding& b) { return b.hostUuid == uuid; }),
-               list.end());
-    storeBindings(list);
+    if (!list.has_value()) { return; }
+    list->erase(std::remove_if(list->begin(), list->end(),
+                               [&uuid](const MoonlightBinding& b) { return b.hostUuid == uuid; }),
+                list->end());
+    storeBindings(*list);
 }
 
 } // namespace dish::repository

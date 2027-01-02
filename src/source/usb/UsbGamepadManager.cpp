@@ -818,6 +818,11 @@ bool UsbGamepadManager::applyMicMuteLed(const DirectTarget& target, std::uint8_t
     return true;
 }
 
+void UsbGamepadManager::stopMotors(const DirectTarget& target, bool releaseTriggers) {
+    if (target.worker == nullptr) { return; }
+    target.worker->stopMotors(releaseTriggers);
+}
+
 bool UsbGamepadManager::setPadMicMuted(const reducer::DirectPadKey& pad, bool muted) {
     const auto target = directTarget(pad);
     if (!target.has_value() || gateway_ == nullptr) { return false; }

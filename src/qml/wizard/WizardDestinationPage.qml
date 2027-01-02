@@ -241,12 +241,12 @@ ColumnLayout {
             required property string label
             required property string ip
             required property string chip
+            required property string trust
             required property string dotColor
             required property string tier
             required property string compat
 
-            readonly property bool needsPin: rememberedRow.chip === "needsPairing"
-                                             || rememberedRow.chip === "found"
+            readonly property bool needsPin: rememberedRow.trust !== "paired"
 
             width: rememberedList.width
             selected: page.draft.hostId === rememberedRow.connectionId
@@ -290,9 +290,12 @@ ColumnLayout {
             title: foundRow.modelData.name
             subtitle: page.rowSubText(foundRow.modelData.ip, foundRow.modelData.source,
                                       foundRow.modelData.id)
-            dotToken: "warning"
-            chipText: qsTr("Needs pairing, PIN")
-            chipTone: Kit.CapabilityChip.Warn
+            dotToken: foundRow.modelData.discovered === false ? "muted" : "warning"
+            chipText: foundRow.modelData.discovered === false
+                      ? qsTranslate("ConnectionsPage", "Offline")
+                      : qsTr("Needs pairing, PIN")
+            chipTone: foundRow.modelData.discovered === false
+                      ? Kit.CapabilityChip.Neutral : Kit.CapabilityChip.Warn
 
             onPicked: page.pick(foundRow.modelData.id, foundRow.modelData.name, true)
 

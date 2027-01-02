@@ -3,6 +3,8 @@
 
 #include "source/http/HttpExchange.h"
 
+#include "source/net/LanSocket.h"
+
 #include <QMetaObject>
 #include <QObject>
 #include <QSslCertificate>
@@ -66,8 +68,8 @@ Exchange::Exchange(HttpRequest request, PeerCheck peerCheck, HttpDone done, QObj
     : QObject(owner), request_(std::move(request)),
       maxResponseBytes_(request_.maxResponseBytes > 0U ? request_.maxResponseBytes
                                                        : kDefaultMaxResponseBytes),
-      peerCheck_(std::move(peerCheck)), done_(std::move(done)), socket_(new QSslSocket(this)),
-      deadline_(new QTimer(this)) {
+      peerCheck_(std::move(peerCheck)), done_(std::move(done)),
+      socket_(source::net::lanSocket<QSslSocket>(this)), deadline_(new QTimer(this)) {
     deadline_->setSingleShot(true);
     QObject::connect(deadline_, &QTimer::timeout, this, &Exchange::onDeadline);
     QObject::connect(socket_, &QSslSocket::readyRead, this, &Exchange::onReadyRead);

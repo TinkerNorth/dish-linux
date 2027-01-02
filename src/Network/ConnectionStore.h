@@ -54,7 +54,8 @@ class ConnectionStore {
     void setSharedKey(const QString& keyHex, const QString& id) {
         facade_->setSatelliteSharedKey(id, keyHex);
     }
-    void forgetKey(const QString& id) { facade_->forgetSatelliteSharedKey(id); }
+    void refuseKey(const QString& id) { facade_->refuseSatelliteSharedKey(id); }
+    bool isKeyRefused(const QString& id) const { return facade_->isSatelliteSharedKeyRefused(id); }
 
     repository::ConnectionStore& facade() { return *facade_; }
 

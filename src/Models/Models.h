@@ -13,6 +13,7 @@
 #include "core/reducer/DirectClaimFailure.h"
 #include "core/reducer/PathChoice.h"
 #include "core/reducer/RestOutcome.h"
+#include "core/reducer/SatelliteLinkState.h"
 #include "core/reducer/UsbPathMachine.h"
 
 #include <QCoreApplication>
@@ -546,8 +547,8 @@ QJsonArray controllersJson(const QList<ControllerDescriptor>& descriptors);
 // | LinkState  | Pairing axis    | Presence axis    | User-facing chip |
 // |------------|-----------------|------------------|------------------|
 // | Found      | unpaired        | seen             | "Found"          |
-// | Stale      | broken (lost)   | any              | "Needs pairing"  |
-// | Saved      | paired          | absent           | "Offline"        |
+// | Stale      | refused         | any              | "Needs pairing"  |
+// | Saved      | paired or not   | absent           | "Offline"        |
 // | Ready      | paired          | seen, no session | "Ready"          |
 // | Connecting | paired          | linking          | "Connecting…"    |
 // | Connected  | paired          | live             | "Online"         |
@@ -556,8 +557,8 @@ QJsonArray controllersJson(const QList<ControllerDescriptor>& descriptors);
 // Stale is entered by a terminal 401 or a close-notify(unpaired), which drops
 // the key and stops auto-retry. Unstable enters at two consecutive missed
 // heartbeat acks (the contract's "not responding" threshold) and recovers to
-// Connected the moment an ack lands.
-enum class LinkState : std::uint8_t { Found, Stale, Saved, Ready, Connecting, Connected, Unstable };
+// Connected the moment an ack lands. core/reducer/SatelliteLinkState.h decides.
+using LinkState = reducer::UiLinkState;
 
 // What a physical controller's HARDWARE exposes, detected once at attach.
 // Distinct from any user "forward this feature?" preference, so the slot card
@@ -596,6 +597,7 @@ struct ConnectionSummary {
     QString label;
     QString detail;
     LinkState live = LinkState::Saved;
+    reducer::SatelliteTrust trust = reducer::SatelliteTrust::NotPaired;
     std::optional<QString> boundSlotId;
     QStringList boundSlotIds;
 

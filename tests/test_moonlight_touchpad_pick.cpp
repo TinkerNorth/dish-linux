@@ -151,7 +151,7 @@ bool tlsAvailable() { return QSslSocket::supportsSsl(); }
 } // namespace
 
 TEST_CASE("a host never picked for gets a PlayStation pad's touches", "[moonlight][touchpad]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.bindLive(moonproto::kControllerTypePs));
     const std::size_t before = rig.host.controlPackets().size();
@@ -162,7 +162,7 @@ TEST_CASE("a host never picked for gets a PlayStation pad's touches", "[moonligh
 }
 
 TEST_CASE("a host picked Off gets none of the pad's touches", "[moonlight][touchpad]") {
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     rig.pick = "off";
     REQUIRE(rig.bindLive(moonproto::kControllerTypePs));
@@ -176,7 +176,7 @@ TEST_CASE("a host picked Off gets none of the pad's touches", "[moonlight][touch
 
 TEST_CASE("a pad bound as a type with no touchpad sends no touches", "[moonlight][touchpad]") {
     // The Xbox pad a host builds has no touchpad to put them on.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.bindLive(moonproto::kControllerTypeXbox));
     const std::size_t before = rig.host.controlPackets().size();
@@ -190,7 +190,7 @@ TEST_CASE("a pad bound as a type with no touchpad sends no touches", "[moonlight
 TEST_CASE("with no touchpad pick to read, a PlayStation pad's touches go out",
           "[moonlight][touchpad]") {
     // A manager nobody handed the store reads every host as never picked for.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     rig.manager->setTouchpadPick(MoonlightManager::TouchpadPick{});
     REQUIRE(rig.bindLive(moonproto::kControllerTypePs));
@@ -204,7 +204,7 @@ TEST_CASE("with no touchpad pick to read, a PlayStation pad's touches go out",
 TEST_CASE("a slot bound again reads its host's touchpad pick again", "[moonlight][touchpad]") {
     // Apply writes the pick and then binds, and a slot already on the session keeps its number:
     // the bind is where the new pick has to be read.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.bindLive(moonproto::kControllerTypePs));
     rig.pick = "off";
@@ -221,7 +221,7 @@ TEST_CASE("turning the touchpad off lifts the finger the host holds, and on puts
           "[moonlight][touchpad]") {
     // The host keeps a contact until it is told the finger left, so turning the touches off
     // mid-press must not leave it pressed there.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.bindLive(moonproto::kControllerTypePs));
     rig.fingerDown();
@@ -252,7 +252,7 @@ TEST_CASE("a finger held through a re-apply is lifted on the host when it lifts"
           "[moonlight][touchpad]") {
     // Applying a binding again keeps the pad under its number, and the host keeps the contact it
     // was told about, so the frame the host was last told about has to survive the bind.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.bindLive(moonproto::kControllerTypePs));
     rig.fingerDown();
@@ -272,7 +272,7 @@ TEST_CASE("a pad's touch starts from nothing on a stream that comes up again",
           "[moonlight][touchpad]") {
     // The host builds its pads afresh for a new stream, so a finger that stayed down across it is
     // a contact the new pad never saw go down.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.bindLive(moonproto::kControllerTypePs));
     rig.fingerDown();
@@ -295,7 +295,7 @@ TEST_CASE("a pad's touch starts from nothing on a stream that comes up again",
 TEST_CASE("a touchpad click replays the pad frame with BTN_TOUCHPAD, and its release without",
           "[moonlight][touchpad]") {
     // The click has no packet of its own: it is a button in the pad frame, so an edge is a frame.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.bindLive(moonproto::kControllerTypePs));
     std::size_t before = rig.host.controlPackets().size();
@@ -310,7 +310,7 @@ TEST_CASE("a touchpad click replays the pad frame with BTN_TOUCHPAD, and its rel
 
 TEST_CASE("a click held across touch frames is sent once", "[moonlight][touchpad]") {
     // Only the edge is a frame; the bit rides the pad's own frames while held.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     REQUIRE(rig.bindLive(moonproto::kControllerTypePs));
     rig.click(true);
@@ -325,7 +325,7 @@ TEST_CASE("a click held across touch frames is sent once", "[moonlight][touchpad
 
 TEST_CASE("a host picked Off gets no click either", "[moonlight][touchpad]") {
     // The click is part of the touchpad the pick keeps from the host.
-    if (!tlsAvailable()) { SKIP("no TLS backend for the fixture host"); }
+    REQUIRE(tlsAvailable());
     Rig rig;
     rig.pick = "off";
     REQUIRE(rig.bindLive(moonproto::kControllerTypePs));

@@ -92,6 +92,7 @@ TEST_CASE("parseDeepLink: custom-connection prefills address/host, transport/pro
     CHECK(link->address == "192.168.1.50:9443");
     CHECK(link->transport == "satellite");
     CHECK(link->name == "Living Room");
+    CHECK(parseDeepLink("dish://custom-connection?name=A%2BB+C")->name == "A+B C");
 
     // Canonical D-86.1 parameter aliases: host and protocol.
     const auto aliasLink =
@@ -162,6 +163,16 @@ TEST_CASE("parseDeepLink: custom-connection prefills address/host, transport/pro
     CHECK(parseDeepLink("dish://custom-connection?host=100.80.1.2&udpport=abc")->udpPort == 0);
     CHECK(parseDeepLink("dish://custom-connection?host=100.80.1.2&udp=-1")->udpPort == 0);
     CHECK_FALSE(parseDeepLink("dish://custom-connection?host=100.80.1.2&udp=9876%00").has_value());
+}
+
+TEST_CASE("parseDeepLink: pair-relay takes a PIN of 4 to 8 digits and nothing else", "[deeplink]") {
+    const std::string relay = "dish://pair-relay?host=10.0.0.5&pin=";
+    CHECK(parseDeepLink(relay + "1234").has_value());
+    CHECK(parseDeepLink(relay + "12345678").has_value());
+    for (const char* bad : {"", "123", "123456789", "12a4", "1234%20"}) {
+        INFO("pin=" << bad);
+        CHECK_FALSE(parseDeepLink(relay + bad).has_value());
+    }
 }
 
 TEST_CASE("parseDeepLink: rejects unknown, mutating, malformed, or unsafe URIs", "[deeplink]") {

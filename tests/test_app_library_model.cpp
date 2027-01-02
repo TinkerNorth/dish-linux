@@ -3,6 +3,7 @@
 //
 // Tests for:
 //   - Canonical 12 64-bit unsigned ASCII-lowercase FNV-1a golden vectors
+//   - The 34 fallback monogram golden vectors all five Dish clients carry
 //   - AppLibraryModel filtering, Favorites, sorting, and surgical O(batch)
 //     notifyArtReady dataChanged updates without model reset
 //   - Canonical D-105 11-stop bitrate ladder & HostStreamCapabilitySummary cap
@@ -10,10 +11,15 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "Util/FallbackMonogram.h"
 #include "core/library/FallbackArt.h"
 #include "core/reducer/HostDedup.h"
 #include "core/screen/StreamQuickSettings.h"
 #include "qml/AppLibraryModel.h"
+
+#include <QLocale>
+#include <QString>
+#include <QStringView>
 
 #include <array>
 #include <cstdint>
@@ -50,20 +56,61 @@ TEST_CASE("FNV-1a 64-bit unsigned ASCII-lowercase matches all 12 canonical golde
         CHECK(fnv1a64AppId(v.input) == v.expectedHash);
         CHECK(fallbackPaletteIndex(v.input) == v.expectedBucket);
     }
+}
 
-    CHECK(fallbackMonogram("Cyberpunk 2077") == "C2");
-    CHECK(fallbackMonogram("The Witcher 3") == "W3");
-    CHECK(fallbackMonogram("Half-Life 2") == "H2");
-    CHECK(fallbackMonogram("A Plague Tale") == "PT");
-    CHECK(fallbackMonogram("Cyberpunk") == "CY");
-    CHECK(fallbackMonogram("Hades") == "HA");
-    CHECK(fallbackMonogram("Portal") == "PO");
-    CHECK(fallbackMonogram("The Matrix") == "MA");
-    CHECK(fallbackMonogram("X") == "X");
-    CHECK(fallbackMonogram("The") == "TH");
-    CHECK(fallbackMonogram("") == "G");
-    CHECK(fallbackMonogram("   ") == "G");
-    CHECK(fallbackMonogram("\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E") == "\xE6\x97\xA5\xE6\x9C\xAC");
+TEST_CASE("Fallback monogram matches the 34 golden vectors, on a Turkish PC too",
+          "[library][monogram][vectors]") {
+    struct GoldenVector {
+        QStringView title;
+        QStringView monogram;
+    };
+    constexpr std::array<GoldenVector, 34> vectors{{
+        {u"The Witcher 3", u"W3"},
+        {u"Half-Life 2", u"H2"},
+        {u"A Plague Tale", u"PT"},
+        {u"Cyberpunk", u"CY"},
+        {u"Hades", u"HA"},
+        {u"Portal", u"PO"},
+        {u"The Matrix", u"MA"},
+        {u"X", u"X"},
+        {u"Cyberpunk 2077", u"C2"},
+        {u"The", u"TH"},
+        {u"An Untitled Game", u"UG"},
+        {u"An Elder Scrolls Legend", u"ES"},
+        {u"Hades II", u"HI"},
+        {u"Balatro", u"BA"},
+        {u"NieR:Automata", u"NI"},
+        {u"Fate/stay night", u"FN"},
+        {u"Half_Life", u"HA"},
+        {u"Red Dead Redemption 2", u"RD"},
+        {u"portal 2", u"P2"},
+        {u"the witcher", u"WI"},
+        {u"  Hades  ", u"HA"},
+        {u"a b", u"B"},
+        {u"", u"?"},
+        {u"   ", u"?"},
+        {u"Über", u"ÜB"},
+        {u"日本語", u"日本"},
+        {u"Final\u00A0Fantasy", u"FF"},
+        {u"日本\u3000語", u"日語"},
+        {u"Half\tLife", u"HL"},
+        {u"e\u0301clair", u"E\u0301C"},
+        {u"\U0001F600 Game", u"\U0001F600G"},
+        {u"ßeta", u"SS"},
+        {u"inside", u"IN"},
+        {u"über", u"ÜB"},
+    }};
+
+    const QLocale before;
+    for (const QLocale& device : {QLocale::c(), QLocale(QLocale::Turkish)}) {
+        QLocale::setDefault(device);
+        for (const auto& v : vectors) {
+            INFO(device.name().toStdString() << ": " << v.title.toUtf8().toStdString());
+            CHECK(dish::library::fallbackMonogram(v.title.toString()).toStdString() ==
+                  v.monogram.toUtf8().toStdString());
+        }
+    }
+    QLocale::setDefault(before);
 }
 
 TEST_CASE("AppLibraryModel filters, sorts, tracks favorites, and updates art surgically",

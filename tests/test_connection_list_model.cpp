@@ -102,8 +102,9 @@ QVariant roleOf(const ConnectionListModel& model, int row, int role) {
 TEST_CASE("ConnectionListModel: roleNames covers every Roles enumerator", "[connmodel][roles]") {
     ConnectionListModel model;
     const auto names = model.roleNames();
-    REQUIRE(names.size() == 28);
+    REQUIRE(names.size() == 29);
     REQUIRE(names.value(ConnectionListModel::IdRole) == QByteArray("connectionId"));
+    REQUIRE(names.value(ConnectionListModel::TrustRole) == QByteArray("trust"));
     REQUIRE(names.value(ConnectionListModel::TierRole) == QByteArray("tier"));
     REQUIRE(names.value(ConnectionListModel::CompatRole) == QByteArray("compat"));
     REQUIRE(names.value(ConnectionListModel::ChipRole) == QByteArray("chip"));
@@ -350,4 +351,20 @@ TEST_CASE("ConnectionListModel: hostBackend and backendAvailable vend tokens and
     CHECK(roleOf(model, 0, ConnectionListModel::HostBackendRole).toString() ==
           QStringLiteral("unavailable"));
     CHECK(roleOf(model, 0, ConnectionListModel::BackendAvailableRole).toInt() == 0);
+}
+
+TEST_CASE("ConnectionListModel: TrustRole vends tokens and emits targeted dataChanged",
+          "[connmodel][trust]") {
+    ConnectionListModel model;
+    auto row = connectedRow("conn-1");
+    row.trust = rd::SatelliteTrust::Paired;
+    model.setRows({row});
+    CHECK(roleOf(model, 0, ConnectionListModel::TrustRole).toString() == QStringLiteral("paired"));
+
+    RowSpy spy(&model);
+    row.trust = rd::SatelliteTrust::Refused;
+    CHECK(model.setRows({row}));
+    CHECK(spy.changes == 1);
+    CHECK(spy.changedRoles == QList<int>{ConnectionListModel::TrustRole});
+    CHECK(roleOf(model, 0, ConnectionListModel::TrustRole).toString() == QStringLiteral("refused"));
 }

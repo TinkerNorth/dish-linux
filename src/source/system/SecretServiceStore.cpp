@@ -17,6 +17,7 @@
 #include <QVariantList>
 
 #include <mutex>
+#include <utility>
 
 namespace dish::source {
 
@@ -113,10 +114,8 @@ QDBusMessage callSecretMethod(const QDBusConnection& bus, const QString& path, c
 // Blocks on a Prompt object until it completes, is dismissed, or the bound
 // expires. Returns false on dismissal and on timeout alike: both mean "we did not
 // get what we asked for", and the caller's response to each is the same.
-bool awaitPrompt(const QDBusObjectPath& promptPath) {
+bool awaitPrompt(const QDBusConnection& bus, const QDBusObjectPath& promptPath) {
     if (isNullPath(promptPath)) { return true; }
-
-    QDBusConnection bus = QDBusConnection::sessionBus();
     if (!bus.isConnected()) { return false; }
 
     QEventLoop loop;
@@ -124,7 +123,8 @@ bool awaitPrompt(const QDBusObjectPath& promptPath) {
     QObject::connect(&receiver, &detail::PromptCompletionReceiver::finished, &loop,
                      &QEventLoop::quit);
 
-    const bool connected = bus.connect(
+    QDBusConnection conn = bus;
+    const bool connected = conn.connect(
         QString::fromLatin1(kService), promptPath.path(), QString::fromLatin1(kPromptIface),
         QStringLiteral("Completed"), &receiver, SLOT(onCompleted(bool, QDBusVariant)));
     if (!connected) { return false; }
@@ -145,11 +145,12 @@ bool awaitPrompt(const QDBusObjectPath& promptPath) {
 
 } // namespace
 
-SecretServiceStore::SecretServiceStore() {
+SecretServiceStore::SecretServiceStore() : SecretServiceStore(QDBusConnection::sessionBus()) {}
+
+SecretServiceStore::SecretServiceStore(QDBusConnection bus) : bus_(std::move(bus)) {
     registerTypes();
 
-    auto bus = QDBusConnection::sessionBus();
-    if (!bus.isConnected()) {
+    if (!bus_.isConnected()) {
         qCInfo(lcSecret) << "no session bus; pairing keys stay in the config file";
         return;
     }
@@ -158,7 +159,7 @@ SecretServiceStore::SecretServiceStore() {
     // immediate ServiceUnknown error without a 25 s XML Introspect() wait, and
     // an activatable service starts on demand within kCallTimeoutMs.
     const QDBusMessage reply = callSecretMethod(
-        bus, QString::fromLatin1(kServicePath), QString::fromLatin1(kServiceIface),
+        bus_, QString::fromLatin1(kServicePath), QString::fromLatin1(kServiceIface),
         QStringLiteral("OpenSession"),
         {QString::fromLatin1(kPlainAlgorithm), QVariant::fromValue(QDBusVariant(QString()))});
     if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().size() < 2) {
@@ -191,7 +192,9 @@ QList<QDBusObjectPath> unlockedItems(const QDBusConnection& bus, const QDBusMess
     if (unlockReply.type() != QDBusMessage::ReplyMessage || unlockReply.arguments().size() < 2) {
         return {};
     }
-    if (!awaitPrompt(qdbus_cast<QDBusObjectPath>(unlockReply.arguments().at(1)))) { return {}; }
+    if (!awaitPrompt(bus, qdbus_cast<QDBusObjectPath>(unlockReply.arguments().at(1)))) {
+        return {};
+    }
     unlocked = qdbus_cast<QList<QDBusObjectPath>>(unlockReply.arguments().at(0));
     return unlocked.isEmpty() ? locked : unlocked;
 }
@@ -201,8 +204,8 @@ QList<QDBusObjectPath> unlockedItems(const QDBusConnection& bus, const QDBusMess
 // The secret one item holds, read through the session opened at construction.
 std::optional<QString> SecretServiceStore::secretAt(const QDBusObjectPath& itemPath) const {
     const QDBusMessage secret = callSecretMethod(
-        QDBusConnection::sessionBus(), itemPath.path(), QString::fromLatin1(kItemIface),
-        QStringLiteral("GetSecret"), {QVariant::fromValue(QDBusObjectPath(sessionPath_))});
+        bus_, itemPath.path(), QString::fromLatin1(kItemIface), QStringLiteral("GetSecret"),
+        {QVariant::fromValue(QDBusObjectPath(sessionPath_))});
     if (secret.type() != QDBusMessage::ReplyMessage || secret.arguments().isEmpty()) {
         return std::nullopt;
     }
@@ -216,14 +219,13 @@ std::optional<QString> SecretServiceStore::secretAt(const QDBusObjectPath& itemP
 std::optional<QString> SecretServiceStore::read(const QString& id) const {
     if (!available_) { return std::nullopt; }
 
-    const QDBusConnection bus = QDBusConnection::sessionBus();
-    const QDBusMessage found =
-        callSecretMethod(bus, QString::fromLatin1(kServicePath), QString::fromLatin1(kServiceIface),
-                         QStringLiteral("SearchItems"), {QVariant::fromValue(attributesFor(id))});
+    const QDBusMessage found = callSecretMethod(
+        bus_, QString::fromLatin1(kServicePath), QString::fromLatin1(kServiceIface),
+        QStringLiteral("SearchItems"), {QVariant::fromValue(attributesFor(id))});
     if (found.type() != QDBusMessage::ReplyMessage || found.arguments().isEmpty()) {
         return std::nullopt;
     }
-    const auto items = unlockedItems(bus, found);
+    const auto items = unlockedItems(bus_, found);
     if (items.isEmpty()) { return std::nullopt; }
     return secretAt(items.first());
 }
@@ -244,25 +246,23 @@ bool SecretServiceStore::write(const QString& id, const QString& secretHex) {
 
     // replace=true: re-pairing must overwrite, not accumulate a second item that
     // SearchItems could then return in either order.
-    const QDBusMessage reply =
-        callSecretMethod(QDBusConnection::sessionBus(), QString::fromLatin1(kDefaultCollection),
-                         QString::fromLatin1(kCollectionIface), QStringLiteral("CreateItem"),
-                         {properties, QVariant::fromValue(value), true});
+    const QDBusMessage reply = callSecretMethod(
+        bus_, QString::fromLatin1(kDefaultCollection), QString::fromLatin1(kCollectionIface),
+        QStringLiteral("CreateItem"), {properties, QVariant::fromValue(value), true});
     if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().size() < 2) {
         qCWarning(lcSecret) << "keyring write failed:" << reply.errorMessage();
         return false;
     }
-    if (!awaitPrompt(qdbus_cast<QDBusObjectPath>(reply.arguments().at(1)))) { return false; }
+    if (!awaitPrompt(bus_, qdbus_cast<QDBusObjectPath>(reply.arguments().at(1)))) { return false; }
     return !isNullPath(qdbus_cast<QDBusObjectPath>(reply.arguments().at(0)));
 }
 
 bool SecretServiceStore::erase(const QString& id) {
     if (!available_) { return false; }
 
-    const QDBusConnection bus = QDBusConnection::sessionBus();
-    const QDBusMessage found =
-        callSecretMethod(bus, QString::fromLatin1(kServicePath), QString::fromLatin1(kServiceIface),
-                         QStringLiteral("SearchItems"), {QVariant::fromValue(attributesFor(id))});
+    const QDBusMessage found = callSecretMethod(
+        bus_, QString::fromLatin1(kServicePath), QString::fromLatin1(kServiceIface),
+        QStringLiteral("SearchItems"), {QVariant::fromValue(attributesFor(id))});
     if (found.type() != QDBusMessage::ReplyMessage || found.arguments().isEmpty()) { return false; }
 
     auto paths = qdbus_cast<QList<QDBusObjectPath>>(found.arguments().at(0));
@@ -275,13 +275,13 @@ bool SecretServiceStore::erase(const QString& id) {
     bool ok = true;
     for (const auto& path : paths) {
         const QDBusMessage reply = callSecretMethod(
-            bus, path.path(), QString::fromLatin1(kItemIface), QStringLiteral("Delete"));
+            bus_, path.path(), QString::fromLatin1(kItemIface), QStringLiteral("Delete"));
         if (reply.type() != QDBusMessage::ReplyMessage) {
             ok = false;
             continue;
         }
         if (!reply.arguments().isEmpty()) {
-            ok = awaitPrompt(qdbus_cast<QDBusObjectPath>(reply.arguments().at(0))) && ok;
+            ok = awaitPrompt(bus_, qdbus_cast<QDBusObjectPath>(reply.arguments().at(0))) && ok;
         }
     }
     return ok;
@@ -291,16 +291,14 @@ std::vector<QString> SecretServiceStore::ids() const {
     std::vector<QString> out;
     if (!available_) { return out; }
 
-    const QDBusConnection bus = QDBusConnection::sessionBus();
-
     // Every Dish item, without the per-satellite attribute.
     StringMap attrs;
     attrs.insert(QStringLiteral("xdg:schema"), QLatin1String(kSchema));
     attrs.insert(QStringLiteral("application"), QStringLiteral("dish"));
 
-    const QDBusMessage found =
-        callSecretMethod(bus, QString::fromLatin1(kServicePath), QString::fromLatin1(kServiceIface),
-                         QStringLiteral("SearchItems"), {QVariant::fromValue(attrs)});
+    const QDBusMessage found = callSecretMethod(
+        bus_, QString::fromLatin1(kServicePath), QString::fromLatin1(kServiceIface),
+        QStringLiteral("SearchItems"), {QVariant::fromValue(attrs)});
     if (found.type() != QDBusMessage::ReplyMessage || found.arguments().isEmpty()) { return out; }
 
     auto paths = qdbus_cast<QList<QDBusObjectPath>>(found.arguments().at(0));
@@ -312,7 +310,7 @@ std::vector<QString> SecretServiceStore::ids() const {
         // The id is read back off the item's attributes rather than its label:
         // the label is a human string and a keyring UI lets the user edit it.
         const QDBusMessage reply = callSecretMethod(
-            bus, path.path(), QStringLiteral("org.freedesktop.DBus.Properties"),
+            bus_, path.path(), QStringLiteral("org.freedesktop.DBus.Properties"),
             QStringLiteral("Get"), {QString::fromLatin1(kItemIface), QStringLiteral("Attributes")});
         if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) { continue; }
         const auto variant = reply.arguments().at(0).value<QDBusVariant>().variant();
