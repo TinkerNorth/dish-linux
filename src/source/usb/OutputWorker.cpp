@@ -81,6 +81,10 @@ void OutputWorker::postMicLed(std::uint8_t state) {
     wake_.notify();
 }
 
+void OutputWorker::stopMotors(bool releaseTriggers) {
+    if (mailbox_.stopMotors(releaseTriggers)) { wake_.notify(); }
+}
+
 void OutputWorker::postPadLink(bool linked) {
     mailbox_.postPadLink(linked);
     wake_.notify();
@@ -250,21 +254,30 @@ OutputWorker::ConfigWrite OutputWorker::writeConfig(input::usbparse::SteamConfig
     }
 }
 
-// A link that moved just before the stop still counts: a controller that left holds nothing to
-// take back; one that only just arrived holds what the cadence gave the slot, and nothing of what
-// this worker never got to write.
-void OutputWorker::settleLinkBeforeHandBack() {
-    const std::optional<input::OutputMailbox::Taken> taken = mailbox_.take();
-    const bool linkMoved = taken.has_value() && (taken->kinds & input::output::kPadLink) != 0;
-    if (!linkMoved) { return; }
-    const bool there = taken->state.padLinked;
-    holdsSettings_ = there && (holdsSettings_ || cadence_.sendsSettings());
-}
-
-// The settings the pad still holds come off it as the claim ends, the way SDL and hid-steam
-// restore a pad they close: a pad left quiet no longer works as a desktop mouse.
+// Stops any running motors, lets go of stiff triggers, and takes Steam settings back off the pad
+// before the claim ends: a link that moved just before stop still counts (a departed pad gets
+// nothing written to it).
 void OutputWorker::handBack() {
-    settleLinkBeforeHandBack();
+    const std::optional<input::OutputMailbox::Taken> taken = mailbox_.takeLast();
+    if (taken.has_value() && (taken->kinds & input::output::kPadLink) != 0) {
+        const bool there = taken->state.padLinked;
+        holdsSettings_ = there && (holdsSettings_ || cadence_.sendsSettings());
+        if (!there) { return; }
+    }
+    if (taken.has_value()) {
+        if ((taken->kinds & input::output::kRumble) != 0 &&
+            input::usbparse::parserHasRumble(parser_)) {
+            writeRumble(0, 0, Clock::now());
+        }
+        if ((taken->kinds & input::output::kTriggerEffects) != 0 &&
+            input::usbout::parserHasTriggerEffects(parser_)) {
+            std::array<std::uint8_t, input::usbout::kMaxOutputReportBytes> report{};
+            writeReport(report.data(),
+                        input::usbout::buildTriggerEffectsReport(
+                            parser_, state_, taken->state.leftTrigger.data(),
+                            taken->state.rightTrigger.data(), report.data(), report.size()));
+        }
+    }
     if (!holdsSettings_) { return; }
     holdsSettings_ = !writeConfig(input::usbparse::SteamConfig::Restore).whole;
 }

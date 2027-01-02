@@ -1029,3 +1029,147 @@ TEST_CASE("once every session is closed, feedback still pouring in never reaches
     CHECK(roundsAfter > roundsAtClose);
     CHECK(routedAfter == routed);
 }
+
+TEST_CASE("republish stops running motors on session end, unbind, host switch, rumble off, and quit",
+          "[slot-router][feedback]") {
+    Seen seen;
+    hp::HotPathRig rig(2, countInto(seen));
+    REQUIRE(rig.startBridge());
+    const hp::VirtualPad pad("Rumble stop pad");
+    REQUIRE(pad.ok());
+    const QString slot = pad.deviceId();
+    REQUIRE(hp::pumpUntil([&] { return opened(rig.bridge(), slot); }));
+    REQUIRE(rig.connectAll());
+    REQUIRE(rig.bind(slot, 0));
+    REQUIRE(hp::pumpUntil([&] { return rig.satellite(0).knowsDish(); }));
+    rig.router().republish({slot});
+
+    const auto startContinuousRumble = [&] {
+        sendRumble(rig.satellite(0), 0x4000);
+        REQUIRE(hp::pumpUntil([&] { return pad.lastRumble() == ((0x4000U << 16) | 0x2000U); }));
+    };
+
+    SECTION("per-slot rumble switch turns off") {
+        startContinuousRumble();
+        rig.rumbleSwitch().setEnabled(slot, false);
+        rig.router().republish({slot});
+        CHECK(hp::pumpUntil([&] { return pad.lastRumble() == 0U; }));
+    }
+    SECTION("global rumble switch turns off") {
+        startContinuousRumble();
+        rig.features().setRumbleEnabled(false);
+        rig.router().republish({slot});
+        CHECK(hp::pumpUntil([&] { return pad.lastRumble() == 0U; }));
+    }
+    SECTION("pad is unbound") {
+        startContinuousRumble();
+        rig.hub().unbind(slot);
+        rig.router().republish({slot});
+        CHECK(hp::pumpUntil([&] { return pad.lastRumble() == 0U; }));
+    }
+    SECTION("pad switches to another host") {
+        startContinuousRumble();
+        REQUIRE(rig.bind(slot, 1));
+        rig.router().republish({slot});
+        CHECK(hp::pumpUntil([&] { return pad.lastRumble() == 0U; }));
+    }
+    SECTION("session disconnects") {
+        startContinuousRumble();
+        rig.connection(0)->markDisconnected();
+        rig.router().republish({slot});
+        CHECK(hp::pumpUntil([&] { return pad.lastRumble() == 0U; }));
+    }
+    SECTION("bridge stops at quit") {
+        startContinuousRumble();
+        rig.bridge().stop();
+        CHECK(pad.lastRumble() == 0U);
+    }
+}
+
+TEST_CASE("republish stops Moonlight rumble on session end, unbind, host switch, and rumble off",
+          "[slot-router][moonlight][feedback]") {
+    Seen seen;
+    hp::HotPathRig rig(1, countInto(seen));
+    REQUIRE(rig.startBridge());
+    const hp::VirtualPad pad("Moonlight rumble stop pad");
+    REQUIRE(pad.ok());
+    const QString slot = pad.deviceId();
+    REQUIRE(hp::pumpUntil([&] { return opened(rig.bridge(), slot); }));
+
+    bool live = true;
+    auto routes = moonlightBinding("host-a", 0);
+    routes.isLive = [&live] { return live; };
+    rig.router().setMoonlightRoutes(slot, routes);
+    rig.router().republish({slot});
+
+    const auto startRumble = [&] {
+        std::thread control([&rig] { rig.router().moonlightRumble("host-a", 0, 0x4000, 0x2000); });
+        control.join();
+        REQUIRE(waitWithoutQt([&] { return pad.lastRumble() == ((0x4000U << 16) | 0x2000U); }));
+    };
+
+    SECTION("Moonlight session ends") {
+        startRumble();
+        live = false;
+        rig.router().republish({slot});
+        CHECK(waitWithoutQt([&] { return pad.lastRumble() == 0U; }));
+    }
+    SECTION("Moonlight pad unbinds") {
+        startRumble();
+        rig.router().setMoonlightRoutes(slot, {});
+        CHECK(waitWithoutQt([&] { return pad.lastRumble() == 0U; }));
+    }
+    SECTION("Moonlight pad switches hosts") {
+        startRumble();
+        rig.router().setMoonlightRoutes(slot, moonlightBinding("host-b", 0));
+        CHECK(waitWithoutQt([&] { return pad.lastRumble() == 0U; }));
+    }
+    SECTION("per-slot rumble switch turns off") {
+        startRumble();
+        rig.rumbleSwitch().setEnabled(slot, false);
+        rig.router().republish({slot});
+        CHECK(waitWithoutQt([&] { return pad.lastRumble() == 0U; }));
+    }
+
+    rig.router().setMoonlightRoutes(slot, {});
+}
+
+TEST_CASE("Direct DualSense stops rumble and releases stiff triggers on route loss",
+          "[slot-router][feedback]") {
+    Seen seen;
+    hp::HotPathRig rig(1, countInto(seen));
+    REQUIRE(rig.claimDualSense());
+    REQUIRE(rig.connectAll());
+    const QString usbSlot = hp::FakeDualSenseGateway::slotId();
+    REQUIRE(rig.bind(usbSlot, 0));
+    REQUIRE(hp::pumpUntil([&] { return rig.satellite(0).knowsDish(); }));
+    rig.router().republish({usbSlot});
+
+    // Start both motors and stiffen adaptive triggers.
+    sendRumble(rig.satellite(0), 0x8000);
+    std::array<std::uint8_t, 1 + 2 * dish::proto::kTriggerEffectBlockBytes> triggers{};
+    triggers[0] = 0; // controllerIndex
+    triggers[1] = 0x02;
+    triggers[1 + dish::proto::kTriggerEffectBlockBytes] = 0x02;
+    rig.satellite(0).sendToDish(dish::proto::kMsgTriggerEffects, triggers.data(), triggers.size());
+    REQUIRE(hp::pumpUntil([&] { return rig.usbGateway().writes() >= 2U; }));
+
+    SECTION("rumble toggle off halts motors without clearing triggers") {
+        const std::uint64_t before = rig.usbGateway().writes();
+        rig.rumbleSwitch().setEnabled(usbSlot, false);
+        rig.router().republish({usbSlot});
+        REQUIRE(hp::pumpUntil([&] { return rig.usbGateway().writes() > before; }));
+        const std::uint32_t out = rig.usbGateway().lastDs5Output();
+        CHECK(((out >> 24) & 0xFFU) == 0U); // strong
+        CHECK(((out >> 16) & 0xFFU) == 0U); // weak
+    }
+    SECTION("session disconnect halts motors and releases stiff triggers") {
+        const std::uint64_t before = rig.usbGateway().writes();
+        rig.connection(0)->markDisconnected();
+        rig.router().republish({usbSlot});
+        REQUIRE(hp::pumpUntil([&] { return rig.usbGateway().writes() >= before + 2U; }));
+        const std::uint32_t out = rig.usbGateway().lastDs5Output();
+        CHECK(((out >> 8) & 0xFFU) == 0U); // left trigger mode off
+        CHECK((out & 0xFFU) == 0U);        // right trigger mode off
+    }
+}

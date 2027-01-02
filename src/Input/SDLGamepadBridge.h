@@ -191,6 +191,9 @@ class SDLGamepadBridge : public QObject {
                        const std::array<std::uint8_t, usbout::kTriggerEffectBlockBytes>& right);
     void postPlayerLeds(GamepadInputProcessor::DeviceIndex device, std::uint8_t ledMask);
     void postMicLed(GamepadInputProcessor::DeviceIndex device, std::uint8_t state);
+    // Stops any running motors (and optionally releases stiff DualSense triggers) for `device`.
+    // No-op if the pad's mailbox is already at rest.
+    void stopMotors(GamepadInputProcessor::DeviceIndex device, bool releaseTriggers = false);
 
     // Optional lock-free observer invoked on SdlInput for controller navigation
     // and chords (D-100 GamepadNavBridge). Installed once before start().
@@ -347,7 +350,7 @@ class SDLGamepadBridge : public QObject {
     void feedbackLoop();
     void publishFeedbackSlot(const Pad& pad);
     void retireFeedbackSlot(std::optional<GamepadInputProcessor::DeviceIndex> index);
-    void drainFeedbackMailboxes();
+    void drainFeedbackMailboxes(bool forceFlush = false);
     static void applyFeedbackOutput(FeedbackSlot& slot, const OutputMailbox::Taken& taken);
     static void applyFeedbackControllerOutput(FeedbackSlot& slot,
                                               const OutputMailbox::Taken& taken);

@@ -104,8 +104,51 @@ class OutputMailbox {
 
     bool pending() const { return pending_.load(std::memory_order_seq_cst) != 0; }
 
-    // The owner's: forgets what is pending, as for a device that is gone.
-    void clear() { pending_.store(0, std::memory_order_relaxed); }
+    // The owner's: forgets what is pending and resets remembered output state, as for a device
+    // that is gone.
+    void clear() {
+        lockWriters();
+        seq_.beginWrite();
+        state_.store(OutputState{});
+        seq_.endWrite();
+        pending_.store(0, std::memory_order_seq_cst);
+        writer_.store(0, std::memory_order_release);
+    }
+
+    // Any thread: stops any running body/trigger motors (and optionally releases stiff triggers)
+    // when this pad loses its feedback route or rumble is switched off. Returns true only when
+    // something was non-zero and a stop was posted, so idle pads do zero work.
+    bool stopMotors(bool releaseTriggers = false) {
+        lockWriters();
+        OutputState next = state_.load();
+        std::uint32_t kinds = 0U;
+        if (next.strong != 0U || next.weak != 0U) {
+            next.strong = 0U;
+            next.weak = 0U;
+            next.durationMs = 0U;
+            kinds |= output::kRumble;
+        }
+        if (next.leftTriggerMotor != 0U || next.rightTriggerMotor != 0U) {
+            next.leftTriggerMotor = 0U;
+            next.rightTriggerMotor = 0U;
+            next.triggerRumbleMs = 0U;
+            kinds |= output::kTriggerRumble;
+        }
+        constexpr std::array<std::uint8_t, usbout::kTriggerEffectBlockBytes> kOff{};
+        if (releaseTriggers && (next.leftTrigger != kOff || next.rightTrigger != kOff)) {
+            next.leftTrigger = kOff;
+            next.rightTrigger = kOff;
+            kinds |= output::kTriggerEffects;
+        }
+        if (kinds != 0U) {
+            seq_.beginWrite();
+            state_.store(next);
+            seq_.endWrite();
+            pending_.fetch_or(kinds, std::memory_order_seq_cst);
+        }
+        writer_.store(0, std::memory_order_release);
+        return kinds != 0U;
+    }
 
     // The owner's: every kind posted since the last take, with the newest state. Empty when
     // nothing is pending, or when a post is being written, in which case the kinds wait for the
@@ -122,14 +165,55 @@ class OutputMailbox {
         return taken;
     }
 
+    // The owner's final pass before closing a pad: takes whatever is still pending and forces any
+    // running motors or stiff triggers back to rest, so no motor is left running after close.
+    std::optional<Taken> takeLast() {
+        lockWriters();
+        std::uint32_t kinds = pending_.exchange(0, std::memory_order_seq_cst);
+        OutputState next = state_.load();
+        const bool bodyRunning = next.strong != 0U || next.weak != 0U;
+        const bool triggersRunning = next.leftTriggerMotor != 0U || next.rightTriggerMotor != 0U;
+        constexpr std::array<std::uint8_t, usbout::kTriggerEffectBlockBytes> kOff{};
+        const bool triggersStiff = next.leftTrigger != kOff || next.rightTrigger != kOff;
+        if (bodyRunning || (kinds & output::kRumble) != 0U) {
+            next.strong = 0U;
+            next.weak = 0U;
+            next.durationMs = 0U;
+            kinds |= output::kRumble;
+        }
+        if (triggersRunning || (kinds & output::kTriggerRumble) != 0U) {
+            next.leftTriggerMotor = 0U;
+            next.rightTriggerMotor = 0U;
+            next.triggerRumbleMs = 0U;
+            kinds |= output::kTriggerRumble;
+        }
+        if (triggersStiff || (kinds & output::kTriggerEffects) != 0U) {
+            next.leftTrigger = kOff;
+            next.rightTrigger = kOff;
+            kinds |= output::kTriggerEffects;
+        }
+        if (kinds != 0U) {
+            seq_.beginWrite();
+            state_.store(next);
+            seq_.endWrite();
+        }
+        writer_.store(0, std::memory_order_release);
+        if (kinds == 0U) { return std::nullopt; }
+        return Taken{kinds, next};
+    }
+
   private:
-    template <typename Edit> void post(std::uint32_t kind, Edit&& edit) {
+    void lockWriters() {
         std::uint32_t free = 0;
         while (!writer_.compare_exchange_weak(free, 1, std::memory_order_acquire,
                                               std::memory_order_relaxed)) {
             free = 0;
             std::this_thread::yield();
         }
+    }
+
+    template <typename Edit> void post(std::uint32_t kind, Edit&& edit) {
+        lockWriters();
         OutputState next = state_.load();
         edit(next);
         seq_.beginWrite();

@@ -736,11 +736,11 @@ void SDLGamepadBridge::runLoop() {
     }
     highRatePumping_.store(false, std::memory_order_relaxed);
 
-    // Once, at exit: a post that landed after the last cycle's drain (a bench test's give-back at
-    // quit, which comes just before stop()) still reaches its pad before the pads close. The
-    // acquire pairs with stop()'s exchange, so every post made before it is seen.
+    // Once, at exit: any running motors or stiff triggers are driven back to rest (and any bench
+    // give-back posted just before stop() lands) before the pads close. The acquire pairs with
+    // stop()'s exchange, and feedbackThread_ is already joined, so this drain is single-consumer.
     const bool stopped = !running_.load(std::memory_order_acquire);
-    if (stopped) { drainFeedbackMailboxes(); }
+    if (stopped) { drainFeedbackMailboxes(/*forceFlush=*/true); }
     closeAllDevices();
     sdlReady_.store(false, std::memory_order_release);
     SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK);
@@ -990,6 +990,13 @@ void SDLGamepadBridge::postMicLed(GamepadInputProcessor::DeviceIndex device, std
     }
 }
 
+void SDLGamepadBridge::stopMotors(GamepadInputProcessor::DeviceIndex device, bool releaseTriggers) {
+    if (device < mailboxes_.size() && mailboxes_[device].stopMotors(releaseTriggers)) {
+        feedbackPending_.store(true, std::memory_order_seq_cst);
+        feedbackWake_.notify();
+    }
+}
+
 void SDLGamepadBridge::feedbackLoop() {
     const thread::ScopedThreadRole role(thread::ThreadRole::Other);
     pthread_setname_np(pthread_self(), "dish-sdl-fb");
@@ -1006,9 +1013,9 @@ void SDLGamepadBridge::feedbackLoop() {
     }
 }
 
-void SDLGamepadBridge::drainFeedbackMailboxes() {
+void SDLGamepadBridge::drainFeedbackMailboxes(bool forceFlush) {
     for (std::size_t i = 0; i < mailboxes_.size(); ++i) {
-        const auto taken = mailboxes_[i].take();
+        const auto taken = forceFlush ? mailboxes_[i].takeLast() : mailboxes_[i].take();
         if (!taken.has_value()) { continue; }
         FeedbackSlot& slot = feedbackSlots_[i];
         std::uint32_t cur = slot.state.load(std::memory_order_acquire);

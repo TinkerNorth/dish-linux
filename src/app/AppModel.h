@@ -21,7 +21,6 @@
 #include "composer/DiagnosticsRecorder.h"
 #include "source/system/CrashReportingBackend.h"
 #include "composer/MultiStreamController.h"
-#include "composer/RumbleSwitchController.h"
 #include "composer/SleepCoordinator.h"
 
 #include "composer/ThemeController.h"
@@ -602,8 +601,6 @@ class AppModel : public QObject {
     // (reducer::rumbleTheUserAllows). Same threads as the actuators below.
     void deliverRumble(const QString& slotId, std::uint16_t strong, std::uint16_t weak,
                        std::uint16_t durationMs);
-    // Both motors to zero, for a slot whose rumble switch just went off.
-    void stopMotors(const QString& slotId);
     // Send one feedback report to whatever the slot can actuate. No-ops when
     // nothing can. Called on the SatelliteClient receive thread and on the
     // Moonlight control thread, so they only touch structures with their own
@@ -904,8 +901,6 @@ class AppModel : public QObject {
     std::unique_ptr<composer::SleepCoordinator> sleepCoordinator_;
     composer::TrayComposer trayComposer_;
     composer::TrayController trayController_;
-    composer::RumbleSwitchController rumbleSwitchController_{
-        rumbleEnabledStore_.state(), [this](const QString& slotId) { stopMotors(slotId); }};
     std::unique_ptr<composer::ControllerDbCoordinator> controllerDbCoordinator_;
     // Flat streaming collaborators owned directly in acyclic order (H8).
     std::unique_ptr<source::screen::ScreenControlGateway> screenTransport_;

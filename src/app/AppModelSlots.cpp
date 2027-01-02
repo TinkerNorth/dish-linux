@@ -781,11 +781,6 @@ void AppModel::deliverRumble(const QString& slotId, std::uint16_t strong, std::u
     router_->deliverRumble(slotId, strong, weak, durationMs);
 }
 
-void AppModel::stopMotors(const QString& slotId) {
-    actuateRumble(slotId, reducer::kRumbleStop.strong, reducer::kRumbleStop.weak,
-                  reducer::kRumbleStop.durationMs);
-}
-
 void AppModel::actuateRumble(const QString& slotId, std::uint16_t strong, std::uint16_t weak,
                              std::uint16_t durationMs) {
     router_->actuateRumble(slotId, strong, weak, durationMs);

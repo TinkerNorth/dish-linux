@@ -806,8 +806,6 @@ set(DISH_COMPOSER_SOURCES
     src/composer/WakeStateComposer.h
     src/composer/WakeStateController.h
     src/composer/WakeStateController.cpp
-    src/composer/RumbleSwitchController.h
-    src/composer/RumbleSwitchController.cpp
     src/composer/BenchActuators.h
     src/composer/FeedbackBenchCoordinator.h
     src/composer/FeedbackBenchCoordinator.cpp

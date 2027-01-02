@@ -142,6 +142,7 @@ AppModel::AppModel(Surroundings surroundings, QObject* parent, PlatformHooks hoo
     // states reach the UI through the same stateChanged() the satellite pool
     // uses. The manager already coalesces on the Qt main thread.
     QObject::connect(moonlight_.get(), &source::moon::MoonlightManager::rowsChanged, this, [this] {
+        republishRouting();
         republishTrayMetrics();
         evaluateDiscovery();
         updateInputRateTimer();
@@ -337,13 +338,12 @@ AppModel::AppModel(Surroundings surroundings, QObject* parent, PlatformHooks hoo
     // The rumble switch rides the published routes, so a flip republishes them.
     rumbleSwitchSub_ = rumbleEnabledStore_.state().subscribe(
         [this](const source::RumbleEnabledMap&) { republishRouting(); }, /*emitCurrent=*/false);
-    // Global forwarded-feature switches (D-4): republish lock-free routes, halt active motors
-    // immediately if global rumble goes off, and re-fold touchpad descriptors on bound slots.
+    // Global forwarded-feature switches (D-4): republish lock-free routes (which halts active
+    // motors if global rumble went off), and re-fold touchpad descriptors on bound slots.
     QObject::connect(featureSettings_.get(), &FeatureSettings::changed, this, [this] {
         republishRouting();
         const auto bindings = hub_->bindings();
         for (auto it = bindings.cbegin(); it != bindings.cend(); ++it) {
-            if (!featureSettings_->rumbleEnabled()) { stopMotors(it.key()); }
             republishSlotCaps(it.key());
         }
     });
@@ -397,7 +397,6 @@ AppModel::AppModel(Surroundings surroundings, QObject* parent, PlatformHooks hoo
     wakeController_.start();
     themeController_.start();
     crashController_.start();
-    rumbleSwitchController_.start();
 
     // The CounterSource borrows processor_, which outlives it. slotId is the
     // SDL device id or USB-direct synthetic key — exactly the key

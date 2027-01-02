@@ -65,6 +65,9 @@ AppModel::MoonlightRoutes AppModel::moonlightRoutesFor(source::moon::MoonlightSe
     if (session == nullptr) { return routes; }
     routes.hostUuid = hostUuid.toStdString();
     routes.controllerNumber = pad;
+    routes.isLive = [session]() {
+        return session->machineState().phase == moonlight::SessionPhase::Streaming;
+    };
     routes.report = [session, pad](const input::GamepadInputProcessor::DeviceState& s) {
         session->sendControllerState(pad, s.wButtons, s.lt, s.rt, s.lx, s.ly, s.rx, s.ry);
     };

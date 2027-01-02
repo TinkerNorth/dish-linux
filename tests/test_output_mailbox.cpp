@@ -133,8 +133,72 @@ TEST_CASE("a cleared mailbox has nothing to take until the next post", "[output-
     box.postRumble(1, 2, 3);
     box.clear();
     CHECK_FALSE(box.take().has_value());
+    CHECK_FALSE(box.takeLast().has_value());
     box.postLightbar(4, 5, 6);
     const auto taken = box.take();
     REQUIRE(taken.has_value());
     CHECK(taken->kinds == output::kLightbar);
+}
+
+TEST_CASE("takeLast stops running motors and releases stiff triggers, and leaves an idle pad alone",
+          "[output-mailbox]") {
+    OutputMailbox box;
+    CHECK_FALSE(box.takeLast().has_value());
+
+    box.postRumble(0x4000, 0x2000, 0);
+    REQUIRE(box.take().has_value());
+    const auto stopRumble = box.takeLast();
+    REQUIRE(stopRumble.has_value());
+    CHECK(stopRumble->kinds == output::kRumble);
+    CHECK(stopRumble->state.strong == 0U);
+    CHECK(stopRumble->state.weak == 0U);
+    CHECK(stopRumble->state.durationMs == 0U);
+    CHECK_FALSE(box.takeLast().has_value());
+
+    std::array<std::uint8_t, dish::input::usbout::kTriggerEffectBlockBytes> stiff{};
+    stiff[0] = 2;
+    box.postTriggerEffects(stiff, {});
+    box.postTriggerRumble(0x3000, 0, 50);
+    box.postLightbar(10, 20, 30);
+    REQUIRE(box.take().has_value());
+    const auto stopAll = box.takeLast();
+    REQUIRE(stopAll.has_value());
+    CHECK(stopAll->kinds == (output::kTriggerRumble | output::kTriggerEffects));
+    CHECK(stopAll->state.leftTriggerMotor == 0U);
+    CHECK(stopAll->state.rightTriggerMotor == 0U);
+    CHECK(stopAll->state.leftTrigger ==
+          std::array<std::uint8_t, dish::input::usbout::kTriggerEffectBlockBytes>{});
+    CHECK(stopAll->state.rightTrigger ==
+          std::array<std::uint8_t, dish::input::usbout::kTriggerEffectBlockBytes>{});
+    CHECK_FALSE(box.takeLast().has_value());
+}
+
+TEST_CASE("stopMotors posts only what is actually running", "[output-mailbox]") {
+    OutputMailbox box;
+    CHECK_FALSE(box.stopMotors(/*releaseTriggers=*/true));
+    CHECK_FALSE(box.pending());
+
+    std::array<std::uint8_t, dish::input::usbout::kTriggerEffectBlockBytes> stiff{};
+    stiff[0] = 1;
+    box.postRumble(0x8000, 0, 0);
+    box.postTriggerEffects(stiff, stiff);
+    REQUIRE(box.take().has_value());
+
+    // Rumble switch off: stops motors without dropping trigger effects.
+    CHECK(box.stopMotors(/*releaseTriggers=*/false));
+    const auto motorsOnly = box.take();
+    REQUIRE(motorsOnly.has_value());
+    CHECK(motorsOnly->kinds == output::kRumble);
+    CHECK(motorsOnly->state.strong == 0U);
+    CHECK(motorsOnly->state.leftTrigger == stiff);
+    CHECK_FALSE(box.stopMotors(/*releaseTriggers=*/false));
+
+    // Session end: releases stiff triggers too.
+    CHECK(box.stopMotors(/*releaseTriggers=*/true));
+    const auto triggersOnly = box.take();
+    REQUIRE(triggersOnly.has_value());
+    CHECK(triggersOnly->kinds == output::kTriggerEffects);
+    CHECK(triggersOnly->state.leftTrigger ==
+          std::array<std::uint8_t, dish::input::usbout::kTriggerEffectBlockBytes>{});
+    CHECK_FALSE(box.stopMotors(/*releaseTriggers=*/true));
 }
