@@ -296,6 +296,9 @@ TEST_CASE("D-96 ScreenSessionManager: Close app -> stillRunning -> dismiss / For
     REQUIRE(sodium_init() >= 0);
     ManagerRig rig;
     REQUIRE(rig.listener.listening());
+    QUdpSocket mediaSink;
+    REQUIRE(mediaSink.bind(QHostAddress::LocalHost, 0));
+    const int mediaPort = static_cast<int>(mediaSink.localPort());
     rig.server.name = QStringLiteral("Studio PC");
 
     std::mutex mu;
@@ -338,7 +341,7 @@ TEST_CASE("D-96 ScreenSessionManager: Close app -> stillRunning -> dismiss / For
             !viewerTag.isEmpty()) {
             QJsonObject stream{
                 {QStringLiteral("id"), static_cast<qint64>(streamId)},
-                {QStringLiteral("port"), 9880},
+                {QStringLiteral("port"), mediaPort},
                 {QStringLiteral("salt"), QStringLiteral("c0c1c2c3c4c5c6c7c8c9cacbcccdcecf")},
                 {QStringLiteral("viewerTag"), viewerTag},
                 {QStringLiteral("aead"), QStringLiteral("chacha20poly1305")},

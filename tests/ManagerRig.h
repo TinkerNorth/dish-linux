@@ -18,6 +18,7 @@
 #include <QObject>
 #include <QSettings>
 #include <QString>
+#include <QUdpSocket>
 
 #include <memory>
 #include <vector>
@@ -53,6 +54,7 @@ inline QString serverIpFor(const QHostAddress& loopback) {
 // Built in the order AppModel builds them; the settings file outlives the store.
 struct ManagerRig {
     FakePairingListener listener;
+    QUdpSocket udpListener;
     std::shared_ptr<QSettings> shared = makeSharedSettings();
     std::unique_ptr<net::ConnectionStore> store;
     std::unique_ptr<net::WifiConnectionManager> wifi;
@@ -64,9 +66,12 @@ struct ManagerRig {
     // The satellite answers on IPv4 loopback unless a test needs the other one.
     explicit ManagerRig(QHostAddress::SpecialAddress loopback = QHostAddress::LocalHost)
         : listener(QHostAddress(loopback)) {
+        const bool udpBound = udpListener.bind(QHostAddress(loopback), 0);
         store = std::make_unique<net::ConnectionStore>(
             std::unique_ptr<QSettings>(new QSettings(shared->fileName(), QSettings::IniFormat)));
-        wifi = std::make_unique<net::WifiConnectionManager>(store.get());
+        wifi = std::make_unique<net::WifiConnectionManager>(
+            store.get(), nullptr, nullptr,
+            [](const std::atomic<bool>*) -> QList<models::DiscoveredServer> { return {}; });
         QObject::connect(wifi.get(), &net::WifiConnectionManager::connectionEvent, wifi.get(),
                          [this](const net::ConnectionEvent& e) { events.push_back(e); });
         QObject::connect(
@@ -77,6 +82,7 @@ struct ManagerRig {
         server.name = QStringLiteral("Den");
         server.pairPort = listener.port();
         server.httpPort = listener.port();
+        if (udpBound) { server.udpPort = udpListener.localPort(); }
     }
 
     // Whether the store lists the rig's satellite among the remembered ones.

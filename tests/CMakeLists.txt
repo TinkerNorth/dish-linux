@@ -423,17 +423,8 @@ set(DISH_TEST_SHARDS "0" CACHE STRING
 if(DISH_TEST_SHARDS GREATER 0)
     math(EXPR _dish_last_shard "${DISH_TEST_SHARDS} - 1")
     foreach(_shard RANGE 0 ${_dish_last_shard})
-        set(_shard_home "${CMAKE_CURRENT_BINARY_DIR}/shard-home-${_shard}")
-        file(MAKE_DIRECTORY
-            "${_shard_home}/config"
-            "${_shard_home}/data"
-            "${_shard_home}/state"
-            "${_shard_home}/cache")
         add_test(NAME "DishTests.shard_${_shard}"
             COMMAND DishTests --shard-count ${DISH_TEST_SHARDS} --shard-index ${_shard})
-        set_tests_properties("DishTests.shard_${_shard}" PROPERTIES
-            ENVIRONMENT
-                "HOME=${_shard_home};XDG_CONFIG_HOME=${_shard_home}/config;XDG_DATA_HOME=${_shard_home}/data;XDG_STATE_HOME=${_shard_home}/state;XDG_CACHE_HOME=${_shard_home}/cache")
     endforeach()
 else()
     catch_discover_tests(DishTests PROPERTIES SKIP_RETURN_CODE 4)
@@ -571,6 +562,11 @@ if(Python3_FOUND)
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/test_check_architecture.py)
     add_test(NAME ArchitectureGuards
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/check-architecture.py)
+    add_test(NAME NetworkImportsAuditUnit
+        COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/check_network_imports_test.py)
+    add_test(NAME DishTests.network_imports_audited
+        COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/check-network-imports.py
+            $<TARGET_FILE:DishTests>)
 endif()
 
 # Live Satellite E2E target (ERR-UX-13): runs via scripts/e2e_local.sh when
@@ -587,3 +583,37 @@ target_link_libraries(DishLiveSatelliteE2ETests
 add_test(NAME DishLiveSatelliteE2ETests COMMAND DishLiveSatelliteE2ETests)
 set_tests_properties(DishLiveSatelliteE2ETests PROPERTIES SKIP_RETURN_CODE 4)
 add_dependencies(DishTests DishLiveSatelliteE2ETests)
+
+# Every executable declared here or in a folder below, so a new one cannot run on the settings of
+# whoever starts it (HermeticProcess.cpp), open their controllers (HermeticPads.cpp), or reach a
+# host on their network (HermeticNetwork.cpp). ENABLE_EXPORTS puts the visibility("default")
+# interpositions into the dynamic symbol table so shared libraries (Qt6Network, SDL2) resolve
+# through them too. Runs deferred once every subdirectory has declared its targets.
+set(_dish_tests_root "${CMAKE_CURRENT_SOURCE_DIR}")
+function(dish_isolate_tests folder)
+    # Two without any network code, and the harness for the live satellite its environment names.
+    set(no_network_guard DishCoreTests DishTrackedMutexStatsTests DishLiveSatelliteE2ETests)
+    get_property(targets DIRECTORY ${folder} PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(target IN LISTS targets)
+        get_target_property(type ${target} TYPE)
+        if(NOT type STREQUAL "EXECUTABLE")
+            continue()
+        endif()
+        target_sources(${target} PRIVATE
+            "${_dish_tests_root}/HermeticProcess.cpp"
+            "${_dish_tests_root}/HermeticPads.cpp")
+        target_link_libraries(${target} PRIVATE ${CMAKE_DL_LIBS})
+        set_target_properties(${target} PROPERTIES ENABLE_EXPORTS ON)
+        if(NOT target IN_LIST no_network_guard)
+            target_sources(${target} PRIVATE "${_dish_tests_root}/HermeticNetwork.cpp")
+        endif()
+    endforeach()
+    get_property(folders DIRECTORY ${folder} PROPERTY SUBDIRECTORIES)
+    foreach(below IN LISTS folders)
+        dish_isolate_tests(${below})
+    endforeach()
+endfunction()
+cmake_language(DEFER CALL dish_isolate_tests ${CMAKE_CURRENT_SOURCE_DIR})
+
+# Holds the rule above to its word.
+add_subdirectory(isolation)

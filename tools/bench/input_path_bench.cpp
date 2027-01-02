@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+#include "HermeticPads.h"
 #include "HotPathRig.h"
 #include "Input/PumpWaiter.h"
 #include "MoonlightLoopbackPeer.h"
@@ -670,6 +671,11 @@ class SyntheticBench {
             },
             kSetupTimeoutMs);
         if (!opened) { return "the bridge never opened the virtual pads"; }
+        constexpr int kOwnPads = 6;
+        if (options_.smoke && (SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI, SDL_TRUE) == SDL_TRUE ||
+                               rig_.bridge().devices().size() != kOwnPads)) {
+            return "the smoke let SDL look for the controllers of this PC";
+        }
         if (!rig_.claimDualSense()) { return "the USB manager never claimed the DualSense"; }
         if (!rig_.connectAll()) { return "a session never went live"; }
         if (!rig_.bind(slotA_, kPadASession) || !rig_.bind(slotB_, kPadBSession) ||
@@ -1488,6 +1494,8 @@ int runBench(int argc, char** argv) {
         std::cerr << "bench_input_path: libsodium failed to initialise\n";
         return kExitHarness;
     }
+    // The smoke run is a test and brings its own virtual pads. Measurements use real drivers.
+    if (!options.smoke) { dish::test::letRealPadsIn(); }
     dt::setThreadRole(dt::ThreadRole::Gui);
     printBanner(std::cout, options);
     const Report report = options.mode == Mode::Vigem ? runVigem() : runSynthetic(options);

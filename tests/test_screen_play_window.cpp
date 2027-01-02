@@ -417,6 +417,9 @@ TEST_CASE("D-94 ScreenSessionManager lifecycle: open, raise, minimize-wake, clos
     REQUIRE(sodium_init() >= 0);
     dish::test::ManagerRig rig;
     REQUIRE(rig.listener.listening());
+    QUdpSocket mediaSink;
+    REQUIRE(mediaSink.bind(QHostAddress::LocalHost, 0));
+    const int mediaPort = static_cast<int>(mediaSink.localPort());
     rig.server.name = QStringLiteral("Den PC");
 
     std::mutex mu;
@@ -455,7 +458,7 @@ TEST_CASE("D-94 ScreenSessionManager lifecycle: open, raise, minimize-wake, clos
             !viewerTag.isEmpty()) {
             QJsonObject stream{
                 {QStringLiteral("id"), static_cast<qint64>(streamId)},
-                {QStringLiteral("port"), 9880},
+                {QStringLiteral("port"), mediaPort},
                 {QStringLiteral("salt"), QStringLiteral("a0a1a2a3a4a5a6a7a8a9aaabacadaeaf")},
                 {QStringLiteral("viewerTag"), viewerTag},
                 {QStringLiteral("aead"), QStringLiteral("chacha20poly1305")},
@@ -812,6 +815,9 @@ TEST_CASE("ScreenSessionManager: dynamic keep transitions, coalesced first-frame
     REQUIRE(sodium_init() >= 0);
     dish::test::ManagerRig rig;
     REQUIRE(rig.listener.listening());
+    QUdpSocket mediaSink;
+    REQUIRE(mediaSink.bind(QHostAddress::LocalHost, 0));
+    const int mediaPort = static_cast<int>(mediaSink.localPort());
     rig.server.name = QStringLiteral("Den PC");
 
     std::mutex mu;
@@ -855,7 +861,7 @@ TEST_CASE("ScreenSessionManager: dynamic keep transitions, coalesced first-frame
             !viewerTag.isEmpty()) {
             QJsonObject stream{
                 {QStringLiteral("id"), static_cast<qint64>(streamId)},
-                {QStringLiteral("port"), 9880},
+                {QStringLiteral("port"), mediaPort},
                 {QStringLiteral("salt"), QStringLiteral("b0b1b2b3b4b5b6b7b8b9babbbcbdbebf")},
                 {QStringLiteral("viewerTag"), viewerTag},
                 {QStringLiteral("aead"), QStringLiteral("chacha20poly1305")},

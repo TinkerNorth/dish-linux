@@ -17,6 +17,9 @@ QString detectLinkTypeForPeer(const QString& peerIp) {
     // would trigger async DNS!) so UDP connect resolves the route synchronously.
     QHostAddress peerAddr;
     if (!peerAddr.setAddress(peerIp)) { return QStringLiteral("wifi"); }
+    // Loopback never rides a Wi-Fi or Ethernet NIC, so probing port 9880 on lo
+    // would only issue an unnecessary socket connect and fall back to "wifi".
+    if (peerAddr.isLoopback()) { return QStringLiteral("wifi"); }
 
     QUdpSocket probeSock;
     probeSock.connectToHost(peerAddr, proto::kDefaultScreenPort);

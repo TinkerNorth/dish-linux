@@ -108,6 +108,9 @@ jobs:
       - name: Run tests (Debug)
         run: ctest --preset debug --parallel
 
+      - name: Tests left nothing in runner HOME/XDG (Debug)
+        run: ./scripts/check-tests-left-nothing.sh
+
       - name: qmllint (QML static analysis)
         if: env.DISH_LINTS == 'true'
         run: ./scripts/check-qml.sh
@@ -143,6 +146,9 @@ jobs:
       # tolerates surfaces here.
       - name: Run tests (Release)
         run: ctest --preset release --parallel
+
+      - name: Tests left nothing in runner HOME/XDG (Release)
+        run: ./scripts/check-tests-left-nothing.sh
 
       # measurements.yml turns the bench's JSON into a release's report and
       # compares two builds of the bench; these tests also read the JSON the

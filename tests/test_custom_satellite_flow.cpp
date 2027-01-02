@@ -91,9 +91,10 @@ TEST_CASE(
             done(QStringList{QStringLiteral("fd7a:115c:a1e0::1"), QStringLiteral("127.0.0.1")}, {});
         });
 
+    const int customUdp = rig.server.udpPort;
     std::optional<WifiConnectionManager::CustomConnectResult> result;
     rig.wifi->connectCustomAddress(
-        QStringLiteral("gaming-pc.ts.net"), rig.listener.port(), 9911,
+        QStringLiteral("gaming-pc.ts.net"), rig.listener.port(), customUdp,
         [&](const WifiConnectionManager::CustomConnectResult& r) { result = r; },
         QStringLiteral("Tailscale Rig"));
 
@@ -101,14 +102,14 @@ TEST_CASE(
     REQUIRE(result->ok);
     CHECK_FALSE(result->pairingStarted);
 
-    const QString expectedId = QStringLiteral("wifi:gaming-pc.ts.net:9911");
+    const QString expectedId = QStringLiteral("wifi:gaming-pc.ts.net:%1").arg(customUdp);
     auto* conn = rig.wifi->get(expectedId);
     REQUIRE(conn != nullptr);
     CHECK(conn->state() == SessionState::Live);
     CHECK(conn->server().ip == QStringLiteral("127.0.0.1"));
     CHECK(conn->server().hostname == QStringLiteral("gaming-pc.ts.net"));
     CHECK(conn->server().name == QStringLiteral("Tailscale Rig"));
-    CHECK(conn->server().udpPort == 9911);
+    CHECK(conn->server().udpPort == customUdp);
     CHECK(conn->server().httpPort == rig.listener.port());
 
     const auto remembered = rig.store->remembered();
@@ -117,7 +118,7 @@ TEST_CASE(
     CHECK(remembered[0].ip == QStringLiteral("127.0.0.1"));
     CHECK(remembered[0].hostname == QStringLiteral("gaming-pc.ts.net"));
     CHECK(remembered[0].name == QStringLiteral("Tailscale Rig"));
-    CHECK(remembered[0].udpPort == 9911);
+    CHECK(remembered[0].udpPort == customUdp);
 
     rig.wifi->disconnect(expectedId);
 }
@@ -131,9 +132,10 @@ TEST_CASE("custom satellite: cancelling pairing drops the transient ghost row an
     ConnectionHub hub(rig.wifi.get(), rig.store.get());
     ConnectionCoordinator coord(rig.wifi.get(), &hub);
 
+    const int customUdp = rig.server.udpPort;
     std::optional<WifiConnectionManager::CustomConnectResult> result;
     rig.wifi->connectCustomAddress(
-        QStringLiteral("127.0.0.1"), rig.listener.port(), 9912,
+        QStringLiteral("127.0.0.1"), rig.listener.port(), customUdp,
         [&](const WifiConnectionManager::CustomConnectResult& r) { result = r; },
         QStringLiteral("Temp Box"));
 
@@ -145,7 +147,7 @@ TEST_CASE("custom satellite: cancelling pairing drops the transient ghost row an
 
     const DiscoveredServer pairingTarget = rig.events.front().server;
     const QString targetId = pairingTarget.id();
-    REQUIRE(targetId == QStringLiteral("wifi:127.0.0.1:9912"));
+    REQUIRE(targetId == QStringLiteral("wifi:127.0.0.1:%1").arg(customUdp));
     REQUIRE(rig.wifi->get(targetId) != nullptr);
 
     // PairingDialog opens and starts reverse pairing; clicking "New code" must keep the target
@@ -176,9 +178,10 @@ TEST_CASE("custom satellite: completing forward PIN pair survives PairingDialog 
     REQUIRE(rig.listener.listening());
     rig.listener.respond = pairingRequiredUnlessPin1234;
 
+    const int customUdp = rig.server.udpPort;
     std::optional<WifiConnectionManager::CustomConnectResult> result;
     rig.wifi->connectCustomAddress(
-        QStringLiteral("127.0.0.1"), rig.listener.port(), 9914,
+        QStringLiteral("127.0.0.1"), rig.listener.port(), customUdp,
         [&](const WifiConnectionManager::CustomConnectResult& r) { result = r; },
         QStringLiteral("Paired Box"));
 
@@ -205,7 +208,7 @@ TEST_CASE("custom satellite: completing forward PIN pair survives PairingDialog 
     CHECK(rig.store->sharedKey(targetId) == dish::test::kFixtureSharedKey);
     REQUIRE(rig.store->remembered().size() == 1);
     CHECK(rig.store->remembered()[0].name == QStringLiteral("Paired Box"));
-    CHECK(rig.store->remembered()[0].udpPort == 9914);
+    CHECK(rig.store->remembered()[0].udpPort == customUdp);
 
     rig.wifi->disconnect(targetId);
 }
@@ -218,15 +221,16 @@ TEST_CASE("custom satellite: hostname reconnect re-resolves IP and migrates TLS 
 
     // Seed a remembered host whose old Tailscale IP is stale, with the real listener's cert
     // pinned under the old IP.
+    const int customUdp = rig.server.udpPort;
     DiscoveredServer saved;
     saved.name = QStringLiteral("Tailscale Desktop");
     saved.ip = QStringLiteral("100.64.0.55");
     saved.hostname = QStringLiteral("gaming-pc.ts.net");
     saved.httpPort = rig.listener.port();
     saved.pairPort = rig.listener.port();
-    saved.udpPort = 9915;
+    saved.udpPort = customUdp;
     const QString savedId = saved.id();
-    REQUIRE(savedId == QStringLiteral("wifi:gaming-pc.ts.net:9915"));
+    REQUIRE(savedId == QStringLiteral("wifi:gaming-pc.ts.net:%1").arg(customUdp));
 
     const QString realFp = certFingerprintOf(rig.listener.certDer());
     rig.store->remember(saved);
@@ -252,7 +256,7 @@ TEST_CASE("custom satellite: hostname reconnect re-resolves IP and migrates TLS 
     REQUIRE(conn != nullptr);
     CHECK(conn->server().ip == QStringLiteral("127.0.0.1"));
     CHECK(conn->server().hostname == QStringLiteral("gaming-pc.ts.net"));
-    CHECK(conn->server().udpPort == 9915);
+    CHECK(conn->server().udpPort == customUdp);
 
     // Persisted row and TLS cert pin both moved cleanly to the newly resolved IP.
     const auto rows = rig.store->remembered();
@@ -280,7 +284,7 @@ TEST_CASE("custom satellite: hostname reconnect refuses public IP and enforces m
         saved.hostname = QStringLiteral("hijacked.ts.net");
         saved.httpPort = rig.listener.port();
         saved.pairPort = rig.listener.port();
-        saved.udpPort = 9916;
+        saved.udpPort = rig.server.udpPort;
         const QString savedId = saved.id();
         rig.store->remember(saved);
         rig.store->setSharedKey(dish::test::kFixtureSharedKey, savedId);
@@ -309,7 +313,7 @@ TEST_CASE("custom satellite: hostname reconnect refuses public IP and enforces m
         saved.hostname = QStringLiteral("box.ts.net");
         saved.httpPort = rig.listener.port();
         saved.pairPort = rig.listener.port();
-        saved.udpPort = 9917;
+        saved.udpPort = rig.server.udpPort;
         const QString savedId = saved.id();
         rig.store->remember(saved);
         rig.store->setSharedKey(dish::test::kFixtureSharedKey, savedId);
@@ -356,7 +360,7 @@ TEST_CASE("P0 security: IP collision with paired Host B refuses before dialing a
         hostA.hostname = QStringLiteral("host-a.ts.net");
         hostA.httpPort = rig.listener.port();
         hostA.pairPort = rig.listener.port();
-        hostA.udpPort = 9930;
+        hostA.udpPort = rig.server.udpPort;
         const QString idA = hostA.id();
         rig.store->remember(hostA);
         rig.store->setSharedKey(dish::test::kFixtureSharedKey, idA);
@@ -370,7 +374,7 @@ TEST_CASE("P0 security: IP collision with paired Host B refuses before dialing a
         hostB.ip = QStringLiteral("127.0.0.1");
         hostB.httpPort = rig.listener.port();
         hostB.pairPort = rig.listener.port();
-        hostB.udpPort = 9931;
+        hostB.udpPort = rig.server.udpPort;
         rig.store->remember(hostB);
         rig.store->setSharedKey(QString(64, QLatin1Char('b')), hostB.id());
         rig.store->facade().pins().pin(QStringLiteral("127.0.0.1"), fpB);
@@ -408,15 +412,17 @@ TEST_CASE("P0 security: IP collision with paired Host B refuses before dialing a
         hostB.ip = QStringLiteral("127.0.0.1");
         hostB.httpPort = rig.listener.port();
         hostB.pairPort = rig.listener.port();
-        hostB.udpPort = 9932;
+        hostB.udpPort = rig.server.udpPort;
         rig.store->remember(hostB);
         rig.store->setSharedKey(dish::test::kFixtureSharedKey, hostB.id());
         rig.store->facade().pins().pin(QStringLiteral("127.0.0.1"), fpStored);
         REQUIRE(rig.wifi->get(hostB.id()) == nullptr);
 
+        QUdpSocket otherUdp;
+        REQUIRE(otherUdp.bind(QHostAddress::LocalHost, 0));
         std::optional<WifiConnectionManager::CustomConnectResult> result;
         rig.wifi->connectCustomAddress(
-            QStringLiteral("127.0.0.1"), rig.listener.port(), 9933,
+            QStringLiteral("127.0.0.1"), rig.listener.port(), otherUdp.localPort(),
             [&](const WifiConnectionManager::CustomConnectResult& r) { result = r; });
 
         REQUIRE(spinFor([&] { return result.has_value(); }));
@@ -442,7 +448,7 @@ TEST_CASE("P0 integrity: unverified move leaves store intact; stale unguarded pi
         saved.hostname = QStringLiteral("offline-box.ts.net");
         saved.httpPort = deadPort;
         saved.pairPort = deadPort;
-        saved.udpPort = 9934;
+        saved.udpPort = rig.server.udpPort;
         const QString savedId = saved.id();
         rig.store->remember(saved);
         rig.store->setSharedKey(dish::test::kFixtureSharedKey, savedId);
@@ -476,7 +482,7 @@ TEST_CASE("P0 integrity: unverified move leaves store intact; stale unguarded pi
         saved.hostname = QStringLiteral("moving-box.ts.net");
         saved.httpPort = rig.listener.port();
         saved.pairPort = rig.listener.port();
-        saved.udpPort = 9935;
+        saved.udpPort = rig.server.udpPort;
         const QString savedId = saved.id();
         rig.store->remember(saved);
         rig.store->setSharedKey(dish::test::kFixtureSharedKey, savedId);
@@ -515,15 +521,17 @@ TEST_CASE("P0 integrity: unverified move leaves store intact; stale unguarded pi
         boxA.hostname = QStringLiteral("box-a.ts.net");
         boxA.httpPort = rig.listener.port();
         boxA.pairPort = rig.listener.port();
-        boxA.udpPort = 9936;
+        boxA.udpPort = rig.server.udpPort;
 
+        QUdpSocket udpB;
+        REQUIRE(udpB.bind(QHostAddress::LocalHost, 0));
         DiscoveredServer boxB;
         boxB.name = QStringLiteral("Box B");
         boxB.ip = QStringLiteral("100.64.0.55");
         boxB.hostname = QStringLiteral("box-b.ts.net");
         boxB.httpPort = rig.listener.port();
         boxB.pairPort = rig.listener.port();
-        boxB.udpPort = 9937;
+        boxB.udpPort = udpB.localPort();
 
         rig.store->remember(boxA);
         rig.store->setSharedKey(dish::test::kFixtureSharedKey, boxA.id());
@@ -547,13 +555,15 @@ TEST_CASE("P0 integrity: unverified move leaves store intact; stale unguarded pi
               realFp);
 
         // Add Box C sharing 127.0.0.1; forgetting Box A must preserve 127.0.0.1's pin for Box C.
+        QUdpSocket udpC;
+        REQUIRE(udpC.bind(QHostAddress::LocalHost, 0));
         DiscoveredServer boxC;
         boxC.name = QStringLiteral("Box C");
         boxC.ip = QStringLiteral("127.0.0.1");
         boxC.hostname = QStringLiteral("box-c.ts.net");
         boxC.httpPort = rig.listener.port();
         boxC.pairPort = rig.listener.port();
-        boxC.udpPort = 9938;
+        boxC.udpPort = udpC.localPort();
         rig.store->remember(boxC);
         rig.store->setSharedKey(dish::test::kFixtureSharedKey, boxC.id());
 
@@ -572,14 +582,15 @@ TEST_CASE("P1 customTargetFor: upgrades legacy IP-only row cleanly and isolates 
         // Reject un-PINned /api/pair so any key-orphaning immediately fails the test!
         rig.listener.respond = pairingRequiredUnlessPin1234;
 
+        const int customUdp = rig.server.udpPort;
         DiscoveredServer legacy;
         legacy.name = QStringLiteral("127.0.0.1");
         legacy.ip = QStringLiteral("127.0.0.1");
         legacy.httpPort = rig.listener.port();
         legacy.pairPort = rig.listener.port();
-        legacy.udpPort = 9940;
+        legacy.udpPort = customUdp;
         const QString legacyId = legacy.id();
-        REQUIRE(legacyId == QStringLiteral("wifi:127.0.0.1:9940"));
+        REQUIRE(legacyId == QStringLiteral("wifi:127.0.0.1:%1").arg(customUdp));
         rig.store->remember(legacy);
         rig.store->setSharedKey(dish::test::kFixtureSharedKey, legacyId);
         rig.store->facade().pins().pin(QStringLiteral("127.0.0.1"),
@@ -592,7 +603,7 @@ TEST_CASE("P1 customTargetFor: upgrades legacy IP-only row cleanly and isolates 
 
         std::optional<WifiConnectionManager::CustomConnectResult> result;
         rig.wifi->connectCustomAddress(
-            QStringLiteral("gaming-pc.ts.net"), rig.listener.port(), 9940,
+            QStringLiteral("gaming-pc.ts.net"), rig.listener.port(), customUdp,
             [&](const WifiConnectionManager::CustomConnectResult& r) { result = r; },
             QStringLiteral("Gaming PC"));
 
@@ -600,7 +611,7 @@ TEST_CASE("P1 customTargetFor: upgrades legacy IP-only row cleanly and isolates 
         REQUIRE(result->ok);
         CHECK_FALSE(result->pairingStarted);
 
-        const QString hostId = QStringLiteral("wifi:gaming-pc.ts.net:9940");
+        const QString hostId = QStringLiteral("wifi:gaming-pc.ts.net:%1").arg(customUdp);
         CHECK(rig.wifi->get(legacyId) == nullptr);
         auto* conn = rig.wifi->get(hostId);
         REQUIRE(conn != nullptr);
@@ -618,13 +629,14 @@ TEST_CASE("P1 customTargetFor: upgrades legacy IP-only row cleanly and isolates 
         REQUIRE(rig.listener.listening());
         rig.listener.respond = dish::test::grantingEverything;
 
+        const int customUdp = rig.server.udpPort;
         DiscoveredServer hostA;
         hostA.name = QStringLiteral("PC A");
         hostA.ip = QStringLiteral("127.0.0.1");
         hostA.hostname = QStringLiteral("pc-a.ts.net");
         hostA.httpPort = rig.listener.port();
         hostA.pairPort = rig.listener.port();
-        hostA.udpPort = 9941;
+        hostA.udpPort = customUdp;
         const QString idA = hostA.id();
         rig.store->remember(hostA);
         rig.store->setSharedKey(QString(64, QLatin1Char('a')), idA);
@@ -636,13 +648,13 @@ TEST_CASE("P1 customTargetFor: upgrades legacy IP-only row cleanly and isolates 
 
         std::optional<WifiConnectionManager::CustomConnectResult> result;
         rig.wifi->connectCustomAddress(
-            QStringLiteral("pc-b.ts.net"), rig.listener.port(), 9941,
+            QStringLiteral("pc-b.ts.net"), rig.listener.port(), customUdp,
             [&](const WifiConnectionManager::CustomConnectResult& r) { result = r; },
             QStringLiteral("PC B"));
 
         REQUIRE(spinFor([&] { return result.has_value(); }));
         REQUIRE(result->ok);
-        const QString idB = QStringLiteral("wifi:pc-b.ts.net:9941");
+        const QString idB = QStringLiteral("wifi:pc-b.ts.net:%1").arg(customUdp);
         CHECK(rig.store->sharedKey(idA) == QString(64, QLatin1Char('a')));
         CHECK(rig.store->sharedKey(idB).has_value());
         CHECK(rig.store->remembered().size() == 2);
@@ -661,14 +673,15 @@ TEST_CASE("P1 Live fast-path reconnects cleanly when custom httpPort changes",
     secondListener.respond = dish::test::grantingEverything;
     REQUIRE(secondListener.port() != rig.listener.port());
 
+    const int customUdp = rig.server.udpPort;
     std::optional<WifiConnectionManager::CustomConnectResult> first;
     rig.wifi->connectCustomAddress(
-        QStringLiteral("127.0.0.1"), rig.listener.port(), 9942,
+        QStringLiteral("127.0.0.1"), rig.listener.port(), customUdp,
         [&](const WifiConnectionManager::CustomConnectResult& r) { first = r; });
     REQUIRE(spinFor([&] { return first.has_value(); }));
     REQUIRE(first->ok);
 
-    const QString id = QStringLiteral("wifi:127.0.0.1:9942");
+    const QString id = QStringLiteral("wifi:127.0.0.1:%1").arg(customUdp);
     REQUIRE(rig.wifi->get(id) != nullptr);
     REQUIRE(rig.wifi->get(id)->state() == SessionState::Live);
     REQUIRE(rig.wifi->get(id)->server().httpPort == rig.listener.port());
@@ -677,7 +690,7 @@ TEST_CASE("P1 Live fast-path reconnects cleanly when custom httpPort changes",
     // on the Live fast-path, must reconnect to secondListener!
     std::optional<WifiConnectionManager::CustomConnectResult> second;
     rig.wifi->connectCustomAddress(
-        QStringLiteral("127.0.0.1"), secondListener.port(), 9942,
+        QStringLiteral("127.0.0.1"), secondListener.port(), customUdp,
         [&](const WifiConnectionManager::CustomConnectResult& r) { second = r; });
     REQUIRE(spinFor([&] { return second.has_value(); }));
     REQUIRE(second->ok);
@@ -701,14 +714,15 @@ TEST_CASE("P2 discovery lifecycle: retires collapsed legacy connections and does
                 done(QStringList{QStringLiteral("127.0.0.1")}, {});
             });
 
+        const int customUdp = rig.server.udpPort;
         std::optional<WifiConnectionManager::CustomConnectResult> result;
         rig.wifi->connectCustomAddress(
-            QStringLiteral("desk.ts.net"), rig.listener.port(), 9945,
+            QStringLiteral("desk.ts.net"), rig.listener.port(), customUdp,
             [&](const WifiConnectionManager::CustomConnectResult& r) { result = r; });
         REQUIRE(spinFor([&] { return result.has_value(); }));
         REQUIRE(result->ok);
 
-        const QString legacyId = QStringLiteral("wifi:desk.ts.net:9945");
+        const QString legacyId = QStringLiteral("wifi:desk.ts.net:%1").arg(customUdp);
         rig.wifi->disconnectByUser(legacyId);
         REQUIRE(rig.wifi->get(legacyId) != nullptr);
         REQUIRE(rig.wifi->get(legacyId)->state() == SessionState::Idle);
@@ -720,7 +734,7 @@ TEST_CASE("P2 discovery lifecycle: retires collapsed legacy connections and does
         lan.ip = QStringLiteral("127.0.0.1");
         lan.httpPort = rig.listener.port();
         lan.pairPort = rig.listener.port();
-        lan.udpPort = 9945;
+        lan.udpPort = customUdp;
         rig.wifi->applyDiscoveryForTest({lan});
 
         // Legacy connections_ entry must be retired so no duplicate sits beside mid:m-desk.
@@ -744,7 +758,7 @@ TEST_CASE("P2 discovery lifecycle: retires collapsed legacy connections and does
         liveBox.hostname = QStringLiteral("live-rig.ts.net");
         liveBox.httpPort = rig.listener.port();
         liveBox.pairPort = rig.listener.port();
-        liveBox.udpPort = 9946;
+        liveBox.udpPort = rig.server.udpPort;
         rig.store->remember(liveBox);
         rig.store->setSharedKey(dish::test::kFixtureSharedKey, liveBox.id());
         rig.store->facade().pins().pin(QStringLiteral("127.0.0.1"), realFp);
@@ -788,13 +802,14 @@ TEST_CASE("P2 reverse pairing cancel guards: idle cancel is safe and in-flight a
         REQUIRE(rig.listener.listening());
         rig.listener.respond = pairingRequiredUnlessPin1234;
 
+        const int customUdp = rig.server.udpPort;
         std::optional<WifiConnectionManager::CustomConnectResult> result;
         rig.wifi->connectCustomAddress(
-            QStringLiteral("127.0.0.1"), rig.listener.port(), 9947,
+            QStringLiteral("127.0.0.1"), rig.listener.port(), customUdp,
             [&](const WifiConnectionManager::CustomConnectResult& r) { result = r; });
         REQUIRE(spinFor([&] { return result.has_value(); }));
         REQUIRE(result->pairingStarted);
-        const QString targetId = QStringLiteral("wifi:127.0.0.1:9947");
+        const QString targetId = QStringLiteral("wifi:127.0.0.1:%1").arg(customUdp);
         REQUIRE(rig.wifi->get(targetId) != nullptr);
 
         // Reverse pairing has not been started yet (Idle): cancel must be a pure no-op.
@@ -813,7 +828,7 @@ TEST_CASE("P2 reverse pairing cancel guards: idle cancel is safe and in-flight a
         target.ip = QStringLiteral("127.0.0.1");
         target.httpPort = rig.listener.port();
         target.pairPort = rig.listener.port();
-        target.udpPort = 9948;
+        target.udpPort = rig.server.udpPort;
 
         REQUIRE_FALSE(
             rig.store->facade().pins().pinnedFingerprint(QStringLiteral("127.0.0.1")).has_value());
@@ -846,30 +861,31 @@ TEST_CASE("P0 customTargetFor two-pass lookup: hostname resolving onto legacy IP
         const QString keyB = QString(64, QLatin1Char('2'));
         REQUIRE(fpA != fpB);
 
-        // Host A is paired at 100.64.0.1 under "wifi:gaming-pc.ts.net:9950".
+        const int customUdp = rig.server.udpPort;
+        // Host A is paired at 100.64.0.1 under "wifi:gaming-pc.ts.net:<customUdp>".
         DiscoveredServer hostA;
         hostA.name = QStringLiteral("Gaming PC");
         hostA.ip = QStringLiteral("100.64.0.1");
         hostA.hostname = QStringLiteral("gaming-pc.ts.net");
         hostA.httpPort = rig.listener.port() + hostAHttpPortOffset;
         hostA.pairPort = hostA.httpPort;
-        hostA.udpPort = 9950;
+        hostA.udpPort = customUdp;
         const QString idA = hostA.id();
-        REQUIRE(idA == QStringLiteral("wifi:gaming-pc.ts.net:9950"));
+        REQUIRE(idA == QStringLiteral("wifi:gaming-pc.ts.net:%1").arg(customUdp));
         rig.store->remember(hostA);
         rig.store->setSharedKey(keyA, idA);
         rig.store->facade().pins().pin(QStringLiteral("100.64.0.1"), fpA);
 
-        // Legacy IP-only Host B is paired at 127.0.0.1 under "wifi:127.0.0.1:9950"
-        // (lexicographically BEFORE "wifi:gaming-pc.ts.net:9950" in QMap).
+        // Legacy IP-only Host B is paired at 127.0.0.1 under "wifi:127.0.0.1:<customUdp>"
+        // (lexicographically BEFORE "wifi:gaming-pc.ts.net:<customUdp>" in QMap).
         DiscoveredServer hostB;
         hostB.name = QStringLiteral("Legacy Box B");
         hostB.ip = QStringLiteral("127.0.0.1");
         hostB.httpPort = rig.listener.port();
         hostB.pairPort = rig.listener.port();
-        hostB.udpPort = 9950;
+        hostB.udpPort = customUdp;
         const QString idB = hostB.id();
-        REQUIRE(idB == QStringLiteral("wifi:127.0.0.1:9950"));
+        REQUIRE(idB == QStringLiteral("wifi:127.0.0.1:%1").arg(customUdp));
         REQUIRE(idB < idA);
         rig.store->remember(hostB);
         rig.store->setSharedKey(keyB, idB);
@@ -883,7 +899,7 @@ TEST_CASE("P0 customTargetFor two-pass lookup: hostname resolving onto legacy IP
 
         std::optional<WifiConnectionManager::CustomConnectResult> result;
         rig.wifi->connectCustomAddress(
-            QStringLiteral("gaming-pc.ts.net"), rig.listener.port(), 9950,
+            QStringLiteral("gaming-pc.ts.net"), rig.listener.port(), customUdp,
             [&](const WifiConnectionManager::CustomConnectResult& r) { result = r; });
 
         REQUIRE(spinFor([&] { return result.has_value(); }));
@@ -931,7 +947,7 @@ TEST_CASE("P1 onConnectPairReply: unpaired host auto-granted at new IP with fres
     saved.hostname = QStringLiteral("reinstalled.ts.net");
     saved.httpPort = rig.listener.port();
     saved.pairPort = rig.listener.port();
-    saved.udpPort = 9951;
+    saved.udpPort = rig.server.udpPort;
     const QString savedId = saved.id();
     rig.store->remember(saved);
     rig.store->facade().pins().pin(QStringLiteral("100.64.0.91"), staleOldFp);
@@ -975,7 +991,7 @@ TEST_CASE("P2 TLS-verified 401 on moved hostname refreshes live connection IP fo
     saved.hostname = QStringLiteral("revoked.ts.net");
     saved.httpPort = rig.listener.port();
     saved.pairPort = rig.listener.port();
-    saved.udpPort = 9952;
+    saved.udpPort = rig.server.udpPort;
     const QString savedId = saved.id();
     rig.store->remember(saved);
     rig.store->setSharedKey(dish::test::kFixtureSharedKey, savedId);
@@ -1026,16 +1042,21 @@ TEST_CASE("legacy satellite updateConnectionAddress sends DELETE /session and pr
     REQUIRE(rig.listener.listening());
     rig.listener.respond = dish::test::grantingEverything;
 
-    // Legacy IP-only row (no machineId): changing UDP port migrates id wifi:127.0.0.1:9911 ->
-    // wifi:127.0.0.1:9922.
+    const int oldUdp = rig.server.udpPort;
+    QUdpSocket newUdpSock;
+    REQUIRE(newUdpSock.bind(QHostAddress::LocalHost, 0));
+    const int newUdp = newUdpSock.localPort();
+    REQUIRE(newUdp != oldUdp);
+
+    // Legacy IP-only row (no machineId): changing UDP port migrates id to the new UDP port.
     DiscoveredServer legacy;
     legacy.name = QStringLiteral("Legacy Box");
     legacy.ip = QStringLiteral("127.0.0.1");
     legacy.httpPort = rig.listener.port();
     legacy.pairPort = rig.listener.port();
-    legacy.udpPort = 9911;
+    legacy.udpPort = oldUdp;
     const QString oldId = legacy.id();
-    REQUIRE(oldId == QStringLiteral("wifi:127.0.0.1:9911"));
+    REQUIRE(oldId == QStringLiteral("wifi:127.0.0.1:%1").arg(oldUdp));
 
     rig.store->remember(legacy);
     rig.store->setSharedKey(dish::test::kFixtureSharedKey, oldId);
@@ -1064,12 +1085,12 @@ TEST_CASE("legacy satellite updateConnectionAddress sends DELETE /session and pr
     const std::size_t reqBeforeEdit = rig.listener.requests().size();
     std::optional<WifiConnectionManager::EditAddressResult> editRes;
     rig.wifi->updateConnectionAddress(
-        oldId, QStringLiteral("127.0.0.1"), rig.listener.port(), 9922, QStringLiteral("Legacy 2"),
+        oldId, QStringLiteral("127.0.0.1"), rig.listener.port(), newUdp, QStringLiteral("Legacy 2"),
         [&](const WifiConnectionManager::EditAddressResult& r) { editRes = r; });
 
     REQUIRE(spinFor([&] { return editRes.has_value(); }));
     REQUIRE(editRes->ok);
-    const QString newId = QStringLiteral("wifi:127.0.0.1:9922");
+    const QString newId = QStringLiteral("wifi:127.0.0.1:%1").arg(newUdp);
     CHECK(editRes->newId == newId);
 
     // Wait for BOTH DELETE /api/connections/c-1 AND the new PUT /api/connections to land.

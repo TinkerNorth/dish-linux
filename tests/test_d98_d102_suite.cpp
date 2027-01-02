@@ -662,10 +662,11 @@ TEST_CASE("P0-2 MultiStreamController stays crash-free during Moonlight Play & s
         std::make_shared<QSettings>(tmp.path() + QStringLiteral("/p02.ini"), QSettings::IniFormat);
 
     // Persist one paired Moonlight host before constructing MoonlightManager.
+    // RFC 5737 address so playMoonlightApp never dials an installed Moonlight host on localhost.
     dish::repository::MoonlightHost host;
     host.uuid = QStringLiteral("moon-p02-host");
     host.name = QStringLiteral("LivingRoomPC");
-    host.address = QStringLiteral("127.0.0.1");
+    host.address = QStringLiteral("192.0.2.10");
     host.httpPort = 47989;
     host.httpsPort = 47984;
     host.serverCertPem = QStringLiteral("stub-cert");

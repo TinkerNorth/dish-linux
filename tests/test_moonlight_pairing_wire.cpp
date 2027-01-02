@@ -277,7 +277,9 @@ TEST_CASE("a host typed in by address outlives the sweep and the process",
     auto settings = test::makeSharedSettings();
     {
         test::seedClientIdentity(*settings);
-        MoonlightManager manager(settings);
+        MoonlightManager manager(
+            settings, nullptr, nullptr,
+            [](const std::atomic<bool>*) -> QList<DiscoveredMoonlightHost> { return {}; });
         addFixture(manager, host);
         REQUIRE(manager.knows(kTypedId));
 

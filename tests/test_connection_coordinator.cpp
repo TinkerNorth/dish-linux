@@ -15,8 +15,11 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <QHostAddress>
 #include <QString>
+#include <QTcpServer>
 
+#include <atomic>
 #include <memory>
 #include <vector>
 
@@ -55,7 +58,9 @@ struct Fixture {
         store = std::make_unique<dish::net::ConnectionStore>(
             std::unique_ptr<QSettings>(new QSettings(shared->fileName(), QSettings::IniFormat)));
         for (const auto& s : seed) { store->remember(s); }
-        wifi = std::make_unique<dish::net::WifiConnectionManager>(store.get());
+        wifi = std::make_unique<dish::net::WifiConnectionManager>(
+            store.get(), nullptr, nullptr,
+            [](const std::atomic<bool>*) -> QList<DiscoveredServer> { return {}; });
         hub = std::make_unique<dish::net::ConnectionHub>(wifi.get(), store.get());
         coord = std::make_unique<ConnectionCoordinator>(wifi.get(), hub.get());
     }
@@ -229,8 +234,17 @@ TEST_CASE(
     "coordinator: reconnectConnection preserves saved hostname, custom name, and custom udpPort "
     "even when discovery reports defaults",
     "[coord][hostname][udp]") {
-    DiscoveredServer saved = sat("m1", "100.64.0.5", QStringLiteral("Custom Tailscale Rig"));
+    // Bind and close an ephemeral loopback port so the fallback dial stays on
+    // this PC's loopback instead of reaching a real CGNAT/LAN host.
+    QTcpServer closedPeer;
+    REQUIRE(closedPeer.listen(QHostAddress::LocalHost, 0));
+    const int loopbackPort = static_cast<int>(closedPeer.serverPort());
+    closedPeer.close();
+
+    DiscoveredServer saved = sat("m1", "127.0.0.1", QStringLiteral("Custom Tailscale Rig"));
     saved.hostname = QStringLiteral("gaming-pc.ts.net");
+    saved.httpPort = loopbackPort;
+    saved.pairPort = loopbackPort;
     saved.udpPort = 9925;
 
     // Discovery sees the same machineId on LAN with default name & UDP 9876 BEFORE the user
