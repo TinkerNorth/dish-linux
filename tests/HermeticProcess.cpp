@@ -66,23 +66,29 @@ void requireStep(bool done, const char* step) {
     std::_Exit(EXIT_FAILURE);
 }
 
-// Whether the process that made `folder` is gone. Each live test process holds an exclusive flock
-// on `alive.lock` (opened O_CLOEXEC so children never inherit it); the kernel releases it the
-// moment the owner exits or is killed. A folder without the lock file is either still being created
-// or half-cleared, and one minute separates those.
-bool isNobodys(const fs::path& folder) {
+// Whether the process that made `folder` is gone, removing `folder` while holding the lock if so.
+// Each live test process locks its file BEFORE atomically renaming it to `alive.lock`, so
+// `alive.lock` never exists unlocked while its owner is alive. A folder without `alive.lock` is
+// either still being created or half-cleared, and one minute separates those.
+void removeIfNobodys(const fs::path& folder) {
     const fs::path lockPath = folder / kAliveLock;
     const int fd = ::open(lockPath.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd >= 0) {
-        const bool unlocked = ::flock(fd, LOCK_EX | LOCK_NB) == 0;
-        if (unlocked) { ::flock(fd, LOCK_UN); }
+        if (::flock(fd, LOCK_EX | LOCK_NB) == 0) {
+            std::error_code rmErr;
+            fs::remove_all(folder, rmErr);
+            ::flock(fd, LOCK_UN);
+        }
         ::close(fd);
-        return unlocked;
+        return;
     }
-    if (errno != ENOENT) { return false; }
+    if (errno != ENOENT) { return; }
     std::error_code error;
     const auto touched = fs::last_write_time(folder, error);
-    return !error && fs::file_time_type::clock::now() - touched > std::chrono::minutes(1);
+    if (!error && fs::file_time_type::clock::now() - touched > std::chrono::minutes(1)) {
+        std::error_code rmErr;
+        fs::remove_all(folder, rmErr);
+    }
 }
 
 void clearAwayTheDead(const fs::path& temp) {
@@ -94,10 +100,7 @@ void clearAwayTheDead(const fs::path& temp) {
         if (!name.starts_with(kFolderPrefix)) { continue; }
         std::error_code statErr;
         if (it->symlink_status(statErr).type() != fs::file_type::directory) { continue; }
-        if (isNobodys(folder)) {
-            std::error_code rmErr;
-            fs::remove_all(folder, rmErr);
-        }
+        removeIfNobodys(folder);
     }
 }
 
@@ -138,9 +141,14 @@ class HermeticProcess {
         requireStep(::mkdtemp(tmpl.data()) != nullptr, "creating a profile folder");
         root_ = tmpl;
 
+        // Acquire LOCK_EX on a temporary filename first and atomically rename it into place as
+        // `alive.lock`, so concurrent clearAwayTheDead() sweeps never observe an unlocked
+        // `alive.lock` and delete our live folder before we lock it.
+        const fs::path stagingLockPath = root_ / ".alive.lock.init";
         const fs::path lockPath = root_ / kAliveLock;
-        lockFd_ = ::open(lockPath.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0600);
-        requireStep(lockFd_ >= 0 && ::flock(lockFd_, LOCK_EX | LOCK_NB) == 0,
+        lockFd_ = ::open(stagingLockPath.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+        requireStep(lockFd_ >= 0 && ::flock(lockFd_, LOCK_EX | LOCK_NB) == 0 &&
+                        ::rename(stagingLockPath.c_str(), lockPath.c_str()) == 0,
                     "locking the profile folder");
 
         std::error_code ec;
