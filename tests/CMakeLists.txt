@@ -33,6 +33,7 @@ set(DISH_TEST_SOURCES
     test_moonlight_telemetry.cpp
     test_moonlight_trigger_rumble.cpp
     test_moonlight_control_cipher.cpp
+    test_moonlight_control_stream.cpp
     test_moonlight_crypto.cpp
     test_moonlight_pairing.cpp
     test_moonlight_xml.cpp
@@ -191,6 +192,7 @@ set(DISH_TEST_SOURCES
     test_dirty_set.cpp
     test_touch_gate.cpp
     test_thread_primitives.cpp
+    test_fixed_slab_pool.cpp
     test_turn_queue.cpp
     test_satellite_client_send_path.cpp
     test_satellite_sender.cpp
@@ -481,7 +483,8 @@ endif()
 if(DISH_SANITIZER STREQUAL "" AND NOT DISH_LOCK_STATS)
     add_executable(DishAllocLawTests test_allocation_laws.cpp test_syscall_laws.cpp)
     target_include_directories(DishAllocLawTests PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/enet/include)
     target_link_libraries(DishAllocLawTests
         PRIVATE
             dish_app_qml
@@ -545,6 +548,7 @@ add_executable(DishCoreTests
     test_screen_transient_clock.cpp
     test_multi_stream_session_reducer.cpp
     test_binding_draft_reducer.cpp
+    test_fixed_slab_pool.cpp
     test_turn_queue.cpp)
 set_target_properties(DishCoreTests PROPERTIES AUTOMOC OFF AUTORCC OFF)
 target_link_libraries(DishCoreTests

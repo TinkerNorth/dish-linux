@@ -20,6 +20,8 @@
 #include <QTimer>
 #include <QUrlQuery>
 
+#include <sodium.h>
+
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
@@ -259,6 +261,7 @@ bool MoonlightSession::reconfigurePlayStream(const moonrtsp::StreamConfig& desir
     rtspSessionId_.clear();
     rtpPingSequence_ = 0;
     rtspCseq_ = 1;
+    sodium_memzero(rikey_.data(), rikey_.size());
     rikeyReady_ = false;
     refusalMessage_.clear();
     machine_ = moonlight::SessionState{};
@@ -1156,6 +1159,8 @@ void MoonlightSession::teardown() {
     controlConnectData_ = 0;
     rtspSessionId_.clear();
     rtpPingSequence_ = 0;
+    sodium_memzero(rikey_.data(), rikey_.size());
+    rikeyReady_ = false;
     // A new session is a new set of subscriptions: the host has forgotten the
     // old ones, so resuming them would stream to nobody.
     motionGate_.clearAll();

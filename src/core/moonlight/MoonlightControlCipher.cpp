@@ -38,12 +38,19 @@ void buildIv(std::uint32_t seq, std::uint8_t iv[kIvSize]) noexcept {
 ControlCipher::ControlCipher() = default;
 
 ControlCipher::~ControlCipher() {
+    clearKey();
     if (encCtx_ != nullptr) { EVP_CIPHER_CTX_free(encCtx_); }
     if (decCtx_ != nullptr) { EVP_CIPHER_CTX_free(decCtx_); }
 }
 
-bool ControlCipher::setKey(const std::array<std::uint8_t, 16>& key) {
+void ControlCipher::clearKey() noexcept {
     keySet_ = false;
+    if (encCtx_ != nullptr) { EVP_CIPHER_CTX_reset(encCtx_); }
+    if (decCtx_ != nullptr) { EVP_CIPHER_CTX_reset(decCtx_); }
+}
+
+bool ControlCipher::setKey(const std::array<std::uint8_t, 16>& key) {
+    clearKey();
     if (encCtx_ == nullptr) { encCtx_ = EVP_CIPHER_CTX_new(); }
     if (decCtx_ == nullptr) { decCtx_ = EVP_CIPHER_CTX_new(); }
     if (encCtx_ == nullptr || decCtx_ == nullptr) { return false; }
@@ -54,6 +61,7 @@ bool ControlCipher::setKey(const std::array<std::uint8_t, 16>& key) {
             1 ||
         EVP_EncryptInit_ex(encCtx_, nullptr, nullptr, key.data(), nullptr) != 1 ||
         EVP_CIPHER_CTX_set_padding(encCtx_, 0) != 1) {
+        clearKey();
         return false;
     }
     if (EVP_DecryptInit_ex(decCtx_, EVP_aes_128_gcm(), nullptr, nullptr, nullptr) != 1 ||
@@ -61,6 +69,7 @@ bool ControlCipher::setKey(const std::array<std::uint8_t, 16>& key) {
             1 ||
         EVP_DecryptInit_ex(decCtx_, nullptr, nullptr, key.data(), nullptr) != 1 ||
         EVP_CIPHER_CTX_set_padding(decCtx_, 0) != 1) {
+        clearKey();
         return false;
     }
     keySet_ = true;

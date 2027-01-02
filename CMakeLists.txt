@@ -392,7 +392,9 @@ set(DISH_PURE_CORE_SOURCES
     src/core/catalog/CatalogTypes.h
     src/core/catalog/LegacyCatalogTranslator.h
     src/core/thread/GraceEpoch.h
+    src/core/thread/FixedSlabPool.h
     src/core/thread/MpscQueue.h
+    src/core/thread/TurnQueue.h
     src/core/thread/WorkerWake.h
     src/core/thread/LatestValue.h
     src/core/thread/Seqlock.h

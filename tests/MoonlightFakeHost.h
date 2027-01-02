@@ -44,6 +44,7 @@
 #include "core/moonlight/MoonlightProtocol.h"
 #include "core/moonlight/MoonlightWire.h"
 #include "repository/SettingsKeys.h"
+#include "source/moonlight/MoonlightControlStream.h"
 
 #include <enet/enet.h>
 
@@ -570,7 +571,7 @@ class FakeMoonlightHost : public QObject {
 
     // ── The control stream: a real ENet listener on its own thread ──────────
     bool startControl() {
-        if (enet_initialize() != 0) { return false; }
+        if (!source::moon::ensureEnetInitialized()) { return false; }
         ENetAddress address{};
         if (enet_address_set_host(&address, "127.0.0.1") != 0) { return false; }
         enet_address_set_port(&address, 0);

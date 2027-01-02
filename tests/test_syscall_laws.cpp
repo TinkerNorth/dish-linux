@@ -5,8 +5,12 @@
 // at each one until the test has counted it and let it go on. Beside the allocation laws, and like
 // them not in a sanitizer build, whose runtime makes system calls of its own.
 
+#include "MoonlightLoopbackPeer.h"
 #include "Network/SatelliteClient.h"
 #include "core/model/Protocol.h"
+#include "core/moonlight/MoonlightProtocol.h"
+#include "moonlight_control_stream_test_access.h"
+#include "source/moonlight/MoonlightControlStream.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -37,6 +41,7 @@ namespace {
 
 struct Calls {
     int sendto = 0;
+    int sendmsg = 0;
     // The rest by number, which `ausyscall` names.
     std::set<int> others;
 };
@@ -91,8 +96,10 @@ std::optional<Calls> systemCallsOf(const std::function<void()>& work) {
             break;
         }
         const bool isSendto = call.data.nr == __NR_sendto;
+        const bool isSendmsg = call.data.nr == __NR_sendmsg;
         if (working.load() && isSendto) { ++calls.sendto; }
-        if (working.load() && !isSendto) { calls.others.insert(call.data.nr); }
+        if (working.load() && isSendmsg) { ++calls.sendmsg; }
+        if (working.load() && !isSendto && !isSendmsg) { calls.others.insert(call.data.nr); }
         seccomp_notif_resp goOn{};
         goOn.id = call.id;
         goOn.flags = SECCOMP_USER_NOTIF_FLAG_CONTINUE;
@@ -208,6 +215,129 @@ TEST_CASE("syscall law 2: a report left while another thread has the turn makes 
 
     const Calls observed = requireCalls(calls);
     CHECK(observed.sendto == 0);
+    CHECK(observed.sendmsg == 0);
     CHECK(observed.others == std::set<int>{});
     CHECK(delivered.load() == 1 + kRounds * kReportsARound);
+}
+
+TEST_CASE("syscall law 3: a Moonlight input report costs the thread that made it one sendmsg and "
+          "nothing else",
+          "[syscall][laws][moonlight]") {
+    constexpr std::array<std::uint8_t, 16> kKey = {0x10, 0x21, 0x32, 0x43, 0x54, 0x65, 0x76, 0x87,
+                                                   0x98, 0xA9, 0xBA, 0xCB, 0xDC, 0xED, 0xFE, 0x0F};
+    dish::test::MoonlightLoopbackPeer peer(kKey);
+    REQUIRE(peer.listening());
+
+    dish::source::moon::MoonlightControlStream stream;
+    REQUIRE(stream.start("127.0.0.1", peer.port(), 0U, kKey));
+    const auto connectDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while ((!stream.isConnected() || !peer.connected()) &&
+           std::chrono::steady_clock::now() < connectDeadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    REQUIRE(stream.isConnected());
+    REQUIRE(peer.connected());
+
+    // Wait for the connect ACK to settle so MoonlightRx is idle in poll(), then pause peer ACKs
+    // for the short burst so MoonlightRx never wakes mid-burst to take the turn.
+    std::this_thread::sleep_for(std::chrono::milliseconds(15));
+    peer.setPaused(true);
+
+    constexpr int kRounds = 20;
+    constexpr int kReportsARound = 3;
+    constexpr int kExpected = kRounds * kReportsARound;
+    const auto calls = systemCallsOf([&stream] {
+        for (int i = 0; i < kRounds; ++i) {
+            stream.sendControllerMulti(0, 1, 0x1000U, 0, 0, static_cast<std::int16_t>(i), 0, 0, 0);
+            stream.sendControllerMotion(0, dish::moonproto::kMotionGyroscope, 0.1F, 0.2F, 0.3F);
+            stream.sendControllerTouch(0, dish::moonproto::kTouchEventMove, 1U, 0.5F, 0.5F, 1.0F);
+        }
+    });
+
+    peer.setPaused(false);
+    const auto rxDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (peer.receivedInput() < static_cast<std::uint64_t>(kExpected) &&
+           std::chrono::steady_clock::now() < rxDeadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    stream.stop(false);
+    peer.stop();
+
+    const Calls observed = requireCalls(calls);
+    CHECK(observed.sendto == 0);
+    CHECK(observed.others == std::set<int>{});
+    // Allow at most 3 items to be absorbed by MoonlightRx's 50 ms idle poll tick on a heavily
+    // loaded runner; a thread-hop regression would drop sendmsg to 0 and record write(wakeFd_).
+    CHECK(observed.sendmsg >= kExpected - 3);
+    CHECK(observed.sendmsg <= kExpected);
+    CHECK(peer.receivedInput() == static_cast<std::uint64_t>(kExpected));
+    CHECK(peer.rejected() == 0U);
+}
+
+TEST_CASE("syscall law 4: a Moonlight input report left while another thread has the turn makes "
+          "zero system calls",
+          "[syscall][laws][moonlight]") {
+    constexpr std::array<std::uint8_t, 16> kKey = {0x20, 0x31, 0x42, 0x53, 0x64, 0x75, 0x86, 0x97,
+                                                   0xA8, 0xB9, 0xCA, 0xDB, 0xEC, 0xFD, 0x0E, 0x1F};
+    dish::test::MoonlightLoopbackPeer peer(kKey);
+    REQUIRE(peer.listening());
+
+    struct HoldCtx {
+        std::atomic<bool> armed{false};
+        std::atomic<bool> inside{false};
+        std::atomic<bool> release{false};
+    } holdCtx;
+
+    auto holdOnFlush = [](void* raw) noexcept {
+        auto* ctx = static_cast<HoldCtx*>(raw);
+        if (ctx->armed.exchange(false, std::memory_order_acq_rel)) {
+            ctx->inside.store(true, std::memory_order_release);
+            while (!ctx->release.load(std::memory_order_acquire)) { std::this_thread::yield(); }
+        }
+    };
+
+    dish::source::moon::MoonlightControlStream stream;
+    dish::source::moon::MoonlightControlStreamTestAccess::setFlushHook(stream, holdOnFlush,
+                                                                       &holdCtx);
+    REQUIRE(stream.start("127.0.0.1", peer.port(), 0U, kKey));
+    const auto connectDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while ((!stream.isConnected() || !peer.connected()) &&
+           std::chrono::steady_clock::now() < connectDeadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    REQUIRE(stream.isConnected());
+    REQUIRE(peer.connected());
+    std::this_thread::sleep_for(std::chrono::milliseconds(15));
+
+    holdCtx.armed.store(true, std::memory_order_release);
+    std::thread holder([&stream] { stream.sendControllerMulti(0, 1, 0, 0, 0, 1, 0, 0, 0); });
+    while (!holdCtx.inside.load(std::memory_order_acquire)) { std::this_thread::yield(); }
+
+    constexpr int kRounds = 40;
+    constexpr int kReportsARound = 3;
+    const auto calls = systemCallsOf([&stream] {
+        for (int i = 0; i < kRounds; ++i) {
+            stream.sendControllerMulti(0, 1, 0x1000U, 0, 0, static_cast<std::int16_t>(i), 0, 0, 0);
+            stream.sendControllerMotion(0, dish::moonproto::kMotionGyroscope, 0.1F, 0.2F, 0.3F);
+            stream.sendControllerTouch(0, dish::moonproto::kTouchEventMove, 1U, 0.5F, 0.5F, 1.0F);
+        }
+    });
+
+    holdCtx.release.store(true, std::memory_order_release);
+    holder.join();
+
+    const auto expected = static_cast<std::uint64_t>(1 + (kRounds * kReportsARound));
+    const auto rxDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (peer.receivedInput() < expected && std::chrono::steady_clock::now() < rxDeadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    stream.stop(false);
+    peer.stop();
+
+    const Calls observed = requireCalls(calls);
+    CHECK(observed.sendto == 0);
+    CHECK(observed.sendmsg == 0);
+    CHECK(observed.others == std::set<int>{});
+    CHECK(peer.receivedInput() == expected);
+    CHECK(peer.rejected() == 0U);
 }

@@ -30,8 +30,8 @@ from pathlib import Path
 SIDES = ("base", "head")
 DEFAULT_ROUNDS = 15
 DEFAULT_SECS = 1.0
-# S5 holds S2 to S4, so the five cover every kind of traffic.
-DEFAULT_SCENARIOS = "S1,S5,S6,S7,S8"
+# S5 holds S2 to S4, so S1,S5,S6,S7,S8 cover Satellite traffic and S9,S10 cover Moonlight.
+DEFAULT_SCENARIOS = "S1,S5,S6,S7,S8,S9,S10"
 DEFAULT_MIN_RISE = 0.10
 MIN_ROUNDS = 10
 RUN_TIMEOUT_S = 300

@@ -212,3 +212,28 @@ TEST_CASE("seal refuses to run without a key", "[moonlight][controlcipher]") {
     CHECK(cipher.seal(1, plaintext.data(), plaintext.size(), out.data()) == 0);
     CHECK_FALSE(cipher.hasKey());
 }
+
+TEST_CASE("clearKey wipes cipher state and rejects subsequent seal and open until re-keyed",
+          "[moonlight][controlcipher]") {
+    ControlCipher cipher;
+    REQUIRE(cipher.setKey(sessionKey()));
+    REQUIRE(cipher.hasKey());
+
+    const auto plaintext = bytesOf(kFixtures[0].plaintextHex);
+    const auto packet = bytesOf(kFixtures[0].packetHex);
+    std::array<std::uint8_t, 256> out{};
+    REQUIRE(cipher.seal(0, plaintext.data(), plaintext.size(), out.data()) > 0U);
+    REQUIRE(cipher.open(packet.data(), packet.size(), out.data(), out.size()).has_value());
+
+    cipher.clearKey();
+    CHECK_FALSE(cipher.hasKey());
+    CHECK(cipher.seal(0, plaintext.data(), plaintext.size(), out.data()) == 0U);
+    CHECK_FALSE(cipher.open(packet.data(), packet.size(), out.data(), out.size()).has_value());
+
+    // Re-keying after clearKey restores both directions cleanly.
+    REQUIRE(cipher.setKey(sessionKey()));
+    CHECK(cipher.hasKey());
+    const std::size_t len = cipher.seal(0, plaintext.data(), plaintext.size(), out.data());
+    REQUIRE(len == packet.size());
+    CHECK(util::toHex(out.data(), len) == kFixtures[0].packetHex);
+}
