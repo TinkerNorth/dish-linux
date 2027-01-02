@@ -486,6 +486,59 @@ TEST_CASE("P0/D-104 AppArtCache is thread-safe, validates magic bytes/size, pers
     CHECK(remainingOnDisk >= 1);
 }
 
+TEST_CASE("X-13 AppArtCache rejects truncated PNG, JPEG, and BMP artwork",
+          "[d104][artcache][x13]") {
+    using namespace dish::source::screen;
+    QTemporaryDir tmp;
+    REQUIRE(tmp.isValid());
+    AppArtCache cache(tmp.filePath(QStringLiteral("art")));
+
+    // 1. Truncated PNG (cut before IEND) is rejected and leaves nothing cached.
+    const QByteArray fullPng = makeValidPngBytes(32, 32, Qt::red);
+    REQUIRE(fullPng.size() > 24);
+    const QByteArray truncatedPng = fullPng.left(fullPng.size() - 8);
+    CHECK_FALSE(cache.put(QStringLiteral("pc1"), QStringLiteral("png-cut"),
+                          QStringLiteral("cover"), truncatedPng, QStringLiteral("e-png")));
+    CHECK_FALSE(cache.hasCachedArt(QStringLiteral("pc1"), QStringLiteral("png-cut"),
+                                   QStringLiteral("cover")));
+    CHECK(cache.put(QStringLiteral("pc1"), QStringLiteral("png-ok"), QStringLiteral("cover"),
+                    fullPng, QStringLiteral("e-png-ok")));
+
+    // 2. Truncated JPEG (missing FFD9 EOI, which libjpeg otherwise decodes partially) is rejected.
+    QByteArray fullJpeg;
+    {
+        QImage img(48, 48, QImage::Format_RGB32);
+        img.fill(Qt::darkGreen);
+        QBuffer buf(&fullJpeg);
+        REQUIRE(buf.open(QIODevice::WriteOnly));
+        REQUIRE(img.save(&buf, "JPEG", 90));
+    }
+    REQUIRE(fullJpeg.size() > 32);
+    const QByteArray truncatedJpeg = fullJpeg.left(fullJpeg.size() / 2);
+    CHECK_FALSE(cache.put(QStringLiteral("pc1"), QStringLiteral("jpg-cut"),
+                          QStringLiteral("cover"), truncatedJpeg, QStringLiteral("e-jpg")));
+    CHECK_FALSE(cache.hasCachedArt(QStringLiteral("pc1"), QStringLiteral("jpg-cut"),
+                                   QStringLiteral("cover")));
+    CHECK(cache.put(QStringLiteral("pc1"), QStringLiteral("jpg-ok"), QStringLiteral("cover"),
+                    fullJpeg, QStringLiteral("e-jpg-ok")));
+
+    // 3. Truncated BMP (shorter than declared bfSize) is rejected.
+    QByteArray fullBmp;
+    {
+        QImage img(24, 24, QImage::Format_ARGB32);
+        img.fill(Qt::cyan);
+        QBuffer buf(&fullBmp);
+        REQUIRE(buf.open(QIODevice::WriteOnly));
+        REQUIRE(img.save(&buf, "BMP"));
+    }
+    REQUIRE(fullBmp.size() > 40);
+    const QByteArray truncatedBmp = fullBmp.left(fullBmp.size() / 2);
+    CHECK_FALSE(cache.put(QStringLiteral("pc1"), QStringLiteral("bmp-cut"),
+                          QStringLiteral("cover"), truncatedBmp, QStringLiteral("e-bmp")));
+    CHECK_FALSE(cache.hasCachedArt(QStringLiteral("pc1"), QStringLiteral("bmp-cut"),
+                                   QStringLiteral("cover")));
+}
+
 TEST_CASE("D-104 ScreenAppDto parses rich additive metadata, nested art variants, and legacy "
           "fields; Moonlight XML parses <IsHdrSupported>",
           "[d104][models][moonlight]") {

@@ -237,3 +237,12 @@ TEST_CASE("maxBodyBytes returns TooLarge for oversized Content-Length, chunks, a
     CHECK(parseHttpResponse("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok", false, 32U).state ==
           State::Complete);
 }
+
+TEST_CASE("conflicting Content-Length headers are rejected as malformed", "[http][framing][x13]") {
+    CHECK(parseHttpResponse(
+              "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Length: 5\r\n\r\nok", true)
+              .state == State::Malformed);
+    CHECK(parseHttpResponse(
+              "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Length: 2\r\n\r\nok", true)
+              .state == State::Complete);
+}

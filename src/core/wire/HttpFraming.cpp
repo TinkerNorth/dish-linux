@@ -167,14 +167,22 @@ HttpParse readChunks(HttpResponse response, Cursor& cursor, bool peerClosed,
 
 HttpParse readLength(HttpResponse response, Cursor& cursor, bool peerClosed,
                      std::size_t maxBodyBytes) {
-    const std::string rawLen = response.header("content-length");
-    std::size_t length = 0U;
-    const auto [stop, error] =
-        std::from_chars(rawLen.data(), rawLen.data() + rawLen.size(), length, 10);
-    if (error == std::errc::result_out_of_range) {
-        return maxBodyBytes > 0U ? tooLarge() : malformed();
+    // RFC 9112 §6.3: conflicting Content-Length headers are malformed.
+    std::optional<std::size_t> declared;
+    for (const auto& [name, rawLen] : response.headers) {
+        if (name != "content-length") { continue; }
+        std::size_t parsed = 0U;
+        const auto [stop, error] =
+            std::from_chars(rawLen.data(), rawLen.data() + rawLen.size(), parsed, 10);
+        if (error == std::errc::result_out_of_range) {
+            return maxBodyBytes > 0U ? tooLarge() : malformed();
+        }
+        if (error != std::errc() || stop != rawLen.data() + rawLen.size()) { return malformed(); }
+        if (declared.has_value() && *declared != parsed) { return malformed(); }
+        declared = parsed;
     }
-    if (error != std::errc() || stop != rawLen.data() + rawLen.size()) { return malformed(); }
+    if (!declared.has_value()) { return malformed(); }
+    const std::size_t length = *declared;
     if (maxBodyBytes > 0U && length > maxBodyBytes) { return tooLarge(); }
     const std::optional<std::string_view> body = cursor.take(length);
     if (!body) { return stillShort(peerClosed); }

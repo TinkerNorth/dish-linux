@@ -4,6 +4,7 @@
 #include "source/screen/AppArtCache.h"
 
 #include "architecture/TrackedMutex.h"
+#include "core/Bits.h"
 
 #include <QBuffer>
 #include <QCache>
@@ -57,13 +58,82 @@ QSize computeTargetDecodeSize(const QSize& orig, const QSize& requested) {
     return orig.scaled(reqW, reqH, Qt::KeepAspectRatioByExpanding);
 }
 
-bool isSupportedArtworkFormat(const QByteArray& bytes) {
+bool hasCompletePngStream(const QByteArray& bytes) {
+    static constexpr std::array<unsigned char, 8> kPngSig = {0x89U, 0x50U, 0x4EU, 0x47U,
+                                                             0x0DU, 0x0AU, 0x1AU, 0x0AU};
+    const auto size = static_cast<std::size_t>(bytes.size());
+    if (size < kPngSig.size() + 12U) { return false; }
+    const auto* raw = reinterpret_cast<const std::uint8_t*>(bytes.constData());
+    if (!std::equal(kPngSig.begin(), kPngSig.end(), raw)) { return false; }
+
+    std::size_t pos = kPngSig.size();
+    while (pos + 12U <= size) {
+        const std::uint32_t chunkLen = bits::loadBe32(raw + pos);
+        const std::size_t next = pos + 12U + static_cast<std::size_t>(chunkLen);
+        if (next < pos + 12U || next > size) { return false; }
+        const bool isIend = raw[pos + 4U] == 'I' && raw[pos + 5U] == 'E' &&
+                            raw[pos + 6U] == 'N' && raw[pos + 7U] == 'D';
+        if (isIend) { return chunkLen == 0U; }
+        pos = next;
+    }
+    return false;
+}
+
+bool hasCompleteContainer(const QByteArray& format, const QByteArray& bytes) {
+    const auto size = static_cast<std::size_t>(bytes.size());
+    const auto* raw = reinterpret_cast<const std::uint8_t*>(bytes.constData());
+    if (format == "png") { return hasCompletePngStream(bytes); }
+    if (format == "jpeg") {
+        // libjpeg tolerates truncated scans and outputs grey bottom rows without error; require
+        // both SOI (FFD8) and EOI (FFD9) markers so half-received covers never cache as complete.
+        return size >= 4U && raw[0] == 0xFFU && raw[1] == 0xD8U && raw[size - 2U] == 0xFFU &&
+               raw[size - 1U] == 0xD9U;
+    }
+    if (format == "webp") {
+        if (size < 12U) { return false; }
+        const bool isRiffWebp = raw[0] == 'R' && raw[1] == 'I' && raw[2] == 'F' && raw[3] == 'F' &&
+                                raw[8] == 'W' && raw[9] == 'E' && raw[10] == 'B' && raw[11] == 'P';
+        if (!isRiffWebp) { return false; }
+        const std::uint32_t riffLen = bits::loadLe32(raw + 4U);
+        return riffLen >= 4U && size >= 8U + static_cast<std::size_t>(riffLen);
+    }
+    if (format == "gif") { return size >= 7U && raw[size - 1U] == 0x3BU; }
+    if (format == "bmp") {
+        if (size < 14U || raw[0] != 'B' || raw[1] != 'M') { return false; }
+        const std::uint32_t fileSize = bits::loadLe32(raw + 2U);
+        return fileSize >= 14U && size >= static_cast<std::size_t>(fileSize);
+    }
+    return format == "ico";
+}
+
+QByteArray supportedArtworkFormat(const QByteArray& bytes) {
+    QBuffer buf;
+    buf.setData(bytes);
+    if (!buf.open(QIODevice::ReadOnly)) { return {}; }
+    const QByteArray fmt = QImageReader::imageFormat(&buf).toLower();
+    if (fmt == "png" || fmt == "jpeg" || fmt == "webp" || fmt == "gif" || fmt == "bmp" ||
+        fmt == "ico") {
+        return fmt;
+    }
+    return {};
+}
+
+bool isCompleteArtwork(const QByteArray& bytes) {
+    if (bytes.isEmpty() ||
+        static_cast<std::size_t>(bytes.size()) > AppArtCache::kMaxSingleArtBytes) {
+        return false;
+    }
+    const QByteArray fmt = supportedArtworkFormat(bytes);
+    if (fmt.isEmpty() || !hasCompleteContainer(fmt, bytes)) { return false; }
+
     QBuffer buf;
     buf.setData(bytes);
     if (!buf.open(QIODevice::ReadOnly)) { return false; }
-    const QByteArray fmt = QImageReader::imageFormat(&buf).toLower();
-    return fmt == "png" || fmt == "jpeg" || fmt == "webp" || fmt == "gif" || fmt == "bmp" ||
-           fmt == "ico";
+    QImageReader reader(&buf, fmt);
+    reader.setAutoTransform(true);
+    const QImage img = reader.read();
+    return !img.isNull() && reader.error() == QImageReader::UnknownError && img.width() > 0 &&
+           img.height() > 0;
 }
 
 QImage decodeImageBytes(const QByteArray& bytes, const QSize& requestedSize) {
@@ -71,13 +141,14 @@ QImage decodeImageBytes(const QByteArray& bytes, const QSize& requestedSize) {
         static_cast<std::size_t>(bytes.size()) > AppArtCache::kMaxSingleArtBytes) {
         return {};
     }
-    if (!isSupportedArtworkFormat(bytes)) { return {}; }
+    const QByteArray fmt = supportedArtworkFormat(bytes);
+    if (fmt.isEmpty() || !hasCompleteContainer(fmt, bytes)) { return {}; }
 
     QBuffer buf;
     buf.setData(bytes);
     if (!buf.open(QIODevice::ReadOnly)) { return {}; }
 
-    QImageReader reader(&buf);
+    QImageReader reader(&buf, fmt);
     reader.setAutoTransform(true);
     const QSize origSize = reader.size();
     if (origSize.isValid() && !origSize.isEmpty()) {
@@ -87,7 +158,7 @@ QImage decodeImageBytes(const QByteArray& bytes, const QSize& requestedSize) {
         }
     }
     QImage img = reader.read();
-    if (img.isNull()) { return {}; }
+    if (img.isNull() || reader.error() != QImageReader::UnknownError) { return {}; }
     if (requestedSize.isValid() && !requestedSize.isEmpty() &&
         (img.width() > requestedSize.width() * 2 || img.height() > requestedSize.height() * 2)) {
         img = img.scaled(requestedSize, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
@@ -247,7 +318,7 @@ bool AppArtCache::put(const QString& connectionId, const QString& appId, const Q
                       const QByteArray& bytes, const QString& etag, const QString& aspect) {
     if (connectionId.isEmpty() || appId.isEmpty() || bytes.isEmpty()) { return false; }
     if (static_cast<std::size_t>(bytes.size()) > kMaxSingleArtBytes) { return false; }
-    if (!isSupportedArtworkFormat(bytes)) { return false; }
+    if (!isCompleteArtwork(bytes)) { return false; }
 
     const QString norm = normalizeVariant(variant);
     const QString logical = logicalKey(connectionId, appId, norm);
@@ -394,7 +465,7 @@ QByteArray AppArtCache::rawBytes(const QString& connectionId, const QString& app
     if (bytes.isEmpty() || static_cast<std::size_t>(bytes.size()) > kMaxSingleArtBytes) {
         return {};
     }
-    if (!isSupportedArtworkFormat(bytes)) { return {}; }
+    if (!isCompleteArtwork(bytes)) { return {}; }
     return bytes;
 }
 
