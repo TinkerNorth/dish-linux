@@ -434,10 +434,13 @@ class AppModel : public QObject {
     // is ConnectionHub::bindings().
     QString moonlightBoundHostFor(const QString& slotId) const;
     // Drops a remembered Moonlight host and everything ABOVE the subsystem that
-    // was keyed on it. The satellite equivalent is
-    // ConnectionCoordinator::forgetConnection, and it unbinds first for the
-    // same reason: the routes have to go before the session they point at.
+    // was keyed on it. The satellite equivalent is forgetSatellite().
     void forgetMoonlightHost(const QString& hostUuid);
+    // Drops a remembered Satellite and every per-PC setting, override, favorite,
+    // cached app library, and artwork entry keyed on it.
+    void forgetSatellite(const QString& connectionId);
+    // Single owner of per-PC cleanup shared by Satellite and Moonlight forget.
+    void purgePerPcState(const QString& pcId);
     // Updates a remembered Moonlight host's address/port/name safely: unbinds
     // active slots (clearing SlotRouter::moonlightRoutes_) BEFORE tearing down
     // the session, updates the host record, and re-binds saved slots on success.

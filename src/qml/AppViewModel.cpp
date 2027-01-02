@@ -69,7 +69,7 @@ void AppViewModel::buildFacades() {
             [this]() { return model_->discoveryActive(); },
             [this](bool active) { model_->setDiscoverySurfaceActive(active); },
             [this]() { model_->rescanNow(); },
-            [this](const QString& id) { model_->forgetRememberedTypesForConnection(id); },
+            [this](const QString& id) { model_->purgePerPcState(id); },
             [this](const QString& uuid) { model_->forgetMoonlightHost(uuid); },
             [this]() { model_->clearPairingTarget(); },
             [this](const QString& uuid, const QString& host, int port, const QString& name) {

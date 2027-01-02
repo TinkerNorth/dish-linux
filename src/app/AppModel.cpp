@@ -701,7 +701,9 @@ void AppModel::onConnectionIdMigrated(const QString& oldId, const QString& newId
     if (oldId.isEmpty() || newId.isEmpty() || oldId == newId) { return; }
     if (const auto pick = touchpadModeStore_.modeFor(oldId.toStdString())) {
         touchpadModeStore_.setMode(newId.toStdString(), *pick);
+        touchpadModeStore_.clearMode(oldId.toStdString());
     }
+    appFavoritesRepo_.migratePcId(oldId, newId);
     const auto currentBindings = hub_->bindings();
     for (auto it = currentBindings.cbegin(); it != currentBindings.cend(); ++it) {
         if (it.value() != oldId) { continue; }

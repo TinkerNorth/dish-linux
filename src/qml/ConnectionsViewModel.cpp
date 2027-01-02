@@ -180,8 +180,8 @@ void ConnectionsViewModel::rescanAll() {
 }
 
 void ConnectionsViewModel::forgetConnection(const QString& connectionId) {
-    if (deps_.forgetRememberedTypes) { deps_.forgetRememberedTypes(connectionId); }
     if (deps_.coordinator != nullptr) { deps_.coordinator->forgetConnection(connectionId); }
+    if (deps_.forgetRememberedTypes) { deps_.forgetRememberedTypes(connectionId); }
 }
 
 void ConnectionsViewModel::reconnectConnection(const QString& connectionId) {

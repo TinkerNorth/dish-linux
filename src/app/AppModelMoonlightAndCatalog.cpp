@@ -146,6 +146,26 @@ std::optional<bool> AppModel::moonlightTouchReachesHost(const QString& slotId) c
                                        source.touchpad, arrival.type);
 }
 
+void AppModel::purgePerPcState(const QString& pcId) {
+    if (pcId.isEmpty()) { return; }
+    // One owner of every persisted and cached artifact keyed by PC id so
+    // forgetting either a Satellite or a Moonlight host never leaves state behind.
+    forgetRememberedTypesForConnection(pcId);
+    touchpadModeStore_.clearMode(pcId.toStdString());
+    appFavoritesRepo_.removeForPc(pcId);
+    if (offlineAppLibraryRepo_ != nullptr) { offlineAppLibraryRepo_->purge(pcId); }
+    if (appLibrary_ != nullptr) { appLibrary_->purgeConnection(pcId); }
+    if (audioVideoSettings_ != nullptr) { audioVideoSettings_->removePc(pcId); }
+    if (powerBridge_ != nullptr) { powerBridge_->removePc(pcId); }
+}
+
+void AppModel::forgetSatellite(const QString& connectionId) {
+    if (connectionId.isEmpty()) { return; }
+    if (connections_ != nullptr) { connections_->forgetConnection(connectionId); }
+    purgePerPcState(connectionId);
+    rebuild();
+}
+
 void AppModel::forgetMoonlightHost(const QString& hostUuid) {
     if (hostUuid.isEmpty()) { return; }
     // UNBIND BEFORE FORGETTING, the order ConnectionCoordinator uses for a
@@ -155,11 +175,7 @@ void AppModel::forgetMoonlightHost(const QString& hostUuid) {
     // unbindMoonlightSlot also sends each pad its farewell CONTROLLER_MULTI and
     // hands the app back behind the last one, instead of dropping the session.
     for (const auto& slotId : moonlight_->boundSlots(hostUuid)) { unbindMoonlightSlot(slotId); }
-    // The Emulate overrides are keyed (connection, slot), and the connection
-    // here IS the host. Left behind, they would seed a later re-pairing of the
-    // same box with picks made for a trust relationship that no longer exists.
-    typeStore_.clearConnection(hostUuid.toStdString());
-    forgetRememberedTypesForConnection(hostUuid);
+    purgePerPcState(hostUuid);
     moonlight_->forget(hostUuid);
     rebuild();
 }
