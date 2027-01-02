@@ -57,6 +57,8 @@ class PowerLifecycleBridge : public QObject {
         std::function<void(const QString& connId, const QString& appId)> playSatelliteApp;
         std::function<void(const QString& hostUuid, const QString& appId)> playMoonlightApp;
         std::function<QString()> acceptLanguage;
+        // Optional override for Wake-on-LAN transmission (defaults to WakeOnLanSender).
+        std::function<bool(const QString& macAddress, const QString& hintIp)> sendWakeOnLan;
     };
 
     PowerLifecycleBridge(net::WifiConnectionManager* wifi,
@@ -84,10 +86,11 @@ class PowerLifecycleBridge : public QObject {
     void clearSleepResume();
     void enterSleepResumeWaitForTest(const QString& connId, const QString& appId);
 
-    // D-101 Wake-on-LAN & Remote Sleep.
+    // D-101 / D-116 Wake-on-LAN & Remote Sleep.
     bool canWakePc(const QString& connectionId) const;
     bool isWakingPc(const QString& connectionId) const;
     bool wakePc(const QString& connectionId, const QString& andPlayAppId = QString());
+    bool cancelWakePc(const QString& connectionId);
     bool putPcToSleep(const QString& connectionId);
 
     // Called when a PC transitions to Live (fires pending WoL/sleep-resume plays).

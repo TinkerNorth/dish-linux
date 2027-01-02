@@ -4,6 +4,7 @@
 #include "composer/PowerLifecycleBridge.h"
 
 #include "Models/ScreenModels.h"
+#include "core/screen/ScreenTransientClock.h"
 #include "source/connection/WakeOnLanSender.h"
 #include "source/moonlight/MoonlightManager.h"
 #include "source/screen/ScreenControlGateway.h"
@@ -88,24 +89,25 @@ void PowerLifecycleBridge::prepareForSleep() {
 void PowerLifecycleBridge::resumeFromSleep() {
     if (sleepResumeConnId_.isEmpty()) { return; }
     sleepResumeActive_ = true;
-    sleepResumeUntilMs_ = nowMs() + 12'000LL;
+    sleepResumeUntilMs_ = nowMs() + dish::screen::kSleepResumeTimeoutMs;
+    const auto sendWol = [this](const QString& mac, const QString& ip) {
+        return callbacks_.sendWakeOnLan ? callbacks_.sendWakeOnLan(mac, ip)
+                                        : source::connection::sendWakeOnLanPacket(mac, ip);
+    };
     if (sleepResumeWasMoonlight_) {
         const QString uuid = sleepResumeConnId_;
         const QString appId = sleepResumeAppId_;
         if (moonlight_ != nullptr) {
             if (const auto row = moonlight_->row(uuid);
                 row.has_value() && !row->macAddress.isEmpty()) {
-                source::connection::sendWakeOnLanPacket(row->macAddress, row->address);
+                sendWol(row->macAddress, row->address);
             }
             clearSleepResume();
             if (callbacks_.playMoonlightApp) { callbacks_.playMoonlightApp(uuid, appId); }
         }
     } else if (transport_ != nullptr) {
         const QString mac = transport_->macAddressFor(sleepResumeConnId_);
-        if (!mac.isEmpty()) {
-            source::connection::sendWakeOnLanPacket(mac,
-                                                    transport_->knownIpFor(sleepResumeConnId_));
-        }
+        if (!mac.isEmpty()) { sendWol(mac, transport_->knownIpFor(sleepResumeConnId_)); }
         const auto pc = transport_->knownPc(sleepResumeConnId_);
         if (pc.has_value() && pc->live) {
             const QString id = sleepResumeConnId_;
@@ -151,12 +153,26 @@ bool PowerLifecycleBridge::wakePc(const QString& connectionId, const QString& an
         }
     }
     if (mac.isEmpty()) { return false; }
-    if (!source::connection::sendWakeOnLanPacket(mac, ip)) { return false; }
+    const bool sent = callbacks_.sendWakeOnLan
+                          ? callbacks_.sendWakeOnLan(mac, ip)
+                          : source::connection::sendWakeOnLanPacket(mac, ip);
+    if (!sent) { return false; }
 
     WakeRecord& rec = wakeRecords_[connectionId];
-    rec.wakingUntilMs = nowMs() + 35'000LL;
+    rec.wakingUntilMs = nowMs() + dish::screen::kWakeOnLanTimeoutMs;
     if (!andPlayAppId.isEmpty()) { rec.wakePlayAppId = andPlayAppId; }
     if (transport_ != nullptr) { transport_->connectIfKnown(connectionId); }
+    Q_EMIT stateChanged();
+    return true;
+}
+
+bool PowerLifecycleBridge::cancelWakePc(const QString& connectionId) {
+    const auto it = wakeRecords_.find(connectionId);
+    if (it == wakeRecords_.end() || it->wakingUntilMs <= nowMs()) {
+        if (it != wakeRecords_.end()) { wakeRecords_.erase(it); }
+        return false;
+    }
+    wakeRecords_.erase(it);
     Q_EMIT stateChanged();
     return true;
 }

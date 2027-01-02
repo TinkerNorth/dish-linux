@@ -137,6 +137,7 @@ void MultiStreamController::bindCollaboratorCallbacks() {
             [this](const QString& connId, const QString& appId) { playApp(connId, appId); },
             [this](const QString& uuid, const QString& appId) { playMoonlightApp(uuid, appId); },
             []() { return uiAcceptLanguage(); },
+            {},
         });
     }
     if (media_ != nullptr) {

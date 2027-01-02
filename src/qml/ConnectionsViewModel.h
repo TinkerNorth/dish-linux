@@ -176,6 +176,7 @@ class ConnectionsViewModel : public QObject {
     Q_INVOKABLE void openMoonlightWebUi(const QString& address);
     Q_INVOKABLE QString moonlightVendorLabel(const QString& uuid) const;
     Q_INVOKABLE bool wakePc(const QString& connectionId, const QString& andPlayAppId = QString());
+    Q_INVOKABLE bool cancelWakePc(const QString& connectionId);
     Q_INVOKABLE bool putPcToSleep(const QString& connectionId);
     Q_INVOKABLE bool canWakePc(const QString& connectionId) const;
     Q_INVOKABLE bool isWakingPc(const QString& connectionId) const;

@@ -13,7 +13,8 @@
 namespace dish::screen {
 
 inline constexpr std::int64_t kLocalEndingExpiryMs = 10LL * 60LL * 1000LL;
-inline constexpr std::int64_t kWakeOnLanTimeoutMs = 35'000LL;
+// Shared D-116 Wake-on-LAN wait window across all Dish clients (90 s, cancellable).
+inline constexpr std::int64_t kWakeOnLanTimeoutMs = 90'000LL;
 inline constexpr std::int64_t kSleepResumeTimeoutMs = 12'000LL;
 
 struct ScreenTransientTimers {

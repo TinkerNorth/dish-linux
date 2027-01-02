@@ -84,8 +84,17 @@ ColumnLayout {
         Kit.OutlineButton {
             visible: hdrBar.canWakeThisPc
             size: Kit.DishButton.Small
-            text: qsTranslate("AppLibraryPage", "Wake PC")
+            enabled: !App.connections.isWakingPc(hdrBar.connectionId)
+            text: App.connections.isWakingPc(hdrBar.connectionId)
+                  ? qsTranslate("PcDetailPage", "Waking…")
+                  : qsTranslate("AppLibraryPage", "Wake PC")
             onClicked: App.connections.wakePc(hdrBar.connectionId, "")
+        }
+        Kit.OutlineButton {
+            visible: hdrBar.canWakeThisPc && App.connections.isWakingPc(hdrBar.connectionId)
+            size: Kit.DishButton.Small
+            text: qsTranslate("PcDetailPage", "Cancel")
+            onClicked: App.connections.cancelWakePc(hdrBar.connectionId)
         }
     }
 

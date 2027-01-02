@@ -532,6 +532,10 @@ bool ConnectionsViewModel::wakePc(const QString& connectionId, const QString& an
     return deps_.power != nullptr && deps_.power->wakePc(connectionId, andPlayAppId);
 }
 
+bool ConnectionsViewModel::cancelWakePc(const QString& connectionId) {
+    return deps_.power != nullptr && deps_.power->cancelWakePc(connectionId);
+}
+
 bool ConnectionsViewModel::putPcToSleep(const QString& connectionId) {
     return deps_.power != nullptr && deps_.power->putPcToSleep(connectionId);
 }

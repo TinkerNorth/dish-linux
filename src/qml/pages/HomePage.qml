@@ -283,6 +283,7 @@ Kit.Page {
         }
         MenuItem {
             visible: Boolean(playContextMenu.cardData.canWake)
+                     && !Boolean(playContextMenu.cardData.waking)
             height: visible ? implicitHeight : 0
             text: qsTr("Wake PC")
             onTriggered: App.connections.wakePc(String(playContextMenu.cardData.connectionId || ""), "")
@@ -406,6 +407,8 @@ Kit.Page {
             }
         } else if (action === "wake" && connId.length > 0) {
             App.connections.wakePc(connId, "");
+        } else if (action === "cancelWake" && connId.length > 0) {
+            App.connections.cancelWakePc(connId);
         } else if (action === "updateSatellite") {
             App.openExternalUrl(page.satelliteUrl);
         } else if (action === "updateDish") {

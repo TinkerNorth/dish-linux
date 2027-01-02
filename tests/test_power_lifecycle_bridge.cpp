@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 #include "composer/PowerLifecycleBridge.h"
+#include "core/screen/ScreenTransientClock.h"
 #include "fakes/FakeClock.h"
 #include "fakes/FakeScreenControlTransport.h"
 
@@ -143,4 +144,82 @@ TEST_CASE("PowerLifecycleBridge suppresses putHostToSleep callback after destruc
     bridge.reset();
     CHECK_FALSE(
         FakeScreenControlTransport::deliverGuarded(transport.acks[0], 200, true, QString()));
+}
+
+TEST_CASE("X-14 PowerLifecycleBridge Wake-on-LAN waits 90 s and can be cancelled cleanly",
+          "[composer][power][clock][x14]") {
+    CHECK(dish::screen::kWakeOnLanTimeoutMs == 90'000LL);
+
+    FakeClock clock(10'000);
+    FakeScreenControlTransport transport;
+    transport.pcs = {{QStringLiteral("pc-1"), QStringLiteral("Desk"), QStringLiteral("10.0.0.2"),
+                      false, true, true, true, true}};
+    transport.macById.insert(QStringLiteral("pc-1"), QStringLiteral("AA:BB:CC:DD:EE:FF"));
+
+    int wolSent = 0;
+    QString playedConn;
+    QString playedApp;
+    PowerLifecycleBridge::Callbacks cbs;
+    cbs.sendWakeOnLan = [&](const QString&, const QString&) {
+        ++wolSent;
+        return true;
+    };
+    cbs.playSatelliteApp = [&](const QString& c, const QString& a) {
+        playedConn = c;
+        playedApp = a;
+    };
+
+    PowerLifecycleBridge bridge(&transport, nullptr, cbs, &clock);
+    int stateSignals = 0;
+    QObject::connect(&bridge, &PowerLifecycleBridge::stateChanged, [&] { ++stateSignals; });
+
+    SECTION("remains waking past 35 s and expires cleanly at 90 s") {
+        REQUIRE(bridge.wakePc(QStringLiteral("pc-1"), QStringLiteral("game-42")));
+        CHECK(wolSent == 1);
+        CHECK(bridge.isWakingPc(QStringLiteral("pc-1")));
+        CHECK(stateSignals == 1);
+
+        // Well past the old 35 s timeout: still waiting for a slow-booting PC.
+        clock.advanceMs(60'000);
+        CHECK_FALSE(bridge.tickTimeouts());
+        CHECK(bridge.isWakingPc(QStringLiteral("pc-1")));
+
+        clock.advanceMs(29'999);
+        CHECK_FALSE(bridge.tickTimeouts());
+        CHECK(bridge.isWakingPc(QStringLiteral("pc-1")));
+
+        clock.advanceMs(1);
+        CHECK(bridge.tickTimeouts());
+        CHECK_FALSE(bridge.isWakingPc(QStringLiteral("pc-1")));
+
+        // Coming live after expiry must not launch the stale queued app.
+        CHECK_FALSE(bridge.onPcBecameLive(QStringLiteral("pc-1")));
+        CHECK(playedApp.isEmpty());
+    }
+
+    SECTION("PC coming live at 60 s launches queued game") {
+        REQUIRE(bridge.wakePc(QStringLiteral("pc-1"), QStringLiteral("game-42")));
+        clock.advanceMs(60'000);
+        CHECK(bridge.isWakingPc(QStringLiteral("pc-1")));
+        CHECK(bridge.onPcBecameLive(QStringLiteral("pc-1")));
+        CHECK_FALSE(bridge.isWakingPc(QStringLiteral("pc-1")));
+        CHECK(playedConn == QStringLiteral("pc-1"));
+        CHECK(playedApp == QStringLiteral("game-42"));
+    }
+
+    SECTION("cancelling Wake-on-LAN stops waiting and drops queued game launch") {
+        REQUIRE(bridge.wakePc(QStringLiteral("pc-1"), QStringLiteral("game-42")));
+        REQUIRE(bridge.isWakingPc(QStringLiteral("pc-1")));
+        const int beforeCancel = stateSignals;
+
+        CHECK(bridge.cancelWakePc(QStringLiteral("pc-1")));
+        CHECK_FALSE(bridge.isWakingPc(QStringLiteral("pc-1")));
+        CHECK(stateSignals == beforeCancel + 1);
+        // Second cancel is an idempotent no-op.
+        CHECK_FALSE(bridge.cancelWakePc(QStringLiteral("pc-1")));
+
+        // If the PC finishes booting later, the cancelled launch must not fire.
+        CHECK_FALSE(bridge.onPcBecameLive(QStringLiteral("pc-1")));
+        CHECK(playedApp.isEmpty());
+    }
 }

@@ -185,6 +185,11 @@ ColumnLayout {
                               : qsTranslate("PcDetailPage", "Wake PC")
                         onClicked: App.connections.wakePc(connSec.connectionId, "")
                     }
+                    Kit.OutlineButton {
+                        visible: !connSec.detail.live && App.connections.isWakingPc(connSec.connectionId)
+                        text: qsTranslate("PcDetailPage", "Cancel")
+                        onClicked: App.connections.cancelWakePc(connSec.connectionId)
+                    }
                     Label {
                         visible: !connSec.isMoonlight && connSec.detail.live
                                  && String(connSec.screenSection.castName || "").length > 0
