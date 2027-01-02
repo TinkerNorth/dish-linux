@@ -15,10 +15,8 @@
 #include "qml/HomeCards.h"
 #include "qml/RenderTokens.h"
 #include "repository/DeadzoneRepository.h"
-#include "source/store/AudioEnabledStore.h"
-#include "source/store/MotionEnabledStore.h"
-#include "source/store/RumbleEnabledStore.h"
 #include "source/store/SlotSwitches.h"
+#include "source/store/SlotToggleStore.h"
 #include "source/store/TouchpadModeStore.h"
 #include "source/store/TrackpadPickStore.h"
 

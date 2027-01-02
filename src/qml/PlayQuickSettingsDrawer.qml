@@ -9,16 +9,14 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
-import Dish.Kit.Face as Face
+import "kit" as Kit
 import "shared" as Shared
 
-FocusScope {
+Kit.PlaySideDrawer {
     id: drawer
 
-    property bool drawerOpen: false
     // "live" | "pc" | "game"
     property string scope: "live"
     property string targetPcId: ""
@@ -28,6 +26,9 @@ FocusScope {
     property int settingsRevision: 0
     property string promotedNotice: ""
     property alias bitrateGuideExpanded: settingsEditor.bitrateGuideExpanded
+
+    panelObjectName: "playQuickSettingsPanel"
+    initialFocusItem: closeBtn
 
     readonly property var settings: {
         void drawer.settingsRevision;
@@ -73,9 +74,7 @@ FocusScope {
         return App.streamSettings.resolvedAutoDisplaySummary;
     }
 
-    signal closed()
-
-    function open() {
+    function openLive() {
         drawer.scope = "live";
         drawer.targetPcId = "";
         drawer.targetPcName = "";
@@ -84,7 +83,6 @@ FocusScope {
         drawer.promotedNotice = "";
         ++drawer.settingsRevision;
         drawer.drawerOpen = true;
-        closeBtn.forceActiveFocus(Qt.TabFocusReason);
     }
 
     function openForPc(pcId, pcName) {
@@ -96,7 +94,6 @@ FocusScope {
         drawer.promotedNotice = "";
         ++drawer.settingsRevision;
         drawer.drawerOpen = true;
-        closeBtn.forceActiveFocus(Qt.TabFocusReason);
     }
 
     function openForGame(pcId, appId, appName) {
@@ -108,15 +105,11 @@ FocusScope {
         drawer.promotedNotice = "";
         ++drawer.settingsRevision;
         drawer.drawerOpen = true;
-        closeBtn.forceActiveFocus(Qt.TabFocusReason);
     }
 
-    function close() {
-        if (!drawer.drawerOpen)
-            return;
-        drawer.drawerOpen = false;
+    function dismissDrawer() {
         drawer.promotedNotice = "";
-        drawer.closed();
+        drawer.drawerOpen = false;
     }
 
     function updateSetting(patch) {
@@ -149,255 +142,157 @@ FocusScope {
         drawer.updateSetting(patch);
     }
 
+    onDrawerOpenChanged: {
+        if (drawer.drawerOpen) {
+            drawer.promotedNotice = "";
+            ++drawer.settingsRevision;
+        } else {
+            drawer.promotedNotice = "";
+        }
+    }
+
     Connections {
         target: App.streamSettings
         function onStreamSettingsChanged() { ++drawer.settingsRevision; }
         function onDisplayCapabilitiesChanged() { ++drawer.settingsRevision; }
     }
 
-    opacity: drawer.drawerOpen ? 1.0 : 0.0
-    visible: opacity > 0.0
-    enabled: drawer.drawerOpen
-
-    Behavior on opacity {
-        NumberAnimation {
-            duration: Tokens.reducedMotion ? 0 : Tokens.durFast
-            easing.type: Easing.OutCubic
-        }
-    }
-
-    Keys.onEscapePressed: function (event) {
-        drawer.close();
-        event.accepted = true;
-    }
-
-    MouseArea {
+    ColumnLayout {
         anchors.fill: parent
-        acceptedButtons: Qt.LeftButton
-        onClicked: drawer.close()
-    }
+        anchors.margins: Tokens.s6
+        spacing: Tokens.s4
 
-    component PillChoice: AbstractButton {
-        id: pill
-        property bool activeState: false
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Tokens.s3
 
-        leftPadding: Tokens.s4
-        rightPadding: Tokens.s4
-        topPadding: Tokens.s2
-        bottomPadding: Tokens.s2
-        implicitHeight: Math.max(Tokens.minTouch,
-                                 pillText.implicitHeight + pill.topPadding + pill.bottomPadding)
-        hoverEnabled: true
-        focusPolicy: Qt.StrongFocus
-        opacity: pill.enabled ? 1.0 : Tokens.disabledOpacity
-
-        Accessible.role: Accessible.RadioButton
-        Accessible.name: pill.text
-        Accessible.checkable: true
-        Accessible.checked: pill.activeState
-
-        background: Item {
-            Rectangle {
-                anchors.fill: parent
-                radius: Tokens.radiusButton
-                color: pill.activeState ? Theme.playPillActiveFill
-                     : pill.hovered ? Theme.playPillHover
-                     : "transparent"
-                border.width: 1
-                border.color: pill.activeState ? Theme.playPillPrimary : Theme.playPillBorder
-            }
-            Face.FocusFace {
-                active: pill.visualFocus
-                cornerRadius: Tokens.radiusButton
-                ringColor: Theme.playPillPrimary
-            }
-        }
-
-        contentItem: Text {
-            id: pillText
-            text: pill.text
-            font.pixelSize: Tokens.textDetail
-            font.weight: pill.activeState ? Font.DemiBold : Font.Normal
-            color: !pill.enabled ? Theme.playPillDisabled
-                 : pill.activeState ? Theme.playPillPrimary
-                 : Theme.playPillText
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
-    }
-
-    Rectangle {
-        id: panel
-        objectName: "playQuickSettingsPanel"
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        anchors.right: parent.right
-        width: Math.min(Tokens.desktopInspectorWidth,
-                        Math.max(Tokens.cardMinWidth, parent.width - Tokens.s8))
-        color: Theme.playPillSurface
-        border.width: 1
-        border.color: Theme.playPillBorder
-
-        MouseArea {
-            anchors.fill: parent
-            acceptedButtons: Qt.LeftButton
-        }
-
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: Tokens.s6
-            spacing: Tokens.s4
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: Tokens.s3
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: Tokens.s1
-
-                    Text {
-                        text: drawer.drawerTitle
-                        font.pixelSize: Tokens.textHeading
-                        font.weight: Font.DemiBold
-                        color: Theme.playPillText
-                    }
-                    Text {
-                        objectName: "playQuickSettingsSubtitle"
-                        text: drawer.drawerSubtitle
-                        font.pixelSize: Tokens.textDetail
-                        color: Theme.playPillMuted
-                        wrapMode: Text.WordWrap
-                        Layout.fillWidth: true
-                    }
-                }
-
-                AbstractButton {
-                    id: closeBtn
-                    objectName: "playQuickSettingsCloseButton"
-                    implicitWidth: Tokens.minTouch
-                    implicitHeight: Tokens.minTouch
-                    hoverEnabled: true
-                    focusPolicy: Qt.StrongFocus
-                    Accessible.role: Accessible.Button
-                    Accessible.name: qsTr("Done")
-                    onClicked: drawer.close()
-
-                    background: Item {
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: Tokens.radiusButton
-                            color: closeBtn.hovered ? Theme.playPillHover : "transparent"
-                        }
-                        Face.FocusFace {
-                            active: closeBtn.visualFocus
-                            cornerRadius: Tokens.radiusButton
-                            ringColor: Theme.playPillPrimary
-                        }
-                    }
-
-                    contentItem: Text {
-                        text: "×"
-                        font.pixelSize: Tokens.textHeading
-                        color: Theme.playPillText
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                }
-            }
-
-            Flickable {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-                contentWidth: width
-                contentHeight: settingsEditor.implicitHeight
-                boundsBehavior: Flickable.StopAtBounds
-
-                Shared.StreamSettingsEditor {
-                    id: settingsEditor
-                    width: parent.width
-                    scope: drawer.scope
-                    settings: drawer.settings
-                    darkOverlay: true
-                    onSettingChanged: function (patch) { drawer.updateSetting(patch); }
-                    onFieldReset: function (fieldKey) { drawer.resetSingleField(fieldKey); }
-                }
-            }
-
-            // Scope promotion row (live session only)
             ColumnLayout {
-                visible: drawer.scope === "live"
+                Layout.fillWidth: true
+                spacing: Tokens.s1
+
+                Text {
+                    text: drawer.drawerTitle
+                    font.pixelSize: Tokens.textHeading
+                    font.weight: Font.DemiBold
+                    color: Theme.playPillText
+                }
+                Text {
+                    objectName: "playQuickSettingsSubtitle"
+                    text: drawer.drawerSubtitle
+                    font.pixelSize: Tokens.textDetail
+                    color: Theme.playPillMuted
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+            }
+
+            Kit.DarkCinemaButton {
+                id: closeBtn
+                objectName: "playQuickSettingsCloseButton"
+                surface: "ghost"
+                text: "×"
+                labelPixelSize: Tokens.textHeading
+                boldLabel: false
+                leftPadding: Tokens.s0
+                rightPadding: Tokens.s0
+                implicitWidth: Tokens.minTouch
+                implicitHeight: Tokens.minTouch
+                Accessible.name: qsTr("Done")
+                onClicked: drawer.closeRequested("done")
+            }
+        }
+
+        Flickable {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            contentWidth: width
+            contentHeight: settingsEditor.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+
+            Shared.StreamSettingsEditor {
+                id: settingsEditor
+                width: parent.width
+                scope: drawer.scope
+                settings: drawer.settings
+                darkOverlay: true
+                onSettingChanged: function (patch) { drawer.updateSetting(patch); }
+                onFieldReset: function (fieldKey) { drawer.resetSingleField(fieldKey); }
+            }
+        }
+
+        // Scope promotion row (live session only)
+        ColumnLayout {
+            visible: drawer.scope === "live"
+            Layout.fillWidth: true
+            spacing: Tokens.s2
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 1
+                color: Theme.playPillBorder
+            }
+
+            Text {
+                objectName: "playQuickSettingsScopeNote"
+                text: drawer.promotedNotice.length > 0
+                      ? drawer.promotedNotice
+                      : qsTr("This session · changes apply live")
+                font.pixelSize: Tokens.textCaption
+                color: drawer.promotedNotice.length > 0
+                       ? Theme.playPillPrimary
+                       : Theme.playPillMuted
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+
+            Flow {
                 Layout.fillWidth: true
                 spacing: Tokens.s2
 
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: 1
-                    color: Theme.playPillBorder
-                }
-
-                Text {
-                    objectName: "playQuickSettingsScopeNote"
-                    text: drawer.promotedNotice.length > 0
-                          ? drawer.promotedNotice
-                          : qsTr("This session · changes apply live")
-                    font.pixelSize: Tokens.textCaption
-                    color: drawer.promotedNotice.length > 0
-                           ? Theme.playPillPrimary
-                           : Theme.playPillMuted
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                }
-
-                Flow {
-                    Layout.fillWidth: true
-                    spacing: Tokens.s2
-
-                    PillChoice {
-                        objectName: "playQuickSettingsSaveGameButton"
-                        visible: drawer.canSaveForGame
-                        text: qsTr("Save video for this game")
-                        onClicked: {
-                            if (App.streamSettings.saveLiveVideoForGame())
-                                drawer.promotedNotice = qsTr("Saved video settings for this game.");
-                            ++drawer.settingsRevision;
-                        }
+                Kit.DarkCinemaButton {
+                    objectName: "playQuickSettingsSaveGameButton"
+                    visible: drawer.canSaveForGame
+                    text: qsTr("Save video for this game")
+                    onClicked: {
+                        if (App.streamSettings.saveLiveVideoForGame())
+                            drawer.promotedNotice = qsTr("Saved video settings for this game.");
+                        ++drawer.settingsRevision;
                     }
+                }
 
-                    PillChoice {
-                        objectName: "playQuickSettingsSavePcButton"
-                        visible: drawer.canSaveForPc
-                        text: qsTr("Save video for this PC")
-                        onClicked: {
-                            if (App.streamSettings.saveLiveVideoForPc())
-                                drawer.promotedNotice = qsTr("Saved video settings for this PC.");
-                            ++drawer.settingsRevision;
-                        }
+                Kit.DarkCinemaButton {
+                    objectName: "playQuickSettingsSavePcButton"
+                    visible: drawer.canSaveForPc
+                    text: qsTr("Save video for this PC")
+                    onClicked: {
+                        if (App.streamSettings.saveLiveVideoForPc())
+                            drawer.promotedNotice = qsTr("Saved video settings for this PC.");
+                        ++drawer.settingsRevision;
                     }
                 }
             }
+        }
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: Tokens.s3
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Tokens.s3
 
-                PillChoice {
-                    objectName: "playQuickSettingsResetButton"
-                    text: drawer.scope === "live"
-                          ? qsTr("Reset video to default")
-                          : qsTr("Reset to default")
-                    enabled: drawer.hasOverrides
-                    onClicked: drawer.resetAll()
-                }
+            Kit.DarkCinemaButton {
+                objectName: "playQuickSettingsResetButton"
+                text: drawer.scope === "live"
+                      ? qsTr("Reset video to default")
+                      : qsTr("Reset to default")
+                enabled: drawer.hasOverrides
+                onClicked: drawer.resetAll()
+            }
 
-                Item { Layout.fillWidth: true }
+            Item { Layout.fillWidth: true }
 
-                PillChoice {
-                    text: qsTr("Done")
-                    activeState: true
-                    onClicked: drawer.close()
-                }
+            Kit.DarkCinemaButton {
+                text: qsTr("Done")
+                active: true
+                onClicked: drawer.closeRequested("done")
             }
         }
     }

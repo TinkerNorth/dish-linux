@@ -53,7 +53,10 @@ set(DISH_KIT_QML_FILES
     src/qml/kit/ActionCard.qml
     src/qml/kit/ActivatableCard.qml
     src/qml/kit/CardGrid.qml
-    src/qml/kit/ContextMenu.qml
+    src/qml/kit/DarkCinemaButton.qml
+    src/qml/kit/DashedFrame.qml
+    src/qml/kit/DishContextMenu.qml
+    src/qml/kit/PlaySideDrawer.qml
     src/qml/kit/SlotMeter.qml
     src/qml/kit/BindingCard.qml
     src/qml/kit/ControllerCard.qml

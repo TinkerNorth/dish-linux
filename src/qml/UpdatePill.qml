@@ -9,6 +9,7 @@
 
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Shapes
 import Dish.Chrome
 import "kit" as Kit
 
@@ -17,9 +18,6 @@ AbstractButton {
 
     visible: !App.settings.runningInFlatpak && App.updates.updatePhase === "available"
 
-    // Canvas 2D parses a stringified colour as #RRGGBBAA, so only an OPAQUE
-    // Theme role may be handed to it this way — muted and primary are opaque by
-    // construction (kit rule C5).
     readonly property color glyphColor: App.updates.updateRequired ? Theme.warning : Theme.primary
 
     readonly property string stateText: qsTr("Update available: Dish %1").arg(App.updates.updateVersion)
@@ -31,8 +29,6 @@ AbstractButton {
     Accessible.name: pill.stateText
 
     onClicked: popover.opened ? popover.close() : popover.open()
-
-    onGlyphColorChanged: glyphCanvas.requestPaint()
 
     background: Rectangle {
         radius: Tokens.radiusChip
@@ -56,34 +52,30 @@ AbstractButton {
 
         // An arrow leaving a tray: Dish points at the release, it never
         // installs one.
-        Canvas {
-            id: glyphCanvas
+        Shape {
+            id: glyphShape
             anchors.fill: parent
-            onPaint: {
-                var ctx = getContext("2d");
-                ctx.reset();
-                ctx.strokeStyle = String(pill.glyphColor);
-                ctx.lineWidth = 1.4;
-                ctx.lineCap = "round";
-                ctx.lineJoin = "round";
-                var cx = width / 2, cy = height / 2;
-                ctx.beginPath();
-                ctx.moveTo(cx, cy + 1);
-                ctx.lineTo(cx, cy - 6);
-                ctx.moveTo(cx - 3.5, cy - 2.5);
-                ctx.lineTo(cx, cy - 6);
-                ctx.lineTo(cx + 3.5, cy - 2.5);
-                ctx.stroke();
-                ctx.beginPath();
-                ctx.moveTo(cx - 5, cy + 2.5);
-                ctx.lineTo(cx - 5, cy + 5);
-                ctx.lineTo(cx + 5, cy + 5);
-                ctx.lineTo(cx + 5, cy + 2.5);
-                ctx.stroke();
-            }
-            Connections {
-                target: Theme
-                function onPaletteChanged() { glyphCanvas.requestPaint(); }
+            antialiasing: true
+            preferredRendererType: Shape.CurveRenderer
+            readonly property real cx: glyphShape.width / 2
+            readonly property real cy: glyphShape.height / 2
+
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: pill.glyphColor
+                strokeWidth: 1.4
+                capStyle: ShapePath.RoundCap
+                joinStyle: ShapePath.RoundJoin
+                startX: glyphShape.cx
+                startY: glyphShape.cy + 1
+                PathLine { x: glyphShape.cx; y: glyphShape.cy - 6 }
+                PathMove { x: glyphShape.cx - 3.5; y: glyphShape.cy - 2.5 }
+                PathLine { x: glyphShape.cx; y: glyphShape.cy - 6 }
+                PathLine { x: glyphShape.cx + 3.5; y: glyphShape.cy - 2.5 }
+                PathMove { x: glyphShape.cx - 5; y: glyphShape.cy + 2.5 }
+                PathLine { x: glyphShape.cx - 5; y: glyphShape.cy + 5 }
+                PathLine { x: glyphShape.cx + 5; y: glyphShape.cy + 5 }
+                PathLine { x: glyphShape.cx + 5; y: glyphShape.cy + 2.5 }
             }
         }
 

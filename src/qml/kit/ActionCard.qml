@@ -58,34 +58,13 @@ AbstractButton {
             }
         }
 
-        // Canvas because Qt 6.7 Shapes has no rounded dashed rect primitive.
-        Canvas {
-            id: borderCanvas
+        DashedFrame {
             anchors.fill: parent
-            onPaint: {
-                var ctx = getContext("2d");
-                ctx.reset();
-                var c = card.placeholder ? Theme.outline
-                      : card.enabled ? Theme.primary : Theme.disabledFg;
-                ctx.strokeStyle = Qt.rgba(c.r, c.g, c.b, c.a);
-                ctx.lineWidth = 1;
-                if (!card.visualFocus)
-                    ctx.setLineDash([3, 3]);
-                ctx.beginPath();
-                ctx.roundedRect(0.5, 0.5, width - 1, height - 1,
-                                Tokens.radiusCard, Tokens.radiusCard);
-                ctx.stroke();
-            }
-            Connections {
-                target: Theme
-                function onPaletteChanged() { borderCanvas.requestPaint(); }
-            }
-            Connections {
-                target: card
-                function onVisualFocusChanged() { borderCanvas.requestPaint(); }
-                function onPlaceholderChanged() { borderCanvas.requestPaint(); }
-                function onEnabledChanged() { borderCanvas.requestPaint(); }
-            }
+            radius: Tokens.radiusCard
+            strokeColor: card.placeholder ? Theme.outline
+                       : card.enabled ? Theme.primary : Theme.disabledFg
+            strokeWidth: 1
+            dashed: !card.visualFocus
         }
     }
 

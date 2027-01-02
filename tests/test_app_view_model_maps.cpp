@@ -6,16 +6,19 @@
 // round-trips driven THROUGH those maps.
 
 #include "qml/AppSettingsMaps.h"
+#include "qml/ConnectionMaps.h"
 
 #include "Network/WifiConnectionManager.h"
 #include "core/model/Protocol.h"
 #include "core/reducer/TouchpadModeResolve.h"
 #include "repository/DeadzoneRepository.h"
-#include "repository/MotionPreferenceRepository.h"
+#include "repository/MoonlightHostRepository.h"
+#include "repository/SlotToggleRepository.h"
 #include "repository/TouchpadModeRepository.h"
+#include "source/moonlight/MoonlightManager.h"
 #include "source/store/CrashReportingStore.h"
-#include "source/store/MotionEnabledStore.h"
 #include "source/store/OnboardingPreferenceStore.h"
+#include "source/store/SlotToggleStore.h"
 #include "source/store/ThemePreferenceStore.h"
 #include "source/store/TouchpadModeStore.h"
 #include "UI/licenses/LicenseManifest.h"
@@ -59,7 +62,7 @@ using dish::reducer::KeepAwakeMode;
 using dish::reducer::KeepAwakeReach;
 using dish::reducer::resolveTouchpadMode;
 using dish::repository::DeadzoneRepository;
-using dish::repository::MotionPreferenceRepository;
+using dish::repository::SlotToggleRepository;
 using dish::repository::TouchpadModeRepository;
 using dish::source::CrashReportingStore;
 using dish::source::MotionEnabledStore;
@@ -319,7 +322,7 @@ TEST_CASE("crash-reporting toggle forwards through the store", "[appvm][crash]")
 
 TEST_CASE("deadzoneRowFor seeds the default profile for an unset device", "[appvm][deadzone]") {
     DeadzoneRepository repo(makeSharedSettings());
-    MotionPreferenceRepository motionRepo(makeSharedSettings());
+    SlotToggleRepository motionRepo(QStringLiteral("motion_preferences"), makeSharedSettings());
     MotionEnabledStore motion(&motionRepo);
 
     const auto row = deadzoneRowFor(QStringLiteral("pad-1"), QStringLiteral("DualSense"),
@@ -336,7 +339,7 @@ TEST_CASE("deadzoneRowFor seeds the default profile for an unset device", "[appv
 TEST_CASE("deadzoneRowFor reflects a stored override + a disabled motion toggle",
           "[appvm][deadzone]") {
     DeadzoneRepository repo(makeSharedSettings());
-    MotionPreferenceRepository motionRepo(makeSharedSettings());
+    SlotToggleRepository motionRepo(QStringLiteral("motion_preferences"), makeSharedSettings());
     MotionEnabledStore motion(&motionRepo);
 
     repo.setDeadzones(QStringLiteral("pad-1"), {5000, 40});
@@ -351,7 +354,7 @@ TEST_CASE("deadzoneRowFor reflects a stored override + a disabled motion toggle"
 
 TEST_CASE("deadzone/motion are keyed by device id and stay independent", "[appvm][deadzone]") {
     DeadzoneRepository repo(makeSharedSettings());
-    MotionPreferenceRepository motionRepo(makeSharedSettings());
+    SlotToggleRepository motionRepo(QStringLiteral("motion_preferences"), makeSharedSettings());
     MotionEnabledStore motion(&motionRepo);
 
     repo.setDeadzones(QStringLiteral("a"), {1111, 11});
@@ -419,4 +422,66 @@ TEST_CASE("onboardingNeeded reflects the store and clears on markWelcomeComplete
 
     store.markWelcomeCompleted();
     REQUIRE(store.welcomeCompleted() == true);
+}
+
+TEST_CASE("WIN-32: PC detail projections share one basePcDetail schema and keep Moonlight trust "
+          "empty",
+          "[appvm][win32][connection-maps]") {
+    auto settings = makeSharedSettings();
+    dish::repository::MoonlightHostRepository moonRepo(settings);
+    dish::repository::MoonlightHost moonRec;
+    moonRec.uuid = QStringLiteral("moon-1");
+    moonRec.name = QStringLiteral("Living Room PC");
+    moonRec.address = QStringLiteral("192.168.1.50");
+    moonRec.httpPort = 47989;
+    moonRec.macAddress = QStringLiteral("AA:BB:CC:DD:EE:FF");
+    moonRec.serverCertPem = QStringLiteral("-----BEGIN CERTIFICATE-----\nfake\n-----END CERTIFICATE-----");
+    moonRepo.put(moonRec.uuid, moonRec);
+
+    dish::source::moon::MoonlightManager moonlight(
+        settings, nullptr, nullptr,
+        [](const std::atomic<bool>*) { return QList<dish::source::moon::DiscoveredMoonlightHost>{}; });
+
+    const QVariantMap moonDetail = dish::qml::projectConnectionDetail(
+        moonRec.uuid, std::nullopt, nullptr, &moonlight, [](const QString&) { return 1; });
+
+    dish::composer::ConnectionRow satRow;
+    satRow.id = "sat-1";
+    satRow.label = "Desk Satellite";
+    satRow.ip = "192.168.1.60";
+    satRow.udpPort = 18000;
+    satRow.remembered = true;
+    satRow.discovered = true;
+    satRow.trust = dish::reducer::SatelliteTrust::Paired;
+    satRow.live = dish::reducer::UiLinkState::Ready;
+    const QVariantMap satDetail = dish::qml::projectConnectionDetail(
+        QStringLiteral("sat-1"), satRow, nullptr, nullptr, [](const QString&) { return 0; });
+
+    const QVariantList disc{dish::qml::makeTestDiscoveredEntry(
+        QStringLiteral("sat-found"), QStringLiteral("Found PC"), QStringLiteral("192.168.1.70"))};
+    const QVariantMap foundDetail =
+        dish::qml::projectTestDiscoveredDetail(QStringLiteral("sat-found"), disc);
+
+    // Every Moonlight and Satellite detail map must carry the exact same
+    // baseline schema keys (WIN-32).
+    const QStringList moonKeys = moonDetail.keys();
+    const QStringList satKeys = satDetail.keys();
+    CHECK(moonKeys == satKeys);
+    for (const QString& key : satKeys) { CHECK(foundDetail.contains(key)); }
+
+    // CRITICAL regression check: paired Moonlight hosts MUST keep "trust" empty
+    // (never "notPaired") so PcDetailPage.qml resolves paired correctly.
+    CHECK(moonDetail.value(QStringLiteral("paired")).toBool() == true);
+    CHECK(moonDetail.value(QStringLiteral("trust")).toString().isEmpty());
+    CHECK(moonDetail.value(QStringLiteral("macAddress")).toString() ==
+          QStringLiteral("AA:BB:CC:DD:EE:FF"));
+    CHECK(moonDetail.value(QStringLiteral("canWake")).toBool() == true);
+    CHECK(moonDetail.value(QStringLiteral("retrying")).toBool() == false);
+
+    // Satellite rows set explicit trust tokens.
+    CHECK(satDetail.value(QStringLiteral("trust")).toString() == QStringLiteral("paired"));
+    CHECK(foundDetail.value(QStringLiteral("trust")).toString() == QStringLiteral("notPaired"));
+    CHECK(foundDetail.value(QStringLiteral("macAddress")).toString().isEmpty());
+    CHECK(foundDetail.value(QStringLiteral("canWake")).toBool() == false);
+    CHECK(foundDetail.value(QStringLiteral("retrying")).toBool() == false);
 }

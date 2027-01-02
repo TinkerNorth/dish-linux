@@ -8,7 +8,7 @@
 #include "core/model/Protocol.h"
 #include "core/reducer/TouchpadModeResolve.h"
 #include "repository/DeadzoneRepository.h"
-#include "source/store/MotionEnabledStore.h"
+#include "source/store/SlotToggleStore.h"
 #include "UI/licenses/LicenseManifest.h"
 
 #include <QVariantMap>

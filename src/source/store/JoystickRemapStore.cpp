@@ -222,18 +222,22 @@ JoystickRemapStore::JoystickRemapStore(JoystickRemapRepository* repo)
 
 std::optional<input::JoystickRemap> JoystickRemapStore::remapFor(int vendorId,
                                                                  int productId) const {
-    const auto& snapshot = state().value();
-    const auto it = snapshot.find(joystickRemapKeyFor(vendorId, productId).toStdString());
-    if (it == snapshot.end()) { return std::nullopt; }
-    return it->second;
+    const std::string key = joystickRemapKeyFor(vendorId, productId).toStdString();
+    return state().read([&key](const JoystickRemapMap& snapshot) {
+        const auto it = snapshot.find(key);
+        return it == snapshot.end() ? std::nullopt
+                                    : std::optional<input::JoystickRemap>(it->second);
+    });
 }
 
 void JoystickRemapStore::setRemap(int vendorId, int productId, const input::JoystickRemap& remap) {
     const std::string key = joystickRemapKeyFor(vendorId, productId).toStdString();
     // Short-circuit an unchanged write so the Observable does not re-emit.
-    const auto& current = state().value();
-    const auto it = current.find(key);
-    if (it != current.end() && it->second == remap) { return; }
+    const bool unchanged = state().read([&key, &remap](const JoystickRemapMap& current) {
+        const auto it = current.find(key);
+        return it != current.end() && it->second == remap;
+    });
+    if (unchanged) { return; }
 
     if (repo_ != nullptr) {
         repo_->put(JoystickRemapEntry{joystickRemapKeyFor(vendorId, productId), remap});

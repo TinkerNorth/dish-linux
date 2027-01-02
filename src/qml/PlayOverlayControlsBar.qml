@@ -8,7 +8,7 @@ import QtQuick.Controls
 import QtQuick.Effects
 import QtQuick.Layouts
 import Dish.Chrome
-import Dish.Kit.Face as Face
+import "kit" as Kit
 
 Item {
     id: barRoot
@@ -81,75 +81,11 @@ Item {
             specialKeysMenu.close();
     }
 
-    component BarButton: AbstractButton {
+    component BarButton: Kit.DarkCinemaButton {
         id: btn
-
-        property bool activeState: false
-        property bool destructive: false
-        property string shortcutHint: ""
-
-        leftPadding: Tokens.s5
-        rightPadding: Tokens.s5
-        topPadding: Tokens.s2
-        bottomPadding: Tokens.s2
-        implicitHeight: Math.max(Tokens.minTouch,
-                                 btnRow.implicitHeight + btn.topPadding + btn.bottomPadding)
-        hoverEnabled: true
-        focusPolicy: Qt.StrongFocus
-
-        Accessible.role: Accessible.Button
-        Accessible.name: btn.text
-
+        surface: "ghost"
         onHoveredChanged: if (btn.hovered) barRoot.activityDetected()
         onActiveFocusChanged: if (btn.activeFocus) barRoot.activityDetected()
-
-        background: Item {
-            Rectangle {
-                anchors.fill: parent
-                radius: Tokens.radiusButton
-                color: !btn.enabled ? "transparent"
-                     : btn.destructive && btn.hovered ? Theme.playPillErrorFill
-                     : btn.activeState ? Theme.playPillActiveFill
-                     : btn.hovered ? Theme.playPillHover
-                     : "transparent"
-                border.width: btn.activeState || btn.destructive || Theme.highContrast ? 1 : 0
-                border.color: btn.destructive ? Theme.playPillError
-                            : btn.activeState ? Theme.playPillPrimary
-                            : Theme.playPillBorder
-            }
-            Face.FocusFace {
-                active: btn.visualFocus
-                cornerRadius: Tokens.radiusButton
-                ringColor: Theme.playPillPrimary
-            }
-        }
-
-        contentItem: RowLayout {
-            id: btnRow
-            spacing: Tokens.s2
-
-            Text {
-                text: btn.text
-                font.pixelSize: Tokens.textDetail
-                font.weight: Font.DemiBold
-                color: !btn.enabled ? Theme.playPillDisabled
-                     : btn.destructive ? Theme.playPillError
-                     : btn.activeState ? Theme.playPillPrimary
-                     : Theme.playPillText
-                elide: Text.ElideRight
-                verticalAlignment: Text.AlignVCenter
-            }
-
-            Text {
-                visible: btn.shortcutHint.length > 0
-                text: btn.shortcutHint
-                font.family: Tokens.monoFamily
-                font.pixelSize: Tokens.textMonoDetail
-                color: Theme.playPillMuted
-                verticalAlignment: Text.AlignVCenter
-                Accessible.ignored: true
-            }
-        }
     }
 
     Rectangle {
@@ -208,8 +144,8 @@ Item {
                     readonly property string itemAppName: String(modelData.name || "")
                     anchors.verticalCenter: parent ? parent.verticalCenter : undefined
                     text: itemAppName
-                    activeState: Boolean(modelData.selected)
-                                 || (barRoot.activeAppId.length > 0 && itemAppId === barRoot.activeAppId)
+                    active: Boolean(modelData.selected)
+                            || (barRoot.activeAppId.length > 0 && itemAppId === barRoot.activeAppId)
                     onClicked: barRoot.switchAppRequested(itemAppId, itemAppName)
                 }
             }
@@ -267,7 +203,7 @@ Item {
                 text: barRoot.inputMode === "desktop"
                       ? qsTranslate("PlayCommandOverlay", "Input: Desktop")
                       : qsTranslate("PlayCommandOverlay", "Input: Game")
-                activeState: barRoot.inputMode === "desktop"
+                active: barRoot.inputMode === "desktop"
                 onClicked: {
                     barRoot.toggleInputModeRequested();
                     barRoot.activityDetected();
@@ -364,7 +300,7 @@ Item {
                 text: barRoot.pointerLocked
                       ? qsTranslate("PlayCommandOverlay", "Unlock pointer")
                       : qsTranslate("PlayCommandOverlay", "Lock pointer")
-                activeState: barRoot.pointerLocked
+                active: barRoot.pointerLocked
                 onClicked: barRoot.togglePointerLockRequested()
             }
 
@@ -434,7 +370,7 @@ Item {
                 id: telemetryBtn
                 objectName: "playOverlayTelemetryButton"
                 text: barRoot.telemetryButtonLabel
-                activeState: barRoot.telemetryMode !== "off"
+                active: barRoot.telemetryMode !== "off"
                 onClicked: barRoot.toggleTelemetryRequested()
             }
 

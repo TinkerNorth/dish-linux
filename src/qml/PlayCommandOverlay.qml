@@ -9,10 +9,9 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
-import Dish.Kit.Face as Face
+import "kit" as Kit
 
 FocusScope {
     id: overlay
@@ -186,83 +185,6 @@ FocusScope {
         onTriggered: overlay.dismiss()
     }
 
-    component OverlayButton: AbstractButton {
-        id: btn
-
-        property bool activeState: false
-        property bool destructive: false
-        property string shortcutHint: ""
-
-        leftPadding: Tokens.s5
-        rightPadding: Tokens.s5
-        topPadding: Tokens.s2
-        bottomPadding: Tokens.s2
-        implicitHeight: Math.max(Tokens.minTouch,
-                                 btnRow.implicitHeight + btn.topPadding + btn.bottomPadding)
-        hoverEnabled: true
-        focusPolicy: Qt.StrongFocus
-
-        Accessible.role: Accessible.Button
-        Accessible.name: btn.text
-
-        onHoveredChanged: {
-            if (btn.hovered)
-                overlay.restartAutoHide();
-        }
-        onActiveFocusChanged: {
-            if (btn.activeFocus)
-                overlay.restartAutoHide();
-        }
-
-        background: Item {
-            Rectangle {
-                anchors.fill: parent
-                radius: Tokens.radiusButton
-                color: !btn.enabled ? "transparent"
-                     : btn.destructive && btn.hovered ? Theme.playPillErrorFill
-                     : btn.activeState ? Theme.playPillActiveFill
-                     : btn.hovered ? Theme.playPillHover
-                     : "transparent"
-                border.width: btn.activeState || btn.destructive || Theme.highContrast ? 1 : 0
-                border.color: btn.destructive ? Theme.playPillError
-                            : btn.activeState ? Theme.playPillPrimary
-                            : Theme.playPillBorder
-            }
-            Face.FocusFace {
-                active: btn.visualFocus
-                cornerRadius: Tokens.radiusButton
-                ringColor: Theme.playPillPrimary
-            }
-        }
-
-        contentItem: RowLayout {
-            id: btnRow
-            spacing: Tokens.s2
-
-            Text {
-                text: btn.text
-                font.pixelSize: Tokens.textDetail
-                font.weight: Font.DemiBold
-                color: !btn.enabled ? Theme.playPillDisabled
-                     : btn.destructive ? Theme.playPillError
-                     : btn.activeState ? Theme.playPillPrimary
-                     : Theme.playPillText
-                elide: Text.ElideRight
-                verticalAlignment: Text.AlignVCenter
-            }
-
-            Text {
-                visible: btn.shortcutHint.length > 0
-                text: btn.shortcutHint
-                font.family: Tokens.monoFamily
-                font.pixelSize: Tokens.textMonoDetail
-                color: Theme.playPillMuted
-                verticalAlignment: Text.AlignVCenter
-                Accessible.ignored: true
-            }
-        }
-    }
-
     // ── Soft top edge scrim + title bar ──────────────────────────────────────
     Rectangle {
         id: topScrim
@@ -330,39 +252,19 @@ FocusScope {
                 }
             }
 
-            AbstractButton {
+            Kit.DarkCinemaButton {
                 id: closeOverlayBtn
                 objectName: "playOverlayCloseButton"
+                surface: "ghost"
+                text: "×"
+                labelPixelSize: Tokens.textHeading
+                boldLabel: false
+                leftPadding: Tokens.s0
+                rightPadding: Tokens.s0
                 implicitWidth: Tokens.minTouch
                 implicitHeight: Tokens.minTouch
-                hoverEnabled: true
-                focusPolicy: Qt.StrongFocus
-
-                Accessible.role: Accessible.Button
                 Accessible.name: qsTr("Resume")
-
                 onClicked: overlay.dismiss()
-
-                background: Item {
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: Tokens.radiusButton
-                        color: closeOverlayBtn.hovered ? Theme.playPillHover : "transparent"
-                    }
-                    Face.FocusFace {
-                        active: closeOverlayBtn.visualFocus
-                        cornerRadius: Tokens.radiusButton
-                        ringColor: Theme.playPillPrimary
-                    }
-                }
-
-                contentItem: Text {
-                    text: "×"
-                    font.pixelSize: Tokens.textHeading
-                    color: Theme.playPillText
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
             }
         }
     }
@@ -397,10 +299,13 @@ FocusScope {
                 wrapMode: Text.WordWrap
             }
 
-            OverlayButton {
+            Kit.DarkCinemaButton {
+                surface: "ghost"
                 visible: overlay.diagnosticActionLabel.length > 0
                 text: overlay.diagnosticActionLabel
-                activeState: true
+                active: true
+                onHoveredChanged: if (hovered) overlay.restartAutoHide()
+                onActiveFocusChanged: if (activeFocus) overlay.restartAutoHide()
                 onClicked: overlay.diagnosticFixRequested(overlay.diagnosticToken)
             }
         }

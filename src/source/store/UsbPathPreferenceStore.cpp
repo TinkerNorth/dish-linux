@@ -26,7 +26,7 @@ namespace {
 // stored verbatim independent of the storage key, so get(key)/put(key, value)
 // round-trip the value exactly even when value.key != key — the Map<K,V>
 // faithfulness RepositoryContract pins (the sibling DeadzoneRepository /
-// MotionPreferenceRepository keep the same invariant). In normal use value.key
+// SlotToggleRepository keeps the same invariant). In normal use value.key
 // == the storage key, so the two coincide.
 constexpr const char* kFieldKey = "vk";
 constexpr const char* kFieldChoice = "c";
@@ -141,18 +141,21 @@ UsbPathPreferenceStore::UsbPathPreferenceStore(UsbPathPreferenceRepository* repo
 
 std::optional<reducer::PathChoice> UsbPathPreferenceStore::choiceFor(int vendorId,
                                                                      int productId) const {
-    const auto& snapshot = state().value();
-    const auto it = snapshot.find(usbPathKeyFor(vendorId, productId).toStdString());
-    if (it == snapshot.end()) { return std::nullopt; }
-    return it->second;
+    const std::string key = usbPathKeyFor(vendorId, productId).toStdString();
+    return state().read([&key](const UsbPathChoiceMap& snapshot) {
+        const auto it = snapshot.find(key);
+        return it == snapshot.end() ? std::nullopt : std::optional<reducer::PathChoice>(it->second);
+    });
 }
 
 void UsbPathPreferenceStore::setChoice(int vendorId, int productId, reducer::PathChoice choice) {
     const std::string key = usbPathKeyFor(vendorId, productId).toStdString();
     // Short-circuit an unchanged write so the Observable does not re-emit.
-    const auto& current = state().value();
-    const auto it = current.find(key);
-    if (it != current.end() && it->second == choice) { return; }
+    const bool unchanged = state().read([&key, choice](const UsbPathChoiceMap& current) {
+        const auto it = current.find(key);
+        return it != current.end() && it->second == choice;
+    });
+    if (unchanged) { return; }
 
     if (repo_ != nullptr) { repo_->put(UsbPathEntry{usbPathKeyFor(vendorId, productId), choice}); }
     setState([&](const UsbPathChoiceMap& cur) {

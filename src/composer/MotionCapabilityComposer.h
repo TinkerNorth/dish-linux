@@ -114,10 +114,10 @@ class MotionCapabilityComposer
 
     // Off() for an unknown slot.
     MotionCapability capabilityFor(const std::string& slotId) const {
-        const auto& snapshot = state().value();
-        const auto it = snapshot.find(slotId);
-        if (it == snapshot.end()) { return MotionCapability::off(); }
-        return it->second;
+        return state().read([&slotId](const MotionCapabilityMap& snapshot) {
+            const auto it = snapshot.find(slotId);
+            return it == snapshot.end() ? MotionCapability::off() : it->second;
+        });
     }
 };
 

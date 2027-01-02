@@ -254,7 +254,7 @@ Kit.Page {
         }
     }
 
-    Kit.ContextMenu {
+    Kit.DishContextMenu {
         id: playContextMenu
         property var cardData: ({})
 
@@ -263,85 +263,61 @@ Kit.Page {
             playContextMenu.popupAt(targetItem, menuX, menuY);
         }
 
-        MenuItem {
-            text: qsTr("Open")
-            onTriggered: page.openPcDetail(String(playContextMenu.cardData.connectionId || ""),
-                                           String(playContextMenu.cardData.name || ""))
+        itemsProvider: function () {
+            const d = playContextMenu.cardData || ({});
+            const list = [{ id: "open", label: qsTr("Open"), group: 0, destructive: false }];
+            if (String(d.connectionId || "").length > 0)
+                list.push({ id: "allApps", label: qsTr("All apps"), group: 0, destructive: false });
+            if (Boolean(d.canWake) && !Boolean(d.waking))
+                list.push({ id: "wake", label: qsTr("Wake PC"), group: 1, destructive: false });
+            if (String(d.fixText || "").length > 0)
+                list.push({ id: "fix", label: String(d.fixText || ""), group: 1, destructive: false });
+            if (Boolean(d.showingHere))
+                list.push({ id: "showWindow", label: qsTr("Show window"), group: 1, destructive: false });
+            if (Boolean(d.canShowHere))
+                list.push({ id: "showHere", label: qsTr("Show here"), group: 1, destructive: false });
+            if (Boolean(d.showSoundHere) && !Boolean(d.soundHereDisabled) && Boolean(d.actionsEnabled))
+                list.push({ id: "soundHere", label: qsTr("Sound here"), group: 1, destructive: false });
+            if (Boolean(d.canSoundWithScreen))
+                list.push({ id: "soundWithScreen", label: qsTr("Sound with the screen"), group: 1, destructive: false });
+            if (Boolean(d.showStop) && Boolean(d.actionsEnabled))
+                list.push({ id: "stop", label: qsTr("Stop"), group: 2, destructive: false });
+            return list;
         }
-        MenuItem {
-            visible: String(playContextMenu.cardData.connectionId || "").length > 0
-            height: visible ? implicitHeight : 0
-            text: qsTr("All apps")
-            onTriggered: {
-                if (page.shellApi) {
-                    page.shellApi.openAppLibrary(
-                        String(playContextMenu.cardData.connectionId || ""),
-                        String(playContextMenu.cardData.name || ""),
-                        Boolean(playContextMenu.cardData.isMoonlight));
-                }
-            }
-        }
-        MenuItem {
-            visible: Boolean(playContextMenu.cardData.canWake)
-                     && !Boolean(playContextMenu.cardData.waking)
-            height: visible ? implicitHeight : 0
-            text: qsTr("Wake PC")
-            onTriggered: App.connections.wakePc(String(playContextMenu.cardData.connectionId || ""), "")
-        }
-        MenuItem {
-            visible: String(playContextMenu.cardData.fixText || "").length > 0
-            height: visible ? implicitHeight : 0
-            text: String(playContextMenu.cardData.fixText || "")
-            onTriggered: page.runPlayCardFix(playContextMenu.cardData)
-        }
-        MenuItem {
-            visible: Boolean(playContextMenu.cardData.showingHere)
-            height: visible ? implicitHeight : 0
-            text: qsTr("Show window")
-            onTriggered: App.play.raisePlayWindow()
-        }
-        MenuItem {
-            visible: Boolean(playContextMenu.cardData.canShowHere)
-            height: visible ? implicitHeight : 0
-            text: qsTr("Show here")
-            onTriggered: {
-                const cid = String(playContextMenu.cardData.connectionId || "");
-                if (Boolean(playContextMenu.cardData.supportsMultiStream)
-                    && Boolean(playContextMenu.cardData.hasOtherViewer)
+
+        onActionTriggered: function (actionId) {
+            const d = playContextMenu.cardData || ({});
+            const cid = String(d.connectionId || "");
+            const name = String(d.name || "");
+            if (actionId === "open") {
+                page.openPcDetail(cid, name);
+            } else if (actionId === "allApps") {
+                if (page.shellApi)
+                    page.shellApi.openAppLibrary(cid, name, Boolean(d.isMoonlight));
+            } else if (actionId === "wake") {
+                App.connections.wakePc(cid, "");
+            } else if (actionId === "fix") {
+                page.runPlayCardFix(d);
+            } else if (actionId === "showWindow") {
+                App.play.raisePlayWindow();
+            } else if (actionId === "showHere") {
+                if (Boolean(d.supportsMultiStream)
+                    && Boolean(d.hasOtherViewer)
                     && page.shellApi
                     && typeof page.shellApi.openMultiStreamJoin === "function") {
-                    page.shellApi.openMultiStreamJoin(
-                        cid, String(playContextMenu.cardData.name || ""), "");
+                    page.shellApi.openMultiStreamJoin(cid, name, "");
                 } else {
                     App.play.showScreenHere(cid);
                 }
-            }
-        }
-        MenuItem {
-            visible: Boolean(playContextMenu.cardData.showSoundHere)
-                     && !Boolean(playContextMenu.cardData.soundHereDisabled)
-                     && Boolean(playContextMenu.cardData.actionsEnabled)
-            height: visible ? implicitHeight : 0
-            text: qsTr("Sound here")
-            onTriggered: App.play.toggleSoundHere(String(playContextMenu.cardData.connectionId || ""))
-        }
-        MenuItem {
-            visible: Boolean(playContextMenu.cardData.canSoundWithScreen)
-            height: visible ? implicitHeight : 0
-            text: qsTr("Sound with the screen")
-            onTriggered: App.play.setScreenSoundRoute(
-                             String(playContextMenu.cardData.connectionId || ""), "picture")
-        }
-        MenuItem {
-            visible: Boolean(playContextMenu.cardData.showStop)
-                     && Boolean(playContextMenu.cardData.actionsEnabled)
-            height: visible ? implicitHeight : 0
-            text: qsTr("Stop")
-            onTriggered: {
-                if (Boolean(playContextMenu.cardData.showingHere))
+            } else if (actionId === "soundHere") {
+                App.play.toggleSoundHere(cid);
+            } else if (actionId === "soundWithScreen") {
+                App.play.setScreenSoundRoute(cid, "picture");
+            } else if (actionId === "stop") {
+                if (Boolean(d.showingHere))
                     App.play.leavePlaySurface();
                 else
-                    App.play.stopScreen(String(playContextMenu.cardData.connectionId || ""));
+                    App.play.stopScreen(cid);
             }
         }
     }

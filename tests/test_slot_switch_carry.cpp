@@ -7,9 +7,7 @@
 
 #include "core/reducer/BindingPresence.h"
 #include "core/reducer/SlotPathFields.h"
-#include "repository/AudioPreferenceRepository.h"
-#include "repository/MotionPreferenceRepository.h"
-#include "repository/RumblePreferenceRepository.h"
+#include "repository/SlotToggleRepository.h"
 #include "source/store/SlotSwitches.h"
 
 #include "QSettingsFixture.h"
@@ -28,9 +26,7 @@ using dish::reducer::BoundSlot;
 using dish::reducer::PresentSlot;
 using dish::reducer::resolveBindingPresence;
 using dish::reducer::slotPathVpKey;
-using dish::repository::AudioPreferenceRepository;
-using dish::repository::MotionPreferenceRepository;
-using dish::repository::RumblePreferenceRepository;
+using dish::repository::SlotToggleRepository;
 using dish::source::carrySlotSwitches;
 using dish::source::MicEnabledStore;
 using dish::source::MotionEnabledStore;
@@ -51,7 +47,8 @@ const std::string kSatellite = "wifi:a";
 // instance over the same file is a restart.
 struct Switches {
     explicit Switches(const std::shared_ptr<QSettings>& settings)
-        : motionRepo(settings), rumbleRepo(settings),
+        : motionRepo(QStringLiteral("motion_preferences"), settings),
+          rumbleRepo(QStringLiteral("rumble_preferences"), settings),
           micRepo(QStringLiteral("mic_preferences"), settings),
           speakerRepo(QStringLiteral("speaker_preferences"), settings) {}
 
@@ -60,10 +57,10 @@ struct Switches {
         return rumble.isEnabled(QString::fromStdString(slotId));
     }
 
-    MotionPreferenceRepository motionRepo;
-    RumblePreferenceRepository rumbleRepo;
-    AudioPreferenceRepository micRepo;
-    AudioPreferenceRepository speakerRepo;
+    SlotToggleRepository motionRepo;
+    SlotToggleRepository rumbleRepo;
+    SlotToggleRepository micRepo;
+    SlotToggleRepository speakerRepo;
     MotionEnabledStore motion{&motionRepo};
     RumbleEnabledStore rumble{&rumbleRepo};
     MicEnabledStore mic{&micRepo};

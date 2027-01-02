@@ -83,3 +83,13 @@ TEST_CASE("put on the same slot replaces in place", "[trackpad-pick-repo]") {
     REQUIRE(repo.all().size() == 1);
     CHECK(repo.get("slot")->pick == "pad");
 }
+
+TEST_CASE("trackpad picks serialize as compact single-line JSON", "[trackpad-pick-repo]") {
+    auto store = makeSharedSettings();
+    TrackpadPickRepository repo(store);
+    repo.put(TrackpadPickPreference{"slot", "pad"});
+    const QByteArray raw =
+        store->value(QLatin1String(dish::repository::kTrackpadPickListKey)).toByteArray();
+    CHECK_FALSE(raw.isEmpty());
+    CHECK_FALSE(raw.contains('\n'));
+}

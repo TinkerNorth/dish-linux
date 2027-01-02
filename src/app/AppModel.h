@@ -29,11 +29,9 @@
 #include "composer/WakeStateComposer.h"
 #include "composer/WakeStateController.h"
 #include "repository/AppFavoritesRepository.h"
-#include "repository/AudioPreferenceRepository.h"
 #include "repository/DeadzoneRepository.h"
-#include "repository/MotionPreferenceRepository.h"
 #include "repository/OfflineAppLibraryRepository.h"
-#include "repository/RumblePreferenceRepository.h"
+#include "repository/SlotToggleRepository.h"
 #include "core/input/UsbReportParsers.h"
 #include "core/model/Protocol.h"
 #include "core/moonlight/MoonlightPadSlots.h"
@@ -75,11 +73,9 @@
 #include "source/store/CrashReportingStore.h"
 #include "source/store/JoystickRemapStore.h"
 #include "source/store/KeepAwakePreferenceStore.h"
-#include "source/store/AudioEnabledStore.h"
 #include "source/store/MicMuteStore.h"
-#include "source/store/MotionEnabledStore.h"
-#include "source/store/RumbleEnabledStore.h"
 #include "source/store/SlotSwitches.h"
+#include "source/store/SlotToggleStore.h"
 #include "source/store/OnboardingPreferenceStore.h"
 #include "source/store/PadTestOutcomeStore.h"
 #include "source/store/TouchpadModeStore.h"
@@ -768,12 +764,12 @@ class AppModel : public QObject {
     source::ControllerTypeStore typeStore_;
 
     repository::DeadzoneRepository deadzoneRepo_;
-    repository::MotionPreferenceRepository motionPrefRepo_;
+    repository::SlotToggleRepository motionPrefRepo_{QStringLiteral("motion_preferences")};
     source::MotionEnabledStore motionEnabledStore_;
-    repository::RumblePreferenceRepository rumblePrefRepo_;
+    repository::SlotToggleRepository rumblePrefRepo_{QStringLiteral("rumble_preferences")};
     source::RumbleEnabledStore rumbleEnabledStore_{&rumblePrefRepo_};
-    repository::AudioPreferenceRepository micPrefRepo_{QStringLiteral("mic_preferences")};
-    repository::AudioPreferenceRepository speakerPrefRepo_{QStringLiteral("speaker_preferences")};
+    repository::SlotToggleRepository micPrefRepo_{QStringLiteral("mic_preferences")};
+    repository::SlotToggleRepository speakerPrefRepo_{QStringLiteral("speaker_preferences")};
     source::MicEnabledStore micEnabledStore_{&micPrefRepo_};
     source::SpeakerEnabledStore speakerEnabledStore_{&speakerPrefRepo_};
     source::SlotSwitchStores slotSwitches_{motionEnabledStore_, rumbleEnabledStore_,

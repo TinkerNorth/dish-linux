@@ -10,20 +10,21 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import Dish.Chrome
-import Dish.Kit.Face as Face
+import "kit" as Kit
 
-FocusScope {
+Kit.PlaySideDrawer {
     id: drawer
 
-    property bool drawerOpen: false
     property string pcId: ""
     property string appId: ""
     property var stateMap: ({})
     property int settingsRevision: 0
     property string promotedNotice: ""
+
+    panelObjectName: "playAudioStreamPanel"
+    initialFocusItem: closeBtn
 
     readonly property var settings: {
         void drawer.settingsRevision;
@@ -172,103 +173,21 @@ FocusScope {
         return qsTr("Uses Satellite settings on this PC. Prefers a virtual audio device so PC speakers stay quiet.");
     }
 
-    signal closed()
-
-    function open() {
-        drawer.promotedNotice = "";
-        ++drawer.settingsRevision;
-        drawer.drawerOpen = true;
-        closeBtn.forceActiveFocus(Qt.TabFocusReason);
-    }
-
-    function close() {
-        if (!drawer.drawerOpen)
-            return;
-        drawer.drawerOpen = false;
-        drawer.promotedNotice = "";
-        drawer.closed();
-    }
-
     function updateSetting(patch) {
         drawer.promotedNotice = "";
         App.streamSettings.setLiveAudioSettings(patch);
         ++drawer.settingsRevision;
     }
 
+    onDrawerOpenChanged: {
+        drawer.promotedNotice = "";
+        if (drawer.drawerOpen)
+            ++drawer.settingsRevision;
+    }
+
     Connections {
         target: App.streamSettings
         function onStreamSettingsChanged() { ++drawer.settingsRevision; }
-    }
-
-    opacity: drawer.drawerOpen ? 1.0 : 0.0
-    visible: opacity > 0.0
-    enabled: drawer.drawerOpen
-
-    Behavior on opacity {
-        NumberAnimation {
-            duration: Tokens.reducedMotion ? 0 : Tokens.durFast
-            easing.type: Easing.OutCubic
-        }
-    }
-
-    Keys.onEscapePressed: function (event) {
-        drawer.close();
-        event.accepted = true;
-    }
-
-    MouseArea {
-        anchors.fill: parent
-        acceptedButtons: Qt.LeftButton
-        onClicked: drawer.close()
-    }
-
-    component PillChoice: AbstractButton {
-        id: pill
-        property bool activeState: false
-
-        leftPadding: Tokens.s4
-        rightPadding: Tokens.s4
-        topPadding: Tokens.s2
-        bottomPadding: Tokens.s2
-        implicitHeight: Math.max(Tokens.minTouch,
-                                 pillText.implicitHeight + pill.topPadding + pill.bottomPadding)
-        hoverEnabled: true
-        focusPolicy: Qt.StrongFocus
-        opacity: pill.enabled ? 1.0 : Tokens.disabledOpacity
-
-        Accessible.role: Accessible.RadioButton
-        Accessible.name: pill.text
-        Accessible.checkable: true
-        Accessible.checked: pill.activeState
-
-        background: Item {
-            Rectangle {
-                anchors.fill: parent
-                radius: Tokens.radiusButton
-                color: pill.activeState ? Theme.playPillActiveFill
-                     : pill.hovered ? Theme.playPillHover
-                     : "transparent"
-                border.width: 1
-                border.color: pill.activeState ? Theme.playPillPrimary : Theme.playPillBorder
-            }
-            Face.FocusFace {
-                active: pill.visualFocus
-                cornerRadius: Tokens.radiusButton
-                ringColor: Theme.playPillPrimary
-            }
-        }
-
-        contentItem: Text {
-            id: pillText
-            text: pill.text
-            font.pixelSize: Tokens.textDetail
-            font.weight: pill.activeState ? Font.DemiBold : Font.Normal
-            color: !pill.enabled ? Theme.playPillDisabled
-                 : pill.activeState ? Theme.playPillPrimary
-                 : Theme.playPillText
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
     }
 
     component FactRow: RowLayout {
@@ -295,248 +214,212 @@ FocusScope {
         }
     }
 
-    Rectangle {
-        id: panel
-        objectName: "playAudioStreamPanel"
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        anchors.right: parent.right
-        width: Math.min(Tokens.desktopInspectorWidth,
-                        Math.max(Tokens.cardMinWidth, parent.width - Tokens.s8))
-        color: Theme.playPillSurface
-        border.width: 1
-        border.color: Theme.playPillBorder
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: Tokens.s6
+        spacing: Tokens.s4
 
-        MouseArea {
-            anchors.fill: parent
-            acceptedButtons: Qt.LeftButton
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Tokens.s3
+
+            Text {
+                text: qsTr("Audio stream")
+                font.pixelSize: Tokens.textHeading
+                font.weight: Font.DemiBold
+                color: Theme.playPillText
+                Layout.fillWidth: true
+            }
+
+            Kit.DarkCinemaButton {
+                id: closeBtn
+                objectName: "playAudioStreamCloseButton"
+                surface: "ghost"
+                text: "×"
+                labelPixelSize: Tokens.textHeading
+                boldLabel: false
+                leftPadding: Tokens.s0
+                rightPadding: Tokens.s0
+                implicitWidth: Tokens.minTouch
+                implicitHeight: Tokens.minTouch
+                Accessible.name: qsTr("Done")
+                onClicked: drawer.closeRequested("done")
+            }
+        }
+
+        Flickable {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            contentWidth: width
+            contentHeight: controlsCol.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+
+            ColumnLayout {
+                id: controlsCol
+                width: parent.width
+                spacing: Tokens.s4
+
+                // Live audio state card
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: stateCol.implicitHeight + Tokens.s8
+                    radius: Tokens.radiusButton
+                    color: Theme.playPillHover
+                    border.width: 1
+                    border.color: Theme.playPillBorder
+
+                    ColumnLayout {
+                        id: stateCol
+                        anchors.fill: parent
+                        anchors.margins: Tokens.s4
+                        spacing: Tokens.s2
+
+                        Text {
+                            text: qsTr("Live audio")
+                            font.pixelSize: Tokens.textCaption
+                            font.weight: Font.DemiBold
+                            color: Theme.playPillMuted
+                        }
+
+                        FactRow {
+                            labelText: qsTr("Status")
+                            valueText: drawer.statusText
+                            valueColor: drawer.statusColor
+                        }
+
+                        FactRow {
+                            labelText: qsTr("Format")
+                            valueText: drawer.formatText
+                        }
+
+                        FactRow {
+                            visible: drawer.soundOutputName.length > 0
+                            labelText: qsTr("Output device")
+                            valueText: drawer.soundOutputName
+                        }
+
+                        FactRow {
+                            visible: !drawer.isMoonlight
+                            labelText: qsTr("PC capture")
+                            valueText: drawer.captureText
+                        }
+
+                        FactRow {
+                            visible: !drawer.isMoonlight && drawer.bufferText.length > 0
+                            labelText: qsTr("Output buffer")
+                            valueText: drawer.bufferText
+                        }
+
+                        FactRow {
+                            visible: !drawer.isMoonlight && drawer.backendText.length > 0
+                            labelText: qsTr("Audio output")
+                            valueText: drawer.backendText
+                        }
+
+                        FactRow {
+                            visible: !drawer.isMoonlight && drawer.showLocalHealth
+                                     && drawer.soundPlaying
+                            labelText: qsTr("Underruns")
+                            valueText: String(drawer.soundUnderruns)
+                            valueColor: drawer.soundUnderruns > 0
+                                        ? Theme.playPillWarning : Theme.playPillText
+                        }
+                    }
+                }
+
+                PlayAudioStreamControls {
+                    Layout.fillWidth: true
+                    pcId: drawer.pcId
+                    isMoonlight: drawer.isMoonlight
+                    hostSoundSupported: drawer.hostSoundSupported
+                    audioReceiving: drawer.audioReceiving
+                    userLocalSoundMuted: drawer.userLocalSoundMuted
+                    soundElsewhere: drawer.soundElsewhere
+                    showCapturedMismatch: drawer.showCapturedMismatch
+                    soundStrategyLockedByHost: drawer.soundStrategyLockedByHost
+                    audioRoute: drawer.audioRoute
+                    selectedAudioChannels: drawer.selectedAudioChannels
+                    selectedSoundStrategy: drawer.selectedSoundStrategy
+                    capturedLayoutName: drawer.layoutNameFor(drawer.soundCapturedChannels)
+                    soundLayoutName: drawer.layoutNameFor(drawer.soundChannels)
+                    autoLayoutSummary: drawer.autoLayoutSummary
+                    captureHelpText: drawer.captureHelpText
+                    onSettingUpdated: function (patch) { drawer.updateSetting(patch); }
+                }
+            }
         }
 
         ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: Tokens.s6
-            spacing: Tokens.s4
+            Layout.fillWidth: true
+            spacing: Tokens.s2
 
-            RowLayout {
+            Rectangle {
                 Layout.fillWidth: true
-                spacing: Tokens.s3
-
-                Text {
-                    text: qsTr("Audio stream")
-                    font.pixelSize: Tokens.textHeading
-                    font.weight: Font.DemiBold
-                    color: Theme.playPillText
-                    Layout.fillWidth: true
-                }
-
-                AbstractButton {
-                    id: closeBtn
-                    objectName: "playAudioStreamCloseButton"
-                    implicitWidth: Tokens.minTouch
-                    implicitHeight: Tokens.minTouch
-                    hoverEnabled: true
-                    focusPolicy: Qt.StrongFocus
-                    Accessible.role: Accessible.Button
-                    Accessible.name: qsTr("Done")
-                    onClicked: drawer.close()
-
-                    background: Item {
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: Tokens.radiusButton
-                            color: closeBtn.hovered ? Theme.playPillHover : "transparent"
-                        }
-                        Face.FocusFace {
-                            active: closeBtn.visualFocus
-                            cornerRadius: Tokens.radiusButton
-                            ringColor: Theme.playPillPrimary
-                        }
-                    }
-
-                    contentItem: Text {
-                        text: "×"
-                        font.pixelSize: Tokens.textHeading
-                        color: Theme.playPillText
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                }
+                implicitHeight: 1
+                color: Theme.playPillBorder
             }
 
-            Flickable {
+            Text {
+                text: drawer.promotedNotice.length > 0
+                      ? drawer.promotedNotice
+                      : qsTr("This session · changes apply live")
+                font.pixelSize: Tokens.textCaption
+                color: drawer.promotedNotice.length > 0
+                       ? Theme.playPillPrimary
+                       : Theme.playPillMuted
                 Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-                contentWidth: width
-                contentHeight: controlsCol.implicitHeight
-                boundsBehavior: Flickable.StopAtBounds
-
-                ColumnLayout {
-                    id: controlsCol
-                    width: parent.width
-                    spacing: Tokens.s4
-
-                    // Live audio state card
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: stateCol.implicitHeight + Tokens.s8
-                        radius: Tokens.radiusButton
-                        color: Theme.playPillHover
-                        border.width: 1
-                        border.color: Theme.playPillBorder
-
-                        ColumnLayout {
-                            id: stateCol
-                            anchors.fill: parent
-                            anchors.margins: Tokens.s4
-                            spacing: Tokens.s2
-
-                            Text {
-                                text: qsTr("Live audio")
-                                font.pixelSize: Tokens.textCaption
-                                font.weight: Font.DemiBold
-                                color: Theme.playPillMuted
-                            }
-
-                            FactRow {
-                                labelText: qsTr("Status")
-                                valueText: drawer.statusText
-                                valueColor: drawer.statusColor
-                            }
-
-                            FactRow {
-                                labelText: qsTr("Format")
-                                valueText: drawer.formatText
-                            }
-
-                            FactRow {
-                                visible: drawer.soundOutputName.length > 0
-                                labelText: qsTr("Output device")
-                                valueText: drawer.soundOutputName
-                            }
-
-                            FactRow {
-                                visible: !drawer.isMoonlight
-                                labelText: qsTr("PC capture")
-                                valueText: drawer.captureText
-                            }
-
-                            FactRow {
-                                visible: !drawer.isMoonlight && drawer.bufferText.length > 0
-                                labelText: qsTr("Output buffer")
-                                valueText: drawer.bufferText
-                            }
-
-                            FactRow {
-                                visible: !drawer.isMoonlight && drawer.backendText.length > 0
-                                labelText: qsTr("Audio output")
-                                valueText: drawer.backendText
-                            }
-
-                            FactRow {
-                                visible: !drawer.isMoonlight && drawer.showLocalHealth
-                                         && drawer.soundPlaying
-                                labelText: qsTr("Underruns")
-                                valueText: String(drawer.soundUnderruns)
-                                valueColor: drawer.soundUnderruns > 0
-                                            ? Theme.playPillWarning : Theme.playPillText
-                            }
-                        }
-                    }
-
-                    PlayAudioStreamControls {
-                        Layout.fillWidth: true
-                        pcId: drawer.pcId
-                        isMoonlight: drawer.isMoonlight
-                        hostSoundSupported: drawer.hostSoundSupported
-                        audioReceiving: drawer.audioReceiving
-                        userLocalSoundMuted: drawer.userLocalSoundMuted
-                        soundElsewhere: drawer.soundElsewhere
-                        showCapturedMismatch: drawer.showCapturedMismatch
-                        soundStrategyLockedByHost: drawer.soundStrategyLockedByHost
-                        audioRoute: drawer.audioRoute
-                        selectedAudioChannels: drawer.selectedAudioChannels
-                        selectedSoundStrategy: drawer.selectedSoundStrategy
-                        capturedLayoutName: drawer.layoutNameFor(drawer.soundCapturedChannels)
-                        soundLayoutName: drawer.layoutNameFor(drawer.soundChannels)
-                        autoLayoutSummary: drawer.autoLayoutSummary
-                        captureHelpText: drawer.captureHelpText
-                        onSettingUpdated: function (patch) { drawer.updateSetting(patch); }
-                    }
-                }
+                wrapMode: Text.WordWrap
             }
 
-            ColumnLayout {
+            Flow {
                 Layout.fillWidth: true
                 spacing: Tokens.s2
 
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: 1
-                    color: Theme.playPillBorder
-                }
-
-                Text {
-                    text: drawer.promotedNotice.length > 0
-                          ? drawer.promotedNotice
-                          : qsTr("This session · changes apply live")
-                    font.pixelSize: Tokens.textCaption
-                    color: drawer.promotedNotice.length > 0
-                           ? Theme.playPillPrimary
-                           : Theme.playPillMuted
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                }
-
-                Flow {
-                    Layout.fillWidth: true
-                    spacing: Tokens.s2
-
-                    PillChoice {
-                        objectName: "audioStreamSaveGameButton"
-                        visible: drawer.canSaveForGame
-                        text: qsTr("Save audio for this game")
-                        onClicked: {
-                            if (App.streamSettings.saveLiveAudioForGame())
-                                drawer.promotedNotice = qsTr("Saved audio settings for this game.");
-                            ++drawer.settingsRevision;
-                        }
-                    }
-
-                    PillChoice {
-                        objectName: "audioStreamSavePcButton"
-                        visible: drawer.canSaveForPc
-                        text: qsTr("Save audio for this PC")
-                        onClicked: {
-                            if (App.streamSettings.saveLiveAudioForPc())
-                                drawer.promotedNotice = qsTr("Saved audio settings for this PC.");
-                            ++drawer.settingsRevision;
-                        }
-                    }
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: Tokens.s3
-
-                PillChoice {
-                    objectName: "audioStreamResetButton"
-                    text: qsTr("Reset audio to default")
-                    enabled: drawer.hasLiveAudioOverrides
+                Kit.DarkCinemaButton {
+                    objectName: "audioStreamSaveGameButton"
+                    visible: drawer.canSaveForGame
+                    text: qsTr("Save audio for this game")
                     onClicked: {
-                        App.streamSettings.resetLiveAudioSettings();
+                        if (App.streamSettings.saveLiveAudioForGame())
+                            drawer.promotedNotice = qsTr("Saved audio settings for this game.");
                         ++drawer.settingsRevision;
                     }
                 }
 
-                Item { Layout.fillWidth: true }
-
-                PillChoice {
-                    text: qsTr("Done")
-                    activeState: true
-                    onClicked: drawer.close()
+                Kit.DarkCinemaButton {
+                    objectName: "audioStreamSavePcButton"
+                    visible: drawer.canSaveForPc
+                    text: qsTr("Save audio for this PC")
+                    onClicked: {
+                        if (App.streamSettings.saveLiveAudioForPc())
+                            drawer.promotedNotice = qsTr("Saved audio settings for this PC.");
+                        ++drawer.settingsRevision;
+                    }
                 }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Tokens.s3
+
+            Kit.DarkCinemaButton {
+                objectName: "audioStreamResetButton"
+                text: qsTr("Reset audio to default")
+                enabled: drawer.hasLiveAudioOverrides
+                onClicked: {
+                    App.streamSettings.resetLiveAudioSettings();
+                    ++drawer.settingsRevision;
+                }
+            }
+
+            Item { Layout.fillWidth: true }
+
+            Kit.DarkCinemaButton {
+                text: qsTr("Done")
+                active: true
+                onClicked: drawer.closeRequested("done")
             }
         }
     }

@@ -8,11 +8,10 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Effects
 import QtQuick.Layouts
 import Dish.Chrome
-import Dish.Kit.Face as Face
+import "kit" as Kit
 
 Item {
     id: banner
@@ -208,85 +207,37 @@ Item {
                 Layout.alignment: Qt.AlignVCenter
             }
 
-            AbstractButton {
+            Kit.DarkCinemaButton {
                 id: forceCloseBtn
                 objectName: "playBannerForceCloseButton"
                 visible: banner.isStillRunning
-                leftPadding: Tokens.s4
-                rightPadding: Tokens.s4
+                destructive: true
                 topPadding: Tokens.s1
                 bottomPadding: Tokens.s1
                 implicitHeight: Math.max(Tokens.minTouch - Tokens.s2,
-                                         forceLabel.implicitHeight + forceCloseBtn.topPadding
-                                         + forceCloseBtn.bottomPadding)
-                hoverEnabled: true
-                focusPolicy: Qt.StrongFocus
-
-                Accessible.role: Accessible.Button
-                Accessible.name: qsTr("Force close")
-
+                                         Tokens.textDetail + Tokens.s4)
+                text: qsTr("Force close")
                 onClicked: banner.forceCloseRequested()
-
-                background: Item {
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: Tokens.radiusButton
-                        color: forceCloseBtn.hovered ? Theme.playPillErrorFill : "transparent"
-                        border.width: 1
-                        border.color: Theme.playPillError
-                    }
-                    Face.FocusFace {
-                        active: forceCloseBtn.visualFocus
-                        cornerRadius: Tokens.radiusButton
-                        ringColor: Theme.playPillError
-                    }
-                }
-
-                contentItem: Text {
-                    id: forceLabel
-                    text: qsTr("Force close")
-                    font.pixelSize: Tokens.textDetail
-                    font.weight: Font.DemiBold
-                    color: Theme.playPillError
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
             }
 
-            AbstractButton {
+            Kit.DarkCinemaButton {
                 id: dismissBtn
                 objectName: "playBannerDismissButton"
                 visible: banner.isStillRunning
+                surface: "ghost"
+                mutedLabel: true
+                boldLabel: false
+                cornerRadius: Tokens.radiusChip
+                labelPixelSize: Tokens.textBase
+                leftPadding: Tokens.s0
+                rightPadding: Tokens.s0
+                topPadding: Tokens.s0
+                bottomPadding: Tokens.s0
                 implicitWidth: Tokens.minTouch - Tokens.s2
                 implicitHeight: Tokens.minTouch - Tokens.s2
-                hoverEnabled: true
-                focusPolicy: Qt.StrongFocus
-
-                Accessible.role: Accessible.Button
+                text: "×"
                 Accessible.name: qsTr("Dismiss")
-
                 onClicked: banner.dismissStillRunningRequested()
-
-                background: Item {
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: Tokens.radiusChip
-                        color: dismissBtn.hovered ? Theme.playPillHover : "transparent"
-                    }
-                    Face.FocusFace {
-                        active: dismissBtn.visualFocus
-                        cornerRadius: Tokens.radiusChip
-                        ringColor: Theme.playPillPrimary
-                    }
-                }
-
-                contentItem: Text {
-                    text: "×"
-                    font.pixelSize: Tokens.textBase
-                    color: Theme.playPillMuted
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
             }
         }
     }

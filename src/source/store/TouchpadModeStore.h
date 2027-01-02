@@ -36,10 +36,10 @@ class TouchpadModeStore : public arch::StateSource<TouchpadModeMap> {
     // The pick for a satellite, or nullopt when the user never picked one: no
     // invented default here, because each caller decides what absence means.
     std::optional<std::string> modeFor(const std::string& satelliteId) const {
-        const auto& snapshot = state().value();
-        const auto it = snapshot.find(satelliteId);
-        if (it == snapshot.end()) { return std::nullopt; }
-        return it->second;
+        return state().read([&satelliteId](const TouchpadModeMap& snapshot) {
+            const auto it = snapshot.find(satelliteId);
+            return it == snapshot.end() ? std::nullopt : std::optional<std::string>(it->second);
+        });
     }
 
     // Persist + republish the pick for a satellite. A mode the repository would
@@ -47,6 +47,7 @@ class TouchpadModeStore : public arch::StateSource<TouchpadModeMap> {
     void setMode(const std::string& satelliteId, const std::string& mode) {
         if (!reducer::isValidTouchpadModeName(mode)) { return; }
         if (repo_ != nullptr) {
+            if (repo_->isCorrupt()) { return; }
             repo_->put(repository::TouchpadModePreference{QString::fromStdString(satelliteId),
                                                           QString::fromStdString(mode)});
         }
@@ -60,7 +61,10 @@ class TouchpadModeStore : public arch::StateSource<TouchpadModeMap> {
     // Remove the persisted pick for a satellite if one existed (used when
     // rolling back a newly written bind on cancel).
     void clearMode(const std::string& satelliteId) {
-        if (repo_ != nullptr) { repo_->remove(QString::fromStdString(satelliteId)); }
+        if (repo_ != nullptr) {
+            if (repo_->isCorrupt()) { return; }
+            repo_->remove(QString::fromStdString(satelliteId));
+        }
         setState([&](const TouchpadModeMap& current) {
             if (current.find(satelliteId) == current.end()) { return current; }
             TouchpadModeMap next = current;

@@ -2,13 +2,13 @@
 // Copyright (C) 2026 Dish contributors.
 
 #include "repository/AppSettings.h"
+#include "repository/QSettingsJsonRows.h"
 #include "repository/RememberedSatelliteRepository.h"
 
 #include "repository/SettingsKeys.h"
 
 #include <QDebug>
 #include <QJsonArray>
-#include <QJsonDocument>
 #include <QJsonObject>
 
 namespace dish::repository {
@@ -28,36 +28,27 @@ RememberedSatelliteRepository::RememberedSatelliteRepository(std::shared_ptr<QSe
 
 std::optional<QMap<QString, models::RememberedWifi>>
 RememberedSatelliteRepository::readEntries() const {
-    if (settings_->status() != QSettings::NoError) { return std::nullopt; }
-    const auto raw = settings_->value(QLatin1String(keys::kSatelliteListKey)).toByteArray();
-    if (raw.isEmpty()) { return QMap<QString, models::RememberedWifi>{}; }
-    QJsonParseError err{};
-    const auto doc = QJsonDocument::fromJson(raw, &err);
-    if (err.error != QJsonParseError::NoError) { return std::nullopt; }
-
+    const auto loaded = loadJsonArray(*settings_, QLatin1String(keys::kSatelliteListKey));
+    if (loaded.isCorrupt()) { return std::nullopt; }
     QMap<QString, models::RememberedWifi> entries;
-    if (doc.isArray()) {
-        // Migrated shape: a plain JSON array of rows keyed by row id.
-        for (const auto& v : doc.array()) {
-            if (!v.isObject()) { continue; }
-            const auto row = models::RememberedWifi::fromJson(v.toObject());
-            entries.insert(row.id, row);
-        }
-        return entries;
-    }
-    if (doc.isObject() && doc.object().value(QLatin1String("entries")).isArray()) {
-        // Current shape: {k, v} pairs under a wrapper, preserving the storage key
-        // independently of the row's id.
-        for (const auto& e : doc.object().value(QLatin1String("entries")).toArray()) {
-            const auto eo = e.toObject();
+    for (const auto& e : loaded.array) {
+        if (!e.isObject()) { continue; }
+        const auto eo = e.toObject();
+        if (eo.contains(QLatin1String(kSchemaKey)) &&
+            eo.value(QLatin1String(kSchemaVal)).isObject()) {
+            // Current shape: {k, v} pairs under a wrapper, preserving the storage key
+            // independently of the row's id.
             const QString key = eo.value(QLatin1String(kSchemaKey)).toString();
             const auto row =
                 models::RememberedWifi::fromJson(eo.value(QLatin1String(kSchemaVal)).toObject());
             if (!key.isEmpty()) { entries.insert(key, row); }
+        } else {
+            // Migrated shape: a plain JSON array of rows keyed by row id.
+            const auto row = models::RememberedWifi::fromJson(eo);
+            if (!row.id.isEmpty()) { entries.insert(row.id, row); }
         }
-        return entries;
     }
-    return std::nullopt;
+    return entries;
 }
 
 void RememberedSatelliteRepository::writeEntries(
@@ -66,8 +57,7 @@ void RememberedSatelliteRepository::writeEntries(
     for (auto it = entries.constBegin(); it != entries.constEnd(); ++it) {
         arr.append(QJsonObject{{kSchemaKey, it.key()}, {kSchemaVal, it.value().toJson()}});
     }
-    const auto doc = QJsonDocument(QJsonObject{{"entries", arr}});
-    settings_->setValue(QLatin1String(keys::kSatelliteListKey), doc.toJson(QJsonDocument::Compact));
+    writeJsonArray(*settings_, QLatin1String(keys::kSatelliteListKey), arr, /*wrapEntries=*/true);
 }
 
 std::optional<models::RememberedWifi> RememberedSatelliteRepository::get(const QString& id) const {

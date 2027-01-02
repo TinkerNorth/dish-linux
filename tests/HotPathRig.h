@@ -26,11 +26,9 @@
 #include "core/reducer/TouchpadRouting.h"
 #include "architecture/TrackedMutex.h"
 #include "core/wire/SessionCrypto.h"
-#include "repository/MotionPreferenceRepository.h"
-#include "repository/RumblePreferenceRepository.h"
+#include "repository/SlotToggleRepository.h"
 #include "source/audio/SpeakerPlayoutEngine.h"
-#include "source/store/MotionEnabledStore.h"
-#include "source/store/RumbleEnabledStore.h"
+#include "source/store/SlotToggleStore.h"
 #include "source/usb/UsbDeviceGateway.h"
 #include "source/usb/UsbGamepadManager.h"
 
@@ -563,8 +561,10 @@ class HotPathRig {
     using HandlerFor = std::function<LoopbackSatellite::Handler(int session)>;
 
     HotPathRig(int sessions, const HandlerFor& handlerFor)
-        : settings_(makeSharedSettings()), sessionKey_(derivedSessionKey()), motionRepo_(settings_),
-          rumbleRepo_(settings_), motionEnabledStore_(&motionRepo_),
+        : settings_(makeSharedSettings()), sessionKey_(derivedSessionKey()),
+          motionRepo_(QStringLiteral("motion_preferences"), settings_),
+          rumbleRepo_(QStringLiteral("rumble_preferences"), settings_),
+          motionEnabledStore_(&motionRepo_),
           rumbleEnabledStore_(&rumbleRepo_), featureSettings_(settingsFile(settings_)),
           speakerEngine_(&audioGateway_), bridge_(&processor_, padModels_),
           usbManager_(&usbGateway_, &processor_, nullptr, nullptr),
@@ -681,8 +681,8 @@ class HotPathRig {
 
     std::shared_ptr<QSettings> settings_;
     SessionKey sessionKey_;
-    repository::MotionPreferenceRepository motionRepo_;
-    repository::RumblePreferenceRepository rumbleRepo_;
+    repository::SlotToggleRepository motionRepo_;
+    repository::SlotToggleRepository rumbleRepo_;
     source::MotionEnabledStore motionEnabledStore_;
     source::RumbleEnabledStore rumbleEnabledStore_;
     FeatureSettings featureSettings_;

@@ -140,18 +140,20 @@ void AppModel::pushJoystickRemapsToBridge() {
     // Keys are "%04x:%04x" vid:pid strings; the bridge keys by two ints. A
     // malformed key is skipped rather than fatal, for forward-compat with a
     // future key format.
-    for (const auto& [key, remap] : joystickRemapStore_.state().value()) {
-        const auto colon = key.find(':');
-        if (colon == std::string::npos) { continue; }
-        bool okV = false;
-        bool okP = false;
-        const int vendorId =
-            static_cast<int>(QString::fromStdString(key.substr(0, colon)).toUInt(&okV, 16));
-        const int productId =
-            static_cast<int>(QString::fromStdString(key.substr(colon + 1)).toUInt(&okP, 16));
-        if (!okV || !okP) { continue; }
-        bridge_->setJoystickRemap(vendorId, productId, remap);
-    }
+    joystickRemapStore_.state().read([this](const source::JoystickRemapMap& remaps) {
+        for (const auto& [key, remap] : remaps) {
+            const auto colon = key.find(':');
+            if (colon == std::string::npos) { continue; }
+            bool okV = false;
+            bool okP = false;
+            const int vendorId =
+                static_cast<int>(QString::fromStdString(key.substr(0, colon)).toUInt(&okV, 16));
+            const int productId =
+                static_cast<int>(QString::fromStdString(key.substr(colon + 1)).toUInt(&okP, 16));
+            if (!okV || !okP) { continue; }
+            bridge_->setJoystickRemap(vendorId, productId, remap);
+        }
+    });
 }
 
 input::JoystickRemap AppModel::remapFor(int vendorId, int productId) const {

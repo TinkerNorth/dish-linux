@@ -128,36 +128,12 @@ Item {
             border.color: slot.edge
         }
 
-        // Canvas because Qt 6.7 has no rounded dashed-rect primitive (Qt.rgba
-        // per kit rule C5).
-        Canvas {
-            id: edgeCanvas
+        DashedFrame {
             anchors.fill: parent
-            visible: slot.empty
-
-            onPaint: {
-                const ctx = getContext("2d");
-                ctx.reset();
-                const c = slot.edge;
-                ctx.strokeStyle = Qt.rgba(c.r, c.g, c.b, c.a);
-                ctx.lineWidth = 1;
-                ctx.setLineDash([3, 3]);
-                ctx.beginPath();
-                ctx.roundedRect(0.5, 0.5, width - 1, height - 1,
-                                Tokens.radiusCard, Tokens.radiusCard);
-                ctx.stroke();
-            }
-
-            Connections {
-                target: Theme
-                function onPaletteChanged() { edgeCanvas.requestPaint(); }
-            }
-            Connections {
-                target: slot
-                function onEmptyChanged() { edgeCanvas.requestPaint(); }
-                function onHotChanged() { edgeCanvas.requestPaint(); }
-                function onToneChanged() { edgeCanvas.requestPaint(); }
-            }
+            visible: slot.empty && width > 1 && height > 1
+            radius: Tokens.radiusCard
+            strokeColor: slot.edge
+            strokeWidth: 1
         }
 
         Column {

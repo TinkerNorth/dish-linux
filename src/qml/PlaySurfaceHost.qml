@@ -10,7 +10,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Window
 import Dish.Chrome
 import "kit" as Kit
@@ -92,39 +91,11 @@ FocusScope {
             App.play.input.releasePlayPointerLock();
 
         const drawer = App.play.overlay.activeSubDrawer;
-        if (drawer === "videoStream") {
-            if (!quickSettingsDrawer.drawerOpen)
-                quickSettingsDrawer.open();
-        } else if (quickSettingsDrawer.drawerOpen) {
-            quickSettingsDrawer.close();
-        }
-
-        if (drawer === "audioStream") {
-            if (!audioStreamDrawer.drawerOpen)
-                audioStreamDrawer.open();
-        } else if (audioStreamDrawer.drawerOpen) {
-            audioStreamDrawer.close();
-        }
-
-        if (drawer === "roster") {
-            if (!rosterDrawer.drawerOpen)
-                rosterDrawer.openFor(host.pcId);
-        } else if (rosterDrawer.drawerOpen) {
-            rosterDrawer.close();
-        }
-
         if (drawer === "destination") {
             if (!destinationSheet.opened)
                 destinationSheet.openFor(host.pcId, host.pcLabel, "this_device", true);
         } else if (destinationSheet.opened) {
             destinationSheet.close();
-        }
-
-        if (drawer === "virtualKeyboard") {
-            if (!osk.keyboardOpen)
-                osk.open();
-        } else if (osk.keyboardOpen) {
-            osk.close();
         }
 
         const confirm = App.play.overlay.activeConfirm;
@@ -451,33 +422,35 @@ FocusScope {
     PlayQuickSettingsDrawer {
         id: quickSettingsDrawer
         objectName: "playQuickSettingsDrawer"
-        anchors.fill: parent
-        onClosed: {
+        scope: "live"
+        drawerOpen: App.play.overlay.activeSubDrawer === "videoStream"
+        onCloseRequested: function (trigger) {
             if (App.play.overlay.activeSubDrawer === "videoStream")
-                host.handleBackAction("drawerDone");
+                host.handleBackAction(trigger === "escape" ? "escape" : "drawerDone");
         }
     }
 
     PlayAudioStreamDrawer {
         id: audioStreamDrawer
         objectName: "playAudioStreamDrawer"
-        anchors.fill: parent
+        drawerOpen: App.play.overlay.activeSubDrawer === "audioStream"
         pcId: host.pcId
         appId: host.appId
         stateMap: host.stateMap
-        onClosed: {
+        onCloseRequested: function (trigger) {
             if (App.play.overlay.activeSubDrawer === "audioStream")
-                host.handleBackAction("drawerDone");
+                host.handleBackAction(trigger === "escape" ? "escape" : "drawerDone");
         }
     }
 
     MultiStreamRosterDrawer {
         id: rosterDrawer
         objectName: "playRosterDrawer"
-        anchors.fill: parent
-        onClosed: {
+        pcId: host.pcId
+        drawerOpen: App.play.overlay.activeSubDrawer === "roster"
+        onCloseRequested: function (trigger) {
             if (App.play.overlay.activeSubDrawer === "roster")
-                host.handleBackAction("drawerDone");
+                host.handleBackAction(trigger === "escape" ? "escape" : "drawerDone");
         }
     }
 
@@ -493,10 +466,10 @@ FocusScope {
     OnScreenKeyboard {
         id: osk
         objectName: "playOnScreenKeyboard"
-        anchors.fill: parent
-        onClosed: {
+        keyboardOpen: App.play.overlay.activeSubDrawer === "virtualKeyboard"
+        onCloseRequested: function (trigger) {
             if (App.play.overlay.activeSubDrawer === "virtualKeyboard")
-                host.handleBackAction("drawerDone");
+                host.handleBackAction(trigger === "escape" ? "escape" : "drawerDone");
         }
     }
 

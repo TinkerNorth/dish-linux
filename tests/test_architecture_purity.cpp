@@ -45,7 +45,7 @@ std::string readText(const fs::path& p) {
 
 } // namespace
 
-TEST_CASE("QML uses Basic style with zero FluentWinUI3 imports or retired tokens",
+TEST_CASE("QML uses Basic style with zero FluentWinUI3 imports, Canvas items, or retired tokens",
           "[architecture][qml]") {
     const fs::path qmlDir = repoRoot() / "src" / "qml";
     REQUIRE(fs::exists(qmlDir));
@@ -57,7 +57,39 @@ TEST_CASE("QML uses Basic style with zero FluentWinUI3 imports or retired tokens
         CHECK(text.find("Tokens.textMeta") == std::string::npos);
         CHECK(text.find("Tokens.textChip") == std::string::npos);
         CHECK(text.find("qmllint disable") == std::string::npos);
+        CHECK(text.find("Canvas {") == std::string::npos);
     }
+
+    // Qt 6.7 floor guards for Wave B2 components: PlaySideDrawer omits Qt 6.8's
+    // popupType and DashedFrame uses PathLine + PathArc instead of Qt 6.8's PathRectangle.
+    auto checkCodeLacks = [](const fs::path& file, const std::string& forbidden) {
+        std::ifstream in(file);
+        REQUIRE(in.good());
+        std::string line;
+        int lineNo = 0;
+        while (std::getline(in, line)) {
+            ++lineNo;
+            const auto firstNonWs = line.find_first_not_of(" \t\r");
+            if (firstNonWs == std::string::npos || line.compare(firstNonWs, 2, "//") == 0) {
+                continue;
+            }
+            const auto commentPos = line.find("//");
+            const std::string code =
+                commentPos == std::string::npos ? line : line.substr(0, commentPos);
+            INFO(file.string() << ":" << lineNo);
+            CHECK(code.find(forbidden) == std::string::npos);
+        }
+    };
+    checkCodeLacks(qmlDir / "kit" / "PlaySideDrawer.qml", "popupType");
+    checkCodeLacks(qmlDir / "kit" / "DashedFrame.qml", "PathRectangle");
+
+    // qmllint gate must fail on any warning (--max-warnings 0).
+    const std::string checkQmlScript = readText(repoRoot() / "scripts" / "check-qml.sh");
+    CHECK(checkQmlScript.find("--max-warnings 0") != std::string::npos);
+
+    // Debian packaging runtime deps must ship QtQuick.Shapes for DashedFrame & Shapes glyphs.
+    const std::string cmakeText = readText(repoRoot() / "CMakeLists.txt");
+    CHECK(cmakeText.find("qml6-module-qtquick-shapes") != std::string::npos);
 }
 
 TEST_CASE("Dish.Kit.Face consists of exactly the 3 Linux adapter files",
