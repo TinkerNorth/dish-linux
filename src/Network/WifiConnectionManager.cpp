@@ -1235,6 +1235,14 @@ void WifiConnectionManager::onRekeyReply(const RekeyRequest& request,
     if (verdict != RestVerdict::Ok) { return; }
     const auto material = sessionMaterialFrom(resp, pairingKey);
     if (!material.has_value()) { return; }
+    // A renewal that repeats the active session key would reset the ChaCha20 send counter to 1
+    // under an already-used key (nonce reuse), because the session token is AAD rather than part
+    // of the nonce. Refuse it and keep the current monotonic counter intact.
+    if (request.client->matchesActiveSessionKey(material->sessionKey)) {
+        qWarning() << "WifiConnectionManager: refusing re-PUT renewal for" << request.id
+                   << "that repeated the active session key";
+        return;
+    }
     adoptRekey(c, request, resp, *material);
 }
 

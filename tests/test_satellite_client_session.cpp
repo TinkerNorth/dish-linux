@@ -8,10 +8,12 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <new>
 #include <semaphore>
 #include <vector>
 
@@ -212,4 +214,46 @@ TEST_CASE("openSocket refuses a port outside 1..65535 rather than truncate it",
     CHECK(lowest.openSocket("127.0.0.1", 1));
     SatelliteClient highest;
     CHECK(highest.openSocket("127.0.0.1", 65535));
+}
+
+TEST_CASE("destroying SatelliteClient wipes both receive and send copies of the session key",
+          "[satellite][session][crypto]") {
+    std::array<std::uint8_t, 32> secret{};
+    for (std::size_t i = 0; i < secret.size(); ++i) {
+        secret[i] = static_cast<std::uint8_t>(0xA1U + i);
+    }
+    const auto countCopies = [&secret](const unsigned char* base, std::size_t len) {
+        int copies = 0;
+        const auto* cur = base;
+        const auto* const end = base + len;
+        while (cur < end) {
+            cur = std::search(cur, end, secret.begin(), secret.end());
+            if (cur == end) { break; }
+            ++copies;
+            cur += secret.size();
+        }
+        return copies;
+    };
+
+    alignas(SatelliteClient) std::array<unsigned char, sizeof(SatelliteClient)> storage{};
+    auto* client = new (storage.data()) SatelliteClient();
+    client->setConnectionParams(token4(), secret, dish::proto::kProtocolVersion);
+    // Both SatelliteClient::material_ (receive) and SatelliteSender::key_ (send) hold the key.
+    REQUIRE(countCopies(storage.data(), storage.size()) >= 2);
+    CHECK(client->matchesActiveSessionKey(secret));
+
+    std::array<std::uint8_t, 32> other = secret;
+    other[0] ^= 0xFFU;
+    CHECK_FALSE(client->matchesActiveSessionKey(other));
+
+    client->~SatelliteClient();
+    CHECK(countCopies(storage.data(), storage.size()) == 0);
+}
+
+TEST_CASE("matchesActiveSessionKey is false before the first setConnectionParams",
+          "[satellite][session][crypto]") {
+    SatelliteClient c;
+    const std::array<std::uint8_t, 32> zeros{};
+    CHECK_FALSE(c.matchesActiveSessionKey(zeros));
+    CHECK_FALSE(c.matchesActiveSessionKey(key32()));
 }

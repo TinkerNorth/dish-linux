@@ -4,6 +4,7 @@
 // Contract §Crypto: a client SHOULD re-PUT once its send counter crosses
 // 0xF0000000. The alive tick is driven through the test seam, so no timer waits.
 
+#include "ManagerRig.h"
 #include "Network/SatelliteClient.h"
 #include "Network/WifiConnection.h"
 #include "core/reducer/Reconcile.h"
@@ -125,4 +126,75 @@ TEST_CASE("alive tick tolerates an absent rekey callback past the threshold", "[
     WifiConnectionTestAccess::tick(conn); // must not crash
     conn.markDisconnected();
     ::close(fd);
+}
+
+TEST_CASE("WifiConnectionManager refuses a re-PUT that repeats the active session key",
+          "[rekey][crypto]") {
+    dish::test::ManagerRig rig;
+    int putCount = 0;
+    QString nextToken = QStringLiteral("0a0b0c0d");
+    QString nextSalt = QStringLiteral("0102030405060708");
+    int nextEpoch = 1;
+    rig.listener.respond = [&](const dish::test::SeenRequest& r) -> dish::test::PairingAnswer {
+        if (r.path == QStringLiteral("/api/pair")) {
+            return {200, QJsonObject{{QStringLiteral("ok"), true},
+                                     {QStringLiteral("sharedKey"), dish::test::kFixtureSharedKey}}};
+        }
+        if (r.path == QStringLiteral("/api/connections") && r.method == QStringLiteral("PUT")) {
+            ++putCount;
+            return {200, QJsonObject{{QStringLiteral("connectionId"), QStringLiteral("c-1")},
+                                     {QStringLiteral("token"), nextToken},
+                                     {QStringLiteral("sessionSalt"), nextSalt},
+                                     {QStringLiteral("epoch"), nextEpoch},
+                                     {QStringLiteral("protocolVersion"),
+                                      dish::proto::kProtocolVersion}}};
+        }
+        return {200, QJsonObject{{QStringLiteral("ok"), true}}};
+    };
+
+    rig.wifi->pairWithPin(rig.server, QStringLiteral("123456"));
+    REQUIRE(dish::test::spinFor([&] {
+        auto* c = rig.wifi->get(rig.server.id());
+        return c != nullptr && c->state() == dish::net::SessionState::Live;
+    }));
+    auto* conn = rig.wifi->get(rig.server.id());
+    REQUIRE(conn != nullptr);
+    REQUIRE(conn->client() != nullptr);
+    REQUIRE(putCount == 1);
+
+    SECTION("identical (token, sessionSalt) is rejected without resetting send counter") {
+        SatelliteClientTestAccess::seedSendCounter(*conn->client(),
+                                                   dish::reducer::kCounterRepushThreshold);
+        nextEpoch = 2;
+        WifiConnectionTestAccess::tick(*conn);
+        REQUIRE(dish::test::spinFor([&] { return putCount == 2; }));
+        dish::test::settle();
+        CHECK(conn->client()->sendCounter() >= dish::reducer::kCounterRepushThreshold);
+        CHECK(conn->lastAppliedEpoch() == 1);
+    }
+
+    SECTION("new token with same sessionSalt derives a distinct key via HKDF info and is adopted") {
+        SatelliteClientTestAccess::seedSendCounter(*conn->client(),
+                                                   dish::reducer::kCounterRepushThreshold);
+        nextToken = QStringLiteral("11223344");
+        nextEpoch = 2;
+        WifiConnectionTestAccess::tick(*conn);
+        REQUIRE(dish::test::spinFor(
+            [&] { return putCount == 2 && conn->lastAppliedEpoch() == 2; }));
+        CHECK(conn->client()->sendCounter() == 1U);
+    }
+
+    SECTION("fresh sessionSalt (new sessionKey) is adopted and resets send counter to 1") {
+        SatelliteClientTestAccess::seedSendCounter(*conn->client(),
+                                                   dish::reducer::kCounterRepushThreshold);
+        nextToken = QStringLiteral("11223344");
+        nextSalt = QStringLiteral("fedcba9876543210");
+        nextEpoch = 2;
+        WifiConnectionTestAccess::tick(*conn);
+        REQUIRE(dish::test::spinFor(
+            [&] { return putCount == 2 && conn->lastAppliedEpoch() == 2; }));
+        CHECK(conn->client()->sendCounter() == 1U);
+    }
+
+    rig.wifi->closeSessions();
 }

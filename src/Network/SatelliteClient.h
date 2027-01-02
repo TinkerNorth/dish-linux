@@ -589,6 +589,9 @@ class SatelliteClient {
     bool pointerRefused() const { return pointerRefused_.load(std::memory_order_relaxed); }
     // The next counter value, for the proactive re-PUT guard.
     std::uint32_t sendCounter() const { return sender_.nextCounter(); }
+    // Constant-time check against the live session key, used to reject a re-PUT renewal that
+    // would reset the ChaCha20 send counter to 1 under an already-used key.
+    bool matchesActiveSessionKey(const std::array<std::uint8_t, 32>& key) const;
 
     // Half the median of the sliding heartbeat-RTT window. Zeroed by
     // setConnectionParams so the readout always answers the current session.
@@ -643,7 +646,7 @@ class SatelliteClient {
     std::atomic<int> sock_{-1};
     // Session material for the receive thread, which copies it out through the seqlock: written by
     // a re-key under materialMtx_. The sender keeps its own copy, guarded by its turn.
-    thread::TrackedMutex materialMtx_{"satellite.material"};
+    mutable thread::TrackedMutex materialMtx_{"satellite.material"};
     thread::Seqlock materialSeq_;
     thread::AtomicWords<Material> material_;
     // Hot path: a relaxed add per datagram sent and per message dispatched, never a lock.
