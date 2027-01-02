@@ -41,6 +41,8 @@ PlayViewModel::PlayViewModel(Deps deps, QObject* parent)
                      &PlayViewModel::onMultiStreamError);
     QObject::connect(c, &composer::MultiStreamController::hostSleepCompleted, this,
                      &PlayViewModel::onHostSleepCompleted);
+    QObject::connect(c, &composer::MultiStreamController::wakeTimedOut, this,
+                     &PlayViewModel::onWakeTimedOut);
     QObject::connect(c, &composer::MultiStreamController::adminStoppedStream, this,
                      &PlayViewModel::onAdminStoppedStream);
     QObject::connect(c, &composer::MultiStreamController::raisePlayWindowRequested, this,
@@ -568,6 +570,22 @@ void PlayViewModel::onHostSleepCompleted(const QString&, composer::HostSleepOutc
         break;
     }
     deps_.notifications->post(std::move(n));
+}
+
+void PlayViewModel::onWakeTimedOut(const QString& connectionId, const QString& pcName) {
+    if (deps_.notifications == nullptr) { return; }
+    models::DishNotification n;
+    n.kind = QStringLiteral("host.wakeTimedOut");
+    n.severity = models::DishNotification::Severity::Warn;
+    n.message = tr("%1 didn't wake up. Check Wake-on-LAN in BIOS or Windows network settings.")
+                    .arg(pcName.isEmpty() ? connectionId : pcName);
+    n.actionLabel = tr("Try again");
+    deps_.notifications->postActionable(std::move(n), [self = QPointer<PlayViewModel>(this),
+                                                       connectionId] {
+        if (auto* const s = self.data(); s != nullptr && s->deps_.controller != nullptr) {
+            s->deps_.controller->power().wakePc(connectionId);
+        }
+    });
 }
 
 void PlayViewModel::onAdminStoppedStream(const QString&, const QString& pcName) {

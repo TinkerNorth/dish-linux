@@ -123,6 +123,14 @@ void ScreenControlGateway::connectIfKnown(const QString& connectionId) {
     }
 }
 
+void ScreenControlGateway::connectSilentlyIfKnown(const QString& connectionId, bool releaseHold) {
+    if (wifi_ == nullptr) { return; }
+    if (releaseHold) { wifi_->releaseUserHold(connectionId); }
+    if (const auto srv = wifi_->resolveKnownServer(connectionId)) {
+        wifi_->connectTo(*srv, net::ConnectIntent::AutoReconnect);
+    }
+}
+
 void ScreenControlGateway::updateClientScreenEpoch(const QString& connectionId,
                                                    std::uint32_t screenEpoch) {
     if (wifi_ != nullptr) { wifi_->updateClientScreenEpoch(connectionId, screenEpoch); }

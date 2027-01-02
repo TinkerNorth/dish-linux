@@ -59,6 +59,9 @@ class IScreenControlTransport : public QObject {
     virtual QString macAddressFor(const QString& connectionId) const = 0;
     virtual QString knownIpFor(const QString& connectionId) const = 0;
     virtual void connectIfKnown(const QString& connectionId) = 0;
+    // Background/silent reconnect (ConnectIntent::AutoReconnect) for Wake-on-LAN
+    // polling so boot-time connection failures never emit user error toasts.
+    virtual void connectSilentlyIfKnown(const QString& connectionId, bool releaseHold = false) = 0;
     virtual void updateClientScreenEpoch(const QString& connectionId,
                                          std::uint32_t screenEpoch) = 0;
 

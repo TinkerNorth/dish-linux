@@ -60,6 +60,12 @@ ConnectionsViewModel::ConnectionsViewModel(Deps deps, QObject* parent)
                              Q_EMIT moonlightChanged();
                          });
     }
+    if (deps_.power != nullptr) {
+        QObject::connect(deps_.power, &composer::PowerLifecycleBridge::stateChanged, this, [this] {
+            Q_EMIT stateChanged();
+            Q_EMIT moonlightChanged();
+        });
+    }
 }
 
 std::vector<composer::ConnectionRow> ConnectionsViewModel::currentConnectionRows() const {
@@ -400,14 +406,14 @@ QVariantMap ConnectionsViewModel::connectionDetail(const QString& connectionId) 
                              ? deps_.coordinator->summary(connectionId.toStdString())
                              : std::nullopt;
     return projectConnectionDetail(connectionId, summary, deps_.wifi, deps_.moonlight,
-                                   deps_.hostBoundSlotCount);
+                                   deps_.hostBoundSlotCount, deps_.power);
 }
 
 QVariantList ConnectionsViewModel::savedConnectionCards(bool availableOnly) const {
     const QList<source::moon::MoonlightRow> moonRows =
         deps_.moonlight != nullptr ? deps_.moonlight->rows() : QList<source::moon::MoonlightRow>{};
     return projectSavedConnectionCards(connectionModel_, moonRows, deps_.hostBoundSlotCount,
-                                       availableOnly);
+                                       availableOnly, deps_.power);
 }
 
 QVariantList ConnectionsViewModel::liveSessionEntries() const {

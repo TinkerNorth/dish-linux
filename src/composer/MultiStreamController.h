@@ -240,6 +240,7 @@ class MultiStreamController : public QObject {
                                   const QString& fallbackDisplayId, const QString& installedVersion,
                                   const QString& bundledVersion);
     void hostSleepCompleted(const QString& connectionId, dish::composer::HostSleepOutcome outcome);
+    void wakeTimedOut(const QString& connectionId, const QString& pcName);
     void adminStoppedStream(const QString& connectionId, const QString& pcName);
 
   private:

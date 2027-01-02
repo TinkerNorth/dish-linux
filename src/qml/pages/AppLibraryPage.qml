@@ -38,9 +38,11 @@ FocusScope {
         return page.connectionId.length > 0 ? App.connections.connectionDetail(page.connectionId) : ({});
     }
     readonly property bool pcOffline: page.connectionId.length > 0
-                                      && !Boolean(page.connDetail.live)
-                                      && String(page.connDetail.linkState || "") !== "connected"
-                                      && String(page.connDetail.linkState || "") !== "connecting"
+                                      && (page.isMoonlight
+                                          ? (!Boolean(page.connDetail.live) && !Boolean(page.connDetail.discovered))
+                                          : (!Boolean(page.connDetail.live)
+                                             && String(page.connDetail.linkState || "") !== "connected"
+                                             && String(page.connDetail.linkState || "") !== "connecting"))
     readonly property bool canWakeThisPc: {
         void page.stateRevision;
         return page.pcOffline && App.connections.canWakePc(page.connectionId);
@@ -306,6 +308,7 @@ FocusScope {
     }
     Connections {
         target: App.connections
+        function onStateChanged() { ++page.stateRevision; }
         function onMoonlightChanged() { if (page.isMoonlight) ++page.stateRevision; }
         function onMoonlightAppsChanged(uuid) { if (uuid === page.connectionId) page.bindPc(); }
     }
@@ -377,6 +380,9 @@ FocusScope {
                         pcName: page.pcName
                         pcOffline: page.pcOffline
                         canWakeThisPc: page.canWakeThisPc
+                        waking: page.connDetail.waking === true
+                        wakeStillWaiting: page.connDetail.wakeStillWaiting === true
+                        wakeTimedOut: page.connDetail.wakeTimedOut === true
                         totalAppCount: page.totalAppCount
                         sortLabelsList: page.sortLabels()
                         currentSortLabel: page.currentSortLabel()

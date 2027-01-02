@@ -182,6 +182,7 @@ Kit.Page {
     Connections { target: App; function onStateChanged() { page.refresh(false); } }
     Connections {
         target: App.connections
+        function onStateChanged() { page.refresh(false); }
         function onDiscoveredChanged() { if (!page.isMoonlight) page.refresh(false); }
         function onMoonlightChanged() { if (!page.detail.exists || page.isMoonlight) page.refresh(true); }
         function onMoonlightAppsChanged(uuid) { if (uuid === page.connectionId && page.isMoonlight) page.syncApps(); }

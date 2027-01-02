@@ -164,6 +164,7 @@ class PlayViewModel : public QObject {
                             const QString& fallbackDisplayId, const QString& installedVersion,
                             const QString& bundledVersion);
     void onHostSleepCompleted(const QString& connectionId, composer::HostSleepOutcome outcome);
+    void onWakeTimedOut(const QString& connectionId, const QString& pcName);
     void onAdminStoppedStream(const QString& connectionId, const QString& pcName);
 
     Deps deps_;

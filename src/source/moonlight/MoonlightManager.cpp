@@ -166,6 +166,7 @@ MoonlightRow MoonlightManager::rememberedRow(const repository::MoonlightHost& ho
         if (row.macAddress.isEmpty()) { row.macAddress = pit->macAddress; }
         if (!pit->vendor.isEmpty()) { row.vendor = pit->vendor; }
         row.apolloViewOnly = pit->apolloViewOnly;
+        row.probeAnswered = pit->answered && !pit->identityChanged && !pit->trustRejected;
     }
     const auto* session = sessions_.value(host.uuid, nullptr);
     if (session != nullptr) {

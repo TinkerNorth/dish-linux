@@ -137,7 +137,7 @@ void MultiStreamController::bindCollaboratorCallbacks() {
             [this](const QString& connId, const QString& appId) { playApp(connId, appId); },
             [this](const QString& uuid, const QString& appId) { playMoonlightApp(uuid, appId); },
             []() { return uiAcceptLanguage(); },
-            {},
+            {}, {},
         });
     }
     if (media_ != nullptr) {
@@ -230,6 +230,7 @@ void MultiStreamController::connectSignals() {
     connect(input_, &InputOwnershipCoordinator::inputModeChanged, this, &C::stateChanged);
     connect(power_, &P::stateChanged, this, &C::stateChanged);
     connect(power_, &P::hostSleepCompleted, this, &C::hostSleepCompleted);
+    connect(power_, &P::wakeTimedOut, this, &C::wakeTimedOut);
     connect(cast_, &CastSessionCoordinator::stateChanged, this, &C::stateChanged);
 
     connect(registry_, &R::stateChanged, this, &C::stateChanged);

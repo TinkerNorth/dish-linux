@@ -24,6 +24,10 @@
 #include <optional>
 #include <vector>
 
+namespace dish::composer {
+class PowerLifecycleBridge;
+} // namespace dish::composer
+
 namespace dish::net {
 class WifiConnectionManager;
 } // namespace dish::net
@@ -72,7 +76,8 @@ QVariantMap projectConnectionDetail(const QString& connectionId,
                                     const std::optional<composer::ConnectionRow>& summary,
                                     const net::WifiConnectionManager* wifi,
                                     const source::moon::MoonlightManager* moonlight,
-                                    const std::function<int(const QString&)>& hostBoundSlotCount);
+                                    const std::function<int(const QString&)>& hostBoundSlotCount,
+                                    const composer::PowerLifecycleBridge* power = nullptr);
 
 QVariantList
 projectLiveSessionEntries(const std::vector<composer::ConnectionRow>& satRows,
@@ -81,7 +86,8 @@ projectLiveSessionEntries(const std::vector<composer::ConnectionRow>& satRows,
 
 QVariantList projectSavedConnectionCards(
     const ConnectionListModel& connectionModel, const QList<source::moon::MoonlightRow>& moonRows,
-    const std::function<int(const QString&)>& hostBoundSlotCount, bool availableOnly);
+    const std::function<int(const QString&)>& hostBoundSlotCount, bool availableOnly,
+    const composer::PowerLifecycleBridge* power = nullptr);
 
 QVariantList projectMoonlightApps(const source::moon::MoonlightManager* moonlight,
                                   const QString& uuid);

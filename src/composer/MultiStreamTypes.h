@@ -151,6 +151,8 @@ struct PcRecordView {
     QString virtualDisplayUnavailableReason;
     bool canWake = false;
     bool waking = false;
+    bool wakeStillWaiting = false;
+    bool wakeTimedOut = false;
     dish::screen::ScreenSnapshot snapshot;
     dish::screen::PlayStatus playStatus;
     dish::screen::PlayCardActions playActions;

@@ -9,6 +9,7 @@
 #pragma once
 
 #include "core/ports/IClock.h"
+#include "core/screen/WakeSessionMachine.h"
 #include "source/screen/IScreenControlTransport.h"
 
 #include <QHash>
@@ -59,6 +60,8 @@ class PowerLifecycleBridge : public QObject {
         std::function<QString()> acceptLanguage;
         // Optional override for Wake-on-LAN transmission (defaults to WakeOnLanSender).
         std::function<bool(const QString& macAddress, const QString& hintIp)> sendWakeOnLan;
+        // Optional override for Moonlight wake probing (defaults to moonlight_->probe()).
+        std::function<void(const QString& hostUuid)> probeMoonlightHost;
     };
 
     PowerLifecycleBridge(net::WifiConnectionManager* wifi,
@@ -89,6 +92,10 @@ class PowerLifecycleBridge : public QObject {
     // D-101 / D-116 Wake-on-LAN & Remote Sleep.
     bool canWakePc(const QString& connectionId) const;
     bool isWakingPc(const QString& connectionId) const;
+    bool isStillWaitingPc(const QString& connectionId) const;
+    bool isWakeTimedOutPc(const QString& connectionId) const;
+    std::uint64_t wakeAttemptToken(const QString& connectionId) const;
+    bool matchesWakeAttempt(const QString& connectionId, std::uint64_t token) const;
     bool wakePc(const QString& connectionId, const QString& andPlayAppId = QString());
     bool cancelWakePc(const QString& connectionId);
     bool putPcToSleep(const QString& connectionId);
@@ -107,14 +114,14 @@ class PowerLifecycleBridge : public QObject {
   Q_SIGNALS:
     void stateChanged();
     void hostSleepCompleted(const QString& connectionId, dish::composer::HostSleepOutcome outcome);
+    void wakeTimedOut(const QString& connectionId, const QString& pcName);
 
   private:
-    struct WakeRecord {
-        std::int64_t wakingUntilMs = 0;
-        std::optional<QString> wakePlayAppId;
-    };
-
     std::int64_t nowMs() const noexcept { return clock_->nowMs(); }
+    void pollMoonlightHost(const QString& hostUuid);
+    void checkMoonlightHostOnline(const QString& hostUuid);
+    void checkMoonlightHostsOnline();
+    QString displayNameFor(const QString& connectionId) const;
 
     std::unique_ptr<source::screen::IScreenControlTransport> ownedTransport_;
     source::screen::IScreenControlTransport* transport_ = nullptr;
@@ -128,7 +135,7 @@ class PowerLifecycleBridge : public QObject {
     QString sleepResumeAppId_;
     bool sleepResumeWasMoonlight_ = false;
     std::int64_t sleepResumeUntilMs_ = 0;
-    QHash<QString, WakeRecord> wakeRecords_;
+    QHash<QString, dish::screen::WakeSessionMachine> wakeMachines_;
     bool shutDown_ = false;
 };
 

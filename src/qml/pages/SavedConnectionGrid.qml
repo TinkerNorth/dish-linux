@@ -36,7 +36,11 @@ Kit.CardGrid {
             dotColor: row.dotColor || "",
             sessionFailure: row.sessionFailure || "",
             mouseControlState: row.mouseControlState || "",
-            appName: row.appName || ""
+            appName: row.appName || "",
+            canWake: row.canWake === true,
+            waking: row.waking === true,
+            wakeStillWaiting: row.wakeStillWaiting === true,
+            wakeTimedOut: row.wakeTimedOut === true
         };
     }
 
@@ -68,6 +72,7 @@ Kit.CardGrid {
     }
     Connections {
         target: App.connections
+        function onStateChanged() { page.refresh(); }
         function onMoonlightChanged() { page.refresh(); }
     }
     Connections {
@@ -91,28 +96,40 @@ Kit.CardGrid {
     }
 
     function satelliteStatus(row) {
+        if (!row.liveLink && row.waking)
+            return { tone: "muted", spinner: true, text: qsTranslate("PcDetailPage", "Waking…"), action: qsTranslate("PcDetailPage", "Cancel"), filled: true };
+        if (!row.liveLink && row.wakeTimedOut)
+            return { tone: "warning", spinner: false, text: qsTranslate("dish::qml::PlayViewModel", "%1 didn't wake up. Check Wake-on-LAN in BIOS or Windows network settings.").arg(row.label), action: qsTranslate("ConnectionsPage", "Try again"), filled: false };
         if (row.sessionFailure === "busy")
-            return { tone: "warning", text: qsTranslate("ConnectionsPage", "PC is busy"), action: qsTranslate("ConnectionsPage", "Try again"), filled: false };
+            return { tone: "warning", spinner: false, text: qsTranslate("ConnectionsPage", "PC is busy"), action: qsTranslate("ConnectionsPage", "Try again"), filled: false };
         if (row.sessionFailure === "identityChanged")
-            return { tone: "error", text: qsTranslate("ConnectionsPage", "Host identity changed"), action: qsTranslate("ConnectionsPage", "Inspect"), filled: false };
+            return { tone: "error", spinner: false, text: qsTranslate("ConnectionsPage", "Host identity changed"), action: qsTranslate("ConnectionsPage", "Inspect"), filled: false };
         if (row.sessionFailure === "versionMismatch" || row.compat === "tooOld" || row.compat === "tooNew")
-            return { tone: "error", text: qsTranslate("ConnectionsPage", "Update required"), action: qsTranslate("ConnectionsPage", "How to update"), filled: false };
+            return { tone: "error", spinner: false, text: qsTranslate("ConnectionsPage", "Update required"), action: qsTranslate("ConnectionsPage", "How to update"), filled: false };
         if (row.trust === "refused" || row.chip === "needsPairing" || row.sessionFailure === "authRejected" || row.linkState === "stale")
-            return { tone: "warning", text: qsTranslate("ConnectionsPage", "Pairing required"), action: qsTranslate("ConnectionsPage", "Pair"), filled: true };
+            return { tone: "warning", spinner: false, text: qsTranslate("ConnectionsPage", "Pairing required"), action: qsTranslate("ConnectionsPage", "Pair"), filled: true };
         if (row.linkState === "connecting")
-            return { tone: "warning", text: qsTranslate("ConnectionsPage", "Connecting…"), action: qsTranslate("ConnectionsPage", "Cancel"), filled: false };
+            return { tone: "warning", spinner: false, text: qsTranslate("ConnectionsPage", "Connecting…"), action: qsTranslate("ConnectionsPage", "Cancel"), filled: false };
         if (row.chip === "driverUnavailable")
-            return { tone: row.dotColor, text: qsTranslate("ConnectionsPage", "Driver unavailable"), action: qsTranslate("ConnectionsPage", "Disconnect"), filled: false };
+            return { tone: row.dotColor, spinner: false, text: qsTranslate("ConnectionsPage", "Driver unavailable"), action: qsTranslate("ConnectionsPage", "Disconnect"), filled: false };
         if (row.linkState === "unstable")
-            return { tone: "warning", text: qsTranslate("ConnectionsPage", "Unstable"), action: qsTranslate("ConnectionsPage", "Disconnect"), filled: false };
+            return { tone: "warning", spinner: false, text: qsTranslate("ConnectionsPage", "Unstable"), action: qsTranslate("ConnectionsPage", "Disconnect"), filled: false };
         if (row.liveLink)
-            return { tone: "success", text: qsTranslate("ConnectionsPage", "Connected"), action: qsTranslate("ConnectionsPage", "Disconnect"), filled: false };
+            return { tone: "success", spinner: false, text: qsTranslate("ConnectionsPage", "Connected"), action: qsTranslate("ConnectionsPage", "Disconnect"), filled: false };
         if (row.linkState === "ready")
-            return { tone: "primary", text: qsTranslate("LinkVocabulary", "Ready"), action: qsTranslate("ConnectionsPage", "Connect"), filled: false };
-        return { tone: "muted", text: qsTranslate("ConnectionsPage", "Offline"), action: qsTranslate("ConnectionsPage", "Connect"), filled: false };
+            return { tone: "primary", spinner: false, text: qsTranslate("LinkVocabulary", "Ready"), action: qsTranslate("ConnectionsPage", "Connect"), filled: false };
+        return { tone: "muted", spinner: false, text: qsTranslate("ConnectionsPage", "Offline"), action: qsTranslate("ConnectionsPage", "Connect"), filled: false };
     }
 
     function runSatelliteAction(row) {
+        if (!row.liveLink && row.waking) {
+            App.connections.cancelWakePc(row.connectionId);
+            return;
+        }
+        if (!row.liveLink && row.wakeTimedOut) {
+            App.connections.wakePc(row.connectionId, "");
+            return;
+        }
         if (row.sessionFailure === "identityChanged"
                 || row.sessionFailure === "versionMismatch"
                 || row.compat === "tooOld" || row.compat === "tooNew") {
@@ -179,15 +196,32 @@ Kit.CardGrid {
             height: card.height
             readonly property bool linking: cell.model.linkState === "linking"
             readonly property bool failed: cell.model.linkState === "failed"
-            readonly property var status: cell.moon ? ({
-                tone: cell.model.liveLink ? "success" : cell.linking ? "warning" : cell.failed ? "error" : "muted",
-                text: cell.model.liveLink ? qsTranslate("ConnectionsPage", "Streaming") : cell.linking ? qsTranslate("ConnectionsPage", "Starting…")
-                      : cell.failed ? qsTranslate("ConnectionsPage", "Couldn’t connect") : qsTranslate("ConnectionsPage", "Paired"),
-                action: cell.model.liveLink ? qsTranslate("ConnectionsPage", "Disconnect")
-                      : cell.linking ? qsTranslate("ConnectionsPage", "Cancel")
-                      : qsTranslate("ConnectionsPage", "Open"),
-                filled: false
-            }) : page.satelliteStatus(cell.model)
+            readonly property bool wakingCard: !cell.model.liveLink && cell.model.waking === true
+            readonly property bool wakeTimedOutCard: !cell.model.liveLink && !cell.wakingCard && cell.model.wakeTimedOut === true
+            readonly property var status: cell.moon ? (
+                cell.wakingCard ? ({
+                    tone: "muted",
+                    spinner: true,
+                    text: qsTranslate("PcDetailPage", "Waking…"),
+                    action: qsTranslate("PcDetailPage", "Cancel"),
+                    filled: true
+                }) : cell.wakeTimedOutCard ? ({
+                    tone: "warning",
+                    spinner: false,
+                    text: qsTranslate("dish::qml::PlayViewModel", "%1 didn't wake up. Check Wake-on-LAN in BIOS or Windows network settings.").arg(cell.model.label),
+                    action: qsTranslate("ConnectionsPage", "Try again"),
+                    filled: false
+                }) : ({
+                    tone: cell.model.liveLink ? "success" : cell.linking ? "warning" : cell.failed ? "error" : "muted",
+                    spinner: false,
+                    text: cell.model.liveLink ? qsTranslate("ConnectionsPage", "Streaming") : cell.linking ? qsTranslate("ConnectionsPage", "Starting…")
+                          : cell.failed ? qsTranslate("ConnectionsPage", "Couldn’t connect") : qsTranslate("ConnectionsPage", "Paired"),
+                    action: cell.model.liveLink ? qsTranslate("ConnectionsPage", "Disconnect")
+                          : cell.linking ? qsTranslate("ConnectionsPage", "Cancel")
+                          : qsTranslate("ConnectionsPage", "Open"),
+                    filled: false
+                })
+            ) : page.satelliteStatus(cell.model)
             readonly property string moonSession: !cell.moon ? ""
                 : cell.model.appName ? qsTranslate("ConnectionsPage", "%1 · %2 of 4").arg(cell.model.appName).arg(cell.model.yourSlots)
                 : qsTranslate("ConnectionsPage", "%1 of 4 slots").arg(cell.model.yourSlots)
@@ -200,6 +234,7 @@ Kit.CardGrid {
                 address: cell.model.ip
                 glyphName: "satellite"
                 statusTone: cell.status.tone
+                statusSpinner: Boolean(cell.status.spinner)
                 statusText: cell.status.text
                 latencyText: !cell.moon && cell.model.liveLink && cell.model.chip !== "driverUnavailable"
                              ? cell.model.latencyText : ""
@@ -210,16 +245,23 @@ Kit.CardGrid {
                 yourSlots: cell.model.yourSlots
                 otherSlots: cell.model.otherSlots
                 slotsBlocked: !cell.moon && cell.model.sessionFailure === "busy"
-                sessionText: cell.moon ? cell.moonSession
-                             : page.satelliteSessionText(cell.model.maxControllers, cell.model.yourSlots,
-                                                         cell.model.otherSlots, cell.model.liveLink)
-                pointerText: cell.moon ? qsTranslate("ConnectionsPage", "Mouse control in Desktop Mode")
-                             : page.satellitePointerText(cell.model.mouseControlState,
-                                                         cell.model.pointerRefused, cell.model.liveLink)
+                sessionMuted: cell.wakingCard
+                sessionText: cell.wakingCard ? qsTranslate("dish::qml::PlayViewModel", "Still waiting for the PC")
+                             : (cell.moon ? cell.moonSession
+                                : page.satelliteSessionText(cell.model.maxControllers, cell.model.yourSlots,
+                                                            cell.model.otherSlots, cell.model.liveLink))
+                pointerText: cell.wakingCard ? qsTranslate("dish::qml::PlayViewModel", "Not available")
+                             : (cell.moon ? qsTranslate("ConnectionsPage", "Mouse control in Desktop Mode")
+                                : page.satellitePointerText(cell.model.mouseControlState,
+                                                            cell.model.pointerRefused, cell.model.liveLink))
                 onCardActivated: page.openPc(cell.model.connectionId, cell.model.label)
                 onActionClicked: {
                     if (!cell.moon)
                         page.runSatelliteAction(cell.model);
+                    else if (cell.wakingCard)
+                        App.connections.cancelWakePc(cell.model.connectionId);
+                    else if (cell.wakeTimedOutCard)
+                        App.connections.wakePc(cell.model.connectionId, "");
                     else if (cell.linking || cell.model.liveLink)
                         App.connections.disconnectConnection(cell.model.connectionId);
                     else

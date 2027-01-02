@@ -29,6 +29,7 @@ class ScreenControlGateway final : public IScreenControlTransport {
     QString macAddressFor(const QString& connectionId) const override;
     QString knownIpFor(const QString& connectionId) const override;
     void connectIfKnown(const QString& connectionId) override;
+    void connectSilentlyIfKnown(const QString& connectionId, bool releaseHold = false) override;
     void updateClientScreenEpoch(const QString& connectionId, std::uint32_t screenEpoch) override;
 
     bool fetchScreen(const QString& connectionId, const QString& acceptLanguage, QObject* receiver,

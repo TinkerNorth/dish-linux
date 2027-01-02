@@ -31,7 +31,14 @@ PowerLifecycleBridge::PowerLifecycleBridge(source::screen::IScreenControlTranspo
                                            Callbacks callbacks, const ports::IClock* clock,
                                            QObject* parent)
     : QObject(parent), transport_(transport), moonlight_(moonlight),
-      clock_(clock != nullptr ? clock : &defaultClock_), callbacks_(std::move(callbacks)) {}
+      clock_(clock != nullptr ? clock : &defaultClock_), callbacks_(std::move(callbacks)) {
+    if (moonlight_ != nullptr) {
+        QObject::connect(moonlight_, &source::moon::MoonlightManager::rowsChanged, this,
+                         &PowerLifecycleBridge::checkMoonlightHostsOnline);
+        QObject::connect(moonlight_, &source::moon::MoonlightManager::probeFinished, this,
+                         &PowerLifecycleBridge::checkMoonlightHostOnline);
+    }
+}
 
 void PowerLifecycleBridge::clearSleepResume() {
     if (!sleepResumeActive_ && sleepResumeConnId_.isEmpty()) { return; }
@@ -135,13 +142,72 @@ bool PowerLifecycleBridge::canWakePc(const QString& connectionId) const {
 }
 
 bool PowerLifecycleBridge::isWakingPc(const QString& connectionId) const {
-    const auto it = wakeRecords_.constFind(connectionId);
-    return it != wakeRecords_.constEnd() && it->wakingUntilMs > nowMs();
+    const auto it = wakeMachines_.constFind(connectionId);
+    return it != wakeMachines_.constEnd() && it->isWaiting();
+}
+
+bool PowerLifecycleBridge::isStillWaitingPc(const QString& connectionId) const {
+    const auto it = wakeMachines_.constFind(connectionId);
+    return it != wakeMachines_.constEnd() && it->isStillWaiting();
+}
+
+bool PowerLifecycleBridge::isWakeTimedOutPc(const QString& connectionId) const {
+    const auto it = wakeMachines_.constFind(connectionId);
+    return it != wakeMachines_.constEnd() && it->isTimedOut();
+}
+
+std::uint64_t PowerLifecycleBridge::wakeAttemptToken(const QString& connectionId) const {
+    const auto it = wakeMachines_.constFind(connectionId);
+    return it != wakeMachines_.constEnd() ? it->attemptToken() : 0ULL;
+}
+
+bool PowerLifecycleBridge::matchesWakeAttempt(const QString& connectionId,
+                                              std::uint64_t token) const {
+    const auto it = wakeMachines_.constFind(connectionId);
+    return it != wakeMachines_.constEnd() && it->matchesAttempt(token);
+}
+
+void PowerLifecycleBridge::pollMoonlightHost(const QString& hostUuid) {
+    if (callbacks_.probeMoonlightHost) {
+        callbacks_.probeMoonlightHost(hostUuid);
+        return;
+    }
+    if (moonlight_ != nullptr) { moonlight_->probe(hostUuid); }
+}
+
+void PowerLifecycleBridge::checkMoonlightHostOnline(const QString& hostUuid) {
+    if (moonlight_ == nullptr || hostUuid.isEmpty() || !wakeMachines_.contains(hostUuid)) {
+        return;
+    }
+    const auto row = moonlight_->row(hostUuid);
+    if (!row.has_value() || !row->reachable()) { return; }
+    if (onPcBecameLive(hostUuid)) { Q_EMIT stateChanged(); }
+}
+
+void PowerLifecycleBridge::checkMoonlightHostsOnline() {
+    if (moonlight_ == nullptr || wakeMachines_.isEmpty()) { return; }
+    const QList<QString> ids = wakeMachines_.keys();
+    for (const QString& id : ids) { checkMoonlightHostOnline(id); }
+}
+
+QString PowerLifecycleBridge::displayNameFor(const QString& connectionId) const {
+    if (moonlight_ != nullptr) {
+        if (const auto row = moonlight_->row(connectionId); row.has_value()) {
+            return row->name.isEmpty() ? row->address : row->name;
+        }
+    }
+    if (transport_ != nullptr) {
+        if (const auto pc = transport_->knownPc(connectionId); pc.has_value()) {
+            return pc->name.isEmpty() ? pc->address : pc->name;
+        }
+    }
+    return connectionId;
 }
 
 bool PowerLifecycleBridge::wakePc(const QString& connectionId, const QString& andPlayAppId) {
     QString mac;
     QString ip;
+    bool isMoonlight = false;
     if (transport_ != nullptr) {
         mac = transport_->macAddressFor(connectionId);
         ip = transport_->knownIpFor(connectionId);
@@ -150,6 +216,7 @@ bool PowerLifecycleBridge::wakePc(const QString& connectionId, const QString& an
         if (const auto row = moonlight_->row(connectionId)) {
             mac = row->macAddress;
             ip = row->address;
+            isMoonlight = true;
         }
     }
     if (mac.isEmpty()) { return false; }
@@ -157,21 +224,25 @@ bool PowerLifecycleBridge::wakePc(const QString& connectionId, const QString& an
                                                : source::connection::sendWakeOnLanPacket(mac, ip);
     if (!sent) { return false; }
 
-    WakeRecord& rec = wakeRecords_[connectionId];
-    rec.wakingUntilMs = nowMs() + dish::screen::kWakeOnLanTimeoutMs;
-    if (!andPlayAppId.isEmpty()) { rec.wakePlayAppId = andPlayAppId; }
-    if (transport_ != nullptr) { transport_->connectIfKnown(connectionId); }
+    auto& machine = wakeMachines_[connectionId];
+    const std::optional<std::string> app =
+        andPlayAppId.isEmpty() ? std::nullopt : std::optional<std::string>(andPlayAppId.toStdString());
+    machine.start(nowMs(), isMoonlight, app);
+
+    if (isMoonlight) {
+        pollMoonlightHost(connectionId);
+    } else if (transport_ != nullptr) {
+        // Silent AutoReconnect (releasing any prior user disconnect hold) so
+        // boot-time connection refusals never pop "Could not reach ..." toasts.
+        transport_->connectSilentlyIfKnown(connectionId, /*releaseHold=*/true);
+    }
     Q_EMIT stateChanged();
     return true;
 }
 
 bool PowerLifecycleBridge::cancelWakePc(const QString& connectionId) {
-    const auto it = wakeRecords_.find(connectionId);
-    if (it == wakeRecords_.end() || it->wakingUntilMs <= nowMs()) {
-        if (it != wakeRecords_.end()) { wakeRecords_.erase(it); }
-        return false;
-    }
-    wakeRecords_.erase(it);
+    const auto it = wakeMachines_.find(connectionId);
+    if (it == wakeMachines_.end() || !it->cancel()) { return false; }
     Q_EMIT stateChanged();
     return true;
 }
@@ -202,15 +273,21 @@ bool PowerLifecycleBridge::putPcToSleep(const QString& connectionId) {
 
 bool PowerLifecycleBridge::onPcBecameLive(const QString& connectionId) {
     bool changed = false;
-    if (auto it = wakeRecords_.find(connectionId);
-        it != wakeRecords_.end() && it->wakingUntilMs > 0) {
-        it->wakingUntilMs = 0;
-        const auto wakeApp = it->wakePlayAppId;
-        it->wakePlayAppId.reset();
-        if (wakeApp.has_value() && !wakeApp->isEmpty() && callbacks_.playSatelliteApp) {
-            callbacks_.playSatelliteApp(connectionId, *wakeApp);
+    if (auto it = wakeMachines_.find(connectionId); it != wakeMachines_.end()) {
+        const auto outcome = it->onPcOnline();
+        if (outcome.stateChanged) {
+            changed = true;
+            if (outcome.queuedApp.has_value()) {
+                const QString appId = QString::fromStdString(outcome.queuedApp->appId);
+                if (outcome.queuedApp->isMoonlight) {
+                    if (callbacks_.playMoonlightApp) {
+                        callbacks_.playMoonlightApp(connectionId, appId);
+                    }
+                } else if (callbacks_.playSatelliteApp) {
+                    callbacks_.playSatelliteApp(connectionId, appId);
+                }
+            }
         }
-        changed = true;
     }
     if (sleepResumeActive_ && !sleepResumeWasMoonlight_ && sleepResumeConnId_ == connectionId) {
         const QString resumeApp =
@@ -225,27 +302,48 @@ bool PowerLifecycleBridge::onPcBecameLive(const QString& connectionId) {
 bool PowerLifecycleBridge::tickTimeouts() {
     const std::int64_t now = nowMs();
     bool changed = false;
-    for (auto& rec : wakeRecords_) {
-        if (rec.wakingUntilMs > 0 && now >= rec.wakingUntilMs) {
-            rec.wakingUntilMs = 0;
-            rec.wakePlayAppId.reset();
-            changed = true;
+    QStringList timedOutIds;
+    QStringList pollSatelliteIds;
+    QStringList pollMoonlightIds;
+
+    const QList<QString> ids = wakeMachines_.keys();
+    for (const QString& id : ids) {
+        auto it = wakeMachines_.find(id);
+        if (it == wakeMachines_.end()) { continue; }
+        const auto outcome = it->tick(now);
+        if (outcome.phaseChanged) { changed = true; }
+        if (outcome.timedOutNow) {
+            timedOutIds.append(id);
+        } else if (outcome.shouldPoll) {
+            if (it->isMoonlight()) {
+                pollMoonlightIds.append(id);
+            } else {
+                pollSatelliteIds.append(id);
+            }
         }
     }
     if (sleepResumeActive_ && sleepResumeUntilMs_ > 0 && now >= sleepResumeUntilMs_) {
         clearSleepResume();
         changed = true;
     }
+    for (const QString& id : pollSatelliteIds) {
+        if (transport_ != nullptr) {
+            transport_->connectSilentlyIfKnown(id, /*releaseHold=*/false);
+        }
+    }
+    for (const QString& id : pollMoonlightIds) { pollMoonlightHost(id); }
+    for (const QString& id : timedOutIds) { Q_EMIT wakeTimedOut(id, displayNameFor(id)); }
+    if (changed) { Q_EMIT stateChanged(); }
     return changed;
 }
 
 void PowerLifecycleBridge::removePc(const QString& connectionId) {
-    wakeRecords_.remove(connectionId);
+    wakeMachines_.remove(connectionId);
 }
 
 void PowerLifecycleBridge::migrateConnectionId(const QString& oldId, const QString& newId) {
     if (oldId == newId) { return; }
-    if (wakeRecords_.contains(oldId)) { wakeRecords_.insert(newId, wakeRecords_.take(oldId)); }
+    if (wakeMachines_.contains(oldId)) { wakeMachines_.insert(newId, wakeMachines_.take(oldId)); }
     if (sleepResumeConnId_ == oldId) { sleepResumeConnId_ = newId; }
 }
 

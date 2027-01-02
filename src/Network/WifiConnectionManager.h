@@ -163,6 +163,7 @@ class WifiConnectionManager : public QObject {
     // until the user connects or pairs it, or forgets it. Held for this run only, never saved.
     void disconnectByUser(const QString& id);
     bool isHeldByUser(const QString& id) const { return heldByUser_.contains(id); }
+    void releaseUserHold(const QString& id) { heldByUser_.remove(id); }
     void forget(const QString& id);
     void autoReconnectAll();
     // Every session closed and its client's threads joined before this returns, with nothing

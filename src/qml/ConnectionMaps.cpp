@@ -6,6 +6,7 @@
 #include "Models/CatalogAdapters.h"
 #include "Network/WifiConnection.h"
 #include "Network/WifiConnectionManager.h"
+#include "composer/PowerLifecycleBridge.h"
 #include "core/moonlight/MoonlightProtocol.h"
 #include "core/moonlight/MoonlightSessionUi.h"
 #include "core/reducer/ConnectionRows.h"
@@ -37,7 +38,8 @@ reducer::HostProtocol hostProtocolForMoonlightVendor(const QString& vendor) {
 }
 
 QVariantMap projectMoonlightDetail(const source::moon::MoonlightRow& moon, bool remembered,
-                                   int yourSlots) {
+                                   int yourSlots, const composer::PowerLifecycleBridge* power) {
+    const bool reachable = moon.reachable();
     QVariantMap out;
     out[QStringLiteral("exists")] = true;
     out[QStringLiteral("connectionId")] = moon.uuid;
@@ -49,7 +51,7 @@ QVariantMap projectMoonlightDetail(const source::moon::MoonlightRow& moon, bool 
     out[QStringLiteral("udpPort")] = 0;
     out[QStringLiteral("canEditAddress")] = remembered;
     out[QStringLiteral("paired")] = moon.paired;
-    out[QStringLiteral("discovered")] = moon.discovered;
+    out[QStringLiteral("discovered")] = reachable;
     out[QStringLiteral("live")] = moon.link == source::moon::MoonlightLinkState::Live;
     const auto link = moon.link;
     out[QStringLiteral("linkState")] =
@@ -74,6 +76,11 @@ QVariantMap projectMoonlightDetail(const source::moon::MoonlightRow& moon, bool 
     out[QStringLiteral("closeReason")] = QString();
     out[QStringLiteral("compat")] = QStringLiteral("unknown");
     out[QStringLiteral("hostSleepAllowed")] = false;
+    out[QStringLiteral("canWake")] = !reachable && !moon.macAddress.isEmpty();
+    out[QStringLiteral("waking")] = power != nullptr && power->isWakingPc(moon.uuid);
+    out[QStringLiteral("wakeStillWaiting")] =
+        power != nullptr && power->isStillWaitingPc(moon.uuid);
+    out[QStringLiteral("wakeTimedOut")] = power != nullptr && power->isWakeTimedOutPc(moon.uuid);
     return out;
 }
 
@@ -394,14 +401,16 @@ QVariantMap projectConnectionDetail(const QString& connectionId,
                                     const std::optional<composer::ConnectionRow>& summary,
                                     const net::WifiConnectionManager* wifi,
                                     const source::moon::MoonlightManager* moonlight,
-                                    const std::function<int(const QString&)>& hostBoundSlotCount) {
+                                    const std::function<int(const QString&)>& hostBoundSlotCount,
+                                    const composer::PowerLifecycleBridge* power) {
     QVariantMap out;
     if (connectionId.isEmpty()) { return out; }
 
     if (moonlight != nullptr) {
         if (const auto moon = moonlight->row(connectionId)) {
             const int slotsCount = hostBoundSlotCount ? hostBoundSlotCount(connectionId) : 0;
-            return projectMoonlightDetail(*moon, moonlight->isRemembered(connectionId), slotsCount);
+            return projectMoonlightDetail(*moon, moonlight->isRemembered(connectionId), slotsCount,
+                                          power);
         }
     }
 
@@ -497,6 +506,12 @@ QVariantMap projectConnectionDetail(const QString& connectionId,
             ? QString::fromStdString(reducer::formatLatencyMs(summary->latencyOneWayMs))
             : QString();
     out[QStringLiteral("latencySamples")] = summary->latencySamples;
+    const bool live = reducer::isLiveLink(summary->live);
+    out[QStringLiteral("canWake")] = !live && power != nullptr && power->canWakePc(connectionId);
+    out[QStringLiteral("waking")] = power != nullptr && power->isWakingPc(connectionId);
+    out[QStringLiteral("wakeStillWaiting")] =
+        power != nullptr && power->isStillWaitingPc(connectionId);
+    out[QStringLiteral("wakeTimedOut")] = power != nullptr && power->isWakeTimedOutPc(connectionId);
     return out;
 }
 
@@ -570,7 +585,8 @@ projectLiveSessionEntries(const std::vector<composer::ConnectionRow>& satRows,
 
 QVariantList projectSavedConnectionCards(
     const ConnectionListModel& connectionModel, const QList<source::moon::MoonlightRow>& moonRows,
-    const std::function<int(const QString&)>& hostBoundSlotCount, bool availableOnly) {
+    const std::function<int(const QString&)>& hostBoundSlotCount, bool availableOnly,
+    const composer::PowerLifecycleBridge* power) {
     QList<ConnectionCard> cards;
     const auto names = connectionModel.roleNames();
     for (int i = 0; i < connectionModel.count(); ++i) {
@@ -592,12 +608,19 @@ QVariantList projectSavedConnectionCards(
         const int other = row.value(QStringLiteral("otherSlots")).toInt();
         const int capacity = row.value(QStringLiteral("maxControllers")).toInt();
         const bool busy = row.value(QStringLiteral("sessionFailure")) == QStringLiteral("busy");
+        row[QStringLiteral("canWake")] = !live && power != nullptr && power->canWakePc(id);
+        row[QStringLiteral("waking")] = !live && power != nullptr && power->isWakingPc(id);
+        row[QStringLiteral("wakeStillWaiting")] =
+            !live && power != nullptr && power->isStillWaitingPc(id);
+        row[QStringLiteral("wakeTimedOut")] =
+            !live && power != nullptr && power->isWakeTimedOutPc(id);
         cards.append({row, live, ready, active, other, capacity, busy});
     }
     for (const auto& host : moonRows) {
         if (!host.paired) { continue; }
         const bool live = host.link == source::moon::MoonlightLinkState::Live;
-        const bool ready = host.discovered && host.phase != moonlight::HostPhase::Failed;
+        const bool reachable = host.reachable();
+        const bool ready = reachable && host.phase != moonlight::HostPhase::Failed;
         QVariantMap row;
         row[QStringLiteral("connectionId")] = host.uuid;
         row[QStringLiteral("pcKey")] = QStringLiteral("moonlight:") + host.uuid;
@@ -611,6 +634,13 @@ QVariantList projectSavedConnectionCards(
         row[QStringLiteral("yourSlots")] = bound;
         row[QStringLiteral("otherSlots")] = 0;
         row[QStringLiteral("maxControllers")] = kMoonlightSlotCapacity;
+        row[QStringLiteral("canWake")] = !reachable && !host.macAddress.isEmpty();
+        row[QStringLiteral("waking")] =
+            !reachable && power != nullptr && power->isWakingPc(host.uuid);
+        row[QStringLiteral("wakeStillWaiting")] =
+            !reachable && power != nullptr && power->isStillWaitingPc(host.uuid);
+        row[QStringLiteral("wakeTimedOut")] =
+            !reachable && power != nullptr && power->isWakeTimedOutPc(host.uuid);
         cards.append({row, live, ready, host.controllers, 0, kMoonlightSlotCapacity, false});
     }
     return connectionCards(std::move(cards), availableOnly);
@@ -708,9 +738,7 @@ ReadyPcSummary summarizeReadyPcs(const std::vector<composer::ConnectionRow>& sat
     }
     for (const auto& moon : moonRows) {
         const bool ready =
-            moon.paired &&
-            (moon.discovered || moon.link == source::moon::MoonlightLinkState::Live) &&
-            moon.phase != moonlight::HostPhase::Failed;
+            moon.paired && moon.reachable() && moon.phase != moonlight::HostPhase::Failed;
         if (ready) {
             ++out.count;
             if (out.firstName.isEmpty()) {

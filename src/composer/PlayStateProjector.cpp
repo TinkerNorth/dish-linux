@@ -278,6 +278,8 @@ void fillSatellitePcRecordView(PcRecordView& v, const net::WifiConnectionManager
     v.cta = reducer::derivePlayCta(v.msState, /*isMoonlight=*/false);
     v.canWake = !live && power != nullptr && power->canWakePc(id);
     v.waking = power != nullptr && power->isWakingPc(id);
+    v.wakeStillWaiting = power != nullptr && power->isStillWaitingPc(id);
+    v.wakeTimedOut = power != nullptr && power->isWakeTimedOutPc(id);
 
     if (rec != nullptr) {
         v.hasScreenState = rec->hasScreenState;

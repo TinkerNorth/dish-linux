@@ -28,6 +28,7 @@ Item {
     property string statusText: ""
     // "success" | "primary" | "warning" | "error" | "muted"
     property string statusTone: "muted"
+    property bool statusSpinner: false
     property string latencyText: ""
     property bool updateReady: false
     property string actionText: ""
@@ -37,6 +38,7 @@ Item {
     property int otherSlots: 0
     property bool slotsBlocked: false
     property string sessionText: ""
+    property bool sessionMuted: false
     property string pointerText: ""
     property bool cardEnabled: true
 
@@ -229,7 +231,16 @@ Item {
                     anchors.rightMargin: Tokens.cardInsetDense
                     spacing: Tokens.s4
 
+                    LoadingSpinner {
+                        visible: card.statusSpinner
+                        running: visible
+                        Layout.preferredWidth: Tokens.glyphSm
+                        Layout.preferredHeight: Tokens.glyphSm
+                        Layout.alignment: Qt.AlignVCenter
+                    }
+
                     StatusDot {
+                        visible: !card.statusSpinner
                         Layout.alignment: Qt.AlignVCenter
                         token: card.statusTone
                     }
@@ -243,7 +254,7 @@ Item {
                             Layout.fillWidth: card.latencyText.length === 0 && !card.updateReady
                             Layout.minimumWidth: 0
                             text: card.statusText
-                            color: Theme.onSurface
+                            color: card.statusTone === "muted" ? Theme.muted : Theme.onSurface
                             font.pixelSize: Tokens.cardFontBody
                             maximumLineCount: 1
                             elide: Text.ElideRight
@@ -347,7 +358,7 @@ Item {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         text: card.sessionText
-                        color: Theme.onSurface
+                        color: card.sessionMuted ? Theme.muted : Theme.onSurface
                         font.pixelSize: Tokens.cardFontBody
                         font.features: ({ "tnum": 1 })
                         maximumLineCount: 1

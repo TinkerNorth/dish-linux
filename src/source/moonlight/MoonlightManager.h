@@ -70,7 +70,14 @@ struct MoonlightRow {
     QString address;
     bool paired = false;
     bool discovered = false;
+    // True once /serverinfo answered cleanly (plain + verified TLS for paired
+    // hosts), allowing manual-IP / non-mDNS hosts to settle online cleanly.
+    bool probeAnswered = false;
     MoonlightLinkState link = MoonlightLinkState::Idle;
+
+    [[nodiscard]] bool reachable() const noexcept {
+        return discovered || probeAnswered || link == MoonlightLinkState::Live;
+    }
     // Remembered trust, verified this visit where the host answered. Never a
     // liveness light: a Moonlight host cannot report one.
     moonlight::HostTrust trust = moonlight::HostTrust::NotPaired;
