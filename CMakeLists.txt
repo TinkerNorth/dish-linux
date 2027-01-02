@@ -460,7 +460,9 @@ set(DISH_PURE_CORE_SOURCES
     src/core/reducer/UpdateMachine.cpp
     src/core/reducer/ScreenRestartBackoff.h
     src/core/reducer/ScreenSessionReducer.h
-    src/core/reducer/BluetoothRadioState.h)
+    src/core/reducer/BluetoothRadioState.h
+    src/core/reducer/InstallIdentity.h
+    src/core/reducer/InstallIdentity.cpp)
 
 set(DISH_IO_SOURCES
     src/Models/Models.h
@@ -497,6 +499,9 @@ set(DISH_IO_SOURCES
     src/repository/MoonlightIdentityRepository.cpp
     src/repository/MoonlightHostRepository.h
     src/repository/MoonlightHostRepository.cpp
+    src/repository/MachineAnchorPort.h
+    src/repository/InstallIdentity.h
+    src/repository/InstallIdentity.cpp
     src/repository/ConnectionStore.h
     src/repository/ConnectionStore.cpp
     src/repository/DeadzoneRepository.h
@@ -521,6 +526,8 @@ set(DISH_IO_SOURCES
     src/source/store/PadTestOutcomeStore.h
     src/source/system/MachineIdentity.h
     src/source/system/MachineIdentity.cpp
+    src/source/system/LinuxMachineAnchor.h
+    src/source/system/LinuxMachineAnchor.cpp
     src/source/system/DiagnosticsHandoff.h
     src/source/system/DiagnosticsHandoff.cpp
     src/source/diagnostics/DiagnosticsBundleJson.h

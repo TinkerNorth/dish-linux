@@ -435,12 +435,14 @@ TEST_CASE("WIN-32: PC detail projections share one basePcDetail schema and keep 
     moonRec.address = QStringLiteral("192.168.1.50");
     moonRec.httpPort = 47989;
     moonRec.macAddress = QStringLiteral("AA:BB:CC:DD:EE:FF");
-    moonRec.serverCertPem = QStringLiteral("-----BEGIN CERTIFICATE-----\nfake\n-----END CERTIFICATE-----");
+    moonRec.serverCertPem =
+        QStringLiteral("-----BEGIN CERTIFICATE-----\nfake\n-----END CERTIFICATE-----");
     moonRepo.put(moonRec.uuid, moonRec);
 
     dish::source::moon::MoonlightManager moonlight(
-        settings, nullptr, nullptr,
-        [](const std::atomic<bool>*) { return QList<dish::source::moon::DiscoveredMoonlightHost>{}; });
+        settings, nullptr, nullptr, [](const std::atomic<bool>*) {
+            return QList<dish::source::moon::DiscoveredMoonlightHost>{};
+        });
 
     const QVariantMap moonDetail = dish::qml::projectConnectionDetail(
         moonRec.uuid, std::nullopt, nullptr, &moonlight, [](const QString&) { return 1; });

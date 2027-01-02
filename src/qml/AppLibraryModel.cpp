@@ -289,9 +289,9 @@ class AppLibrarySourceModel final : public QAbstractListModel {
         }
         if (updatedRows.isEmpty() || !onArtRows_) { return; }
         using R = AppLibraryModel::Role;
-        const QList<int> changedRoles{
-            R::HasArtRole,    R::ArtAvailableRole, R::ArtUrlRole,  R::ArtAspectRole,
-            R::HasHeroArtRole, R::HeroArtUrlRole,  R::HasLogoArtRole, R::LogoArtUrlRole};
+        const QList<int> changedRoles{R::HasArtRole,     R::ArtAvailableRole, R::ArtUrlRole,
+                                      R::ArtAspectRole,  R::HasHeroArtRole,   R::HeroArtUrlRole,
+                                      R::HasLogoArtRole, R::LogoArtUrlRole};
         onArtRows_(updatedRows, changedRoles);
     }
 
@@ -481,9 +481,9 @@ bool AppLibraryModel::lessThan(const QModelIndex& sourceLeft,
             dish::screen::compareLibraryItems(ka, kb, dish::screen::LibrarySortMode::NameAsc),
             dish::screen::compareLibraryItems(kb, ka, dish::screen::LibrarySortMode::NameAsc));
     }
-    const dish::screen::LibrarySortMode mode =
-        (sortStd == "az") ? dish::screen::LibrarySortMode::NameAsc
-                          : dish::screen::parseLibrarySortMode(sortStd);
+    const dish::screen::LibrarySortMode mode = (sortStd == "az")
+                                                   ? dish::screen::LibrarySortMode::NameAsc
+                                                   : dish::screen::parseLibrarySortMode(sortStd);
     return strictOrder(dish::screen::compareLibraryItems(ka, kb, mode),
                        dish::screen::compareLibraryItems(kb, ka, mode));
 }

@@ -453,8 +453,8 @@ class QmlTestAppRoot final : public QObject {
         const QImage cached =
             provider.requestImage(QStringLiteral("satellite/ffffff"), &cachedSz, QSize(32, 32));
         QSize clampedSz;
-        const QImage clamped =
-            provider.requestImage(QStringLiteral("satellite/ffffff"), &clampedSz, QSize(4096, 2048));
+        const QImage clamped = provider.requestImage(QStringLiteral("satellite/ffffff"), &clampedSz,
+                                                     QSize(4096, 2048));
         const QImage badTraversal =
             provider.requestImage(QStringLiteral("../etc/passwd"), nullptr, QSize(32, 32));
         const QImage badMissing =

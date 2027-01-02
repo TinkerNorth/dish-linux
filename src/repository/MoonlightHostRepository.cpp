@@ -201,6 +201,35 @@ void MoonlightHostRepository::clear() {
     settings_->sync();
 }
 
+bool MoonlightHostRepository::hasPairedHosts() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto hosts = load();
+    if (!hosts.has_value()) { return false; }
+    for (const auto& host : *hosts) {
+        if (host.paired()) { return true; }
+    }
+    return false;
+}
+
+bool MoonlightHostRepository::clearPairingTrust() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto hosts = load();
+    if (!hosts.has_value()) {
+        qWarning() << "MoonlightHostRepository: refusing to overwrite unreadable"
+                   << keys::kMoonlightHostListKey;
+        return false;
+    }
+    bool changed = false;
+    for (auto& host : *hosts) {
+        if (!host.serverCertPem.isEmpty()) {
+            host.serverCertPem.clear();
+            changed = true;
+        }
+    }
+    if (changed) { store(*hosts); }
+    return true;
+}
+
 std::optional<std::vector<MoonlightBinding>> MoonlightHostRepository::loadBindings() const {
     if (settings_->status() != QSettings::NoError) { return std::nullopt; }
     std::vector<MoonlightBinding> out;

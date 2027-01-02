@@ -9,6 +9,7 @@
 #include "Network/ConnectionStore.h"
 #include "Network/WifiConnectionManager.h"
 #include "core/model/Protocol.h"
+#include "repository/MachineAnchorPort.h"
 
 #include "FakePairingListener.h"
 #include "QSettingsFixture.h"
@@ -79,7 +80,8 @@ struct ManagerRig {
         : listener(QHostAddress(loopback)) {
         const bool udpBound = udpListener.bind(QHostAddress(loopback), 0);
         store = std::make_unique<net::ConnectionStore>(
-            std::unique_ptr<QSettings>(new QSettings(shared->fileName(), QSettings::IniFormat)));
+            std::unique_ptr<QSettings>(new QSettings(shared->fileName(), QSettings::IniFormat)),
+            std::make_shared<repository::StaticMachineAnchor>("a1b2c3d4e5f60718293a4b5c6d7e8f90"));
         wifi = std::make_unique<net::WifiConnectionManager>(
             store.get(), nullptr, nullptr,
             [](const std::atomic<bool>*) -> QList<models::DiscoveredServer> { return {}; });

@@ -141,11 +141,10 @@ QImage BrandGlyphImageProvider::requestImage(const QString& id, QSize* size,
     static const QRegularExpression kSafeAsset(QStringLiteral("^[a-z0-9-]+$"));
     if (!kSafeAsset.match(asset).hasMatch()) { return {}; }
 
-    const QSize clampedReq =
-        requestedSize.isValid() && !requestedSize.isEmpty()
-            ? QSize(std::clamp(requestedSize.width(), 1, kMaxGlyphExtentPx),
-                    std::clamp(requestedSize.height(), 1, kMaxGlyphExtentPx))
-            : QSize();
+    const QSize clampedReq = requestedSize.isValid() && !requestedSize.isEmpty()
+                                 ? QSize(std::clamp(requestedSize.width(), 1, kMaxGlyphExtentPx),
+                                         std::clamp(requestedSize.height(), 1, kMaxGlyphExtentPx))
+                                 : QSize();
     const QString cacheKey = QStringLiteral("%1@%2x%3")
                                  .arg(id)
                                  .arg(clampedReq.isValid() ? clampedReq.width() : 0)

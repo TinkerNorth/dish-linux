@@ -538,7 +538,8 @@ QVariantMap projectConnectionDetail(const QString& connectionId,
             ? QString::fromStdString(reducer::formatLatencyMs(summary->latencyOneWayMs))
             : QString();
     out[QStringLiteral("latencySamples")] = summary->latencySamples;
-    out[QStringLiteral("macAddress")] = wifi != nullptr ? wifi->macAddressFor(connectionId) : QString();
+    out[QStringLiteral("macAddress")] =
+        wifi != nullptr ? wifi->macAddressFor(connectionId) : QString();
     const bool live = reducer::isLiveLink(summary->live);
     out[QStringLiteral("canWake")] = !live && power != nullptr && power->canWakePc(connectionId);
     out[QStringLiteral("waking")] = power != nullptr && power->isWakingPc(connectionId);

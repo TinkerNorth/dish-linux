@@ -287,9 +287,8 @@ bool SecretServiceStore::erase(const QString& id) {
     return ok;
 }
 
-std::vector<QString> SecretServiceStore::ids() const {
-    std::vector<QString> out;
-    if (!available_) { return out; }
+std::optional<std::vector<QString>> SecretServiceStore::tryIds() const {
+    if (!available_) { return std::nullopt; }
 
     // Every Dish item, without the per-satellite attribute.
     StringMap attrs;
@@ -299,12 +298,15 @@ std::vector<QString> SecretServiceStore::ids() const {
     const QDBusMessage found = callSecretMethod(
         bus_, QString::fromLatin1(kServicePath), QString::fromLatin1(kServiceIface),
         QStringLiteral("SearchItems"), {QVariant::fromValue(attrs)});
-    if (found.type() != QDBusMessage::ReplyMessage || found.arguments().isEmpty()) { return out; }
+    if (found.type() != QDBusMessage::ReplyMessage || found.arguments().isEmpty()) {
+        return std::nullopt;
+    }
 
     auto paths = qdbus_cast<QList<QDBusObjectPath>>(found.arguments().at(0));
     if (found.arguments().size() > 1) {
         paths += qdbus_cast<QList<QDBusObjectPath>>(found.arguments().at(1));
     }
+    std::vector<QString> out;
     out.reserve(static_cast<std::size_t>(paths.size()));
     for (const auto& path : paths) {
         // The id is read back off the item's attributes rather than its label:
@@ -312,13 +314,19 @@ std::vector<QString> SecretServiceStore::ids() const {
         const QDBusMessage reply = callSecretMethod(
             bus_, path.path(), QStringLiteral("org.freedesktop.DBus.Properties"),
             QStringLiteral("Get"), {QString::fromLatin1(kItemIface), QStringLiteral("Attributes")});
-        if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) { continue; }
+        if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
+            return std::nullopt;
+        }
         const auto variant = reply.arguments().at(0).value<QDBusVariant>().variant();
         const auto map = qdbus_cast<StringMap>(variant);
         const auto it = map.find(QStringLiteral("satellite"));
         if (it != map.end() && !it.value().isEmpty()) { out.push_back(it.value()); }
     }
     return out;
+}
+
+std::vector<QString> SecretServiceStore::ids() const {
+    return tryIds().value_or(std::vector<QString>{});
 }
 
 } // namespace dish::source

@@ -38,12 +38,12 @@ class PadTestOutcomeStore : public arch::StateSource<PadTestOutcomeMap> {
     }
 
     std::optional<diagnostics::TestOutcome> lastFor(const std::string& slotId) const {
-        return state().read([&slotId](const PadTestOutcomeMap& all)
-                                -> std::optional<diagnostics::TestOutcome> {
-            const auto it = all.find(slotId);
-            if (it == all.end() || it->second.empty()) { return std::nullopt; }
-            return it->second.back();
-        });
+        return state().read(
+            [&slotId](const PadTestOutcomeMap& all) -> std::optional<diagnostics::TestOutcome> {
+                const auto it = all.find(slotId);
+                if (it == all.end() || it->second.empty()) { return std::nullopt; }
+                return it->second.back();
+            });
     }
 };
 

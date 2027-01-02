@@ -31,6 +31,7 @@
 #include "repository/AppFavoritesRepository.h"
 #include "repository/DeadzoneRepository.h"
 #include "repository/OfflineAppLibraryRepository.h"
+#include "repository/MachineAnchorPort.h"
 #include "repository/SlotToggleRepository.h"
 #include "core/input/UsbReportParsers.h"
 #include "core/model/Protocol.h"
@@ -154,6 +155,7 @@ class AppModel : public QObject {
         std::unique_ptr<source::BackgroundPortal> backgroundPortal;
         std::unique_ptr<source::system::IBluetoothRadioSource> bluetoothRadio;
         std::unique_ptr<source::system::IDisplayTopologyPort> displayTopology;
+        std::shared_ptr<repository::IMachineAnchorPort> machineAnchor;
         // Made by the model, which owns the priority requester and pad model resolver.
         std::function<std::unique_ptr<source::usb::UsbDeviceGateway>(
             const source::PriorityRequester*, const controllerdb::PadModelResolver&)>

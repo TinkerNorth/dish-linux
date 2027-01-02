@@ -916,6 +916,91 @@ def undocumented_settings_keys(root: Path) -> list[str]:
     return errors
 
 
+INSTALL_IDENTITY_KEY_OWNERS = frozenset(
+    {
+        "src/repository/InstallIdentity.h",
+        "src/repository/InstallIdentity.cpp",
+        "src/repository/SettingsKeys.h",
+    }
+)
+INSTALL_IDENTITY_KEYS = frozenset({"deviceId", "device_id", "install_machine_anchor"})
+_INSTALL_IDENTITY_SYMBOL_RE = re.compile(r"\b(kDeviceIdKey|kInstallAnchorKey)\b")
+_INSTALL_IDENTITY_LITERAL_RE = re.compile(r'"(install_machine_anchor|device_id)"')
+MACHINE_ID_FILE_OWNERS = frozenset(
+    {
+        "src/source/system/LinuxMachineAnchor.h",
+        "src/source/system/LinuxMachineAnchor.cpp",
+    }
+)
+LINUX_MACHINE_ANCHOR_USERS = frozenset(
+    {
+        "src/source/system/LinuxMachineAnchor.h",
+        "src/source/system/LinuxMachineAnchor.cpp",
+        "src/app/AppModel.cpp",
+    }
+)
+_MACHINE_ID_PATH_RE = re.compile(r'"(/etc/machine-id|/var/lib/dbus/machine-id)"')
+_LINUX_MACHINE_ANCHOR_RE = re.compile(r"\bLinuxMachineAnchor\b")
+
+
+def install_identity_single_owner(root: Path) -> list[str]:
+    """ARCH-12: deviceId and install_machine_anchor keys have one owner (InstallIdentity),
+    and /etc/machine-id + LinuxMachineAnchor stay isolated to the composition root."""
+    src = root / "src"
+    if not src.exists():
+        return []
+
+    errors: list[str] = []
+    seen_qsettings: set[tuple[str, int, str]] = set()
+    for rel, lineno, key in discover_settings_keys(root):
+        if key in INSTALL_IDENTITY_KEYS and rel not in INSTALL_IDENTITY_KEY_OWNERS:
+            seen_qsettings.add((rel, lineno, key))
+            errors.append(
+                f"[ARCH-12] {rel}:{lineno}: install-identity key '{key}' may only be accessed "
+                "in src/repository/InstallIdentity.{h,cpp}"
+            )
+
+    for p in sorted(src.rglob("*")):
+        if not p.is_file() or p.suffix not in {".h", ".hpp", ".cpp", ".c"}:
+            continue
+        rel = str(p.relative_to(root)).replace("\\", "/")
+        stripped = strip_comments_only(p.read_text("utf-8", errors="replace"))
+        for lineno, line in enumerate(stripped.splitlines(), 1):
+            if rel not in INSTALL_IDENTITY_KEY_OWNERS:
+                for m in _INSTALL_IDENTITY_SYMBOL_RE.finditer(line):
+                    sym = m.group(1)
+                    if (rel, lineno, "deviceId") in seen_qsettings or (
+                        rel,
+                        lineno,
+                        "install_machine_anchor",
+                    ) in seen_qsettings:
+                        continue
+                    errors.append(
+                        f"[ARCH-12] {rel}:{lineno}: install-identity key constant '{sym}' may "
+                        "only be referenced in src/repository/InstallIdentity.{h,cpp}"
+                    )
+                for m in _INSTALL_IDENTITY_LITERAL_RE.finditer(line):
+                    lit = m.group(1)
+                    if (rel, lineno, lit) in seen_qsettings:
+                        continue
+                    errors.append(
+                        f"[ARCH-12] {rel}:{lineno}: install-identity key literal '{lit}' may "
+                        "only be referenced in src/repository/InstallIdentity.{h,cpp}"
+                    )
+            if rel not in MACHINE_ID_FILE_OWNERS:
+                for m in _MACHINE_ID_PATH_RE.finditer(line):
+                    errors.append(
+                        f"[ARCH-12] {rel}:{lineno}: machine-id path '{m.group(1)}' may only "
+                        "be read in src/source/system/LinuxMachineAnchor.{h,cpp}"
+                    )
+            if rel not in LINUX_MACHINE_ANCHOR_USERS and _LINUX_MACHINE_ANCHOR_RE.search(line):
+                errors.append(
+                    f"[ARCH-12] {rel}:{lineno}: LinuxMachineAnchor may only be wired in "
+                    "AppModel::Surroundings::ofThisPc()"
+                )
+    return errors
+
+
 def check_repo(root: Path = ROOT, ratchet_path: Path | None = None) -> list[str]:
     src = root / "src"
     if ratchet_path is None:
@@ -1110,6 +1195,7 @@ def check_repo(root: Path = ROOT, ratchet_path: Path | None = None) -> list[str]
     errors.extend(takers_of_the_real_pc(root))
     errors.extend(makers_of_proxied_sockets(root))
     errors.extend(undocumented_settings_keys(root))
+    errors.extend(install_identity_single_owner(root))
 
     # ARCH-4b: Module-level SCC cycle check
     seen_sccs: set[str] = set()

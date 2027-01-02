@@ -73,6 +73,8 @@ set(DISH_TEST_SOURCES
     test_remembered_satellite_repository.cpp
     test_privacy_and_forget.cpp
     test_store_corruption.cpp
+    test_install_identity_core.cpp
+    test_install_identity.cpp
     test_connection_store_identity.cpp
     test_remembered_reconnect.cpp
     test_gamepad_input_processor.cpp
@@ -551,6 +553,7 @@ add_executable(DishCoreTests
     test_screen_transient_clock.cpp
     test_multi_stream_session_reducer.cpp
     test_binding_draft_reducer.cpp
+    test_install_identity_core.cpp
     test_fixed_slab_pool.cpp
     test_turn_queue.cpp)
 set_target_properties(DishCoreTests PROPERTIES AUTOMOC OFF AUTORCC OFF)

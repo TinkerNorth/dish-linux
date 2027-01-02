@@ -110,6 +110,13 @@ class MoonlightHostRepository : public arch::Repository<QString, MoonlightHost> 
     void remove(const QString& uuid) override;
     void clear() override;
 
+    // True when any remembered host carries a pinned pairing certificate.
+    bool hasPairedHosts() const;
+    // Clears serverCertPem on every remembered host while preserving host
+    // metadata (name, address, MAC, picks). Returns false without modifying
+    // disk when QSettings is unreadable or holds corrupt JSON (X-15 safe).
+    bool clearPairingTrust();
+
     // The standing bindings: an intent to drive a host, so it outlives the host being unreachable.
     std::vector<MoonlightBinding> bindings() const;
     std::optional<MoonlightBinding> binding(const QString& slotId) const;

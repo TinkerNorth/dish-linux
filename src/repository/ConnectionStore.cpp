@@ -8,7 +8,6 @@
 
 #include <QSet>
 #include <QStringList>
-#include <QUuid>
 #include <utility>
 
 namespace dish::repository {
@@ -53,33 +52,24 @@ void migrateLegacyNamespaces(QSettings& settings) {
 } // namespace
 
 ConnectionStore::ConnectionStore(std::shared_ptr<QSettings> settings,
-                                 std::shared_ptr<SecretStorePort> secrets)
-    : settings_(settings ? std::move(settings) : repository::makeSettings()), satellites_(nullptr),
-      keys_(nullptr), pins_(nullptr), screenGrants_(nullptr) {
+                                 std::shared_ptr<SecretStorePort> secrets,
+                                 std::shared_ptr<IMachineAnchorPort> machineAnchor)
+    : settings_(settings ? std::move(settings) : repository::makeSettings()),
+      installIdentity_(nullptr), satellites_(nullptr), keys_(nullptr), pins_(nullptr),
+      screenGrants_(nullptr) {
     migrateLegacyNamespaces(*settings_);
+    installIdentity_ =
+        std::make_unique<InstallIdentity>(settings_, secrets, std::move(machineAnchor));
+    const InstallSettleResult settled = installIdentity_->settle();
+    auto effectiveSecrets =
+        InstallIdentity::effectiveSecretStore(settled.standing, std::move(secrets));
     satellites_ = std::make_unique<RememberedSatelliteRepository>(settings_);
-    keys_ = std::make_unique<SatelliteSharedKeyRepository>(settings_, std::move(secrets));
+    keys_ = std::make_unique<SatelliteSharedKeyRepository>(settings_, std::move(effectiveSecrets));
     pins_ = std::make_unique<SatellitePinRepository>(settings_);
     screenGrants_ = std::make_unique<RememberedScreenGrantRepository>(settings_);
 }
 
-QString ConnectionStore::getOrCreateDeviceId() {
-    // Non-const on purpose: const blocks the implicit move on the return below
-    // and costs a QString copy on the common hit path.
-    if (settings_->status() != QSettings::NoError) {
-        // Never overwrite an unreadable settings file with a newly minted device id.
-        return QUuid::createUuid()
-            .toString(QUuid::WithoutBraces)
-            .remove(QLatin1Char('-'))
-            .toLower();
-    }
-    auto existing = settings_->value(QLatin1String(keys::kDeviceIdKey)).toString();
-    if (!existing.isEmpty()) { return existing; }
-    const auto fresh =
-        QUuid::createUuid().toString(QUuid::WithoutBraces).remove(QLatin1Char('-')).toLower();
-    settings_->setValue(QLatin1String(keys::kDeviceIdKey), fresh);
-    return fresh;
-}
+QString ConnectionStore::getOrCreateDeviceId() { return installIdentity_->deviceId(); }
 
 QList<models::RememberedWifi> ConnectionStore::remembered() const {
     const auto all = satellites_->all();

@@ -100,6 +100,7 @@ class SecretServiceStore : public repository::SecretStorePort {
 
     // Satellite ids this store holds keys for.
     std::vector<QString> ids() const override;
+    std::optional<std::vector<QString>> tryIds() const override;
 
   private:
     // read()'s last step, once the search has an unlocked item to read.

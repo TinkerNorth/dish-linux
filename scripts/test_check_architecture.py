@@ -261,6 +261,8 @@ class ArchRuleTests(unittest.TestCase):
         self.assertGreaterEqual(len(discovered), 60, sorted(discovered))
         for expected in (
             "controller_type_memory",
+            "deviceId",
+            "install_machine_anchor",
             "feature_lightbar_mode",
             "mic_preferences",
             "speaker_preferences",
@@ -271,6 +273,62 @@ class ArchRuleTests(unittest.TestCase):
         ):
             self.assertIn(expected, discovered)
         self.assertEqual(MOD.undocumented_settings_keys(MOD.ROOT), [])
+
+    def test_arch12_install_identity_has_one_owner(self) -> None:
+        root, rpath = self._make_repo(
+            {
+                "PRIVACY.md": "`deviceId` `install_machine_anchor` `device_id`\n",
+                "src/repository/SettingsKeys.h": (
+                    'inline constexpr const char* kDeviceIdKey = "deviceId";\n'
+                    'inline constexpr const char* kInstallAnchorKey = "install_machine_anchor";\n'
+                ),
+                "src/repository/InstallIdentity.cpp": (
+                    '#include <QSettings>\n'
+                    '#include "repository/SettingsKeys.h"\n'
+                    'void ok(QSettings* settings) {\n'
+                    '    (void)settings->value(QLatin1String(kDeviceIdKey));\n'
+                    '    settings->setValue(QLatin1String(kInstallAnchorKey), "abc");\n'
+                    '}\n'
+                ),
+                "src/source/system/LinuxMachineAnchor.cpp": (
+                    'const char* p = "/etc/machine-id";\n'
+                    'struct LinuxMachineAnchor {};\n'
+                ),
+                "src/app/AppModel.cpp": (
+                    'void wire() { (void)sizeof(LinuxMachineAnchor); }\n'
+                ),
+                # Every one of these must be caught by ARCH-12:
+                "src/repository/ConnectionStore.cpp": (
+                    '#include <QSettings>\n'
+                    '#include "repository/SettingsKeys.h"\n'
+                    'void bad(QSettings* settings) {\n'
+                    '    (void)settings->value(QLatin1String(kDeviceIdKey));\n'
+                    '    (void)settings->value("deviceId");\n'
+                    '    (void)settings->value("device_id");\n'
+                    '    (void)settings->value("install_machine_anchor");\n'
+                    '}\n'
+                ),
+                "src/Network/Leaky.cpp": (
+                    'const char* a = "install_machine_anchor";\n'
+                    'const char* b = "device_id";\n'
+                    'const char* c = "/etc/machine-id";\n'
+                    'void sneaky() { LinuxMachineAnchor x; (void)x; }\n'
+                ),
+            }
+        )
+        errs = [e for e in MOD.check_repo(root, rpath) if "[ARCH-12]" in e]
+        joined = "\n".join(errs)
+        self.assertIn("ConnectionStore.cpp:4", joined, errs)
+        self.assertIn("ConnectionStore.cpp:5", joined, errs)
+        self.assertIn("ConnectionStore.cpp:6", joined, errs)
+        self.assertIn("ConnectionStore.cpp:7", joined, errs)
+        self.assertIn("Leaky.cpp:1", joined, errs)
+        self.assertIn("Leaky.cpp:2", joined, errs)
+        self.assertIn("Leaky.cpp:3", joined, errs)
+        self.assertIn("Leaky.cpp:4", joined, errs)
+        self.assertNotIn("InstallIdentity.cpp", joined, errs)
+        self.assertNotIn("LinuxMachineAnchor.cpp", joined, errs)
+        self.assertNotIn("AppModel.cpp", joined, errs)
 
     def test_stale_ratchets_fail_across_all_maps(self) -> None:
         root, rpath = self._make_repo(

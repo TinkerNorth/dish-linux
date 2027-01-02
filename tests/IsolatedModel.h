@@ -8,6 +8,7 @@
 #include "app/AppModel.h"
 #include "core/controllerdb/PadModel.h"
 #include "HotPathRig.h"
+#include "repository/MachineAnchorPort.h"
 #include "source/controllerdb/ControllerDbStore.h"
 #include "source/notification/DesktopNotifier.h"
 #include "source/system/BackgroundPortal.h"
@@ -149,6 +150,8 @@ inline std::unique_ptr<AppModel> isolatedModel() {
     s.backgroundPortal = std::make_unique<NoBackgroundPortal>();
     s.bluetoothRadio = std::make_unique<NoBluetoothRadio>();
     s.displayTopology = std::make_unique<NoDisplayTopology>();
+    s.machineAnchor =
+        std::make_shared<repository::StaticMachineAnchor>("11112222333344445555666677778888");
     s.usb = [](const source::PriorityRequester*, const controllerdb::PadModelResolver& m) {
         return std::make_unique<NoUsbPads>(m);
     };
