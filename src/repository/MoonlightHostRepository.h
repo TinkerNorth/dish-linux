@@ -113,6 +113,9 @@ class MoonlightHostRepository : public arch::Repository<QString, MoonlightHost> 
     // The standing bindings: an intent to drive a host, so it outlives the host being unreachable.
     std::vector<MoonlightBinding> bindings() const;
     std::optional<MoonlightBinding> binding(const QString& slotId) const;
+    // A pad's slot id lasts one run. Records that name their pad wait under a key no pad of this
+    // run can have until that pad appears again.
+    void dropPadNumbers();
     void rememberBinding(const MoonlightBinding& binding);
     void forgetBinding(const QString& slotId);
     void forgetBindingsForHost(const QString& uuid);

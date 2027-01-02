@@ -213,6 +213,22 @@ std::optional<MoonlightBinding> MoonlightHostRepository::binding(const QString& 
     return std::nullopt;
 }
 
+void MoonlightHostRepository::dropPadNumbers() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto list = loadBindings();
+    bool changed = false;
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        if (!list[i].padIdentity.isEmpty()) {
+            const QString key = QStringLiteral("saved:%1").arg(i);
+            if (list[i].slotId != key) {
+                list[i].slotId = key;
+                changed = true;
+            }
+        }
+    }
+    if (changed) { storeBindings(list); }
+}
+
 void MoonlightHostRepository::rememberBinding(const MoonlightBinding& binding) {
     if (!binding.isValid()) { return; }
     std::lock_guard<std::mutex> lock(mutex_);

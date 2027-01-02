@@ -66,6 +66,7 @@ MoonlightManager::MoonlightManager(const std::shared_ptr<QSettings>& settings, Q
       http_(new MoonlightHttp(this)), pairingFlow_(std::make_unique<MoonlightPairingFlow>(http_)),
       priority_(priority), scan_(std::move(scan)) {
     discoveryMailbox_->owner = this;
+    hostRepo_.dropPadNumbers();
     deviceName_ = QStringLiteral("Dish (%1)").arg(QHostInfo::localHostName());
 
     QObject::connect(pairingFlow_.get(), &MoonlightPairingFlow::pinReady, this,
